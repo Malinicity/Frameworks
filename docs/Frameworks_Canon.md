@@ -171,7 +171,7 @@ These policies are acceptance requirements, not recommendations. They apply to a
 
 ### 4.1 Decision, exception, and separation
 
-**`cargo xtask` is a simple runner for existing tools, not a testing framework.** One development binary in the workspace is sufficient. It is not installed in games, does not expose product APIs, and implements no GAS, editor, or compiler logic. Use `std::process::Command`, Cargo, rustfmt, Clippy, Rust test harness, Godot headless/GUI where applicable, and reusable GAS scripts/harnesses unchanged where possible. CI invokes the same commands. Add further commands when needed, not as a pre-editor project.
+**`cargo xtask` is a simple runner for existing tools, not a testing framework.** One development binary in the workspace is sufficient. It is not installed in games, does not expose product APIs, and implements no GAS, editor, or compiler logic. Use `std::process::Command`, Cargo, rustfmt, Clippy, Rust test harness, Godot headless/GUI where applicable, and reusable GAS scripts/harnesses unchanged where possible. The maintainer's Windows PC is the primary development and verification environment. The coding agent publishes cohesive changes to the repository; the maintainer pulls and executes local tests, returning the exact revision and logs. GitHub Actions is manually dispatched for independent verification when explicitly required; pushes do not trigger builds. CI invokes the same local verification commands. Local evidence is sufficient for development acceptance when it covers the required scope; release certification still requires the applicable complete matrix. Add further commands when needed, not as a pre-editor project.
 
 ```toml
 [alias]

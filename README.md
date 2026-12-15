@@ -8,15 +8,39 @@ The native boundary implementation is under verification; no Blueprint parity, c
 
 ## Development
 
-Windows x86_64, Rust 1.100.1 (MSVC), Godot 4.7.2. Run from the repository root:
+The maintainer's Windows PC is the primary development and verification environment. The coding agent works in the repository. GitHub Actions is manual only, for independent verification; pushes do not start CI.
+
+Requirements: Windows x86_64, PowerShell 7, Git, Rust via rustup (the repository pins Rust 1.100.1), Visual Studio Build Tools with Desktop development with C++ and Windows SDK, and Godot 4.7.2 (Steam or official). Close the Frameworks Godot project before rebuilding the DLL.
+
+Clone once:
 
 ```powershell
-cargo xtask check
-cargo xtask test
-pwsh -File tooling/verify.ps1 -Godot "C:\path\to\Godot_v4.7.2-stable_win64_console.exe"
+git clone https://github.com/Malinicity/Frameworks.git
+cd Frameworks
 ```
 
-The verification project is not a distribution package. Open it in Godot after verification to inspect the native Frameworks control. The script builds the editor and runtime variants separately.
+For each update, run from the repository root:
+
+```powershell
+git pull --ff-only
+pwsh -File tooling/verify.ps1
+```
+
+The script detects the standard Steam Godot installation, GODOT_EXE, or Godot on PATH. An explicit override is available:
+
+```powershell
+pwsh -File tooling/verify.ps1 -Godot "C:\path\to\Godot.exe"
+```
+
+Build the editor and open the development project without waiting for the full regression suite:
+
+```powershell
+pwsh -File tooling/verify.ps1 -Mode Editor -Open
+```
+
+Editor mode is a build, not an acceptance test. Default Verify runs all current automated checks and prints a scoped result. Share `artifacts/local/verify.log` and any failing engine log from the same directory. Cargo reuses local artifacts; do not routinely delete target or .godot. The first run resolves dependencies and can be slower. Cargo.lock must be committed once the exact resolved file is obtained.
+
+The verification project is not a distribution package. Actual GUI, export and remaining boundary acceptance are separate from this current automated scope.
 
 ## License
 

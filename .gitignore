@@ -3,3 +3,4 @@
 /project/addons/frameworks/bin/*.dll
 /project/addons/frameworks/bin/*.pdb
 /project/*.log
+/artifacts/local/
