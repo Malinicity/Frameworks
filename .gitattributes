@@ -1,0 +1,10 @@
+* text=auto
+*.rs text eol=lf
+*.toml text eol=lf
+Cargo.lock text eol=lf
+*.gd text eol=lf
+*.gdextension text eol=lf
+*.godot text eol=lf
+*.uid text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
