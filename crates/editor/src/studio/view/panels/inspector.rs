@@ -1,78 +1,102 @@
 use super::{kind_label, property, section};
-use crate::studio::view::{action, icon_action, line};
+use crate::studio::view::{icon_action, line};
 use crate::studio::{Message, RightTab, Studio};
 use crate::{icons::Icon, theme};
-use iced::widget::{column, container, row, scrollable, space, text, text_input};
+use iced::widget::{checkbox, column, container, pick_list, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
-use visual::graph::{Edit, Kind, ValueType};
+use visual::graph::{Kind, Target, ValueType};
 
 const RIGHT_WIDTH: u32 = 310;
 
+fn field<'a>(name: &'a str, content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    row![text(name).size(12).color(theme::MUTED), space::horizontal(), content.into()]
+        .spacing(10).align_y(iced::alignment::Vertical::Center).into()
+}
+
+fn color(ty: ValueType) -> iced::Color {
+    match ty {
+        ValueType::Execution => theme::TEXT,
+        ValueType::Float => theme::DATA,
+        ValueType::Boolean => theme::RED,
+        ValueType::Text => theme::ACCENT,
+    }
+}
+
 impl Studio {
     fn inspector_content(&self) -> Element<'_, Message> {
-        let Some(node) = self.selected.and_then(|id| self.session.graph().node(id)) else {
+        if let Some(symbol) = self.symbol {
             return column![
-                section("Graph"),
-                property("Name", "Event Graph"),
+                section(symbol.group.label()),
+                text(symbol.label().map_or("Unknown symbol", |name| name)).size(14),
+                text("Sample project descriptor · native binding unavailable.").size(12).color(theme::MUTED),
+            ].spacing(10).into();
+        }
+        let Some(node) = self.selected.and_then(|id| self.session().graph().node(id)) else {
+            return column![
+                section("⌄  Graph"),
+                property("Name", self.workspace.active.label()),
+                field("Nodes", text(self.session().graph().nodes().count()).size(12)),
+                field("Connections", text(self.session().graph().edges().count()).size(12)),
+                field("Revision", text(self.workspace.revision()).size(12)),
                 text("Select a node to inspect its typed contract.").size(12).color(theme::MUTED),
             ].spacing(9).into();
         };
+        let props = node.properties();
         let mut fields = column![
             row![
-                container(Icon::Layers.view(theme::ACCENT)).padding(7).style(theme::panel),
-                column![
-                    text(node.title()).size(16),
-                    text(kind_label(node.kind())).size(11).color(theme::MUTED),
-                ].spacing(3),
-            ].spacing(9).align_y(iced::alignment::Vertical::Center),
+                container(Icon::Layers.view(theme::ACCENT)).width(32).height(32).align_x(iced::alignment::Horizontal::Center).align_y(iced::alignment::Vertical::Center).style(theme::panel),
+                column![text(node.title()).size(16), text(kind_label(node.kind())).size(11).color(theme::MUTED)].spacing(3),
+                space::horizontal(),
+                text("↗").size(13).color(theme::MUTED),
+            ].spacing(10).align_y(iced::alignment::Vertical::Center),
             section("⌄  General"),
             property("Type", kind_label(node.kind())),
-            property("Target", "Sample graph"),
-            text("Name").size(12).color(theme::MUTED),
-            text_input("Node name", &self.name).on_input(Message::Name).on_submit(Message::Rename).padding(6),
-            action("Apply name", Some(Message::Rename)),
+            field("Name", text_input("Node name", &self.name).on_input(Message::Name).on_submit(Message::Rename).padding([6,8]).size(12).width(168)),
+            field("Target", pick_list(Target::ALL, Some(props.target), Message::SetTarget).text_size(12).width(168)),
+            field("Enabled", checkbox(props.enabled).on_toggle(Message::SetEnabled).size(14)),
             section("⌄  Inputs"),
-        ].spacing(8);
+        ].spacing(10);
         for (pin, ty) in node.kind().inputs() {
-            let linked = self.session.graph().edges().any(|link| link.to.node == node.id() && link.to.pin == *pin);
-            let color = match ty {
-                ValueType::Execution => theme::TEXT,
-                ValueType::Float => theme::DATA,
-                ValueType::Boolean => theme::RED,
-            };
+            let linked = self.session().graph().edges().any(|link| link.to.node == node.id() && link.to.pin == *pin);
             fields = fields.push(row![
-                text("●").size(11).color(color),
-                text(pin.label()).size(12),
-                text(ty.label()).size(10).color(color),
+                text(pin.label()).size(12).color(theme::MUTED),
                 space::horizontal(),
-                text(if linked { "Connected" } else { "Unconnected" }).size(11).color(theme::MUTED),
-            ].spacing(6));
+                container(text(ty.label()).size(10).color(theme::DATA)).padding([2,4]).style(theme::panel),
+                space::horizontal(),
+                text(if *ty == ValueType::Execution { "●" } else if linked { "Connected" } else { "Default not editable" }).size(11).color(theme::MUTED),
+            ].spacing(6).align_y(iced::alignment::Vertical::Center));
+        }
+        if node.kind().inputs().is_empty() {
+            fields = fields.push(text("No inputs").size(12).color(theme::MUTED));
         }
         fields = fields.push(section("⌄  Outputs"));
         for (pin, ty) in node.kind().outputs() {
-            fields = fields.push(property(pin.label(), ty.label()));
+            fields = fields.push(field(pin.label(), row![text("●").size(10).color(color(*ty)), text(ty.label()).size(12).color(color(*ty))].spacing(4)));
         }
         fields = fields.push(section("⌄  Documentation"));
         let description = match node.kind() {
-            Kind::Damage => "Entry point for the damage event contract.",
-            Kind::Health => "Reads the character health value.",
-            Kind::Subtract => "Subtracts the second f32 operand from the first.",
-            Kind::SetHealth => "Accepts a typed f32 health value and execution flow.",
-            Kind::Compare => "Compares two f32 operands.",
-            Kind::Branch => "Selects an execution output from a boolean condition.",
+            Kind::Damage => "Entry point for the damage-received event.",
+            Kind::Health => "Reads the current character health as an f32 value.",
+            Kind::Subtract => "Subtracts B from A. Evaluated on demand through its data output.",
+            Kind::SetHealth => "Sets the current health value of the character. Value is a typed f32 input.",
+            Kind::Compare => "Compares A with B and returns a Boolean.",
+            Kind::Branch => "Executes the True or False output according to the Boolean condition.",
+            Kind::Death => "Invokes the character death handler.",
+            Kind::Constant => "Provides a typed floating-point literal.",
+            Kind::Boolean => "Provides a Boolean literal.",
+            _ => "Typed graph operation exposed to the Rust authoring model.",
         };
-        fields = fields.push(text(description).size(12)).push(
-            text("Runtime lowering is not implemented.").size(11).color(theme::MUTED),
-        ).push(section("⌄  State")).push(property("Compilation", "Not compiled"));
-        fields = fields.push(section("⌄  Connections"));
-        for link in self.session.graph().edges().filter(|link| link.from.node == node.id() || link.to.node == node.id()) {
-            fields = fields.push(
-                action("Disconnect link", Some(Message::Commit(self.session.revision(), Edit::Disconnect(link.to)))),
-            );
-        }
-        fields.push(section("⌄  Metadata"))
-            .push(action("Duplicate node", Some(Message::Duplicate)))
-            .push(action("Delete node", Some(Message::Delete)))
+        let references = self.session().graph().edges().filter(|link| link.from.node == node.id() || link.to.node == node.id()).count();
+        fields.push(text(description).size(12).color(theme::MUTED))
+            .push(text("Preview contract. Native lowering is not implemented.").size(11).color(theme::MUTED))
+            .push(section("⌄  State"))
+            .push(field("Validation", text("Editable").size(12).color(theme::GREEN)))
+            .push(field("References", text(references).size(12)))
+            .push(field("Breakpoint", checkbox(props.breakpoint).size(14).on_toggle(Message::SetBreakpoint)))
+            .push(section("⌄  Metadata"))
+            .push(field("Stable ID", row![text("n").size(12), text(node.id().number() + 1).size(12)]))
+            .push(field("Position", row![text(node.position().x()).size(12), text(", ").size(12), text(node.position().y()).size(12)]))
+            .push(field("Revision", text(self.workspace.revision()).size(12)))
             .into()
     }
 
@@ -84,13 +108,15 @@ impl Studio {
         ].spacing(2);
         let content = match self.right {
             RightTab::Inspector => self.inspector_content(),
-            RightTab::Palette | RightTab::Library => self.catalog(self.right == RightTab::Palette),
+            RightTab::Palette | RightTab::Library => column![
+                text_input("Search nodes…", &self.search).on_input(Message::Search).padding(6),
+                self.catalog(true),
+            ].spacing(8).into(),
         };
         container(column![
-            container(tabs).padding(4),
+            container(tabs).padding([3,5]),
             line(),
-            scrollable(container(content).padding(10)).height(Fill),
+            scrollable(container(content).padding([8,10])).height(Fill),
         ]).width(RIGHT_WIDTH).height(Fill).style(|_| theme::surface(theme::PANEL)).into()
     }
-
 }

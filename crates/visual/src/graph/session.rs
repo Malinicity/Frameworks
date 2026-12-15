@@ -1,6 +1,6 @@
 use super::history::{Change, SlotChange};
 use super::node::Incoming;
-use super::{EdgeId, Endpoint, Graph, Kind, Node, NodeId, Position, ValueType};
+use super::{EdgeId, Endpoint, Graph, Kind, Node, NodeId, Position, Properties, ValueType};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Revision(u64);
@@ -16,6 +16,7 @@ pub enum Edit {
     Add(Kind, Position),
     Move(NodeId, Position),
     Rename(NodeId, String),
+    Properties(NodeId, Properties),
     Delete(NodeId),
     Duplicate(NodeId),
     Connect(Endpoint, Endpoint),
@@ -135,6 +136,7 @@ impl Session {
         kind: Kind,
         position: Position,
         title: Option<Box<str>>,
+        properties: Properties,
     ) -> Result<Change, GraphError> {
         if self.graph.nodes.len() == self.node_limit {
             return Err(GraphError::Capacity);
@@ -150,6 +152,7 @@ impl Session {
                 title,
                 appearance: self.revision,
                 position,
+                properties,
                 incoming: [None; 2],
             }),
             outgoing: Vec::new(),
@@ -251,18 +254,19 @@ impl Session {
         let (change, selection) = match edit {
             Edit::Add(kind, position) => {
                 let id = NodeId(self.graph.nodes.len());
-                (self.new_node(kind, position, None)?, Some(id))
+                (self.new_node(kind, position, None, Properties::default())?, Some(id))
             }
             Edit::Duplicate(id) => {
                 let node = self.graph.node(id).ok_or(GraphError::MissingNode)?;
                 let kind = node.kind();
                 let title = node.title.clone();
+                let properties = node.properties();
                 let position = Position::new(
                     node.position().x().saturating_add(24),
                     node.position().y().saturating_add(24),
                 );
                 let id = NodeId(self.graph.nodes.len());
-                (self.new_node(kind, position, title)?, Some(id))
+                (self.new_node(kind, position, title, properties)?, Some(id))
             }
             Edit::Move(id, alternate) => {
                 let node = self.graph.node(id).ok_or(GraphError::MissingNode)?;
@@ -282,6 +286,13 @@ impl Session {
                 }
                 let alternate = Some(Box::<str>::from(title));
                 (Change::Rename { id, alternate }, Some(id))
+            }
+            Edit::Properties(id, alternate) => {
+                let node = self.graph.node(id).ok_or(GraphError::MissingNode)?;
+                if node.properties() == alternate {
+                    return Err(GraphError::NoChange);
+                }
+                (Change::Properties { id, alternate }, Some(id))
             }
             Edit::Delete(id) => (self.delete(id)?, None),
             Edit::Connect(from, to) => (self.connect(from, to)?, Some(to.node)),

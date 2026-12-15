@@ -41,6 +41,7 @@ pub enum ValueType {
     Execution,
     Float,
     Boolean,
+    Text,
 }
 
 impl ValueType {
@@ -49,6 +50,7 @@ impl ValueType {
             Self::Execution => "exec",
             Self::Float => "f32",
             Self::Boolean => "bool",
+            Self::Text => "String",
         }
     }
 }
@@ -65,6 +67,11 @@ pub enum Pin {
     Condition,
     True,
     False,
+    Message,
+    Seconds,
+    Completed,
+    In,
+    Out,
 }
 
 impl Pin {
@@ -79,6 +86,11 @@ impl Pin {
             Self::Condition => "Condition",
             Self::True => "True",
             Self::False => "False",
+            Self::Message => "Message",
+            Self::Seconds => "Seconds",
+            Self::Completed => "Completed",
+            Self::In => "In",
+            Self::Out => "Out",
         }
     }
 }
@@ -97,50 +109,78 @@ pub enum Kind {
     SetHealth,
     Compare,
     Branch,
+    Death,
+    Print,
+    Constant,
+    Add,
+    Multiply,
+    Boolean,
+    Delay,
+    Reroute,
+    Comment,
+    Function,
+    Macro,
 }
 
 impl Kind {
-    pub const ALL: [Self; 6] = [
-        Self::Damage,
-        Self::Health,
-        Self::Subtract,
-        Self::SetHealth,
-        Self::Compare,
-        Self::Branch,
+    pub const ALL: [Self; 17] = [
+        Self::Damage, Self::Health, Self::Subtract, Self::SetHealth,
+        Self::Compare, Self::Branch, Self::Death, Self::Print, Self::Constant,
+        Self::Add, Self::Multiply, Self::Boolean, Self::Delay, Self::Reroute,
+        Self::Comment, Self::Function, Self::Macro,
     ];
 
     pub const fn title(self) -> &'static str {
         match self {
             Self::Damage => "On Damage Received",
             Self::Health => "Get Health",
-            Self::Subtract => "Subtract",
+            Self::Subtract => "Subtract (Pure)",
             Self::SetHealth => "Set Health",
-            Self::Compare => "Less or Equal",
+            Self::Compare => "Health ≤ 0",
             Self::Branch => "Branch",
+            Self::Death => "Handle Death",
+            Self::Print => "Print",
+            Self::Constant => "Float Constant",
+            Self::Add => "Add (Pure)",
+            Self::Multiply => "Multiply (Pure)",
+            Self::Boolean => "Boolean",
+            Self::Delay => "Await Timer",
+            Self::Reroute => "Reroute",
+            Self::Comment => "Comment",
+            Self::Function => "Function",
+            Self::Macro => "Macro",
         }
     }
 
     pub const fn inputs(self) -> &'static [(Pin, ValueType)] {
-        use Pin::{Condition, Enter, Left, Right, Value};
-        use ValueType::{Boolean, Execution, Float};
+        use Pin::{Condition, Enter, In, Left, Message, Right, Seconds, Value};
+        use ValueType::{Boolean, Execution, Float, Text};
         match self {
-            Self::Damage | Self::Health => &[],
-            Self::Subtract | Self::Compare => &[(Left, Float), (Right, Float)],
+            Self::Damage | Self::Health | Self::Constant | Self::Boolean | Self::Comment => &[],
+            Self::Subtract | Self::Compare | Self::Add | Self::Multiply => &[(Left, Float), (Right, Float)],
             Self::SetHealth => &[(Enter, Execution), (Value, Float)],
             Self::Branch => &[(Enter, Execution), (Condition, Boolean)],
+            Self::Death | Self::Function | Self::Macro => &[(Enter, Execution)],
+            Self::Print => &[(Enter, Execution), (Message, Text)],
+            Self::Delay => &[(Enter, Execution), (Seconds, Float)],
+            Self::Reroute => &[(In, Float)],
         }
     }
 
     pub const fn outputs(self) -> &'static [(Pin, ValueType)] {
-        use Pin::{Amount, False, Next, Result, True, Value};
+        use Pin::{Amount, Completed, False, Next, Out, Result, True, Value};
         use ValueType::{Boolean, Execution, Float};
         match self {
             Self::Damage => &[(Next, Execution), (Amount, Float)],
-            Self::Health => &[(Value, Float)],
-            Self::Subtract => &[(Result, Float)],
+            Self::Health | Self::Constant => &[(Value, Float)],
+            Self::Subtract | Self::Add | Self::Multiply => &[(Result, Float)],
             Self::Compare => &[(Result, Boolean)],
-            Self::SetHealth => &[(Next, Execution)],
+            Self::SetHealth | Self::Death | Self::Print | Self::Function | Self::Macro => &[(Next, Execution)],
             Self::Branch => &[(True, Execution), (False, Execution)],
+            Self::Boolean => &[(Value, Boolean)],
+            Self::Delay => &[(Completed, Execution)],
+            Self::Reroute => &[(Out, Float)],
+            Self::Comment => &[],
         }
     }
 
@@ -165,6 +205,41 @@ pub(super) struct Incoming {
     pub source: Endpoint,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Target {
+    #[default]
+    Character,
+    Entity,
+    Global,
+}
+
+impl Target {
+    pub const ALL: [Self; 3] = [Self::Character, Self::Entity, Self::Global];
+}
+
+impl std::fmt::Display for Target {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Character => "Self (Character)",
+            Self::Entity => "Selected entity",
+            Self::Global => "Global",
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Properties {
+    pub target: Target,
+    pub enabled: bool,
+    pub breakpoint: bool,
+}
+
+impl Default for Properties {
+    fn default() -> Self {
+        Self { target: Target::default(), enabled: true, breakpoint: false }
+    }
+}
+
 #[derive(Debug, Eq, PartialEq)]
 pub struct Node {
     pub(super) id: NodeId,
@@ -172,6 +247,7 @@ pub struct Node {
     pub(super) title: Option<Box<str>>,
     pub(super) appearance: super::Revision,
     pub(super) position: Position,
+    pub(super) properties: Properties,
     pub(super) incoming: [Option<Incoming>; 2],
 }
 
@@ -192,6 +268,10 @@ impl Node {
 
     pub const fn appearance_revision(&self) -> super::Revision {
         self.appearance
+    }
+
+    pub const fn properties(&self) -> Properties {
+        self.properties
     }
 
     pub const fn position(&self) -> Position {

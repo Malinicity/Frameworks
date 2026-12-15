@@ -1,7 +1,8 @@
 mod panels;
+mod zoom;
 
 use super::menu::Command;
-use super::{Menu, Message, Studio};
+use super::{GraphTab, Menu, Message, Studio};
 use crate::graph::{CameraAction, GraphView};
 use crate::{icons::Icon, theme};
 use iced::widget::{button, column, container, row, space, text};
@@ -68,6 +69,10 @@ fn separator() -> Element<'static, Message> {
 }
 
 impl Studio {
+    fn zoom_button(&self) -> iced::widget::Button<'_, Message> {
+        button(zoom::Readout(&self.zoom)).padding([4,5]).style(theme::flat).on_press(Message::Camera(CameraAction::Reset))
+    }
+
     fn toolbar(&self) -> Element<'_, Message> {
         let toolbar = row![
             icon_action(Icon::File, "", None, false, true),
@@ -91,7 +96,7 @@ impl Studio {
         ].spacing(6).align_y(iced::alignment::Vertical::Center);
         container(toolbar)
             .padding([0, 10])
-            .height(TOOLBAR_HEIGHT)
+            .height(TOOLBAR_HEIGHT - 1)
             .align_y(iced::alignment::Vertical::Center)
             .width(Fill)
             .style(|_| theme::surface(theme::SHELL))
@@ -112,10 +117,10 @@ impl Studio {
                     .width(menu.width()),
             );
         }
-        bar = bar.push(space::horizontal());
+        bar = bar.push(space::horizontal()).push(text("NATIVE EDITOR").size(10).color(theme::ACCENT));
         container(bar)
             .padding([0, 10])
-            .height(TITLE_HEIGHT)
+            .height(TITLE_HEIGHT - 1)
             .width(Fill)
             .align_y(iced::alignment::Vertical::Center)
             .style(|_| theme::surface(theme::TITLE))
@@ -123,40 +128,49 @@ impl Studio {
     }
 
     fn central(&self) -> Element<'_, Message> {
-        let tabs = row![
-            icon_action(Icon::Graph, "Event Graph", Some(Message::Camera(CameraAction::FrameAll)), true, false),
-            icon_action(Icon::Plus, "", None, false, false),
-            space::horizontal(),
-        ].spacing(3).align_y(iced::alignment::Vertical::Center);
+        let mut tabs = row![].spacing(3).align_y(iced::alignment::Vertical::Center);
+        for tab in GraphTab::ALL {
+            if self.workspace.opened & tab.bit() != 0 {
+                let active = tab == self.workspace.active;
+                tabs = tabs.push(row![
+                    icon_action(Icon::Graph, tab.label(), Some(Message::OpenGraph(tab)), active, false),
+                    flat("×", Some(Message::CloseGraph(tab)), false),
+                ].spacing(0));
+            }
+        }
+        tabs = tabs.push(icon_action(Icon::Plus, "", None, false, false)).push(space::horizontal());
         let crumbs = row![
             flat("‹", None, false),
             flat("›", None, false),
             text("Arhalies  /  Character  /").size(12).color(theme::MUTED),
-            text("Event Graph").size(12),
+            text(self.workspace.active.label()).size(12),
             space::horizontal(),
             icon_action(Icon::Frame, "", Command::Focus.message(self), !self.explorer && !self.inspector, false),
-            icon_action(Icon::Frame, "Frame", Command::Camera(CameraAction::FrameAll).message(self), false, false),
-            icon_action(Icon::Grid, "", Command::Minimap.message(self), self.minimap, false),
+            icon_action(Icon::Frame, "", Command::Camera(CameraAction::FrameAll).message(self), false, false),
+            icon_action(Icon::Grid, "", Some(Message::Snap), self.snap, false),
             icon_action(Icon::Minus, "", Command::Camera(CameraAction::ZoomOut).message(self), false, false),
-            flat("Reset", Command::Camera(CameraAction::Reset).message(self), false),
+            self.zoom_button(),
             icon_action(Icon::Plus, "", Command::Camera(CameraAction::ZoomIn).message(self), false, false),
         ].spacing(3).align_y(iced::alignment::Vertical::Center);
         let graph: Element<'_, Message> = GraphView {
-            graph: self.session.graph(),
-            revision: self.session.revision(),
+            graph: self.session().graph(),
+            tab: self.workspace.active,
+            zoom: &self.zoom,
+            snap: self.snap,
+            revision: self.session().revision(),
             selected: self.selected,
             camera: self.camera,
             minimap: self.minimap,
         }.into();
         let mut central = column![
-            container(tabs).padding([0, 6]).height(TAB_HEIGHT).align_y(iced::alignment::Vertical::Center).style(|_| theme::surface(theme::PANEL)),
+            container(tabs).padding([0, 6]).height(TAB_HEIGHT - 1).align_y(iced::alignment::Vertical::Center).style(|_| theme::surface(theme::TAB)),
             line(),
-            container(crumbs).padding([0, 6]).height(CRUMB_HEIGHT).align_y(iced::alignment::Vertical::Center).style(|_| theme::surface(theme::DOCK)),
+            container(crumbs).padding([0, 6]).height(CRUMB_HEIGHT - 1).align_y(iced::alignment::Vertical::Center).style(|_| theme::surface(theme::DOCK)),
             line(),
             graph,
         ].width(Fill).height(Fill);
         if self.diagnostics {
-            central = central.push(line()).push(self.bottom());
+            central = central.push(container(space::horizontal()).height(5).style(|_| theme::surface(theme::SPLIT))).push(self.bottom());
         }
         central.into()
     }
@@ -165,7 +179,7 @@ impl Studio {
         let mut workspace = row![].height(Fill);
         if self.explorer {
             workspace = workspace.push(self.project()).push(
-                container(space::vertical()).width(5).style(theme::divider),
+                container(space::vertical()).width(5).style(|_| theme::surface(theme::SPLIT)),
             );
         }
         workspace = workspace.push(self.central());
@@ -182,20 +196,24 @@ impl Studio {
         let footer = row![
             text("●").size(10).color(theme::RED),
             text("Project: Arhalies").size(11),
-            text("│").size(11).color(theme::MUTED),
             text("Profile: Debug").size(11),
             text("│").size(11).color(theme::MUTED),
             text("Target: Godot 4.8").size(11),
+            text("Not built").size(11).color(theme::MUTED),
+            text("Rev").size(11),
+            text(self.workspace.revision()).size(11),
             space::horizontal(),
-            text(self.status).size(11).color(theme::MUTED),
-            text("Rust  │  Iced 0.14").size(11),
+            text("Design preview").size(11).color(theme::MUTED),
+            text(if self.selected.is_some() { "1 selected" } else { "0 selected" }).size(11),
+            self.zoom_button(),
+            flat("Iced 0.14", Some(Message::About), false),
         ].spacing(9).align_y(iced::alignment::Vertical::Center);
         column![
             self.titlebar(),
             line(),
             iced::widget::stack![main, overlay].height(Fill),
             line(),
-            container(footer).padding([0, 10]).height(FOOT_HEIGHT).align_y(iced::alignment::Vertical::Center).style(|_| theme::surface(theme::TITLE)),
+            container(footer).padding([0, 10]).height(FOOT_HEIGHT - 1).align_y(iced::alignment::Vertical::Center).style(|_| theme::surface(theme::TITLE)),
         ].width(Fill).height(Fill).into()
     }
 }

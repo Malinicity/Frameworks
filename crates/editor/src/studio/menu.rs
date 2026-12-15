@@ -14,6 +14,8 @@ pub enum Submenu {
 #[derive(Clone, Copy)]
 pub(super) enum Command {
     Undo,
+    CloseTab,
+    Snap,
     Redo,
     Duplicate,
     Delete,
@@ -33,8 +35,10 @@ impl Command {
     pub(super) fn message(self, studio: &Studio) -> Option<Message> {
         let selected = studio.selected.is_some();
         match self {
-            Self::Undo => studio.session.can_undo().then_some(Message::Undo),
-            Self::Redo => studio.session.can_redo().then_some(Message::Redo),
+            Self::CloseTab => Some(Message::CloseGraph(studio.workspace.active)),
+            Self::Snap => Some(Message::Snap),
+            Self::Undo => studio.session().can_undo().then_some(Message::Undo),
+            Self::Redo => studio.session().can_redo().then_some(Message::Redo),
             Self::Duplicate => selected.then_some(Message::Duplicate),
             Self::Delete => selected.then_some(Message::Delete),
             Self::Rename => selected.then_some(Message::Rename),
@@ -77,7 +81,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             G("Export", Submenu::Export),
             A("Project Settings…", "", None),
             A("Preferences…", "Ctrl+,", None),
-            A("Close Tab", "Ctrl+W", None),
+            A("Close Tab", "Ctrl+W", Some(C::CloseTab)),
             A("Close Project…", "", None),
         ],
         Menu::Edit => &[
@@ -165,7 +169,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Minimap", "", Some(C::Minimap)),
             A("Focus Mode", "", Some(C::Focus)),
             G("Zoom", Submenu::Zoom),
-            A("Snap to Grid", "", None),
+            A("Snap to Grid", "", Some(C::Snap)),
             A("Reset Workspace", "", None),
             A("Dark High Contrast", "", None),
         ],

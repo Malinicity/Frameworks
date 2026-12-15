@@ -2,9 +2,10 @@ use super::{flat, icon_action, line};
 mod dock;
 mod inspector;
 
-use crate::studio::{Message, RightTab, Studio};
+use crate::studio::symbols::{Group, Symbol};
+use crate::studio::{GraphTab, Message, RightTab, Studio};
 use crate::{icons::Icon, theme};
-use iced::widget::{column, container, row, scrollable, space, text, text_input};
+use iced::widget::{button, column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 use visual::graph::Kind;
 
@@ -14,20 +15,11 @@ fn contains_ascii(text: &str, query: &str) -> bool {
     query.is_empty() || text.as_bytes().windows(query.len()).any(|word| word.eq_ignore_ascii_case(query.as_bytes()))
 }
 
-fn heading(title: &str) -> Element<'_, Message> {
-    container(text(title).size(13))
-        .padding([0, 10])
-        .height(36)
-        .align_y(iced::alignment::Vertical::Center)
-        .width(Fill)
-        .into()
-}
-
 pub(super) fn section(title: &str) -> Element<'_, Message> {
     container(text(title).size(12))
         .padding([5, 7])
         .width(Fill)
-        .style(|_| theme::surface(theme::RAISED))
+        .style(theme::panel)
         .into()
 }
 
@@ -36,75 +28,109 @@ pub(super) fn property<'a>(name: &'a str, value: &'a str) -> Element<'a, Message
         text(name).size(12).color(theme::MUTED),
         space::horizontal(),
         text(value).size(12),
-    ].spacing(8).align_y(iced::alignment::Vertical::Center).into()
+    ].spacing(10).align_y(iced::alignment::Vertical::Center).into()
 }
 
 pub(super) fn kind_label(kind: Kind) -> &'static str {
     match kind {
         Kind::Damage => "Event",
         Kind::Health => "Variable",
-        Kind::Subtract => "Math",
-        Kind::SetHealth => "Function",
-        Kind::Compare => "Logic",
+        Kind::Subtract | Kind::Add | Kind::Multiply | Kind::Constant => "Math",
+        Kind::SetHealth | Kind::Death | Kind::Function => "Function",
+        Kind::Compare | Kind::Boolean => "Logic",
         Kind::Branch => "Flow",
+        Kind::Print => "Debug",
+        Kind::Delay => "Async",
+        Kind::Reroute | Kind::Comment => "Layout",
+        Kind::Macro => "Macro",
     }
+}
+
+fn glyph(group: Group) -> Icon {
+    match group {
+        Group::Graphs => Icon::Graph,
+        Group::Functions => Icon::Code,
+        Group::Variables => Icon::Cube,
+        Group::Signals => Icon::Graph,
+        Group::Types => Icon::Layers,
+        Group::Modules => Icon::Code,
+    }
+}
+
+fn tree_item(label: &'static str, icon: Icon, color: iced::Color, message: Message, selected: bool) -> Element<'static, Message> {
+    button(row![icon.view(color), text(label).size(12)].spacing(7).align_y(iced::alignment::Vertical::Center))
+        .padding([5, 8])
+        .width(Fill)
+        .height(29)
+        .style(if selected { theme::selected } else { theme::flat })
+        .on_press(message)
+        .into()
 }
 
 impl Studio {
     pub(in crate::studio) fn catalog(&self, add: bool) -> Element<'_, Message> {
-        let mut items = column![].spacing(5);
+        let mut items = column![].spacing(4);
         for kind in Kind::ALL {
-            if contains_ascii(kind.title(), &self.search) {
-                let content = column![
-                    text(kind.title()).size(13),
+            if contains_ascii(kind.title(), &self.search) || contains_ascii(kind_label(kind), &self.search) {
+                items = items.push(button(row![
+                    Icon::Graph.view(theme::ACCENT),
+                    text(kind.title()).size(12),
+                    space::horizontal(),
                     text(kind_label(kind)).size(11).color(theme::MUTED),
-                ].spacing(2);
-                items = items.push(
-                    container(row![
-                        Icon::Graph.view(theme::ACCENT),
-                        content,
-                        space::horizontal(),
-                        icon_action(Icon::Plus, "", add.then_some(Message::Add(kind)), false, false),
-                    ].spacing(7).align_y(iced::alignment::Vertical::Center))
-                    .padding(6)
-                    .style(theme::panel),
-                );
+                ].spacing(7).align_y(iced::alignment::Vertical::Center))
+                .padding(8).width(Fill).style(theme::control)
+                .on_press_maybe(add.then_some(Message::Add(kind))));
             }
         }
         items.into()
     }
 
     pub(in crate::studio) fn project(&self) -> Element<'_, Message> {
-        let mut tree = column![
-            text("⌄  Graphs").size(12),
-            container(icon_action(Icon::Graph, "Event Graph", Some(Message::Camera(crate::graph::CameraAction::FrameAll)), true, false)).padding([0, 10]),
-            text("⌄  Nodes").size(12),
-        ].spacing(5);
-        for node in self.session.graph().nodes() {
-            if contains_ascii(node.title(), &self.search) {
-                tree = tree.push(
-                    container(
-                        flat(node.title(), Some(Message::Select(Some(node.id()))), self.selected == Some(node.id()))
-                            .width(Fill),
-                    ).padding([0, 10]),
-                );
+        let mut tree = column![].spacing(9);
+        for group in Group::ALL {
+            let expanded = self.collapsed & group.bit() == 0;
+            let mut entries = column![
+                button(row![
+                    text(if expanded { "⌄" } else { "›" }).size(13),
+                    glyph(group).view(theme::MUTED),
+                    text(group.label()).size(12),
+                    space::horizontal(),
+                ].spacing(7).align_y(iced::alignment::Vertical::Center))
+                    .padding([5, 6]).width(Fill).style(theme::flat)
+                    .on_press(Message::ToggleGroup(group)),
+            ];
+            if expanded {
+                if group == Group::Graphs {
+                    for tab in GraphTab::ALL {
+                        if contains_ascii(tab.label(), &self.search) {
+                            entries = entries.push(container(tree_item(tab.label(), glyph(group), theme::ACCENT, Message::OpenGraph(tab), tab == self.workspace.active)).padding(iced::Padding { left: 20.0, ..Default::default() }));
+                        }
+                    }
+                } else {
+                    for (index, label) in group.symbols().iter().enumerate() {
+                        if contains_ascii(label, &self.search) {
+                            entries = entries.push(container(tree_item(label, glyph(group), if group == Group::Variables { theme::GREEN } else { theme::ACCENT }, Message::InspectSymbol(Symbol { group, index }), false)).padding(iced::Padding { left: 20.0, ..Default::default() }));
+                        }
+                    }
+                }
             }
+            tree = tree.push(entries);
         }
-        for title in ["Functions", "Variables", "Signals", "Types", "Rust Modules"] {
-            tree = tree.push(text(title).size(12).color(theme::MUTED));
-        }
-        tree = tree.push(line()).push(text("Node Catalog").size(12));
-        tree = tree.push(self.catalog(true));
-        let search = container(
-            text_input("Search symbols…", &self.search)
-                .on_input(Message::Search)
-                .padding(7),
-        ).padding([9, 10]);
+        let search = container(row![
+            Icon::Search.view(theme::MUTED),
+            text_input("Search symbols…", &self.search).on_input(Message::Search).padding([6, 0]).size(12),
+            text("Ctrl+K").size(10).color(theme::MUTED),
+        ].spacing(6).align_y(iced::alignment::Vertical::Center)).padding([9, 10]);
         container(column![
-            heading("◇  Project: Arhalies"),
+            container(row![
+                Icon::Layers.view(theme::TEXT),
+                text("Project: Arhalies").size(13),
+                space::horizontal(),
+                flat("···", None, false),
+            ].spacing(8).align_y(iced::alignment::Vertical::Center)).height(35).padding([0, 10]).align_y(iced::alignment::Vertical::Center),
             line(),
             search,
-            scrollable(container(tree).padding([0, 8])).height(Fill),
+            scrollable(container(tree).padding([9, 6])).height(Fill),
             line(),
             container(row![
                 icon_action(Icon::Gear, "", None, false, false),
@@ -112,8 +138,7 @@ impl Studio {
                 icon_action(Icon::Layers, "", Some(Message::Right(RightTab::Palette)), false, false),
                 space::horizontal(),
                 flat("‹", Some(Message::Explorer), false),
-            ].spacing(3)).padding(5),
+            ].spacing(5)).padding(6),
         ]).width(LEFT_WIDTH).height(Fill).style(|_| theme::surface(theme::PANEL)).into()
     }
-
 }

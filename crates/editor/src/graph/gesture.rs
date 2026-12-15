@@ -1,6 +1,6 @@
-use super::geometry::{Minimap, anchor, bounds as node_bounds, extent, origin};
+use super::geometry::{COMMENT_FRAME, Minimap, anchor, bounds as node_bounds, extent, origin};
 use super::{CameraAction, GraphView};
-use crate::studio::Message;
+use crate::studio::{GraphTab, Message};
 use iced::advanced::Shell;
 use iced::{Event, Point, Rectangle, Vector, mouse};
 use visual::graph::{Edit, Endpoint, Node, NodeId, Position, Revision};
@@ -77,12 +77,24 @@ impl Interaction {
                     _ => None,
                 };
                 if let Some(rect) = extent(view.graph, selected) {
-                    self.zoom = ((bounds.width - 60.0) / rect.width)
-                        .min((bounds.height - 60.0) / rect.height)
-                        .clamp(0.25, 1.0);
+                    let mut x = rect.x - 25.0;
+                    let mut y = rect.y - 65.0;
+                    let mut right = rect.x + rect.width + 30.0;
+                    let mut bottom = rect.y + rect.height + 25.0;
+                    if selected.is_none() && view.tab == GraphTab::Event {
+                        x = x.min(COMMENT_FRAME.x - 14.0);
+                        y = y.min(COMMENT_FRAME.y - 14.0);
+                        right = right.max(COMMENT_FRAME.x + COMMENT_FRAME.width + 14.0);
+                        bottom = bottom.max(COMMENT_FRAME.y + COMMENT_FRAME.height + 14.0);
+                    }
+                    let width = right - x;
+                    let height = bottom - y;
+                    self.zoom = ((bounds.width - 20.0) / width)
+                        .min((bounds.height - 15.0) / height)
+                        .clamp(0.25, 1.35);
                     self.offset = Vector::new(
-                        bounds.width * 0.5 - (rect.x + rect.width * 0.5) * self.zoom,
-                        bounds.height * 0.5 - (rect.y + rect.height * 0.5) * self.zoom,
+                        (bounds.width - width * self.zoom) * 0.5 - x * self.zoom,
+                        (bounds.height - height * self.zoom) * 0.5 - y * self.zoom,
                     );
                 }
             }
@@ -90,11 +102,11 @@ impl Interaction {
                 let center = Point::new(bounds.width * 0.5, bounds.height * 0.5);
                 let world = self.world(center);
                 self.zoom = match action {
-                    CameraAction::ZoomIn => self.zoom * 1.12,
-                    CameraAction::ZoomOut => self.zoom / 1.12,
+                    CameraAction::ZoomIn => self.zoom * 1.15,
+                    CameraAction::ZoomOut => self.zoom / 1.15,
                     _ => 1.0,
                 }
-                .clamp(0.25, 2.0);
+                .clamp(0.2, 2.5);
                 self.offset = Vector::new(
                     center.x - world.x * self.zoom,
                     center.y - world.y * self.zoom,
@@ -214,10 +226,12 @@ impl Interaction {
                             start,
                             origin,
                         } => {
-                            let position = Position::new(
-                                (origin.x() as f32 + point.x - start.x).round() as i32,
-                                (origin.y() as f32 + point.y - start.y).round() as i32,
-                            );
+                            let quantize = |value: f32| {
+                                if view.snap { (value / 20.0).round() * 20.0 } else { value.round() }
+                            };
+                            let position = if (point.x - start.x).abs() + (point.y - start.y).abs() > 2.0 {
+                                Position::new(quantize(origin.x() as f32 + point.x - start.x) as i32, quantize(origin.y() as f32 + point.y - start.y) as i32)
+                            } else { origin };
                             (position != origin).then_some((revision, Edit::Move(id, position)))
                         }
                         Gesture::Link { from, revision } => hit_pin(view, point, false, radius)
@@ -225,7 +239,7 @@ impl Interaction {
                         Gesture::Pan { .. } => None,
                     };
                     if let Some((revision, edit)) = command {
-                        shell.publish(Message::Commit(revision, edit));
+                        shell.publish(Message::Commit(view.tab, revision, edit));
                     }
                 }
             }
@@ -244,7 +258,7 @@ impl Interaction {
                     mouse::ScrollDelta::Pixels { y, .. } => *y / 40.0,
                 };
                 if amount.is_finite() {
-                    self.zoom = (self.zoom * 1.12_f32.powf(amount)).clamp(0.25, 2.0);
+                    self.zoom = (self.zoom * 1.15_f32.powf(amount)).clamp(0.2, 2.5);
                     self.offset = Vector::new(
                         screen.x - fixed.x * self.zoom,
                         screen.y - fixed.y * self.zoom,
