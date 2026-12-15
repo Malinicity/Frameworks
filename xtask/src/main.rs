@@ -108,15 +108,18 @@ fn run(runner: &mut Runner) -> io::Result<()> {
         }
     }
     match action.as_deref() {
-        Some("lint") if godot.is_none() && !open => {
+        Some("lint") if !open => {
+            native::prepare(runner, godot)?;
             lint(runner)?;
             runner.note("FRAMEWORKS_LINT_PASS (native tests NOT_RUN)")
         }
-        Some("check") if godot.is_none() && !open => {
+        Some("check") if !open => {
+            native::prepare(runner, godot)?;
             check(runner)?;
             runner.note("FRAMEWORKS_CHECK_PASS (native tests NOT_RUN)")
         }
-        Some("test") if godot.is_none() && !open => {
+        Some("test") if !open => {
+            native::prepare(runner, godot)?;
             test(runner)?;
             runner.note("FRAMEWORKS_TEST_PASS (native tests NOT_RUN)")
         }

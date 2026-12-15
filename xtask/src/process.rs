@@ -20,6 +20,7 @@ pub struct Runner {
     dir: PathBuf,
     report: File,
     cargo: PathBuf,
+    godot: Option<PathBuf>,
 }
 
 impl Runner {
@@ -28,7 +29,16 @@ impl Runner {
         fs::create_dir_all(&dir)?;
         let report = File::create(dir.join("verify.log"))?;
         let cargo = env::var_os("CARGO").map_or_else(|| PathBuf::from("cargo"), PathBuf::from);
-        Ok(Self { dir, report, cargo })
+        Ok(Self {
+            dir,
+            report,
+            cargo,
+            godot: None,
+        })
+    }
+
+    pub fn set_godot(&mut self, path: PathBuf) {
+        self.godot = Some(path);
     }
 
     pub fn note(&mut self, message: &str) -> io::Result<()> {
@@ -65,7 +75,11 @@ impl Runner {
             .concat(),
         )?;
         let output = File::create(&path)?;
-        let mut child = Command::new(program)
+        let mut command = Command::new(program);
+        if let Some(engine) = &self.godot {
+            command.env("GDRUST_GODOT_BIN", engine);
+        }
+        let mut child = command
             .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::from(output.try_clone()?))
