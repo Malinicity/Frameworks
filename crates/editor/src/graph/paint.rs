@@ -253,8 +253,30 @@ impl Scene {
     }
 }
 
-fn mini_quad(renderer: &mut Renderer, bounds: Rectangle, fill: Color, outline: Option<Color>, width: f32, radius: f32) {
-    renderer.fill_quad(Quad { bounds, border: Border { color: outline.map_or(Color::TRANSPARENT, |color| color), width, radius: radius.into() }, ..Default::default() }, fill);
+fn mini_quad(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    fill: Color,
+    outline: Option<Color>,
+    width: f32,
+    radius: f32,
+) {
+    let mut border = Border {
+        color: Color::TRANSPARENT,
+        width,
+        radius: radius.into(),
+    };
+    if let Some(color) = outline {
+        border.color = color;
+    }
+    renderer.fill_quad(
+        Quad {
+            bounds,
+            border,
+            ..Default::default()
+        },
+        fill,
+    );
 }
 
 fn quad(renderer: &mut Renderer, bounds: Rectangle, fill: Color, outline: Option<Color>) {
