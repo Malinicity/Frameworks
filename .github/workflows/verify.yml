@@ -1,7 +1,13 @@
 name: Verify
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -9,7 +15,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 15
     defaults:
       run:
         shell: cmd
@@ -19,6 +25,14 @@ jobs:
           persist-credentials: false
       - name: Rust toolchain
         run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+      - name: Cargo cache
+        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-rust-1.100.1-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: windows-rust-1.100.1-${{ hashFiles('Cargo.lock') }}-
       - name: Download Godot
         run: curl.exe --fail --location --retry 3 --output "${{ runner.temp }}\frameworks-godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip
       - name: Verify Godot archive digest
@@ -27,12 +41,11 @@ jobs:
         run: tar.exe -xf "${{ runner.temp }}\frameworks-godot.zip" -C "${{ runner.temp }}"
       - name: Verify native boundary
         run: cargo xtask verify --godot "${{ runner.temp }}\Godot_v4.7.2-stable_win64_console.exe"
-      - name: Verification logs
-        if: always()
+      - name: Failure logs
+        if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: verification
           path: |
             artifacts/local/
-            Cargo.lock
-          if-no-files-found: warn
+          if-no-files-found: ignore

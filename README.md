@@ -8,7 +8,7 @@ The native boundary implementation is under verification; no Blueprint parity, c
 
 ## Development
 
-The maintainer's Windows PC is the primary development and verification environment. The coding agent works in the repository. GitHub Actions is manual only, for independent verification; pushes do not start CI.
+The maintainer's Windows PC is the primary development and verification environment. The coding agent works in the repository. GitHub Actions runs one verification-only Windows job on pushes to main or manual dispatch, using the same Rust verifier and cached Cargo artifacts. No deployment or release packaging; local development remains primary.
 
 Frameworks is Rust-only for implementation and development tooling. No Python installation, scripts, packages or runtime dependencies are required or permitted. PowerShell is an optional interactive terminal only; no PowerShell, batch, Python or other scripting files implement development tooling. GDScript is used for generated Godot code and engine integration fixtures, not as the implementation of Frameworks.
 
