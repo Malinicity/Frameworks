@@ -39,10 +39,6 @@ jobs:
         run: certutil.exe -hashfile "${{ runner.temp }}\frameworks-godot.zip" SHA256 | findstr.exe /i /x a7e86c1dcbf8a1846f5f26c3d35a2bdd222459b5fc74c52f13f4422941e38001
       - name: Extract Godot
         run: tar.exe -xf "${{ runner.temp }}\frameworks-godot.zip" -C "${{ runner.temp }}"
-      - name: Resolve migrated dependency lock
-        run: cargo generate-lockfile
-      - name: Record resolved lock
-        run: type Cargo.lock
       - name: Verify native boundary
         run: cargo xtask verify --godot "${{ runner.temp }}\Godot_v4.8-stable_win64_console.exe"
       - name: Failure logs

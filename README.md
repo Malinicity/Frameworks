@@ -42,7 +42,7 @@ Build the editor and open the development project without waiting for the full r
 cargo xtask editor --open
 ```
 
-The editor command is a build, not an acceptance test. The verify command runs all current automated checks and prints a scoped result. Share `artifacts/local/verify.log` and any failing engine log from the same directory. Cargo reuses local artifacts; do not routinely delete target or .godot. The API feature migration requires regenerating Cargo.lock once with `cargo generate-lockfile`; commit the resolved lock before accepting the migration. Subsequent verification uses the committed locked dependency graph. The first build downloads and compiles dependencies; subsequent builds reuse local artifacts. Verification uses locked dependencies.
+The editor command is a build, not an acceptance test. The verify command runs all current automated checks and prints a scoped result. Share `artifacts/local/verify.log` and any failing engine log from the same directory. Cargo reuses local artifacts; do not routinely delete target or .godot. The committed Cargo.lock contains the exact resolved dependencies used in the successful Godot 4.8 API migration run. All normal verification uses the committed locked dependency graph. The first build downloads and compiles dependencies; subsequent builds reuse local artifacts. Verification uses locked dependencies.
 
 The verification project is not a distribution package. Actual GUI, export and remaining boundary acceptance are separate from this current automated scope.
 
