@@ -10,6 +10,8 @@ The native boundary implementation is under verification; no Blueprint parity, c
 
 The maintainer's Windows PC is the primary development and verification environment. The coding agent works in the repository. GitHub Actions is manual only, for independent verification; pushes do not start CI.
 
+Frameworks is Rust-only for implementation and development tooling. No Python installation, scripts, packages or runtime dependencies are required or permitted. PowerShell is a Windows launcher; GDScript is used for generated Godot code and engine integration fixtures, not as the implementation of Frameworks.
+
 Requirements: Windows x86_64, PowerShell 7, Git, Rust via rustup (the repository pins Rust 1.100.1), Visual Studio Build Tools with Desktop development with C++ and Windows SDK, and Godot 4.7.2 (Steam or official). Close the Frameworks Godot project before rebuilding the DLL.
 
 Clone once:
