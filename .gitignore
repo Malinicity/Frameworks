@@ -4,3 +4,4 @@
 /project/addons/frameworks/bin/*.pdb
 /project/*.log
 /artifacts/local/
+/.idea/

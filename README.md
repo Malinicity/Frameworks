@@ -8,7 +8,7 @@ The selected visual workspace is Iced 0.14.0 ([design](docs/editor-design.md)); 
 
 ## Development
 
-The maintainer's Windows PC is the primary development and verification environment. The coding agent works in the repository. GitHub Actions runs one verification-only Windows job on pushes to main or manual dispatch, using the same Rust verifier and cached Cargo artifacts. No deployment or release packaging; local development remains primary.
+The maintainer's Windows PC is the development and verification environment. The coding agent publishes cohesive updates to the repository; the maintainer pulls and runs verification from the RustRover terminal. Hosted CI is suspended by owner decision; no automatic or manual GitHub Actions workflow is active in this repository. Reintroduce hosted verification only with explicit owner authorization. All existing verification requirements remain in force.
 
 Frameworks is Rust-only for implementation and development tooling. No Python installation, scripts, packages or runtime dependencies are required or permitted. PowerShell is an optional interactive terminal only; no PowerShell, batch, Python or other scripting files implement development tooling. GDScript is used for generated Godot code and engine integration fixtures, not as the implementation of Frameworks.
 
@@ -42,7 +42,7 @@ Build the editor and open the development project without waiting for the full r
 cargo xtask editor --open
 ```
 
-The editor command is a build, not an acceptance test. The verify command runs all current automated checks and prints a scoped result. Share `artifacts/local/verify.log` and any failing engine log from the same directory. Cargo reuses local artifacts; do not routinely delete target or .godot. The Iced dependency graph is committed in Cargo.lock, as resolved by Cargo in CI run 49629207481. Normal verification uses the committed lock; compilation and tests must still pass. The first build downloads and compiles dependencies; subsequent builds reuse local artifacts. Verification uses locked dependencies.
+The editor command is a build, not an acceptance test. The verify command runs all current automated checks and prints a scoped result. Share `artifacts/local/verify.log` and any failing engine log from the same directory. Cargo reuses local artifacts; do not routinely delete target or .godot. The Iced dependency graph is committed in Cargo.lock, as resolved by Cargo in CI run 49629207481. Normal verification uses the committed lock. The last hosted run passed it; each new revision must still be checked locally. The first build downloads and compiles dependencies; subsequent builds reuse local artifacts. Verification uses locked dependencies.
 
 The verification command also executes a real breakpoint on the mapped line of a generated script in a project that has no Frameworks extension. Install Godot 4.8 export templates to execute the independent Windows debug and release consumers (generated-only and native):
 
@@ -50,7 +50,7 @@ The verification command also executes a real breakpoint on the mapped line of a
 cargo xtask export
 ```
 
-For templates outside the default Godot installation, pass `--templates PATH`. CI exercises the same command and caches the official Windows x86_64 templates. Exported executables are verification fixtures under `artifacts/local/consumer`, not distribution packages. Actual GUI observation and release certification remain separate. The supported Rust minimum is the verified pinned 1.100.1 toolchain; no lower version is certified.
+For templates outside the default Godot installation, pass `--templates PATH`. The maintainer executes this command locally when export verification is required. The last hosted run, [49632317613](https://github.com/Malinicity/Frameworks/actions/runs/49632317613), passed the automated checks and exports at revision 48410defccd377d8da697a23685c8d0472153613; GUI was NOT_RUN. This is historical evidence, not a substitute for validation of a subsequent revision. Exported executables are verification fixtures under `artifacts/local/consumer`, not distribution packages. Actual GUI observation and release certification remain separate. The supported Rust minimum is the verified pinned 1.100.1 toolchain; no lower version is certified.
 
 
 Open the independent native editor (not the HTML reference):
