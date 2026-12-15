@@ -35,7 +35,11 @@ impl Runner {
 
     pub fn cargo(&mut self, name: &str, args: &[&str]) -> io::Result<String> {
         let cargo = self.cargo.clone();
-        self.run(name, &cargo, args, 1800)
+        let mut locked = args.to_vec();
+        if matches!(args.first().copied(), Some("build" | "test" | "clippy")) {
+            locked.insert(1, "--locked");
+        }
+        self.run(name, &cargo, &locked, 1800)
     }
 
     pub fn run(
@@ -83,10 +87,7 @@ impl Runner {
         let captured = String::from_utf8_lossy(&fs::read(&path)?).into_owned();
         self.note(&captured)?;
         if !status.success() {
-            return Err(failure(format!(
-                "{name}: {status}; see {}",
-                path.display()
-            )));
+            return Err(failure(format!("{name}: {status}; see {}", path.display())));
         }
         Ok(captured)
     }

@@ -40,7 +40,7 @@ Build the editor and open the development project without waiting for the full r
 cargo xtask editor --open
 ```
 
-The editor command is a build, not an acceptance test. The verify command runs all current automated checks and prints a scoped result. Share `artifacts/local/verify.log` and any failing engine log from the same directory. Cargo reuses local artifacts; do not routinely delete target or .godot. The first run resolves dependencies and can be slower. Cargo.lock must be committed once the exact resolved file is obtained.
+The editor command is a build, not an acceptance test. The verify command runs all current automated checks and prints a scoped result. Share `artifacts/local/verify.log` and any failing engine log from the same directory. Cargo reuses local artifacts; do not routinely delete target or .godot. The committed Cargo.lock fixes the resolved dependency graph. The first build downloads and compiles dependencies; subsequent builds reuse local artifacts. Verification uses locked dependencies.
 
 The verification project is not a distribution package. Actual GUI, export and remaining boundary acceptance are separate from this current automated scope.
 
