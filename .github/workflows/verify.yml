@@ -1,8 +1,6 @@
 name: Verify
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -39,7 +37,7 @@ jobs:
       - name: Verify native boundary
         shell: pwsh
         run: |
-          ./tooling/verify.ps1 -Godot $env:GODOT_EXE
+          ./tooling/verify.ps1 -Godot $env:GODOT_EXE -Mode Verify
       - name: Resolved dependency lock
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

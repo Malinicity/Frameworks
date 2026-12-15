@@ -35,7 +35,7 @@ fn check() -> io::Result<()> {
     source_limits(Path::new("crates/visual/src"))?;
     source_limits(Path::new("crates/godot/src"))?;
     cargo(&["fmt", "--all", "--", "--check"])?;
-    cargo(&["check", "--workspace", "--all-targets", "--all-features"])?;
+    // Clippy performs the compiler checks for the same targets and features.
     cargo(&[
         "clippy",
         "--workspace",
