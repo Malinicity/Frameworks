@@ -39,7 +39,9 @@ impl IEditorPlugin for FrameworksEditor {
         // Keep the surface small while the product's canvas is evaluated.
         // This stable API also works without experimental editor dock bindings.
         #[allow(deprecated)]
-        let _button = self.base_mut().add_control_to_bottom_panel(&panel, "Frameworks");
+        let _button = self
+            .base_mut()
+            .add_control_to_bottom_panel(&panel, "Frameworks");
         self.panel = Some(panel);
         godot_print!("FRAMEWORKS_EDITOR_ATTACHED");
     }
