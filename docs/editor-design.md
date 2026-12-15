@@ -57,3 +57,26 @@ Context menus: empty canvas search/paste/comment; node rename/copy/delete/duplic
 ## First functional delivery and acceptance
 
 After design and feasibility, build real create/open, context search/add typed nodes, selection/move, connect/refuse/replace/disconnect, delete, clipboard, undo/redo, save/reopen, inspector and feedback in one vertical. Implemented menus work; unavailable compile/debug actions show why. No demo-only model or placeholder enabled buttons. No GAS port before roadmap; no VM/test platform. Record actual Iced/Godot integration and GUI interaction, screen reader, DPI, contrast and teardown. Use existing canon budgets: 100/1,000 nodes p95 <=16.7ms, 10,000 <=33.3ms, input <=50ms, warm search <=100ms. Preserve strict lint, 450 LOC, architecture and all existing tests. No production implementation or benchmark claim in this document.
+
+
+## Interactive HTML reference
+
+[Frameworks_Mockup.html](Frameworks_Mockup.html) is the interactive visual reference for the approved graphite/champagne desktop workspace. Download the raw file and open it in a local desktop browser. It is self-contained and needs no server, installation, external font, CDN or JavaScript dependency. This is a design artifact under docs, not production Frameworks code or a new runtime/backend. The native Rust/Iced implementation must reproduce its approved visual hierarchy, proportions, color tokens, control states and interactions; any required deviation needs explicit review. The previous generated image is the aesthetic direction, not a pixel-level implementation or executable evidence.
+
+The reference contains nine main menus, four nested menu groups, 103 unique top-level command IDs, contextual node/pin/wire/frame/canvas actions, actual sample graph edits, history, selection, typed connections, search, inspector, resizable docks, minimap, settings and local document import/export. Compile/build/run/debug, external Godot services and future GAS_Core are explicitly marked prototype previews/simulations or unavailable; no native build or engine execution is claimed. The Rust source preview is illustrative, not a complete semantic lowering. Browser document JSON is prototype data only, not an approved production persistence format. No Iced or Godot dependency is introduced by the HTML.
+
+Visual translation to Iced 0.14.0:
+
+| HTML reference primitive | Native Iced counterpart |
+|---|---|
+| Solid color surfaces, rounded borders, subtle shadows | Container/Button/TextInput styles, Border, Shadow |
+| Resizable column and row panels | PaneGrid, Row, Column, Container |
+| Text, icons, inputs, selects, checkboxes, scroll | Text, SVG or vector path icons, TextInput, PickList, Checkbox, Scrollable |
+| Popup menus, submenus, contextual dialogs | Custom Widget/Overlay, Stack, keyboard and mouse events |
+| Graph grid, curves, nodes, pins, comment frames, minimap | Canvas Path, Frame, Fill, Stroke, Text, explicit transforms and clipping |
+| Focus/hover/selection/disabled/breakpoint states | Style catalog and explicit message-driven interaction state |
+| Source preview and diagnostics | TextEditor / Scrollable, typed read-only text and rows |
+
+No backdrop blur, unsupported CSS shader/filter, external renderer or browser-only visual effect is required. SVG is a reference drawing mechanism; reproduce its geometry with Iced Canvas or supported SVG widgets. The reference uses regular alpha compositing, flat fills, borders and simple shadows; its Iced reproduction is still subject to actual native implementation and visual comparison. References: [Iced widgets](https://docs.rs/iced/0.14.0/iced/widget/index.html), [Canvas](https://docs.rs/iced/0.14.0/iced/widget/canvas/index.html), [PaneGrid](https://docs.rs/iced/0.14.0/iced/widget/pane_grid/index.html), [container style](https://docs.rs/iced/0.14.0/iced/widget/container/struct.Style.html).
+
+Browser evidence, 2026-12-15: JavaScript syntax check and Chromium interaction checks at 1920x1080 and 1648x928 passed. Opened every main menu and nested group; created nodes; dragged and canceled; replaced/rejected typed links; undo/redo; edited inspector defaults/names; clipboard duplicate/delete; collapse/expand; mock build/debugger; document download and re-open; context menu; pane resize and dark high contrast. No uncaught JavaScript errors in those exercised cases. The test environment disallowed local URL navigation, so the exact file was loaded as page content and browser storage was substituted in the harness; actual native Iced behavior and every possible command sequence remain unverified. This does not change production verification or the required interactive reference acceptance.
