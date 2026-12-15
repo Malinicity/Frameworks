@@ -196,6 +196,7 @@ Make classification trivial: write new large tests in `tests/`, `benches/`, or e
 | `cargo xtask test` | `cargo test` and available integrations. Allow Cargo/module filters for iteration. |
 | `cargo xtask parity` | Compare original GAS/port and visual programs when available. |
 | `cargo xtask bench` | Invoke benchmarks for measured area; retain equivalent comparison and results. |
+| `cargo xtask visual` | Scoped iteration: shared source/format policies, strict locked Clippy and tests for visual/editor/xtask only. Godot/GUI/export explicitly NOT_RUN; not full acceptance. |
 | `cargo xtask verify` | Checks and regression tests required for delivery, including current native Godot checks, not substituting previous CI results. |
 | `cargo xtask editor` | Compile/install the editor development library; optional `--open` launches Godot. Not an acceptance test. |
 | `cargo xtask dist` | Build/package for supported targets and run installation/export checks. |

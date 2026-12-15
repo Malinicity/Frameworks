@@ -1,5 +1,7 @@
+mod geometry;
 mod gesture;
 mod paint;
+mod shapes;
 
 use crate::studio::Message;
 use iced::advanced::widget::tree;
@@ -8,15 +10,33 @@ use iced::{Element, Event, Length, Rectangle, Renderer, Size, Theme, mouse};
 use std::cell::RefCell;
 use visual::graph::{Graph, NodeId, Revision};
 
+#[derive(Clone, Copy, Debug, Default)]
+pub enum CameraAction {
+    #[default]
+    FrameAll,
+    FrameSelection,
+    ZoomIn,
+    ZoomOut,
+    Reset,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CameraRequest {
+    pub sequence: u64,
+    pub action: CameraAction,
+}
+
 pub struct GraphView<'a> {
     pub graph: &'a Graph,
     pub revision: Revision,
     pub selected: Option<NodeId>,
+    pub camera: CameraRequest,
+    pub minimap: bool,
 }
 
 #[derive(Default)]
 struct State {
-    gesture: gesture::Interaction,
+    gesture: RefCell<gesture::Interaction>,
     paint: RefCell<paint::Scene>,
 }
 
@@ -54,9 +74,9 @@ impl Widget<Message, Theme, Renderer> for GraphView<'_> {
         _viewport: &Rectangle,
     ) {
         let state = tree.state.downcast_mut::<State>();
-        state
-            .gesture
-            .update(self, event, layout.bounds(), cursor, shell);
+        let gesture = state.gesture.get_mut();
+        gesture.apply_request(self, layout.bounds());
+        gesture.update(self, event, layout.bounds(), cursor, shell);
     }
 
     fn draw(
@@ -71,9 +91,11 @@ impl Widget<Message, Theme, Renderer> for GraphView<'_> {
     ) {
         let state = tree.state.downcast_ref::<State>();
         if let Some(clip) = layout.bounds().intersection(viewport) {
+            let mut gesture = state.gesture.borrow_mut();
+            gesture.apply_request(self, layout.bounds());
             state.paint.borrow_mut().draw(
                 self,
-                &state.gesture,
+                &gesture,
                 renderer,
                 layout.bounds(),
                 clip,

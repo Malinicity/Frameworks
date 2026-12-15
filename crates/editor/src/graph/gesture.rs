@@ -1,8 +1,8 @@
-use super::GraphView;
-use super::paint::{HEIGHT, WIDTH, anchor, origin};
+use super::geometry::{Minimap, anchor, bounds as node_bounds, extent, origin};
+use super::{CameraAction, GraphView};
 use crate::studio::Message;
 use iced::advanced::Shell;
-use iced::{Event, Point, Rectangle, Size, Vector, mouse};
+use iced::{Event, Point, Rectangle, Vector, mouse};
 use visual::graph::{Edit, Endpoint, Node, NodeId, Position, Revision};
 
 #[derive(Clone, Copy)]
@@ -27,6 +27,7 @@ pub struct Interaction {
     pub zoom: f32,
     pub offset: Vector,
     pub active: Option<Gesture>,
+    seen: Option<u64>,
 }
 
 impl Default for Interaction {
@@ -35,6 +36,7 @@ impl Default for Interaction {
             zoom: 0.9,
             offset: Vector::new(24.0, 44.0),
             active: None,
+            seen: None,
         }
     }
 }
@@ -47,7 +49,7 @@ fn hit_pin(view: &GraphView<'_>, point: Point, output: bool, radius: f32) -> Opt
             node.kind().inputs()
         };
         pins.iter().enumerate().find_map(|(index, (pin, _))| {
-            let endpoint = anchor(origin(node), output, index);
+            let endpoint = anchor(node, origin(node), output, index);
             let delta = endpoint - point;
             if delta.x * delta.x + delta.y * delta.y <= radius * radius {
                 Some(Endpoint {
@@ -62,6 +64,45 @@ fn hit_pin(view: &GraphView<'_>, point: Point, output: bool, radius: f32) -> Opt
 }
 
 impl Interaction {
+    pub fn apply_request(&mut self, view: &GraphView<'_>, bounds: Rectangle) {
+        if self.seen == Some(view.camera.sequence) || bounds.width <= 0.0 || bounds.height <= 0.0 {
+            return;
+        }
+        self.seen = Some(view.camera.sequence);
+        self.active = None;
+        match view.camera.action {
+            CameraAction::FrameAll | CameraAction::FrameSelection => {
+                let selected = match view.camera.action {
+                    CameraAction::FrameSelection => view.selected,
+                    _ => None,
+                };
+                if let Some(rect) = extent(view.graph, selected) {
+                    self.zoom = ((bounds.width - 60.0) / rect.width)
+                        .min((bounds.height - 60.0) / rect.height)
+                        .clamp(0.25, 1.0);
+                    self.offset = Vector::new(
+                        bounds.width * 0.5 - (rect.x + rect.width * 0.5) * self.zoom,
+                        bounds.height * 0.5 - (rect.y + rect.height * 0.5) * self.zoom,
+                    );
+                }
+            }
+            action => {
+                let center = Point::new(bounds.width * 0.5, bounds.height * 0.5);
+                let world = self.world(center);
+                self.zoom = match action {
+                    CameraAction::ZoomIn => self.zoom * 1.12,
+                    CameraAction::ZoomOut => self.zoom / 1.12,
+                    _ => 1.0,
+                }
+                .clamp(0.25, 2.0);
+                self.offset = Vector::new(
+                    center.x - world.x * self.zoom,
+                    center.y - world.y * self.zoom,
+                );
+            }
+        }
+    }
+
     pub fn world(&self, point: Point) -> Point {
         Point::new(
             (point.x - self.offset.x) / self.zoom,
@@ -105,6 +146,20 @@ impl Interaction {
                 if self.active.is_some() {
                     return;
                 }
+                if view.minimap
+                    && let Some(map) = Minimap::new(view.graph, bounds)
+                    && let Some(pointer) = cursor.position()
+                    && map.rect.contains(pointer)
+                {
+                    let world = map.point(pointer);
+                    self.offset = Vector::new(
+                        bounds.width * 0.5 - world.x * self.zoom,
+                        bounds.height * 0.5 - world.y * self.zoom,
+                    );
+                    shell.capture_event();
+                    shell.request_redraw();
+                    return;
+                }
                 if let Some(from) = hit_pin(view, point, true, radius) {
                     self.active = Some(Gesture::Link {
                         from,
@@ -112,7 +167,7 @@ impl Interaction {
                     });
                 } else {
                     let node = view.graph.nodes().rev().find(|node| {
-                        Rectangle::new(origin(node), Size::new(WIDTH, HEIGHT)).contains(point)
+                        node_bounds(node).contains(point)
                     });
                     if let Some(node) = node {
                         self.active = Some(Gesture::Move {
@@ -125,7 +180,7 @@ impl Interaction {
                     shell.publish(Message::Select(node.map(Node::id)));
                 }
             }
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Middle)) => {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Middle | mouse::Button::Right)) => {
                 if self.active.is_some() {
                     return;
                 }
@@ -174,7 +229,7 @@ impl Interaction {
                     }
                 }
             }
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Middle)) => {
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Middle | mouse::Button::Right)) => {
                 if !matches!(self.active, Some(Gesture::Pan { .. })) {
                     return;
                 }

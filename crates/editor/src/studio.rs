@@ -1,8 +1,11 @@
+mod menu;
 mod view;
 
+use crate::graph::{CameraAction, CameraRequest};
 use crate::theme;
 use iced::Element;
 use iced::widget::{container, text};
+use menu::Submenu;
 use visual::graph::{Edit, Endpoint, GraphError, Kind, NodeId, Pin, Position, Revision, Session};
 
 const NODE_RESERVE: usize = 16_384;
@@ -52,6 +55,12 @@ impl Menu {
 #[derive(Clone, Debug)]
 pub enum Message {
     Menu(Menu),
+    Submenu(Submenu),
+    Right(RightTab),
+    Dock(DockTab),
+    Camera(CameraAction),
+    Minimap,
+    Focus,
     Select(Option<NodeId>),
     Commit(Revision, Edit),
     Add(Kind),
@@ -67,6 +76,24 @@ pub enum Message {
     Diagnostics,
     Validate,
     About,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum RightTab {
+    #[default]
+    Inspector,
+    Palette,
+    Library,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum DockTab {
+    #[default]
+    Diagnostics,
+    References,
+    Source,
+    Debugger,
+    Output,
 }
 
 pub enum App {
@@ -102,6 +129,11 @@ pub struct Studio {
     session: Session,
     selected: Option<NodeId>,
     menu: Option<Menu>,
+    submenu: Option<Submenu>,
+    right: RightTab,
+    dock: DockTab,
+    camera: CameraRequest,
+    minimap: bool,
     search: String,
     name: String,
     status: &'static str,
@@ -116,12 +148,12 @@ fn sample(session: &mut Session) -> Result<(), GraphError> {
             .apply(session.revision(), Edit::Add(kind, Position::new(x, y)))?
             .ok_or(GraphError::MissingNode)
     };
-    let event = add(Kind::Damage, 20, 100)?;
-    let health = add(Kind::Health, 20, 260)?;
-    let subtract = add(Kind::Subtract, 245, 220)?;
-    let setter = add(Kind::SetHealth, 480, 100)?;
-    let compare = add(Kind::Compare, 480, 260)?;
-    let branch = add(Kind::Branch, 710, 100)?;
+    let event = add(Kind::Damage, 34, 115)?;
+    let health = add(Kind::Health, 62, 265)?;
+    let subtract = add(Kind::Subtract, 268, 190)?;
+    let setter = add(Kind::SetHealth, 493, 112)?;
+    let compare = add(Kind::Compare, 493, 276)?;
+    let branch = add(Kind::Branch, 719, 112)?;
     for (a, ap, b, bp) in [
         (event, Pin::Next, setter, Pin::Enter),
         (setter, Pin::Next, branch, Pin::Enter),
@@ -144,12 +176,23 @@ impl Studio {
     fn new() -> Result<Self, GraphError> {
         let mut session = Session::new(NODE_RESERVE, HISTORY_RESERVE)?;
         sample(&mut session)?;
+        let selected = session.graph().nodes().find(|node| node.kind() == Kind::SetHealth);
+        let mut name = String::with_capacity(320);
+        if let Some(node) = selected {
+            name.push_str(node.title());
+        }
+        let selected = selected.map(visual::graph::Node::id);
         Ok(Self {
             session,
-            selected: None,
+            selected,
             menu: None,
+            submenu: None,
+            right: RightTab::Inspector,
+            dock: DockTab::Source,
+            camera: CameraRequest::default(),
+            minimap: true,
             search: String::new(),
-            name: String::new(),
+            name,
             status: "Sample document · Godot disconnected",
             explorer: true,
             inspector: true,
@@ -179,13 +222,41 @@ impl Studio {
     fn update(&mut self, message: Message) {
         if !matches!(
             &message,
-            Message::Menu(_) | Message::Search(_) | Message::Name(_)
+            Message::Menu(_) | Message::Submenu(_) | Message::Search(_) | Message::Name(_)
         ) {
             self.menu = None;
+            self.submenu = None;
         }
         let revision = self.session.revision();
         match message {
-            Message::Menu(menu) => self.menu = (self.menu != Some(menu)).then_some(menu),
+            Message::Menu(menu) => {
+                self.menu = (self.menu != Some(menu)).then_some(menu);
+                self.submenu = None;
+            }
+            Message::Submenu(menu) => {
+                self.submenu = (self.submenu != Some(menu)).then_some(menu);
+            }
+            Message::Right(tab) => {
+                self.right = tab;
+                self.inspector = true;
+            }
+            Message::Dock(tab) => {
+                self.dock = tab;
+                self.diagnostics = true;
+            }
+            Message::Camera(action) => {
+                if let Some(sequence) = self.camera.sequence.checked_add(1) {
+                    self.camera = CameraRequest { sequence, action };
+                } else {
+                    self.status = GraphError::Exhausted.message();
+                }
+            }
+            Message::Minimap => self.minimap = !self.minimap,
+            Message::Focus => {
+                let visible = !self.explorer && !self.inspector;
+                self.explorer = visible;
+                self.inspector = visible;
+            }
             Message::Select(id) => self.select(id),
             Message::Commit(revision, edit) => self.commit(revision, edit),
             Message::Add(kind) => {

@@ -1,0 +1,280 @@
+use super::{DockTab, Menu, Message, RightTab, Studio};
+use crate::{graph::CameraAction, theme};
+use iced::widget::{button, column, container, row, space, text};
+use iced::{Element, Fill};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Submenu {
+    Export,
+    Align,
+    Connections,
+    Zoom,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Command {
+    Undo,
+    Redo,
+    Duplicate,
+    Delete,
+    Rename,
+    Validate,
+    Palette,
+    Explorer,
+    Inspector,
+    Dock(DockTab),
+    Minimap,
+    Focus,
+    Camera(CameraAction),
+    About,
+}
+
+impl Command {
+    pub(super) fn message(self, studio: &Studio) -> Option<Message> {
+        let selected = studio.selected.is_some();
+        match self {
+            Self::Undo => studio.session.can_undo().then_some(Message::Undo),
+            Self::Redo => studio.session.can_redo().then_some(Message::Redo),
+            Self::Duplicate => selected.then_some(Message::Duplicate),
+            Self::Delete => selected.then_some(Message::Delete),
+            Self::Rename => selected.then_some(Message::Rename),
+            Self::Validate => Some(Message::Validate),
+            Self::Palette => Some(Message::Right(RightTab::Palette)),
+            Self::Explorer => Some(Message::Explorer),
+            Self::Inspector => Some(Message::Inspector),
+            Self::Dock(tab) => Some(Message::Dock(tab)),
+            Self::Minimap => Some(Message::Minimap),
+            Self::Focus => Some(Message::Focus),
+            Self::Camera(action) => Some(Message::Camera(action)),
+            Self::About => Some(Message::About),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Entry {
+    Action(&'static str, &'static str, Option<Command>),
+    Group(&'static str, Submenu),
+    Divider,
+}
+
+use Command as C;
+use Entry::{Action as A, Divider as D, Group as G};
+
+fn entries(menu: Menu) -> &'static [Entry] {
+    match menu {
+        Menu::File => &[
+            A("New Project…", "", None),
+            A("New Graph…", "Ctrl+N", None),
+            A("Open Graph / Project…", "Ctrl+O", None),
+            A("Open Recent…", "", None),
+            D,
+            A("Save", "Ctrl+S", None),
+            A("Save All", "Ctrl+Shift+S", None),
+            A("Save As…", "", None),
+            A("Revert to Saved…", "", None),
+            D,
+            G("Export", Submenu::Export),
+            A("Project Settings…", "", None),
+            A("Preferences…", "Ctrl+,", None),
+            A("Close Tab", "Ctrl+W", None),
+            A("Close Project…", "", None),
+        ],
+        Menu::Edit => &[
+            A("Undo", "Ctrl+Z", Some(C::Undo)),
+            A("Redo", "Ctrl+Shift+Z", Some(C::Redo)),
+            D,
+            A("Cut", "Ctrl+X", None),
+            A("Copy", "Ctrl+C", None),
+            A("Paste", "Ctrl+V", None),
+            A("Duplicate", "Ctrl+D", Some(C::Duplicate)),
+            A("Delete", "Del", Some(C::Delete)),
+            A("Select All", "Ctrl+A", None),
+            D,
+            A("Find…", "Ctrl+F", None),
+            A("Command Palette…", "", None),
+            A("Keyboard Shortcuts…", "", None),
+            A("Preferences…", "", None),
+        ],
+        Menu::Graph => &[
+            A("Add Node…", "", Some(C::Palette)),
+            A("Add Variable…", "", None),
+            A("Add Function…", "", None),
+            A("Add Macro…", "", None),
+            A("Add Signal…", "", None),
+            A("Add Comment Frame", "C", None),
+            A("Insert Reroute", "R", None),
+            D,
+            A("Collapse to Function…", "", None),
+            A("Collapse to Macro…", "", None),
+            A("Expand Node", "", None),
+            G("Align & Distribute", Submenu::Align),
+            A("Auto Arrange", "", None),
+            A("Frame Selection", "", Some(C::Camera(CameraAction::FrameSelection))),
+            A("Frame All", "", Some(C::Camera(CameraAction::FrameAll))),
+            G("Connections", Submenu::Connections),
+            D,
+            A("Validate Graph", "", Some(C::Validate)),
+            A("Graph Settings…", "", None),
+        ],
+        Menu::Refactor => &[
+            A("Rename…", "", Some(C::Rename)),
+            A("Find References", "", Some(C::Dock(DockTab::References))),
+            A("Go to Definition", "F12", None),
+            A("Promote to Variable…", "", None),
+            A("Change Signature…", "", None),
+            A("Replace Node…", "", None),
+            A("Extract Function…", "", None),
+            A("Inline / Expand", "", None),
+        ],
+        Menu::Build => &[
+            A("Check Graph", "", Some(C::Validate)),
+            A("Compile", "Ctrl+B", None),
+            A("Build Debug", "", None),
+            A("Build Release", "", None),
+            A("Cancel Build", "", None),
+            D,
+            A("Show Generated Rust", "", Some(C::Dock(DockTab::Source))),
+            A("Build Settings…", "", None),
+        ],
+        Menu::Debug => &[
+            A("Run", "F5", None),
+            A("Stop", "Shift+F5", None),
+            A("Pause", "F6", None),
+            A("Continue", "", None),
+            D,
+            A("Step Into", "F11", None),
+            A("Step Over", "F10", None),
+            A("Step Out", "Shift+F11", None),
+            A("Toggle Breakpoint", "F9", None),
+            A("Clear Breakpoints", "", None),
+            D,
+            A("Watches…", "", None),
+            A("Instances…", "", None),
+            A("Call Stack", "", None),
+            A("Profiler…", "", None),
+        ],
+        Menu::View => &[
+            A("Project Explorer", "", Some(C::Explorer)),
+            A("Inspector", "", Some(C::Inspector)),
+            A("Diagnostics", "", Some(C::Dock(DockTab::Diagnostics))),
+            A("Find References", "", Some(C::Dock(DockTab::References))),
+            A("Generated Source", "", Some(C::Dock(DockTab::Source))),
+            A("Debugger", "", Some(C::Dock(DockTab::Debugger))),
+            A("Output", "", Some(C::Dock(DockTab::Output))),
+            A("Minimap", "", Some(C::Minimap)),
+            A("Focus Mode", "", Some(C::Focus)),
+            G("Zoom", Submenu::Zoom),
+            A("Snap to Grid", "", None),
+            A("Reset Workspace", "", None),
+            A("Dark High Contrast", "", None),
+        ],
+        Menu::Tools => &[
+            A("Godot Scene Picker…", "", None),
+            A("Resource Picker…", "", None),
+            A("Open in Godot…", "", None),
+            A("Sync Project Catalog", "", None),
+            A("Dependency Inspector…", "", None),
+            A("Validate Project", "", None),
+            A("GAS_Core Browser…", "", None),
+            A("Connection Settings…", "", None),
+        ],
+        Menu::Help => &[
+            A("Documentation", "F1", None),
+            A("Keyboard Shortcuts…", "", None),
+            A("Report Issue…", "", None),
+            A("About Frameworks…", "", Some(C::About)),
+            A("Environment Info…", "", None),
+        ],
+    }
+}
+
+fn subentries(menu: Submenu) -> &'static [Entry] {
+    match menu {
+        Submenu::Export => &[
+            A("Rust Native Debug…", "", None),
+            A("Rust Native Release…", "", None),
+            A("Rust Source…", "", None),
+            A("Graph Document…", "", None),
+        ],
+        Submenu::Align => &[
+            A("Align Left", "", None),
+            A("Align Center", "", None),
+            A("Align Right", "", None),
+            A("Align Top", "", None),
+            A("Align Middle", "", None),
+            A("Align Bottom", "", None),
+            A("Distribute Horizontally", "", None),
+            A("Distribute Vertically", "", None),
+        ],
+        Submenu::Connections => &[
+            A("Connect Pins…", "", None),
+            A("Disconnect Selection", "", None),
+            A("Disconnect All Selected Pins", "", None),
+        ],
+        Submenu::Zoom => &[
+            A("Zoom In", "", Some(C::Camera(CameraAction::ZoomIn))),
+            A("Zoom Out", "", Some(C::Camera(CameraAction::ZoomOut))),
+            A("Reset Zoom", "", Some(C::Camera(CameraAction::Reset))),
+            A("Frame All", "", Some(C::Camera(CameraAction::FrameAll))),
+        ],
+    }
+}
+
+impl Menu {
+    pub(super) const fn width(self) -> f32 {
+        match self {
+            Self::File | Self::Edit | Self::View | Self::Help => 48.0,
+            Self::Graph | Self::Build | Self::Tools => 58.0,
+            Self::Refactor => 74.0,
+            Self::Debug => 62.0,
+        }
+    }
+
+    pub(super) fn offset(self) -> f32 {
+        210.0 + Self::ALL.iter().take_while(|menu| **menu != self).map(|menu| menu.width()).sum::<f32>()
+    }
+}
+
+impl Studio {
+    fn entry_panel(&self, entries: &[Entry]) -> Element<'_, Message> {
+        let mut items = column![].spacing(1);
+        for entry in entries {
+            let (label, shortcut, message, selected) = match *entry {
+                Entry::Divider => {
+                    items = items.push(container(space::horizontal()).height(1).style(theme::divider));
+                    continue;
+                }
+                Entry::Action(label, shortcut, command) => {
+                    (label, shortcut, command.and_then(|command| command.message(self)), false)
+                }
+                Entry::Group(label, submenu) => {
+                    (label, "›", Some(Message::Submenu(submenu)), self.submenu == Some(submenu))
+                }
+            };
+            items = items.push(
+                button(row![
+                    text(label).size(12),
+                    space::horizontal(),
+                    text(shortcut).size(11).color(theme::MUTED),
+                ].align_y(iced::alignment::Vertical::Center))
+                .width(Fill)
+                .height(29)
+                .padding([4, 8])
+                .style(if selected { theme::selected } else { theme::flat })
+                .on_press_maybe(message),
+            );
+        }
+        container(items).padding(5).width(258).style(theme::popup).into()
+    }
+
+    pub(super) fn menu_panel(&self, menu: Menu) -> Element<'_, Message> {
+        let mut panels = row![self.entry_panel(entries(menu))].spacing(3);
+        if let Some(submenu) = self.submenu {
+            panels = panels.push(self.entry_panel(subentries(submenu)));
+        }
+        container(panels)
+            .padding(iced::Padding { left: menu.offset(), ..Default::default() })
+            .into()
+    }
+}
