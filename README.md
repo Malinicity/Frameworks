@@ -12,7 +12,7 @@ The maintainer's Windows PC is the primary development and verification environm
 
 Frameworks is Rust-only for implementation and development tooling. No Python installation, scripts, packages or runtime dependencies are required or permitted. PowerShell is an optional interactive terminal only; no PowerShell, batch, Python or other scripting files implement development tooling. GDScript is used for generated Godot code and engine integration fixtures, not as the implementation of Frameworks.
 
-Requirements: Windows x86_64, Git, Rust via rustup (the repository pins Rust 1.100.1), Visual Studio Build Tools with Desktop development with C++ and Windows SDK, and Godot 4.8 stable (Steam or official). Close the Frameworks Godot project before rebuilding the DLL. The pinned gdext 0.5.6 bindings currently expose API 4.7; Godot 4.8 is the required runtime and verification target. The newer API level will be adopted when released and verified.
+Requirements: Windows x86_64, Git, Rust via rustup (the repository pins Rust 1.100.1), Visual Studio Build Tools with Desktop development with C++ and Windows SDK, and Godot 4.8 stable (Steam or official). Close the Frameworks Godot project before rebuilding the DLL. The pinned gdext 0.5.6 generator uses its supported api-custom feature to generate bindings directly from Godot 4.8, including the native interface; there is no prebuilt 4.7 API fallback. All build, lint and test commands locate and validate the exact 4.8 editor and pass it to Cargo as GDRUST_GODOT_BIN.
 
 Clone once:
 
@@ -42,7 +42,7 @@ Build the editor and open the development project without waiting for the full r
 cargo xtask editor --open
 ```
 
-The editor command is a build, not an acceptance test. The verify command runs all current automated checks and prints a scoped result. Share `artifacts/local/verify.log` and any failing engine log from the same directory. Cargo reuses local artifacts; do not routinely delete target or .godot. The committed Cargo.lock fixes the resolved dependency graph. The first build downloads and compiles dependencies; subsequent builds reuse local artifacts. Verification uses locked dependencies.
+The editor command is a build, not an acceptance test. The verify command runs all current automated checks and prints a scoped result. Share `artifacts/local/verify.log` and any failing engine log from the same directory. Cargo reuses local artifacts; do not routinely delete target or .godot. The API feature migration requires regenerating Cargo.lock once with `cargo generate-lockfile`; commit the resolved lock before accepting the migration. Subsequent verification uses the committed locked dependency graph. The first build downloads and compiles dependencies; subsequent builds reuse local artifacts. Verification uses locked dependencies.
 
 The verification project is not a distribution package. Actual GUI, export and remaining boundary acceptance are separate from this current automated scope.
 

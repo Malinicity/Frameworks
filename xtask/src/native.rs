@@ -72,6 +72,7 @@ pub fn prepare(runner: &mut Runner, explicit: Option<PathBuf>) -> io::Result<Pat
     {
         return Err(failure(["unexpected Godot version: ", &version].concat()));
     }
+    runner.set_godot(engine.clone());
     Ok(engine)
 }
 
