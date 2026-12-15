@@ -44,7 +44,13 @@ cargo xtask editor --open
 
 The editor command is a build, not an acceptance test. The verify command runs all current automated checks and prints a scoped result. Share `artifacts/local/verify.log` and any failing engine log from the same directory. Cargo reuses local artifacts; do not routinely delete target or .godot. The committed Cargo.lock contains the exact resolved dependencies used in the successful Godot 4.8 API migration run. All normal verification uses the committed locked dependency graph. The first build downloads and compiles dependencies; subsequent builds reuse local artifacts. Verification uses locked dependencies.
 
-The verification project is not a distribution package. Actual GUI, export and remaining boundary acceptance are separate from this current automated scope.
+The verification command also executes a real breakpoint on the mapped line of a generated script in a project that has no Frameworks extension. Install Godot 4.8 export templates to execute the independent Windows debug and release consumers (generated-only and native):
+
+```powershell
+cargo xtask export
+```
+
+For templates outside the default Godot installation, pass `--templates PATH`. CI exercises the same command and caches the official Windows x86_64 templates. Exported executables are verification fixtures under `artifacts/local/consumer`, not distribution packages. Actual GUI observation and release certification remain separate. The supported Rust minimum is the verified pinned 1.100.1 toolchain; no lower version is certified.
 
 ## License
 

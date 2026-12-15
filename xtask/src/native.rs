@@ -7,7 +7,7 @@ use std::process::Command;
 
 const DLL: &str = "project/addons/frameworks/bin/frameworks.dll";
 
-fn prefer_console(path: PathBuf) -> PathBuf {
+pub fn prefer_console(path: PathBuf) -> PathBuf {
     if let (Some(parent), Some(stem)) = (path.parent(), path.file_stem()) {
         for suffix in [".console.exe", "_console.exe"] {
             let candidate = parent.join([stem.to_string_lossy().as_ref(), suffix].concat());
@@ -76,7 +76,7 @@ pub fn prepare(runner: &mut Runner, explicit: Option<PathBuf>) -> io::Result<Pat
     Ok(engine)
 }
 
-fn target_dir() -> PathBuf {
+pub fn target_dir() -> PathBuf {
     env::var_os("CARGO_TARGET_DIR").map_or_else(|| PathBuf::from("target"), PathBuf::from)
 }
 
@@ -118,7 +118,7 @@ pub fn build_editor(runner: &mut Runner) -> io::Result<()> {
     register_extension()
 }
 
-fn engine_check(
+pub fn engine_check(
     runner: &mut Runner,
     engine: &Path,
     name: &str,
@@ -126,6 +126,10 @@ fn engine_check(
     markers: &[&str],
 ) -> io::Result<()> {
     let output = runner.run(name, engine, args, 180)?;
+    validate_output(name, &output, markers)
+}
+
+pub fn validate_output(name: &str, output: &str, markers: &[&str]) -> io::Result<()> {
     for line in output.lines() {
         let line = line.trim_start();
         if line.starts_with("ERROR:")
@@ -137,7 +141,10 @@ fn engine_check(
         }
     }
     for marker in markers {
-        if !output.lines().any(|line| line.trim() == *marker) {
+        if !output.lines().any(|line| {
+            let line = line.trim();
+            line == *marker || line.strip_prefix("debug> ") == Some(*marker)
+        }) {
             return Err(failure([name, ": missing evidence ", marker].concat()));
         }
     }
