@@ -21,7 +21,7 @@ git clone https://github.com/Malinicity/Frameworks.git
 cd Frameworks
 ```
 
-Strict compiler warnings and Clippy restrictions apply across the workspace, including tooling and tests. No unwrap/expect variants or formatting macros. Run `cargo lint` for the standalone lint check; full verification invokes the same alias.
+Strict compiler warnings and Clippy restrictions apply across the workspace, including tooling and tests. No unwrap/expect variants or formatting macros. Run `cargo lint` for the standalone lint check; full verification invokes the same Rust lint function. It runs Clippy on the locked workspace plus a minimal first-party source check for formatting macros generated internally by gdext.
 
 For each update, run from the repository root:
 

@@ -186,7 +186,7 @@ Make classification trivial: write new large tests in `tests/`, `benches/`, or e
 
 | Command | Responsibility |
 |---|---|
-| `cargo lint` | Clippy on the locked workspace, all targets and features; all warnings are errors. |
+| `cargo lint` | Clippy on the locked workspace, all targets and features, and the minimal first-party source policy check; all warnings are errors. |
 | `cargo xtask check` | Formatting, Clippy, production compilation, simple architecture, LOC, naming, dependency gates. |
 | `cargo xtask test` | `cargo test` and available integrations. Allow Cargo/module filters for iteration. |
 | `cargo xtask parity` | Compare original GAS/port and visual programs when available. |
@@ -199,7 +199,7 @@ Names are proposals, not available commands today. UI, network, export, and audi
 
 ### 4.3 Production gates using existing mechanisms
 
-All first-party Rust crates inherit workspace lint policy: compiler warnings are errors; Clippy forbids unwrap/expect families (including non-panicking fallbacks and unchecked variants) and formatting macros/functions. Use explicit Result/Option handling, typed errors, string construction and direct output. `cargo lint` is the canonical Clippy alias used by local verification and CI. Do not disable these lints or recreate a formatting macro. Third-party dependency internals are not first-party source.
+All first-party Rust crates inherit workspace lint policy: compiler warnings are errors; Clippy forbids unwrap/expect families (including non-panicking fallbacks and unchecked variants) and formatting macros/functions. Use explicit Result/Option handling, typed errors, string construction and direct output. `cargo lint` is the canonical Clippy alias used by local verification and CI. Do not disable these lints or recreate a formatting macro. Third-party dependency internals, including gdext-generated macro expansions, are not first-party source. Use Clippy's dedicated unwrap/expect lints rather than duplicating the unwrap paths in disallowed-methods; a narrow Git source check rejects direct low-level formatting argument and Godot logging macros that Clippy cannot distinguish from generated bindings. Do not add lint suppressions to handwritten code.
 
 - Select production packages and targets through Cargo; `cargo metadata` and module conventions for forbidden dependencies; simple physical LOC count; strict rustfmt/Clippy in production; `forbid(unsafe_code)` and suitable lints where applicable. Review contracts, ownership, and duplicated authority that tools cannot prove. Do not develop a universal Rust linter or own Cargo/Clippy equivalent.
 - Tests/xtask compile and execute, but are not required to be formatted/refactored according to production policies. If rustfmt or Clippy traverse tests, adjust scope through standard mechanisms or review the particular diagnostic; do not develop a diagnostic classifier. No massive allowlists, general suppression, or moving production into tooling. Test valid distribution features as used, not by irrelevant combinatorial feature enumeration.

@@ -6,7 +6,7 @@ use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 
 fn source_limits(path: &Path) -> io::Result<()> {
     for item in fs::read_dir(path)? {
@@ -32,13 +32,54 @@ fn source_limits(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+fn lint(runner: &mut Runner) -> io::Result<()> {
+    // Clippy cannot distinguish these gdext-generated calls from direct calls.
+    // Git checks only the first-party Rust source, including untracked files.
+    let output = Command::new("git")
+        .args([
+            "grep",
+            "--untracked",
+            "--exclude-standard",
+            "-n",
+            "-w",
+            "-E",
+            "format[_]args(_nl)?|godot[_](print|warn|error|script_error|script_warn)",
+            "--",
+            "*.rs",
+        ])
+        .output()?;
+    match output.status.code() {
+        Some(1) => (),
+        Some(0) => {
+            runner.note(&String::from_utf8_lossy(&output.stdout))?;
+            return Err(failure("prohibited first-party formatting construct"));
+        }
+        _ => {
+            runner.note(&String::from_utf8_lossy(&output.stderr))?;
+            return Err(failure("source policy check could not run"));
+        }
+    }
+    runner.cargo(
+        "clippy",
+        &[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--all-features",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    )?;
+    Ok(())
+}
+
 fn check(runner: &mut Runner) -> io::Result<()> {
     source_limits(Path::new("crates/visual/src"))?;
     source_limits(Path::new("crates/godot/src"))?;
     runner.cargo("format", &["fmt", "--all", "--", "--check"])?;
     // Clippy also compiles/checks the selected targets and features.
-    runner.cargo("clippy", &["lint"])?;
-    Ok(())
+    lint(runner)
 }
 
 fn test(runner: &mut Runner) -> io::Result<()> {
@@ -67,6 +108,10 @@ fn run(runner: &mut Runner) -> io::Result<()> {
         }
     }
     match action.as_deref() {
+        Some("lint") if godot.is_none() && !open => {
+            lint(runner)?;
+            runner.note("FRAMEWORKS_LINT_PASS (native tests NOT_RUN)")
+        }
         Some("check") if godot.is_none() && !open => {
             check(runner)?;
             runner.note("FRAMEWORKS_CHECK_PASS (native tests NOT_RUN)")
@@ -94,7 +139,7 @@ fn run(runner: &mut Runner) -> io::Result<()> {
             Ok(())
         }
         _ => Err(failure(
-            "usage: cargo xtask check|test|verify [--godot PATH] | editor [--godot PATH] [--open]",
+            "usage: cargo xtask lint|check|test|verify [--godot PATH] | editor [--godot PATH] [--open]",
         )),
     }
 }
