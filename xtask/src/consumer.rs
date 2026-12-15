@@ -40,7 +40,11 @@ pub fn verify_debug(runner: &mut Runner, engine: &Path) -> io::Result<()> {
     create_project(&project, VISUAL)?;
     let generated = emit_integer(IntegerLiteral::new(42));
     fs::write(project.join("generated.gd"), generated.source())?;
-    let location = ["res://generated.gd:", &generated.expression_line().to_string()].concat();
+    let location = [
+        "res://generated.gd:",
+        &generated.expression_line().to_string(),
+    ]
+    .concat();
     let expected_frame = ["*Frame 0 - ", &location, " in function 'value'"].concat();
     let input = root.join("continue.txt");
     fs::write(&input, "continue\n")?;
@@ -57,10 +61,13 @@ pub fn verify_debug(runner: &mut Runner, engine: &Path) -> io::Result<()> {
         ],
         60,
         Stdio::from(File::open(input)?),
+        None,
     )?;
     validate_output("mapped-breakpoint", &output, &[VISUAL_PASS])?;
     if !output.contains(&expected_frame) {
-        return Err(failure(["missing real debugger frame: ", &expected_frame].concat()));
+        return Err(failure(
+            ["missing real debugger frame: ", &expected_frame].concat(),
+        ));
     }
     runner.note("FRAMEWORKS_BREAKPOINT_PASS")
 }
@@ -68,9 +75,8 @@ pub fn verify_debug(runner: &mut Runner, engine: &Path) -> io::Result<()> {
 fn resolve_templates(explicit: Option<PathBuf>) -> io::Result<PathBuf> {
     let path = explicit
         .or_else(|| {
-            env::var_os("APPDATA").map(|path| {
-                PathBuf::from(path).join("Godot/export_templates/4.8.stable")
-            })
+            env::var_os("APPDATA")
+                .map(|path| PathBuf::from(path).join("Godot/export_templates/4.8.stable"))
         })
         .ok_or_else(|| failure("install Godot 4.8 export templates or pass --templates PATH"))?;
     for file in ["windows_debug_x86_64.exe", "windows_release_x86_64.exe"] {
@@ -130,7 +136,13 @@ fn export_project(
         runner,
         engine,
         &[kind, "-consumer-import"].concat(),
-        &["--headless", "--path", &project_path, "--editor", "--import"],
+        &[
+            "--headless",
+            "--path",
+            &project_path,
+            "--editor",
+            "--import",
+        ],
         &[],
     )?;
     for (profile, flag) in [("debug", "--export-debug"), ("release", "--export-release")] {
@@ -153,16 +165,21 @@ fn export_project(
             &[],
         )?;
         if contains_library(&output)? != native {
-            return Err(failure([&name, ": unexpected native library content"].concat()));
+            return Err(failure(
+                [&name, ": unexpected native library content"].concat(),
+            ));
         }
         let program = prefer_console(std::path::absolute(exe)?);
-        engine_check(
-            runner,
+        let run_name = [&name, "-run"].concat();
+        let log = runner.run_input(
+            &run_name,
             &program,
-            &[&name, "-run"].concat(),
             &["--headless"],
-            &[marker],
+            180,
+            Stdio::null(),
+            Some(&output),
         )?;
+        validate_output(&run_name, &log, &[marker])?;
     }
     Ok(())
 }
