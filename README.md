@@ -12,7 +12,7 @@ The maintainer's Windows PC is the primary development and verification environm
 
 Frameworks is Rust-only for implementation and development tooling. No Python installation, scripts, packages or runtime dependencies are required or permitted. PowerShell is an optional interactive terminal only; no PowerShell, batch, Python or other scripting files implement development tooling. GDScript is used for generated Godot code and engine integration fixtures, not as the implementation of Frameworks.
 
-Requirements: Windows x86_64, Git, Rust via rustup (the repository pins Rust 1.100.1), Visual Studio Build Tools with Desktop development with C++ and Windows SDK, and Godot 4.7.2 (Steam or official). Close the Frameworks Godot project before rebuilding the DLL.
+Requirements: Windows x86_64, Git, Rust via rustup (the repository pins Rust 1.100.1), Visual Studio Build Tools with Desktop development with C++ and Windows SDK, and Godot 4.8 stable (Steam or official). Close the Frameworks Godot project before rebuilding the DLL. The pinned gdext 0.5.6 bindings currently expose API 4.7; Godot 4.8 is the required runtime and verification target. The newer API level will be adopted when released and verified.
 
 Clone once:
 

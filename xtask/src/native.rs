@@ -45,7 +45,7 @@ fn resolve_godot(explicit: Option<PathBuf>) -> io::Result<PathBuf> {
             return Ok(prefer_console(candidate.canonicalize()?));
         }
     }
-    Err(failure("Godot 4.7.2 not found; pass --godot PATH"))
+    Err(failure("Godot 4.8 stable not found; pass --godot PATH"))
 }
 
 pub fn prepare(runner: &mut Runner, explicit: Option<PathBuf>) -> io::Result<PathBuf> {
@@ -68,7 +68,7 @@ pub fn prepare(runner: &mut Runner, explicit: Option<PathBuf>) -> io::Result<Pat
     let version = runner.run("godot", &engine, &["--version"], 30)?;
     if !version
         .lines()
-        .any(|line| line.trim().starts_with("4.7.2.stable."))
+        .any(|line| line.trim().starts_with("4.8.stable."))
     {
         return Err(failure(["unexpected Godot version: ", &version].concat()));
     }
@@ -85,9 +85,9 @@ fn install(profile: &str) -> io::Result<()> {
     Ok(())
 }
 
-// Godot 4.7.2 can crash at shutdown when native classes are discovered
+// Godot 4.7.2 exhibited a crash at shutdown when native classes were discovered
 // mid-import (godot-rust/gdext#1711, godotengine/godot#111048).
-// Load the known project extension at startup instead.
+// Keep deterministic startup loading on the 4.8 target.
 fn register_extension() -> io::Result<()> {
     const PATH: &str = "project/.godot/extension_list.cfg";
     const EXTENSION: &str = "res://addons/frameworks/frameworks.gdextension";
