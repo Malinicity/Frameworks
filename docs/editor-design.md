@@ -1,0 +1,59 @@
+# Frameworks editor design
+
+Owner decision, 2026-12-15. Iced 0.14.0 selected. Rust-first visual, code-first and hybrid game development in Godot 4.8. This is a design and executable acceptance specification, not a claim of working menus or implemented UI.
+
+## Integration and Rust workflows
+
+One pure Rust graph/application authority. Iced is an editor-only native desktop workspace. Recommended separate executable launched/focused by a thin Godot EditorPlugin, since Iced owns its event loop. Godot remains engine, scene/assets, physics and runtime authority. Iced owns graph session/history; narrow project-scoped Godot services for scene/resource inspection, import, navigation and run/debug. Validate startup, session identity, restart, disconnect, stale requests and clean exit. Godot object access stays on its main thread; no foreign-window embedding, serialized engine pointers, generic RPC platform or second graph authority. Transport chosen after minimal local authenticated integration experiment. Use Iced's wgpu 27 renderer; no independently forced wgpu 31. Iced dependency isolated from exported game. No extra dependency until actual GUI implementation.
+
+Visual authoring uses typed Rust operations and Godot/GAS contracts. Code-first uses ordinary handwritten Rust modules, gdext and GAS_Core. Hybrid uses identical public contracts from generated and manual modules; no overwrite of manual code. Rust has no universal reflection for arbitrary functions/generics: explicitly exposed metadata/signatures and compile-time validation, no arbitrary code-to-graph roundtrip. Native class registration, composition, traits and verified virtual callbacks, not invented Rust inheritance.
+
+Recommended native AOT: typed graph IR -> deterministic Rust -> Cargo/rustc -> game GDExtension with one registration authority. Native game DLL is necessary; Iced, compiler and editor are never distributed with it. Map node/pin to Rust source and PDB; verify native breakpoints, cross-calls, cancellation, exports and error mapping. Previously verified typed GDScript output and no-DLL exports remain intact; old output scope not explicitly retired by owner. Resolve whether to keep standalone GDScript support or retire that requirement before changing compiler; no two compilers by default. Existing GDScript tests are retained, not evidence of native Rust graph compilation.
+
+## Visual system
+
+Apple-level craftsmanship is hierarchy, typography, alignment and precision, not copying Apple's assets. Dark only, graphite/carbon, no blue corporate chrome, gratuitous glass or gradient, gamer styling, giant cards or decorative buttons. Graph is the main work surface. Dark high contrast; semantic pin colors distinct from brand. Tokens proposed, verify contrast on real display.
+
+| Token | Color | Purpose |
+|---|---|---|
+| Canvas | #151515 | Neutral charcoal |
+| Shell | #1C1C1D | Window |
+| Panel | #232324 | Docks |
+| Raised | #2B2B2C | Menus/inputs |
+| Border | #3B3B3D | Thin separators |
+| Text | #F2F0EC | Primary |
+| Muted | #B5B2AD | Secondary |
+| Accent | #D4A86A | Warm champagne, focus |
+| Success | #8AB99A | Status |
+| Warning | #E1B06F | Warning |
+| Danger | #D78480 | Error |
+
+Licensed system-compatible sans, Segoe UI Variable where available, fallback; 12–14 logical px body, 13–15 node title, 16–18 section headings; monospace signatures/code. 4/8 px spacing; 36–44 toolbar, 32–36 tabs, 26–30 tree rows, 28–32 menus/inputs, 4–8 corner radius; accessible 24+ px hit targets. Original consistent line icons, tooltips, keyboard labels, 100–200% DPI. Contrast >=4.5:1 normal text, >=3:1 meaningful nontext; actual tests. No animations delaying actions. Screen-reader support is unverified (Iced issue 552); evaluate real assistive technology, not only keyboard.
+
+## Workspace
+
+At 1920x1080: compact title/project and menu, toolbar, tabs/breadcrumbs; resizable left project/symbol browser ~240–280 px, central flexible canvas, right details inspector ~300–340 px, collapsible bottom diagnostics/source/debug ~180–240 px, thin status bar. Sizes starting values only. Focus mode, layout restore, recent documents, dirty/conflict/stale statuses independent. Toolbar save, undo/redo, validate/compile, profile, run/stop, search, diagnostics and layout. All statuses from actual receipts. Code-first opens manual Rust in configured editor; generated source read-only with navigation, no duplicate Rust IDE.
+
+Canvas: fine major/minor grid; neutral nodes with category glyph and subtle semantic accent, exec chevrons vs data circles, typed labels/defaults, clear spacing and wires, selected path, overlap picker, nested comment frames, reroutes, minimap, zoom LOD, keyboard focus/error/orphan/breakpoint/disabled states. Use cached geometry and viewport culling; preserve offscreen-crossing edges, hit testing and focus. Pointer preview is ephemeral, one commit on valid release; Esc cancels. Iced native text widgets handle IME/clipboard/numeric input. Context menu filters current type/scope. Native accessibility or accessible outline/action list.
+
+## Functional menus
+
+All actions are target contracts, not claimed implementation. One typed command authority for menu, toolbar, shortcut, context and agent. Availability follows session, revision, selected entities, permissions, engine connection, current artifact and actual implementation. Hide or explicitly disable unavailable commands; no active no-op. Text/IME takes priority, editable keymap.
+
+| Menu | Actions | Actual behavior |
+|---|---|---|
+| File | New, Open, Recent, Save, Save All, Save As, Close, Export, Settings | Validate documents; atomic save, conflict/cancel unchanged; unsaved close prompts; export current artifact only |
+| Edit | Undo/Redo, Cut/Copy/Paste, Duplicate, Delete, Select All, Find, Command Palette, Keymap | Revisioned history, clipboard write before cut, dependency preflight/new IDs, protected item refusal |
+| Graph | Add Node, Variable/Function/Macro/Signal, Connect/Disconnect, Reroute, Comment, Collapse/Expand, Align/Distribute, Frame Selection/All, Snap, Validate | Contextual typed search, atomic replacement/conversion, layout transaction; camera/snap preferences not semantic edits |
+| Refactor | Rename, Find References, Go to Definition, Promote, Change Signature, Replace Node, Extract/Inline | Stable symbols, impact preview, atomic commit, orphan preservation, stale/refused plan unchanged |
+| Build | Check, Compile, Debug/Release build, Cancel, Generated Source, Build Settings | Actual approved compiler/Cargo, snapshot/profile identity, mapped diagnostics, late result rejection, no fake success |
+| Debug | Run/Stop, Pause/Continue, Step Into/Over/Out, Breakpoints, Watches, Instances, Call Stack, Profiler | Actual current artifact and attached run, real debugger invocation, source map and instance identity |
+| View | Project, Inspector, Diagnostics, Search, Source, Debugger, Minimap, Focus Mode, Zoom, Reset Layout, Dark High Contrast | Toggle real panels, persist preferences, focus restoration; no light mode |
+| Tools | Godot Scene/Resource Picker, Open in Godot, Catalog Sync, Dependency Inspector, Validate Project, GAS_Core Browser | Narrow real engine service, versioned catalog, disabled on disconnect or missing GAS |
+| Help | Documentation, Shortcuts, Report Issue, About, Environment | Real version, commit, API and documentation |
+
+Context menus: empty canvas search/paste/comment; node rename/copy/delete/duplicate/ref/reference/collapse/breakpoint; pin connect/disconnect/promote/split/reset/type docs; wire inspect/disconnect/reroute; frame attach/detach selection/rename/color/select contents. Each command uses same preflight and history. Default shortcuts: Ctrl+N/O/S/W, Ctrl+Z/Shift+Z, Ctrl+X/C/V/D, Delete, Ctrl+F, Ctrl+Shift+P, F2 rename, F12 definition, Shift+F12 references, F frame selection, Home frame all, Esc cancel. Validate OS/IME conflicts, user remaps.
+
+## First functional delivery and acceptance
+
+After design and feasibility, build real create/open, context search/add typed nodes, selection/move, connect/refuse/replace/disconnect, delete, clipboard, undo/redo, save/reopen, inspector and feedback in one vertical. Implemented menus work; unavailable compile/debug actions show why. No demo-only model or placeholder enabled buttons. No GAS port before roadmap; no VM/test platform. Record actual Iced/Godot integration and GUI interaction, screen reader, DPI, contrast and teardown. Use existing canon budgets: 100/1,000 nodes p95 <=16.7ms, 10,000 <=33.3ms, input <=50ms, warm search <=100ms. Preserve strict lint, 450 LOC, architecture and all existing tests. No production implementation or benchmark claim in this document.
