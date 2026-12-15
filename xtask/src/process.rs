@@ -62,7 +62,7 @@ impl Runner {
         args: &[&str],
         seconds: u64,
     ) -> io::Result<String> {
-        self.run_input(name, program, args, seconds, Stdio::null())
+        self.run_input(name, program, args, seconds, Stdio::null(), None)
     }
 
     pub fn run_input(
@@ -72,6 +72,7 @@ impl Runner {
         args: &[&str],
         seconds: u64,
         stdin: Stdio,
+        directory: Option<&Path>,
     ) -> io::Result<String> {
         let path = self.dir.join([name, ".log"].concat());
         self.note(
@@ -87,6 +88,9 @@ impl Runner {
         )?;
         let output = File::create(&path)?;
         let mut command = Command::new(program);
+        if let Some(directory) = directory {
+            command.current_dir(directory);
+        }
         if let Some(engine) = &self.godot {
             command.env("GDRUST_GODOT_BIN", engine);
         }
