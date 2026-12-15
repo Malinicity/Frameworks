@@ -1,0 +1,18 @@
+[package]
+name = "godot_adapter"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "frameworks"
+crate-type = ["cdylib"]
+
+[features]
+default = []
+editor = ["dep:visual"]
+
+[dependencies]
+godot.workspace = true
+visual = { workspace = true, optional = true }
