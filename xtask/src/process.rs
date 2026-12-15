@@ -62,6 +62,17 @@ impl Runner {
         args: &[&str],
         seconds: u64,
     ) -> io::Result<String> {
+        self.run_input(name, program, args, seconds, Stdio::null())
+    }
+
+    pub fn run_input(
+        &mut self,
+        name: &str,
+        program: &Path,
+        args: &[&str],
+        seconds: u64,
+        stdin: Stdio,
+    ) -> io::Result<String> {
         let path = self.dir.join([name, ".log"].concat());
         self.note(
             &[
@@ -81,7 +92,7 @@ impl Runner {
         }
         let mut child = command
             .args(args)
-            .stdin(Stdio::null())
+            .stdin(stdin)
             .stdout(Stdio::from(output.try_clone()?))
             .stderr(Stdio::from(output))
             .spawn()?;

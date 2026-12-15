@@ -1,3 +1,4 @@
+mod consumer;
 mod native;
 mod process;
 
@@ -92,11 +93,18 @@ fn run(runner: &mut Runner) -> io::Result<()> {
     let action = args.next().and_then(|value| value.into_string().ok());
     let mut godot = None;
     let mut open = false;
+    let mut templates = None;
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--godot") if godot.is_none() => {
                 godot = Some(PathBuf::from(
                     args.next().ok_or_else(|| failure("missing Godot path"))?,
+                ));
+            }
+            Some("--templates") if templates.is_none() => {
+                templates = Some(PathBuf::from(
+                    args.next()
+                        .ok_or_else(|| failure("missing export template path"))?,
                 ));
             }
             Some("--open") if !open => open = true,
@@ -106,6 +114,9 @@ fn run(runner: &mut Runner) -> io::Result<()> {
                 ));
             }
         }
+    }
+    if templates.is_some() && action.as_deref() != Some("export") {
+        return Err(failure("--templates is only valid with export"));
     }
     match action.as_deref() {
         Some("lint") if !open => {
@@ -123,14 +134,18 @@ fn run(runner: &mut Runner) -> io::Result<()> {
             test(runner)?;
             runner.note("FRAMEWORKS_TEST_PASS (native tests NOT_RUN)")
         }
-        Some("verify") if !open => {
+        Some("verify" | "export") if !open => {
             let engine = native::prepare(runner, godot)?;
             check(runner)?;
             test(runner)?;
             native::verify(runner, &engine)?;
-            runner.note(
-                "FRAMEWORKS_LOCAL_VERIFY_PASS (current automated scope; GUI and export NOT_RUN)",
-            )
+            consumer::verify_debug(runner, &engine)?;
+            if action.as_deref() == Some("export") {
+                consumer::verify_exports(runner, &engine, templates)?;
+                runner.note("FRAMEWORKS_LOCAL_VERIFY_PASS (GUI NOT_RUN)")
+            } else {
+                runner.note("FRAMEWORKS_LOCAL_VERIFY_PASS (GUI and export NOT_RUN)")
+            }
         }
         Some("editor") => {
             let engine = native::prepare(runner, godot)?;
@@ -142,7 +157,7 @@ fn run(runner: &mut Runner) -> io::Result<()> {
             Ok(())
         }
         _ => Err(failure(
-            "usage: cargo xtask lint|check|test|verify [--godot PATH] | editor [--godot PATH] [--open]",
+            "usage: cargo xtask lint|check|test|verify|export [--godot PATH] [--templates PATH] | editor [--godot PATH] [--open]",
         )),
     }
 }

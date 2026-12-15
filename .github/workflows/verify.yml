@@ -39,13 +39,28 @@ jobs:
         run: certutil.exe -hashfile "${{ runner.temp }}\frameworks-godot.zip" SHA256 | findstr.exe /i /x a7e86c1dcbf8a1846f5f26c3d35a2bdd222459b5fc74c52f13f4422941e38001
       - name: Extract Godot
         run: tar.exe -xf "${{ runner.temp }}\frameworks-godot.zip" -C "${{ runner.temp }}"
-      - name: Verify native boundary
-        run: cargo xtask verify --godot "${{ runner.temp }}\Godot_v4.8-stable_win64_console.exe"
+      - name: Windows export templates cache
+        id: templates
+        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: ${{ runner.temp }}/templates
+          key: godot-4.8-stable-windows-x86_64-b8469c093e25
+      - name: Download export templates
+        if: steps.templates.outputs.cache-hit != 'true'
+        run: curl.exe --fail --location --retry 3 --output "${{ runner.temp }}\frameworks-templates.tpz" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz
+      - name: Verify templates digest
+        if: steps.templates.outputs.cache-hit != 'true'
+        run: certutil.exe -hashfile "${{ runner.temp }}\frameworks-templates.tpz" SHA256 | findstr.exe /i /x b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78
+      - name: Extract Windows x86_64 templates
+        if: steps.templates.outputs.cache-hit != 'true'
+        run: tar.exe -xf "${{ runner.temp }}\frameworks-templates.tpz" -C "${{ runner.temp }}" "templates/windows_*_x86_64*.exe"
+      - name: Verify native boundary and independent exports
+        run: cargo xtask export --godot "${{ runner.temp }}\Godot_v4.8-stable_win64_console.exe" --templates "${{ runner.temp }}\templates"
       - name: Failure logs
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: verification
           path: |
-            artifacts/local/
+            artifacts/local/*.log
           if-no-files-found: ignore
