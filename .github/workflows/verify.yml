@@ -34,13 +34,13 @@ jobs:
           key: windows-rust-1.100.1-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
           restore-keys: windows-rust-1.100.1-${{ hashFiles('Cargo.lock') }}-
       - name: Download Godot
-        run: curl.exe --fail --location --retry 3 --output "${{ runner.temp }}\frameworks-godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip
+        run: curl.exe --fail --location --retry 3 --output "${{ runner.temp }}\frameworks-godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_win64.exe.zip
       - name: Verify Godot archive digest
-        run: certutil.exe -hashfile "${{ runner.temp }}\frameworks-godot.zip" SHA256 | findstr.exe /i /x 731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953
+        run: certutil.exe -hashfile "${{ runner.temp }}\frameworks-godot.zip" SHA256 | findstr.exe /i /x a7e86c1dcbf8a1846f5f26c3d35a2bdd222459b5fc74c52f13f4422941e38001
       - name: Extract Godot
         run: tar.exe -xf "${{ runner.temp }}\frameworks-godot.zip" -C "${{ runner.temp }}"
       - name: Verify native boundary
-        run: cargo xtask verify --godot "${{ runner.temp }}\Godot_v4.7.2-stable_win64_console.exe"
+        run: cargo xtask verify --godot "${{ runner.temp }}\Godot_v4.8-stable_win64_console.exe"
       - name: Failure logs
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
