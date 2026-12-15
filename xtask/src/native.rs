@@ -1,0 +1,196 @@
+use crate::process::{Runner, failure};
+use std::env;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const DLL: &str = "project/addons/frameworks/bin/frameworks.dll";
+
+fn prefer_console(path: PathBuf) -> PathBuf {
+    if let (Some(parent), Some(stem)) = (path.parent(), path.file_stem()) {
+        for suffix in [".console.exe", "_console.exe"] {
+            let candidate = parent.join(format!("{}{suffix}", stem.to_string_lossy()));
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    path
+}
+
+fn resolve_godot(explicit: Option<PathBuf>) -> io::Result<PathBuf> {
+    if let Some(path) = explicit.or_else(|| env::var_os("GODOT_EXE").map(PathBuf::from)) {
+        if path.is_file() {
+            return Ok(prefer_console(path.canonicalize()?));
+        }
+        return Err(failure(format!("Godot executable not found: {path:?}")));
+    }
+    let mut candidates = Vec::new();
+    if let Some(program_files) = env::var_os("ProgramFiles(x86)") {
+        let steam = PathBuf::from(program_files).join("Steam/steamapps/common/Godot Engine");
+        candidates.push(steam.join("godot.windows.opt.tools.64.console.exe"));
+        candidates.push(steam.join("godot.windows.opt.tools.64.exe"));
+    }
+    if let Some(path) = env::var_os("PATH") {
+        for directory in env::split_paths(&path) {
+            candidates.push(directory.join("godot.exe"));
+            candidates.push(directory.join("godot4.exe"));
+        }
+    }
+    for candidate in candidates {
+        if candidate.is_file() {
+            return Ok(prefer_console(candidate.canonicalize()?));
+        }
+    }
+    Err(failure("Godot 4.7.2 not found; pass --godot PATH"))
+}
+
+pub fn prepare(runner: &mut Runner, explicit: Option<PathBuf>) -> io::Result<PathBuf> {
+    if !cfg!(all(windows, target_arch = "x86_64", target_env = "msvc")) {
+        return Err(failure("native verification requires Windows x86_64 MSVC"));
+    }
+    if env::var_os("CARGO_BUILD_TARGET").is_some() {
+        return Err(failure(
+            "unset CARGO_BUILD_TARGET to use the native host build",
+        ));
+    }
+    let host = runner.run("rust", Path::new("rustc"), &["-vV"], 30)?;
+    if !host
+        .lines()
+        .any(|line| line.trim() == "host: x86_64-pc-windows-msvc")
+    {
+        return Err(failure("expected x86_64-pc-windows-msvc Rust host"));
+    }
+    let engine = resolve_godot(explicit)?;
+    let version = runner.run("godot", &engine, &["--version"], 30)?;
+    if !version
+        .lines()
+        .any(|line| line.trim().starts_with("4.7.2.stable."))
+    {
+        return Err(failure(format!("unexpected Godot version: {version}")));
+    }
+    Ok(engine)
+}
+
+fn target_dir() -> PathBuf {
+    env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("target"))
+}
+
+fn install(profile: &str) -> io::Result<()> {
+    fs::create_dir_all("project/addons/frameworks/bin")?;
+    fs::copy(target_dir().join(profile).join("frameworks.dll"), DLL)?;
+    Ok(())
+}
+
+pub fn build_editor(runner: &mut Runner) -> io::Result<()> {
+    runner.cargo(
+        "editor-build",
+        &["build", "-p", "godot_adapter", "--features", "editor"],
+    )?;
+    install("debug")
+}
+
+fn engine_check(
+    runner: &mut Runner,
+    engine: &Path,
+    name: &str,
+    args: &[&str],
+    markers: &[&str],
+) -> io::Result<()> {
+    let output = runner.run(name, engine, args, 180)?;
+    for line in output.lines() {
+        let line = line.trim_start();
+        if line.starts_with("ERROR:")
+            || line.starts_with("SCRIPT ERROR:")
+            || (line.starts_with("WARNING:")
+                && (line.contains("ObjectDB") || line.contains("leaked")))
+        {
+            return Err(failure(format!("{name}: {line}")));
+        }
+    }
+    for marker in markers {
+        if !output.lines().any(|line| line.trim() == *marker) {
+            return Err(failure(format!("{name}: missing evidence {marker}")));
+        }
+    }
+    Ok(())
+}
+
+pub fn verify(runner: &mut Runner, engine: &Path) -> io::Result<()> {
+    build_editor(runner)?;
+    engine_check(
+        runner,
+        engine,
+        "editor-import",
+        &["--headless", "--path", "project", "--editor", "--import"],
+        &["FRAMEWORKS_EDITOR_ATTACHED", "FRAMEWORKS_EDITOR_DETACHED"],
+    )?;
+    engine_check(
+        runner,
+        engine,
+        "native",
+        &[
+            "--headless",
+            "--path",
+            "project",
+            "--script",
+            "res://tests/native.gd",
+        ],
+        &["FRAMEWORKS_NATIVE_PASS"],
+    )?;
+    engine_check(
+        runner,
+        engine,
+        "emission",
+        &[
+            "--headless",
+            "--path",
+            "project",
+            "--script",
+            "res://tests/emission.gd",
+        ],
+        &["FRAMEWORKS_EMISSION_PASS"],
+    )?;
+    runner.cargo(
+        "runtime-build",
+        &[
+            "build",
+            "-p",
+            "godot_adapter",
+            "--no-default-features",
+            "--release",
+        ],
+    )?;
+    install("release")?;
+    let result = engine_check(
+        runner,
+        engine,
+        "runtime",
+        &[
+            "--headless",
+            "--path",
+            "project",
+            "--script",
+            "res://tests/runtime.gd",
+        ],
+        &["FRAMEWORKS_RUNTIME_PASS"],
+    );
+    let restored = install("debug");
+    match (result, restored) {
+        (Ok(()), Ok(())) => Ok(()),
+        (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
+        (Err(error), Err(restore)) => Err(failure(format!(
+            "{error}; restoring editor DLL also failed: {restore}"
+        ))),
+    }
+}
+
+pub fn open_editor(engine: &Path) -> io::Result<()> {
+    Command::new(engine)
+        .args(["--editor", "--path", "project"])
+        .spawn()?;
+    Ok(())
+}
