@@ -4,7 +4,7 @@ A modular Rust framework for Godot, designed for professional visual programming
 
 [Technical canon](docs/Frameworks_Canon.md) defines architecture, policies, product scope and roadmap. GAS_Core will directly port [GAS_Engine](https://github.com/Malinicity/Godot_GAS_Engine/tree/89d829527a036e6b4610966087f993c6e98172b6). Orchestrator is a modeling reference, not a codebase to copy.
 
-The selected visual workspace is Iced 0.14.0 ([design](docs/editor-design.md)); Rust-first visual, code-first and hybrid authoring target Godot 4.8. Iced integration and native graph compilation are not implemented yet. The native boundary implementation is under verification; no Blueprint parity, completed GAS port or platform certification is claimed.
+The selected visual workspace is Iced 0.14.0 ([design](docs/editor-design.md)); Rust-first visual, code-first and hybrid authoring target Godot 4.8. The first native Iced editor implements in-memory graph editing and delta history. Godot process integration, persistent documents, full approved UI parity and native graph compilation remain open. The native boundary implementation is under verification; no Blueprint parity, completed GAS port or platform certification is claimed.
 
 ## Development
 
@@ -42,7 +42,7 @@ Build the editor and open the development project without waiting for the full r
 cargo xtask editor --open
 ```
 
-The editor command is a build, not an acceptance test. The verify command runs all current automated checks and prints a scoped result. Share `artifacts/local/verify.log` and any failing engine log from the same directory. Cargo reuses local artifacts; do not routinely delete target or .godot. The committed Cargo.lock contains the exact resolved dependencies used in the successful Godot 4.8 API migration run. All normal verification uses the committed locked dependency graph. The first build downloads and compiles dependencies; subsequent builds reuse local artifacts. Verification uses locked dependencies.
+The editor command is a build, not an acceptance test. The verify command runs all current automated checks and prints a scoped result. Share `artifacts/local/verify.log` and any failing engine log from the same directory. Cargo reuses local artifacts; do not routinely delete target or .godot. The Iced dependency migration must record the resolved lock from CI; until then, run `cargo update --workspace` once before local locked commands. After consolidation all normal verification uses the committed locked dependency graph. The first build downloads and compiles dependencies; subsequent builds reuse local artifacts. Verification uses locked dependencies.
 
 The verification command also executes a real breakpoint on the mapped line of a generated script in a project that has no Frameworks extension. Install Godot 4.8 export templates to execute the independent Windows debug and release consumers (generated-only and native):
 
@@ -51,6 +51,15 @@ cargo xtask export
 ```
 
 For templates outside the default Godot installation, pass `--templates PATH`. CI exercises the same command and caches the official Windows x86_64 templates. Exported executables are verification fixtures under `artifacts/local/consumer`, not distribution packages. Actual GUI observation and release certification remain separate. The supported Rust minimum is the verified pinned 1.100.1 toolchain; no lower version is certified.
+
+
+Open the independent native editor (not the HTML reference):
+
+```powershell
+cargo run --locked -p editor
+```
+
+The current editor uses an editable sample graph; unavailable engine/build actions are disabled. It is not yet a release or complete visual match. See [approved interactive reference](docs/Frameworks_Mockup.html) and [design](docs/editor-design.md).
 
 ## License
 
