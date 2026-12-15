@@ -85,12 +85,36 @@ fn install(profile: &str) -> io::Result<()> {
     Ok(())
 }
 
+// Godot 4.7.2 can crash at shutdown when native classes are discovered
+// mid-import (godot-rust/gdext#1711, godotengine/godot#111048).
+// Load the known project extension at startup instead.
+fn register_extension() -> io::Result<()> {
+    const PATH: &str = "project/.godot/extension_list.cfg";
+    const EXTENSION: &str = "res://addons/frameworks/frameworks.gdextension";
+    fs::create_dir_all("project/.godot")?;
+    let mut list = match fs::read_to_string(PATH) {
+        Ok(list) => list,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error),
+    };
+    if !list.lines().any(|line| line.trim() == EXTENSION) {
+        if !list.is_empty() && !list.ends_with('\n') {
+            list.push('\n');
+        }
+        list.push_str(EXTENSION);
+        list.push('\n');
+        fs::write(PATH, list)?;
+    }
+    Ok(())
+}
+
 pub fn build_editor(runner: &mut Runner) -> io::Result<()> {
     runner.cargo(
         "editor-build",
         &["build", "-p", "godot_adapter", "--features", "editor"],
     )?;
-    install("debug")
+    install("debug")?;
+    register_extension()
 }
 
 fn engine_check(
