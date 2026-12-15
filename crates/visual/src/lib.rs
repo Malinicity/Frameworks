@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![deny(clippy::panic, clippy::indexing_slicing)]
 
 /// Minimal typed emission contract for a native-boundary experiment.
 /// No graph language or runtime evaluator is implied.
@@ -36,8 +37,11 @@ pub fn emit_integer(literal: IntegerLiteral) -> GeneratedScript {
     } else {
         literal.0.to_string()
     };
+    let mut source = String::from("extends RefCounted\n\nfunc value() -> int:\n\treturn ");
+    source.push_str(&expression);
+    source.push('\n');
     GeneratedScript {
-        source: format!("extends RefCounted\n\nfunc value() -> int:\n\treturn {expression}\n"),
+        source,
         expression_line: 4,
     }
 }

@@ -1,7 +1,7 @@
 mod native;
 mod process;
 
-use process::{Runner, failure};
+use process::{Runner, failure, write_line};
 use std::env;
 use std::fs;
 use std::io;
@@ -17,10 +17,15 @@ fn source_limits(path: &Path) -> io::Result<()> {
         } else if path.extension().is_some_and(|ext| ext == "rs") {
             let count = fs::read_to_string(&path)?.lines().count();
             if count > 450 {
-                return Err(failure(format!(
-                    "{}: {count} lines exceeds 450",
-                    path.display()
-                )));
+                return Err(failure(
+                    [
+                        &path.to_string_lossy(),
+                        ": ",
+                        &count.to_string(),
+                        " lines exceeds 450",
+                    ]
+                    .concat(),
+                ));
             }
         }
     }
@@ -32,18 +37,7 @@ fn check(runner: &mut Runner) -> io::Result<()> {
     source_limits(Path::new("crates/godot/src"))?;
     runner.cargo("format", &["fmt", "--all", "--", "--check"])?;
     // Clippy also compiles/checks the selected targets and features.
-    runner.cargo(
-        "clippy",
-        &[
-            "clippy",
-            "--workspace",
-            "--all-targets",
-            "--all-features",
-            "--",
-            "-D",
-            "warnings",
-        ],
-    )?;
+    runner.cargo("clippy", &["lint"])?;
     Ok(())
 }
 
@@ -65,7 +59,11 @@ fn run(runner: &mut Runner) -> io::Result<()> {
                 ));
             }
             Some("--open") if !open => open = true,
-            _ => return Err(failure(format!("unknown argument: {arg:?}"))),
+            _ => {
+                return Err(failure(
+                    ["unknown argument: ", &arg.to_string_lossy()].concat(),
+                ));
+            }
         }
     }
     match action.as_deref() {
@@ -105,7 +103,7 @@ fn main() -> ExitCode {
     let mut runner = match Runner::new() {
         Ok(runner) => runner,
         Err(error) => {
-            eprintln!("{error}");
+            let _result = write_line(io::stderr().lock(), &error.to_string());
             return ExitCode::FAILURE;
         }
     };
@@ -116,9 +114,15 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            let message = format!("FRAMEWORKS_LOCAL_FAIL: {error}");
+            let message = ["FRAMEWORKS_LOCAL_FAIL: ", &error.to_string()].concat();
             if let Err(log_error) = runner.note(&message) {
-                eprintln!("{message}; logging failed: {log_error}");
+                let detail = [
+                    message.as_str(),
+                    "; logging failed: ",
+                    &log_error.to_string(),
+                ]
+                .concat();
+                let _result = write_line(io::stderr().lock(), &detail);
             }
             ExitCode::FAILURE
         }

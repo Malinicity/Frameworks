@@ -16,3 +16,6 @@ editor = ["dep:visual"]
 [dependencies]
 godot.workspace = true
 visual = { workspace = true, optional = true }
+
+[lints]
+workspace = true

@@ -43,7 +43,7 @@ impl IEditorPlugin for FrameworksEditor {
             .base_mut()
             .add_control_to_bottom_panel(&panel, "Frameworks");
         self.panel = Some(panel);
-        godot_print!("FRAMEWORKS_EDITOR_ATTACHED");
+        godot::global::print(&["FRAMEWORKS_EDITOR_ATTACHED".to_variant()]);
     }
 
     fn exit_tree(&mut self) {
@@ -51,7 +51,7 @@ impl IEditorPlugin for FrameworksEditor {
             #[allow(deprecated)]
             self.base_mut().remove_control_from_bottom_panel(&panel);
             panel.queue_free();
-            godot_print!("FRAMEWORKS_EDITOR_DETACHED");
+            godot::global::print(&["FRAMEWORKS_EDITOR_DETACHED".to_variant()]);
         }
     }
 }

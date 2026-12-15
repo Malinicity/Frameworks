@@ -178,7 +178,7 @@ These policies are acceptance requirements, not recommendations. They apply to a
 xtask = "run --package xtask --"
 ```
 
-**Requested exemption:** `xtask`, unit and integration tests, fixtures, benches, and verification-only scripts are exempt from production architecture, flow, formal semantic typing, immutability, formal ownership, LOC-450, style, and organization rules. They may use direct helpers, `assert`, `unwrap`, `expect`, purposeful test duplication, and long files. Do not refactor successful tests to improve metrics. Do not audit test/test clones or require dispositions for textual similarity. Tests retain short semantic names, absence of phase identifiers, correctness, isolation, operational safety, reproducibility, and coverage. Never hide failures. Production is not exempt even if called by a test.
+**Requested exemption:** `xtask`, unit and integration tests, fixtures, benches, and verification-only scripts are exempt from production architecture, flow, formal semantic typing, immutability, formal ownership, LOC-450, style, and organization rules. They may use direct helpers, `assert`, purposeful test duplication, and long files. The workspace-wide prohibition of unwrap and expect families and formatting macros applies to tests and tooling too; no exception. Do not refactor successful tests to improve metrics. Do not audit test/test clones or require dispositions for textual similarity. Tests retain short semantic names, absence of phase identifiers, correctness, isolation, operational safety, reproducibility, and coverage. Never hide failures. Production is not exempt even if called by a test.
 
 Make classification trivial: write new large tests in `tests/`, `benches/`, or exclusive test modules separate from production where practical. Production-only files have a physical 450-line limit including comments and blanks. Existing mixed files exclude only complete unequivocally test-only blocks (e.g. `#[cfg(test)] mod tests`); retain production line count. Do not force moving valid tests or build an AST parser, span system, or every-cfg matrix for LOC: explicit conventions, simple count, and review of the few ambiguous cases suffice. Do not classify release-reachable code as test. Prefer external tests when production crate lints conflict with test code. Never weaken production lints for tests.
 
@@ -186,6 +186,7 @@ Make classification trivial: write new large tests in `tests/`, `benches/`, or e
 
 | Command | Responsibility |
 |---|---|
+| `cargo lint` | Clippy on the locked workspace, all targets and features; all warnings are errors. |
 | `cargo xtask check` | Formatting, Clippy, production compilation, simple architecture, LOC, naming, dependency gates. |
 | `cargo xtask test` | `cargo test` and available integrations. Allow Cargo/module filters for iteration. |
 | `cargo xtask parity` | Compare original GAS/port and visual programs when available. |
@@ -197,6 +198,8 @@ Make classification trivial: write new large tests in `tests/`, `benches/`, or e
 Names are proposals, not available commands today. UI, network, export, and audits are suites, manual checks, or actions of these commands; no four independent subplatforms (`ui`, `net`, `export`, `audit`). Add a short subcommand if repeated invocation justifies it. `verify` need not implement the final matrix first: incorporate checks as real capabilities exist; release runs all applicable checks, including GUI/integration evidence not automatable headless. Declare filtered checks as such. Never convert phase names to flags, paths, or jobs.
 
 ### 4.3 Production gates using existing mechanisms
+
+All first-party Rust crates inherit workspace lint policy: compiler warnings are errors; Clippy forbids unwrap/expect families (including non-panicking fallbacks and unchecked variants) and formatting macros/functions. Use explicit Result/Option handling, typed errors, string construction and direct output. `cargo lint` is the canonical Clippy alias used by local verification and CI. Do not disable these lints or recreate a formatting macro. Third-party dependency internals are not first-party source.
 
 - Select production packages and targets through Cargo; `cargo metadata` and module conventions for forbidden dependencies; simple physical LOC count; strict rustfmt/Clippy in production; `forbid(unsafe_code)` and suitable lints where applicable. Review contracts, ownership, and duplicated authority that tools cannot prove. Do not develop a universal Rust linter or own Cargo/Clippy equivalent.
 - Tests/xtask compile and execute, but are not required to be formatted/refactored according to production policies. If rustfmt or Clippy traverse tests, adjust scope through standard mechanisms or review the particular diagnostic; do not develop a diagnostic classifier. No massive allowlists, general suppression, or moving production into tooling. Test valid distribution features as used, not by irrelevant combinatorial feature enumeration.

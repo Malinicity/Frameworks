@@ -10,7 +10,7 @@ const DLL: &str = "project/addons/frameworks/bin/frameworks.dll";
 fn prefer_console(path: PathBuf) -> PathBuf {
     if let (Some(parent), Some(stem)) = (path.parent(), path.file_stem()) {
         for suffix in [".console.exe", "_console.exe"] {
-            let candidate = parent.join(format!("{}{suffix}", stem.to_string_lossy()));
+            let candidate = parent.join([stem.to_string_lossy().as_ref(), suffix].concat());
             if candidate.is_file() {
                 return candidate;
             }
@@ -24,7 +24,9 @@ fn resolve_godot(explicit: Option<PathBuf>) -> io::Result<PathBuf> {
         if path.is_file() {
             return Ok(prefer_console(path.canonicalize()?));
         }
-        return Err(failure(format!("Godot executable not found: {path:?}")));
+        return Err(failure(
+            ["Godot executable not found: ", &path.to_string_lossy()].concat(),
+        ));
     }
     let mut candidates = Vec::new();
     if let Some(program_files) = env::var_os("ProgramFiles(x86)") {
@@ -68,15 +70,14 @@ pub fn prepare(runner: &mut Runner, explicit: Option<PathBuf>) -> io::Result<Pat
         .lines()
         .any(|line| line.trim().starts_with("4.7.2.stable."))
     {
-        return Err(failure(format!("unexpected Godot version: {version}")));
+        return Err(failure(["unexpected Godot version: ", &version].concat()));
     }
     Ok(engine)
 }
 
 fn target_dir() -> PathBuf {
     env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("target"))
+        .map_or_else(|| PathBuf::from("target"), PathBuf::from)
 }
 
 fn install(profile: &str) -> io::Result<()> {
@@ -108,12 +109,12 @@ fn engine_check(
             || (line.starts_with("WARNING:")
                 && (line.contains("ObjectDB") || line.contains("leaked")))
         {
-            return Err(failure(format!("{name}: {line}")));
+            return Err(failure([name, ": ", line].concat()));
         }
     }
     for marker in markers {
         if !output.lines().any(|line| line.trim() == *marker) {
-            return Err(failure(format!("{name}: missing evidence {marker}")));
+            return Err(failure([name, ": missing evidence ", marker].concat()));
         }
     }
     Ok(())
@@ -182,9 +183,14 @@ pub fn verify(runner: &mut Runner, engine: &Path) -> io::Result<()> {
     match (result, restored) {
         (Ok(()), Ok(())) => Ok(()),
         (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
-        (Err(error), Err(restore)) => Err(failure(format!(
-            "{error}; restoring editor DLL also failed: {restore}"
-        ))),
+        (Err(error), Err(restore)) => Err(failure(
+            [
+                &error.to_string(),
+                "; restoring editor DLL also failed: ",
+                &restore.to_string(),
+            ]
+            .concat(),
+        )),
     }
 }
 
