@@ -5,7 +5,7 @@ use crate::{icons::Icon, theme};
 use iced::widget::{column, container, row, scrollable, space, text};
 use iced::{Element, Fill};
 
-const BOTTOM_HEIGHT: u16 = 250;
+const BOTTOM_HEIGHT: u32 = 250;
 
 impl Studio {
     pub(in crate::studio) fn bottom(&self) -> Element<'_, Message> {

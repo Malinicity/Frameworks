@@ -6,7 +6,7 @@ use iced::widget::{column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 use visual::graph::{Edit, Kind, ValueType};
 
-const RIGHT_WIDTH: u16 = 310;
+const RIGHT_WIDTH: u32 = 310;
 
 impl Studio {
     fn inspector_content(&self) -> Element<'_, Message> {

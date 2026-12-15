@@ -7,11 +7,11 @@ use crate::{icons::Icon, theme};
 use iced::widget::{button, column, container, row, space, text};
 use iced::{Element, Fill};
 
-const TITLE_HEIGHT: u16 = 39;
-const TOOLBAR_HEIGHT: u16 = 46;
-const TAB_HEIGHT: u16 = 35;
-const CRUMB_HEIGHT: u16 = 38;
-const FOOT_HEIGHT: u16 = 28;
+const TITLE_HEIGHT: u32 = 39;
+const TOOLBAR_HEIGHT: u32 = 46;
+const TAB_HEIGHT: u32 = 35;
+const CRUMB_HEIGHT: u32 = 38;
+const FOOT_HEIGHT: u32 = 28;
 
 pub(super) fn flat<'a>(
     label: &'a str,
