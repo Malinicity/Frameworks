@@ -1,5 +1,5 @@
 use super::node::Incoming;
-use super::{Endpoint, Graph, GraphError, Node, NodeId, Position, Revision};
+use super::{Endpoint, Graph, GraphError, Node, NodeId, Position, Properties, Revision};
 
 #[derive(Debug)]
 pub(super) struct SlotChange {
@@ -22,6 +22,7 @@ pub(super) enum Change {
         id: NodeId,
         alternate: Option<Box<str>>,
     },
+    Properties { id: NodeId, alternate: Properties },
     Links {
         primary: SlotChange,
         displaced: Option<SlotChange>,
@@ -53,6 +54,11 @@ impl Change {
             Self::Rename { id, alternate } => {
                 let node = graph.node_mut(*id)?;
                 std::mem::swap(&mut node.title, alternate);
+                node.appearance = revision;
+            }
+            Self::Properties { id, alternate } => {
+                let node = graph.node_mut(*id)?;
+                std::mem::swap(&mut node.properties, alternate);
                 node.appearance = revision;
             }
             Self::Links { primary, displaced } => {

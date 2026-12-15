@@ -9,9 +9,10 @@ const WIRE_PADDING: f32 = 4.0;
 
 pub(super) fn tint(ty: ValueType) -> Color {
     match ty {
-        ValueType::Execution => theme::TEXT,
+        ValueType::Execution => Color::from_rgb8(224, 222, 216),
         ValueType::Float => theme::DATA,
         ValueType::Boolean => theme::RED,
+        ValueType::Text => theme::ACCENT,
     }
 }
 
@@ -26,7 +27,12 @@ fn label(frame: &mut Frame, content: &str, position: Point, size: f32, color: Co
     });
 }
 
-pub(super) fn node_geometry(frame: &mut Frame, node: &Node) {
+pub(super) fn pin_bit(output: bool, index: usize) -> u8 {
+    1 << (index + if output { 2 } else { 0 })
+}
+
+pub(super) fn node_geometry(frame: &mut Frame, node: &Node, links: u8, detail: bool) {
+    let opacity = if node.properties().enabled { 1.0 } else { 0.45 };
     let point = Point::new(PIN_RADIUS, 0.0);
     let metrics = size(node);
     let body = Path::rounded_rectangle(point, metrics, 7.0.into());
@@ -34,54 +40,67 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node) {
         &Path::rounded_rectangle(point + Vector::new(2.0, 4.0), metrics, 7.0.into()),
         Color::BLACK.scale_alpha(0.55),
     );
-    frame.fill(&body, theme::NODE);
-    frame.stroke(&body, Stroke::default().with_color(theme::NODE_BORDER));
-    let header = match node.kind() {
-        Kind::Damage => Color::from_rgb(0.341, 0.208, 0.231),
-        Kind::Health | Kind::SetHealth => Color::from_rgb(0.204, 0.278, 0.216),
-        Kind::Subtract => Color::from_rgb(0.208, 0.243, 0.208),
-        _ => Color::from_rgb(0.224, 0.224, 0.224),
-    };
+    frame.fill(&body, theme::NODE.scale_alpha(opacity));
+    frame.stroke(&body, Stroke::default().with_color(theme::NODE_BORDER.scale_alpha(opacity)));
     frame.fill(
-        &Path::rounded_rectangle(
-            Point::new(point.x + 2.0, 2.0),
-            Size::new(metrics.width - 4.0, 29.0),
-            4.0.into(),
-        ),
-        header,
+        &Path::new(|path| {
+            path.move_to(Point::new(point.x + 7.0, 0.0));
+            path.line_to(Point::new(point.x + metrics.width - 7.0, 0.0));
+            path.quadratic_curve_to(Point::new(point.x + metrics.width, 0.0), Point::new(point.x + metrics.width, 7.0));
+            path.line_to(Point::new(point.x + metrics.width, 29.0));
+            path.line_to(Point::new(point.x, 29.0));
+            path.line_to(Point::new(point.x, 7.0));
+            path.quadratic_curve_to(point, Point::new(point.x + 7.0, 0.0));
+            path.close();
+        }),
+        header_color(node.kind()).scale_alpha(opacity),
     );
+    let mut title = String::new();
+    title.push_str(match node.kind() {
+        Kind::Damage => "◇ ",
+        Kind::Health | Kind::SetHealth | Kind::Death | Kind::Constant | Kind::Multiply | Kind::Function => "ƒ ",
+        Kind::Subtract => "− ",
+        Kind::Add => "+ ",
+        _ => "",
+    });
+    title.push_str(node.title());
     label(
         frame,
-        node.title(),
+        &title,
         Point::new(point.x + 12.0, 7.0),
         13.0,
-        theme::TEXT,
+        theme::TEXT.scale_alpha(opacity),
     );
+    if node.properties().breakpoint {
+        let dot = Path::circle(point + Vector::new(1.0, 5.0), 5.0);
+        frame.fill(&dot, theme::RED);
+        frame.stroke(&dot, Stroke::default().with_color(Color::WHITE));
+    }
     for (output, pins) in [(false, node.kind().inputs()), (true, node.kind().outputs())] {
         for (index, (pin, ty)) in pins.iter().enumerate() {
             let point = anchor(node, point, output, index);
-            if *ty == ValueType::Execution {
-                frame.fill(
-                    &Path::new(|path| {
+            let linked = links & pin_bit(output, index) != 0;
+            let pin_shape = if *ty == ValueType::Execution {
+                Path::new(|path| {
                         path.move_to(Point::new(point.x - 5.0, point.y - 5.0));
                         path.line_to(Point::new(point.x + 5.0, point.y));
                         path.line_to(Point::new(point.x - 5.0, point.y + 5.0));
                         path.close();
-                    }),
-                    tint(*ty),
-                );
+                    })
             } else {
-                frame.fill(&Path::circle(point, PIN_RADIUS), tint(*ty));
-            }
+                Path::circle(point, PIN_RADIUS)
+            };
+            frame.fill(&pin_shape, if linked { tint(*ty).scale_alpha(opacity) } else { theme::NODE.scale_alpha(opacity) });
+            frame.stroke(&pin_shape, Stroke::default().with_color(tint(*ty).scale_alpha(opacity)).with_width(if *ty == ValueType::Execution { 1.4 } else { 1.7 }));
             let position = Point::new(
-                if output { point.x - 13.0 } else { point.x + 13.0 },
+                if output { point.x - 13.0 - if *ty == ValueType::Execution { 0.0 } else { ty.label().len() as f32 * 5.4 + 4.0 } } else { point.x + 13.0 },
                 point.y - 7.0,
             );
             frame.fill_text(canvas::Text {
                 content: pin.label().to_owned(),
                 position,
                 size: 11.5.into(),
-                color: theme::TEXT,
+                color: theme::TEXT.scale_alpha(opacity),
                 align_x: if output {
                     iced::advanced::text::Alignment::Right
                 } else {
@@ -90,16 +109,32 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node) {
                 ..Default::default()
             });
             if *ty != ValueType::Execution {
-                label(
-                    frame,
-                    ty.label(),
-                    Point::new(
-                        if output { point.x - 90.0 } else { point.x + 64.0 },
-                        point.y - 6.0,
+                frame.fill_text(canvas::Text {
+                    content: ty.label().to_owned(),
+                    position: Point::new(
+                        if output { point.x - 13.0 } else { point.x + 17.0 + pin.label().len() as f32 * 5.7 },
+                        point.y - 5.0,
                     ),
-                    9.0,
-                    tint(*ty),
-                );
+                    size: 9.0.into(),
+                    color: tint(*ty).scale_alpha(opacity),
+                    align_x: if output { iced::advanced::text::Alignment::Right } else { iced::advanced::text::Alignment::Left },
+                    ..Default::default()
+                });
+                if !output && !linked && detail {
+                    frame.fill_text(canvas::Text {
+                        content: match ty {
+                            ValueType::Float => "0.0",
+                            ValueType::Boolean => "false",
+                            ValueType::Text => "\"\"",
+                            ValueType::Execution => "",
+                        }.to_owned(),
+                        position: Point::new(point.x + metrics.width - 14.0, point.y - 5.0),
+                        size: 10.0.into(),
+                        color: theme::MUTED.scale_alpha(opacity),
+                        align_x: iced::advanced::text::Alignment::Right,
+                        ..Default::default()
+                    });
+                }
             }
         }
     }
@@ -108,7 +143,10 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node) {
 pub(super) struct NodePaint {
     // Derived presentation cache key, never consulted by domain admission.
     pub(super) appearance: Revision,
+    pub(super) links: u8,
+    pub(super) next_links: u8,
     pub(super) cache: Cache,
+    pub(super) detail: Cache,
 }
 
 pub(super) fn node_size(node: &Node) -> Size {
@@ -125,7 +163,7 @@ pub(super) struct WireShape {
 
 impl WireShape {
     fn reach(self) -> f32 {
-        ((self.to.x - self.from.x).abs() * 0.5).max(40.0)
+        ((self.to.x - self.from.x).abs() * 0.43).max(42.0)
     }
 
     pub(super) fn bounds(self) -> Rectangle {
@@ -157,4 +195,35 @@ impl WireShape {
             Stroke::default().with_color(self.color).with_width(2.0),
         );
     }
+}
+
+pub(super) fn header_color(kind: Kind) -> Color {
+    match kind {
+        Kind::Damage => Color::from_rgb8(87, 53, 59),
+        Kind::Health => Color::from_rgb8(48, 70, 55),
+        Kind::SetHealth | Kind::Death | Kind::Function => Color::from_rgb8(52, 71, 55),
+        Kind::Subtract | Kind::Constant | Kind::Add | Kind::Multiply => Color::from_rgb8(53, 62, 53),
+        Kind::Compare => Color::from_rgb8(55, 55, 55),
+        Kind::Branch => Color::from_rgb8(57, 57, 57),
+        Kind::Print => Color::from_rgb8(70, 64, 51),
+        Kind::Boolean => Color::from_rgb8(71, 57, 53),
+        Kind::Delay => Color::from_rgb8(71, 64, 53),
+        Kind::Reroute => Color::from_rgb8(56, 56, 56),
+        Kind::Comment => Color::from_rgb8(57, 53, 46),
+        Kind::Macro => Color::from_rgb8(76, 65, 79),
+    }
+}
+
+pub(super) fn comment_geometry(frame: &mut Frame) {
+    let bounds = super::geometry::COMMENT_FRAME;
+    let body = Path::rounded_rectangle(Point::ORIGIN, bounds.size(), 7.0.into());
+    let border = Color::from_rgb8(93, 75, 52);
+    frame.fill(&body, Color::from_rgb8(38, 35, 30).scale_alpha(0.45));
+    let mut stroke = Stroke::default().with_color(border);
+    stroke.line_dash.segments = &[5.0, 3.0];
+    frame.stroke(&body, stroke);
+    let header = Path::rounded_rectangle(Point::ORIGIN, Size::new(bounds.width, 30.0), 5.0.into());
+    frame.fill(&header, Color::from_rgb8(50, 48, 42));
+    frame.stroke(&header, Stroke::default().with_color(border));
+    label(frame, "▤  Update player health when damage is received", Point::new(14.0, 7.0), 12.0, Color::from_rgb8(208, 198, 180));
 }

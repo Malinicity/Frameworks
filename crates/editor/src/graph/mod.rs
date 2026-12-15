@@ -3,11 +3,11 @@ mod gesture;
 mod paint;
 mod shapes;
 
-use crate::studio::Message;
+use crate::studio::{GraphTab, Message};
 use iced::advanced::widget::tree;
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, renderer};
 use iced::{Element, Event, Length, Rectangle, Renderer, Size, Theme, mouse};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use visual::graph::{Graph, NodeId, Revision};
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -28,6 +28,9 @@ pub struct CameraRequest {
 
 pub struct GraphView<'a> {
     pub graph: &'a Graph,
+    pub tab: GraphTab,
+    pub zoom: &'a Cell<u16>,
+    pub snap: bool,
     pub revision: Revision,
     pub selected: Option<NodeId>,
     pub camera: CameraRequest,
@@ -55,11 +58,16 @@ impl Widget<Message, Theme, Renderer> for GraphView<'_> {
 
     fn layout(
         &mut self,
-        _tree: &mut tree::Tree,
+        tree: &mut tree::Tree,
         _renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        layout::atomic(limits, Length::Fill, Length::Fill)
+        let node = layout::atomic(limits, Length::Fill, Length::Fill);
+        let state = tree.state.downcast_mut::<State>();
+        let gesture = state.gesture.get_mut();
+        gesture.apply_request(self, node.bounds());
+        self.zoom.set((gesture.zoom * 100.0).round() as u16);
+        node
     }
 
     fn update(
@@ -77,6 +85,7 @@ impl Widget<Message, Theme, Renderer> for GraphView<'_> {
         let gesture = state.gesture.get_mut();
         gesture.apply_request(self, layout.bounds());
         gesture.update(self, event, layout.bounds(), cursor, shell);
+        self.zoom.set((gesture.zoom * 100.0).round() as u16);
     }
 
     fn draw(

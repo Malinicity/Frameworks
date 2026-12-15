@@ -1,15 +1,18 @@
 mod menu;
 mod view;
+mod workspace;
+mod symbols;
+
+pub use workspace::GraphTab;
+use workspace::Workspace;
+use symbols::{Group, Symbol};
 
 use crate::graph::{CameraAction, CameraRequest};
 use crate::theme;
 use iced::Element;
 use iced::widget::{container, text};
 use menu::Submenu;
-use visual::graph::{Edit, Endpoint, GraphError, Kind, NodeId, Pin, Position, Revision, Session};
-
-const NODE_RESERVE: usize = 16_384;
-const HISTORY_RESERVE: usize = 4_096;
+use visual::graph::{Edit, GraphError, Kind, NodeId, Position, Revision, Session};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Menu {
@@ -55,6 +58,14 @@ impl Menu {
 #[derive(Clone, Debug)]
 pub enum Message {
     Menu(Menu),
+    OpenGraph(GraphTab),
+    CloseGraph(GraphTab),
+    ToggleGroup(Group),
+    InspectSymbol(Symbol),
+    SetTarget(visual::graph::Target),
+    SetEnabled(bool),
+    SetBreakpoint(bool),
+    Snap,
     Submenu(Submenu),
     Right(RightTab),
     Dock(DockTab),
@@ -62,7 +73,7 @@ pub enum Message {
     Minimap,
     Focus,
     Select(Option<NodeId>),
-    Commit(Revision, Edit),
+    Commit(GraphTab, Revision, Edit),
     Add(Kind),
     Delete,
     Duplicate,
@@ -126,7 +137,11 @@ impl App {
 }
 
 pub struct Studio {
-    session: Session,
+    workspace: Workspace,
+    collapsed: u8,
+    snap: bool,
+    symbol: Option<Symbol>,
+    zoom: std::cell::Cell<u16>,
     selected: Option<NodeId>,
     menu: Option<Menu>,
     submenu: Option<Submenu>,
@@ -142,48 +157,21 @@ pub struct Studio {
     diagnostics: bool,
 }
 
-fn sample(session: &mut Session) -> Result<(), GraphError> {
-    let mut add = |kind, x, y| {
-        session
-            .apply(session.revision(), Edit::Add(kind, Position::new(x, y)))?
-            .ok_or(GraphError::MissingNode)
-    };
-    let event = add(Kind::Damage, 34, 115)?;
-    let health = add(Kind::Health, 62, 265)?;
-    let subtract = add(Kind::Subtract, 268, 190)?;
-    let setter = add(Kind::SetHealth, 493, 112)?;
-    let compare = add(Kind::Compare, 493, 276)?;
-    let branch = add(Kind::Branch, 719, 112)?;
-    for (a, ap, b, bp) in [
-        (event, Pin::Next, setter, Pin::Enter),
-        (setter, Pin::Next, branch, Pin::Enter),
-        (health, Pin::Value, subtract, Pin::Left),
-        (event, Pin::Amount, subtract, Pin::Right),
-        (subtract, Pin::Result, setter, Pin::Value),
-        (subtract, Pin::Result, compare, Pin::Left),
-        (compare, Pin::Result, branch, Pin::Condition),
-    ] {
-        session.apply(
-            session.revision(),
-            Edit::Connect(Endpoint { node: a, pin: ap }, Endpoint { node: b, pin: bp }),
-        )?;
-    }
-    session.clear_history();
-    Ok(())
-}
-
 impl Studio {
     fn new() -> Result<Self, GraphError> {
-        let mut session = Session::new(NODE_RESERVE, HISTORY_RESERVE)?;
-        sample(&mut session)?;
-        let selected = session.graph().nodes().find(|node| node.kind() == Kind::SetHealth);
+        let workspace = Workspace::new()?;
+        let selected = workspace.session().graph().nodes().find(|node| node.kind() == Kind::SetHealth);
         let mut name = String::with_capacity(320);
         if let Some(node) = selected {
             name.push_str(node.title());
         }
         let selected = selected.map(visual::graph::Node::id);
         Ok(Self {
-            session,
+            workspace,
+            collapsed: 0,
+            snap: true,
+            symbol: None,
+            zoom: std::cell::Cell::new(100),
             selected,
             menu: None,
             submenu: None,
@@ -200,17 +188,22 @@ impl Studio {
         })
     }
 
+    fn session(&self) -> &Session {
+        self.workspace.session()
+    }
+
     fn select(&mut self, id: Option<NodeId>) {
-        let id = id.filter(|id| self.session.graph().node(*id).is_some());
+        let id = id.filter(|id| self.session().graph().node(*id).is_some());
         self.selected = id;
+        self.symbol = None;
         self.name.clear();
-        if let Some(node) = id.and_then(|id| self.session.graph().node(id)) {
+        if let Some(node) = id.and_then(|id| self.workspace.session().graph().node(id)) {
             self.name.push_str(node.title());
         }
     }
 
     fn commit(&mut self, revision: Revision, edit: Edit) {
-        match self.session.apply(revision, edit) {
+        match self.workspace.session_mut().apply(revision, edit) {
             Ok(id) => {
                 self.select(id);
                 self.status = "Edit accepted · document modified";
@@ -227,8 +220,29 @@ impl Studio {
             self.menu = None;
             self.submenu = None;
         }
-        let revision = self.session.revision();
+        let revision = self.session().revision();
         match message {
+            Message::OpenGraph(tab) | Message::CloseGraph(tab) => {
+                let old = self.workspace.active;
+                if matches!(message, Message::OpenGraph(_)) {
+                    self.workspace.open(tab);
+                } else {
+                    self.workspace.close(tab);
+                }
+                if old != self.workspace.active {
+                    self.select(None);
+                    self.camera.sequence = self.camera.sequence.saturating_add(1);
+                    self.camera.action = CameraAction::FrameAll;
+                }
+            }
+            Message::ToggleGroup(group) => self.collapsed ^= group.bit(),
+            Message::InspectSymbol(symbol) => {
+                self.select(None);
+                self.symbol = Some(symbol);
+                self.right = RightTab::Inspector;
+                self.inspector = true;
+            }
+            Message::Snap => self.snap = !self.snap,
             Message::Menu(menu) => {
                 self.menu = (self.menu != Some(menu)).then_some(menu);
                 self.submenu = None;
@@ -256,11 +270,31 @@ impl Studio {
                 let visible = !self.explorer && !self.inspector;
                 self.explorer = visible;
                 self.inspector = visible;
+                self.diagnostics = visible;
             }
             Message::Select(id) => self.select(id),
-            Message::Commit(revision, edit) => self.commit(revision, edit),
+            Message::Commit(tab, revision, edit) => {
+                if tab == self.workspace.active {
+                    self.commit(revision, edit);
+                } else {
+                    self.status = GraphError::StaleRevision.message();
+                }
+            }
+            Message::SetTarget(_) | Message::SetEnabled(_) | Message::SetBreakpoint(_) => {
+                if let Some(node) = self.selected.and_then(|id| self.session().graph().node(id)) {
+                    let id = node.id();
+                    let mut properties = node.properties();
+                    match message {
+                        Message::SetTarget(target) => properties.target = target,
+                        Message::SetEnabled(enabled) => properties.enabled = enabled,
+                        Message::SetBreakpoint(breakpoint) => properties.breakpoint = breakpoint,
+                        _ => {}
+                    }
+                    self.commit(revision, Edit::Properties(id, properties));
+                }
+            }
             Message::Add(kind) => {
-                let offset = i32::try_from(self.session.graph().nodes().count())
+                let offset = i32::try_from(self.session().graph().nodes().count())
                     .map_or(0, |count| count.saturating_mul(12));
                 self.commit(revision, Edit::Add(kind, Position::new(100, 50 + offset)));
             }
@@ -276,9 +310,9 @@ impl Studio {
             }
             Message::Undo | Message::Redo => {
                 let result = if matches!(message, Message::Undo) {
-                    self.session.undo(revision)
+                    self.workspace.session_mut().undo(revision)
                 } else {
-                    self.session.redo(revision)
+                    self.workspace.session_mut().redo(revision)
                 };
                 self.select(self.selected);
                 self.status = match result {
