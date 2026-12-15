@@ -1,14 +1,14 @@
 allow-unwrap-in-tests = false
 allow-expect-in-tests = false
 
+# Direct unwrap/expect calls also have dedicated compiler-driven Clippy lints.
+# Avoid duplicating unwrap checks that diagnose third-party gdext expansions.
 disallowed-methods = [
-    "core::option::Option::unwrap",
     "core::option::Option::unwrap_or",
     "core::option::Option::unwrap_or_else",
     "core::option::Option::unwrap_or_default",
     "core::option::Option::unwrap_unchecked",
     "core::option::Option::expect",
-    "core::result::Result::unwrap",
     "core::result::Result::unwrap_err",
     "core::result::Result::unwrap_or",
     "core::result::Result::unwrap_or_else",
@@ -22,9 +22,10 @@ disallowed-methods = [
     "std::io::Write::write_fmt",
 ]
 
+# Direct low-level formatting arguments and Godot logging macros are checked
+# against first-party source by cargo lint, not against generated bindings.
 disallowed-macros = [
     "std::format",
-    "core::format_args",
     "std::write",
     "std::writeln",
     "std::print",
@@ -32,5 +33,4 @@ disallowed-macros = [
     "std::eprint",
     "std::eprintln",
     "std::dbg",
-    "godot::godot_print",
 ]
