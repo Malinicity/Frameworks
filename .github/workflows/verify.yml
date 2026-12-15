@@ -10,38 +10,29 @@ jobs:
   windows:
     runs-on: windows-2025
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: cmd
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
         with:
           persist-credentials: false
       - name: Rust toolchain
-        shell: pwsh
-        run: |
-          rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          rustup target add --toolchain 1.100.1 x86_64-pc-windows-msvc
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          rustc -Vv
-          cargo -V
-      - name: Godot
-        shell: pwsh
-        run: |
-          $root = Join-Path $env:RUNNER_TEMP 'godot'
-          New-Item -ItemType Directory -Force -Path $root | Out-Null
-          $archive = Join-Path $root 'Godot_v4.7.2-stable_win64.exe.zip'
-          curl.exe --fail --location --retry 3 --output $archive 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953') { throw 'Godot digest mismatch' }
-          Expand-Archive -LiteralPath $archive -DestinationPath $root
-          "GODOT_EXE=$(Join-Path $root 'Godot_v4.7.2-stable_win64_console.exe')" >> $env:GITHUB_ENV
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+      - name: Download Godot
+        run: curl.exe --fail --location --retry 3 --output "${{ runner.temp }}\frameworks-godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip
+      - name: Verify Godot archive digest
+        run: certutil.exe -hashfile "${{ runner.temp }}\frameworks-godot.zip" SHA256 | findstr.exe /i /x 731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953
+      - name: Extract Godot
+        run: tar.exe -xf "${{ runner.temp }}\frameworks-godot.zip" -C "${{ runner.temp }}"
       - name: Verify native boundary
-        shell: pwsh
-        run: |
-          ./tooling/verify.ps1 -Godot $env:GODOT_EXE -Mode Verify
-      - name: Resolved dependency lock
+        run: cargo xtask verify --godot "${{ runner.temp }}\Godot_v4.7.2-stable_win64_console.exe"
+      - name: Verification logs
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: cargo-lock
-          path: Cargo.lock
-          if-no-files-found: error
+          name: verification
+          path: |
+            artifacts/local/
+            Cargo.lock
+          if-no-files-found: warn

@@ -10,9 +10,9 @@ The native boundary implementation is under verification; no Blueprint parity, c
 
 The maintainer's Windows PC is the primary development and verification environment. The coding agent works in the repository. GitHub Actions is manual only, for independent verification; pushes do not start CI.
 
-Frameworks is Rust-only for implementation and development tooling. No Python installation, scripts, packages or runtime dependencies are required or permitted. PowerShell is a Windows launcher; GDScript is used for generated Godot code and engine integration fixtures, not as the implementation of Frameworks.
+Frameworks is Rust-only for implementation and development tooling. No Python installation, scripts, packages or runtime dependencies are required or permitted. PowerShell is an optional interactive terminal only; no PowerShell, batch, Python or other scripting files implement development tooling. GDScript is used for generated Godot code and engine integration fixtures, not as the implementation of Frameworks.
 
-Requirements: Windows x86_64, PowerShell 7, Git, Rust via rustup (the repository pins Rust 1.100.1), Visual Studio Build Tools with Desktop development with C++ and Windows SDK, and Godot 4.7.2 (Steam or official). Close the Frameworks Godot project before rebuilding the DLL.
+Requirements: Windows x86_64, Git, Rust via rustup (the repository pins Rust 1.100.1), Visual Studio Build Tools with Desktop development with C++ and Windows SDK, and Godot 4.7.2 (Steam or official). Close the Frameworks Godot project before rebuilding the DLL.
 
 Clone once:
 
@@ -25,22 +25,22 @@ For each update, run from the repository root:
 
 ```powershell
 git pull --ff-only
-pwsh -File tooling/verify.ps1
+cargo xtask verify
 ```
 
-The script detects the standard Steam Godot installation, GODOT_EXE, or Godot on PATH. An explicit override is available:
+The Rust runner detects the standard Steam Godot installation, GODOT_EXE, or Godot on PATH. An explicit override is available:
 
 ```powershell
-pwsh -File tooling/verify.ps1 -Godot "C:\path\to\Godot.exe"
+cargo xtask verify --godot "C:\path\to\Godot.exe"
 ```
 
 Build the editor and open the development project without waiting for the full regression suite:
 
 ```powershell
-pwsh -File tooling/verify.ps1 -Mode Editor -Open
+cargo xtask editor --open
 ```
 
-Editor mode is a build, not an acceptance test. Default Verify runs all current automated checks and prints a scoped result. Share `artifacts/local/verify.log` and any failing engine log from the same directory. Cargo reuses local artifacts; do not routinely delete target or .godot. The first run resolves dependencies and can be slower. Cargo.lock must be committed once the exact resolved file is obtained.
+The editor command is a build, not an acceptance test. The verify command runs all current automated checks and prints a scoped result. Share `artifacts/local/verify.log` and any failing engine log from the same directory. Cargo reuses local artifacts; do not routinely delete target or .godot. The first run resolves dependencies and can be slower. Cargo.lock must be committed once the exact resolved file is obtained.
 
 The verification project is not a distribution package. Actual GUI, export and remaining boundary acceptance are separate from this current automated scope.
 

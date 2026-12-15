@@ -1,16 +1,12 @@
+mod native;
+mod process;
+
+use process::{Runner, failure};
 use std::env;
 use std::fs;
 use std::io;
-use std::path::Path;
-use std::process::{Command, ExitCode};
-
-fn cargo(args: &[&str]) -> io::Result<()> {
-    let status = Command::new("cargo").args(args).status()?;
-    if !status.success() {
-        return Err(io::Error::other(format!("cargo {args:?}: {status}")));
-    }
-    Ok(())
-}
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 fn source_limits(path: &Path) -> io::Result<()> {
     for item in fs::read_dir(path)? {
@@ -21,7 +17,7 @@ fn source_limits(path: &Path) -> io::Result<()> {
         } else if path.extension().is_some_and(|ext| ext == "rs") {
             let count = fs::read_to_string(&path)?.lines().count();
             if count > 450 {
-                return Err(io::Error::other(format!(
+                return Err(failure(format!(
                     "{}: {count} lines exceeds 450",
                     path.display()
                 )));
@@ -31,43 +27,99 @@ fn source_limits(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn check() -> io::Result<()> {
+fn check(runner: &mut Runner) -> io::Result<()> {
     source_limits(Path::new("crates/visual/src"))?;
     source_limits(Path::new("crates/godot/src"))?;
-    cargo(&["fmt", "--all", "--", "--check"])?;
-    // Clippy performs the compiler checks for the same targets and features.
-    cargo(&[
+    runner.cargo("format", &["fmt", "--all", "--", "--check"])?;
+    // Clippy also compiles/checks the selected targets and features.
+    runner.cargo(
         "clippy",
-        "--workspace",
-        "--all-targets",
-        "--all-features",
-        "--",
-        "-D",
-        "warnings",
-    ])
+        &[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--all-features",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    )?;
+    Ok(())
 }
 
-fn test() -> io::Result<()> {
-    cargo(&["test", "--workspace", "--all-features"])
+fn test(runner: &mut Runner) -> io::Result<()> {
+    runner.cargo("tests", &["test", "--workspace", "--all-features"])?;
+    Ok(())
 }
 
-fn run() -> io::Result<()> {
-    match env::args().nth(1).as_deref() {
-        Some("check") => check(),
-        Some("test") => test(),
-        Some("verify") => {
-            check()?;
-            test()
+fn run(runner: &mut Runner) -> io::Result<()> {
+    let mut args = env::args_os().skip(1);
+    let action = args.next().and_then(|value| value.into_string().ok());
+    let mut godot = None;
+    let mut open = false;
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("--godot") if godot.is_none() => {
+                godot = Some(PathBuf::from(
+                    args.next().ok_or_else(|| failure("missing Godot path"))?,
+                ));
+            }
+            Some("--open") if !open => open = true,
+            _ => return Err(failure(format!("unknown argument: {arg:?}"))),
         }
-        _ => Err(io::Error::other("usage: cargo xtask check|test|verify")),
+    }
+    match action.as_deref() {
+        Some("check") if godot.is_none() && !open => {
+            check(runner)?;
+            runner.note("FRAMEWORKS_CHECK_PASS (native tests NOT_RUN)")
+        }
+        Some("test") if godot.is_none() && !open => {
+            test(runner)?;
+            runner.note("FRAMEWORKS_TEST_PASS (native tests NOT_RUN)")
+        }
+        Some("verify") if !open => {
+            let engine = native::prepare(runner, godot)?;
+            check(runner)?;
+            test(runner)?;
+            native::verify(runner, &engine)?;
+            runner.note(
+                "FRAMEWORKS_LOCAL_VERIFY_PASS (current automated scope; GUI and export NOT_RUN)",
+            )
+        }
+        Some("editor") => {
+            let engine = native::prepare(runner, godot)?;
+            native::build_editor(runner)?;
+            runner.note("FRAMEWORKS_EDITOR_BUILD_PASS (verification NOT_RUN)")?;
+            if open {
+                native::open_editor(&engine)?;
+            }
+            Ok(())
+        }
+        _ => Err(failure(
+            "usage: cargo xtask check|test|verify [--godot PATH] | editor [--godot PATH] [--open]",
+        )),
     }
 }
 
 fn main() -> ExitCode {
-    match run() {
-        Ok(()) => ExitCode::SUCCESS,
+    let mut runner = match Runner::new() {
+        Ok(runner) => runner,
         Err(error) => {
             eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let result = runner
+        .run("revision", Path::new("git"), &["rev-parse", "HEAD"], 30)
+        .and_then(|_| runner.run("worktree", Path::new("git"), &["status", "--short"], 30))
+        .and_then(|_| run(&mut runner));
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            let message = format!("FRAMEWORKS_LOCAL_FAIL: {error}");
+            if let Err(log_error) = runner.note(&message) {
+                eprintln!("{message}; logging failed: {log_error}");
+            }
             ExitCode::FAILURE
         }
     }
