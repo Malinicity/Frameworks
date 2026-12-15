@@ -1,0 +1,13 @@
+[package]
+name = "editor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "canvas", "advanced", "thread-pool"] }
+visual.workspace = true
+
+[lints]
+workspace = true

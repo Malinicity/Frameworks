@@ -78,6 +78,7 @@ fn lint(runner: &mut Runner) -> io::Result<()> {
 fn check(runner: &mut Runner) -> io::Result<()> {
     source_limits(Path::new("crates/visual/src"))?;
     source_limits(Path::new("crates/godot/src"))?;
+    source_limits(Path::new("crates/editor/src"))?;
     runner.cargo("format", &["fmt", "--all", "--", "--check"])?;
     // Clippy also compiles/checks the selected targets and features.
     lint(runner)

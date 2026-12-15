@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::panic, clippy::indexing_slicing)]
 
+pub mod graph;
+
 /// Minimal typed emission contract for a native-boundary experiment.
 /// No graph language or runtime evaluator is implied.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
