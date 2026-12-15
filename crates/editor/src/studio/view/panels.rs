@@ -8,7 +8,7 @@ use iced::widget::{column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 use visual::graph::Kind;
 
-const LEFT_WIDTH: u16 = 258;
+const LEFT_WIDTH: u32 = 258;
 
 fn contains_ascii(text: &str, query: &str) -> bool {
     query.is_empty() || text.as_bytes().windows(query.len()).any(|word| word.eq_ignore_ascii_case(query.as_bytes()))
