@@ -1,0 +1,191 @@
+use crate::studio::Message;
+use iced::advanced::graphics::geometry::Renderer as _;
+use iced::advanced::widget::tree;
+use iced::advanced::{Layout, Renderer as _, Widget, layout, renderer};
+use iced::widget::canvas::{Cache, Path, Stroke};
+use iced::{Color, Element, Length, Point, Rectangle, Renderer, Size, Theme, Vector, mouse};
+use std::cell::RefCell;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Icon {
+    Cube,
+    File,
+    Folder,
+    Save,
+    Undo,
+    Redo,
+    Check,
+    Play,
+    Stop,
+    Search,
+    Graph,
+    Frame,
+    Grid,
+    Plus,
+    Minus,
+    Down,
+    Layers,
+    Code,
+    Bug,
+    Gear,
+    Book,
+}
+
+impl Icon {
+    fn lines(self) -> &'static [&'static [(f32, f32)]] {
+        match self {
+            Self::Cube => &[
+                &[(3., 6.), (12., 2.), (21., 6.), (21., 18.), (12., 22.), (3., 18.), (3., 6.)],
+                &[(3., 6.), (12., 11.), (21., 6.)],
+                &[(12., 11.), (12., 22.)],
+            ],
+            Self::File => &[
+                &[(6., 3.), (15., 3.), (19., 7.), (19., 21.), (6., 21.), (6., 3.)],
+                &[(15., 3.), (15., 8.), (19., 8.)],
+                &[(9., 12.), (16., 12.)], &[(9., 16.), (16., 16.)],
+            ],
+            Self::Folder => &[&[(3., 6.), (10., 6.), (12., 9.), (21., 9.), (21., 20.), (3., 20.), (3., 6.)]],
+            Self::Save => &[
+                &[(4., 3.), (17., 3.), (20., 6.), (20., 21.), (4., 21.), (4., 3.)],
+                &[(8., 3.), (8., 9.), (16., 9.), (16., 3.)],
+                &[(8., 21.), (8., 13.), (16., 13.), (16., 21.)],
+            ],
+            Self::Undo => &[
+                &[(9., 5.), (3., 10.), (9., 15.)],
+                &[(3., 10.), (15., 10.), (19., 12.), (20., 15.), (19., 18.), (15., 20.)],
+            ],
+            Self::Redo => &[
+                &[(15., 5.), (21., 10.), (15., 15.)],
+                &[(21., 10.), (9., 10.), (5., 12.), (4., 15.), (5., 18.), (9., 20.)],
+            ],
+            Self::Check => &[&[(5., 12.), (9., 16.), (19., 6.)]],
+            Self::Play => &[&[(7., 4.), (20., 12.), (7., 20.), (7., 4.)]],
+            Self::Stop => &[&[(6., 6.), (18., 6.), (18., 18.), (6., 18.), (6., 6.)]],
+            Self::Search => &[
+                &[(18., 10.), (17., 6.), (14., 3.), (10., 2.), (6., 3.), (3., 6.), (2., 10.), (3., 14.), (6., 17.), (10., 18.), (14., 17.), (17., 14.), (18., 10.)],
+                &[(16., 16.), (21., 21.)],
+            ],
+            Self::Graph => &[
+                &[(5., 5.), (10., 5.), (10., 10.), (5., 10.), (5., 5.)],
+                &[(14., 14.), (19., 14.), (19., 19.), (14., 19.), (14., 14.)],
+                &[(10., 7.), (16., 7.), (16., 14.)],
+                &[(7., 10.), (7., 17.), (14., 17.)],
+            ],
+            Self::Frame => &[
+                &[(3., 9.), (3., 3.), (9., 3.)], &[(15., 3.), (21., 3.), (21., 9.)],
+                &[(21., 15.), (21., 21.), (15., 21.)], &[(9., 21.), (3., 21.), (3., 15.)],
+            ],
+            Self::Grid => &[
+                &[(4., 4.), (9., 4.), (9., 9.), (4., 9.), (4., 4.)],
+                &[(15., 4.), (20., 4.), (20., 9.), (15., 9.), (15., 4.)],
+                &[(4., 15.), (9., 15.), (9., 20.), (4., 20.), (4., 15.)],
+                &[(15., 15.), (20., 15.), (20., 20.), (15., 20.), (15., 15.)],
+            ],
+            Self::Plus => &[&[(12., 5.), (12., 19.)], &[(5., 12.), (19., 12.)]],
+            Self::Minus => &[&[(5., 12.), (19., 12.)]],
+            Self::Down => &[&[(5., 8.), (12., 15.), (19., 8.)]],
+            Self::Layers => &[
+                &[(2., 8.), (12., 3.), (22., 8.), (12., 13.), (2., 8.)],
+                &[(2., 12.), (12., 17.), (22., 12.)],
+                &[(2., 16.), (12., 21.), (22., 16.)],
+            ],
+            Self::Code => &[
+                &[(8., 5.), (2., 12.), (8., 19.)],
+                &[(16., 5.), (22., 12.), (16., 19.)],
+                &[(14., 3.), (10., 21.)],
+            ],
+            Self::Bug => &[
+                &[(8., 7.), (16., 7.), (16., 19.), (8., 19.), (8., 7.)],
+                &[(5., 10.), (8., 10.)], &[(16., 10.), (19., 10.)],
+                &[(5., 15.), (8., 15.)], &[(16., 15.), (19., 15.)],
+                &[(9., 7.), (9., 4.)], &[(15., 7.), (15., 4.)],
+                &[(12., 7.), (12., 19.)],
+            ],
+            Self::Gear => &[
+                &[(12., 3.), (12., 6.)], &[(12., 18.), (12., 21.)],
+                &[(3., 12.), (6., 12.)], &[(18., 12.), (21., 12.)],
+                &[(5., 5.), (7., 7.)], &[(17., 17.), (19., 19.)],
+                &[(5., 19.), (7., 17.)], &[(17., 7.), (19., 5.)],
+                &[(17., 12.), (15., 8.), (12., 7.), (9., 8.), (7., 12.), (9., 16.), (12., 17.), (15., 16.), (17., 12.)],
+            ],
+            Self::Book => &[
+                &[(3., 5.), (11., 5.), (11., 20.), (3., 20.), (3., 5.)],
+                &[(13., 5.), (21., 5.), (21., 20.), (13., 20.), (13., 5.)],
+            ],
+        }
+    }
+
+    pub fn view(self, color: Color) -> Element<'static, Message> {
+        Element::new(IconView { icon: self, color })
+    }
+}
+
+struct IconView {
+    icon: Icon,
+    color: Color,
+}
+
+#[derive(Default)]
+struct IconState {
+    key: Option<(Icon, Color)>,
+    cache: Cache,
+}
+
+impl Widget<Message, Theme, Renderer> for IconView {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<RefCell<IconState>>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(RefCell::new(IconState::default()))
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(16.into(), 16.into())
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut tree::Tree,
+        _renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        layout::atomic(limits, Length::Fixed(16.0), Length::Fixed(16.0))
+    }
+
+    fn draw(
+        &self,
+        tree: &tree::Tree,
+        renderer: &mut Renderer,
+        _theme: &Theme,
+        _style: &renderer::Style,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+    ) {
+        let mut state = tree.state.downcast_ref::<RefCell<IconState>>().borrow_mut();
+        let key = (self.icon, self.color);
+        if state.key != Some(key) {
+            state.cache.clear();
+            state.key = Some(key);
+        }
+        let bounds = layout.bounds();
+        let geometry = state.cache.draw(renderer, bounds.size(), |frame| {
+            let path = Path::new(|path| {
+                for line in self.icon.lines() {
+                    if let Some((first, rest)) = line.split_first() {
+                        let point = |(x, y): (f32, f32)| Point::new(x * 16.0 / 24.0, y * 16.0 / 24.0);
+                        path.move_to(point(*first));
+                        for next in rest {
+                            path.line_to(point(*next));
+                        }
+                    }
+                }
+            });
+            frame.stroke(&path, Stroke::default().with_width(1.1).with_color(self.color));
+        });
+        renderer.with_translation(Vector::new(bounds.x, bounds.y), |renderer| {
+            renderer.draw_geometry(geometry);
+        });
+    }
+}

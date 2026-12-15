@@ -56,3 +56,67 @@ pub fn control(_: &Theme, status: button::Status) -> button::Style {
         ..Default::default()
     }
 }
+
+pub const TITLE: Color = Color::from_rgb(0.094, 0.094, 0.098);
+pub const DOCK: Color = Color::from_rgb(0.106, 0.106, 0.110);
+pub const SELECTED: Color = Color::from_rgb(0.251, 0.212, 0.165);
+pub const NODE: Color = Color::from_rgb(0.125, 0.129, 0.129);
+pub const NODE_BORDER: Color = Color::from_rgb(0.384, 0.388, 0.376);
+pub const DATA: Color = Color::from_rgb(0.651, 0.796, 0.533);
+pub const GRID: Color = Color::from_rgb(0.161, 0.161, 0.161);
+pub const MAJOR_GRID: Color = Color::from_rgb(0.212, 0.212, 0.212);
+
+pub fn surface(color: Color) -> container::Style {
+    container::Style {
+        background: Some(color.into()),
+        ..Default::default()
+    }
+}
+
+pub fn flat(_: &Theme, status: button::Status) -> button::Style {
+    let (background, text_color) = match status {
+        button::Status::Active => (Color::TRANSPARENT, TEXT),
+        button::Status::Hovered => (RAISED, TEXT),
+        button::Status::Pressed => (SELECTED, ACCENT),
+        button::Status::Disabled => (Color::TRANSPARENT, MUTED.scale_alpha(0.45)),
+    };
+    button::Style {
+        background: Some(background.into()),
+        text_color,
+        border: Border {
+            radius: 5.0.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+pub fn selected(_: &Theme, status: button::Status) -> button::Style {
+    let mut style = flat(&Theme::Dark, status);
+    style.background = Some(SELECTED.into());
+    style.text_color = ACCENT;
+    style.border.color = ACCENT.scale_alpha(0.4);
+    style.border.width = 1.0;
+    style
+}
+
+pub fn divider(_: &Theme) -> container::Style {
+    surface(BORDER)
+}
+
+pub fn popup(_: &Theme) -> container::Style {
+    container::Style {
+        background: Some(RAISED.into()),
+        border: Border {
+            color: NODE_BORDER,
+            width: 1.0,
+            radius: 6.0.into(),
+        },
+        shadow: iced::Shadow {
+            color: Color::BLACK.scale_alpha(0.5),
+            offset: iced::Vector::new(0.0, 5.0),
+            blur_radius: 15.0,
+        },
+        ..Default::default()
+    }
+}

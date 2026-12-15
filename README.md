@@ -27,8 +27,10 @@ For each update, run from the repository root:
 
 ```powershell
 git pull --ff-only
-cargo xtask verify
+cargo xtask visual
 ```
+
+The visual command checks formatting and first-party source limits/policy, Clippy and tests for visual, editor and xtask with the committed lock. It does not resolve or rebuild Godot and reports Godot, GUI and export NOT_RUN. Use it for isolated editor work. Full `cargo xtask verify` remains mandatory for changes to the native boundary and before integration acceptance; `cargo xtask export` retains full independent export coverage. Do not treat the scoped result as full verification.
 
 The Rust runner detects the standard Steam Godot installation, GODOT_EXE, or Godot on PATH. An explicit override is available:
 

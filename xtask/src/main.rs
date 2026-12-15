@@ -33,7 +33,7 @@ fn source_limits(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn lint(runner: &mut Runner) -> io::Result<()> {
+fn lint(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
     // Clippy cannot distinguish these gdext-generated calls from direct calls.
     // Git checks only the first-party Rust source, including untracked files.
     let output = Command::new("git")
@@ -60,32 +60,35 @@ fn lint(runner: &mut Runner) -> io::Result<()> {
             return Err(failure("source policy check could not run"));
         }
     }
-    runner.cargo(
-        "clippy",
-        &[
-            "clippy",
-            "--workspace",
-            "--all-targets",
-            "--all-features",
-            "--",
-            "-D",
-            "warnings",
-        ],
-    )?;
+    let mut args = vec!["clippy"];
+    scope(&mut args, visual_only);
+    args.extend(["--all-targets", "--all-features", "--", "-D", "warnings"]);
+    runner.cargo("clippy", &args)?;
     Ok(())
 }
 
-fn check(runner: &mut Runner) -> io::Result<()> {
+fn scope(args: &mut Vec<&str>, visual_only: bool) {
+    if visual_only {
+        args.extend(["-p", "visual", "-p", "editor", "-p", "xtask"]);
+    } else {
+        args.push("--workspace");
+    }
+}
+
+fn check(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
     source_limits(Path::new("crates/visual/src"))?;
     source_limits(Path::new("crates/godot/src"))?;
     source_limits(Path::new("crates/editor/src"))?;
     runner.cargo("format", &["fmt", "--all", "--", "--check"])?;
     // Clippy also compiles/checks the selected targets and features.
-    lint(runner)
+    lint(runner, visual_only)
 }
 
-fn test(runner: &mut Runner) -> io::Result<()> {
-    runner.cargo("tests", &["test", "--workspace", "--all-features"])?;
+fn test(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
+    let mut args = vec!["test"];
+    scope(&mut args, visual_only);
+    args.push("--all-features");
+    runner.cargo("tests", &args)?;
     Ok(())
 }
 
@@ -120,25 +123,31 @@ fn run(runner: &mut Runner) -> io::Result<()> {
         return Err(failure("--templates is only valid with export"));
     }
     match action.as_deref() {
+        Some("visual") if !open && godot.is_none() => {
+            runner.run("rust", Path::new("rustc"), &["-vV"], 30)?;
+            check(runner, true)?;
+            test(runner, true)?;
+            runner.note("FRAMEWORKS_VISUAL_VERIFY_PASS (Godot, GUI and export NOT_RUN)")
+        }
         Some("lint") if !open => {
             native::prepare(runner, godot)?;
-            lint(runner)?;
+            lint(runner, false)?;
             runner.note("FRAMEWORKS_LINT_PASS (native tests NOT_RUN)")
         }
         Some("check") if !open => {
             native::prepare(runner, godot)?;
-            check(runner)?;
+            check(runner, false)?;
             runner.note("FRAMEWORKS_CHECK_PASS (native tests NOT_RUN)")
         }
         Some("test") if !open => {
             native::prepare(runner, godot)?;
-            test(runner)?;
+            test(runner, false)?;
             runner.note("FRAMEWORKS_TEST_PASS (native tests NOT_RUN)")
         }
         Some("verify" | "export") if !open => {
             let engine = native::prepare(runner, godot)?;
-            check(runner)?;
-            test(runner)?;
+            check(runner, false)?;
+            test(runner, false)?;
             native::verify(runner, &engine)?;
             consumer::verify_debug(runner, &engine)?;
             if action.as_deref() == Some("export") {
@@ -158,7 +167,7 @@ fn run(runner: &mut Runner) -> io::Result<()> {
             Ok(())
         }
         _ => Err(failure(
-            "usage: cargo xtask lint|check|test|verify|export [--godot PATH] [--templates PATH] | editor [--godot PATH] [--open]",
+            "usage: cargo xtask visual|lint|check|test|verify|export [--godot PATH] [--templates PATH] | editor [--godot PATH] [--open]",
         )),
     }
 }

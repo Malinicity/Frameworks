@@ -1,254 +1,201 @@
-use super::{Menu, Message, Studio};
-use crate::{graph::GraphView, theme};
-use iced::widget::{button, column, container, row, scrollable, space, text, text_input};
-use iced::{Element, Fill};
-use visual::graph::{Edit, Kind};
+mod panels;
 
-fn action<'a>(title: &'a str, message: Option<Message>) -> iced::widget::Button<'a, Message> {
-    button(text(title).size(13))
-        .padding([5, 9])
+use super::menu::Command;
+use super::{Menu, Message, Studio};
+use crate::graph::{CameraAction, GraphView};
+use crate::{icons::Icon, theme};
+use iced::widget::{button, column, container, row, space, text};
+use iced::{Element, Fill};
+
+const TITLE_HEIGHT: u16 = 39;
+const TOOLBAR_HEIGHT: u16 = 46;
+const TAB_HEIGHT: u16 = 35;
+const CRUMB_HEIGHT: u16 = 38;
+const FOOT_HEIGHT: u16 = 28;
+
+pub(super) fn flat<'a>(
+    label: &'a str,
+    message: Option<Message>,
+    active: bool,
+) -> iced::widget::Button<'a, Message> {
+    button(text(label).size(13))
+        .padding([5, 8])
+        .style(if active { theme::selected } else { theme::flat })
+        .on_press_maybe(message)
+}
+
+pub(super) fn action<'a>(label: &'a str, message: Option<Message>) -> iced::widget::Button<'a, Message> {
+    button(text(label).size(13))
+        .padding([5, 8])
         .style(theme::control)
         .on_press_maybe(message)
 }
 
+pub(super) fn icon_action(
+    icon: Icon,
+    label: &'static str,
+    message: Option<Message>,
+    active: bool,
+    bordered: bool,
+) -> iced::widget::Button<'static, Message> {
+    let color = if message.is_none() {
+        theme::MUTED.scale_alpha(0.45)
+    } else if active {
+        theme::ACCENT
+    } else {
+        theme::TEXT
+    };
+    let mut content = row![icon.view(color)].spacing(7).align_y(iced::alignment::Vertical::Center);
+    if !label.is_empty() {
+        content = content.push(text(label).size(13));
+    }
+    let style: fn(&iced::Theme, button::Status) -> button::Style = if active {
+        theme::selected
+    } else if bordered {
+        theme::control
+    } else {
+        theme::flat
+    };
+    button(content).padding([5, 8]).style(style).on_press_maybe(message)
+}
+
+pub(super) fn line() -> Element<'static, Message> {
+    container(space::horizontal()).height(1).style(theme::divider).into()
+}
+
+fn separator() -> Element<'static, Message> {
+    container(space::vertical()).width(1).height(24).style(theme::divider).into()
+}
+
 impl Studio {
-    fn menu_items(&self, menu: Menu) -> Element<'_, Message> {
-        let selection = self.selected;
-        let mut items = column![text(menu.label()).size(12).color(theme::ACCENT)].spacing(5);
-        let commands: Vec<(&str, Option<Message>)> = match menu {
-            Menu::File => vec![("Open · unavailable", None), ("Save · unavailable", None)],
-            Menu::Edit => vec![
-                ("Undo", self.session.can_undo().then_some(Message::Undo)),
-                ("Redo", self.session.can_redo().then_some(Message::Redo)),
-                ("Duplicate", selection.map(|_| Message::Duplicate)),
-                ("Delete", selection.map(|_| Message::Delete)),
-            ],
-            Menu::Graph => Kind::ALL
-                .iter()
-                .map(|kind| (kind.title(), Some(Message::Add(*kind))))
-                .collect(),
-            Menu::Refactor => vec![
-                ("Rename", selection.map(|_| Message::Rename)),
-                ("Extract · unavailable", None),
-            ],
-            Menu::Build => vec![
-                ("Validate structure", Some(Message::Validate)),
-                ("Compile · unavailable", None),
-            ],
-            Menu::Debug => vec![
-                ("Run · unavailable", None),
-                ("Breakpoint · unavailable", None),
-            ],
-            Menu::View => vec![
-                ("Project explorer", Some(Message::Explorer)),
-                ("Inspector", Some(Message::Inspector)),
-                ("Diagnostics", Some(Message::Diagnostics)),
-            ],
-            Menu::Tools => vec![
-                ("Godot connection · unavailable", None),
-                ("GAS_Core · unavailable", None),
-            ],
-            Menu::Help => vec![("About Frameworks", Some(Message::About))],
-        };
-        for (label, command) in commands {
-            items = items.push(action(label, command).width(Fill));
-        }
-        container(items)
-            .padding(8)
-            .width(235)
-            .style(theme::panel)
+    fn toolbar(&self) -> Element<'_, Message> {
+        let toolbar = row![
+            icon_action(Icon::File, "", None, false, true),
+            icon_action(Icon::Folder, "", None, false, true),
+            icon_action(Icon::Save, "Save", None, false, true),
+            text("Ctrl+S").size(11).color(theme::MUTED),
+            separator(),
+            icon_action(Icon::Undo, "", Command::Undo.message(self), false, false),
+            icon_action(Icon::Redo, "", Command::Redo.message(self), false, false),
+            separator(),
+            icon_action(Icon::Check, "Validate", Command::Validate.message(self), false, true),
+            text("Build:").size(12).color(theme::MUTED),
+            action("Debug  ▾", None).width(108),
+            icon_action(Icon::Play, "Run", None, false, true),
+            icon_action(Icon::Stop, "Stop", None, false, true),
+            space::horizontal(),
+            icon_action(Icon::Search, "", Command::Palette.message(self), false, false),
+            separator(),
+            text("●").color(theme::RED).size(11),
+            text("Godot 4.8 (Disconnected)").size(12),
+        ].spacing(6).align_y(iced::alignment::Vertical::Center);
+        container(toolbar)
+            .padding([0, 10])
+            .height(TOOLBAR_HEIGHT)
+            .align_y(iced::alignment::Vertical::Center)
+            .width(Fill)
+            .style(|_| theme::surface(theme::SHELL))
             .into()
     }
 
-    fn project(&self) -> Element<'_, Message> {
-        let mut nodes = column![text("EVENT GRAPH").size(11).color(theme::MUTED)].spacing(5);
-        for node in self.session.graph().nodes() {
-            nodes = nodes
-                .push(action(node.title(), Some(Message::Select(Some(node.id())))).width(Fill));
-        }
-        let query = self.search.to_lowercase();
-        let mut catalog = column![text("NODE CATALOG").size(11).color(theme::MUTED)].spacing(5);
-        for kind in Kind::ALL {
-            if kind.title().to_lowercase().contains(&query) {
-                catalog = catalog.push(action(kind.title(), Some(Message::Add(kind))).width(Fill));
-            }
-        }
-        container(
-            column![
-                text("Project: Arhalies").size(15),
-                text_input("Search nodes", &self.search)
-                    .on_input(Message::Search)
-                    .padding(7),
-                scrollable(column![nodes, catalog].spacing(18)).height(Fill),
-            ]
-            .spacing(12),
-        )
-        .padding(12)
-        .width(245)
-        .height(Fill)
-        .style(theme::panel)
-        .into()
-    }
-
-    fn details(&self) -> Element<'_, Message> {
-        let mut fields = column![text("Inspector").size(15)].spacing(10);
-        if let Some(node) = self.selected.and_then(|id| self.session.graph().node(id)) {
-            fields = fields
-                .push(text(node.kind().title()).size(13).color(theme::ACCENT))
-                .push(text("Display name").size(12).color(theme::MUTED))
-                .push(
-                    text_input("Node name", &self.name)
-                        .on_input(Message::Name)
-                        .on_submit(Message::Rename)
-                        .padding(7),
-                )
-                .push(action("Apply name", Some(Message::Rename)))
-                .push(text(node.id().number().to_string()).size(12))
-                .push(text("INPUTS").size(11).color(theme::MUTED));
-            for (pin, ty) in node.kind().inputs() {
-                fields = fields.push(
-                    row![
-                        text(pin.label()),
-                        space::horizontal(),
-                        text(ty.label()).color(theme::MUTED)
-                    ]
-                    .spacing(6),
-                );
-            }
-            fields = fields.push(text("OUTPUTS").size(11).color(theme::MUTED));
-            for (pin, ty) in node.kind().outputs() {
-                fields = fields.push(
-                    row![
-                        text(pin.label()),
-                        space::horizontal(),
-                        text(ty.label()).color(theme::MUTED)
-                    ]
-                    .spacing(6),
-                );
-            }
-            fields = fields
-                .push(action("Duplicate node", Some(Message::Duplicate)))
-                .push(action("Delete node", Some(Message::Delete)));
-            for link in self
-                .session
-                .graph()
-                .edges()
-                .filter(|link| link.from.node == node.id() || link.to.node == node.id())
-            {
-                fields = fields.push(action(
-                    "Disconnect link",
-                    Some(Message::Commit(
-                        self.session.revision(),
-                        Edit::Disconnect(link.to),
-                    )),
-                ));
-            }
-        } else {
-            fields = fields.push(
-                text("Select a node to inspect its contract.")
-                    .size(13)
-                    .color(theme::MUTED),
+    fn titlebar(&self) -> Element<'_, Message> {
+        let mut bar = row![
+            container(row![
+                Icon::Cube.view(theme::ACCENT),
+                text("Frameworks").size(15),
+                text("| Arhalies").size(12).color(theme::MUTED),
+            ].spacing(7).align_y(iced::alignment::Vertical::Center)).width(200),
+        ].align_y(iced::alignment::Vertical::Center);
+        for menu in Menu::ALL {
+            bar = bar.push(
+                flat(menu.label(), Some(Message::Menu(menu)), self.menu == Some(menu))
+                    .width(menu.width()),
             );
         }
-        container(scrollable(fields))
-            .padding(12)
-            .width(280)
-            .height(Fill)
-            .style(theme::panel)
+        bar = bar.push(space::horizontal());
+        container(bar)
+            .padding([0, 10])
+            .height(TITLE_HEIGHT)
+            .width(Fill)
+            .align_y(iced::alignment::Vertical::Center)
+            .style(|_| theme::surface(theme::TITLE))
             .into()
     }
 
-    pub(super) fn view(&self) -> Element<'_, Message> {
-        let mut menu_bar =
-            row![text("Frameworks | Arhalies").size(15).color(theme::ACCENT)].spacing(6);
-        for menu in Menu::ALL {
-            menu_bar = menu_bar.push(action(menu.label(), Some(Message::Menu(menu))));
-        }
-        let toolbar = row![
-            action("Save", None),
-            action("Undo", self.session.can_undo().then_some(Message::Undo)),
-            action("Redo", self.session.can_redo().then_some(Message::Redo)),
-            action("Validate", Some(Message::Validate)),
-            action("Run", None),
+    fn central(&self) -> Element<'_, Message> {
+        let tabs = row![
+            icon_action(Icon::Graph, "Event Graph", Some(Message::Camera(CameraAction::FrameAll)), true, false),
+            icon_action(Icon::Plus, "", None, false, false),
             space::horizontal(),
-            text("Godot 4.8 · disconnected")
-                .size(12)
-                .color(theme::MUTED),
-        ]
-        .spacing(8);
+        ].spacing(3).align_y(iced::alignment::Vertical::Center);
+        let crumbs = row![
+            flat("‹", None, false),
+            flat("›", None, false),
+            text("Arhalies  /  Character  /").size(12).color(theme::MUTED),
+            text("Event Graph").size(12),
+            space::horizontal(),
+            icon_action(Icon::Frame, "", Command::Focus.message(self), !self.explorer && !self.inspector, false),
+            icon_action(Icon::Frame, "Frame", Command::Camera(CameraAction::FrameAll).message(self), false, false),
+            icon_action(Icon::Grid, "", Command::Minimap.message(self), self.minimap, false),
+            icon_action(Icon::Minus, "", Command::Camera(CameraAction::ZoomOut).message(self), false, false),
+            flat("Reset", Command::Camera(CameraAction::Reset).message(self), false),
+            icon_action(Icon::Plus, "", Command::Camera(CameraAction::ZoomIn).message(self), false, false),
+        ].spacing(3).align_y(iced::alignment::Vertical::Center);
         let graph: Element<'_, Message> = GraphView {
             graph: self.session.graph(),
             revision: self.session.revision(),
             selected: self.selected,
-        }
-        .into();
+            camera: self.camera,
+            minimap: self.minimap,
+        }.into();
         let mut central = column![
-            row![
-                text("Event Graph").size(14).color(theme::ACCENT),
-                space::horizontal(),
-                text("Wheel: zoom · Middle: pan · Esc: cancel")
-                    .size(11)
-                    .color(theme::MUTED)
-            ],
+            container(tabs).padding([0, 6]).height(TAB_HEIGHT).align_y(iced::alignment::Vertical::Center).style(|_| theme::surface(theme::PANEL)),
+            line(),
+            container(crumbs).padding([0, 6]).height(CRUMB_HEIGHT).align_y(iced::alignment::Vertical::Center).style(|_| theme::surface(theme::DOCK)),
+            line(),
             graph,
-        ]
-        .spacing(8)
-        .width(Fill)
-        .height(Fill);
+        ].width(Fill).height(Fill);
         if self.diagnostics {
-            central = central.push(
-                container(
-                    column![
-                        text("Diagnostics").size(13).color(theme::ACCENT),
-                        text(self.status).size(13),
-                        text("Native compilation and live debugging are not available yet.")
-                            .size(12)
-                            .color(theme::MUTED),
-                    ]
-                    .spacing(6),
-                )
-                .padding(12)
-                .height(100)
-                .width(Fill)
-                .style(theme::panel),
+            central = central.push(line()).push(self.bottom());
+        }
+        central.into()
+    }
+
+    pub(super) fn view(&self) -> Element<'_, Message> {
+        let mut workspace = row![].height(Fill);
+        if self.explorer {
+            workspace = workspace.push(self.project()).push(
+                container(space::vertical()).width(5).style(theme::divider),
             );
         }
-        let mut workspace = row![].spacing(7).height(Fill);
-        if self.explorer {
-            workspace = workspace.push(self.project());
-        }
-        workspace = workspace.push(central);
+        workspace = workspace.push(self.central());
         if self.inspector {
-            workspace = workspace.push(self.details());
+            workspace = workspace.push(
+                container(space::vertical()).width(5).style(theme::divider),
+            ).push(self.details());
         }
-        let workspace: Element<'_, Message> = if let Some(menu) = self.menu {
-            // Menus use real command admission; overlay, not a second view model.
-            iced::widget::stack![
-                workspace,
-                container(self.menu_items(menu))
-                    .padding(8)
-                    .align_x(iced::alignment::Horizontal::Left),
-            ]
-            .into()
-        } else {
-            workspace.into()
+        let main = column![self.toolbar(), line(), workspace].height(Fill);
+        let overlay: Element<'_, Message> = match self.menu {
+            Some(menu) => self.menu_panel(menu),
+            None => space::horizontal().height(0).into(),
         };
-        container(
-            column![
-                menu_bar,
-                toolbar,
-                workspace,
-                row![
-                    text("Arhalies · Debug · Rust").size(12).color(theme::MUTED),
-                    space::horizontal(),
-                    text(self.status).size(12)
-                ],
-            ]
-            .spacing(8),
-        )
-        .padding(8)
-        .width(Fill)
-        .height(Fill)
-        .into()
+        let footer = row![
+            text("●").size(10).color(theme::RED),
+            text("Project: Arhalies").size(11),
+            text("│").size(11).color(theme::MUTED),
+            text("Profile: Debug").size(11),
+            text("│").size(11).color(theme::MUTED),
+            text("Target: Godot 4.8").size(11),
+            space::horizontal(),
+            text(self.status).size(11).color(theme::MUTED),
+            text("Rust  │  Iced 0.14").size(11),
+        ].spacing(9).align_y(iced::alignment::Vertical::Center);
+        column![
+            self.titlebar(),
+            line(),
+            iced::widget::stack![main, overlay].height(Fill),
+            line(),
+            container(footer).padding([0, 10]).height(FOOT_HEIGHT).align_y(iced::alignment::Vertical::Center).style(|_| theme::surface(theme::TITLE)),
+        ].width(Fill).height(Fill).into()
     }
 }
