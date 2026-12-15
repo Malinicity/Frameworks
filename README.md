@@ -42,7 +42,7 @@ Build the editor and open the development project without waiting for the full r
 cargo xtask editor --open
 ```
 
-The editor command is a build, not an acceptance test. The verify command runs all current automated checks and prints a scoped result. Share `artifacts/local/verify.log` and any failing engine log from the same directory. Cargo reuses local artifacts; do not routinely delete target or .godot. The Iced dependency migration must record the resolved lock from CI; until then, run `cargo update --workspace` once before local locked commands. After consolidation all normal verification uses the committed locked dependency graph. The first build downloads and compiles dependencies; subsequent builds reuse local artifacts. Verification uses locked dependencies.
+The editor command is a build, not an acceptance test. The verify command runs all current automated checks and prints a scoped result. Share `artifacts/local/verify.log` and any failing engine log from the same directory. Cargo reuses local artifacts; do not routinely delete target or .godot. The Iced dependency graph is committed in Cargo.lock, as resolved by Cargo in CI run 49629207481. Normal verification uses the committed lock; compilation and tests must still pass. The first build downloads and compiles dependencies; subsequent builds reuse local artifacts. Verification uses locked dependencies.
 
 The verification command also executes a real breakpoint on the mapped line of a generated script in a project that has no Frameworks extension. Install Godot 4.8 export templates to execute the independent Windows debug and release consumers (generated-only and native):
 

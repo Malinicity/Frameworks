@@ -4,13 +4,25 @@ use visual::graph::{Edit, Endpoint, GraphError, Kind, Pin, Position, Session};
 fn warmed_edits_do_not_allocate() -> Result<(), GraphError> {
     let mut session = Session::new(64, 512)?;
     let from = session
-        .apply(session.revision(), Edit::Add(Kind::Health, Position::new(0, 0)))?
+        .apply(
+            session.revision(),
+            Edit::Add(Kind::Health, Position::new(0, 0)),
+        )?
         .ok_or(GraphError::MissingNode)?;
     let to = session
-        .apply(session.revision(), Edit::Add(Kind::SetHealth, Position::new(100, 0)))?
+        .apply(
+            session.revision(),
+            Edit::Add(Kind::SetHealth, Position::new(100, 0)),
+        )?
         .ok_or(GraphError::MissingNode)?;
-    let source = Endpoint { node: from, pin: Pin::Value };
-    let target = Endpoint { node: to, pin: Pin::Value };
+    let source = Endpoint {
+        node: from,
+        pin: Pin::Value,
+    };
+    let target = Endpoint {
+        node: to,
+        pin: Pin::Value,
+    };
     let mut result = Ok(());
     let measured = allocation_counter::measure(|| {
         result = (|| -> Result<(), GraphError> {

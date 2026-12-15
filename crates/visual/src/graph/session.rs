@@ -72,10 +72,19 @@ impl Session {
         let mut changes = Vec::new();
         let mut visited = Vec::new();
         let mut pending = Vec::new();
-        graph.nodes.try_reserve_exact(nodes).map_err(|_| GraphError::Capacity)?;
-        changes.try_reserve_exact(history).map_err(|_| GraphError::Capacity)?;
-        visited.try_reserve_exact(nodes).map_err(|_| GraphError::Capacity)?;
-        pending.try_reserve_exact(nodes).map_err(|_| GraphError::Capacity)?;
+        graph
+            .nodes
+            .try_reserve_exact(nodes)
+            .map_err(|_| GraphError::Capacity)?;
+        changes
+            .try_reserve_exact(history)
+            .map_err(|_| GraphError::Capacity)?;
+        visited
+            .try_reserve_exact(nodes)
+            .map_err(|_| GraphError::Capacity)?;
+        pending
+            .try_reserve_exact(nodes)
+            .map_err(|_| GraphError::Capacity)?;
         Ok(Self {
             graph,
             revision: Revision::default(),
@@ -121,9 +130,13 @@ impl Session {
             .ok_or(GraphError::Exhausted)
     }
 
-    fn new_node(&mut self, kind: Kind, position: Position, title: Option<Box<str>>) -> Result<Change, GraphError> {
-        if self.graph.nodes.len() == self.node_limit
-        {
+    fn new_node(
+        &mut self,
+        kind: Kind,
+        position: Position,
+        title: Option<Box<str>>,
+    ) -> Result<Change, GraphError> {
+        if self.graph.nodes.len() == self.node_limit {
             return Err(GraphError::Capacity);
         }
         let id = NodeId(self.graph.nodes.len());
@@ -166,7 +179,10 @@ impl Session {
     fn data_cycle(&mut self, from: NodeId, to: NodeId) -> Result<bool, GraphError> {
         self.visited.fill(false);
         self.pending.clear();
-        let first = self.visited.get_mut(from.0).ok_or(GraphError::MissingNode)?;
+        let first = self
+            .visited
+            .get_mut(from.0)
+            .ok_or(GraphError::MissingNode)?;
         *first = true;
         self.pending.push(from);
         while let Some(id) = self.pending.pop() {
@@ -196,7 +212,11 @@ impl Session {
 
     fn connect(&mut self, from: Endpoint, to: Endpoint) -> Result<Change, GraphError> {
         let ty = self.graph.connection_type(from, to)?;
-        if self.graph.incoming(to)?.is_some_and(|link| link.source == from) {
+        if self
+            .graph
+            .incoming(to)?
+            .is_some_and(|link| link.source == from)
+        {
             return Err(GraphError::NoChange);
         }
         if ty != ValueType::Execution && self.data_cycle(from.node, to.node)? {
@@ -310,7 +330,10 @@ impl Session {
 
     pub fn redo(&mut self, expected: Revision) -> Result<(), GraphError> {
         let revision = self.next_revision(expected)?;
-        let change = self.history.get_mut(self.cursor).ok_or(GraphError::NoChange)?;
+        let change = self
+            .history
+            .get_mut(self.cursor)
+            .ok_or(GraphError::NoChange)?;
         change.toggle(&mut self.graph, revision)?;
         self.cursor += 1;
         self.revision = revision;

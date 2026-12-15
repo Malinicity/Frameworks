@@ -125,7 +125,10 @@ fn execution_replacement_and_capacity() -> Result<(), GraphError> {
     )?;
     let revision = session.revision();
     assert_eq!(
-        session.apply(revision, Edit::Connect(endpoint(a, Pin::Next), endpoint(c, Pin::Enter))),
+        session.apply(
+            revision,
+            Edit::Connect(endpoint(a, Pin::Next), endpoint(c, Pin::Enter))
+        ),
         Err(GraphError::Capacity)
     );
     session.clear_history();

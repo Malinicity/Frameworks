@@ -154,7 +154,10 @@ impl Interaction {
                 if let Some(point) = point {
                     let command = match gesture {
                         Gesture::Move {
-                            id, revision, start, origin,
+                            id,
+                            revision,
+                            start,
+                            origin,
                         } => {
                             let position = Position::new(
                                 (origin.x() as f32 + point.x - start.x).round() as i32,
