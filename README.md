@@ -4,7 +4,7 @@ A modular Rust framework for Godot, designed for professional visual programming
 
 [Technical canon](docs/Frameworks_Canon.md) defines architecture, policies, product scope and roadmap. GAS_Core will directly port [GAS_Engine](https://github.com/Malinicity/Godot_GAS_Engine/tree/89d829527a036e6b4610966087f993c6e98172b6). Orchestrator is a modeling reference, not a codebase to copy.
 
-The native boundary implementation is under verification; no Blueprint parity, completed GAS port or platform certification is claimed.
+The selected visual workspace is Iced 0.14.0 ([design](docs/editor-design.md)); Rust-first visual, code-first and hybrid authoring target Godot 4.8. Iced integration and native graph compilation are not implemented yet. The native boundary implementation is under verification; no Blueprint parity, completed GAS port or platform certification is claimed.
 
 ## Development
 
