@@ -185,7 +185,9 @@ impl Node {
     }
 
     pub fn title(&self) -> &str {
-        self.title.as_deref().map_or(self.kind.title(), |title| title)
+        self.title
+            .as_deref()
+            .map_or(self.kind.title(), |title| title)
     }
 
     pub const fn appearance_revision(&self) -> super::Revision {

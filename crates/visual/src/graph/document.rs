@@ -48,11 +48,7 @@ impl Graph {
         })
     }
 
-    pub fn connection_type(
-        &self,
-        from: Endpoint,
-        to: Endpoint,
-    ) -> Result<ValueType, GraphError> {
+    pub fn connection_type(&self, from: Endpoint, to: Endpoint) -> Result<ValueType, GraphError> {
         let source = self.node(from.node).ok_or(GraphError::MissingNode)?;
         let target = self.node(to.node).ok_or(GraphError::MissingNode)?;
         let output = source

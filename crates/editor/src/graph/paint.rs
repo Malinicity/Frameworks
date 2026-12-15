@@ -63,7 +63,13 @@ fn node_geometry(frame: &mut Frame, node: &Node) {
         ),
         header,
     );
-    label(frame, node.title(), Point::new(point.x + 9.0, 8.0), 13.0, theme::TEXT);
+    label(
+        frame,
+        node.title(),
+        Point::new(point.x + 9.0, 8.0),
+        13.0,
+        theme::TEXT,
+    );
     for (output, pins) in [(false, node.kind().inputs()), (true, node.kind().outputs())] {
         for (index, (pin, ty)) in pins.iter().enumerate() {
             let point = anchor(point, output, index);
@@ -81,7 +87,14 @@ fn node_geometry(frame: &mut Frame, node: &Node) {
             label(
                 frame,
                 pin.label(),
-                Point::new(if output { point.x - 66.0 } else { point.x + 10.0 }, point.y - 7.0),
+                Point::new(
+                    if output {
+                        point.x - 66.0
+                    } else {
+                        point.x + 10.0
+                    },
+                    point.y - 7.0,
+                ),
                 11.0,
                 theme::MUTED,
             );
@@ -135,7 +148,10 @@ impl WireShape {
                 to,
             );
         });
-        frame.stroke(&path, Stroke::default().with_color(self.color).with_width(2.0));
+        frame.stroke(
+            &path,
+            Stroke::default().with_color(self.color).with_width(2.0),
+        );
     }
 }
 
@@ -168,13 +184,33 @@ impl Scene {
                 paint.cache.clear();
             }
             // Warm geometry at document changes, not camera movement.
-            drop(paint.cache.draw(renderer, node_size(), |frame| node_geometry(frame, node)));
+            drop(
+                paint
+                    .cache
+                    .draw(renderer, node_size(), |frame| node_geometry(frame, node)),
+            );
         }
         for link in view.graph.edges() {
-            let source = view.graph.node(link.from.node).ok_or(GraphError::MissingNode)?;
-            let target = view.graph.node(link.to.node).ok_or(GraphError::MissingNode)?;
-            let output = source.kind().outputs().iter().position(|(p, _)| *p == link.from.pin).ok_or(GraphError::InvalidPin)?;
-            let input = target.kind().inputs().iter().position(|(p, _)| *p == link.to.pin).ok_or(GraphError::InvalidPin)?;
+            let source = view
+                .graph
+                .node(link.from.node)
+                .ok_or(GraphError::MissingNode)?;
+            let target = view
+                .graph
+                .node(link.to.node)
+                .ok_or(GraphError::MissingNode)?;
+            let output = source
+                .kind()
+                .outputs()
+                .iter()
+                .position(|(p, _)| *p == link.from.pin)
+                .ok_or(GraphError::InvalidPin)?;
+            let input = target
+                .kind()
+                .inputs()
+                .iter()
+                .position(|(p, _)| *p == link.to.pin)
+                .ok_or(GraphError::InvalidPin)?;
             let ty = view.graph.connection_type(link.from, link.to)?;
             let shape = WireShape {
                 from: anchor(origin(source), true, output),
@@ -191,7 +227,11 @@ impl Scene {
                 paint.cache.clear();
             }
             paint.seen = view.revision;
-            drop(paint.cache.draw(renderer, shape.bounds().size(), |frame| shape.draw(frame)));
+            drop(
+                paint
+                    .cache
+                    .draw(renderer, shape.bounds().size(), |frame| shape.draw(frame)),
+            );
         }
         self.wires.retain(|_, paint| paint.seen == view.revision);
         self.revision = Some(view.revision);
@@ -212,29 +252,50 @@ impl Scene {
             quad(renderer, bounds, theme::RED, None);
             return;
         }
-        let transform = Transformation::translate(
-            bounds.x + camera.offset.x,
-            bounds.y + camera.offset.y,
-        ) * Transformation::scale(camera.zoom);
+        let transform =
+            Transformation::translate(bounds.x + camera.offset.x, bounds.y + camera.offset.y)
+                * Transformation::scale(camera.zoom);
         let visible = clip * transform.inverse();
         renderer.with_layer(clip, |renderer| {
             quad(renderer, bounds, theme::CANVAS, None);
             let step = GRID * camera.zoom;
             let mut x = bounds.x + camera.offset.x.rem_euclid(step);
             while x < bounds.x + bounds.width {
-                quad(renderer, Rectangle { x, y: bounds.y, width: 0.5, height: bounds.height }, theme::PANEL, None);
+                quad(
+                    renderer,
+                    Rectangle {
+                        x,
+                        y: bounds.y,
+                        width: 0.5,
+                        height: bounds.height,
+                    },
+                    theme::PANEL,
+                    None,
+                );
                 x += step;
             }
             let mut y = bounds.y + camera.offset.y.rem_euclid(step);
             while y < bounds.y + bounds.height {
-                quad(renderer, Rectangle { x: bounds.x, y, width: bounds.width, height: 0.5 }, theme::PANEL, None);
+                quad(
+                    renderer,
+                    Rectangle {
+                        x: bounds.x,
+                        y,
+                        width: bounds.width,
+                        height: 0.5,
+                    },
+                    theme::PANEL,
+                    None,
+                );
                 y += step;
             }
             renderer.with_transformation(transform, |renderer| {
                 for paint in self.wires.values() {
                     let bounds = paint.shape.bounds();
                     if bounds.intersects(&visible) {
-                        let geometry = paint.cache.draw(renderer, bounds.size(), |frame| paint.shape.draw(frame));
+                        let geometry = paint
+                            .cache
+                            .draw(renderer, bounds.size(), |frame| paint.shape.draw(frame));
                         renderer.with_translation(Vector::new(bounds.x, bounds.y), |renderer| {
                             renderer.draw_geometry(geometry);
                         });
@@ -247,10 +308,15 @@ impl Scene {
                         continue;
                     }
                     if let Some(paint) = self.nodes.get(&node.id()) {
-                        let geometry = paint.cache.draw(renderer, node_size(), |frame| node_geometry(frame, node));
-                        renderer.with_translation(Vector::new(point.x - PIN_RADIUS, point.y), |renderer| {
-                            renderer.draw_geometry(geometry);
-                        });
+                        let geometry = paint
+                            .cache
+                            .draw(renderer, node_size(), |frame| node_geometry(frame, node));
+                        renderer.with_translation(
+                            Vector::new(point.x - PIN_RADIUS, point.y),
+                            |renderer| {
+                                renderer.draw_geometry(geometry);
+                            },
+                        );
                     } else {
                         quad(renderer, bounds, theme::RED, None);
                     }
@@ -272,27 +338,61 @@ fn quad(renderer: &mut Renderer, bounds: Rectangle, fill: Color, outline: Option
         width: 2.0,
         radius: 6.0.into(),
     });
-    renderer.fill_quad(Quad { bounds, border, ..Default::default() }, fill);
+    renderer.fill_quad(
+        Quad {
+            bounds,
+            border,
+            ..Default::default()
+        },
+        fill,
+    );
 }
 
 fn preview(renderer: &mut Renderer, view: &GraphView<'_>, camera: &Interaction, point: Point) {
     match camera.active {
         Some(Gesture::Move { origin, start, .. }) => {
-            let top = Point::new(origin.x() as f32 + point.x - start.x, origin.y() as f32 + point.y - start.y);
-            quad(renderer, Rectangle::new(top, Size::new(WIDTH, HEIGHT)), Color::TRANSPARENT, Some(theme::ACCENT));
+            let top = Point::new(
+                origin.x() as f32 + point.x - start.x,
+                origin.y() as f32 + point.y - start.y,
+            );
+            quad(
+                renderer,
+                Rectangle::new(top, Size::new(WIDTH, HEIGHT)),
+                Color::TRANSPARENT,
+                Some(theme::ACCENT),
+            );
         }
         Some(Gesture::Link { from, .. }) => {
             if let Some(node) = view.graph.node(from.node)
-                && let Some(index) = node.kind().outputs().iter().position(|(pin, _)| *pin == from.pin)
+                && let Some(index) = node
+                    .kind()
+                    .outputs()
+                    .iter()
+                    .position(|(pin, _)| *pin == from.pin)
             {
                 let start = anchor(origin(node), true, index);
                 let middle = (start.x + point.x) * 0.5;
                 // Fixed-size quad preview: no tessellation, string or temporary
                 // geometry vector on pointer motion.
                 for bounds in [
-                    Rectangle { x: start.x.min(middle), y: start.y, width: (start.x - middle).abs().max(1.0), height: 2.0 },
-                    Rectangle { x: middle, y: start.y.min(point.y), width: 2.0, height: (start.y - point.y).abs().max(1.0) },
-                    Rectangle { x: middle.min(point.x), y: point.y, width: (middle - point.x).abs().max(1.0), height: 2.0 },
+                    Rectangle {
+                        x: start.x.min(middle),
+                        y: start.y,
+                        width: (start.x - middle).abs().max(1.0),
+                        height: 2.0,
+                    },
+                    Rectangle {
+                        x: middle,
+                        y: start.y.min(point.y),
+                        width: 2.0,
+                        height: (start.y - point.y).abs().max(1.0),
+                    },
+                    Rectangle {
+                        x: middle.min(point.x),
+                        y: point.y,
+                        width: (middle - point.x).abs().max(1.0),
+                        height: 2.0,
+                    },
                 ] {
                     quad(renderer, bounds, theme::ACCENT, None);
                 }

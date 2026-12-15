@@ -54,10 +54,6 @@ jobs:
       - name: Extract Windows x86_64 templates
         if: steps.templates.outputs.cache-hit != 'true'
         run: tar.exe -xf "${{ runner.temp }}\frameworks-templates.tpz" -C "${{ runner.temp }}" "templates/windows_*_x86_64*.exe"
-      - name: Resolve new editor dependencies
-        run: cargo update --workspace
-      - name: Record resolved lock
-        run: type Cargo.lock
       - name: Verify native boundary and independent exports
         run: cargo xtask export --godot "${{ runner.temp }}\Godot_v4.8-stable_win64_console.exe" --templates "${{ runner.temp }}\templates"
       - name: Failure logs

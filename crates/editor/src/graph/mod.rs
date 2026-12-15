@@ -54,7 +54,9 @@ impl Widget<Message, Theme, Renderer> for GraphView<'_> {
         _viewport: &Rectangle,
     ) {
         let state = tree.state.downcast_mut::<State>();
-        state.gesture.update(self, event, layout.bounds(), cursor, shell);
+        state
+            .gesture
+            .update(self, event, layout.bounds(), cursor, shell);
     }
 
     fn draw(
