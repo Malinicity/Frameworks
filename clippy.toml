@@ -1,0 +1,36 @@
+allow-unwrap-in-tests = false
+allow-expect-in-tests = false
+
+disallowed-methods = [
+    "core::option::Option::unwrap",
+    "core::option::Option::unwrap_or",
+    "core::option::Option::unwrap_or_else",
+    "core::option::Option::unwrap_or_default",
+    "core::option::Option::unwrap_unchecked",
+    "core::option::Option::expect",
+    "core::result::Result::unwrap",
+    "core::result::Result::unwrap_err",
+    "core::result::Result::unwrap_or",
+    "core::result::Result::unwrap_or_else",
+    "core::result::Result::unwrap_or_default",
+    "core::result::Result::unwrap_unchecked",
+    "core::result::Result::unwrap_err_unchecked",
+    "core::result::Result::expect",
+    "core::result::Result::expect_err",
+    "alloc::fmt::format",
+    "core::fmt::Write::write_fmt",
+    "std::io::Write::write_fmt",
+]
+
+disallowed-macros = [
+    "std::format",
+    "core::format_args",
+    "std::write",
+    "std::writeln",
+    "std::print",
+    "std::println",
+    "std::eprint",
+    "std::eprintln",
+    "std::dbg",
+    "godot::godot_print",
+]

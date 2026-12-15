@@ -10,6 +10,12 @@ pub fn failure(message: impl Into<String>) -> io::Error {
     io::Error::other(message.into())
 }
 
+pub fn write_line(mut output: impl Write, message: &str) -> io::Result<()> {
+    output.write_all(message.as_bytes())?;
+    output.write_all(b"\n")?;
+    output.flush()
+}
+
 pub struct Runner {
     dir: PathBuf,
     report: File,
@@ -22,15 +28,13 @@ impl Runner {
         fs::create_dir_all(&dir)?;
         let report = File::create(dir.join("verify.log"))?;
         let cargo = env::var_os("CARGO")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("cargo"));
+            .map_or_else(|| PathBuf::from("cargo"), PathBuf::from);
         Ok(Self { dir, report, cargo })
     }
 
     pub fn note(&mut self, message: &str) -> io::Result<()> {
-        println!("{message}");
-        writeln!(self.report, "{message}")?;
-        self.report.flush()
+        write_line(io::stdout().lock(), message)?;
+        write_line(&mut self.report, message)
     }
 
     pub fn cargo(&mut self, name: &str, args: &[&str]) -> io::Result<String> {
@@ -49,11 +53,18 @@ impl Runner {
         args: &[&str],
         seconds: u64,
     ) -> io::Result<String> {
-        let path = self.dir.join(format!("{name}.log"));
-        self.note(&format!(
-            "Running {program:?} {args:?}; output: {}",
-            path.display()
-        ))?;
+        let path = self.dir.join([name, ".log"].concat());
+        self.note(
+            &[
+                "Running ",
+                &program.to_string_lossy(),
+                " ",
+                &args.join(" | "),
+                "; output: ",
+                &path.to_string_lossy(),
+            ]
+            .concat(),
+        )?;
         let output = File::create(&path)?;
         let mut child = Command::new(program)
             .args(args)
@@ -80,14 +91,25 @@ impl Runner {
                 child.wait()?;
                 let captured = String::from_utf8_lossy(&fs::read(&path)?).into_owned();
                 self.note(&captured)?;
-                return Err(failure(format!("{name}: timed out after {seconds}s")));
+                return Err(failure(
+                    [name, ": timed out after ", &seconds.to_string(), "s"].concat(),
+                ));
             }
             thread::sleep(Duration::from_millis(100));
         };
         let captured = String::from_utf8_lossy(&fs::read(&path)?).into_owned();
         self.note(&captured)?;
         if !status.success() {
-            return Err(failure(format!("{name}: {status}; see {}", path.display())));
+            return Err(failure(
+                [
+                    name,
+                    ": ",
+                    &status.to_string(),
+                    "; see ",
+                    &path.to_string_lossy(),
+                ]
+                .concat(),
+            ));
         }
         Ok(captured)
     }
