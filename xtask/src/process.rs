@@ -27,8 +27,7 @@ impl Runner {
         let dir = PathBuf::from("artifacts/local");
         fs::create_dir_all(&dir)?;
         let report = File::create(dir.join("verify.log"))?;
-        let cargo = env::var_os("CARGO")
-            .map_or_else(|| PathBuf::from("cargo"), PathBuf::from);
+        let cargo = env::var_os("CARGO").map_or_else(|| PathBuf::from("cargo"), PathBuf::from);
         Ok(Self { dir, report, cargo })
     }
 

@@ -76,8 +76,7 @@ pub fn prepare(runner: &mut Runner, explicit: Option<PathBuf>) -> io::Result<Pat
 }
 
 fn target_dir() -> PathBuf {
-    env::var_os("CARGO_TARGET_DIR")
-        .map_or_else(|| PathBuf::from("target"), PathBuf::from)
+    env::var_os("CARGO_TARGET_DIR").map_or_else(|| PathBuf::from("target"), PathBuf::from)
 }
 
 fn install(profile: &str) -> io::Result<()> {
