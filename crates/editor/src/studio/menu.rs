@@ -28,6 +28,7 @@ pub enum Command {
     Find,
     SearchPalette,
     AddFrame,
+    Frame(visual::graph::FrameId, super::FrameAction),
     CycleTab(bool),
     Nudge(crate::graph::Direction),
     Arrange(Arrangement),
@@ -65,6 +66,9 @@ impl Command {
             Self::Find => Some(Message::FocusSearch),
             Self::SearchPalette => Some(Message::FocusPalette),
             Self::AddFrame => Some(Message::AddFrame),
+            Self::Frame(id, action) => studio.frame_action_available(id, action).then_some(
+                Message::FrameContext(studio.workspace.active, studio.session().revision(), id, action)
+            ),
             Self::CycleTab(reverse) => Some(Message::CycleTab(reverse)),
             Self::Nudge(direction) => selected.then_some(Message::Nudge(direction)),
             Self::Arrange(arrangement) => (studio.selection.len() >= arrangement.minimum()).then_some(Message::Arrange(arrangement)),

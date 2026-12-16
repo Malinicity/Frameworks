@@ -1,4 +1,4 @@
-use visual::graph::{Edit, FrameRect, GraphError, Kind, Position, Session};
+use visual::graph::{Edit, FrameRect, GraphError, Kind, MembershipEdit, Position, Session};
 
 #[test]
 fn frame_layout_and_members_share_one_history_entry() -> Result<(), GraphError> {
@@ -69,5 +69,57 @@ fn frame_history_replays_without_allocations() -> Result<(), GraphError> {
     result?;
     assert_eq!(measured.count_total, 0);
     assert_eq!(measured.bytes_total, 0);
+    Ok(())
+}
+
+#[test]
+fn membership_edits_are_atomic_and_reversible() -> Result<(), GraphError> {
+    let mut session = Session::new(8, 32)?;
+    let a = session
+        .apply(session.revision(), Edit::Add(Kind::Health, Position::new(40, 50)))?
+        .ok_or(GraphError::MissingNode)?;
+    let b = session
+        .apply(session.revision(), Edit::Add(Kind::Health, Position::new(80, 90)))?
+        .ok_or(GraphError::MissingNode)?;
+    let rect = FrameRect::new(Position::new(0, 0), 300, 200)?;
+    let frame = session.add_frame(session.revision(), "Frame", rect, &[a])?;
+    let before = session.revision();
+    assert_eq!(
+        session.edit_frame_members(before, frame, MembershipEdit::Attach, &[b, b]),
+        Err(GraphError::InvalidSelection)
+    );
+    assert_eq!(session.revision(), before);
+    session.edit_frame_members(before, frame, MembershipEdit::Attach, &[a, b])?;
+    assert_eq!(session.graph().frame_members(frame).count(), 2);
+    let revision = session.revision();
+    assert_eq!(
+        session.edit_frame_members(before, frame, MembershipEdit::Detach, &[a]),
+        Err(GraphError::StaleRevision)
+    );
+    assert_eq!(
+        session.edit_frame_members(revision, frame, MembershipEdit::Attach, &[a, b]),
+        Err(GraphError::NoChange)
+    );
+    assert_eq!(session.revision(), revision);
+    session.edit_frame_members(revision, frame, MembershipEdit::Detach, &[a])?;
+    assert_eq!(session.graph().frame_members(frame).map(|node| node.id()).collect::<Vec<_>>(), vec![b]);
+    let mut result = Ok(());
+    let measured = allocation_counter::measure(|| {
+        result = (|| -> Result<(), GraphError> {
+            for _ in 0..64 {
+                session.undo(session.revision())?;
+                assert_eq!(session.graph().frame_members(frame).count(), 2);
+                session.redo(session.revision())?;
+                assert_eq!(session.graph().frame_members(frame).count(), 1);
+            }
+            Ok(())
+        })();
+    });
+    result?;
+    assert_eq!(measured.count_total, 0);
+    assert_eq!(measured.bytes_total, 0);
+    session.layout_frame(session.revision(), frame, rect.at(Position::new(10, 20))?)?;
+    assert_eq!(session.graph().node(a).ok_or(GraphError::MissingNode)?.position(), Position::new(40, 50));
+    assert_eq!(session.graph().node(b).ok_or(GraphError::MissingNode)?.position(), Position::new(90, 110));
     Ok(())
 }

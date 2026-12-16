@@ -1,5 +1,5 @@
 use super::{Change, GraphError, Revision, Session, valid_title};
-use crate::graph::{CommentFrame, FrameId, FrameRect, NodeId, Position};
+use crate::graph::{CommentFrame, FrameId, FrameRect, MembershipEdit, NodeId, Position};
 use crate::graph::fragment::validate_selection;
 
 impl Session {
@@ -35,6 +35,45 @@ impl Session {
             return Err(GraphError::NoChange);
         }
         self.record(Change::FrameTitle { id, alternate: Box::from(title) }, revision)
+    }
+
+    /// Membership is explicit, independent of frame geometry. Existing absent
+    /// identities remain reserved so undoing a node deletion restores membership.
+    pub fn edit_frame_members(
+        &mut self,
+        expected: Revision,
+        id: FrameId,
+        edit: MembershipEdit,
+        selection: &[NodeId],
+    ) -> Result<(), GraphError> {
+        let revision = self.admit_edit(expected)?;
+        let frame = self.graph.frame(id).ok_or(GraphError::MissingFrame)?;
+        validate_selection(&self.graph, selection)?;
+        let changed = selection
+            .iter()
+            .filter(|node| frame.has_member(**node) == (edit == MembershipEdit::Detach))
+            .count();
+        if changed == 0 {
+            return Err(GraphError::NoChange);
+        }
+        let size = match edit {
+            MembershipEdit::Attach => frame.members.len().checked_add(changed),
+            MembershipEdit::Detach => frame.members.len().checked_sub(changed),
+        }
+        .ok_or(GraphError::Exhausted)?;
+        let mut alternate = Vec::new();
+        alternate.try_reserve_exact(size).map_err(|_| GraphError::Capacity)?;
+        match edit {
+            MembershipEdit::Attach => {
+                alternate.extend_from_slice(&frame.members);
+                alternate.extend(selection.iter().copied().filter(|node| !frame.has_member(*node)));
+                alternate.sort_unstable();
+            }
+            MembershipEdit::Detach => {
+                alternate.extend(frame.members.iter().copied().filter(|node| selection.binary_search(node).is_err()));
+            }
+        }
+        self.record(Change::FrameMembers { id, alternate }, revision)
     }
 
     pub fn layout_frame(&mut self, expected: Revision, id: FrameId, rect: FrameRect) -> Result<(), GraphError> {

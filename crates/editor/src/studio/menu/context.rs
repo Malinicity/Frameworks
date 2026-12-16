@@ -1,9 +1,9 @@
 use super::{A, C, D, Entry};
 use crate::graph::{CameraAction, ContextRequest, ContextTarget};
-use crate::studio::{DockTab, Message, Studio};
+use crate::studio::{DockTab, FrameAction, Message, Studio};
 use iced::Element;
 use iced::widget::container;
-use visual::graph::DisconnectScope;
+use visual::graph::{DisconnectScope, MembershipEdit};
 
 impl Studio {
     pub(in crate::studio) fn context_panel(&self, request: ContextRequest, title_height: f32) -> Element<'_, Message> {
@@ -20,15 +20,19 @@ impl Studio {
                 ];
                 5
             }
-            ContextTarget::Frame(_) => {
+            ContextTarget::Frame(id) => {
                 entries = [
-                    A("Rename…", "F2", Some(C::Rename)),
-                    A("Frame Selection", "F", Some(C::Camera(CameraAction::FrameSelection))),
+                    A("Rename…", "", Some(C::Frame(id, FrameAction::Rename))),
+                    A("Frame Selection", "", Some(C::Frame(id, FrameAction::Focus))),
+                    A("Select Contents", "", Some(C::Frame(id, FrameAction::Contents))),
                     D,
-                    A("Delete Frame", "Del", Some(C::Delete)),
-                    D, D, D, D, D,
+                    A("Attach Selection", "", Some(C::Frame(id, FrameAction::Membership(MembershipEdit::Attach)))),
+                    A("Detach Selection", "", Some(C::Frame(id, FrameAction::Membership(MembershipEdit::Detach)))),
+                    D,
+                    A("Delete Frame", "", Some(C::Frame(id, FrameAction::Delete))),
+                    D,
                 ];
-                4
+                8
             }
             ContextTarget::Node(_) => {
                 entries = [

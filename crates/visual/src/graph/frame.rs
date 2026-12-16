@@ -39,6 +39,12 @@ impl FrameRect {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MembershipEdit {
+    Attach,
+    Detach,
+}
+
 #[derive(Debug, Eq, PartialEq)]
 pub struct CommentFrame {
     pub(super) id: FrameId,
@@ -52,5 +58,9 @@ impl CommentFrame {
     pub const fn id(&self) -> FrameId { self.id }
     pub fn title(&self) -> &str { &self.title }
     pub const fn rect(&self) -> FrameRect { self.rect }
+    pub fn has_member(&self, id: NodeId) -> bool {
+        self.members.binary_search(&id).is_ok()
+    }
+
     pub const fn appearance_revision(&self) -> Revision { self.appearance }
 }

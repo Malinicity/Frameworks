@@ -48,6 +48,15 @@ impl Studio {
             }
             Message::Nudge(direction) => self.nudge_selection(direction),
             Message::AddFrame => self.add_frame(),
+            Message::FrameContext(tab, expected, id, action) => {
+                if self.current(tab, expected) {
+                    if self.session().graph().frame(id).is_none() {
+                        self.status = GraphError::MissingFrame.message();
+                    } else {
+                        return self.frame_action(id, action);
+                    }
+                }
+            }
             Message::SelectFrame(tab, expected, id) => {
                 if self.current(tab, expected) { self.select_frame(id); }
             }
@@ -57,7 +66,10 @@ impl Studio {
             Message::OpenContext(request) => {
                 if request.tab == self.workspace.active && request.revision == revision {
                     if let crate::graph::ContextTarget::Frame(id) = request.target {
-                        self.select_frame(id);
+                        // Keep the node selection for explicit membership commands.
+                        if self.selection.is_empty() {
+                            self.select_frame(id);
+                        }
                     } else if let Some(id) = request.target.node()
                         && self.selection.binary_search(&id).is_err()
                     {
