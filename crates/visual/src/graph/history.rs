@@ -11,6 +11,10 @@ pub(super) struct SlotChange {
 pub(super) enum Change {
     FramePresence { id: FrameId, alternate: Option<CommentFrame> },
     FrameTitle { id: FrameId, alternate: Box<str> },
+    FrameMembers {
+        id: FrameId,
+        alternate: Vec<NodeId>,
+    },
     FrameLayout { id: FrameId, alternate: FrameRect, moves: Vec<(NodeId, Position)> },
     Presence {
         node: (NodeId, Option<Node>),
@@ -44,6 +48,11 @@ impl Change {
             Self::FrameTitle { id, alternate } => {
                 let frame = graph.frame_mut(*id)?;
                 std::mem::swap(&mut frame.title, alternate);
+                frame.appearance = revision;
+            }
+            Self::FrameMembers { id, alternate } => {
+                let frame = graph.frame_mut(*id)?;
+                std::mem::swap(&mut frame.members, alternate);
                 frame.appearance = revision;
             }
             Self::FrameLayout { id, alternate, moves } => {

@@ -1,8 +1,53 @@
-use super::Studio;
+use super::{FrameAction, Message, Studio};
 use crate::graph::new_frame_rect;
-use visual::graph::{FrameId, FrameRect, GraphError};
+use visual::graph::{FrameId, FrameRect, GraphError, MembershipEdit, Node};
 
 impl Studio {
+    pub(super) fn frame_action_available(&self, id: FrameId, action: FrameAction) -> bool {
+        let graph = self.session().graph();
+        let Some(frame) = graph.frame(id) else {
+            return false;
+        };
+        match action {
+            FrameAction::Contents => graph.frame_members(id).next().is_some(),
+            FrameAction::Membership(edit) => self.selection.iter().any(|node| {
+                frame.has_member(*node) == (edit == MembershipEdit::Detach)
+            }),
+            _ => true,
+        }
+    }
+
+    pub(super) fn frame_action(&mut self, id: FrameId, action: FrameAction) -> iced::Task<Message> {
+        match action {
+            FrameAction::Rename => {
+                self.select_frame(id);
+                return self.update(Message::BeginRename);
+            }
+            FrameAction::Focus => {
+                self.select_frame(id);
+                return self.update(Message::Camera(crate::graph::CameraAction::FrameSelection));
+            }
+            FrameAction::Delete => self.delete_frame(id),
+            FrameAction::Contents => {
+                self.selected_frame = None;
+                self.selection.clear();
+                self.selection.extend(self.workspace.session().graph().frame_members(id).map(Node::id));
+                self.refresh_selection();
+                self.status = "Frame contents selected";
+            }
+            FrameAction::Membership(edit) => {
+                let revision = self.session().revision();
+                self.status = match self.workspace.session_mut().edit_frame_members(
+                    revision, id, edit, &self.selection,
+                ) {
+                    Ok(()) => "Comment frame membership updated",
+                    Err(error) => error.message(),
+                };
+            }
+        }
+        iced::Task::none()
+    }
+
     pub(super) fn add_frame(&mut self) {
         let position = self.add_position.take();
         let revision = self.session().revision();

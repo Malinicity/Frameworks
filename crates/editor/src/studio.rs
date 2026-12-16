@@ -62,6 +62,15 @@ impl Menu {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum FrameAction {
+    Rename,
+    Focus,
+    Delete,
+    Contents,
+    Membership(visual::graph::MembershipEdit),
+}
+
 #[derive(Clone, Debug)]
 pub enum Message {
     Menu(Menu),
@@ -74,6 +83,7 @@ pub enum Message {
     CycleTab(bool),
     Nudge(crate::graph::Direction),
     AddFrame,
+    FrameContext(GraphTab, Revision, visual::graph::FrameId, FrameAction),
     SelectFrame(GraphTab, Revision, visual::graph::FrameId),
     FrameCommit(GraphTab, Revision, visual::graph::FrameId, visual::graph::FrameRect),
     Copy,
