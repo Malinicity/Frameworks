@@ -10,7 +10,7 @@ pub use workspace::GraphTab;
 use workspace::Workspace;
 use symbols::{Group, Symbol};
 
-use crate::graph::CameraRequest;
+use crate::graph::{CameraAction, CameraRequest};
 use crate::theme;
 use iced::Element;
 use iced::widget::{container, text};

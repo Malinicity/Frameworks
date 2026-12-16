@@ -55,7 +55,7 @@ pub fn arrange(graph: &Graph, ids: &[NodeId], mode: Arrangement) -> Result<Vec<(
                 at
             }
         };
-        if !at.is_finite() || f64::from(at) < f64::from(i32::MIN) || f64::from(at) > f64::from(i32::MAX) {
+        if !(f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&f64::from(at)) {
             return Err(GraphError::Exhausted);
         }
         let original = graph.node(id).ok_or(GraphError::MissingNode)?.position();
