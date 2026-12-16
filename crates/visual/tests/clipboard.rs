@@ -1,7 +1,10 @@
-use visual::graph::{DisconnectScope, Edit, Endpoint, GraphError, Kind, NodeId, Pin, Position, Session, Target};
+use visual::graph::{
+    DisconnectScope, Edit, Endpoint, GraphError, Kind, NodeId, Pin, Position, Session, Target,
+};
 
 fn add(session: &mut Session, kind: Kind) -> Result<NodeId, GraphError> {
-    session.apply(session.revision(), Edit::Add(kind, Position::new(0, 0)))?
+    session
+        .apply(session.revision(), Edit::Add(kind, Position::new(0, 0)))?
         .ok_or(GraphError::MissingNode)
 }
 
@@ -14,19 +17,31 @@ fn clipboard_survives_source_deletion_and_cross_document_paste() -> Result<(), G
     let mut source = Session::new(8, 16)?;
     let id = add(&mut source, Kind::SetHealth)?;
     source.apply(source.revision(), Edit::Rename(id, String::from("Restore")))?;
-    let mut properties = source.graph().node(id).ok_or(GraphError::MissingNode)?.properties();
+    let mut properties = source
+        .graph()
+        .node(id)
+        .ok_or(GraphError::MissingNode)?
+        .properties();
     properties.target = Target::Entity;
     properties.enabled = false;
     properties.breakpoint = true;
     source.apply(source.revision(), Edit::Properties(id, properties))?;
-    let template = source.graph().node(id).ok_or(GraphError::MissingNode)?.template();
+    let template = source
+        .graph()
+        .node(id)
+        .ok_or(GraphError::MissingNode)?
+        .template();
     source.apply(source.revision(), Edit::Delete(id))?;
     let mut destination = Session::new(8, 16)?;
     add(&mut destination, Kind::Damage)?;
     let position = Position::new(30, 40);
-    let pasted = destination.apply(destination.revision(), Edit::Paste(template, position))?
+    let pasted = destination
+        .apply(destination.revision(), Edit::Paste(template, position))?
         .ok_or(GraphError::MissingNode)?;
-    let node = destination.graph().node(pasted).ok_or(GraphError::MissingNode)?;
+    let node = destination
+        .graph()
+        .node(pasted)
+        .ok_or(GraphError::MissingNode)?;
     assert_eq!(node.title(), "Restore");
     assert_eq!(node.kind(), Kind::SetHealth);
     assert_eq!(node.position(), position);
@@ -35,7 +50,14 @@ fn clipboard_survives_source_deletion_and_cross_document_paste() -> Result<(), G
     destination.undo(destination.revision())?;
     assert!(destination.graph().node(pasted).is_none());
     destination.redo(destination.revision())?;
-    assert_eq!(destination.graph().node(pasted).ok_or(GraphError::MissingNode)?.properties(), properties);
+    assert_eq!(
+        destination
+            .graph()
+            .node(pasted)
+            .ok_or(GraphError::MissingNode)?
+            .properties(),
+        properties
+    );
     Ok(())
 }
 
@@ -55,11 +77,17 @@ fn disconnect_fanout_and_incident_links_are_one_history_entry() -> Result<(), Gr
         session.apply(session.revision(), Edit::Connect(from, to))?;
     }
     let before = session.graph().edges().collect::<Vec<_>>();
-    session.apply(session.revision(), Edit::DisconnectAll(DisconnectScope::Output(output)))?;
+    session.apply(
+        session.revision(),
+        Edit::DisconnectAll(DisconnectScope::Output(output)),
+    )?;
     assert_eq!(session.graph().edges().count(), 1);
     session.undo(session.revision())?;
     assert_eq!(session.graph().edges().collect::<Vec<_>>(), before);
-    session.apply(session.revision(), Edit::DisconnectAll(DisconnectScope::Node(a)))?;
+    session.apply(
+        session.revision(),
+        Edit::DisconnectAll(DisconnectScope::Node(a)),
+    )?;
     assert_eq!(session.graph().edges().count(), 1);
     session.undo(session.revision())?;
     assert_eq!(session.graph().edges().collect::<Vec<_>>(), before);
@@ -71,9 +99,24 @@ fn self_link_and_invalid_disconnect_do_not_mutate() -> Result<(), GraphError> {
     let mut session = Session::new(4, 8)?;
     let id = add(&mut session, Kind::SetHealth)?;
     let revision = session.revision();
-    assert_eq!(session.apply(revision, Edit::Connect(endpoint(id, Pin::Next), endpoint(id, Pin::Enter))), Err(GraphError::SelfConnection));
-    assert_eq!(session.apply(revision, Edit::DisconnectAll(DisconnectScope::Output(endpoint(id, Pin::Enter)))), Err(GraphError::InvalidPin));
-    assert_eq!(session.apply(revision, Edit::DisconnectAll(DisconnectScope::Node(id))), Err(GraphError::NoChange));
+    assert_eq!(
+        session.apply(
+            revision,
+            Edit::Connect(endpoint(id, Pin::Next), endpoint(id, Pin::Enter))
+        ),
+        Err(GraphError::SelfConnection)
+    );
+    assert_eq!(
+        session.apply(
+            revision,
+            Edit::DisconnectAll(DisconnectScope::Output(endpoint(id, Pin::Enter)))
+        ),
+        Err(GraphError::InvalidPin)
+    );
+    assert_eq!(
+        session.apply(revision, Edit::DisconnectAll(DisconnectScope::Node(id))),
+        Err(GraphError::NoChange)
+    );
     assert_eq!(session.revision(), revision);
     assert_eq!(session.graph().edges().count(), 0);
     Ok(())
@@ -86,9 +129,18 @@ fn disconnect_history_reuses_owned_delta() -> Result<(), GraphError> {
     let b = add(&mut session, Kind::Subtract)?;
     let c = add(&mut session, Kind::SetHealth)?;
     let output = endpoint(a, Pin::Value);
-    session.apply(session.revision(), Edit::Connect(output, endpoint(b, Pin::Left)))?;
-    session.apply(session.revision(), Edit::Connect(output, endpoint(c, Pin::Value)))?;
-    session.apply(session.revision(), Edit::DisconnectAll(DisconnectScope::Output(output)))?;
+    session.apply(
+        session.revision(),
+        Edit::Connect(output, endpoint(b, Pin::Left)),
+    )?;
+    session.apply(
+        session.revision(),
+        Edit::Connect(output, endpoint(c, Pin::Value)),
+    )?;
+    session.apply(
+        session.revision(),
+        Edit::DisconnectAll(DisconnectScope::Output(output)),
+    )?;
     let mut result = Ok(());
     let measured = allocation_counter::measure(|| {
         result = (|| -> Result<(), GraphError> {

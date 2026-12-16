@@ -1,5 +1,8 @@
 use super::node::Incoming;
-use super::{CommentFrame, Endpoint, FrameId, FrameRect, Graph, GraphError, Node, NodeId, Position, Properties, Revision};
+use super::{
+    CommentFrame, Endpoint, FrameId, FrameRect, Graph, GraphError, Node, NodeId, Position,
+    Properties, Revision,
+};
 
 #[derive(Debug)]
 pub(super) struct SlotChange {
@@ -9,13 +12,23 @@ pub(super) struct SlotChange {
 
 #[derive(Debug)]
 pub(super) enum Change {
-    FramePresence { id: FrameId, alternate: Option<CommentFrame> },
-    FrameTitle { id: FrameId, alternate: Box<str> },
+    FramePresence {
+        id: FrameId,
+        alternate: Option<CommentFrame>,
+    },
+    FrameTitle {
+        id: FrameId,
+        alternate: Box<str>,
+    },
     FrameMembers {
         id: FrameId,
         alternate: Vec<NodeId>,
     },
-    FrameLayout { id: FrameId, alternate: FrameRect, moves: Vec<(NodeId, Position)> },
+    FrameLayout {
+        id: FrameId,
+        alternate: FrameRect,
+        moves: Vec<(NodeId, Position)>,
+    },
     Presence {
         node: (NodeId, Option<Node>),
         outgoing: Vec<SlotChange>,
@@ -30,7 +43,10 @@ pub(super) enum Change {
         id: NodeId,
         alternate: Option<Box<str>>,
     },
-    Properties { id: NodeId, alternate: Properties },
+    Properties {
+        id: NodeId,
+        alternate: Properties,
+    },
     Disconnect(Vec<SlotChange>),
     Links {
         primary: SlotChange,
@@ -55,7 +71,11 @@ impl Change {
                 std::mem::swap(&mut frame.members, alternate);
                 frame.appearance = revision;
             }
-            Self::FrameLayout { id, alternate, moves } => {
+            Self::FrameLayout {
+                id,
+                alternate,
+                moves,
+            } => {
                 graph.frame(*id).ok_or(GraphError::MissingFrame)?;
                 toggle_moves(graph, moves)?;
                 let frame = graph.frame_mut(*id)?;

@@ -10,12 +10,21 @@ pub(super) fn marquee(start: Point, end: Point) -> Rectangle {
     }
 }
 
-pub(super) fn drag_position(origin: Position, start: Point, end: Point, snap: bool) -> Result<Position, GraphError> {
+pub(super) fn drag_position(
+    origin: Position,
+    start: Point,
+    end: Point,
+    snap: bool,
+) -> Result<Position, GraphError> {
     if (end.x - start.x).abs() + (end.y - start.y).abs() <= 2.0 {
         return Ok(origin);
     }
     let quantize = |value: f64| {
-        let value = if snap { (value / 20.0).round() * 20.0 } else { value.round() };
+        let value = if snap {
+            (value / 20.0).round() * 20.0
+        } else {
+            value.round()
+        };
         if (f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&value) {
             Ok(value as i32)
         } else {

@@ -6,7 +6,11 @@ use iced::widget::container;
 use visual::graph::{DisconnectScope, MembershipEdit};
 
 impl Studio {
-    pub(in crate::studio) fn context_panel(&self, request: ContextRequest, title_height: f32) -> Element<'_, Message> {
+    pub(in crate::studio) fn context_panel(
+        &self,
+        request: ContextRequest,
+        title_height: f32,
+    ) -> Element<'_, Message> {
         let entries: [Entry; 9];
         let visible = match request.target {
             ContextTarget::Canvas => {
@@ -16,18 +20,43 @@ impl Studio {
                     D,
                     A("Frame All", "", Some(C::Camera(CameraAction::FrameAll))),
                     A("Validate Graph", "", Some(C::Validate)),
-                    D, D, D, D,
+                    D,
+                    D,
+                    D,
+                    D,
                 ];
                 5
             }
             ContextTarget::Frame(id) => {
                 entries = [
                     A("Rename…", "", Some(C::Frame(id, FrameAction::Rename))),
-                    A("Frame Selection", "", Some(C::Frame(id, FrameAction::Focus))),
-                    A("Select Contents", "", Some(C::Frame(id, FrameAction::Contents))),
+                    A(
+                        "Frame Selection",
+                        "",
+                        Some(C::Frame(id, FrameAction::Focus)),
+                    ),
+                    A(
+                        "Select Contents",
+                        "",
+                        Some(C::Frame(id, FrameAction::Contents)),
+                    ),
                     D,
-                    A("Attach Selection", "", Some(C::Frame(id, FrameAction::Membership(MembershipEdit::Attach)))),
-                    A("Detach Selection", "", Some(C::Frame(id, FrameAction::Membership(MembershipEdit::Detach)))),
+                    A(
+                        "Attach Selection",
+                        "",
+                        Some(C::Frame(
+                            id,
+                            FrameAction::Membership(MembershipEdit::Attach),
+                        )),
+                    ),
+                    A(
+                        "Detach Selection",
+                        "",
+                        Some(C::Frame(
+                            id,
+                            FrameAction::Membership(MembershipEdit::Detach),
+                        )),
+                    ),
                     D,
                     A("Delete Frame", "", Some(C::Frame(id, FrameAction::Delete))),
                     D,
@@ -37,7 +66,11 @@ impl Studio {
             ContextTarget::Node(_) => {
                 entries = [
                     A("Find References", "", Some(C::Dock(DockTab::References))),
-                    A("Frame Selection", "", Some(C::Camera(CameraAction::FrameSelection))),
+                    A(
+                        "Frame Selection",
+                        "",
+                        Some(C::Camera(CameraAction::FrameSelection)),
+                    ),
                     D,
                     A("Copy", "Ctrl+C", Some(C::Copy)),
                     A("Cut", "Ctrl+X", Some(C::Cut)),
@@ -56,8 +89,17 @@ impl Studio {
                 entries = [
                     A("Disconnect Pin", "", Some(command)),
                     A("Find References", "", Some(C::Dock(DockTab::References))),
-                    A("Frame Selection", "", Some(C::Camera(CameraAction::FrameSelection))),
-                    D, D, D, D, D, D,
+                    A(
+                        "Frame Selection",
+                        "",
+                        Some(C::Camera(CameraAction::FrameSelection)),
+                    ),
+                    D,
+                    D,
+                    D,
+                    D,
+                    D,
+                    D,
                 ];
                 3
             }
@@ -65,8 +107,17 @@ impl Studio {
                 entries = [
                     A("Disconnect Wire", "", Some(C::Disconnect(link.to))),
                     A("Find References", "", Some(C::Dock(DockTab::References))),
-                    A("Frame Target", "", Some(C::Camera(CameraAction::FrameSelection))),
-                    D, D, D, D, D, D,
+                    A(
+                        "Frame Target",
+                        "",
+                        Some(C::Camera(CameraAction::FrameSelection)),
+                    ),
+                    D,
+                    D,
+                    D,
+                    D,
+                    D,
+                    D,
                 ];
                 3
             }

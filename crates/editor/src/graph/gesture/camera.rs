@@ -1,4 +1,4 @@
-use super::{Interaction, GraphView};
+use super::{GraphView, Interaction};
 use crate::graph::{CameraAction, frames::frame_bounds, geometry::extent};
 use iced::{Point, Rectangle, Vector};
 
@@ -16,10 +16,21 @@ impl Interaction {
                     _ => &[],
                 };
                 let frame_selection = matches!(view.camera.action, CameraAction::FrameSelection);
-                let chosen_frame = frame_selection.then_some(view.selected_frame).flatten().and_then(|id| view.graph.frame(id));
-                let mut rect = chosen_frame.map(|frame| frame_bounds(frame.rect())).or_else(|| extent(view.graph, selected));
-                if rect.is_none() && (!frame_selection || (selected.is_empty() && chosen_frame.is_none())) {
-                    rect = view.graph.frames().next().map(|frame| frame_bounds(frame.rect()));
+                let chosen_frame = frame_selection
+                    .then_some(view.selected_frame)
+                    .flatten()
+                    .and_then(|id| view.graph.frame(id));
+                let mut rect = chosen_frame
+                    .map(|frame| frame_bounds(frame.rect()))
+                    .or_else(|| extent(view.graph, selected));
+                if rect.is_none()
+                    && (!frame_selection || (selected.is_empty() && chosen_frame.is_none()))
+                {
+                    rect = view
+                        .graph
+                        .frames()
+                        .next()
+                        .map(|frame| frame_bounds(frame.rect()));
                 }
                 if let Some(rect) = rect {
                     let mut x = rect.x - 25.0;
@@ -62,5 +73,4 @@ impl Interaction {
             }
         }
     }
-
 }

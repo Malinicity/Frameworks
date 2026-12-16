@@ -7,8 +7,20 @@ pub fn origin(node: &Node) -> Point {
 
 pub fn size(node: &Node) -> Size {
     let width = (node.title().encode_utf16().count() as f32 * 7.0 + 42.0).clamp(158.0, 228.0);
-    let rows = node.kind().inputs().len().max(node.kind().outputs().len()).max(1);
-    Size::new(if node.kind() == Kind::Reroute { 100.0 } else { width }, 48.0 + rows as f32 * 25.0)
+    let rows = node
+        .kind()
+        .inputs()
+        .len()
+        .max(node.kind().outputs().len())
+        .max(1);
+    Size::new(
+        if node.kind() == Kind::Reroute {
+            100.0
+        } else {
+            width
+        },
+        48.0 + rows as f32 * 25.0,
+    )
 }
 
 pub fn bounds(node: &Node) -> Rectangle {
@@ -23,7 +35,9 @@ pub fn anchor(node: &Node, position: Point, output: bool, index: usize) -> Point
 }
 
 pub fn extent(graph: &Graph, selected: &[NodeId]) -> Option<Rectangle> {
-    let mut nodes = graph.nodes().filter(|node| selected.is_empty() || selected.binary_search(&node.id()).is_ok());
+    let mut nodes = graph
+        .nodes()
+        .filter(|node| selected.is_empty() || selected.binary_search(&node.id()).is_ok());
     let first = bounds(nodes.next()?);
     Some(nodes.fold(first, |total, node| {
         let next = bounds(node);

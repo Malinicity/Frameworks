@@ -33,7 +33,9 @@ impl Fragment {
     pub fn capture(graph: &Graph, ids: &[NodeId]) -> Result<Self, GraphError> {
         validate_selection(graph, ids)?;
         let mut nodes = Vec::new();
-        nodes.try_reserve_exact(ids.len()).map_err(|_| GraphError::Capacity)?;
+        nodes
+            .try_reserve_exact(ids.len())
+            .map_err(|_| GraphError::Capacity)?;
         let mut x = i32::MAX;
         let mut y = i32::MAX;
         for id in ids {
@@ -42,18 +44,30 @@ impl Fragment {
             y = y.min(node.position().y());
             nodes.push(node.template());
         }
-        let internal = |link: &super::Link| ids.binary_search(&link.from.node).is_ok() && ids.binary_search(&link.to.node).is_ok();
+        let internal = |link: &super::Link| {
+            ids.binary_search(&link.from.node).is_ok() && ids.binary_search(&link.to.node).is_ok()
+        };
         let mut links = Vec::new();
-        links.try_reserve_exact(graph.edges().filter(internal).count()).map_err(|_| GraphError::Capacity)?;
+        links
+            .try_reserve_exact(graph.edges().filter(internal).count())
+            .map_err(|_| GraphError::Capacity)?;
         for link in graph.edges().filter(internal) {
             links.push(InternalLink {
-                from: ids.binary_search(&link.from.node).map_err(|_| GraphError::MissingNode)?,
+                from: ids
+                    .binary_search(&link.from.node)
+                    .map_err(|_| GraphError::MissingNode)?,
                 output: link.from.pin,
-                to: ids.binary_search(&link.to.node).map_err(|_| GraphError::MissingNode)?,
+                to: ids
+                    .binary_search(&link.to.node)
+                    .map_err(|_| GraphError::MissingNode)?,
                 input: link.to.pin,
             });
         }
-        Ok(Self { nodes, links, origin: Position::new(x, y) })
+        Ok(Self {
+            nodes,
+            links,
+            origin: Position::new(x, y),
+        })
     }
 
     pub const fn origin(&self) -> Position {

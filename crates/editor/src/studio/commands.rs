@@ -13,14 +13,22 @@ impl Studio {
         };
         if cut {
             let revision = self.session().revision();
-            if let Err(error) = self.workspace.session_mut().delete_nodes(revision, &self.selection) {
+            if let Err(error) = self
+                .workspace
+                .session_mut()
+                .delete_nodes(revision, &self.selection)
+            {
                 self.status = error.message();
                 return;
             }
             self.select(None);
         }
         self.clipboard = Some(fragment);
-        self.status = if cut { "Selection cut" } else { "Selection copied" };
+        self.status = if cut {
+            "Selection cut"
+        } else {
+            "Selection copied"
+        };
     }
 
     fn offset(fragment: &Fragment) -> Position {
@@ -53,15 +61,23 @@ impl Studio {
             None => Self::offset(fragment),
         };
         let revision = self.workspace.session().revision();
-        let result = self.workspace.session_mut().paste_fragment(revision, fragment, position);
+        let result = self
+            .workspace
+            .session_mut()
+            .paste_fragment(revision, fragment, position);
         self.finish_paste(result);
     }
 
     pub(super) fn duplicate_selection(&mut self) {
-        let result = Fragment::capture(self.session().graph(), &self.selection).and_then(|fragment| {
-            let revision = self.session().revision();
-            self.workspace.session_mut().paste_fragment(revision, &fragment, Self::offset(&fragment))
-        });
+        let result =
+            Fragment::capture(self.session().graph(), &self.selection).and_then(|fragment| {
+                let revision = self.session().revision();
+                self.workspace.session_mut().paste_fragment(
+                    revision,
+                    &fragment,
+                    Self::offset(&fragment),
+                )
+            });
         self.finish_paste(result);
     }
 
@@ -71,7 +87,11 @@ impl Studio {
             return;
         }
         let revision = self.session().revision();
-        match self.workspace.session_mut().delete_nodes(revision, &self.selection) {
+        match self
+            .workspace
+            .session_mut()
+            .delete_nodes(revision, &self.selection)
+        {
             Ok(()) => {
                 self.select(None);
                 self.status = "Selection deleted";
@@ -82,7 +102,11 @@ impl Studio {
 
     pub(super) fn disconnect_selection(&mut self) {
         let revision = self.session().revision();
-        self.status = match self.workspace.session_mut().disconnect_nodes(revision, &self.selection) {
+        self.status = match self
+            .workspace
+            .session_mut()
+            .disconnect_nodes(revision, &self.selection)
+        {
             Ok(()) => "Selection disconnected",
             Err(error) => error.message(),
         };
@@ -90,7 +114,9 @@ impl Studio {
 
     fn apply_positions(&mut self, result: Result<Vec<(NodeId, Position)>, GraphError>) {
         let revision = self.session().revision();
-        self.status = match result.and_then(|moves| self.workspace.session_mut().move_nodes(revision, moves)) {
+        self.status = match result
+            .and_then(|moves| self.workspace.session_mut().move_nodes(revision, moves))
+        {
             Ok(()) => "Selection moved",
             Err(error) => error.message(),
         };
@@ -103,18 +129,25 @@ impl Studio {
         }
         let result = (|| {
             let graph = self.session().graph();
-            let origin = graph.node(anchor).ok_or(GraphError::MissingNode)?.position();
+            let origin = graph
+                .node(anchor)
+                .ok_or(GraphError::MissingNode)?
+                .position();
             if self.selection.binary_search(&anchor).is_err() {
                 return Err(GraphError::InvalidSelection);
             }
             let dx = i64::from(position.x()) - i64::from(origin.x());
             let dy = i64::from(position.y()) - i64::from(origin.y());
             let mut moves = Vec::new();
-            moves.try_reserve_exact(self.selection.len()).map_err(|_| GraphError::Capacity)?;
+            moves
+                .try_reserve_exact(self.selection.len())
+                .map_err(|_| GraphError::Capacity)?;
             for id in &self.selection {
                 let node = graph.node(*id).ok_or(GraphError::MissingNode)?;
-                let x = i32::try_from(i64::from(node.position().x()) + dx).map_err(|_| GraphError::Exhausted)?;
-                let y = i32::try_from(i64::from(node.position().y()) + dy).map_err(|_| GraphError::Exhausted)?;
+                let x = i32::try_from(i64::from(node.position().x()) + dx)
+                    .map_err(|_| GraphError::Exhausted)?;
+                let y = i32::try_from(i64::from(node.position().y()) + dy)
+                    .map_err(|_| GraphError::Exhausted)?;
                 moves.push((*id, Position::new(x, y)));
             }
             Ok(moves)
@@ -123,8 +156,12 @@ impl Studio {
     }
 
     pub(super) fn nudge_selection(&mut self, direction: Direction) {
-        let Some(id) = self.selection.first().copied() else { return; };
-        let Some(node) = self.session().graph().node(id) else { return; };
+        let Some(id) = self.selection.first().copied() else {
+            return;
+        };
+        let Some(node) = self.session().graph().node(id) else {
+            return;
+        };
         let (dx, dy) = direction.delta(if self.snap { 20 } else { 4 });
         let origin = node.position();
         if let (Some(x), Some(y)) = (origin.x().checked_add(dx), origin.y().checked_add(dy)) {

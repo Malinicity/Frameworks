@@ -9,8 +9,14 @@ pub(super) const NAME_ID: &str = "frameworks-node-name";
 
 pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
     let keyboard::Event::KeyPressed {
-        key, modified_key, physical_key, modifiers, repeat, ..
-    } = event else {
+        key,
+        modified_key,
+        physical_key,
+        modifiers,
+        repeat,
+        ..
+    } = event
+    else {
         return None;
     };
     if modifiers.alt() || (modifiers.logo() && !modifiers.command()) {
@@ -23,7 +29,9 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
         if *key == keyboard::Key::Named(Named::Tab) {
             return Some(Command::CycleTab(modifiers.shift()));
         }
-        let character = key.to_latin(*physical_key).map(|value| value.to_ascii_lowercase());
+        let character = key
+            .to_latin(*physical_key)
+            .map(|value| value.to_ascii_lowercase());
         return match character {
             Some('z') if modifiers.shift() => Some(Command::Redo),
             Some('z') => Some(Command::Undo),
@@ -65,8 +73,13 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
         keyboard::Key::Named(Named::F2) => Some(Command::Rename),
         keyboard::Key::Named(Named::F7) => Some(Command::Validate),
         keyboard::Key::Named(Named::F9) => Some(Command::ToggleBreakpoint),
-        keyboard::Key::Named(Named::F12) if modifiers.shift() => Some(Command::Dock(super::DockTab::References)),
-        _ => match key.to_latin(*physical_key).map(|value| value.to_ascii_lowercase()) {
+        keyboard::Key::Named(Named::F12) if modifiers.shift() => {
+            Some(Command::Dock(super::DockTab::References))
+        }
+        _ => match key
+            .to_latin(*physical_key)
+            .map(|value| value.to_ascii_lowercase())
+        {
             Some('f') => Some(Command::Camera(CameraAction::FrameSelection)),
             Some('c') => Some(Command::AddFrame),
             _ => None,
@@ -74,7 +87,11 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
     }
 }
 
-pub(super) fn unhandled(event: Event, status: event::Status, _window: window::Id) -> Option<Message> {
+pub(super) fn unhandled(
+    event: Event,
+    status: event::Status,
+    _window: window::Id,
+) -> Option<Message> {
     if matches!(event, Event::Window(window::Event::Unfocused)) {
         return Some(Message::DismissPopup);
     }
@@ -82,9 +99,19 @@ pub(super) fn unhandled(event: Event, status: event::Status, _window: window::Id
         return None;
     }
     match event {
-        Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(Named::Tab), modifiers, repeat: false, .. })
-            if !modifiers.command() && !modifiers.alt() => Some(Message::FocusStep(modifiers.shift())),
-        Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(Named::Escape), repeat: false, .. }) => Some(Message::DismissPopup),
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(Named::Tab),
+            modifiers,
+            repeat: false,
+            ..
+        }) if !modifiers.command() && !modifiers.alt() => {
+            Some(Message::FocusStep(modifiers.shift()))
+        }
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(Named::Escape),
+            repeat: false,
+            ..
+        }) => Some(Message::DismissPopup),
         _ => None,
     }
 }
@@ -95,21 +122,52 @@ mod tests {
     use keyboard::key::{Code, Physical};
     use keyboard::{Key, Location, Modifiers};
 
-    fn press(key: Key, physical_key: Physical, modifiers: Modifiers, repeat: bool) -> keyboard::Event {
+    fn press(
+        key: Key,
+        physical_key: Physical,
+        modifiers: Modifiers,
+        repeat: bool,
+    ) -> keyboard::Event {
         keyboard::Event::KeyPressed {
-            modified_key: key.clone(), key, physical_key, location: Location::Standard,
-            modifiers, text: None, repeat,
+            modified_key: key.clone(),
+            key,
+            physical_key,
+            location: Location::Standard,
+            modifiers,
+            text: None,
+            repeat,
         }
     }
 
     #[test]
     fn shortcuts_respect_modifiers_and_repeat() {
-        let z = |modifiers, repeat| press(Key::Character("z".into()), Physical::Code(Code::KeyZ), modifiers, repeat);
-        assert!(matches!(shortcut(&z(Modifiers::COMMAND, false)), Some(Command::Undo)));
-        assert!(matches!(shortcut(&z(Modifiers::COMMAND | Modifiers::SHIFT, false)), Some(Command::Redo)));
+        let z = |modifiers, repeat| {
+            press(
+                Key::Character("z".into()),
+                Physical::Code(Code::KeyZ),
+                modifiers,
+                repeat,
+            )
+        };
+        assert!(matches!(
+            shortcut(&z(Modifiers::COMMAND, false)),
+            Some(Command::Undo)
+        ));
+        assert!(matches!(
+            shortcut(&z(Modifiers::COMMAND | Modifiers::SHIFT, false)),
+            Some(Command::Redo)
+        ));
         assert!(shortcut(&z(Modifiers::COMMAND, true)).is_none());
         assert!(shortcut(&z(Modifiers::COMMAND | Modifiers::ALT, false)).is_none());
-        let arrow = press(Key::Named(Named::ArrowLeft), Physical::Code(Code::ArrowLeft), Modifiers::NONE, true);
-        assert!(matches!(shortcut(&arrow), Some(Command::Nudge(Direction::Left))));
+        let arrow = press(
+            Key::Named(Named::ArrowLeft),
+            Physical::Code(Code::ArrowLeft),
+            Modifiers::NONE,
+            true,
+        );
+        assert!(matches!(
+            shortcut(&arrow),
+            Some(Command::Nudge(Direction::Left))
+        ));
     }
 }

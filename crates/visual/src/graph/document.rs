@@ -24,11 +24,16 @@ impl Graph {
     }
 
     pub fn frame_members(&self, id: FrameId) -> impl Iterator<Item = &Node> {
-        self.frame(id).into_iter().flat_map(move |frame| frame.members.iter().filter_map(move |id| self.node(*id)))
+        self.frame(id)
+            .into_iter()
+            .flat_map(move |frame| frame.members.iter().filter_map(move |id| self.node(*id)))
     }
 
     pub(super) fn frame_mut(&mut self, id: FrameId) -> Result<&mut CommentFrame, GraphError> {
-        self.frames.get_mut(id.0).and_then(Option::as_mut).ok_or(GraphError::MissingFrame)
+        self.frames
+            .get_mut(id.0)
+            .and_then(Option::as_mut)
+            .ok_or(GraphError::MissingFrame)
     }
 
     pub fn nodes(&self) -> impl DoubleEndedIterator<Item = &Node> {

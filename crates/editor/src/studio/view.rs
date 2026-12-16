@@ -25,7 +25,10 @@ pub(super) fn flat<'a>(
         .on_press_maybe(message)
 }
 
-pub(super) fn action<'a>(label: &'a str, message: Option<Message>) -> iced::widget::Button<'a, Message> {
+pub(super) fn action<'a>(
+    label: &'a str,
+    message: Option<Message>,
+) -> iced::widget::Button<'a, Message> {
     button(text(label).size(13))
         .padding([5, 8])
         .style(theme::control)
@@ -46,7 +49,9 @@ pub(super) fn icon_action(
     } else {
         theme::TEXT
     };
-    let mut content = row![icon.view(color)].spacing(7).align_y(iced::alignment::Vertical::Center);
+    let mut content = row![icon.view(color)]
+        .spacing(7)
+        .align_y(iced::alignment::Vertical::Center);
     if !label.is_empty() {
         content = content.push(text(label).size(13));
     }
@@ -57,15 +62,25 @@ pub(super) fn icon_action(
     } else {
         theme::flat
     };
-    button(content).padding([5, 8]).style(style).on_press_maybe(message)
+    button(content)
+        .padding([5, 8])
+        .style(style)
+        .on_press_maybe(message)
 }
 
 pub(super) fn line() -> Element<'static, Message> {
-    container(space::horizontal()).height(1).style(theme::divider).into()
+    container(space::horizontal())
+        .height(1)
+        .style(theme::divider)
+        .into()
 }
 
 fn separator() -> Element<'static, Message> {
-    container(space::vertical()).width(1).height(24).style(theme::divider).into()
+    container(space::vertical())
+        .width(1)
+        .height(24)
+        .style(theme::divider)
+        .into()
 }
 
 fn dismiss_area<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
@@ -78,7 +93,10 @@ fn dismiss_area<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
 
 impl Studio {
     fn zoom_button(&self) -> iced::widget::Button<'_, Message> {
-        button(zoom::Readout(&self.zoom)).padding([4,5]).style(theme::flat).on_press(Message::Camera(CameraAction::Reset))
+        button(zoom::Readout(&self.zoom))
+            .padding([4, 5])
+            .style(theme::flat)
+            .on_press(Message::Camera(CameraAction::Reset))
     }
 
     fn toolbar(&self) -> Element<'_, Message> {
@@ -91,17 +109,31 @@ impl Studio {
             icon_action(Icon::Undo, "", Command::Undo.message(self), false, false),
             icon_action(Icon::Redo, "", Command::Redo.message(self), false, false),
             separator(),
-            icon_action(Icon::Check, "Validate", Command::Validate.message(self), false, true),
+            icon_action(
+                Icon::Check,
+                "Validate",
+                Command::Validate.message(self),
+                false,
+                true
+            ),
             text("Build:").size(12).color(theme::MUTED),
             action("Debug  ▾", None).width(108),
             icon_action(Icon::Play, "Run", None, false, true),
             icon_action(Icon::Stop, "Stop", None, false, true),
             space::horizontal(),
-            icon_action(Icon::Search, "", Command::Palette.message(self), false, false),
+            icon_action(
+                Icon::Search,
+                "",
+                Command::Palette.message(self),
+                false,
+                false
+            ),
             separator(),
             text("●").color(theme::RED).size(11),
             text("Godot 4.8 (Disconnected)").size(12),
-        ].spacing(6).align_y(iced::alignment::Vertical::Center);
+        ]
+        .spacing(6)
+        .align_y(iced::alignment::Vertical::Center);
         container(toolbar)
             .padding([0, 10])
             .height(TOOLBAR_HEIGHT - 1)
@@ -113,19 +145,31 @@ impl Studio {
 
     fn titlebar(&self) -> Element<'_, Message> {
         let mut bar = row![
-            container(row![
-                Icon::Cube.view(theme::ACCENT),
-                text("Frameworks").size(15),
-                text("| Arhalies").size(12).color(theme::MUTED),
-            ].spacing(7).align_y(iced::alignment::Vertical::Center)).width(200),
-        ].align_y(iced::alignment::Vertical::Center);
+            container(
+                row![
+                    Icon::Cube.view(theme::ACCENT),
+                    text("Frameworks").size(15),
+                    text("| Arhalies").size(12).color(theme::MUTED),
+                ]
+                .spacing(7)
+                .align_y(iced::alignment::Vertical::Center)
+            )
+            .width(200),
+        ]
+        .align_y(iced::alignment::Vertical::Center);
         for menu in Menu::ALL {
             bar = bar.push(
-                flat(menu.label(), Some(Message::Menu(menu)), self.menu == Some(menu))
-                    .width(menu.width()),
+                flat(
+                    menu.label(),
+                    Some(Message::Menu(menu)),
+                    self.menu == Some(menu),
+                )
+                .width(menu.width()),
             );
         }
-        bar = bar.push(space::horizontal()).push(text("NATIVE EDITOR").size(10).color(theme::ACCENT));
+        bar = bar
+            .push(space::horizontal())
+            .push(text("NATIVE EDITOR").size(10).color(theme::ACCENT));
         container(bar)
             .padding([0, 10])
             .height(TITLE_HEIGHT - 1)
@@ -140,26 +184,65 @@ impl Studio {
         for tab in GraphTab::ALL {
             if self.workspace.opened & tab.bit() != 0 {
                 let active = tab == self.workspace.active;
-                tabs = tabs.push(row![
-                    icon_action(Icon::Graph, tab.label(), Some(Message::OpenGraph(tab)), active, false),
-                    flat("×", Some(Message::CloseGraph(tab)), false),
-                ].spacing(0));
+                tabs = tabs.push(
+                    row![
+                        icon_action(
+                            Icon::Graph,
+                            tab.label(),
+                            Some(Message::OpenGraph(tab)),
+                            active,
+                            false
+                        ),
+                        flat("×", Some(Message::CloseGraph(tab)), false),
+                    ]
+                    .spacing(0),
+                );
             }
         }
-        tabs = tabs.push(icon_action(Icon::Plus, "", None, false, false)).push(space::horizontal());
+        tabs = tabs
+            .push(icon_action(Icon::Plus, "", None, false, false))
+            .push(space::horizontal());
         let crumbs = row![
             flat("‹", None, false),
             flat("›", None, false),
-            text("Arhalies  /  Character  /").size(12).color(theme::MUTED),
+            text("Arhalies  /  Character  /")
+                .size(12)
+                .color(theme::MUTED),
             text(self.workspace.active.label()).size(12),
             space::horizontal(),
-            icon_action(Icon::Frame, "", Command::Focus.message(self), !self.explorer && !self.inspector, false),
-            icon_action(Icon::Frame, "", Command::Camera(CameraAction::FrameAll).message(self), false, false),
+            icon_action(
+                Icon::Frame,
+                "",
+                Command::Focus.message(self),
+                !self.explorer && !self.inspector,
+                false
+            ),
+            icon_action(
+                Icon::Frame,
+                "",
+                Command::Camera(CameraAction::FrameAll).message(self),
+                false,
+                false
+            ),
             icon_action(Icon::Grid, "", Some(Message::Snap), self.snap, false),
-            icon_action(Icon::Minus, "", Command::Camera(CameraAction::ZoomOut).message(self), false, false),
+            icon_action(
+                Icon::Minus,
+                "",
+                Command::Camera(CameraAction::ZoomOut).message(self),
+                false,
+                false
+            ),
             self.zoom_button(),
-            icon_action(Icon::Plus, "", Command::Camera(CameraAction::ZoomIn).message(self), false, false),
-        ].spacing(3).align_y(iced::alignment::Vertical::Center);
+            icon_action(
+                Icon::Plus,
+                "",
+                Command::Camera(CameraAction::ZoomIn).message(self),
+                false,
+                false
+            ),
+        ]
+        .spacing(3)
+        .align_y(iced::alignment::Vertical::Center);
         let graph: Element<'_, Message> = GraphView {
             graph: self.session().graph(),
             tab: self.workspace.active,
@@ -171,16 +254,33 @@ impl Studio {
             camera: self.camera,
             minimap: self.minimap,
             popup_open: self.context.is_some() || self.menu.is_some(),
-        }.into();
+        }
+        .into();
         let mut central = column![
-            container(tabs).padding([0, 6]).height(TAB_HEIGHT - 1).align_y(iced::alignment::Vertical::Center).style(|_| theme::surface(theme::TAB)),
+            container(tabs)
+                .padding([0, 6])
+                .height(TAB_HEIGHT - 1)
+                .align_y(iced::alignment::Vertical::Center)
+                .style(|_| theme::surface(theme::TAB)),
             line(),
-            container(crumbs).padding([0, 6]).height(CRUMB_HEIGHT - 1).align_y(iced::alignment::Vertical::Center).style(|_| theme::surface(theme::DOCK)),
+            container(crumbs)
+                .padding([0, 6])
+                .height(CRUMB_HEIGHT - 1)
+                .align_y(iced::alignment::Vertical::Center)
+                .style(|_| theme::surface(theme::DOCK)),
             line(),
             graph,
-        ].width(Fill).height(Fill);
+        ]
+        .width(Fill)
+        .height(Fill);
         if self.diagnostics {
-            central = central.push(container(space::horizontal()).height(5).style(|_| theme::surface(theme::SPLIT))).push(self.bottom());
+            central = central
+                .push(
+                    container(space::horizontal())
+                        .height(5)
+                        .style(|_| theme::surface(theme::SPLIT)),
+                )
+                .push(self.bottom());
         }
         central.into()
     }
@@ -189,14 +289,16 @@ impl Studio {
         let mut workspace = row![].height(Fill);
         if self.explorer {
             workspace = workspace.push(self.project()).push(
-                container(space::vertical()).width(5).style(|_| theme::surface(theme::SPLIT)),
+                container(space::vertical())
+                    .width(5)
+                    .style(|_| theme::surface(theme::SPLIT)),
             );
         }
         workspace = workspace.push(self.central());
         if self.inspector {
-            workspace = workspace.push(
-                container(space::vertical()).width(5).style(theme::divider),
-            ).push(self.details());
+            workspace = workspace
+                .push(container(space::vertical()).width(5).style(theme::divider))
+                .push(self.details());
         }
         let main = column![self.toolbar(), line(), workspace].height(Fill);
         let overlay: Element<'_, Message> = match self.menu {
@@ -217,15 +319,26 @@ impl Studio {
             text(self.workspace.revision()).size(11),
             space::horizontal(),
             text("Design preview").size(11).color(theme::MUTED),
-            row![text(self.selection.len() + usize::from(self.selected_frame.is_some())).size(11), text(" selected").size(11)],
+            row![
+                text(self.selection.len() + usize::from(self.selected_frame.is_some())).size(11),
+                text(" selected").size(11)
+            ],
             self.zoom_button(),
             flat("Iced 0.14", Some(Message::About), false),
-        ].spacing(9).align_y(iced::alignment::Vertical::Center);
+        ]
+        .spacing(9)
+        .align_y(iced::alignment::Vertical::Center);
         let body = column![
             main,
             line(),
-            container(footer).padding([0, 10]).height(FOOT_HEIGHT - 1).align_y(iced::alignment::Vertical::Center).style(|_| theme::surface(theme::TITLE)),
-        ].width(Fill).height(Fill);
+            container(footer)
+                .padding([0, 10])
+                .height(FOOT_HEIGHT - 1)
+                .align_y(iced::alignment::Vertical::Center)
+                .style(|_| theme::surface(theme::TITLE)),
+        ]
+        .width(Fill)
+        .height(Fill);
         let popup_open = self.menu.is_some() || self.context.is_some();
         let backdrop: Element<'_, Message> = if popup_open {
             dismiss_area(space::horizontal().height(Fill).into())
@@ -241,6 +354,9 @@ impl Studio {
             titlebar,
             line(),
             iced::widget::stack![body, backdrop, overlay].height(Fill),
-        ].width(Fill).height(Fill).into()
+        ]
+        .width(Fill)
+        .height(Fill)
+        .into()
     }
 }

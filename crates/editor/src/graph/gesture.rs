@@ -1,9 +1,9 @@
 mod camera;
 
-use super::geometry::{Minimap, anchor, bounds as node_bounds, origin};
-use super::frames::{FrameDrag, drag_frame, hit_frame};
-use super::{GraphView, context};
 pub(super) use super::coordinates::{drag_position, marquee};
+use super::frames::{FrameDrag, drag_frame, hit_frame};
+use super::geometry::{Minimap, anchor, bounds as node_bounds, origin};
+use super::{GraphView, context};
 use crate::studio::Message;
 use iced::advanced::Shell;
 use iced::advanced::widget::operation::Focusable;
@@ -18,7 +18,13 @@ pub enum Gesture {
         start: Point,
         origin: Position,
     },
-    Frame { id: FrameId, revision: Revision, original: FrameRect, start: Point, mode: FrameDrag },
+    Frame {
+        id: FrameId,
+        revision: Revision,
+        original: FrameRect,
+        start: Point,
+        mode: FrameDrag,
+    },
     Marquee {
         start: Point,
         revision: Revision,
@@ -59,12 +65,23 @@ impl Default for Interaction {
 }
 
 impl Focusable for Interaction {
-    fn is_focused(&self) -> bool { self.focused }
-    fn focus(&mut self) { self.focused = true; }
-    fn unfocus(&mut self) { self.focused = false; }
+    fn is_focused(&self) -> bool {
+        self.focused
+    }
+    fn focus(&mut self) {
+        self.focused = true;
+    }
+    fn unfocus(&mut self) {
+        self.focused = false;
+    }
 }
 
-pub(super) fn hit_pin(view: &GraphView<'_>, point: Point, output: bool, radius: f32) -> Option<Endpoint> {
+pub(super) fn hit_pin(
+    view: &GraphView<'_>,
+    point: Point,
+    output: bool,
+    radius: f32,
+) -> Option<Endpoint> {
     view.graph.nodes().rev().find_map(|node| {
         let pins = if output {
             node.kind().outputs()
@@ -140,7 +157,10 @@ impl Interaction {
             }
         }
         if let Event::Keyboard(key_event) = event {
-            if self.focused && self.active.is_none() && !view.popup_open && !shell.is_event_captured()
+            if self.focused
+                && self.active.is_none()
+                && !view.popup_open
+                && !shell.is_event_captured()
                 && let Some(command) = crate::studio::shortcut(key_event)
             {
                 shell.publish(Message::Shortcut(command));
@@ -172,20 +192,29 @@ impl Interaction {
                     shell.request_redraw();
                     return;
                 }
-                if let Some((endpoint, output)) = hit_pin(view, point, true, radius).map(|pin| (pin, true)).or_else(|| hit_pin(view, point, false, radius).map(|pin| (pin, false))) {
+                if let Some((endpoint, output)) = hit_pin(view, point, true, radius)
+                    .map(|pin| (pin, true))
+                    .or_else(|| hit_pin(view, point, false, radius).map(|pin| (pin, false)))
+                {
                     self.active = Some(Gesture::Link {
                         endpoint,
                         output,
                         revision: view.revision,
                     });
                 } else {
-                    let node = view.graph.nodes().rev().find(|node| {
-                        node_bounds(node).contains(point)
-                    });
+                    let node = view
+                        .graph
+                        .nodes()
+                        .rev()
+                        .find(|node| node_bounds(node).contains(point));
                     let additive = self.modifiers.control() || self.modifiers.shift();
                     if let Some(node) = node {
                         if additive {
-                            shell.publish(Message::ToggleSelection(view.tab, view.revision, node.id()));
+                            shell.publish(Message::ToggleSelection(
+                                view.tab,
+                                view.revision,
+                                node.id(),
+                            ));
                         } else {
                             if view.selected.binary_search(&node.id()).is_err() {
                                 shell.publish(Message::Select(Some(node.id())));
@@ -199,13 +228,25 @@ impl Interaction {
                         }
                     } else if let Some((id, original, mode)) = hit_frame(view.graph, point) {
                         shell.publish(Message::SelectFrame(view.tab, view.revision, id));
-                        self.active = Some(Gesture::Frame { id, revision: view.revision, original, start: point, mode });
+                        self.active = Some(Gesture::Frame {
+                            id,
+                            revision: view.revision,
+                            original,
+                            start: point,
+                            mode,
+                        });
                     } else {
-                        self.active = Some(Gesture::Marquee { start: point, revision: view.revision, additive });
+                        self.active = Some(Gesture::Marquee {
+                            start: point,
+                            revision: view.revision,
+                            additive,
+                        });
                     }
                 }
             }
-            Event::Mouse(mouse::Event::ButtonPressed(button @ (mouse::Button::Middle | mouse::Button::Right))) => {
+            Event::Mouse(mouse::Event::ButtonPressed(
+                button @ (mouse::Button::Middle | mouse::Button::Right),
+            )) => {
                 if self.active.is_some() {
                     return;
                 }
@@ -241,31 +282,56 @@ impl Interaction {
                             origin,
                         } => {
                             match drag_position(origin, start, point, view.snap) {
-                                Ok(position) if position != origin => shell.publish(Message::MoveGroup(view.tab, revision, id, position)),
+                                Ok(position) if position != origin => shell
+                                    .publish(Message::MoveGroup(view.tab, revision, id, position)),
                                 Ok(_) => {}
                                 Err(error) => shell.publish(Message::Reject(error)),
                             }
                             None
                         }
-                        Gesture::Frame { id, revision, original, start, mode } => {
+                        Gesture::Frame {
+                            id,
+                            revision,
+                            original,
+                            start,
+                            mode,
+                        } => {
                             match drag_frame(original, start, point, mode, view.snap) {
-                                Ok(rect) if rect != original => shell.publish(Message::FrameCommit(view.tab, revision, id, rect)),
+                                Ok(rect) if rect != original => shell
+                                    .publish(Message::FrameCommit(view.tab, revision, id, rect)),
                                 Ok(_) => {}
                                 Err(error) => shell.publish(Message::Reject(error)),
                             }
                             None
                         }
-                        Gesture::Marquee { start, revision, additive } => {
+                        Gesture::Marquee {
+                            start,
+                            revision,
+                            additive,
+                        } => {
                             if (point.x - start.x).abs() + (point.y - start.y).abs() > 2.0 {
-                                shell.publish(Message::SelectArea(view.tab, revision, marquee(start, point), additive));
+                                shell.publish(Message::SelectArea(
+                                    view.tab,
+                                    revision,
+                                    marquee(start, point),
+                                    additive,
+                                ));
                             } else if !additive {
                                 shell.publish(Message::Select(None));
                             }
                             None
                         }
-                        Gesture::Link { endpoint, output, revision } => {
+                        Gesture::Link {
+                            endpoint,
+                            output,
+                            revision,
+                        } => {
                             if let Some(other) = hit_pin(view, point, !output, radius) {
-                                let (from, to) = if output { (endpoint, other) } else { (other, endpoint) };
+                                let (from, to) = if output {
+                                    (endpoint, other)
+                                } else {
+                                    (other, endpoint)
+                                };
                                 Some((revision, Edit::Connect(from, to)))
                             } else {
                                 if hit_pin(view, point, output, radius).is_some() {
@@ -281,8 +347,15 @@ impl Interaction {
                     }
                 }
             }
-            Event::Mouse(mouse::Event::ButtonReleased(button @ (mouse::Button::Middle | mouse::Button::Right))) => {
-                let Some(Gesture::Pan { button: started, start, origin }) = self.active else {
+            Event::Mouse(mouse::Event::ButtonReleased(
+                button @ (mouse::Button::Middle | mouse::Button::Right),
+            )) => {
+                let Some(Gesture::Pan {
+                    button: started,
+                    start,
+                    origin,
+                }) = self.active
+                else {
                     return;
                 };
                 if started != *button {
@@ -296,7 +369,11 @@ impl Interaction {
                 {
                     self.offset = origin;
                     shell.publish(Message::OpenContext(context::request(
-                        view, self.world(pointer), absolute, bounds, radius,
+                        view,
+                        self.world(pointer),
+                        absolute,
+                        bounds,
+                        radius,
                     )));
                 }
             }

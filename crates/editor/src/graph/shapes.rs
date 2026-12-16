@@ -41,12 +41,18 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, links: u8, detail: b
         Color::BLACK.scale_alpha(0.55),
     );
     frame.fill(&body, theme::NODE.scale_alpha(opacity));
-    frame.stroke(&body, Stroke::default().with_color(theme::NODE_BORDER.scale_alpha(opacity)));
+    frame.stroke(
+        &body,
+        Stroke::default().with_color(theme::NODE_BORDER.scale_alpha(opacity)),
+    );
     frame.fill(
         &Path::new(|path| {
             path.move_to(Point::new(point.x + 7.0, 0.0));
             path.line_to(Point::new(point.x + metrics.width - 7.0, 0.0));
-            path.quadratic_curve_to(Point::new(point.x + metrics.width, 0.0), Point::new(point.x + metrics.width, 7.0));
+            path.quadratic_curve_to(
+                Point::new(point.x + metrics.width, 0.0),
+                Point::new(point.x + metrics.width, 7.0),
+            );
             path.line_to(Point::new(point.x + metrics.width, 29.0));
             path.line_to(Point::new(point.x, 29.0));
             path.line_to(Point::new(point.x, 7.0));
@@ -58,7 +64,12 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, links: u8, detail: b
     let mut title = String::new();
     title.push_str(match node.kind() {
         Kind::Damage => "◇ ",
-        Kind::Health | Kind::SetHealth | Kind::Death | Kind::Constant | Kind::Multiply | Kind::Function => "ƒ ",
+        Kind::Health
+        | Kind::SetHealth
+        | Kind::Death
+        | Kind::Constant
+        | Kind::Multiply
+        | Kind::Function => "ƒ ",
         Kind::Subtract => "− ",
         Kind::Add => "+ ",
         _ => "",
@@ -82,18 +93,44 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, links: u8, detail: b
             let linked = links & pin_bit(output, index) != 0;
             let pin_shape = if *ty == ValueType::Execution {
                 Path::new(|path| {
-                        path.move_to(Point::new(point.x - 5.0, point.y - 5.0));
-                        path.line_to(Point::new(point.x + 5.0, point.y));
-                        path.line_to(Point::new(point.x - 5.0, point.y + 5.0));
-                        path.close();
-                    })
+                    path.move_to(Point::new(point.x - 5.0, point.y - 5.0));
+                    path.line_to(Point::new(point.x + 5.0, point.y));
+                    path.line_to(Point::new(point.x - 5.0, point.y + 5.0));
+                    path.close();
+                })
             } else {
                 Path::circle(point, PIN_RADIUS)
             };
-            frame.fill(&pin_shape, if linked { tint(*ty).scale_alpha(opacity) } else { theme::NODE.scale_alpha(opacity) });
-            frame.stroke(&pin_shape, Stroke::default().with_color(tint(*ty).scale_alpha(opacity)).with_width(if *ty == ValueType::Execution { 1.4 } else { 1.7 }));
+            frame.fill(
+                &pin_shape,
+                if linked {
+                    tint(*ty).scale_alpha(opacity)
+                } else {
+                    theme::NODE.scale_alpha(opacity)
+                },
+            );
+            frame.stroke(
+                &pin_shape,
+                Stroke::default()
+                    .with_color(tint(*ty).scale_alpha(opacity))
+                    .with_width(if *ty == ValueType::Execution {
+                        1.4
+                    } else {
+                        1.7
+                    }),
+            );
             let position = Point::new(
-                if output { point.x - 13.0 - if *ty == ValueType::Execution { 0.0 } else { ty.label().len() as f32 * 5.4 + 4.0 } } else { point.x + 13.0 },
+                if output {
+                    point.x
+                        - 13.0
+                        - if *ty == ValueType::Execution {
+                            0.0
+                        } else {
+                            ty.label().len() as f32 * 5.4 + 4.0
+                        }
+                } else {
+                    point.x + 13.0
+                },
                 point.y - 7.0,
             );
             frame.fill_text(canvas::Text {
@@ -112,12 +149,20 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, links: u8, detail: b
                 frame.fill_text(canvas::Text {
                     content: ty.label().to_owned(),
                     position: Point::new(
-                        if output { point.x - 13.0 } else { point.x + 17.0 + pin.label().len() as f32 * 5.7 },
+                        if output {
+                            point.x - 13.0
+                        } else {
+                            point.x + 17.0 + pin.label().len() as f32 * 5.7
+                        },
                         point.y - 5.0,
                     ),
                     size: 9.0.into(),
                     color: tint(*ty).scale_alpha(opacity),
-                    align_x: if output { iced::advanced::text::Alignment::Right } else { iced::advanced::text::Alignment::Left },
+                    align_x: if output {
+                        iced::advanced::text::Alignment::Right
+                    } else {
+                        iced::advanced::text::Alignment::Left
+                    },
                     ..Default::default()
                 });
                 if !output && !linked && detail {
@@ -127,7 +172,8 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, links: u8, detail: b
                             ValueType::Boolean => "false",
                             ValueType::Text => "\"\"",
                             ValueType::Execution => "",
-                        }.to_owned(),
+                        }
+                        .to_owned(),
                         position: Point::new(point.x + metrics.width - 14.0, point.y - 5.0),
                         size: 10.0.into(),
                         color: theme::MUTED.scale_alpha(opacity),
@@ -165,16 +211,28 @@ impl WireShape {
     pub(super) fn resolve(graph: &Graph, link: Link) -> Result<(Self, usize, usize), GraphError> {
         let source = graph.node(link.from.node).ok_or(GraphError::MissingNode)?;
         let target = graph.node(link.to.node).ok_or(GraphError::MissingNode)?;
-        let output = source.kind().outputs().iter().position(|(pin, _)| *pin == link.from.pin)
+        let output = source
+            .kind()
+            .outputs()
+            .iter()
+            .position(|(pin, _)| *pin == link.from.pin)
             .ok_or(GraphError::InvalidPin)?;
-        let input = target.kind().inputs().iter().position(|(pin, _)| *pin == link.to.pin)
+        let input = target
+            .kind()
+            .inputs()
+            .iter()
+            .position(|(pin, _)| *pin == link.to.pin)
             .ok_or(GraphError::InvalidPin)?;
         let ty = graph.connection_type(link.from, link.to)?;
-        Ok((Self {
-            from: anchor(source, super::geometry::origin(source), true, output),
-            to: anchor(target, super::geometry::origin(target), false, input),
-            color: tint(ty),
-        }, output, input))
+        Ok((
+            Self {
+                from: anchor(source, super::geometry::origin(source), true, output),
+                to: anchor(target, super::geometry::origin(target), false, input),
+                color: tint(ty),
+            },
+            output,
+            input,
+        ))
     }
 
     fn controls(self) -> (Point, Point) {
@@ -187,8 +245,10 @@ impl WireShape {
 
     pub(super) fn hit(self, point: Point, radius: f32) -> bool {
         let bounds = self.bounds();
-        if point.x < bounds.x - radius || point.x > bounds.x + bounds.width + radius
-            || point.y < bounds.y - radius || point.y > bounds.y + bounds.height + radius
+        if point.x < bounds.x - radius
+            || point.x > bounds.x + bounds.width + radius
+            || point.y < bounds.y - radius
+            || point.y > bounds.y + bounds.height + radius
         {
             return false;
         }
@@ -198,8 +258,10 @@ impl WireShape {
             let t = step as f32 / 24.0;
             let u = 1.0 - t;
             let cubic = |start: f32, control_a: f32, control_b: f32, end: f32| {
-                u * u * u * start + 3.0 * u * u * t * control_a
-                    + 3.0 * u * t * t * control_b + t * t * t * end
+                u * u * u * start
+                    + 3.0 * u * u * t * control_a
+                    + 3.0 * u * t * t * control_b
+                    + t * t * t * end
             };
             let next = Point::new(
                 cubic(self.from.x, a.x, b.x, self.to.x),
@@ -210,7 +272,9 @@ impl WireShape {
             let length = line.x * line.x + line.y * line.y;
             let projection = if length > 0.0 {
                 ((delta.x * line.x + delta.y * line.y) / length).clamp(0.0, 1.0)
-            } else { 0.0 };
+            } else {
+                0.0
+            };
             let x = delta.x - line.x * projection;
             let y = delta.y - line.y * projection;
             if x * x + y * y <= radius * radius {
@@ -257,7 +321,9 @@ pub(super) fn header_color(kind: Kind) -> Color {
         Kind::Damage => Color::from_rgb8(87, 53, 59),
         Kind::Health => Color::from_rgb8(48, 70, 55),
         Kind::SetHealth | Kind::Death | Kind::Function => Color::from_rgb8(52, 71, 55),
-        Kind::Subtract | Kind::Constant | Kind::Add | Kind::Multiply => Color::from_rgb8(53, 62, 53),
+        Kind::Subtract | Kind::Constant | Kind::Add | Kind::Multiply => {
+            Color::from_rgb8(53, 62, 53)
+        }
         Kind::Compare => Color::from_rgb8(55, 55, 55),
         Kind::Branch => Color::from_rgb8(57, 57, 57),
         Kind::Print => Color::from_rgb8(70, 64, 51),
@@ -281,5 +347,11 @@ pub(super) fn comment_geometry(frame: &mut Frame, model: &CommentFrame) {
     frame.stroke(&header, Stroke::default().with_color(border));
     let mut title = String::from("▤  ");
     title.push_str(model.title());
-    label(frame, &title, Point::new(14.0, 7.0), 12.0, Color::from_rgb8(208, 198, 180));
+    label(
+        frame,
+        &title,
+        Point::new(14.0, 7.0),
+        12.0,
+        Color::from_rgb8(208, 198, 180),
+    );
 }

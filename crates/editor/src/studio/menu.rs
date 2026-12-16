@@ -1,7 +1,10 @@
 mod context;
 
 use super::{DockTab, Menu, Message, RightTab, Studio};
-use crate::{graph::{Arrangement, CameraAction}, theme};
+use crate::{
+    graph::{Arrangement, CameraAction},
+    theme,
+};
 use iced::widget::{button, column, container, opaque, row, space, text};
 use iced::{Element, Fill};
 use visual::graph::{DisconnectScope, Edit, Endpoint, Position};
@@ -57,30 +60,76 @@ impl Command {
         match self {
             Self::Copy => selected.then_some(Message::Copy),
             Self::Cut => selected.then_some(Message::Cut),
-            Self::Paste(position) => studio.clipboard.is_some().then_some(Message::Paste(position)),
+            Self::Paste(position) => studio
+                .clipboard
+                .is_some()
+                .then_some(Message::Paste(position)),
             Self::AddHere(position) => Some(Message::AddHere(position)),
-            Self::Disconnect(endpoint) => studio.session().graph().edges().any(|link| link.to == endpoint).then_some(Message::Commit(studio.workspace.active, studio.session().revision(), Edit::Disconnect(endpoint))),
-            Self::DisconnectAll(scope) => studio.session().graph().edges().any(|link| scope.contains(&link)).then_some(Message::Commit(studio.workspace.active, studio.session().revision(), Edit::DisconnectAll(scope))),
-            Self::DisconnectSelected => studio.session().graph().edges().any(|link| studio.selection.binary_search(&link.from.node).is_ok() || studio.selection.binary_search(&link.to.node).is_ok()).then_some(Message::DisconnectSelection),
+            Self::Disconnect(endpoint) => studio
+                .session()
+                .graph()
+                .edges()
+                .any(|link| link.to == endpoint)
+                .then_some(Message::Commit(
+                    studio.workspace.active,
+                    studio.session().revision(),
+                    Edit::Disconnect(endpoint),
+                )),
+            Self::DisconnectAll(scope) => studio
+                .session()
+                .graph()
+                .edges()
+                .any(|link| scope.contains(&link))
+                .then_some(Message::Commit(
+                    studio.workspace.active,
+                    studio.session().revision(),
+                    Edit::DisconnectAll(scope),
+                )),
+            Self::DisconnectSelected => studio
+                .session()
+                .graph()
+                .edges()
+                .any(|link| {
+                    studio.selection.binary_search(&link.from.node).is_ok()
+                        || studio.selection.binary_search(&link.to.node).is_ok()
+                })
+                .then_some(Message::DisconnectSelection),
             Self::SelectAll => Some(Message::SelectAll),
             Self::Find => Some(Message::FocusSearch),
             Self::SearchPalette => Some(Message::FocusPalette),
             Self::AddFrame => Some(Message::AddFrame),
-            Self::Frame(id, action) => studio.frame_action_available(id, action).then_some(
-                Message::FrameContext(studio.workspace.active, studio.session().revision(), id, action)
-            ),
+            Self::Frame(id, action) => {
+                studio
+                    .frame_action_available(id, action)
+                    .then_some(Message::FrameContext(
+                        studio.workspace.active,
+                        studio.session().revision(),
+                        id,
+                        action,
+                    ))
+            }
             Self::CycleTab(reverse) => Some(Message::CycleTab(reverse)),
             Self::Nudge(direction) => selected.then_some(Message::Nudge(direction)),
-            Self::Arrange(arrangement) => (studio.selection.len() >= arrangement.minimum()).then_some(Message::Arrange(arrangement)),
-            Self::ToggleEnabled => studio.selected().and_then(|id| studio.session().graph().node(id)).map(|node| Message::SetEnabled(!node.properties().enabled)),
-            Self::ToggleBreakpoint => studio.selected().and_then(|id| studio.session().graph().node(id)).map(|node| Message::SetBreakpoint(!node.properties().breakpoint)),
+            Self::Arrange(arrangement) => (studio.selection.len() >= arrangement.minimum())
+                .then_some(Message::Arrange(arrangement)),
+            Self::ToggleEnabled => studio
+                .selected()
+                .and_then(|id| studio.session().graph().node(id))
+                .map(|node| Message::SetEnabled(!node.properties().enabled)),
+            Self::ToggleBreakpoint => studio
+                .selected()
+                .and_then(|id| studio.session().graph().node(id))
+                .map(|node| Message::SetBreakpoint(!node.properties().breakpoint)),
             Self::CloseTab => Some(Message::CloseGraph(studio.workspace.active)),
             Self::Snap => Some(Message::Snap),
             Self::Undo => studio.session().can_undo().then_some(Message::Undo),
             Self::Redo => studio.session().can_redo().then_some(Message::Redo),
             Self::Duplicate => selected.then_some(Message::Duplicate),
-            Self::Delete => (selected || studio.selected_frame.is_some()).then_some(Message::Delete),
-            Self::Rename => (studio.selected().is_some() || studio.selected_frame.is_some()).then_some(Message::BeginRename),
+            Self::Delete => {
+                (selected || studio.selected_frame.is_some()).then_some(Message::Delete)
+            }
+            Self::Rename => (studio.selected().is_some() || studio.selected_frame.is_some())
+                .then_some(Message::BeginRename),
             Self::Validate => Some(Message::Validate),
             Self::Palette => Some(Message::Right(RightTab::Palette)),
             Self::Explorer => Some(Message::Explorer),
@@ -153,7 +202,11 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Expand Node", "", None),
             G("Align & Distribute", Submenu::Align),
             A("Auto Arrange", "", None),
-            A("Frame Selection", "", Some(C::Camera(CameraAction::FrameSelection))),
+            A(
+                "Frame Selection",
+                "",
+                Some(C::Camera(CameraAction::FrameSelection)),
+            ),
             A("Frame All", "", Some(C::Camera(CameraAction::FrameAll))),
             G("Connections", Submenu::Connections),
             D,
@@ -247,13 +300,25 @@ fn subentries(menu: Submenu) -> &'static [Entry] {
             A("Align Top", "", Some(C::Arrange(Arrangement::Top))),
             A("Align Middle", "", Some(C::Arrange(Arrangement::Middle))),
             A("Align Bottom", "", Some(C::Arrange(Arrangement::Bottom))),
-            A("Distribute Horizontally", "", Some(C::Arrange(Arrangement::Horizontal))),
-            A("Distribute Vertically", "", Some(C::Arrange(Arrangement::Vertical))),
+            A(
+                "Distribute Horizontally",
+                "",
+                Some(C::Arrange(Arrangement::Horizontal)),
+            ),
+            A(
+                "Distribute Vertically",
+                "",
+                Some(C::Arrange(Arrangement::Vertical)),
+            ),
         ],
         Submenu::Connections => &[
             A("Connect Pins…", "", None),
             A("Disconnect Selection", "", None),
-            A("Disconnect All Selected Pins", "", Some(C::DisconnectSelected)),
+            A(
+                "Disconnect All Selected Pins",
+                "",
+                Some(C::DisconnectSelected),
+            ),
         ],
         Submenu::Zoom => &[
             A("Zoom In", "", Some(C::Camera(CameraAction::ZoomIn))),
@@ -275,7 +340,12 @@ impl Menu {
     }
 
     pub(super) fn offset(self) -> f32 {
-        210.0 + Self::ALL.iter().take_while(|menu| **menu != self).map(|menu| menu.width()).sum::<f32>()
+        210.0
+            + Self::ALL
+                .iter()
+                .take_while(|menu| **menu != self)
+                .map(|menu| menu.width())
+                .sum::<f32>()
     }
 }
 
@@ -285,26 +355,43 @@ impl Studio {
         for entry in entries {
             let (label, shortcut, message, selected) = match *entry {
                 Entry::Divider => {
-                    items = items.push(container(space::horizontal()).height(1).style(theme::divider));
+                    items = items.push(
+                        container(space::horizontal())
+                            .height(1)
+                            .style(theme::divider),
+                    );
                     continue;
                 }
-                Entry::Action(label, shortcut, command) => {
-                    (label, shortcut, command.and_then(|command| command.message(self)), false)
-                }
-                Entry::Group(label, submenu) => {
-                    (label, "›", Some(Message::Submenu(submenu)), self.submenu == Some(submenu))
-                }
+                Entry::Action(label, shortcut, command) => (
+                    label,
+                    shortcut,
+                    command.and_then(|command| command.message(self)),
+                    false,
+                ),
+                Entry::Group(label, submenu) => (
+                    label,
+                    "›",
+                    Some(Message::Submenu(submenu)),
+                    self.submenu == Some(submenu),
+                ),
             };
             items = items.push(
-                button(row![
-                    text(label).size(12),
-                    space::horizontal(),
-                    text(shortcut).size(11).color(theme::MUTED),
-                ].align_y(iced::alignment::Vertical::Center))
+                button(
+                    row![
+                        text(label).size(12),
+                        space::horizontal(),
+                        text(shortcut).size(11).color(theme::MUTED),
+                    ]
+                    .align_y(iced::alignment::Vertical::Center),
+                )
                 .width(Fill)
                 .height(29)
                 .padding([4, 8])
-                .style(if selected { theme::selected } else { theme::flat })
+                .style(if selected {
+                    theme::selected
+                } else {
+                    theme::flat
+                })
                 .on_press_maybe(message),
             );
         }
@@ -317,7 +404,10 @@ impl Studio {
             panels = panels.push(self.entry_panel(subentries(submenu)));
         }
         container(panels)
-            .padding(iced::Padding { left: menu.offset(), ..Default::default() })
+            .padding(iced::Padding {
+                left: menu.offset(),
+                ..Default::default()
+            })
             .into()
     }
 }

@@ -1,0 +1,261 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running `target\debug\editor.exe`
+
+thread 'main' (8124) panicked at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-27.0.1\src\backend\wgpu_core.rs:2015:22:
+wgpu error: Validation Error
+
+Caused by:
+  In Queue::submit
+    Buffer with '(wgpu internal) StagingBelt staging buffer' label is still mapped
+
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'main' (8124) panicked at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-hal-27.0.4\src\vulkan\instance.rs:194:58:
+Trying to destroy a SurfaceAcquireSemaphores that is still in use by a SurfaceTexture
+stack backtrace:
+   0:     0x7ff7bdd776a9 - std::backtrace_rs::backtrace::win64::trace
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\..\..\backtrace\src\backtrace\win64.rs:85
+   1:     0x7ff7bdd776a9 - std::backtrace_rs::backtrace::trace_unsynchronized
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\..\..\backtrace\src\backtrace\mod.rs:66
+   2:     0x7ff7bdd776a9 - std::sys::backtrace::_print_fmt
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\sys\backtrace.rs:74
+   3:     0x7ff7bdd776a9 - std::sys::backtrace::impl$0::print::impl$0::fmt
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\sys\backtrace.rs:44
+   4:     0x7ff7bdd8a3fe - core::fmt::write
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\fmt\mod.rs:0
+   5:     0x7ff7bdd7bb44 - core::io::write::default_write_fmt
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\io\write.rs:402
+   6:     0x7ff7bdd7bb44 - core::io::write::Write::write_fmt<std::sys::stdio::windows::Stderr>
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\io\write.rs:335
+   7:     0x7ff7bdd6b625 - std::sys::backtrace::BacktraceLock::print
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\sys\backtrace.rs:47
+   8:     0x7ff7bdd6b625 - std::panicking::default_hook::closure$0
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panicking.rs:289
+   9:     0x7ff7bdd70c72 - std::panicking::default_hook
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panicking.rs:316
+  10:     0x7ff7bdd71063 - std::panicking::panic_with_hook
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panicking.rs:811
+  11:     0x7ff7bdd6b6fe - std::panicking::panic_handler::closure$0
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panicking.rs:685
+  12:     0x7ff7bdd6a2ef - std::sys::backtrace::__rust_end_short_backtrace<std::panicking::panic_handler::closure_env$0,never$>
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\sys\backtrace.rs:182
+  13:     0x7ff7bdd6bdde - std::panicking::panic_handler
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panicking.rs:676
+  14:     0x7ff7bdd96fad - core::panicking::panic_fmt
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\panicking.rs:80
+  15:     0x7ff7bdd96c25 - core::panicking::panic_display
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\panicking.rs:259
+  16:     0x7ff7bdd96c25 - core::option::expect_failed
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\option.rs:2262
+  17:     0x7ff7bd68f984 - enum2$<core::option::Option<lock_api::mutex::Mutex<parking_lot::raw_mutex::RawMutex,wgpu_hal::vulkan::SwapchainAcquireSemaphore> > >::expect<lock_api::mutex::Mutex<parking_lot::raw_mutex::RawMutex,wgpu_hal::vulkan::SwapchainAcquireSemaphore> >
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\option.rs:971
+  18:     0x7ff7bd7a0578 - wgpu_hal::vulkan::Swapchain::release_resources
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-hal-27.0.4\src\vulkan\instance.rs:194
+  19:     0x7ff7bd7b33f1 - wgpu_hal::vulkan::instance::impl$7::unconfigure
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-hal-27.0.4\src\vulkan\instance.rs:1057
+  20:     0x7ff7bd4ac2e9 - wgpu_hal::dynamic::surface::impl$0::unconfigure<wgpu_hal::vulkan::Surface>
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-hal-27.0.4\src\dynamic\surface.rs:50
+  21:     0x7ff7bd3f8981 - wgpu_core::instance::impl$5::drop
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-core-27.0.3\src\instance.rs:616
+  22:     0x7ff7bd30702f - core::ptr::drop_glue<wgpu_core::instance::Surface>
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\ptr\mod.rs:848
+  23:     0x7ff7bd554768 - core::ptr::drop_in_place
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\ptr\mod.rs:843
+  24:     0x7ff7bd554768 - alloc::sync::Arc<wgpu_core::instance::Surface,alloc::alloc::Global>::drop_slow<wgpu_core::instance::Surface,alloc::alloc::Global>
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc\src\sync.rs:2252
+  25:     0x7ff7bd55abc1 - alloc::sync::impl$42::drop<wgpu_core::instance::Surface,alloc::alloc::Global>
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc\src\sync.rs:3030
+  26:     0x7ff7bd2fbe4e - core::ptr::drop_glue<alloc::sync::Arc<wgpu_core::instance::Surface,alloc::alloc::Global> >
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\ptr\mod.rs:848
+  27:     0x7ff7bd3e255f - wgpu_core::global::Global::surface_drop
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-core-27.0.3\src\instance.rs:1022
+  28:     0x7ff7bd2ada24 - wgpu::backend::wgpu_core::impl$57::drop
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-27.0.1\src\backend\wgpu_core.rs:3850
+  29:     0x7ff7bd268bcf - core::ptr::drop_glue<wgpu::backend::wgpu_core::CoreSurface>
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\ptr\mod.rs:848
+  30:     0x7ff7bd299278 - core::ptr::drop_in_place
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\ptr\mod.rs:843
+  31:     0x7ff7bd299278 - alloc::sync::Arc<wgpu::backend::wgpu_core::CoreSurface,alloc::alloc::Global>::drop_slow<wgpu::backend::wgpu_core::CoreSurface,alloc::alloc::Global>
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc\src\sync.rs:2252
+  32:     0x7ff7bd299aa1 - alloc::sync::impl$42::drop<wgpu::backend::wgpu_core::CoreSurface,alloc::alloc::Global>
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc\src\sync.rs:3030
+  33:     0x7ff7bd26560e - core::ptr::drop_glue<alloc::sync::Arc<wgpu::backend::wgpu_core::CoreSurface,alloc::alloc::Global> >
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\ptr\mod.rs:848
+  34:     0x7ff7bd2680ce - core::ptr::drop_glue<enum2$<wgpu::dispatch::DispatchSurface> >
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\ptr\mod.rs:848
+  35:     0x7ff7bca0741f - core::ptr::drop_glue<wgpu::api::surface::Surface>
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\ptr\mod.rs:848
+  36:     0x7ff7bc9ff8a5 - core::ptr::drop_glue<iced_winit::window::Window<iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::WithSubscription<iced::application::application::Instance<enum2$<editor:
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\ptr\mod.rs:848
+  37:     0x7ff7bca09beb - core::mem::maybe_uninit::MaybeUninit<iced_winit::window::Window<iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::WithSubscription<iced::application::application::Instanc
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\mem\maybe_uninit.rs:833
+  38:     0x7ff7bca09beb - alloc::collections::btree::node::impl$57::drop_key_val::impl$0::drop<iced_winit::window::Window<iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::WithSubscription<iced::a
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc\src\collections\btree\node.rs:1247
+  39:     0x7ff7bca0404e - core::ptr::drop_glue<alloc::collections::btree::node::impl$57::drop_key_val::Dropper<iced_winit::window::Window<iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::WithSubs
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\ptr\mod.rs:848
+  40:     0x7ff7bcae0831 - alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<enum2$<alloc::collections::btree::node::marker::Dying>,iced_core::window::id::Id,iced_winit::window::Window<iced::application::Application<iced_program::with_theme::WithTheme<
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc\src\collections\btree\node.rs:1261
+  41:     0x7ff7bca11a89 - alloc::collections::btree::map::impl$36::drop<iced_core::window::id::Id,iced_winit::window::Window<iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::WithSubscription<iced
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc\src\collections\btree\map.rs:1930
+  42:     0x7ff7bca03b2e - core::ptr::drop_glue<alloc::collections::btree::map::IntoIter<iced_core::window::id::Id,iced_winit::window::Window<iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::WithS
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\ptr\mod.rs:848
+  43:     0x7ff7bca09380 - alloc::collections::btree::map::impl$0::drop<iced_core::window::id::Id,iced_winit::window::Window<iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::WithSubscription<iced:
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc\src\collections\btree\map.rs:209
+  44:     0x7ff7bca03a8e - core::ptr::drop_glue<alloc::collections::btree::map::BTreeMap<iced_core::window::id::Id,iced_winit::window::Window<iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::WithS
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\ptr\mod.rs:848
+  45:     0x7ff7bc9ff81f - core::ptr::drop_glue<iced_winit::window::WindowManager<iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::WithSubscription<iced::application::application::Instance<enum2$<
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\ptr\mod.rs:848
+  46:     0x7ff7bc9dda3d - iced_winit::run_instance::async_fn$0<iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::WithSubscription<iced::application::application::Instance<enum2$<editor::studio::Ap
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\iced_winit-0.14.1\src\lib.rs:1277
+  47:     0x7fff4c13bb00 - _CxxFrameHandler3
+  48:     0x7fff4c123a9d - is_exception_typeof
+  49:     0x7fff4c13ae8d - _C_specific_handler
+  50:     0x7fff4c122ce2 - is_exception_typeof
+  51:     0x7fff4c13b8f8 - _CxxFrameHandler3
+  52:     0x7fff6f43abcf - _chkstk
+  53:     0x7fff6f2edd30 - RtlUnwindEx
+  54:     0x7fff4c13b3d6 - _C_specific_handler
+  55:     0x7fff4c121c20 - is_exception_typeof
+  56:     0x7fff4c122dd8 - is_exception_typeof
+  57:     0x7fff4c13b8f8 - _CxxFrameHandler3
+  58:     0x7fff6f43ab4f - _chkstk
+  59:     0x7fff6f396995 - RtlWow64GetCurrentMachine
+  60:     0x7fff6f2e9f3d - RtlRaiseException
+  61:     0x7fff6cb656ca - RaiseException
+  62:     0x7fff4c1255a9 - CxxThrowException
+  63:     0x7ff7bdd7bedd - panic_unwind::imp::throw_exception
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/panic_unwind\src\seh.rs:279
+  64:     0x7ff7bdd7be35 - panic_unwind::imp::panic
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/panic_unwind\src\seh.rs:196
+  65:     0x7ff7bdd7be35 - panic_unwind::__rust_start_panic
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/panic_unwind\src\lib.rs:91
+  66:     0x7ff7bdd6bbcf - std::panicking::rust_panic
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panicking.rs:883
+  67:     0x7ff7bdd710de - std::panicking::panic_with_hook
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panicking.rs:836
+  68:     0x7ff7bdd6b6fe - std::panicking::panic_handler::closure$0
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panicking.rs:685
+  69:     0x7ff7bdd6a2ef - std::sys::backtrace::__rust_end_short_backtrace<std::panicking::panic_handler::closure_env$0,never$>
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\sys\backtrace.rs:182
+  70:     0x7ff7bdd6bdde - std::panicking::panic_handler
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panicking.rs:676
+  71:     0x7ff7bdd96fad - core::panicking::panic_fmt
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\panicking.rs:80
+  72:     0x7ff7bd2a646d - wgpu::backend::wgpu_core::default_error_handler
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-27.0.1\src\backend\wgpu_core.rs:693
+  73:     0x7ff7bd2a60da - wgpu::backend::wgpu_core::ErrorSinkRaw::handle_error_or_return_handler
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-27.0.1\src\backend\wgpu_core.rs:677
+  74:     0x7ff7bd2a5d2f - wgpu::backend::wgpu_core::ContextWgpuCore::handle_error_inner
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-27.0.1\src\backend\wgpu_core.rs:305
+  75:     0x7ff7bd2a3367 - wgpu::backend::wgpu_core::ContextWgpuCore::handle_error_nolabel<enum2$<wgpu_core::device::queue::QueueSubmitError> >
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-27.0.1\src\backend\wgpu_core.rs:338
+  76:     0x7ff7bd2b4d9e - wgpu::backend::wgpu_core::impl$14::submit
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-27.0.1\src\backend\wgpu_core.rs:2015
+  77:     0x7ff7bcc0841d - wgpu::api::queue::Queue::submit<array$<wgpu::api::command_buffer::CommandBuffer,1> >
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-27.0.1\src\api\queue.rs:259
+  78:     0x7ff7bcc22e37 - iced_wgpu::Renderer::present
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\iced_wgpu-0.14.0\src\lib.rs:175
+  79:     0x7ff7bca7dcf1 - iced_wgpu::window::compositor::present<iced_winit::run_instance::async_fn$0::closure_env$3<iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::WithSubscription<iced::applic
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\iced_wgpu-0.14.0\src\window\compositor.rs:231
+  80:     0x7ff7bca7e06f - iced_wgpu::window::compositor::impl$2::present<iced_winit::run_instance::async_fn$0::closure_env$3<iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::WithSubscription<iced
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\iced_wgpu-0.14.0\src\window\compositor.rs:358
+  81:     0x7ff7bc9db24d - iced_winit::run_instance::async_fn$0<iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::WithSubscription<iced::application::application::Instance<enum2$<editor::studio::Ap
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\iced_winit-0.14.1\src\lib.rs:982
+  82:     0x7ff7bc9deb1e - iced_winit::run::Runner<enum2$<editor::studio::Message>,enum2$<iced_winit::run_instance::async_fn_env$0<iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::WithSubscription
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\iced_winit-0.14.1\src\lib.rs:278
+  83:     0x7ff7bc9df73f - iced_winit::run::impl$0::window_event<enum2$<editor::studio::Message>,enum2$<iced_winit::run_instance::async_fn_env$0<iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::Wi
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\iced_winit-0.14.1\src\lib.rs:213
+  84:     0x7ff7bca8f78f - winit::event_loop::dispatch_event_for_app
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\winit-0.30.13\src\event_loop.rs:642
+  85:     0x7ff7bca8f78f - winit::event_loop::impl$6::run_app::closure$0<enum2$<iced_runtime::Action<enum2$<editor::studio::Message> > >,iced_winit::run::Runner<enum2$<editor::studio::Message>,enum2$<iced_winit::run_instance::async_fn_env$0<iced::application::Application<iced_progra
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\winit-0.30.13\src\event_loop.rs:265
+  86:     0x7ff7bca1b077 - winit::platform_impl::windows::event_loop::impl$3::run_on_demand::closure$0<enum2$<iced_runtime::Action<enum2$<editor::studio::Message> > >,winit::event_loop::impl$6::run_app::closure_env$0<enum2$<iced_runtime::Action<enum2$<editor::studio::Message> > >,ic
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\winit-0.30.13\src\platform_impl\windows\event_loop.rs:264
+  87:     0x7ff7bcb9dfb8 - alloc::boxed::impl$32::call_mut<tuple$<enum2$<winit::event::Event<winit::platform_impl::windows::event_loop::UserEventPlaceholder> > >,dyn$<core::ops::function::FnMut<tuple$<enum2$<winit::event::Event<winit::platform_impl::windows::event_loop::UserEventPla
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc\src\boxed.rs:2402
+  88:     0x7ff7bcbb33ae - winit::platform_impl::windows::event_loop::runner::impl$3::call_event_handler::closure$0<winit::platform_impl::windows::event_loop::UserEventPlaceholder>
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\winit-0.30.13\src\platform_impl\windows\event_loop\runner.rs:236
+  89:     0x7ff7bcbb9854 - core::panic::unwind_safe::impl$25::call_once<tuple$<>,winit::platform_impl::windows::event_loop::runner::impl$3::call_event_handler::closure_env$0<winit::platform_impl::windows::event_loop::UserEventPlaceholder> >
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\panic\unwind_safe.rs:275
+  90:     0x7ff7bcbb2c3c - std::panicking::catch_unwind::do_call<core::panic::unwind_safe::AssertUnwindSafe<winit::platform_impl::windows::event_loop::runner::impl$3::call_event_handler::closure_env$0<winit::platform_impl::windows::event_loop::UserEventPlaceholder> >,tuple$<> >
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panicking.rs:573
+  91:     0x7ff7bcbaa3c3 - std::os::windows::io::handle::impl$25::drop
+  92:     0x7ff7bcba7dcd - std::panicking::catch_unwind
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panicking.rs:541
+  93:     0x7ff7bcba7dcd - std::panic::catch_unwind<core::panic::unwind_safe::AssertUnwindSafe<winit::platform_impl::windows::event_loop::runner::impl$3::call_event_handler::closure_env$0<winit::platform_impl::windows::event_loop::UserEventPlaceholder> >,tuple$<> >
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panic.rs:359
+  94:     0x7ff7bcbb23f2 - winit::platform_impl::windows::event_loop::runner::EventLoopRunner<winit::platform_impl::windows::event_loop::UserEventPlaceholder>::catch_unwind<winit::platform_impl::windows::event_loop::UserEventPlaceholder,tuple$<>,winit::platform_impl::windows::event_
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\winit-0.30.13\src\platform_impl\windows\event_loop\runner.rs:173
+  95:     0x7ff7bcbb3fbb - winit::platform_impl::windows::event_loop::runner::EventLoopRunner<winit::platform_impl::windows::event_loop::UserEventPlaceholder>::call_event_handler<winit::platform_impl::windows::event_loop::UserEventPlaceholder>
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\winit-0.30.13\src\platform_impl\windows\event_loop\runner.rs:230
+  96:     0x7ff7bcbb3e1a - winit::platform_impl::windows::event_loop::runner::EventLoopRunner<winit::platform_impl::windows::event_loop::UserEventPlaceholder>::send_event<winit::platform_impl::windows::event_loop::UserEventPlaceholder>
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\winit-0.30.13\src\platform_impl\windows\event_loop\runner.rs:210
+  97:     0x7ff7bcb914d3 - winit::platform_impl::windows::event_loop::WindowData::send_event
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\winit-0.30.13\src\platform_impl\windows\event_loop.rs:129
+  98:     0x7ff7bcb8aedf - winit::platform_impl::windows::event_loop::public_window_callback_inner::closure$4
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\winit-0.30.13\src\platform_impl\windows\event_loop.rs:1284
+  99:     0x7ff7bcb9eed9 - core::ops::function::FnOnce::call_once<winit::platform_impl::windows::event_loop::public_window_callback_inner::closure_env$4,tuple$<> >
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\ops\function.rs:250
+ 100:     0x7ff7bcbb98f1 - core::panic::unwind_safe::impl$25::call_once<tuple$<>,winit::platform_impl::windows::event_loop::public_window_callback_inner::closure_env$4>
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\panic\unwind_safe.rs:275
+ 101:     0x7ff7bcbb2ce6 - std::panicking::catch_unwind::do_call<core::panic::unwind_safe::AssertUnwindSafe<winit::platform_impl::windows::event_loop::public_window_callback_inner::closure_env$4>,tuple$<> >
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panicking.rs:573
+ 102:     0x7ff7bcbaa3c3 - std::os::windows::io::handle::impl$25::drop
+ 103:     0x7ff7bcba7fa7 - std::panicking::catch_unwind
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panicking.rs:541
+ 104:     0x7ff7bcba7fa7 - std::panic::catch_unwind<core::panic::unwind_safe::AssertUnwindSafe<winit::platform_impl::windows::event_loop::public_window_callback_inner::closure_env$4>,tuple$<> >
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panic.rs:359
+ 105:     0x7ff7bcbb20d6 - winit::platform_impl::windows::event_loop::runner::EventLoopRunner<winit::platform_impl::windows::event_loop::UserEventPlaceholder>::catch_unwind<winit::platform_impl::windows::event_loop::UserEventPlaceholder,tuple$<>,winit::platform_impl::windows::event_
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\winit-0.30.13\src\platform_impl\windows\event_loop\runner.rs:173
+ 106:     0x7ff7bcb940eb - winit::platform_impl::windows::event_loop::public_window_callback_inner
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\winit-0.30.13\src\platform_impl\windows\event_loop.rs:2466
+ 107:     0x7ff7bcb92fb3 - winit::platform_impl::windows::event_loop::public_window_callback
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\winit-0.30.13\src\platform_impl\windows\event_loop.rs:1100
+ 108:     0x7fff6d2d52e6 - CallWindowProcW
+ 109:     0x7fff6d2d4b6c - GetFocus
+ 110:     0x7fff6d2ff543 - GetWindowDpiAwarenessContext
+ 111:     0x7fff6f43a434 - KiUserCallbackDispatcher
+ 112:     0x7fff6c8e1904 - NtUserDispatchMessage
+ 113:     0x7fff6d2d5f28 - IsWindowUnicode
+ 114:     0x7ff7bca1b4e6 - winit::platform_impl::windows::event_loop::EventLoop<enum2$<iced_runtime::Action<enum2$<editor::studio::Message> > > >::dispatch_peeked_messages<enum2$<iced_runtime::Action<enum2$<editor::studio::Message> > > >
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\winit-0.30.13\src\platform_impl\windows\event_loop.rs:419
+ 115:     0x7ff7bca19d45 - winit::platform_impl::windows::event_loop::EventLoop<enum2$<iced_runtime::Action<enum2$<editor::studio::Message> > > >::run_on_demand<enum2$<iced_runtime::Action<enum2$<editor::studio::Message> > >,winit::event_loop::impl$6::run_app::closure_env$0<enum2$<i
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\winit-0.30.13\src\platform_impl\windows\event_loop.rs:277
+ 116:     0x7ff7bca19e36 - winit::platform_impl::windows::event_loop::EventLoop<enum2$<iced_runtime::Action<enum2$<editor::studio::Message> > > >::run<enum2$<iced_runtime::Action<enum2$<editor::studio::Message> > >,winit::event_loop::impl$6::run_app::closure_env$0<enum2$<iced_runtim
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\winit-0.30.13\src\platform_impl\windows\event_loop.rs:233
+ 117:     0x7ff7bca8f642 - winit::event_loop::EventLoop<enum2$<iced_runtime::Action<enum2$<editor::studio::Message> > > >::run_app<enum2$<iced_runtime::Action<enum2$<editor::studio::Message> > >,iced_winit::run::Runner<enum2$<editor::studio::Message>,enum2$<iced_winit::run_instance:
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\winit-0.30.13\src\event_loop.rs:265
+ 118:     0x7ff7bc9d7342 - iced_winit::run<iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::WithSubscription<iced::application::application::Instance<enum2$<editor::studio::App>,enum2$<editor::stu
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\iced_winit-0.14.1\src\lib.rs:452
+ 119:     0x7ff7bca36206 - iced::application::Application<iced_program::with_theme::WithTheme<iced_program::with_title::WithTitle<iced_program::with_subscription::WithSubscription<iced::application::application::Instance<enum2$<editor::studio::App>,enum2$<editor::studio::Message>,en
+                               at <HOME>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\iced-0.14.0\src\application.rs:214
+ 120:     0x7ff7bca56f57 - editor::main
+                               at <HOME>\Documents\Projectos\Frameworks\crates\editor\src\main.rs:16
+ 121:     0x7ff7bca120e3 - core::ops::function::FnOnce::call_once<enum2$<core::result::Result<tuple$<>,enum2$<iced::error::Error> > > (*)(),tuple$<> >
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\ops\function.rs:250
+ 122:     0x7ff7bcb0cf66 - std::sys::backtrace::__rust_begin_short_backtrace<enum2$<core::result::Result<tuple$<>,enum2$<iced::error::Error> > > (*)(),enum2$<core::result::Result<tuple$<>,enum2$<iced::error::Error> > > >
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\sys\backtrace.rs:166
+ 123:     0x7ff7bca840e6 - std::rt::lang_start::closure$0<enum2$<core::result::Result<tuple$<>,enum2$<iced::error::Error> > > >
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\rt.rs:206
+ 124:     0x7ff7bdd703a7 - std::rt::lang_start_internal::closure$0
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\rt.rs:175
+ 125:     0x7ff7bdd703a7 - std::panicking::catch_unwind::do_call
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panicking.rs:573
+ 126:     0x7ff7bdd703a7 - std::panicking::catch_unwind
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panicking.rs:541
+ 127:     0x7ff7bdd703a7 - std::panic::catch_unwind
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panic.rs:359
+ 128:     0x7ff7bdd703a7 - std::rt::lang_start_internal
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\rt.rs:171
+ 129:     0x7ff7bca83e8a - std::rt::lang_start<enum2$<core::result::Result<tuple$<>,enum2$<iced::error::Error> > > >
+                               at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\rt.rs:205
+ 130:     0x7ff7bca570a9 - main
+ 131:     0x7ff7bdd9425f - invoke_main
+                               at D:\a\_work\1\s\src\vctools\crt\vcstartup\src\startup\exe_common.inl:78
+ 132:     0x7ff7bdd9425f - __scrt_common_main_seh
+                               at D:\a\_work\1\s\src\vctools\crt\vcstartup\src\startup\exe_common.inl:288
+ 133:     0x7fff6ebddda7 - BaseThreadInitThunk
+ 134:     0x7fff6f399c6c - RtlUserThreadStart
+
+error: process didn't exit successfully: `target\debug\editor.exe` (exit code: 0xc0000409, STATUS_STACK_BUFFER_OVERRUN)

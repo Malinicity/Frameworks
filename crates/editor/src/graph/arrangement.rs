@@ -23,27 +23,46 @@ impl Arrangement {
     }
 }
 
-pub fn arrange(graph: &Graph, ids: &[NodeId], mode: Arrangement) -> Result<Vec<(NodeId, Position)>, GraphError> {
+pub fn arrange(
+    graph: &Graph,
+    ids: &[NodeId],
+    mode: Arrangement,
+) -> Result<Vec<(NodeId, Position)>, GraphError> {
     if ids.len() < mode.minimum() {
         return Err(GraphError::NoChange);
     }
     let mut items = Vec::new();
-    items.try_reserve_exact(ids.len()).map_err(|_| GraphError::Capacity)?;
+    items
+        .try_reserve_exact(ids.len())
+        .map_err(|_| GraphError::Capacity)?;
     for id in ids {
         let node = graph.node(*id).ok_or(GraphError::MissingNode)?;
         items.push((*id, bounds(node)));
     }
-    let horizontal = matches!(mode, Arrangement::Left | Arrangement::Center | Arrangement::Right | Arrangement::Horizontal);
+    let horizontal = matches!(
+        mode,
+        Arrangement::Left | Arrangement::Center | Arrangement::Right | Arrangement::Horizontal
+    );
     let begin = |rect: Rectangle| if horizontal { rect.x } else { rect.y };
     let size = |rect: Rectangle| if horizontal { rect.width } else { rect.height };
-    let start = items.iter().map(|(_, rect)| begin(*rect)).fold(f32::INFINITY, f32::min);
-    let end = items.iter().map(|(_, rect)| begin(*rect) + size(*rect)).fold(f32::NEG_INFINITY, f32::max);
-    items.sort_unstable_by(|(a, ar), (b, br)| begin(*ar).total_cmp(&begin(*br)).then_with(|| a.cmp(b)));
+    let start = items
+        .iter()
+        .map(|(_, rect)| begin(*rect))
+        .fold(f32::INFINITY, f32::min);
+    let end = items
+        .iter()
+        .map(|(_, rect)| begin(*rect) + size(*rect))
+        .fold(f32::NEG_INFINITY, f32::max);
+    items.sort_unstable_by(|(a, ar), (b, br)| {
+        begin(*ar).total_cmp(&begin(*br)).then_with(|| a.cmp(b))
+    });
     let total: f32 = items.iter().map(|(_, rect)| size(*rect)).sum();
     let gap = (end - start - total) / (items.len() - 1) as f32;
     let mut cursor = start;
     let mut moves = Vec::new();
-    moves.try_reserve_exact(ids.len()).map_err(|_| GraphError::Capacity)?;
+    moves
+        .try_reserve_exact(ids.len())
+        .map_err(|_| GraphError::Capacity)?;
     for (id, rect) in items {
         let at = match mode {
             Arrangement::Left | Arrangement::Top => start,
@@ -59,7 +78,11 @@ pub fn arrange(graph: &Graph, ids: &[NodeId], mode: Arrangement) -> Result<Vec<(
             return Err(GraphError::Exhausted);
         }
         let original = graph.node(id).ok_or(GraphError::MissingNode)?.position();
-        let position = if horizontal { Position::new(at.round() as i32, original.y()) } else { Position::new(original.x(), at.round() as i32) };
+        let position = if horizontal {
+            Position::new(at.round() as i32, original.y())
+        } else {
+            Position::new(original.x(), at.round() as i32)
+        };
         moves.push((id, position));
     }
     Ok(moves)
@@ -75,11 +98,23 @@ mod tests {
         let mut session = Session::new(8, 16)?;
         let mut ids = Vec::new();
         for (x, y) in [(0, 20), (250, 80), (700, 150)] {
-            ids.push(session.apply(session.revision(), Edit::Add(Kind::Health, Position::new(x, y)))?.ok_or(GraphError::MissingNode)?);
+            ids.push(
+                session
+                    .apply(
+                        session.revision(),
+                        Edit::Add(Kind::Health, Position::new(x, y)),
+                    )?
+                    .ok_or(GraphError::MissingNode)?,
+            );
         }
         let moves = arrange(session.graph(), &ids, Arrangement::Top)?;
         session.move_nodes(session.revision(), moves)?;
-        assert!(session.graph().nodes().all(|node| node.position().y() == 20));
+        assert!(
+            session
+                .graph()
+                .nodes()
+                .all(|node| node.position().y() == 20)
+        );
         let moves = arrange(session.graph(), &ids, Arrangement::Horizontal)?;
         session.move_nodes(session.revision(), moves)?;
         let mut nodes = session.graph().nodes();

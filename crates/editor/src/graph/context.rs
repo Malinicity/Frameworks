@@ -47,13 +47,19 @@ pub(super) fn request(
         ContextTarget::Output(endpoint)
     } else if let Some(endpoint) = hit_pin(view, world, false, radius) {
         ContextTarget::Input(endpoint)
-    } else if let Some(node) = view.graph.nodes().rev().find(|node| node_bounds(node).contains(world)) {
+    } else if let Some(node) = view
+        .graph
+        .nodes()
+        .rev()
+        .find(|node| node_bounds(node).contains(world))
+    {
         ContextTarget::Node(node.id())
     } else if let Some((id, _, _)) = super::frames::hit_frame(view.graph, world) {
         ContextTarget::Frame(id)
     } else {
         let wire = view.graph.edges().find(|link| {
-            WireShape::resolve(view.graph, *link).is_ok_and(|(shape, _, _)| shape.hit(world, radius))
+            WireShape::resolve(view.graph, *link)
+                .is_ok_and(|(shape, _, _)| shape.hit(world, radius))
         });
         wire.map_or(ContextTarget::Canvas, ContextTarget::Wire)
     };

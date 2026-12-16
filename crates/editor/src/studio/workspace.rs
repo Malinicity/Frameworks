@@ -1,4 +1,6 @@
-use visual::graph::{Edit, Endpoint, FrameRect, GraphError, Kind, NodeId, Pin, Position, Revision, Session};
+use visual::graph::{
+    Edit, Endpoint, FrameRect, GraphError, Kind, NodeId, Pin, Position, Revision, Session,
+};
 
 pub(super) const NODE_RESERVE: usize = 16_384;
 const HISTORY_RESERVE: usize = 4_096;
@@ -43,7 +45,10 @@ impl Document {
             GraphTab::Event => sample(&mut session)?,
             GraphTab::Initialization => {
                 let event = add(&mut session, Kind::Damage, 70, 100)?;
-                session.apply(session.revision(), Edit::Rename(event, String::from("On Ready")))?;
+                session.apply(
+                    session.revision(),
+                    Edit::Rename(event, String::from("On Ready")),
+                )?;
                 add(&mut session, Kind::SetHealth, 350, 100)?;
             }
             GraphTab::Death => {
@@ -96,7 +101,10 @@ impl Workspace {
     }
 
     pub fn revision(&self) -> u64 {
-        self.session().revision().number().saturating_sub(self.document().baseline.number())
+        self.session()
+            .revision()
+            .number()
+            .saturating_sub(self.document().baseline.number())
     }
 
     pub fn is_initial(&self) -> bool {
@@ -109,9 +117,18 @@ impl Workspace {
     }
 
     pub fn next_open(&self, reverse: bool) -> GraphTab {
-        let mut tabs = GraphTab::ALL.into_iter().cycle().skip_while(|tab| *tab != self.active).skip(1).take(3).filter(|tab| self.opened & tab.bit() != 0 && *tab != self.active);
+        let mut tabs = GraphTab::ALL
+            .into_iter()
+            .cycle()
+            .skip_while(|tab| *tab != self.active)
+            .skip(1)
+            .take(3)
+            .filter(|tab| self.opened & tab.bit() != 0 && *tab != self.active);
         let next = if reverse { tabs.last() } else { tabs.next() };
-        match next { Some(tab) => tab, None => self.active }
+        match next {
+            Some(tab) => tab,
+            None => self.active,
+        }
     }
 
     pub fn close(&mut self, tab: GraphTab) {
@@ -121,7 +138,9 @@ impl Workspace {
         }
         self.opened = remaining;
         if self.active == tab
-            && let Some(next) = GraphTab::ALL.into_iter().find(|entry| self.opened & entry.bit() != 0)
+            && let Some(next) = GraphTab::ALL
+                .into_iter()
+                .find(|entry| self.opened & entry.bit() != 0)
         {
             self.active = next;
         }
@@ -129,7 +148,8 @@ impl Workspace {
 }
 
 fn add(session: &mut Session, kind: Kind, x: i32, y: i32) -> Result<NodeId, GraphError> {
-    session.apply(session.revision(), Edit::Add(kind, Position::new(x, y)))?
+    session
+        .apply(session.revision(), Edit::Add(kind, Position::new(x, y)))?
         .ok_or(GraphError::MissingNode)
 }
 
@@ -156,7 +176,12 @@ fn sample(session: &mut Session) -> Result<(), GraphError> {
             Edit::Connect(Endpoint { node: a, pin: ap }, Endpoint { node: b, pin: bp }),
         )?;
     }
-    session.add_frame(session.revision(), "Update player health when damage is received", FrameRect::new(Position::new(15, 62), 1135, 365)?, &[event, health, subtract, setter, compare, branch, death])?;
+    session.add_frame(
+        session.revision(),
+        "Update player health when damage is received",
+        FrameRect::new(Position::new(15, 62), 1135, 365)?,
+        &[event, health, subtract, setter, compare, branch, death],
+    )?;
     Ok(())
 }
 

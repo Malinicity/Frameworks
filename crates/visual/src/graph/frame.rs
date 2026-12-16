@@ -4,7 +4,9 @@ use super::{GraphError, NodeId, Position, Revision};
 pub struct FrameId(pub(super) usize);
 
 impl FrameId {
-    pub const fn number(self) -> usize { self.0 }
+    pub const fn number(self) -> usize {
+        self.0
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -27,12 +29,22 @@ impl FrameRect {
         {
             return Err(GraphError::InvalidFrameSize);
         }
-        Ok(Self { position, width, height })
+        Ok(Self {
+            position,
+            width,
+            height,
+        })
     }
 
-    pub const fn position(self) -> Position { self.position }
-    pub const fn width(self) -> u32 { self.width }
-    pub const fn height(self) -> u32 { self.height }
+    pub const fn position(self) -> Position {
+        self.position
+    }
+    pub const fn width(self) -> u32 {
+        self.width
+    }
+    pub const fn height(self) -> u32 {
+        self.height
+    }
 
     pub fn at(self, position: Position) -> Result<Self, GraphError> {
         Self::new(position, self.width, self.height)
@@ -55,12 +67,20 @@ pub struct CommentFrame {
 }
 
 impl CommentFrame {
-    pub const fn id(&self) -> FrameId { self.id }
-    pub fn title(&self) -> &str { &self.title }
-    pub const fn rect(&self) -> FrameRect { self.rect }
+    pub const fn id(&self) -> FrameId {
+        self.id
+    }
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+    pub const fn rect(&self) -> FrameRect {
+        self.rect
+    }
     pub fn has_member(&self, id: NodeId) -> bool {
         self.members.binary_search(&id).is_ok()
     }
 
-    pub const fn appearance_revision(&self) -> Revision { self.appearance }
+    pub const fn appearance_revision(&self) -> Revision {
+        self.appearance
+    }
 }

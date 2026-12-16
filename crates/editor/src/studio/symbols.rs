@@ -9,7 +9,14 @@ pub enum Group {
 }
 
 impl Group {
-    pub const ALL: [Self; 6] = [Self::Graphs, Self::Functions, Self::Variables, Self::Signals, Self::Types, Self::Modules];
+    pub const ALL: [Self; 6] = [
+        Self::Graphs,
+        Self::Functions,
+        Self::Variables,
+        Self::Signals,
+        Self::Types,
+        Self::Modules,
+    ];
 
     pub const fn label(self) -> &'static str {
         match self {
@@ -36,8 +43,20 @@ impl Group {
     pub const fn symbols(self) -> &'static [&'static str] {
         match self {
             Self::Graphs => &[],
-            Self::Functions => &["ApplyDamage(amount: f32)", "IsAlive() → bool", "Heal(amount: f32)", "GetHealth() → f32", "SetHealth(value: f32)", "Reset()"],
-            Self::Variables => &["Health : f32", "MaxHealth : f32", "IsDead : bool", "DamageMultiplier : f32"],
+            Self::Functions => &[
+                "ApplyDamage(amount: f32)",
+                "IsAlive() → bool",
+                "Heal(amount: f32)",
+                "GetHealth() → f32",
+                "SetHealth(value: f32)",
+                "Reset()",
+            ],
+            Self::Variables => &[
+                "Health : f32",
+                "MaxHealth : f32",
+                "IsDead : bool",
+                "DamageMultiplier : f32",
+            ],
             Self::Signals => &["HealthChanged(new_value: f32)", "Died()"],
             Self::Types => &["DamageInfo", "HealthConfig"],
             Self::Modules => &["combat.rs", "health.rs", "player.rs"],
