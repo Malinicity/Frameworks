@@ -161,6 +161,7 @@ impl Studio {
             selected: self.selected,
             camera: self.camera,
             minimap: self.minimap,
+            popup_open: self.context.is_some() || self.menu.is_some(),
         }.into();
         let mut central = column![
             container(tabs).padding([0, 6]).height(TAB_HEIGHT - 1).align_y(iced::alignment::Vertical::Center).style(|_| theme::surface(theme::TAB)),
@@ -191,7 +192,10 @@ impl Studio {
         let main = column![self.toolbar(), line(), workspace].height(Fill);
         let overlay: Element<'_, Message> = match self.menu {
             Some(menu) => self.menu_panel(menu),
-            None => space::horizontal().height(0).into(),
+            None => match self.context {
+                Some(request) => self.context_panel(request, TITLE_HEIGHT as f32),
+                None => space::horizontal().height(0).into(),
+            },
         };
         let footer = row![
             text("●").size(10).color(theme::RED),

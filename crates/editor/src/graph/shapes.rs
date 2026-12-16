@@ -2,7 +2,7 @@ use super::geometry::{anchor, size};
 use crate::theme;
 use iced::widget::canvas::{self, Cache, Frame, Path, Stroke};
 use iced::{Color, Point, Rectangle, Size, Vector};
-use visual::graph::{Kind, Node, Revision, ValueType};
+use visual::graph::{Graph, GraphError, Kind, Link, Node, Revision, ValueType};
 
 pub(super) const PIN_RADIUS: f32 = 4.5;
 const WIRE_PADDING: f32 = 4.0;
@@ -162,6 +162,65 @@ pub(super) struct WireShape {
 }
 
 impl WireShape {
+    pub(super) fn resolve(graph: &Graph, link: Link) -> Result<(Self, usize, usize), GraphError> {
+        let source = graph.node(link.from.node).ok_or(GraphError::MissingNode)?;
+        let target = graph.node(link.to.node).ok_or(GraphError::MissingNode)?;
+        let output = source.kind().outputs().iter().position(|(pin, _)| *pin == link.from.pin)
+            .ok_or(GraphError::InvalidPin)?;
+        let input = target.kind().inputs().iter().position(|(pin, _)| *pin == link.to.pin)
+            .ok_or(GraphError::InvalidPin)?;
+        let ty = graph.connection_type(link.from, link.to)?;
+        Ok((Self {
+            from: anchor(source, super::geometry::origin(source), true, output),
+            to: anchor(target, super::geometry::origin(target), false, input),
+            color: tint(ty),
+        }, output, input))
+    }
+
+    fn controls(self) -> (Point, Point) {
+        let reach = self.reach();
+        (
+            Point::new(self.from.x + reach, self.from.y),
+            Point::new(self.to.x - reach, self.to.y),
+        )
+    }
+
+    pub(super) fn hit(self, point: Point, radius: f32) -> bool {
+        let bounds = self.bounds();
+        if point.x < bounds.x - radius || point.x > bounds.x + bounds.width + radius
+            || point.y < bounds.y - radius || point.y > bounds.y + bounds.height + radius
+        {
+            return false;
+        }
+        let (a, b) = self.controls();
+        let mut previous = self.from;
+        for step in 1..=24 {
+            let t = step as f32 / 24.0;
+            let u = 1.0 - t;
+            let cubic = |start: f32, control_a: f32, control_b: f32, end: f32| {
+                u * u * u * start + 3.0 * u * u * t * control_a
+                    + 3.0 * u * t * t * control_b + t * t * t * end
+            };
+            let next = Point::new(
+                cubic(self.from.x, a.x, b.x, self.to.x),
+                cubic(self.from.y, a.y, b.y, self.to.y),
+            );
+            let line = next - previous;
+            let delta = point - previous;
+            let length = line.x * line.x + line.y * line.y;
+            let projection = if length > 0.0 {
+                ((delta.x * line.x + delta.y * line.y) / length).clamp(0.0, 1.0)
+            } else { 0.0 };
+            let x = delta.x - line.x * projection;
+            let y = delta.y - line.y * projection;
+            if x * x + y * y <= radius * radius {
+                return true;
+            }
+            previous = next;
+        }
+        false
+    }
+
     fn reach(self) -> f32 {
         ((self.to.x - self.from.x).abs() * 0.43).max(42.0)
     }
@@ -181,14 +240,10 @@ impl WireShape {
         let offset = Vector::new(bounds.x, bounds.y);
         let from = self.from - offset;
         let to = self.to - offset;
-        let reach = self.reach();
+        let (a, b) = self.controls();
         let path = Path::new(|builder| {
             builder.move_to(from);
-            builder.bezier_curve_to(
-                Point::new(from.x + reach, from.y),
-                Point::new(to.x - reach, to.y),
-                to,
-            );
+            builder.bezier_curve_to(a - offset, b - offset, to);
         });
         frame.stroke(
             &path,

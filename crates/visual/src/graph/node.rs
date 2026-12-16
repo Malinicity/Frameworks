@@ -240,6 +240,31 @@ impl Default for Properties {
     }
 }
 
+/// Owned clipboard data, independent of document identity and links.
+/// Constructed only by explicit authoring commands.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NodeTemplate {
+    pub(super) kind: Kind,
+    pub(super) title: Option<Box<str>>,
+    pub(super) position: Position,
+    pub(super) properties: Properties,
+}
+
+impl NodeTemplate {
+    pub(super) fn new(kind: Kind, position: Position) -> Self {
+        Self {
+            kind,
+            title: None,
+            position,
+            properties: Properties::default(),
+        }
+    }
+
+    pub const fn position(&self) -> Position {
+        self.position
+    }
+}
+
 #[derive(Debug, Eq, PartialEq)]
 pub struct Node {
     pub(super) id: NodeId,
@@ -268,6 +293,15 @@ impl Node {
 
     pub const fn appearance_revision(&self) -> super::Revision {
         self.appearance
+    }
+
+    pub fn template(&self) -> NodeTemplate {
+        NodeTemplate {
+            kind: self.kind,
+            title: self.title.clone(),
+            position: self.position,
+            properties: self.properties,
+        }
     }
 
     pub const fn properties(&self) -> Properties {

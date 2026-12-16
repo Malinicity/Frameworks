@@ -1,6 +1,6 @@
 use super::history::{Change, SlotChange};
 use super::node::Incoming;
-use super::{EdgeId, Endpoint, Graph, Kind, Node, NodeId, Position, Properties, ValueType};
+use super::{EdgeId, Endpoint, Graph, Kind, Node, NodeId, NodeTemplate, Position, Properties, ValueType};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Revision(u64);
@@ -8,6 +8,21 @@ pub struct Revision(u64);
 impl Revision {
     pub const fn number(self) -> u64 {
         self.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DisconnectScope {
+    Node(NodeId),
+    Output(Endpoint),
+}
+
+impl DisconnectScope {
+    pub fn contains(self, link: &super::Link) -> bool {
+        match self {
+            Self::Node(id) => link.from.node == id || link.to.node == id,
+            Self::Output(endpoint) => link.from == endpoint,
+        }
     }
 }
 
@@ -19,8 +34,10 @@ pub enum Edit {
     Properties(NodeId, Properties),
     Delete(NodeId),
     Duplicate(NodeId),
+    Paste(NodeTemplate, Position),
     Connect(Endpoint, Endpoint),
     Disconnect(Endpoint),
+    DisconnectAll(DisconnectScope),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -29,6 +46,7 @@ pub enum GraphError {
     MissingNode,
     InvalidPin,
     IncompatibleType,
+    SelfConnection,
     DataCycle,
     InvalidTitle,
     NoChange,
@@ -43,6 +61,7 @@ impl GraphError {
             Self::MissingNode => "The node is no longer present.",
             Self::InvalidPin => "Choose a valid output and input.",
             Self::IncompatibleType => "Pin types do not match.",
+            Self::SelfConnection => "Connect pins on different nodes.",
             Self::DataCycle => "Data dependencies cannot form a cycle.",
             Self::InvalidTitle => "Enter a title of 1–80 characters.",
             Self::NoChange => "No document change.",
@@ -133,10 +152,8 @@ impl Session {
 
     fn new_node(
         &mut self,
-        kind: Kind,
+        template: NodeTemplate,
         position: Position,
-        title: Option<Box<str>>,
-        properties: Properties,
     ) -> Result<Change, GraphError> {
         if self.graph.nodes.len() == self.node_limit {
             return Err(GraphError::Capacity);
@@ -148,35 +165,57 @@ impl Session {
             id,
             alternate: Some(Node {
                 id,
-                kind,
-                title,
+                kind: template.kind,
+                title: template.title,
                 appearance: self.revision,
                 position,
-                properties,
+                properties: template.properties,
                 incoming: [None; 2],
             }),
             outgoing: Vec::new(),
         })
     }
 
-    fn delete(&self, id: NodeId) -> Result<Change, GraphError> {
-        self.graph.node(id).ok_or(GraphError::MissingNode)?;
-        // Cold structural operation: reserve exactly the outgoing undo delta.
-        // Incoming links are already owned by the removed node.
-        let mut outgoing = Vec::new();
-        let incident = |link: &super::Link| link.from.node == id && link.to.node != id;
-        outgoing
-            .try_reserve_exact(self.graph.edges().filter(incident).count())
+    fn slots_where(
+        &self,
+        predicate: impl Fn(&super::Link) -> bool,
+    ) -> Result<Vec<SlotChange>, GraphError> {
+        let mut slots = Vec::new();
+        slots
+            .try_reserve_exact(self.graph.edges().filter(&predicate).count())
             .map_err(|_| GraphError::Capacity)?;
-        outgoing.extend(self.graph.edges().filter(incident).map(|link| SlotChange {
+        slots.extend(self.graph.edges().filter(predicate).map(|link| SlotChange {
             endpoint: link.to,
             alternate: None,
         }));
+        Ok(slots)
+    }
+
+    fn delete(&self, id: NodeId) -> Result<Change, GraphError> {
+        self.graph.node(id).ok_or(GraphError::MissingNode)?;
+        let outgoing = self.slots_where(|link| link.from.node == id && link.to.node != id)?;
         Ok(Change::Presence {
             id,
             alternate: None,
             outgoing,
         })
+    }
+
+    fn disconnect_all(&self, scope: DisconnectScope) -> Result<(Change, Option<NodeId>), GraphError> {
+        let id = match scope {
+            DisconnectScope::Node(id) => id,
+            DisconnectScope::Output(endpoint) => {
+                let node = self.graph.node(endpoint.node).ok_or(GraphError::MissingNode)?;
+                node.kind().output_type(endpoint.pin).ok_or(GraphError::InvalidPin)?;
+                endpoint.node
+            }
+        };
+        self.graph.node(id).ok_or(GraphError::MissingNode)?;
+        let slots = self.slots_where(|link| scope.contains(link))?;
+        if slots.is_empty() {
+            return Err(GraphError::NoChange);
+        }
+        Ok((Change::Disconnect(slots), Some(id)))
     }
 
     fn data_cycle(&mut self, from: NodeId, to: NodeId) -> Result<bool, GraphError> {
@@ -254,19 +293,21 @@ impl Session {
         let (change, selection) = match edit {
             Edit::Add(kind, position) => {
                 let id = NodeId(self.graph.nodes.len());
-                (self.new_node(kind, position, None, Properties::default())?, Some(id))
+                (self.new_node(NodeTemplate::new(kind, position), position)?, Some(id))
             }
             Edit::Duplicate(id) => {
                 let node = self.graph.node(id).ok_or(GraphError::MissingNode)?;
-                let kind = node.kind();
-                let title = node.title.clone();
-                let properties = node.properties();
+                let template = node.template();
                 let position = Position::new(
-                    node.position().x().saturating_add(24),
-                    node.position().y().saturating_add(24),
+                    template.position().x().saturating_add(35),
+                    template.position().y().saturating_add(35),
                 );
                 let id = NodeId(self.graph.nodes.len());
-                (self.new_node(kind, position, title, properties)?, Some(id))
+                (self.new_node(template, position)?, Some(id))
+            }
+            Edit::Paste(template, position) => {
+                let id = NodeId(self.graph.nodes.len());
+                (self.new_node(template, position)?, Some(id))
             }
             Edit::Move(id, alternate) => {
                 let node = self.graph.node(id).ok_or(GraphError::MissingNode)?;
@@ -296,6 +337,7 @@ impl Session {
             }
             Edit::Delete(id) => (self.delete(id)?, None),
             Edit::Connect(from, to) => (self.connect(from, to)?, Some(to.node)),
+            Edit::DisconnectAll(scope) => return self.disconnect_all(scope),
             Edit::Disconnect(endpoint) => {
                 if self.graph.incoming(endpoint)?.is_none() {
                     return Err(GraphError::NoChange);

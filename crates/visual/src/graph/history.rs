@@ -23,6 +23,7 @@ pub(super) enum Change {
         alternate: Option<Box<str>>,
     },
     Properties { id: NodeId, alternate: Properties },
+    Disconnect(Vec<SlotChange>),
     Links {
         primary: SlotChange,
         displaced: Option<SlotChange>,
@@ -60,6 +61,14 @@ impl Change {
                 let node = graph.node_mut(*id)?;
                 std::mem::swap(&mut node.properties, alternate);
                 node.appearance = revision;
+            }
+            Self::Disconnect(slots) => {
+                for change in slots.iter() {
+                    graph.incoming(change.endpoint)?;
+                }
+                for change in slots {
+                    graph.swap_incoming(change.endpoint, &mut change.alternate)?;
+                }
             }
             Self::Links { primary, displaced } => {
                 graph.incoming(primary.endpoint)?;

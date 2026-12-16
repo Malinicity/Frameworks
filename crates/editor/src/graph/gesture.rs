@@ -1,9 +1,9 @@
 use super::geometry::{COMMENT_FRAME, Minimap, anchor, bounds as node_bounds, extent, origin};
-use super::{CameraAction, GraphView};
+use super::{CameraAction, GraphView, context};
 use crate::studio::{GraphTab, Message};
 use iced::advanced::Shell;
 use iced::{Event, Point, Rectangle, Vector, mouse};
-use visual::graph::{Edit, Endpoint, Node, NodeId, Position, Revision};
+use visual::graph::{Edit, Endpoint, GraphError, Node, NodeId, Position, Revision};
 
 #[derive(Clone, Copy)]
 pub enum Gesture {
@@ -14,10 +14,12 @@ pub enum Gesture {
         origin: Position,
     },
     Link {
-        from: Endpoint,
+        endpoint: Endpoint,
+        output: bool,
         revision: Revision,
     },
     Pan {
+        button: mouse::Button,
         start: Point,
         origin: Vector,
     },
@@ -41,7 +43,7 @@ impl Default for Interaction {
     }
 }
 
-fn hit_pin(view: &GraphView<'_>, point: Point, output: bool, radius: f32) -> Option<Endpoint> {
+pub(super) fn hit_pin(view: &GraphView<'_>, point: Point, output: bool, radius: f32) -> Option<Endpoint> {
     view.graph.nodes().rev().find_map(|node| {
         let pins = if output {
             node.kind().outputs()
@@ -141,6 +143,9 @@ impl Interaction {
             if let Some(Gesture::Pan { origin, .. }) = self.active {
                 self.offset = origin;
             }
+            if view.popup_open {
+                shell.publish(Message::DismissPopup);
+            }
             if self.active.take().is_some() {
                 shell.capture_event();
                 shell.request_redraw();
@@ -172,9 +177,10 @@ impl Interaction {
                     shell.request_redraw();
                     return;
                 }
-                if let Some(from) = hit_pin(view, point, true, radius) {
+                if let Some((endpoint, output)) = hit_pin(view, point, true, radius).map(|pin| (pin, true)).or_else(|| hit_pin(view, point, false, radius).map(|pin| (pin, false))) {
                     self.active = Some(Gesture::Link {
-                        from,
+                        endpoint,
+                        output,
                         revision: view.revision,
                     });
                 } else {
@@ -192,7 +198,7 @@ impl Interaction {
                     shell.publish(Message::Select(node.map(Node::id)));
                 }
             }
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Middle | mouse::Button::Right)) => {
+            Event::Mouse(mouse::Event::ButtonPressed(button @ (mouse::Button::Middle | mouse::Button::Right))) => {
                 if self.active.is_some() {
                     return;
                 }
@@ -200,12 +206,13 @@ impl Interaction {
                     return;
                 };
                 self.active = Some(Gesture::Pan {
+                    button: *button,
                     start,
                     origin: self.offset,
                 });
             }
             Event::Mouse(mouse::Event::CursorMoved { .. }) if self.active.is_some() => {
-                if let Some(Gesture::Pan { start, origin }) = self.active
+                if let Some(Gesture::Pan { start, origin, .. }) = self.active
                     && let Some(point) = screen
                 {
                     self.offset = origin + (point - start);
@@ -234,8 +241,17 @@ impl Interaction {
                             } else { origin };
                             (position != origin).then_some((revision, Edit::Move(id, position)))
                         }
-                        Gesture::Link { from, revision } => hit_pin(view, point, false, radius)
-                            .map(|to| (revision, Edit::Connect(from, to))),
+                        Gesture::Link { endpoint, output, revision } => {
+                            if let Some(other) = hit_pin(view, point, !output, radius) {
+                                let (from, to) = if output { (endpoint, other) } else { (other, endpoint) };
+                                Some((revision, Edit::Connect(from, to)))
+                            } else {
+                                if hit_pin(view, point, output, radius).is_some() {
+                                    shell.publish(Message::Reject(GraphError::InvalidPin));
+                                }
+                                None
+                            }
+                        }
                         Gesture::Pan { .. } => None,
                     };
                     if let Some((revision, edit)) = command {
@@ -243,11 +259,24 @@ impl Interaction {
                     }
                 }
             }
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Middle | mouse::Button::Right)) => {
-                if !matches!(self.active, Some(Gesture::Pan { .. })) {
+            Event::Mouse(mouse::Event::ButtonReleased(button @ (mouse::Button::Middle | mouse::Button::Right))) => {
+                let Some(Gesture::Pan { button: started, start, origin }) = self.active else {
+                    return;
+                };
+                if started != *button {
                     return;
                 }
                 self.active = None;
+                if started == mouse::Button::Right
+                    && let (Some(pointer), Some(absolute)) = (screen, cursor.position())
+                    && (pointer.x - start.x).abs() + (pointer.y - start.y).abs() <= 4.0
+                    && (self.offset.x - origin.x).abs() + (self.offset.y - origin.y).abs() <= 4.0
+                {
+                    self.offset = origin;
+                    shell.publish(Message::OpenContext(context::request(
+                        view, self.world(pointer), absolute, bounds, radius,
+                    )));
+                }
             }
             Event::Mouse(mouse::Event::WheelScrolled { delta }) if self.active.is_none() => {
                 let (Some(screen), Some(fixed)) = (screen, point) else {
