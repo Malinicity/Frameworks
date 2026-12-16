@@ -1,6 +1,6 @@
 use super::GraphView;
-use super::geometry::{COMMENT_FRAME, Minimap, anchor, bounds as node_bounds, origin, size};
-use super::gesture::{Gesture, Interaction};
+use super::geometry::{COMMENT_FRAME, Minimap, anchor, bounds as node_bounds, origin};
+use super::gesture::{Gesture, Interaction, drag_position, marquee};
 use super::shapes::{NodePaint, PIN_RADIUS, WireShape, node_geometry, node_size};
 use crate::{studio::GraphTab, theme};
 use iced::advanced::Renderer as _;
@@ -206,7 +206,7 @@ impl Scene {
                     } else {
                         quad(renderer, bounds, theme::RED, None);
                     }
-                    if view.selected == Some(node.id()) {
+                    if view.selected.binary_search(&node.id()).is_ok() {
                         quad(renderer, bounds, Color::TRANSPARENT, Some(theme::ACCENT));
                     }
                 }
@@ -260,22 +260,25 @@ fn quad(renderer: &mut Renderer, bounds: Rectangle, fill: Color, outline: Option
 
 fn preview(renderer: &mut Renderer, view: &GraphView<'_>, camera: &Interaction, point: Point) {
     match camera.active {
-        Some(Gesture::Move {
-            id, origin, start, ..
-        }) => {
-            let Some(node) = view.graph.node(id) else {
+        Some(Gesture::Move { id, origin, start, .. }) => {
+            if view.selected.binary_search(&id).is_err() {
                 return;
-            };
-            let top = Point::new(
-                origin.x() as f32 + point.x - start.x,
-                origin.y() as f32 + point.y - start.y,
-            );
-            quad(
-                renderer,
-                Rectangle::new(top, size(node)),
-                Color::TRANSPARENT,
-                Some(theme::ACCENT),
-            );
+            }
+            if let Ok(position) = drag_position(origin, start, point, view.snap) {
+                let dx = (i64::from(position.x()) - i64::from(origin.x())) as f32;
+                let dy = (i64::from(position.y()) - i64::from(origin.y())) as f32;
+                for id in view.selected {
+                    if let Some(node) = view.graph.node(*id) {
+                        let mut bounds = node_bounds(node);
+                        bounds.x += dx;
+                        bounds.y += dy;
+                        quad(renderer, bounds, Color::TRANSPARENT, Some(theme::ACCENT));
+                    }
+                }
+            }
+        }
+        Some(Gesture::Marquee { start, .. }) => {
+            quad(renderer, marquee(start, point), theme::ACCENT.scale_alpha(0.12), Some(theme::ACCENT));
         }
         Some(Gesture::Link { endpoint, output, .. }) => {
             if let Some(node) = view.graph.node(endpoint.node)

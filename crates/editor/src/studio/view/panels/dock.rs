@@ -71,7 +71,7 @@ impl Studio {
             ].spacing(9).into(),
             DockTab::References => {
                 let mut entries = column![text("Connected references").size(13)].spacing(7);
-                for link in self.session().graph().edges().filter(|link| self.selected.is_some_and(|id| id == link.from.node || id == link.to.node)) {
+                for link in self.session().graph().edges().filter(|link| self.selection.binary_search(&link.from.node).is_ok() || self.selection.binary_search(&link.to.node).is_ok()) {
                     if let (Some(from), Some(to)) = (self.session().graph().node(link.from.node), self.session().graph().node(link.to.node)) {
                         entries = entries.push(row![
                             flat(from.title(), Some(Message::Select(Some(from.id()))), false),

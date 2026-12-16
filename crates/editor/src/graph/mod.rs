@@ -1,10 +1,14 @@
+mod arrangement;
 mod context;
+mod coordinates;
 mod geometry;
 mod gesture;
 mod paint;
 mod shapes;
 
+pub use arrangement::{Arrangement, arrange};
 pub use context::{ContextRequest, ContextTarget};
+pub use geometry::bounds as node_bounds;
 
 use crate::studio::{GraphTab, Message};
 use iced::advanced::widget::tree;
@@ -35,7 +39,7 @@ pub struct GraphView<'a> {
     pub zoom: &'a Cell<u16>,
     pub snap: bool,
     pub revision: Revision,
-    pub selected: Option<NodeId>,
+    pub selected: &'a [NodeId],
     pub camera: CameraRequest,
     pub minimap: bool,
     pub popup_open: bool,

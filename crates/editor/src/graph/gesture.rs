@@ -1,9 +1,10 @@
 use super::geometry::{COMMENT_FRAME, Minimap, anchor, bounds as node_bounds, extent, origin};
 use super::{CameraAction, GraphView, context};
+pub(super) use super::coordinates::{drag_position, marquee};
 use crate::studio::{GraphTab, Message};
 use iced::advanced::Shell;
-use iced::{Event, Point, Rectangle, Vector, mouse};
-use visual::graph::{Edit, Endpoint, GraphError, Node, NodeId, Position, Revision};
+use iced::{Event, Point, Rectangle, Vector, keyboard, mouse};
+use visual::graph::{Edit, Endpoint, GraphError, NodeId, Position, Revision};
 
 #[derive(Clone, Copy)]
 pub enum Gesture {
@@ -12,6 +13,11 @@ pub enum Gesture {
         revision: Revision,
         start: Point,
         origin: Position,
+    },
+    Marquee {
+        start: Point,
+        revision: Revision,
+        additive: bool,
     },
     Link {
         endpoint: Endpoint,
@@ -30,6 +36,7 @@ pub struct Interaction {
     pub offset: Vector,
     pub active: Option<Gesture>,
     seen: Option<u64>,
+    modifiers: keyboard::Modifiers,
 }
 
 impl Default for Interaction {
@@ -39,6 +46,7 @@ impl Default for Interaction {
             offset: Vector::new(24.0, 44.0),
             active: None,
             seen: None,
+            modifiers: keyboard::Modifiers::default(),
         }
     }
 }
@@ -76,14 +84,14 @@ impl Interaction {
             CameraAction::FrameAll | CameraAction::FrameSelection => {
                 let selected = match view.camera.action {
                     CameraAction::FrameSelection => view.selected,
-                    _ => None,
+                    _ => &[],
                 };
                 if let Some(rect) = extent(view.graph, selected) {
                     let mut x = rect.x - 25.0;
                     let mut y = rect.y - 65.0;
                     let mut right = rect.x + rect.width + 30.0;
                     let mut bottom = rect.y + rect.height + 25.0;
-                    if selected.is_none() && view.tab == GraphTab::Event {
+                    if selected.is_empty() && view.tab == GraphTab::Event {
                         x = x.min(COMMENT_FRAME.x - 14.0);
                         y = y.min(COMMENT_FRAME.y - 14.0);
                         right = right.max(COMMENT_FRAME.x + COMMENT_FRAME.width + 14.0);
@@ -132,6 +140,10 @@ impl Interaction {
         cursor: mouse::Cursor,
         shell: &mut Shell<'_, Message>,
     ) {
+        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
+            self.modifiers = *modifiers;
+            return;
+        }
         if matches!(
             event,
             Event::Window(iced::window::Event::Unfocused)
@@ -140,6 +152,9 @@ impl Interaction {
                     ..
                 })
         ) {
+            if matches!(event, Event::Window(iced::window::Event::Unfocused)) {
+                self.modifiers = keyboard::Modifiers::default();
+            }
             if let Some(Gesture::Pan { origin, .. }) = self.active {
                 self.offset = origin;
             }
@@ -187,15 +202,24 @@ impl Interaction {
                     let node = view.graph.nodes().rev().find(|node| {
                         node_bounds(node).contains(point)
                     });
+                    let additive = self.modifiers.control() || self.modifiers.shift();
                     if let Some(node) = node {
-                        self.active = Some(Gesture::Move {
-                            id: node.id(),
-                            revision: view.revision,
-                            start: point,
-                            origin: node.position(),
-                        });
+                        if additive {
+                            shell.publish(Message::ToggleSelection(view.tab, view.revision, node.id()));
+                        } else {
+                            if view.selected.binary_search(&node.id()).is_err() {
+                                shell.publish(Message::Select(Some(node.id())));
+                            }
+                            self.active = Some(Gesture::Move {
+                                id: node.id(),
+                                revision: view.revision,
+                                start: point,
+                                origin: node.position(),
+                            });
+                        }
+                    } else {
+                        self.active = Some(Gesture::Marquee { start: point, revision: view.revision, additive });
                     }
-                    shell.publish(Message::Select(node.map(Node::id)));
                 }
             }
             Event::Mouse(mouse::Event::ButtonPressed(button @ (mouse::Button::Middle | mouse::Button::Right))) => {
@@ -233,13 +257,20 @@ impl Interaction {
                             start,
                             origin,
                         } => {
-                            let quantize = |value: f32| {
-                                if view.snap { (value / 20.0).round() * 20.0 } else { value.round() }
-                            };
-                            let position = if (point.x - start.x).abs() + (point.y - start.y).abs() > 2.0 {
-                                Position::new(quantize(origin.x() as f32 + point.x - start.x) as i32, quantize(origin.y() as f32 + point.y - start.y) as i32)
-                            } else { origin };
-                            (position != origin).then_some((revision, Edit::Move(id, position)))
+                            match drag_position(origin, start, point, view.snap) {
+                                Ok(position) if position != origin => shell.publish(Message::MoveGroup(view.tab, revision, id, position)),
+                                Ok(_) => {}
+                                Err(error) => shell.publish(Message::Reject(error)),
+                            }
+                            None
+                        }
+                        Gesture::Marquee { start, revision, additive } => {
+                            if (point.x - start.x).abs() + (point.y - start.y).abs() > 2.0 {
+                                shell.publish(Message::SelectArea(view.tab, revision, marquee(start, point), additive));
+                            } else if !additive {
+                                shell.publish(Message::Select(None));
+                            }
+                            None
                         }
                         Gesture::Link { endpoint, output, revision } => {
                             if let Some(other) = hit_pin(view, point, !output, radius) {

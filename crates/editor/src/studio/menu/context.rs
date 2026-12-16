@@ -20,7 +20,7 @@ impl Studio {
                 ];
                 5
             }
-            ContextTarget::Node(id) => {
+            ContextTarget::Node(_) => {
                 entries = [
                     A("Find References", "", Some(C::Dock(DockTab::References))),
                     A("Frame Selection", "", Some(C::Camera(CameraAction::FrameSelection))),
@@ -30,7 +30,7 @@ impl Studio {
                     A("Duplicate", "Ctrl+D", Some(C::Duplicate)),
                     A("Delete", "Del", Some(C::Delete)),
                     A("Toggle Enabled", "", Some(C::ToggleEnabled)),
-                    A("Disconnect All", "", Some(C::DisconnectAll(DisconnectScope::Node(id)))),
+                    A("Disconnect All", "", Some(C::DisconnectSelected)),
                 ];
                 9
             }

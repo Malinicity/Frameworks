@@ -24,6 +24,13 @@ fn color(ty: ValueType) -> iced::Color {
 
 impl Studio {
     fn inspector_content(&self) -> Element<'_, Message> {
+        if self.selection.len() > 1 {
+            return column![
+                section("⌄  Selection"),
+                field("Nodes", text(self.selection.len()).size(12)),
+                text("Group actions are available in Edit and Graph.").size(12).color(theme::MUTED),
+            ].spacing(10).into();
+        }
         if let Some(symbol) = self.symbol {
             return column![
                 section(symbol.group.label()),
@@ -31,7 +38,7 @@ impl Studio {
                 text("Sample project descriptor · native binding unavailable.").size(12).color(theme::MUTED),
             ].spacing(10).into();
         }
-        let Some(node) = self.selected.and_then(|id| self.session().graph().node(id)) else {
+        let Some(node) = self.selected().and_then(|id| self.session().graph().node(id)) else {
             return column![
                 section("⌄  Graph"),
                 property("Name", self.workspace.active.label()),

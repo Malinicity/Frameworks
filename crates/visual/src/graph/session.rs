@@ -1,3 +1,5 @@
+mod group;
+
 use super::history::{Change, SlotChange};
 use super::node::Incoming;
 use super::{EdgeId, Endpoint, Graph, Kind, Node, NodeId, NodeTemplate, Position, Properties, ValueType};
@@ -49,6 +51,7 @@ pub enum GraphError {
     SelfConnection,
     DataCycle,
     InvalidTitle,
+    InvalidSelection,
     NoChange,
     Capacity,
     Exhausted,
@@ -64,6 +67,7 @@ impl GraphError {
             Self::SelfConnection => "Connect pins on different nodes.",
             Self::DataCycle => "Data dependencies cannot form a cycle.",
             Self::InvalidTitle => "Enter a title of 1–80 characters.",
+            Self::InvalidSelection => "Selection must contain unique ordered node identities.",
             Self::NoChange => "No document change.",
             Self::Capacity => "Reserved edit capacity exhausted.",
             Self::Exhausted => "Document identity or revision limit reached.",
@@ -150,6 +154,14 @@ impl Session {
             .ok_or(GraphError::Exhausted)
     }
 
+    fn admit_edit(&self, expected: Revision) -> Result<Revision, GraphError> {
+        let revision = self.next_revision(expected)?;
+        if self.cursor == self.history_limit {
+            return Err(GraphError::Capacity);
+        }
+        Ok(revision)
+    }
+
     fn new_node(
         &mut self,
         template: NodeTemplate,
@@ -162,16 +174,7 @@ impl Session {
         self.graph.nodes.push(None);
         self.visited.push(false);
         Ok(Change::Presence {
-            id,
-            alternate: Some(Node {
-                id,
-                kind: template.kind,
-                title: template.title,
-                appearance: self.revision,
-                position,
-                properties: template.properties,
-                incoming: [None; 2],
-            }),
+            node: (id, Some(Node::from_template(id, template, position, self.revision))),
             outgoing: Vec::new(),
         })
     }
@@ -195,8 +198,7 @@ impl Session {
         self.graph.node(id).ok_or(GraphError::MissingNode)?;
         let outgoing = self.slots_where(|link| link.from.node == id && link.to.node != id)?;
         Ok(Change::Presence {
-            id,
-            alternate: None,
+            node: (id, None),
             outgoing,
         })
     }
@@ -314,7 +316,7 @@ impl Session {
                 if node.position() == alternate {
                     return Err(GraphError::NoChange);
                 }
-                (Change::Move { id, alternate }, Some(id))
+                (Change::Move((id, alternate)), Some(id))
             }
             Edit::Rename(id, title) => {
                 let title = title.trim();
@@ -358,17 +360,19 @@ impl Session {
     }
 
     pub fn apply(&mut self, expected: Revision, edit: Edit) -> Result<Option<NodeId>, GraphError> {
-        let revision = self.next_revision(expected)?;
-        if self.cursor == self.history_limit {
-            return Err(GraphError::Capacity);
-        }
-        let (mut change, selection) = self.prepare(edit)?;
+        let revision = self.admit_edit(expected)?;
+        let (change, selection) = self.prepare(edit)?;
+        self.record(change, revision)?;
+        Ok(selection)
+    }
+
+    fn record(&mut self, mut change: Change, revision: Revision) -> Result<(), GraphError> {
         change.toggle(&mut self.graph, revision)?;
         self.history.truncate(self.cursor);
         self.history.push(change);
         self.cursor += 1;
         self.revision = revision;
-        Ok(selection)
+        Ok(())
     }
 
     pub fn undo(&mut self, expected: Revision) -> Result<(), GraphError> {

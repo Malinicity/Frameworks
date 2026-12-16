@@ -27,8 +27,8 @@ pub fn anchor(node: &Node, position: Point, output: bool, index: usize) -> Point
     )
 }
 
-pub fn extent(graph: &Graph, selected: Option<NodeId>) -> Option<Rectangle> {
-    let mut nodes = graph.nodes().filter(|node| selected.is_none_or(|id| id == node.id()));
+pub fn extent(graph: &Graph, selected: &[NodeId]) -> Option<Rectangle> {
+    let mut nodes = graph.nodes().filter(|node| selected.is_empty() || selected.binary_search(&node.id()).is_ok());
     let first = bounds(nodes.next()?);
     Some(nodes.fold(first, |total, node| {
         let next = bounds(node);
@@ -51,7 +51,7 @@ pub struct Minimap {
 
 impl Minimap {
     pub fn new(graph: &Graph, viewport: Rectangle) -> Option<Self> {
-        let mut world = extent(graph, None)?;
+        let mut world = extent(graph, &[])?;
         world.x -= 20.0;
         world.y -= 20.0;
         world.width += 40.0;

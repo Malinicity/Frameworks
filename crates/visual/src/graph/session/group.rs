@@ -1,0 +1,89 @@
+use super::{Change, GraphError, Incoming, Revision, Session};
+use crate::graph::fragment::validate_selection;
+use crate::graph::{EdgeId, Endpoint, Fragment, Node, NodeId, Position};
+
+impl Session {
+    pub fn move_nodes(
+        &mut self,
+        expected: Revision,
+        mut moves: Vec<(NodeId, Position)>,
+    ) -> Result<(), GraphError> {
+        let revision = self.admit_edit(expected)?;
+        moves.sort_unstable_by_key(|(id, _)| *id);
+        if moves.windows(2).any(|pair| matches!(pair, [(a, _), (b, _)] if a == b)) {
+            return Err(GraphError::InvalidSelection);
+        }
+        for (id, _) in &moves {
+            self.graph.node(*id).ok_or(GraphError::MissingNode)?;
+        }
+        moves.retain(|(id, position)| self.graph.node(*id).is_some_and(|node| node.position() != *position));
+        if moves.is_empty() {
+            return Err(GraphError::NoChange);
+        }
+        self.record(Change::Moves(moves), revision)
+    }
+
+    pub fn delete_nodes(&mut self, expected: Revision, ids: &[NodeId]) -> Result<(), GraphError> {
+        let revision = self.admit_edit(expected)?;
+        validate_selection(&self.graph, ids)?;
+        let mut nodes = Vec::new();
+        nodes.try_reserve_exact(ids.len()).map_err(|_| GraphError::Capacity)?;
+        nodes.extend(ids.iter().map(|id| (*id, None)));
+        let outgoing = self.slots_where(|link| ids.binary_search(&link.from.node).is_ok() && ids.binary_search(&link.to.node).is_err())?;
+        self.record(Change::GroupPresence { nodes, outgoing }, revision)
+    }
+
+    pub fn disconnect_nodes(&mut self, expected: Revision, ids: &[NodeId]) -> Result<(), GraphError> {
+        let revision = self.admit_edit(expected)?;
+        validate_selection(&self.graph, ids)?;
+        let slots = self.slots_where(|link| ids.binary_search(&link.from.node).is_ok() || ids.binary_search(&link.to.node).is_ok())?;
+        if slots.is_empty() {
+            return Err(GraphError::NoChange);
+        }
+        self.record(Change::Disconnect(slots), revision)
+    }
+
+    pub fn paste_fragment(
+        &mut self,
+        expected: Revision,
+        fragment: &Fragment,
+        position: Position,
+    ) -> Result<Vec<NodeId>, GraphError> {
+        let revision = self.admit_edit(expected)?;
+        let start = self.graph.nodes.len();
+        let end = start.checked_add(fragment.nodes.len()).ok_or(GraphError::Exhausted)?;
+        if end > self.node_limit {
+            return Err(GraphError::Capacity);
+        }
+        let mut next_edge = self.next_edge;
+        let mut nodes = Vec::new();
+        let mut ids = Vec::new();
+        nodes.try_reserve_exact(fragment.nodes.len()).map_err(|_| GraphError::Capacity)?;
+        ids.try_reserve_exact(fragment.nodes.len()).map_err(|_| GraphError::Capacity)?;
+        for (index, template) in fragment.nodes.iter().enumerate() {
+            let id = NodeId(start + index);
+            let x = i64::from(position.x()) + i64::from(template.position().x()) - i64::from(fragment.origin().x());
+            let y = i64::from(position.y()) + i64::from(template.position().y()) - i64::from(fragment.origin().y());
+            let position = Position::new(i32::try_from(x).map_err(|_| GraphError::Exhausted)?, i32::try_from(y).map_err(|_| GraphError::Exhausted)?);
+            nodes.push((id, Some(Node::from_template(id, template.clone(), position, revision))));
+            ids.push(id);
+        }
+        // A captured induced subgraph preserves the original admitted pin contracts,
+        // data acyclicity and execution cardinality. Remap identities exactly once.
+        for link in &fragment.links {
+            let from = *ids.get(link.from).ok_or(GraphError::MissingNode)?;
+            let (_, target) = nodes.get_mut(link.to).ok_or(GraphError::MissingNode)?;
+            let target = target.as_mut().ok_or(GraphError::MissingNode)?;
+            let slot = target.slot(link.input).ok_or(GraphError::InvalidPin)?;
+            let incoming = target.incoming.get_mut(slot).ok_or(GraphError::InvalidPin)?;
+            next_edge = next_edge.checked_add(1).ok_or(GraphError::Exhausted)?;
+            *incoming = Some(Incoming { id: EdgeId(next_edge), source: Endpoint { node: from, pin: link.output } });
+        }
+        // All fallible admission and resource preparation precede publication.
+        self.graph.nodes.resize_with(end, || None);
+        self.visited.resize(end, false);
+        self.record(Change::GroupPresence { nodes, outgoing: Vec::new() }, revision)?;
+        self.next_edge = next_edge;
+        Ok(ids)
+    }
+}
