@@ -75,6 +75,9 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
 }
 
 pub(super) fn unhandled(event: Event, status: event::Status, _window: window::Id) -> Option<Message> {
+    if matches!(event, Event::Window(window::Event::Unfocused)) {
+        return Some(Message::DismissPopup);
+    }
     if status != event::Status::Ignored {
         return None;
     }

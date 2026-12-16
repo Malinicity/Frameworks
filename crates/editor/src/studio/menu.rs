@@ -2,7 +2,7 @@ mod context;
 
 use super::{DockTab, Menu, Message, RightTab, Studio};
 use crate::{graph::{Arrangement, CameraAction}, theme};
-use iced::widget::{button, column, container, row, space, text};
+use iced::widget::{button, column, container, opaque, row, space, text};
 use iced::{Element, Fill};
 use visual::graph::{DisconnectScope, Edit, Endpoint, Position};
 
@@ -308,7 +308,7 @@ impl Studio {
                 .on_press_maybe(message),
             );
         }
-        container(items).padding(5).width(258).style(theme::popup).into()
+        opaque(container(items).padding(5).width(258).style(theme::popup)).into()
     }
 
     pub(super) fn menu_panel(&self, menu: Menu) -> Element<'_, Message> {
