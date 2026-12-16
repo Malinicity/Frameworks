@@ -2,7 +2,7 @@ use super::geometry::{anchor, size};
 use crate::theme;
 use iced::widget::canvas::{self, Cache, Frame, Path, Stroke};
 use iced::{Color, Point, Rectangle, Size, Vector};
-use visual::graph::{Graph, GraphError, Kind, Link, Node, Revision, ValueType};
+use visual::graph::{CommentFrame, Graph, GraphError, Kind, Link, Node, Revision, ValueType};
 
 pub(super) const PIN_RADIUS: f32 = 4.5;
 const WIRE_PADDING: f32 = 4.0;
@@ -264,13 +264,12 @@ pub(super) fn header_color(kind: Kind) -> Color {
         Kind::Boolean => Color::from_rgb8(71, 57, 53),
         Kind::Delay => Color::from_rgb8(71, 64, 53),
         Kind::Reroute => Color::from_rgb8(56, 56, 56),
-        Kind::Comment => Color::from_rgb8(57, 53, 46),
         Kind::Macro => Color::from_rgb8(76, 65, 79),
     }
 }
 
-pub(super) fn comment_geometry(frame: &mut Frame) {
-    let bounds = super::geometry::COMMENT_FRAME;
+pub(super) fn comment_geometry(frame: &mut Frame, model: &CommentFrame) {
+    let bounds = super::frames::frame_bounds(model.rect());
     let body = Path::rounded_rectangle(Point::ORIGIN, bounds.size(), 7.0.into());
     let border = Color::from_rgb8(93, 75, 52);
     frame.fill(&body, Color::from_rgb8(38, 35, 30).scale_alpha(0.45));
@@ -280,5 +279,7 @@ pub(super) fn comment_geometry(frame: &mut Frame) {
     let header = Path::rounded_rectangle(Point::ORIGIN, Size::new(bounds.width, 30.0), 5.0.into());
     frame.fill(&header, Color::from_rgb8(50, 48, 42));
     frame.stroke(&header, Stroke::default().with_color(border));
-    label(frame, "▤  Update player health when damage is received", Point::new(14.0, 7.0), 12.0, Color::from_rgb8(208, 198, 180));
+    let mut title = String::from("▤  ");
+    title.push_str(model.title());
+    label(frame, &title, Point::new(14.0, 7.0), 12.0, Color::from_rgb8(208, 198, 180));
 }

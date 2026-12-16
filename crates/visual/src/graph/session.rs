@@ -1,3 +1,4 @@
+mod frame;
 mod group;
 
 use super::history::{Change, SlotChange};
@@ -46,6 +47,8 @@ pub enum Edit {
 pub enum GraphError {
     StaleRevision,
     MissingNode,
+    MissingFrame,
+    InvalidFrameSize,
     InvalidPin,
     IncompatibleType,
     SelfConnection,
@@ -62,6 +65,8 @@ impl GraphError {
         match self {
             Self::StaleRevision => "Document changed; retry the operation.",
             Self::MissingNode => "The node is no longer present.",
+            Self::MissingFrame => "The comment frame is no longer present.",
+            Self::InvalidFrameSize => "Comment frame bounds exceed the admitted size or coordinate range.",
             Self::InvalidPin => "Choose a valid output and input.",
             Self::IncompatibleType => "Pin types do not match.",
             Self::SelfConnection => "Connect pins on different nodes.",
@@ -100,6 +105,7 @@ impl Session {
             .nodes
             .try_reserve_exact(nodes)
             .map_err(|_| GraphError::Capacity)?;
+        graph.frames.try_reserve_exact(nodes).map_err(|_| GraphError::Capacity)?;
         changes
             .try_reserve_exact(history)
             .map_err(|_| GraphError::Capacity)?;
@@ -319,10 +325,7 @@ impl Session {
                 (Change::Move((id, alternate)), Some(id))
             }
             Edit::Rename(id, title) => {
-                let title = title.trim();
-                if title.is_empty() || title.chars().count() > 80 {
-                    return Err(GraphError::InvalidTitle);
-                }
+                let title = valid_title(&title)?;
                 let node = self.graph.node(id).ok_or(GraphError::MissingNode)?;
                 if title == node.title() {
                     return Err(GraphError::NoChange);
@@ -396,4 +399,9 @@ impl Session {
         self.revision = revision;
         Ok(())
     }
+}
+
+fn valid_title(title: &str) -> Result<&str, GraphError> {
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > 80 { Err(GraphError::InvalidTitle) } else { Ok(title) }
 }

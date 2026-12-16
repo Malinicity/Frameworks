@@ -1,0 +1,112 @@
+use super::{Command, Message};
+use crate::graph::{CameraAction, Direction};
+use iced::{Event, event, keyboard, window};
+use keyboard::key::Named;
+
+pub(super) const SEARCH_ID: &str = "frameworks-symbol-search";
+pub(super) const PALETTE_ID: &str = "frameworks-node-search";
+pub(super) const NAME_ID: &str = "frameworks-node-name";
+
+pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
+    let keyboard::Event::KeyPressed {
+        key, modified_key, physical_key, modifiers, repeat, ..
+    } = event else {
+        return None;
+    };
+    if modifiers.alt() || (modifiers.logo() && !modifiers.command()) {
+        return None;
+    }
+    if modifiers.command() {
+        if *repeat {
+            return None;
+        }
+        if *key == keyboard::Key::Named(Named::Tab) {
+            return Some(Command::CycleTab(modifiers.shift()));
+        }
+        let character = key.to_latin(*physical_key).map(|value| value.to_ascii_lowercase());
+        return match character {
+            Some('z') if modifiers.shift() => Some(Command::Redo),
+            Some('z') => Some(Command::Undo),
+            Some('y') => Some(Command::Redo),
+            Some('c') => Some(Command::Copy),
+            Some('x') => Some(Command::Cut),
+            Some('v') => Some(Command::Paste(None)),
+            Some('d') => Some(Command::Duplicate),
+            Some('a') => Some(Command::SelectAll),
+            Some('f' | 'k') => Some(Command::Find),
+            Some('w') => Some(Command::CloseTab),
+            Some('p') if modifiers.shift() => Some(Command::SearchPalette),
+            Some('0') => Some(Command::Camera(CameraAction::Reset)),
+            Some('+' | '=') => Some(Command::Camera(CameraAction::ZoomIn)),
+            Some('-') => Some(Command::Camera(CameraAction::ZoomOut)),
+            _ => match modified_key.as_ref() {
+                keyboard::Key::Character("+") => Some(Command::Camera(CameraAction::ZoomIn)),
+                _ => None,
+            },
+        };
+    }
+    let direction = match key.as_ref() {
+        keyboard::Key::Named(Named::ArrowLeft) => Some(Direction::Left),
+        keyboard::Key::Named(Named::ArrowRight) => Some(Direction::Right),
+        keyboard::Key::Named(Named::ArrowUp) => Some(Direction::Up),
+        keyboard::Key::Named(Named::ArrowDown) => Some(Direction::Down),
+        _ => None,
+    };
+    if let Some(direction) = direction {
+        return Some(Command::Nudge(direction));
+    }
+    if *repeat {
+        return None;
+    }
+    match key.as_ref() {
+        keyboard::Key::Named(Named::Delete) => Some(Command::Delete),
+        keyboard::Key::Named(Named::Space) => Some(Command::SearchPalette),
+        keyboard::Key::Named(Named::Home) => Some(Command::Camera(CameraAction::FrameAll)),
+        keyboard::Key::Named(Named::F2) => Some(Command::Rename),
+        keyboard::Key::Named(Named::F7) => Some(Command::Validate),
+        keyboard::Key::Named(Named::F9) => Some(Command::ToggleBreakpoint),
+        keyboard::Key::Named(Named::F12) if modifiers.shift() => Some(Command::Dock(super::DockTab::References)),
+        _ => match key.to_latin(*physical_key).map(|value| value.to_ascii_lowercase()) {
+            Some('f') => Some(Command::Camera(CameraAction::FrameSelection)),
+            Some('c') => Some(Command::AddFrame),
+            _ => None,
+        },
+    }
+}
+
+pub(super) fn unhandled(event: Event, status: event::Status, _window: window::Id) -> Option<Message> {
+    if status != event::Status::Ignored {
+        return None;
+    }
+    match event {
+        Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(Named::Tab), modifiers, repeat: false, .. })
+            if !modifiers.command() && !modifiers.alt() => Some(Message::FocusStep(modifiers.shift())),
+        Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(Named::Escape), repeat: false, .. }) => Some(Message::DismissPopup),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use keyboard::key::{Code, Physical};
+    use keyboard::{Key, Location, Modifiers};
+
+    fn press(key: Key, physical_key: Physical, modifiers: Modifiers, repeat: bool) -> keyboard::Event {
+        keyboard::Event::KeyPressed {
+            modified_key: key.clone(), key, physical_key, location: Location::Standard,
+            modifiers, text: None, repeat,
+        }
+    }
+
+    #[test]
+    fn shortcuts_respect_modifiers_and_repeat() {
+        let z = |modifiers, repeat| press(Key::Character("z".into()), Physical::Code(Code::KeyZ), modifiers, repeat);
+        assert!(matches!(shortcut(&z(Modifiers::COMMAND, false)), Some(Command::Undo)));
+        assert!(matches!(shortcut(&z(Modifiers::COMMAND | Modifiers::SHIFT, false)), Some(Command::Redo)));
+        assert!(shortcut(&z(Modifiers::COMMAND, true)).is_none());
+        assert!(shortcut(&z(Modifiers::COMMAND | Modifiers::ALT, false)).is_none());
+        let arrow = press(Key::Named(Named::ArrowLeft), Physical::Code(Code::ArrowLeft), Modifiers::NONE, true);
+        assert!(matches!(shortcut(&arrow), Some(Command::Nudge(Direction::Left))));
+    }
+}

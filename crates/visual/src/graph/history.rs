@@ -1,5 +1,5 @@
 use super::node::Incoming;
-use super::{Endpoint, Graph, GraphError, Node, NodeId, Position, Properties, Revision};
+use super::{CommentFrame, Endpoint, FrameId, FrameRect, Graph, GraphError, Node, NodeId, Position, Properties, Revision};
 
 #[derive(Debug)]
 pub(super) struct SlotChange {
@@ -9,6 +9,9 @@ pub(super) struct SlotChange {
 
 #[derive(Debug)]
 pub(super) enum Change {
+    FramePresence { id: FrameId, alternate: Option<CommentFrame> },
+    FrameTitle { id: FrameId, alternate: Box<str> },
+    FrameLayout { id: FrameId, alternate: FrameRect, moves: Vec<(NodeId, Position)> },
     Presence {
         node: (NodeId, Option<Node>),
         outgoing: Vec<SlotChange>,
@@ -34,6 +37,22 @@ pub(super) enum Change {
 impl Change {
     pub fn toggle(&mut self, graph: &mut Graph, revision: Revision) -> Result<(), GraphError> {
         match self {
+            Self::FramePresence { id, alternate } => {
+                let stored = graph.frames.get_mut(id.0).ok_or(GraphError::MissingFrame)?;
+                std::mem::swap(stored, alternate);
+            }
+            Self::FrameTitle { id, alternate } => {
+                let frame = graph.frame_mut(*id)?;
+                std::mem::swap(&mut frame.title, alternate);
+                frame.appearance = revision;
+            }
+            Self::FrameLayout { id, alternate, moves } => {
+                graph.frame(*id).ok_or(GraphError::MissingFrame)?;
+                toggle_moves(graph, moves)?;
+                let frame = graph.frame_mut(*id)?;
+                std::mem::swap(&mut frame.rect, alternate);
+                frame.appearance = revision;
+            }
             Self::Presence { node, outgoing } => {
                 toggle_presence(graph, std::slice::from_mut(node), outgoing)?;
             }

@@ -1,5 +1,5 @@
 use super::node::Incoming;
-use super::{EdgeId, Endpoint, GraphError, Node, NodeId, ValueType};
+use super::{CommentFrame, EdgeId, Endpoint, FrameId, GraphError, Node, NodeId, ValueType};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Link {
@@ -11,9 +11,26 @@ pub struct Link {
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct Graph {
     pub(super) nodes: Vec<Option<Node>>,
+    pub(super) frames: Vec<Option<CommentFrame>>,
 }
 
 impl Graph {
+    pub fn frames(&self) -> impl DoubleEndedIterator<Item = &CommentFrame> {
+        self.frames.iter().filter_map(Option::as_ref)
+    }
+
+    pub fn frame(&self, id: FrameId) -> Option<&CommentFrame> {
+        self.frames.get(id.0).and_then(Option::as_ref)
+    }
+
+    pub fn frame_members(&self, id: FrameId) -> impl Iterator<Item = &Node> {
+        self.frame(id).into_iter().flat_map(move |frame| frame.members.iter().filter_map(move |id| self.node(*id)))
+    }
+
+    pub(super) fn frame_mut(&mut self, id: FrameId) -> Result<&mut CommentFrame, GraphError> {
+        self.frames.get_mut(id.0).and_then(Option::as_mut).ok_or(GraphError::MissingFrame)
+    }
+
     pub fn nodes(&self) -> impl DoubleEndedIterator<Item = &Node> {
         self.nodes.iter().filter_map(Option::as_ref)
     }

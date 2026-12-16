@@ -1,7 +1,7 @@
 use super::{GraphTab, Studio};
 use crate::graph::node_bounds;
 use iced::Rectangle;
-use visual::graph::{GraphError, Node, NodeId, Revision};
+use visual::graph::{FrameId, GraphError, Node, NodeId, Revision};
 
 impl Studio {
     pub(super) fn selected(&self) -> Option<NodeId> {
@@ -21,22 +21,33 @@ impl Studio {
     }
 
     pub(super) fn select(&mut self, id: Option<NodeId>) {
+        self.selected_frame = None;
         let id = id.filter(|id| self.session().graph().node(*id).is_some());
         self.selection.clear();
         self.selection.extend(id);
         self.refresh_selection();
     }
 
+    pub(super) fn select_frame(&mut self, id: FrameId) {
+        self.selection.clear();
+        self.selected_frame = Some(id);
+        self.refresh_selection();
+    }
+
     pub(super) fn refresh_selection(&mut self) {
+        self.selected_frame = self.selected_frame.filter(|id| self.workspace.session().graph().frame(*id).is_some());
         self.selection.retain(|id| self.workspace.session().graph().node(*id).is_some());
         self.symbol = None;
         self.name.clear();
         if let Some(node) = self.selected().and_then(|id| self.workspace.session().graph().node(id)) {
             self.name.push_str(node.title());
+        } else if let Some(frame) = self.selected_frame.and_then(|id| self.workspace.session().graph().frame(id)) {
+            self.name.push_str(frame.title());
         }
     }
 
     pub(super) fn toggle_selection(&mut self, id: NodeId) {
+        self.selected_frame = None;
         if self.session().graph().node(id).is_none() {
             return;
         }
@@ -48,12 +59,14 @@ impl Studio {
     }
 
     pub(super) fn select_all(&mut self) {
+        self.selected_frame = None;
         self.selection.clear();
         self.selection.extend(self.workspace.session().graph().nodes().map(Node::id));
         self.refresh_selection();
     }
 
     pub(super) fn select_area(&mut self, area: Rectangle, additive: bool) {
+        self.selected_frame = None;
         if !additive {
             self.selection.clear();
         }

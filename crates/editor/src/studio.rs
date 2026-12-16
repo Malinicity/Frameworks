@@ -1,4 +1,6 @@
 mod commands;
+mod frames;
+mod keys;
 mod selection;
 mod update;
 mod menu;
@@ -7,6 +9,8 @@ mod workspace;
 mod symbols;
 
 pub use workspace::GraphTab;
+pub use menu::Command;
+pub use keys::shortcut;
 use workspace::Workspace;
 use symbols::{Group, Symbol};
 
@@ -61,6 +65,17 @@ impl Menu {
 #[derive(Clone, Debug)]
 pub enum Message {
     Menu(Menu),
+    Shortcut(Command),
+    FocusCanvas,
+    FocusStep(bool),
+    FocusSearch,
+    FocusPalette,
+    BeginRename,
+    CycleTab(bool),
+    Nudge(crate::graph::Direction),
+    AddFrame,
+    SelectFrame(GraphTab, Revision, visual::graph::FrameId),
+    FrameCommit(GraphTab, Revision, visual::graph::FrameId, visual::graph::FrameRect),
     Copy,
     Cut,
     Paste(Option<Position>),
@@ -136,9 +151,17 @@ impl App {
         }
     }
 
-    pub fn update(&mut self, message: Message) {
-        if let Self::Ready(studio) = self {
-            studio.update(message);
+    pub fn update(&mut self, message: Message) -> iced::Task<Message> {
+        match self {
+            Self::Ready(studio) => studio.update(message),
+            Self::Failed(_) => iced::Task::none(),
+        }
+    }
+
+    pub fn subscription(&self) -> iced::Subscription<Message> {
+        match self {
+            Self::Ready(_) => iced::event::listen_with(keys::unhandled),
+            Self::Failed(_) => iced::Subscription::none(),
         }
     }
 
@@ -159,6 +182,7 @@ pub struct Studio {
     symbol: Option<Symbol>,
     zoom: std::cell::Cell<u16>,
     selection: Vec<NodeId>,
+    selected_frame: Option<visual::graph::FrameId>,
     menu: Option<Menu>,
     context: Option<crate::graph::ContextRequest>,
     clipboard: Option<Fragment>,
@@ -194,6 +218,7 @@ impl Studio {
             symbol: None,
             zoom: std::cell::Cell::new(100),
             selection,
+            selected_frame: None,
             menu: None,
             context: None,
             clipboard: None,

@@ -24,6 +24,17 @@ fn color(ty: ValueType) -> iced::Color {
 
 impl Studio {
     fn inspector_content(&self) -> Element<'_, Message> {
+        if let Some(frame) = self.selected_frame.and_then(|id| self.session().graph().frame(id)) {
+            return column![
+                text(frame.title()).size(16),
+                section("⌄  Comment Frame"),
+                field("Name", text_input("Frame name", &self.name).id(crate::studio::keys::NAME_ID).on_input(Message::Name).on_submit(Message::Rename).padding([6,8]).size(12).width(168)),
+                field("Width", text(frame.rect().width()).size(12)),
+                field("Height", text(frame.rect().height()).size(12)),
+                field("Members", text(self.session().graph().frame_members(frame.id()).count()).size(12)),
+                text("Drag the header to move the frame and its members. Drag the lower right corner to resize.").size(12).color(theme::MUTED),
+            ].spacing(10).into();
+        }
         if self.selection.len() > 1 {
             return column![
                 section("⌄  Selection"),
@@ -58,7 +69,7 @@ impl Studio {
             ].spacing(10).align_y(iced::alignment::Vertical::Center),
             section("⌄  General"),
             property("Type", kind_label(node.kind())),
-            field("Name", text_input("Node name", &self.name).on_input(Message::Name).on_submit(Message::Rename).padding([6,8]).size(12).width(168)),
+            field("Name", text_input("Node name", &self.name).id(crate::studio::keys::NAME_ID).on_input(Message::Name).on_submit(Message::Rename).padding([6,8]).size(12).width(168)),
             field("Target", pick_list(Target::ALL, Some(props.target), Message::SetTarget).text_size(12).width(168)),
             field("Enabled", checkbox(props.enabled).on_toggle(Message::SetEnabled).size(14)),
             section("⌄  Inputs"),
@@ -116,7 +127,7 @@ impl Studio {
         let content = match self.right {
             RightTab::Inspector => self.inspector_content(),
             RightTab::Palette | RightTab::Library => column![
-                text_input("Search nodes…", &self.search).on_input(Message::Search).padding(6),
+                text_input("Search nodes…", &self.search).id(crate::studio::keys::PALETTE_ID).on_input(Message::Search).padding(6),
                 self.catalog(true),
             ].spacing(8).into(),
         };

@@ -1,10 +1,14 @@
-use super::geometry::{COMMENT_FRAME, Minimap, anchor, bounds as node_bounds, extent, origin};
-use super::{CameraAction, GraphView, context};
+mod camera;
+
+use super::geometry::{Minimap, anchor, bounds as node_bounds, origin};
+use super::frames::{FrameDrag, drag_frame, hit_frame};
+use super::{GraphView, context};
 pub(super) use super::coordinates::{drag_position, marquee};
-use crate::studio::{GraphTab, Message};
+use crate::studio::Message;
 use iced::advanced::Shell;
+use iced::advanced::widget::operation::Focusable;
 use iced::{Event, Point, Rectangle, Vector, keyboard, mouse};
-use visual::graph::{Edit, Endpoint, GraphError, NodeId, Position, Revision};
+use visual::graph::{Edit, Endpoint, FrameId, FrameRect, GraphError, NodeId, Position, Revision};
 
 #[derive(Clone, Copy)]
 pub enum Gesture {
@@ -14,6 +18,7 @@ pub enum Gesture {
         start: Point,
         origin: Position,
     },
+    Frame { id: FrameId, revision: Revision, original: FrameRect, start: Point, mode: FrameDrag },
     Marquee {
         start: Point,
         revision: Revision,
@@ -37,6 +42,7 @@ pub struct Interaction {
     pub active: Option<Gesture>,
     seen: Option<u64>,
     modifiers: keyboard::Modifiers,
+    focused: bool,
 }
 
 impl Default for Interaction {
@@ -47,8 +53,15 @@ impl Default for Interaction {
             active: None,
             seen: None,
             modifiers: keyboard::Modifiers::default(),
+            focused: false,
         }
     }
+}
+
+impl Focusable for Interaction {
+    fn is_focused(&self) -> bool { self.focused }
+    fn focus(&mut self) { self.focused = true; }
+    fn unfocus(&mut self) { self.focused = false; }
 }
 
 pub(super) fn hit_pin(view: &GraphView<'_>, point: Point, output: bool, radius: f32) -> Option<Endpoint> {
@@ -74,57 +87,6 @@ pub(super) fn hit_pin(view: &GraphView<'_>, point: Point, output: bool, radius: 
 }
 
 impl Interaction {
-    pub fn apply_request(&mut self, view: &GraphView<'_>, bounds: Rectangle) {
-        if self.seen == Some(view.camera.sequence) || bounds.width <= 0.0 || bounds.height <= 0.0 {
-            return;
-        }
-        self.seen = Some(view.camera.sequence);
-        self.active = None;
-        match view.camera.action {
-            CameraAction::FrameAll | CameraAction::FrameSelection => {
-                let selected = match view.camera.action {
-                    CameraAction::FrameSelection => view.selected,
-                    _ => &[],
-                };
-                if let Some(rect) = extent(view.graph, selected) {
-                    let mut x = rect.x - 25.0;
-                    let mut y = rect.y - 65.0;
-                    let mut right = rect.x + rect.width + 30.0;
-                    let mut bottom = rect.y + rect.height + 25.0;
-                    if selected.is_empty() && view.tab == GraphTab::Event {
-                        x = x.min(COMMENT_FRAME.x - 14.0);
-                        y = y.min(COMMENT_FRAME.y - 14.0);
-                        right = right.max(COMMENT_FRAME.x + COMMENT_FRAME.width + 14.0);
-                        bottom = bottom.max(COMMENT_FRAME.y + COMMENT_FRAME.height + 14.0);
-                    }
-                    let width = right - x;
-                    let height = bottom - y;
-                    self.zoom = ((bounds.width - 20.0) / width)
-                        .min((bounds.height - 15.0) / height)
-                        .clamp(0.25, 1.35);
-                    self.offset = Vector::new(
-                        (bounds.width - width * self.zoom) * 0.5 - x * self.zoom,
-                        (bounds.height - height * self.zoom) * 0.5 - y * self.zoom,
-                    );
-                }
-            }
-            action => {
-                let center = Point::new(bounds.width * 0.5, bounds.height * 0.5);
-                let world = self.world(center);
-                self.zoom = match action {
-                    CameraAction::ZoomIn => self.zoom * 1.15,
-                    CameraAction::ZoomOut => self.zoom / 1.15,
-                    _ => 1.0,
-                }
-                .clamp(0.2, 2.5);
-                self.offset = Vector::new(
-                    center.x - world.x * self.zoom,
-                    center.y - world.y * self.zoom,
-                );
-            }
-        }
-    }
-
     pub fn world(&self, point: Point) -> Point {
         Point::new(
             (point.x - self.offset.x) / self.zoom,
@@ -154,6 +116,7 @@ impl Interaction {
         ) {
             if matches!(event, Event::Window(iced::window::Event::Unfocused)) {
                 self.modifiers = keyboard::Modifiers::default();
+                self.focused = false;
             }
             if let Some(Gesture::Pan { origin, .. }) = self.active {
                 self.offset = origin;
@@ -168,6 +131,23 @@ impl Interaction {
             return;
         }
         let screen = cursor.position_in(bounds);
+        if let Event::Mouse(mouse::Event::ButtonPressed(_)) = event {
+            if screen.is_none() {
+                self.focused = false;
+            } else if !self.focused && !shell.is_event_captured() {
+                self.focused = true;
+                shell.publish(Message::FocusCanvas);
+            }
+        }
+        if let Event::Keyboard(key_event) = event {
+            if self.focused && self.active.is_none() && !view.popup_open && !shell.is_event_captured()
+                && let Some(command) = crate::studio::shortcut(key_event)
+            {
+                shell.publish(Message::Shortcut(command));
+                shell.capture_event();
+            }
+            return;
+        }
         let point = screen.map(|point| self.world(point));
         let radius = 10.0 / self.zoom;
         match event {
@@ -217,6 +197,9 @@ impl Interaction {
                                 origin: node.position(),
                             });
                         }
+                    } else if let Some((id, original, mode)) = hit_frame(view.graph, point) {
+                        shell.publish(Message::SelectFrame(view.tab, view.revision, id));
+                        self.active = Some(Gesture::Frame { id, revision: view.revision, original, start: point, mode });
                     } else {
                         self.active = Some(Gesture::Marquee { start: point, revision: view.revision, additive });
                     }
@@ -259,6 +242,14 @@ impl Interaction {
                         } => {
                             match drag_position(origin, start, point, view.snap) {
                                 Ok(position) if position != origin => shell.publish(Message::MoveGroup(view.tab, revision, id, position)),
+                                Ok(_) => {}
+                                Err(error) => shell.publish(Message::Reject(error)),
+                            }
+                            None
+                        }
+                        Gesture::Frame { id, revision, original, start, mode } => {
+                            match drag_frame(original, start, point, mode, view.snap) {
+                                Ok(rect) if rect != original => shell.publish(Message::FrameCommit(view.tab, revision, id, rect)),
                                 Ok(_) => {}
                                 Err(error) => shell.publish(Message::Reject(error)),
                             }

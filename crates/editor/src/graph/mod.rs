@@ -2,6 +2,7 @@ mod arrangement;
 mod context;
 mod coordinates;
 mod geometry;
+mod frames;
 mod gesture;
 mod paint;
 mod shapes;
@@ -9,13 +10,28 @@ mod shapes;
 pub use arrangement::{Arrangement, arrange};
 pub use context::{ContextRequest, ContextTarget};
 pub use geometry::bounds as node_bounds;
+pub use frames::new_frame_rect;
 
 use crate::studio::{GraphTab, Message};
-use iced::advanced::widget::tree;
+use iced::advanced::widget::{Id, Operation, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, renderer};
 use iced::{Element, Event, Length, Rectangle, Renderer, Size, Theme, mouse};
 use std::cell::{Cell, RefCell};
 use visual::graph::{Graph, NodeId, Revision};
+
+pub const CANVAS_ID: Id = Id::new("frameworks-graph-canvas");
+
+#[derive(Clone, Copy, Debug)]
+pub enum Direction { Left, Right, Up, Down }
+
+impl Direction {
+    pub const fn delta(self, step: i32) -> (i32, i32) {
+        match self {
+            Self::Left => (-step, 0), Self::Right => (step, 0),
+            Self::Up => (0, -step), Self::Down => (0, step),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub enum CameraAction {
@@ -40,6 +56,7 @@ pub struct GraphView<'a> {
     pub snap: bool,
     pub revision: Revision,
     pub selected: &'a [NodeId],
+    pub selected_frame: Option<visual::graph::FrameId>,
     pub camera: CameraRequest,
     pub minimap: bool,
     pub popup_open: bool,
@@ -76,6 +93,17 @@ impl Widget<Message, Theme, Renderer> for GraphView<'_> {
         gesture.apply_request(self, node.bounds());
         self.zoom.set((gesture.zoom * 100.0).round() as u16);
         node
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut tree::Tree,
+        layout: Layout<'_>,
+        _renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let state = tree.state.downcast_mut::<State>();
+        operation.focusable(Some(&CANVAS_ID), layout.bounds(), state.gesture.get_mut());
     }
 
     fn update(

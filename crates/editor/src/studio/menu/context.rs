@@ -20,6 +20,16 @@ impl Studio {
                 ];
                 5
             }
+            ContextTarget::Frame(_) => {
+                entries = [
+                    A("Rename…", "F2", Some(C::Rename)),
+                    A("Frame Selection", "F", Some(C::Camera(CameraAction::FrameSelection))),
+                    D,
+                    A("Delete Frame", "Del", Some(C::Delete)),
+                    D, D, D, D, D,
+                ];
+                4
+            }
             ContextTarget::Node(_) => {
                 entries = [
                     A("Find References", "", Some(C::Dock(DockTab::References))),
