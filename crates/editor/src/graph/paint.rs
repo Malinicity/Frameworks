@@ -12,6 +12,8 @@ use iced::{Border, Color, Point, Rectangle, Renderer, Transformation, Vector, mo
 use std::collections::BTreeMap;
 use visual::graph::{EdgeId, FrameId, GraphError, NodeId, Revision};
 
+mod order;
+
 const GRID: f32 = 20.0;
 
 struct WirePaint {
@@ -26,6 +28,7 @@ struct FramePaint {
 }
 
 pub struct Scene {
+    order: order::DrawOrder,
     group: Group,
     revision: Option<Revision>,
     tab: Option<GraphTab>,
@@ -37,6 +40,7 @@ pub struct Scene {
 impl Default for Scene {
     fn default() -> Self {
         Self {
+            order: order::DrawOrder::default(),
             group: Group::unique(),
             revision: None,
             tab: None,
@@ -115,6 +119,7 @@ impl Scene {
             }
         }
         self.wires.retain(|_, paint| paint.seen == view.revision);
+        self.order.rebuild(view.graph, &self.nodes, &self.wires)?;
         self.revision = Some(view.revision);
         Ok(())
     }
@@ -128,9 +133,9 @@ impl Scene {
         clip: Rectangle,
         cursor: mouse::Cursor,
     ) {
-        if self.sync(view).is_err() {
+        if let Err(error) = self.sync(view) {
             // Never present a partially reconciled projection as valid.
-            quad(renderer, bounds, theme::RED, None);
+            super::projection_failure(renderer, clip, error);
             return;
         }
         let transform =
@@ -219,10 +224,11 @@ impl Scene {
                             quad(renderer, handle(rect), theme::ACCENT, None);
                         }
                     } else {
-                        quad(renderer, rect, theme::RED, None);
+                        super::projection_failure(renderer, clip, GraphError::MissingFrame);
+                        return;
                     }
                 }
-                for paint in self.wires.values() {
+                for paint in self.order.wires(&self.wires) {
                     let bounds = paint.shape.bounds();
                     if bounds.intersects(&visible) {
                         let geometry = paint
@@ -233,7 +239,7 @@ impl Scene {
                         });
                     }
                 }
-                for node in view.graph.nodes() {
+                for node in self.order.nodes(view.graph) {
                     let point = origin(node);
                     let bounds = node_bounds(node);
                     if !bounds.intersects(&visible) {
@@ -252,7 +258,8 @@ impl Scene {
                             },
                         );
                     } else {
-                        quad(renderer, bounds, theme::RED, None);
+                        super::projection_failure(renderer, clip, GraphError::MissingNode);
+                        return;
                     }
                     if view.selected.binary_search(&node.id()).is_ok() {
                         quad(renderer, bounds, Color::TRANSPARENT, Some(theme::ACCENT));
@@ -274,7 +281,7 @@ impl Scene {
                     5.0,
                 );
                 renderer.with_layer(map.rect, |renderer| {
-                    for node in view.graph.nodes() {
+                    for node in self.order.nodes(view.graph) {
                         let color = super::shapes::header_color(node.kind());
                         mini_quad(
                             renderer,

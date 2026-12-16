@@ -7,14 +7,21 @@ impl Studio {
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
         if !matches!(
             &message,
-            Message::Menu(_) | Message::Submenu(_) | Message::Search(_) | Message::Name(_)
+            Message::DockScroll(_)
+                | Message::Menu(_)
+                | Message::Submenu(_)
+                | Message::Search(_)
+                | Message::Name(_)
         ) {
             self.menu = None;
             self.submenu = None;
         }
-        self.context = None;
+        if !matches!(message, Message::DockScroll(_)) {
+            self.context = None;
+        }
         let revision = self.session().revision();
         match message {
+            Message::DockScroll(offset) => self.dock_scroll = offset,
             Message::Shortcut(command) => {
                 if let Some(message) = command.message(self) {
                     return self.update(message);
@@ -108,6 +115,7 @@ impl Studio {
                 }
                 if old != self.workspace.active {
                     self.select(None);
+                    self.status = "Graph opened";
                     self.add_position = None;
                     self.camera.sequence = self.camera.sequence.saturating_add(1);
                     self.camera.action = CameraAction::FrameAll;
@@ -219,7 +227,7 @@ impl Studio {
             Message::Search(value) => self.search = value,
             Message::Name(value) => {
                 self.name = value;
-                self.name_error = None;
+                self.clear_name_error();
             }
             Message::Rename => {
                 if let Some(id) = self.selected_frame {
@@ -321,6 +329,45 @@ mod feedback_tests {
                 .title(),
             "Corrected"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn both_title_fields_recover_without_stale_feedback() -> Result<(), GraphError> {
+        for frame in [false, true] {
+            let mut studio = Studio::new()?;
+            if frame {
+                drop(studio.update(Message::AddFrame));
+            }
+            for value in [" ".repeat(4), String::new(), "界".repeat(81)] {
+                let revision = studio.session().revision();
+                drop(studio.update(Message::Name(value)));
+                drop(studio.update(Message::Rename));
+                assert_eq!(studio.name_error, Some(GraphError::InvalidTitle));
+                assert_eq!(studio.session().revision(), revision);
+                drop(studio.update(Message::Name("x".into())));
+                assert_eq!(studio.name_error, None);
+                assert_ne!(studio.status, GraphError::InvalidTitle.message());
+            }
+            for valid in [
+                "x".to_owned(),
+                "W".repeat(80),
+                "i".repeat(80),
+                "  Árbol 漢字 a\u{301}  ".to_owned(),
+            ] {
+                let before = studio.name.clone();
+                drop(studio.update(Message::Name(valid.clone())));
+                drop(studio.update(Message::Rename));
+                assert_eq!(studio.name, valid.trim());
+                assert_eq!(studio.name_error, None);
+                drop(studio.update(Message::Undo));
+                if valid != "x" {
+                    assert_eq!(studio.name, before);
+                }
+                drop(studio.update(Message::Redo));
+                assert_eq!(studio.name, valid.trim());
+            }
+        }
         Ok(())
     }
 }

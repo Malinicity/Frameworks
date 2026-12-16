@@ -45,18 +45,27 @@ fn title_width(value: &str, size: f32) -> f32 {
     .min_width()
 }
 
-fn fitted_title(mut title: String, width: f32, size: f32) -> String {
+fn fitted_title(title: String, width: f32, size: f32) -> String {
     if title_width(&title, size) <= width {
         return title;
     }
-    while title.pop().is_some() {
-        title.push('…');
-        if title_width(&title, size) <= width {
-            return title;
+    // Value segments extended grapheme clusters. Only measure on cache rebuild.
+    let clusters = iced::widget::text_input::Value::new(&title);
+    let mut low = 0;
+    let mut high = clusters.len();
+    let mut best = String::from("…");
+    while low < high {
+        let mid = low + (high - low) / 2;
+        let mut candidate = clusters.until(mid).to_string();
+        candidate.push('…');
+        if title_width(&candidate, size) <= width {
+            best = candidate;
+            low = mid + 1;
+        } else {
+            high = mid;
         }
-        title.pop();
     }
-    title
+    best
 }
 
 pub(super) fn pin_bit(output: bool, index: usize) -> u8 {
@@ -388,4 +397,23 @@ pub(super) fn comment_geometry(frame: &mut Frame, model: &CommentFrame) {
         12.0,
         Color::from_rgb8(208, 198, 180),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ellipsis_uses_complete_graphemes_and_measured_bounds() {
+        for unit in ["W", "i", "e\u{301}", "漢", "👩‍💻"] {
+            let title = unit.repeat(80);
+            for (limit, size) in [(76.0, 13.0), (130.0, 12.0), (204.0, 13.0)] {
+                let shown = fitted_title(title.clone(), limit, size);
+                assert!(title_width(&shown, size) <= limit);
+                if shown != title {
+                    assert!(shown.ends_with('…'));
+                    assert!(shown.trim_end_matches('…').replace(unit, "").is_empty());
+                }
+            }
+        }
+    }
 }
