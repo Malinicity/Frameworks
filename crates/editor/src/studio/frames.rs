@@ -1,6 +1,6 @@
 use super::{FrameAction, Message, Studio};
 use crate::graph::new_frame_rect;
-use visual::graph::{FrameId, FrameRect, GraphError, MembershipEdit, Node};
+use visual::graph::{FrameId, FrameRect, MembershipEdit, Node};
 
 impl Studio {
     pub(super) fn frame_action_available(&self, id: FrameId, action: FrameAction) -> bool {

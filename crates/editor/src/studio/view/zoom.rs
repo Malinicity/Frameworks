@@ -11,12 +11,15 @@ type State = RefCell<Option<(u16, Paragraph)>>;
 
 fn digits(value: u16) -> ([u8; 4], usize) {
     let value = value.clamp(20, 250);
-    ([
-        b'0' + (value / 100) as u8,
-        b'0' + (value / 10 % 10) as u8,
-        b'0' + (value % 10) as u8,
-        b'%',
-    ], usize::from(value < 100))
+    (
+        [
+            b'0' + (value / 100) as u8,
+            b'0' + (value / 10 % 10) as u8,
+            b'0' + (value % 10) as u8,
+            b'%',
+        ],
+        usize::from(value < 100),
+    )
 }
 
 impl Widget<Message, Theme, Renderer> for Readout<'_> {
@@ -53,27 +56,38 @@ impl Widget<Message, Theme, Renderer> for Readout<'_> {
     ) {
         let value = self.0.get().clamp(20, 250);
         let mut state = tree.state.downcast_ref::<State>().borrow_mut();
-        if state.as_ref().is_none_or(|(previous, _)| *previous != value) {
+        if state
+            .as_ref()
+            .is_none_or(|(previous, _)| *previous != value)
+        {
             let (bytes, skip) = digits(value);
             if let Ok(content) = std::str::from_utf8(&bytes[skip..]) {
-                *state = Some((value, Paragraph::with_text(text::Text {
-                    content,
-                    bounds: Size::new(29.0, 16.0),
-                    size: 12.0.into(),
-                    line_height: text::LineHeight::default(),
-                    font: renderer.default_font(),
-                    align_x: text::Alignment::Left,
-                    align_y: iced::alignment::Vertical::Top,
-                    shaping: text::Shaping::Basic,
-                    wrapping: text::Wrapping::None,
-                })));
+                *state = Some((
+                    value,
+                    Paragraph::with_text(text::Text {
+                        content,
+                        bounds: Size::new(29.0, 16.0),
+                        size: 12.0.into(),
+                        line_height: text::LineHeight::default(),
+                        font: renderer.default_font(),
+                        align_x: text::Alignment::Left,
+                        align_y: iced::alignment::Vertical::Top,
+                        shaping: text::Shaping::Basic,
+                        wrapping: text::Wrapping::None,
+                    }),
+                ));
             }
         }
         if let Some((_, paragraph)) = state.as_ref()
             && let Some(clip) = layout.bounds().intersection(viewport)
         {
             let bounds = layout.bounds();
-            renderer.fill_paragraph(paragraph, Point::new(bounds.x, bounds.y + 1.0), theme::TEXT, clip);
+            renderer.fill_paragraph(
+                paragraph,
+                Point::new(bounds.x, bounds.y + 1.0),
+                theme::TEXT,
+                clip,
+            );
         }
     }
 }
@@ -90,7 +104,14 @@ mod tests {
 
     #[test]
     fn percentage_keeps_repeated_digits_and_clamps() {
-        for (value, expected) in [(0, "20%"), (99, "99%"), (100, "100%"), (110, "110%"), (200, "200%"), (251, "250%")] {
+        for (value, expected) in [
+            (0, "20%"),
+            (99, "99%"),
+            (100, "100%"),
+            (110, "110%"),
+            (200, "200%"),
+            (251, "250%"),
+        ] {
             let (bytes, skip) = digits(value);
             assert_eq!(std::str::from_utf8(&bytes[skip..]), Ok(expected));
         }

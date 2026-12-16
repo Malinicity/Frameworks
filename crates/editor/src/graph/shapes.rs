@@ -41,7 +41,8 @@ fn title_width(value: &str, size: f32) -> f32 {
         align_y: iced::alignment::Vertical::Top,
         shaping: text::Shaping::Advanced,
         wrapping: text::Wrapping::None,
-    }).min_width()
+    })
+    .min_width()
 }
 
 fn fitted_title(mut title: String, width: f32, size: f32) -> String {
