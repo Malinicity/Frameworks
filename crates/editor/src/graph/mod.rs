@@ -1,7 +1,10 @@
+mod context;
 mod geometry;
 mod gesture;
 mod paint;
 mod shapes;
+
+pub use context::{ContextRequest, ContextTarget};
 
 use crate::studio::{GraphTab, Message};
 use iced::advanced::widget::tree;
@@ -35,6 +38,7 @@ pub struct GraphView<'a> {
     pub selected: Option<NodeId>,
     pub camera: CameraRequest,
     pub minimap: bool,
+    pub popup_open: bool,
 }
 
 #[derive(Default)]

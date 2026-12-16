@@ -1,7 +1,7 @@
 use super::GraphView;
 use super::geometry::{COMMENT_FRAME, Minimap, anchor, bounds as node_bounds, origin, size};
 use super::gesture::{Gesture, Interaction};
-use super::shapes::{NodePaint, PIN_RADIUS, WireShape, node_geometry, node_size, tint};
+use super::shapes::{NodePaint, PIN_RADIUS, WireShape, node_geometry, node_size};
 use crate::{studio::GraphTab, theme};
 use iced::advanced::Renderer as _;
 use iced::advanced::graphics::geometry::Renderer as _;
@@ -51,34 +51,9 @@ impl Scene {
             paint.next_links = 0;
         }
         for link in view.graph.edges() {
-            let source = view
-                .graph
-                .node(link.from.node)
-                .ok_or(GraphError::MissingNode)?;
-            let target = view
-                .graph
-                .node(link.to.node)
-                .ok_or(GraphError::MissingNode)?;
-            let output = source
-                .kind()
-                .outputs()
-                .iter()
-                .position(|(p, _)| *p == link.from.pin)
-                .ok_or(GraphError::InvalidPin)?;
-            let input = target
-                .kind()
-                .inputs()
-                .iter()
-                .position(|(p, _)| *p == link.to.pin)
-                .ok_or(GraphError::InvalidPin)?;
-            self.nodes.get_mut(&source.id()).ok_or(GraphError::MissingNode)?.next_links |= super::shapes::pin_bit(true, output);
-            self.nodes.get_mut(&target.id()).ok_or(GraphError::MissingNode)?.next_links |= super::shapes::pin_bit(false, input);
-            let ty = view.graph.connection_type(link.from, link.to)?;
-            let shape = WireShape {
-                from: anchor(source, origin(source), true, output),
-                to: anchor(target, origin(target), false, input),
-                color: tint(ty),
-            };
+            let (shape, output, input) = WireShape::resolve(view.graph, link)?;
+            self.nodes.get_mut(&link.from.node).ok_or(GraphError::MissingNode)?.next_links |= super::shapes::pin_bit(true, output);
+            self.nodes.get_mut(&link.to.node).ok_or(GraphError::MissingNode)?.next_links |= super::shapes::pin_bit(false, input);
             let paint = self.wires.entry(link.id).or_insert_with(|| WirePaint {
                 shape,
                 cache: Cache::new(),
@@ -302,15 +277,13 @@ fn preview(renderer: &mut Renderer, view: &GraphView<'_>, camera: &Interaction, 
                 Some(theme::ACCENT),
             );
         }
-        Some(Gesture::Link { from, .. }) => {
-            if let Some(node) = view.graph.node(from.node)
-                && let Some(index) = node
-                    .kind()
-                    .outputs()
+        Some(Gesture::Link { endpoint, output, .. }) => {
+            if let Some(node) = view.graph.node(endpoint.node)
+                && let Some(index) = (if output { node.kind().outputs() } else { node.kind().inputs() })
                     .iter()
-                    .position(|(pin, _)| *pin == from.pin)
+                    .position(|(pin, _)| *pin == endpoint.pin)
             {
-                let start = anchor(node, origin(node), true, index);
+                let start = anchor(node, origin(node), output, index);
                 let middle = (start.x + point.x) * 0.5;
                 // Fixed-size quad preview: no tessellation, string or temporary
                 // geometry vector on pointer motion.

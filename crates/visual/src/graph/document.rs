@@ -59,6 +59,9 @@ impl Graph {
             .kind()
             .input_type(to.pin)
             .ok_or(GraphError::InvalidPin)?;
+        if from.node == to.node {
+            return Err(GraphError::SelfConnection);
+        }
         if output != input {
             return Err(GraphError::IncompatibleType);
         }

@@ -1,7 +1,10 @@
+mod context;
+
 use super::{DockTab, Menu, Message, RightTab, Studio};
 use crate::{graph::CameraAction, theme};
 use iced::widget::{button, column, container, row, space, text};
 use iced::{Element, Fill};
+use visual::graph::{DisconnectScope, Edit, Endpoint, Position};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Submenu {
@@ -14,6 +17,15 @@ pub enum Submenu {
 #[derive(Clone, Copy)]
 pub(super) enum Command {
     Undo,
+    Copy,
+    Cut,
+    Paste(Option<Position>),
+    AddHere(Position),
+    Disconnect(Endpoint),
+    DisconnectAll(DisconnectScope),
+    DisconnectSelected,
+    ToggleEnabled,
+    ToggleBreakpoint,
     CloseTab,
     Snap,
     Redo,
@@ -35,6 +47,15 @@ impl Command {
     pub(super) fn message(self, studio: &Studio) -> Option<Message> {
         let selected = studio.selected.is_some();
         match self {
+            Self::Copy => selected.then_some(Message::Copy),
+            Self::Cut => selected.then_some(Message::Cut),
+            Self::Paste(position) => studio.clipboard.is_some().then_some(Message::Paste(position)),
+            Self::AddHere(position) => Some(Message::AddHere(position)),
+            Self::Disconnect(endpoint) => studio.session().graph().edges().any(|link| link.to == endpoint).then_some(Message::Commit(studio.workspace.active, studio.session().revision(), Edit::Disconnect(endpoint))),
+            Self::DisconnectAll(scope) => studio.session().graph().edges().any(|link| scope.contains(&link)).then_some(Message::Commit(studio.workspace.active, studio.session().revision(), Edit::DisconnectAll(scope))),
+            Self::DisconnectSelected => studio.selected.and_then(|id| Self::DisconnectAll(DisconnectScope::Node(id)).message(studio)),
+            Self::ToggleEnabled => studio.selected.and_then(|id| studio.session().graph().node(id)).map(|node| Message::SetEnabled(!node.properties().enabled)),
+            Self::ToggleBreakpoint => studio.selected.and_then(|id| studio.session().graph().node(id)).map(|node| Message::SetBreakpoint(!node.properties().breakpoint)),
             Self::CloseTab => Some(Message::CloseGraph(studio.workspace.active)),
             Self::Snap => Some(Message::Snap),
             Self::Undo => studio.session().can_undo().then_some(Message::Undo),
@@ -88,9 +109,9 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Undo", "Ctrl+Z", Some(C::Undo)),
             A("Redo", "Ctrl+Shift+Z", Some(C::Redo)),
             D,
-            A("Cut", "Ctrl+X", None),
-            A("Copy", "Ctrl+C", None),
-            A("Paste", "Ctrl+V", None),
+            A("Cut", "Ctrl+X", Some(C::Cut)),
+            A("Copy", "Ctrl+C", Some(C::Copy)),
+            A("Paste", "Ctrl+V", Some(C::Paste(None))),
             A("Duplicate", "Ctrl+D", Some(C::Duplicate)),
             A("Delete", "Del", Some(C::Delete)),
             A("Select All", "Ctrl+A", None),
@@ -150,7 +171,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Step Into", "F11", None),
             A("Step Over", "F10", None),
             A("Step Out", "Shift+F11", None),
-            A("Toggle Breakpoint", "F9", None),
+            A("Toggle Breakpoint", "F9", Some(C::ToggleBreakpoint)),
             A("Clear Breakpoints", "", None),
             D,
             A("Watches…", "", None),
@@ -214,7 +235,7 @@ fn subentries(menu: Submenu) -> &'static [Entry] {
         Submenu::Connections => &[
             A("Connect Pins…", "", None),
             A("Disconnect Selection", "", None),
-            A("Disconnect All Selected Pins", "", None),
+            A("Disconnect All Selected Pins", "", Some(C::DisconnectSelected)),
         ],
         Submenu::Zoom => &[
             A("Zoom In", "", Some(C::Camera(CameraAction::ZoomIn))),

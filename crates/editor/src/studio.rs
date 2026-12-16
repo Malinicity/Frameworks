@@ -1,3 +1,4 @@
+mod commands;
 mod menu;
 mod view;
 mod workspace;
@@ -12,7 +13,7 @@ use crate::theme;
 use iced::Element;
 use iced::widget::{container, text};
 use menu::Submenu;
-use visual::graph::{Edit, GraphError, Kind, NodeId, Position, Revision, Session};
+use visual::graph::{Edit, GraphError, Kind, NodeId, NodeTemplate, Position, Revision, Session};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Menu {
@@ -58,6 +59,13 @@ impl Menu {
 #[derive(Clone, Debug)]
 pub enum Message {
     Menu(Menu),
+    Copy,
+    Cut,
+    Paste(Option<Position>),
+    AddHere(Position),
+    Reject(GraphError),
+    OpenContext(crate::graph::ContextRequest),
+    DismissPopup,
     OpenGraph(GraphTab),
     CloseGraph(GraphTab),
     ToggleGroup(Group),
@@ -144,6 +152,9 @@ pub struct Studio {
     zoom: std::cell::Cell<u16>,
     selected: Option<NodeId>,
     menu: Option<Menu>,
+    context: Option<crate::graph::ContextRequest>,
+    clipboard: Option<NodeTemplate>,
+    add_position: Option<Position>,
     submenu: Option<Submenu>,
     right: RightTab,
     dock: DockTab,
@@ -174,6 +185,9 @@ impl Studio {
             zoom: std::cell::Cell::new(100),
             selected,
             menu: None,
+            context: None,
+            clipboard: None,
+            add_position: None,
             submenu: None,
             right: RightTab::Inspector,
             dock: DockTab::Source,
@@ -220,8 +234,27 @@ impl Studio {
             self.menu = None;
             self.submenu = None;
         }
+        self.context = None;
         let revision = self.session().revision();
         match message {
+            Message::OpenContext(request) => {
+                if request.tab == self.workspace.active && request.revision == revision {
+                    self.select(request.target.node());
+                    self.context = Some(request);
+                } else {
+                    self.status = GraphError::StaleRevision.message();
+                }
+            }
+            Message::DismissPopup => {}
+            Message::Reject(error) => self.status = error.message(),
+            Message::Copy => self.copy_selection(false),
+            Message::Cut => self.copy_selection(true),
+            Message::Paste(position) => self.paste(position),
+            Message::AddHere(position) => {
+                self.add_position = Some(position);
+                self.right = RightTab::Palette;
+                self.inspector = true;
+            }
             Message::OpenGraph(tab) | Message::CloseGraph(tab) => {
                 let old = self.workspace.active;
                 if matches!(message, Message::OpenGraph(_)) {
@@ -231,6 +264,7 @@ impl Studio {
                 }
                 if old != self.workspace.active {
                     self.select(None);
+                    self.add_position = None;
                     self.camera.sequence = self.camera.sequence.saturating_add(1);
                     self.camera.action = CameraAction::FrameAll;
                 }
@@ -251,6 +285,7 @@ impl Studio {
                 self.submenu = (self.submenu != Some(menu)).then_some(menu);
             }
             Message::Right(tab) => {
+                self.add_position = None;
                 self.right = tab;
                 self.inspector = true;
             }
@@ -296,7 +331,11 @@ impl Studio {
             Message::Add(kind) => {
                 let offset = i32::try_from(self.session().graph().nodes().count())
                     .map_or(0, |count| count.saturating_mul(12));
-                self.commit(revision, Edit::Add(kind, Position::new(100, 50 + offset)));
+                let position = match self.add_position.take() {
+                    Some(position) => position,
+                    None => Position::new(100, 50 + offset),
+                };
+                self.commit(revision, Edit::Add(kind, position));
             }
             Message::Delete => {
                 if let Some(id) = self.selected {
