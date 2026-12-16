@@ -7,7 +7,7 @@ use crate::{studio::GraphTab, theme};
 use iced::advanced::Renderer as _;
 use iced::advanced::graphics::geometry::Renderer as _;
 use iced::advanced::renderer::Quad;
-use iced::widget::canvas::Cache;
+use iced::widget::canvas::{Cache, Group};
 use iced::{Border, Color, Point, Rectangle, Renderer, Transformation, Vector, mouse};
 use std::collections::BTreeMap;
 use visual::graph::{EdgeId, FrameId, GraphError, NodeId, Revision};
@@ -25,8 +25,8 @@ struct FramePaint {
     cache: Cache,
 }
 
-#[derive(Default)]
 pub struct Scene {
+    group: Group,
     revision: Option<Revision>,
     tab: Option<GraphTab>,
     frames: BTreeMap<FrameId, FramePaint>,
@@ -34,8 +34,21 @@ pub struct Scene {
     wires: BTreeMap<EdgeId, WirePaint>,
 }
 
+impl Default for Scene {
+    fn default() -> Self {
+        Self {
+            group: Group::unique(),
+            revision: None,
+            tab: None,
+            frames: BTreeMap::new(),
+            nodes: BTreeMap::new(),
+            wires: BTreeMap::new(),
+        }
+    }
+}
+
 impl Scene {
-    fn sync(&mut self, view: &GraphView<'_>, renderer: &Renderer) -> Result<(), GraphError> {
+    fn sync(&mut self, view: &GraphView<'_>) -> Result<(), GraphError> {
         if self.tab != Some(view.tab) {
             self.frames.clear();
             self.nodes.clear();
@@ -50,19 +63,12 @@ impl Scene {
         for frame in view.graph.frames() {
             let paint = self.frames.entry(frame.id()).or_insert_with(|| FramePaint {
                 appearance: frame.appearance_revision(),
-                cache: Cache::new(),
+                cache: Cache::with_group(self.group),
             });
             if paint.appearance != frame.appearance_revision() {
                 paint.appearance = frame.appearance_revision();
                 paint.cache.clear();
             }
-            drop(
-                paint
-                    .cache
-                    .draw(renderer, frame_bounds(frame.rect()).size(), |canvas| {
-                        super::shapes::comment_geometry(canvas, frame)
-                    }),
-            );
         }
         self.nodes.retain(|id, _| view.graph.node(*id).is_some());
         for node in view.graph.nodes() {
@@ -70,8 +76,8 @@ impl Scene {
                 appearance: node.appearance_revision(),
                 links: 0,
                 next_links: 0,
-                cache: Cache::new(),
-                detail: Cache::new(),
+                cache: Cache::with_group(self.group),
+                detail: Cache::with_group(self.group),
             });
             paint.next_links = 0;
         }
@@ -87,7 +93,7 @@ impl Scene {
                 .next_links |= super::shapes::pin_bit(false, input);
             let paint = self.wires.entry(link.id).or_insert_with(|| WirePaint {
                 shape,
-                cache: Cache::new(),
+                cache: Cache::with_group(self.group),
                 seen: view.revision,
             });
             if paint.shape != shape {
@@ -95,11 +101,6 @@ impl Scene {
                 paint.cache.clear();
             }
             paint.seen = view.revision;
-            drop(
-                paint
-                    .cache
-                    .draw(renderer, shape.bounds().size(), |frame| shape.draw(frame)),
-            );
         }
         for node in view.graph.nodes() {
             let paint = self
@@ -112,13 +113,6 @@ impl Scene {
                 paint.cache.clear();
                 paint.detail.clear();
             }
-            // Both detail levels are prepared on a document revision, not a zoom event.
-            drop(paint.cache.draw(renderer, node_size(node), |frame| {
-                node_geometry(frame, node, paint.links, false)
-            }));
-            drop(paint.detail.draw(renderer, node_size(node), |frame| {
-                node_geometry(frame, node, paint.links, true)
-            }));
         }
         self.wires.retain(|_, paint| paint.seen == view.revision);
         self.revision = Some(view.revision);
@@ -134,7 +128,7 @@ impl Scene {
         clip: Rectangle,
         cursor: mouse::Cursor,
     ) {
-        if self.sync(view, renderer).is_err() {
+        if self.sync(view).is_err() {
             // Never present a partially reconciled projection as valid.
             quad(renderer, bounds, theme::RED, None);
             return;

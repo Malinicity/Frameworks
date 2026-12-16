@@ -1,7 +1,7 @@
 # Frameworks
 
 **Technical canon, engineering constitution, product specification, and execution roadmap**  
-Canon version: 5.2 · December 15, 2026  
+Canon version: 5.3 · December 16, 2026  
 Status: consolidated normative design, revised for product focus and elimination of overengineering; implementation authorization is separate from this document.
 
 **Normative reading.** The mandates in chapters 1–4 take precedence over examples, diagrams, proposed structures, and budgets. The subsystem chapters govern their own contracts; chapters 20–24 establish how compliance is demonstrated without replacing those contracts. Chapter 21 only sequences delivery. Risk tables and examples do not create exceptions. Sections 1.3 and 4 constrain infrastructure cost; they do not reduce any product capability or production guarantee. When two requirements appear incompatible, record the conflict, resolve it through the contract owner, and obtain product-owner approval if a mandate is affected. A technical decision cannot independently revoke a rule. Proposed signatures, commands, crates, and names are not published APIs. This document does not authorize writing code, creating repositories, or changing GAS_Engine.
@@ -130,6 +130,10 @@ Before porting, obtain an exact file and symbol inventory of the chosen revision
 - [godot-rust/gdext](https://github.com/godot-rust/gdext), [book](https://godot-rust.github.io/book/), [API](https://godot-rust.github.io/docs/gdext/master/): technical references; no floating `master` dependency. Validate a compatible version and pin Cargo.lock, toolchain, and Godot API dump. Hot reload reconstructs native state in some situations; do not promise to preserve every instance without testing.
 - [The Rust Reference](https://doc.rust-lang.org/reference/), [Cargo workspaces](https://doc.rust-lang.org/cargo/reference/workspaces.html), [Cargo aliases](https://doc.rust-lang.org/cargo/reference/config.html#alias), [xtask](https://github.com/matklad/cargo-xtask): automation pattern, not dependency on a paid runner.
 - [Godot docs](https://docs.godotengine.org/en/stable/), [GDExtension](https://docs.godotengine.org/en/stable/tutorials/scripting/gdextension/what_is_gdextension.html): `stable`, `latest` and gdext APIs evolve; when implementing, check real declarations of the pinned binding and installed engine.
+
+### 2.4 Mandatory reference-first remediation rule
+
+For every defect, regression, missing capability, gap or architecture/performance problem, inspect how both Orchestrator and Unreal Engine Blueprint/Slate address the corresponding problem before designing the Rust implementation. Record version or source revision, relevant source/API paths, observed behavior, applicable contracts, differences from Frameworks and the resulting decision. If no equivalent exists or evidence is inaccessible, state that explicitly; for Iced/wgpu-specific faults additionally inspect the actual dependency implementation and reproduce on the affected backend. Model proven behavior and principles in original idiomatic Rust, preserving the hexagonal boundary, Iced 0.14, approved UX, semantic types, ownership and existing correctness guarantees. Do not copy third-party implementation, import a second renderer, weaken validation or treat reference similarity as verification. Reproduce, correct and test against acceptance criteria; do not claim closure without evidence.
 
 ## 3. Engineering constitution
 

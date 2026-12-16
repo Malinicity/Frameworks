@@ -169,7 +169,7 @@ impl Studio {
                         );
                     }
                 }
-                entries.into()
+                scrollable(entries).height(Fill).width(Fill).into()
             }
             DockTab::Source => self.source_preview(),
             DockTab::Debugger => column![

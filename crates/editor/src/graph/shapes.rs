@@ -1,5 +1,6 @@
 use super::geometry::{anchor, size};
 use crate::theme;
+use iced::advanced::text::{self, Paragraph as _};
 use iced::widget::canvas::{self, Cache, Frame, Path, Stroke};
 use iced::{Color, Point, Rectangle, Size, Vector};
 use visual::graph::{CommentFrame, Graph, GraphError, Kind, Link, Node, Revision, ValueType};
@@ -23,8 +24,38 @@ fn label(frame: &mut Frame, content: &str, position: Point, size: f32, color: Co
         position,
         size: size.into(),
         color,
+        shaping: text::Shaping::Advanced,
         ..Default::default()
     });
+}
+
+fn title_width(value: &str, size: f32) -> f32 {
+    type Paragraph = <iced::Renderer as text::Renderer>::Paragraph;
+    Paragraph::with_text(text::Text {
+        content: value,
+        bounds: Size::new(f32::INFINITY, f32::INFINITY),
+        size: size.into(),
+        line_height: text::LineHeight::default(),
+        font: iced::Font::default(),
+        align_x: text::Alignment::Left,
+        align_y: iced::alignment::Vertical::Top,
+        shaping: text::Shaping::Advanced,
+        wrapping: text::Wrapping::None,
+    }).min_width()
+}
+
+fn fitted_title(mut title: String, width: f32, size: f32) -> String {
+    if title_width(&title, size) <= width {
+        return title;
+    }
+    while title.pop().is_some() {
+        title.push('…');
+        if title_width(&title, size) <= width {
+            return title;
+        }
+        title.pop();
+    }
+    title
 }
 
 pub(super) fn pin_bit(output: bool, index: usize) -> u8 {
@@ -75,6 +106,7 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, links: u8, detail: b
         _ => "",
     });
     title.push_str(node.title());
+    let title = fitted_title(title, metrics.width - 24.0, 13.0);
     label(
         frame,
         &title,
@@ -347,6 +379,7 @@ pub(super) fn comment_geometry(frame: &mut Frame, model: &CommentFrame) {
     frame.stroke(&header, Stroke::default().with_color(border));
     let mut title = String::from("▤  ");
     title.push_str(model.title());
+    let title = fitted_title(title, bounds.width - 28.0, 12.0);
     label(
         frame,
         &title,

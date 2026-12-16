@@ -395,7 +395,7 @@ impl Studio {
                 .on_press_maybe(message),
             );
         }
-        opaque(container(items).padding(5).width(258).style(theme::popup)).into()
+        opaque(container(items).padding(5).width(258).style(theme::popup))
     }
 
     pub(super) fn menu_panel(&self, menu: Menu) -> Element<'_, Message> {

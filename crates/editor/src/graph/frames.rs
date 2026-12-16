@@ -60,8 +60,8 @@ pub fn new_frame_rect(
         let y = integer(f64::from(bounds.y).floor() - 52.0)?;
         return FrameRect::new(
             Position::new(x, y),
-            (bounds.width.ceil() + 48.0) as u32,
-            (bounds.height.ceil() + 76.0) as u32,
+            ((bounds.width.ceil() + 48.0) as u32).max(FrameRect::MIN_WIDTH),
+            ((bounds.height.ceil() + 76.0) as u32).max(FrameRect::MIN_HEIGHT),
         );
     }
     let position = match position {
@@ -104,5 +104,33 @@ pub fn drag_frame(
                 ),
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use visual::graph::{Edit, Kind, Session};
+
+    #[test]
+    fn every_kind_fits_a_valid_comment_frame() -> Result<(), GraphError> {
+        let mut session = Session::new(32, 64)?;
+        for kind in Kind::ALL {
+            let id = session
+                .apply(session.revision(), Edit::Add(kind, Position::new(0, 0)))?
+                .ok_or(GraphError::MissingNode)?;
+            let rect = new_frame_rect(session.graph(), &[id], None)?;
+            let node = session.graph().node(id).ok_or(GraphError::MissingNode)?;
+            let bounds = super::super::geometry::bounds(node);
+            let frame = frame_bounds(rect);
+            assert!(frame.x <= bounds.x && frame.y <= bounds.y);
+            assert!(frame.x + frame.width >= bounds.x + bounds.width);
+            assert!(frame.y + frame.height >= bounds.y + bounds.height);
+            let frame_id = session.add_frame(session.revision(), "Comment", rect, &[id])?;
+            session.undo(session.revision())?;
+            assert!(session.graph().frame(frame_id).is_none());
+            assert!(session.graph().node(id).is_some());
+        }
+        Ok(())
     }
 }

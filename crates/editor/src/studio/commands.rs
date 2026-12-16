@@ -2,6 +2,8 @@ use super::Studio;
 use crate::graph::{Arrangement, Direction, arrange};
 use visual::graph::{Edit, Fragment, GraphError, NodeId, Position};
 
+pub(super) const PASTE_STEP: i32 = 35;
+
 impl Studio {
     pub(super) fn copy_selection(&mut self, cut: bool) {
         let fragment = match Fragment::capture(self.session().graph(), &self.selection) {
@@ -24,6 +26,7 @@ impl Studio {
             self.select(None);
         }
         self.clipboard = Some(fragment);
+        self.paste_offset = PASTE_STEP;
         self.status = if cut {
             "Selection cut"
         } else {
@@ -31,11 +34,11 @@ impl Studio {
         };
     }
 
-    fn offset(fragment: &Fragment) -> Position {
-        Position::new(
-            fragment.origin().x().saturating_add(35),
-            fragment.origin().y().saturating_add(35),
-        )
+    fn offset(fragment: &Fragment, offset: i32) -> Result<Position, GraphError> {
+        Ok(Position::new(
+            fragment.origin().x().checked_add(offset).ok_or(GraphError::Exhausted)?,
+            fragment.origin().y().checked_add(offset).ok_or(GraphError::Exhausted)?,
+        ))
     }
 
     fn finish_paste(&mut self, result: Result<Vec<NodeId>, GraphError>) {
@@ -56,15 +59,22 @@ impl Studio {
             self.status = "Clipboard is empty";
             return;
         };
-        let position = match position {
-            Some(position) => position,
-            None => Self::offset(fragment),
+        let cascade = position.is_none();
+        let position = match position.map_or_else(|| Self::offset(fragment, self.paste_offset), Ok) {
+            Ok(position) => position,
+            Err(error) => {
+                self.status = error.message();
+                return;
+            }
         };
         let revision = self.workspace.session().revision();
         let result = self
             .workspace
             .session_mut()
             .paste_fragment(revision, fragment, position);
+        if cascade && result.is_ok() {
+            self.paste_offset = self.paste_offset.saturating_add(PASTE_STEP);
+        }
         self.finish_paste(result);
     }
 
@@ -75,7 +85,7 @@ impl Studio {
                 self.workspace.session_mut().paste_fragment(
                     revision,
                     &fragment,
-                    Self::offset(&fragment),
+                    Self::offset(&fragment, PASTE_STEP)?,
                 )
             });
         self.finish_paste(result);
@@ -174,5 +184,33 @@ impl Studio {
     pub(super) fn arrange_selection(&mut self, arrangement: Arrangement) {
         let result = arrange(self.session().graph(), &self.selection, arrangement);
         self.apply_positions(result);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_paste_offsets_without_changing_context_position() -> Result<(), GraphError> {
+        let mut studio = Studio::new()?;
+        let original = studio.selected().ok_or(GraphError::MissingNode)?;
+        let origin = studio.session().graph().node(original).ok_or(GraphError::MissingNode)?.position();
+        studio.copy_selection(false);
+        for step in [PASTE_STEP, PASTE_STEP * 2] {
+            studio.paste(None);
+            let id = studio.selected().ok_or(GraphError::MissingNode)?;
+            assert_eq!(studio.session().graph().node(id).ok_or(GraphError::MissingNode)?.position(),
+                Position::new(origin.x() + step, origin.y() + step));
+        }
+        let point = Position::new(800, 700);
+        studio.paste(Some(point));
+        let id = studio.selected().ok_or(GraphError::MissingNode)?;
+        assert_eq!(studio.session().graph().node(id).ok_or(GraphError::MissingNode)?.position(), point);
+        studio.paste(None);
+        let id = studio.selected().ok_or(GraphError::MissingNode)?;
+        assert_eq!(studio.session().graph().node(id).ok_or(GraphError::MissingNode)?.position(),
+            Position::new(origin.x() + PASTE_STEP * 3, origin.y() + PASTE_STEP * 3));
+        Ok(())
     }
 }

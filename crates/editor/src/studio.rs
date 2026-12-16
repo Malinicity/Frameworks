@@ -201,6 +201,7 @@ pub struct Studio {
     menu: Option<Menu>,
     context: Option<crate::graph::ContextRequest>,
     clipboard: Option<Fragment>,
+    paste_offset: i32,
     add_position: Option<Position>,
     submenu: Option<Submenu>,
     right: RightTab,
@@ -209,6 +210,7 @@ pub struct Studio {
     minimap: bool,
     search: String,
     name: String,
+    name_error: Option<GraphError>,
     status: &'static str,
     explorer: bool,
     inspector: bool,
@@ -243,6 +245,7 @@ impl Studio {
             menu: None,
             context: None,
             clipboard: None,
+            paste_offset: commands::PASTE_STEP,
             add_position: None,
             submenu: None,
             right: RightTab::Inspector,
@@ -251,6 +254,7 @@ impl Studio {
             minimap: true,
             search: String::new(),
             name,
+            name_error: None,
             status: "Sample document · Godot disconnected",
             explorer: true,
             inspector: true,
@@ -263,12 +267,18 @@ impl Studio {
     }
 
     fn commit(&mut self, revision: Revision, edit: Edit) {
+        let rename = matches!(&edit, Edit::Rename(..));
         match self.workspace.session_mut().apply(revision, edit) {
             Ok(id) => {
                 self.select(id);
                 self.status = "Edit accepted · document modified";
             }
-            Err(error) => self.status = error.message(),
+            Err(error) => {
+                if rename {
+                    self.name_error = Some(error);
+                }
+                self.status = error.message();
+            }
         }
     }
 }

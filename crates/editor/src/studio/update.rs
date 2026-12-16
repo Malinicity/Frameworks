@@ -217,7 +217,10 @@ impl Studio {
                 };
             }
             Message::Search(value) => self.search = value,
-            Message::Name(value) => self.name = value,
+            Message::Name(value) => {
+                self.name = value;
+                self.name_error = None;
+            }
             Message::Rename => {
                 if let Some(id) = self.selected_frame {
                     self.rename_frame(id);
@@ -277,6 +280,31 @@ mod tests {
         drop(studio.update(Message::DismissPopup));
         assert!(studio.context.is_none());
         assert_eq!(studio.session().revision(), revision);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod feedback_tests {
+    use super::*;
+
+    #[test]
+    fn rejected_names_keep_model_and_visible_error() -> Result<(), GraphError> {
+        let mut studio = Studio::new()?;
+        let id = studio.selected().ok_or(GraphError::MissingNode)?;
+        let revision = studio.session().revision();
+        let original = studio.name.clone();
+        for invalid in [String::new(), "W".repeat(81)] {
+            drop(studio.update(Message::Name(invalid)));
+            drop(studio.update(Message::Rename));
+            assert_eq!(studio.name_error, Some(GraphError::InvalidTitle));
+            assert_eq!(studio.session().revision(), revision);
+            assert_eq!(studio.session().graph().node(id).ok_or(GraphError::MissingNode)?.title(), original);
+        }
+        drop(studio.update(Message::Name(String::from("Corrected"))));
+        drop(studio.update(Message::Rename));
+        assert_eq!(studio.name_error, None);
+        assert_eq!(studio.session().graph().node(id).ok_or(GraphError::MissingNode)?.title(), "Corrected");
         Ok(())
     }
 }
