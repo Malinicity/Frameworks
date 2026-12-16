@@ -1,6 +1,6 @@
 use super::property;
 use crate::studio::view::{action, flat, icon_action, line};
-use crate::studio::{DockTab, Message, Studio};
+use crate::studio::{DOCK_SCROLL_ID, DockTab, GraphTab, Message, Studio};
 use crate::{icons::Icon, theme};
 use iced::widget::{column, container, row, scrollable, space, text};
 use iced::{Element, Fill};
@@ -12,8 +12,8 @@ fn visible_rows(count: usize, offset: u32, stride: u32) -> std::ops::Range<usize
     first.saturating_sub(BUFFER)..(first + 2 * BUFFER).min(count)
 }
 
-fn scroll(viewport: scrollable::Viewport) -> Message {
-    Message::DockScroll(viewport.absolute_offset().y as u32)
+fn scroll(dock: DockTab, graph: GraphTab) -> impl Fn(scrollable::Viewport) -> Message {
+    move |viewport| Message::DockScroll(dock, graph, viewport.absolute_offset().y as u32)
 }
 
 const BOTTOM_HEIGHT: u32 = 250;
@@ -114,7 +114,8 @@ impl Studio {
         }
         row![
             scrollable(container(lines).padding([10, 0]))
-                .on_scroll(scroll)
+                .id(DOCK_SCROLL_ID)
+                .on_scroll(scroll(DockTab::Source, self.workspace.active))
                 .height(Fill)
                 .width(Fill),
             container(space::vertical()).width(1).style(theme::divider),
@@ -213,14 +214,18 @@ impl Studio {
                                         Some(Message::Select(Some(from.id()))),
                                         false
                                     )
+                                    .width(Fill)
                                     .clip(true)
                                 )
+                                .width(Fill)
                                 .max_width(320),
                                 text("→").color(theme::MUTED),
                                 container(
                                     flat(to.title(), Some(Message::Select(Some(to.id()))), false)
+                                        .width(Fill)
                                         .clip(true)
                                 )
+                                .width(Fill)
                                 .max_width(320),
                             ]
                             .spacing(5)
@@ -234,7 +239,8 @@ impl Studio {
                         .push(space::vertical().height(((count - range.end) * 34 - 7) as f32));
                 }
                 scrollable(entries)
-                    .on_scroll(scroll)
+                    .id(DOCK_SCROLL_ID)
+                    .on_scroll(scroll(DockTab::References, self.workspace.active))
                     .height(Fill)
                     .width(Fill)
                     .into()

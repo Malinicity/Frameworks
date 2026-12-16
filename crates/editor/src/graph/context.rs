@@ -1,10 +1,9 @@
 use super::GraphView;
-use super::geometry::bounds as node_bounds;
-use super::gesture::hit_pin;
+use super::geometry::{NodeHit, hit_node};
 use super::shapes::WireShape;
 use crate::studio::GraphTab;
 use iced::{Point, Rectangle};
-use visual::graph::{Endpoint, FrameId, Link, NodeId, Position, Revision};
+use visual::graph::{Endpoint, FrameId, Graph, Link, NodeId, Position, Revision};
 
 #[derive(Clone, Copy, Debug)]
 pub enum ContextTarget {
@@ -43,25 +42,18 @@ pub(super) fn request(
     bounds: Rectangle,
     radius: f32,
 ) -> ContextRequest {
-    let target = if let Some(endpoint) = hit_pin(view, world, true, radius) {
-        ContextTarget::Output(endpoint)
-    } else if let Some(endpoint) = hit_pin(view, world, false, radius) {
-        ContextTarget::Input(endpoint)
-    } else if let Some(node) = view
-        .graph
-        .nodes()
-        .rev()
-        .find(|node| node_bounds(node).contains(world))
-    {
-        ContextTarget::Node(node.id())
-    } else if let Some((id, _, _)) = super::frames::hit_frame(view.graph, world) {
-        ContextTarget::Frame(id)
-    } else {
-        let wire = view.graph.edges().find(|link| {
-            WireShape::resolve(view.graph, *link)
-                .is_ok_and(|(shape, _, _)| shape.hit(world, radius))
-        });
-        wire.map_or(ContextTarget::Canvas, ContextTarget::Wire)
+    let target = match hit_node(view.graph, world, radius) {
+        Some(NodeHit::Pin(endpoint, true)) => ContextTarget::Output(endpoint),
+        Some(NodeHit::Pin(endpoint, false)) => ContextTarget::Input(endpoint),
+        Some(NodeHit::Body(node)) => ContextTarget::Node(node.id()),
+        None => {
+            if let Some((id, _, _)) = super::frames::hit_frame(view.graph, world) {
+                ContextTarget::Frame(id)
+            } else {
+                hit_wire(view.graph, world, radius)
+                    .map_or(ContextTarget::Canvas, ContextTarget::Wire)
+            }
+        }
     };
     ContextRequest {
         tab: view.tab,
@@ -72,5 +64,85 @@ pub(super) fn request(
             screen.x.min(bounds.x + (bounds.width - 264.0).max(0.0)),
             screen.y.min(bounds.y + (bounds.height - 292.0).max(0.0)),
         ),
+    }
+}
+
+fn hit_wire(graph: &Graph, point: Point, radius: f32) -> Option<Link> {
+    // Closest curve wins; equal distances use reverse painter order.
+    graph
+        .edges()
+        .filter_map(|link| {
+            let (shape, _, _) = WireShape::resolve(graph, link).ok()?;
+            shape.hit_distance(point, radius).map(|distance| (distance, link))
+        })
+        .min_by(|(a, first), (b, second)| {
+            a.total_cmp(b).then_with(|| second.id.cmp(&first.id))
+        })
+        .map(|(_, link)| link)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use visual::graph::{Edit, GraphError, Kind, Pin, Session};
+
+    #[test]
+    fn coincident_wire_context_targets_topmost_identity() -> Result<(), GraphError> {
+        let mut session = Session::new(8, 16)?;
+        let source = session
+            .apply(session.revision(), Edit::Add(Kind::Health, Position::new(0, 0)))?
+            .ok_or(GraphError::MissingNode)?;
+        let from = Endpoint { node: source, pin: Pin::Value };
+        for _ in 0..2 {
+            let target = session
+                .apply(session.revision(), Edit::Add(Kind::Subtract, Position::new(250, 0)))?
+                .ok_or(GraphError::MissingNode)?;
+            session.apply(
+                session.revision(),
+                Edit::Connect(from, Endpoint { node: target, pin: Pin::Left }),
+            )?;
+        }
+        let top = session.graph().edges().max_by_key(|link| link.id)
+            .ok_or(GraphError::InvalidPin)?;
+        let (shape, _, _) = WireShape::resolve(session.graph(), top)?;
+        let point = Point::new((shape.from.x + shape.to.x) * 0.5, shape.from.y);
+        assert_eq!(hit_wire(session.graph(), point, 4.0).map(|link| link.id), Some(top.id));
+        session.apply(session.revision(), Edit::Disconnect(top.to))?;
+        assert_eq!(session.graph().edges().count(), 1);
+        assert_ne!(hit_wire(session.graph(), point, 4.0).map(|link| link.id), Some(top.id));
+        assert!(hit_wire(session.graph(), point, 4.0).is_some());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod distance_tests {
+    use super::*;
+    use visual::graph::{Edit, GraphError, Kind, Pin, Session};
+
+    #[test]
+    fn closer_wire_wins_over_newer_nearby_wire() -> Result<(), GraphError> {
+        let mut session = Session::new(8, 16)?;
+        for y in [0, 8] {
+            let source = session
+                .apply(session.revision(), Edit::Add(Kind::Health, Position::new(0, y)))?
+                .ok_or(GraphError::MissingNode)?;
+            let target = session
+                .apply(session.revision(), Edit::Add(Kind::Subtract, Position::new(250, y)))?
+                .ok_or(GraphError::MissingNode)?;
+            session.apply(
+                session.revision(),
+                Edit::Connect(
+                    Endpoint { node: source, pin: Pin::Value },
+                    Endpoint { node: target, pin: Pin::Left },
+                ),
+            )?;
+        }
+        let first = session.graph().edges().min_by_key(|link| link.id)
+            .ok_or(GraphError::InvalidPin)?;
+        let (shape, _, _) = WireShape::resolve(session.graph(), first)?;
+        let point = Point::new((shape.from.x + shape.to.x) * 0.5, shape.from.y);
+        assert_eq!(hit_wire(session.graph(), point, 10.0).map(|link| link.id), Some(first.id));
+        Ok(())
     }
 }

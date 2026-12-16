@@ -1,5 +1,5 @@
 use iced::{Point, Rectangle, Size};
-use visual::graph::{Graph, Kind, Node, NodeId};
+use visual::graph::{Endpoint, Graph, Kind, Node, NodeId};
 
 pub fn origin(node: &Node) -> Point {
     Point::new(node.position().x() as f32, node.position().y() as f32)
@@ -28,9 +28,13 @@ pub fn bounds(node: &Node) -> Rectangle {
 }
 
 pub fn anchor(node: &Node, position: Point, output: bool, index: usize) -> Point {
+    anchor_in(Rectangle::new(position, size(node)), output, index)
+}
+
+fn anchor_in(rect: Rectangle, output: bool, index: usize) -> Point {
     Point::new(
-        position.x + if output { size(node).width } else { 0.0 },
-        position.y + 45.0 + index as f32 * 25.0,
+        rect.x + if output { rect.width } else { 0.0 },
+        rect.y + 45.0 + index as f32 * 25.0,
     )
 }
 
@@ -89,5 +93,96 @@ impl Minimap {
             (point.x - self.rect.x - 5.0) / self.scale + self.world.x,
             (point.y - self.rect.y - 5.0) / self.scale + self.world.y,
         )
+    }
+}
+
+pub(super) enum NodeHit<'a> {
+    Body(&'a Node),
+    Pin(Endpoint, bool),
+}
+
+/// Reverse painter order is authoritative for both body and pin hot zones.
+/// A covered pin must never intercept a visible node's gesture.
+pub(super) fn hit_node(graph: &Graph, point: Point, radius: f32) -> Option<NodeHit<'_>> {
+    let radius_squared = radius * radius;
+    for node in graph.nodes().rev() {
+        let rect = bounds(node);
+        if point.x < rect.x - radius
+            || point.x > rect.x + rect.width + radius
+            || point.y < rect.y - radius
+            || point.y > rect.y + rect.height + radius
+        {
+            continue;
+        }
+        let mut nearest = None;
+        for (output, pins) in [(true, node.kind().outputs()), (false, node.kind().inputs())] {
+            for (index, (pin, _)) in pins.iter().enumerate() {
+                let delta = anchor_in(rect, output, index) - point;
+                let distance = delta.x * delta.x + delta.y * delta.y;
+                if distance <= radius_squared
+                    && nearest.is_none_or(|(best, _, _)| distance < best)
+                {
+                    nearest = Some((
+                        distance,
+                        Endpoint {
+                            node: node.id(),
+                            pin: *pin,
+                        },
+                        output,
+                    ));
+                }
+            }
+        }
+        if let Some((_, endpoint, output)) = nearest {
+            return Some(NodeHit::Pin(endpoint, output));
+        }
+        if rect.contains(point) {
+            return Some(NodeHit::Body(node));
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use visual::graph::{Edit, GraphError, Pin, Position, Session};
+
+    #[test]
+    fn covered_pin_cannot_intercept_top_node() -> Result<(), GraphError> {
+        let mut session = Session::new(8, 16)?;
+        let lower = session
+            .apply(session.revision(), Edit::Add(Kind::Health, Position::new(0, 0)))?
+            .ok_or(GraphError::MissingNode)?;
+        let upper = session
+            .apply(session.revision(), Edit::Add(Kind::Boolean, Position::new(100, 0)))?
+            .ok_or(GraphError::MissingNode)?;
+        let node = session.graph().node(lower).ok_or(GraphError::MissingNode)?;
+        let point = anchor(node, origin(node), true, 0);
+        assert!(matches!(
+            hit_node(session.graph(), point, 10.0),
+            Some(NodeHit::Body(node)) if node.id() == upper
+        ));
+        session.apply(session.revision(), Edit::Delete(upper))?;
+        assert!(matches!(
+            hit_node(session.graph(), point, 10.0),
+            Some(NodeHit::Pin(endpoint, true)) if endpoint.node == lower
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn nearest_pin_wins_when_hot_zones_overlap() -> Result<(), GraphError> {
+        let mut session = Session::new(8, 16)?;
+        let id = session
+            .apply(session.revision(), Edit::Add(Kind::Branch, Position::new(0, 0)))?
+            .ok_or(GraphError::MissingNode)?;
+        let node = session.graph().node(id).ok_or(GraphError::MissingNode)?;
+        let point = anchor(node, origin(node), true, 1);
+        assert!(matches!(
+            hit_node(session.graph(), point, 50.0),
+            Some(NodeHit::Pin(endpoint, true)) if endpoint.node == id && endpoint.pin == Pin::False
+        ));
+        Ok(())
     }
 }

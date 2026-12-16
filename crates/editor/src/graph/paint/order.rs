@@ -9,6 +9,7 @@ use visual::graph::{Graph, GraphError, Node};
 #[derive(Default)]
 pub(super) struct DrawOrder {
     nodes: Vec<(i32, i32, Reverse<NodeId>, u8)>,
+    stacked: Vec<(NodeId, NodeId)>,
     wires: Vec<([u32; 4], Reverse<EdgeId>)>,
 }
 
@@ -20,7 +21,11 @@ impl DrawOrder {
         wires: &BTreeMap<EdgeId, WirePaint>,
     ) -> Result<(), GraphError> {
         self.nodes.clear();
+        self.stacked.clear();
         self.wires.clear();
+        self.stacked
+            .try_reserve(nodes.len())
+            .map_err(|_| GraphError::Capacity)?;
         self.nodes
             .try_reserve(nodes.len())
             .map_err(|_| GraphError::Capacity)?;
@@ -33,12 +38,13 @@ impl DrawOrder {
             self.nodes.push((p.x(), p.y(), Reverse(node.id()), links));
         }
         self.nodes.sort_unstable();
+        let stacked = &mut self.stacked;
         self.nodes
             .dedup_by(|(x, y, Reverse(id), pins), (a, b, Reverse(top), other)| {
                 if x != a || y != b || pins != other {
                     return false;
                 }
-                graph
+                let same = graph
                     .node(*id)
                     .zip(graph.node(*top))
                     .is_some_and(|(lower, upper)| {
@@ -46,8 +52,13 @@ impl DrawOrder {
                             && upper.properties() == lower.properties()
                             && upper.kind() == lower.kind()
                             && upper.title() == lower.title()
-                    })
+                    });
+                if same {
+                    stacked.push((*top, *id));
+                }
+                same
             });
+        self.stacked.sort_unstable();
         self.nodes.sort_unstable_by_key(|entry| entry.2.0);
         for (&id, wire) in wires {
             let shape = wire.shape;
@@ -72,6 +83,22 @@ impl DrawOrder {
             });
         self.wires.sort_unstable_by_key(|entry| entry.1.0);
         Ok(())
+    }
+
+    /// The outline represents a coincident projection containing a selection;
+    /// the actual selected identities and editing targets remain in the model.
+    pub(super) fn is_selected(&self, id: NodeId, selection: &[NodeId]) -> bool {
+        if selection.binary_search(&id).is_ok() {
+            return true;
+        }
+        if selection.is_empty() {
+            return false;
+        }
+        let start = self.stacked.partition_point(|(top, _)| *top < id);
+        self.stacked[start..]
+            .iter()
+            .take_while(|(top, _)| *top == id)
+            .any(|(_, member)| selection.binary_search(member).is_ok())
     }
 
     pub(super) fn nodes<'a>(&'a self, graph: &'a Graph) -> impl Iterator<Item = &'a Node> {
@@ -123,6 +150,8 @@ mod tests {
                 ),
             )?;
         }
+        let lower = sources.first().copied().ok_or(GraphError::MissingNode)?;
+        let top = sources.last().copied().ok_or(GraphError::MissingNode)?;
         let mut scene = Scene::default();
         let mut check = |s: &Session, nodes, wires| -> Result<(), GraphError> {
             scene.sync(&GraphView {
@@ -141,10 +170,13 @@ mod tests {
             assert_eq!(scene.order.wires(&scene.wires).count(), wires);
             assert_eq!(s.graph().nodes().count(), 4);
             assert_eq!(s.graph().edges().count(), 2);
+            assert!(scene.order.nodes(s.graph()).any(|node| node.id() == top));
+            assert!(!scene.order.is_selected(top, &[]));
+            assert!(scene.order.is_selected(top, &[top]));
+            assert_eq!(scene.order.is_selected(top, &[lower]), nodes == 2);
             Ok(())
         };
         check(&session, 2, 1)?;
-        let top = sources.last().copied().ok_or(GraphError::MissingNode)?;
         session.apply(session.revision(), Edit::Move(top, Position::new(20, 0)))?;
         check(&session, 3, 2)?;
         session.undo(session.revision())?;

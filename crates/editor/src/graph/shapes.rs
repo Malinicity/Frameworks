@@ -285,17 +285,18 @@ impl WireShape {
         )
     }
 
-    pub(super) fn hit(self, point: Point, radius: f32) -> bool {
+    pub(super) fn hit_distance(self, point: Point, radius: f32) -> Option<f32> {
         let bounds = self.bounds();
         if point.x < bounds.x - radius
             || point.x > bounds.x + bounds.width + radius
             || point.y < bounds.y - radius
             || point.y > bounds.y + bounds.height + radius
         {
-            return false;
+            return None;
         }
         let (a, b) = self.controls();
         let mut previous = self.from;
+        let mut closest = f32::INFINITY;
         for step in 1..=24 {
             let t = step as f32 / 24.0;
             let u = 1.0 - t;
@@ -319,12 +320,10 @@ impl WireShape {
             };
             let x = delta.x - line.x * projection;
             let y = delta.y - line.y * projection;
-            if x * x + y * y <= radius * radius {
-                return true;
-            }
+            closest = closest.min(x * x + y * y);
             previous = next;
         }
-        false
+        (closest <= radius * radius).then_some(closest)
     }
 
     fn reach(self) -> f32 {
