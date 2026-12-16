@@ -20,9 +20,23 @@ pub fn prefer_console(path: PathBuf) -> PathBuf {
 }
 
 fn resolve_godot(explicit: Option<PathBuf>) -> io::Result<PathBuf> {
-    if let Some(path) = explicit.or_else(|| env::var_os("GODOT_EXE").map(PathBuf::from)) {
+    // Keep direct Cargo/IDE and xtask builds on the same configured executable.
+    // Preserve the absolute binding path verbatim to avoid changing Cargo's
+    // environment fingerprint between IDE and xtask invocations.
+    let configured = explicit
+        .map(|path| (path, false))
+        .or_else(|| env::var_os("GDRUST_GODOT_BIN").map(|path| (PathBuf::from(path), true)))
+        .or_else(|| env::var_os("GODOT_EXE").map(|path| (PathBuf::from(path), false)));
+    if let Some((path, binding_path)) = configured {
+        if binding_path && !path.is_absolute() {
+            return Err(failure("GDRUST_GODOT_BIN must be an absolute executable path"));
+        }
         if path.is_file() {
-            return Ok(prefer_console(path.canonicalize()?));
+            return if binding_path {
+                Ok(path)
+            } else {
+                Ok(prefer_console(path.canonicalize()?))
+            };
         }
         return Err(failure(
             ["Godot executable not found: ", &path.to_string_lossy()].concat(),
@@ -45,7 +59,7 @@ fn resolve_godot(explicit: Option<PathBuf>) -> io::Result<PathBuf> {
             return Ok(prefer_console(candidate.canonicalize()?));
         }
     }
-    Err(failure("Godot 4.8 stable not found; pass --godot PATH"))
+    Err(failure("Godot 4.8 stable not found; set GDRUST_GODOT_BIN or pass --godot PATH"))
 }
 
 pub fn prepare(runner: &mut Runner, explicit: Option<PathBuf>) -> io::Result<PathBuf> {
