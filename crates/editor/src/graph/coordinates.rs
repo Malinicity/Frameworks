@@ -16,7 +16,7 @@ pub(super) fn drag_position(origin: Position, start: Point, end: Point, snap: bo
     }
     let quantize = |value: f64| {
         let value = if snap { (value / 20.0).round() * 20.0 } else { value.round() };
-        if value.is_finite() && value >= f64::from(i32::MIN) && value <= f64::from(i32::MAX) {
+        if (f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&value) {
             Ok(value as i32)
         } else {
             Err(GraphError::Exhausted)
