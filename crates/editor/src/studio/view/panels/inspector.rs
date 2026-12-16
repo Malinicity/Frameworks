@@ -31,6 +31,13 @@ fn color(ty: ValueType) -> iced::Color {
 }
 
 impl Studio {
+    fn name_feedback(&self) -> Element<'_, Message> {
+        match self.name_error {
+            Some(error) => text(error.message()).size(12).color(theme::RED).into(),
+            None => space::vertical().height(0).into(),
+        }
+    }
+
     fn inspector_content(&self) -> Element<'_, Message> {
         if let Some(frame) = self
             .selected_frame
@@ -40,6 +47,7 @@ impl Studio {
                 text(frame.title()).size(16),
                 section("⌄  Comment Frame"),
                 field("Name", text_input("Frame name", &self.name).id(crate::studio::keys::NAME_ID).on_input(Message::Name).on_submit(Message::Rename).padding([6,8]).size(12).width(168)),
+                self.name_feedback(),
                 field("Width", text(frame.rect().width()).size(12)),
                 field("Height", text(frame.rect().height()).size(12)),
                 field("Members", text(self.session().graph().frame_members(frame.id()).count()).size(12)),
@@ -122,6 +130,7 @@ impl Studio {
                     .size(12)
                     .width(168)
             ),
+            self.name_feedback(),
             field(
                 "Target",
                 pick_list(Target::ALL, Some(props.target), Message::SetTarget)

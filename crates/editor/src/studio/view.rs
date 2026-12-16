@@ -286,20 +286,20 @@ impl Studio {
     }
 
     pub(super) fn view(&self) -> Element<'_, Message> {
-        let mut workspace = row![].height(Fill);
-        if self.explorer {
-            workspace = workspace.push(self.project()).push(
-                container(space::vertical())
-                    .width(5)
-                    .style(|_| theme::surface(theme::SPLIT)),
-            );
-        }
-        workspace = workspace.push(self.central());
-        if self.inspector {
-            workspace = workspace
-                .push(container(space::vertical()).width(5).style(theme::divider))
-                .push(self.details());
-        }
+        // Stable child slots keep the canvas identity when side panels hide.
+        let left: Element<'_, Message> = if self.explorer {
+            row![self.project(), container(space::vertical()).width(5)
+                .style(|_| theme::surface(theme::SPLIT))].height(Fill).into()
+        } else {
+            space::horizontal().width(0).into()
+        };
+        let right: Element<'_, Message> = if self.inspector {
+            row![container(space::vertical()).width(5).style(theme::divider),
+                self.details()].height(Fill).into()
+        } else {
+            space::horizontal().width(0).into()
+        };
+        let workspace = row![container(left), self.central(), container(right)].height(Fill);
         let main = column![self.toolbar(), line(), workspace].height(Fill);
         let overlay: Element<'_, Message> = match self.menu {
             Some(menu) => self.menu_panel(menu),
@@ -317,8 +317,7 @@ impl Studio {
             text("Not built").size(11).color(theme::MUTED),
             text("Rev").size(11),
             text(self.workspace.revision()).size(11),
-            space::horizontal(),
-            text("Design preview").size(11).color(theme::MUTED),
+            text(self.status).size(11).color(theme::MUTED).width(Fill),
             row![
                 text(self.selection.len() + usize::from(self.selected_frame.is_some())).size(11),
                 text(" selected").size(11)

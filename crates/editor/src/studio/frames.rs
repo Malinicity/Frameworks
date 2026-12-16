@@ -114,8 +114,9 @@ impl Studio {
             Ok(()) => "Comment frame renamed",
             Err(error) => error.message(),
         };
-        if result != Err(GraphError::InvalidTitle) {
-            self.refresh_selection();
+        match result {
+            Ok(()) => self.refresh_selection(),
+            Err(error) => self.name_error = Some(error),
         }
     }
 }

@@ -41,6 +41,7 @@ impl Studio {
         self.selection
             .retain(|id| self.workspace.session().graph().node(*id).is_some());
         self.symbol = None;
+        self.name_error = None;
         self.name.clear();
         if let Some(node) = self
             .selected()
