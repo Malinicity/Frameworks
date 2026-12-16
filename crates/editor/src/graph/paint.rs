@@ -261,7 +261,7 @@ impl Scene {
                         super::projection_failure(renderer, clip, GraphError::MissingNode);
                         return;
                     }
-                    if view.selected.binary_search(&node.id()).is_ok() {
+                    if self.order.is_selected(node.id(), view.selected) {
                         quad(renderer, bounds, Color::TRANSPARENT, Some(theme::ACCENT));
                     }
                 }

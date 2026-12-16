@@ -2,7 +2,7 @@ mod camera;
 
 pub(super) use super::coordinates::{drag_position, marquee};
 use super::frames::{FrameDrag, drag_frame, hit_frame};
-use super::geometry::{Minimap, anchor, bounds as node_bounds, origin};
+use super::geometry::{Minimap, NodeHit, hit_node};
 use super::{GraphView, context};
 use crate::studio::Message;
 use iced::advanced::Shell;
@@ -74,33 +74,6 @@ impl Focusable for Interaction {
     fn unfocus(&mut self) {
         self.focused = false;
     }
-}
-
-pub(super) fn hit_pin(
-    view: &GraphView<'_>,
-    point: Point,
-    output: bool,
-    radius: f32,
-) -> Option<Endpoint> {
-    view.graph.nodes().rev().find_map(|node| {
-        let pins = if output {
-            node.kind().outputs()
-        } else {
-            node.kind().inputs()
-        };
-        pins.iter().enumerate().find_map(|(index, (pin, _))| {
-            let endpoint = anchor(node, origin(node), output, index);
-            let delta = endpoint - point;
-            if delta.x * delta.x + delta.y * delta.y <= radius * radius {
-                Some(Endpoint {
-                    node: node.id(),
-                    pin: *pin,
-                })
-            } else {
-                None
-            }
-        })
-    })
 }
 
 impl Interaction {
@@ -192,23 +165,16 @@ impl Interaction {
                     shell.request_redraw();
                     return;
                 }
-                if let Some((endpoint, output)) = hit_pin(view, point, true, radius)
-                    .map(|pin| (pin, true))
-                    .or_else(|| hit_pin(view, point, false, radius).map(|pin| (pin, false)))
-                {
+                let hit = hit_node(view.graph, point, radius);
+                if let Some(NodeHit::Pin(endpoint, output)) = hit {
                     self.active = Some(Gesture::Link {
                         endpoint,
                         output,
                         revision: view.revision,
                     });
                 } else {
-                    let node = view
-                        .graph
-                        .nodes()
-                        .rev()
-                        .find(|node| node_bounds(node).contains(point));
                     let additive = self.modifiers.control() || self.modifiers.shift();
-                    if let Some(node) = node {
+                    if let Some(NodeHit::Body(node)) = hit {
                         if additive {
                             shell.publish(Message::ToggleSelection(
                                 view.tab,
@@ -326,18 +292,20 @@ impl Interaction {
                             output,
                             revision,
                         } => {
-                            if let Some(other) = hit_pin(view, point, !output, radius) {
-                                let (from, to) = if output {
-                                    (endpoint, other)
-                                } else {
-                                    (other, endpoint)
-                                };
-                                Some((revision, Edit::Connect(from, to)))
-                            } else {
-                                if hit_pin(view, point, output, radius).is_some() {
-                                    shell.publish(Message::Reject(GraphError::InvalidPin));
+                            match hit_node(view.graph, point, radius) {
+                                Some(NodeHit::Pin(other, direction)) if direction != output => {
+                                    let (from, to) = if output {
+                                        (endpoint, other)
+                                    } else {
+                                        (other, endpoint)
+                                    };
+                                    Some((revision, Edit::Connect(from, to)))
                                 }
-                                None
+                                Some(NodeHit::Pin(_, _)) => {
+                                    shell.publish(Message::Reject(GraphError::InvalidPin));
+                                    None
+                                }
+                                _ => None,
                             }
                         }
                         Gesture::Pan { .. } => None,

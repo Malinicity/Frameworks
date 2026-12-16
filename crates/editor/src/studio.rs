@@ -12,6 +12,9 @@ pub use keys::shortcut;
 pub use menu::Command;
 use symbols::{Group, Symbol};
 pub use workspace::GraphTab;
+
+const DOCK_SCROLL_ID: iced::advanced::widget::Id =
+    iced::advanced::widget::Id::new("frameworks-dock-scroll");
 use workspace::Workspace;
 
 use crate::graph::{CameraAction, CameraRequest};
@@ -109,7 +112,7 @@ pub enum Message {
     Submenu(Submenu),
     Right(RightTab),
     Dock(DockTab),
-    DockScroll(u32),
+    DockScroll(DockTab, GraphTab, u32),
     Camera(CameraAction),
     Minimap,
     Focus,

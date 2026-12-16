@@ -1,13 +1,21 @@
-use super::{Message, RightTab, Studio, keys};
+use super::{DOCK_SCROLL_ID, Message, RightTab, Studio, keys};
 use crate::graph::{CameraAction, CameraRequest};
 use iced::{Task, widget::operation};
 use visual::graph::{Edit, GraphError, Position};
 
 impl Studio {
+    fn reset_dock_scroll(&mut self) -> Task<Message> {
+        self.dock_scroll = 0;
+        operation::scroll_to(
+            DOCK_SCROLL_ID,
+            iced::widget::scrollable::AbsoluteOffset { x: 0.0, y: 0.0 },
+        )
+    }
+
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
         if !matches!(
             &message,
-            Message::DockScroll(_)
+            Message::DockScroll(..)
                 | Message::Menu(_)
                 | Message::Submenu(_)
                 | Message::Search(_)
@@ -16,12 +24,16 @@ impl Studio {
             self.menu = None;
             self.submenu = None;
         }
-        if !matches!(message, Message::DockScroll(_)) {
+        if !matches!(message, Message::DockScroll(..)) {
             self.context = None;
         }
         let revision = self.session().revision();
         match message {
-            Message::DockScroll(offset) => self.dock_scroll = offset,
+            Message::DockScroll(dock, graph, offset) => {
+                if self.dock == dock && self.workspace.active == graph {
+                    self.dock_scroll = offset;
+                }
+            }
             Message::Shortcut(command) => {
                 if let Some(message) = command.message(self) {
                     return self.update(message);
@@ -119,6 +131,7 @@ impl Studio {
                     self.add_position = None;
                     self.camera.sequence = self.camera.sequence.saturating_add(1);
                     self.camera.action = CameraAction::FrameAll;
+                    return self.reset_dock_scroll();
                 }
             }
             Message::ToggleGroup(group) => self.collapsed ^= group.bit(),
@@ -142,8 +155,12 @@ impl Studio {
                 self.inspector = true;
             }
             Message::Dock(tab) => {
+                let changed = self.dock != tab;
                 self.dock = tab;
                 self.diagnostics = true;
+                if changed {
+                    return self.reset_dock_scroll();
+                }
             }
             Message::Camera(action) => {
                 if let Some(sequence) = self.camera.sequence.checked_add(1) {
@@ -368,6 +385,32 @@ mod feedback_tests {
                 assert_eq!(studio.name, valid.trim());
             }
         }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod dock_tests {
+    use super::*;
+    use crate::studio::{DockTab, GraphTab};
+
+    #[test]
+    fn dock_offsets_are_reset_and_late_scrolls_ignored() -> Result<(), GraphError> {
+        let mut studio = Studio::new()?;
+        let revision = studio.session().revision();
+        drop(studio.update(Message::DockScroll(DockTab::Source, GraphTab::Event, 900)));
+        assert_eq!(studio.dock_scroll, 900);
+        drop(studio.update(Message::Dock(DockTab::References)));
+        assert_eq!(studio.dock_scroll, 0);
+        drop(studio.update(Message::DockScroll(DockTab::Source, GraphTab::Event, 900)));
+        assert_eq!(studio.dock_scroll, 0);
+        drop(studio.update(Message::DockScroll(DockTab::References, GraphTab::Event, 300)));
+        assert_eq!(studio.dock_scroll, 300);
+        assert_eq!(studio.session().revision(), revision);
+        drop(studio.update(Message::OpenGraph(GraphTab::Initialization)));
+        assert_eq!(studio.dock_scroll, 0);
+        drop(studio.update(Message::DockScroll(DockTab::References, GraphTab::Event, 300)));
+        assert_eq!(studio.dock_scroll, 0);
         Ok(())
     }
 }
