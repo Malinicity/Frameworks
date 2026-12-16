@@ -249,4 +249,25 @@ mod tests {
         );
         Ok(())
     }
+
+    #[test]
+    fn refused_paste_preserves_cascade_selection_and_history() -> Result<(), GraphError> {
+        let mut studio = Studio::new()?;
+        let id = studio.selected().ok_or(GraphError::MissingNode)?;
+        studio.commit(
+            studio.session().revision(),
+            Edit::Move(id, Position::new(i32::MAX, 0)),
+        );
+        studio.copy_selection(false);
+        let revision = studio.session().revision();
+        studio.paste(None);
+        assert_eq!(studio.status, GraphError::Exhausted.message());
+        assert_eq!(studio.session().revision(), revision);
+        assert_eq!(studio.paste_offset, PASTE_STEP);
+        assert_eq!(studio.selected(), Some(id));
+        studio.paste(Some(Position::new(-1, -1)));
+        assert_ne!(studio.selected(), Some(id));
+        assert_eq!(studio.paste_offset, PASTE_STEP);
+        Ok(())
+    }
 }

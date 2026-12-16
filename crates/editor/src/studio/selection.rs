@@ -34,6 +34,12 @@ impl Studio {
         self.refresh_selection();
     }
 
+    pub(super) fn clear_name_error(&mut self) {
+        if self.name_error.take().is_some() {
+            self.status = "Ready";
+        }
+    }
+
     pub(super) fn refresh_selection(&mut self) {
         self.selected_frame = self
             .selected_frame
@@ -41,7 +47,7 @@ impl Studio {
         self.selection
             .retain(|id| self.workspace.session().graph().node(*id).is_some());
         self.symbol = None;
-        self.name_error = None;
+        self.clear_name_error();
         self.name.clear();
         if let Some(node) = self
             .selected()

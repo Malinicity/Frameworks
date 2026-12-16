@@ -158,3 +158,23 @@ impl<'a> From<GraphView<'a>> for Element<'a, Message> {
         Self::new(view)
     }
 }
+
+fn projection_failure(renderer: &mut Renderer, clip: Rectangle, error: visual::graph::GraphError) {
+    use iced::advanced::text::{self, Renderer as _};
+    renderer.fill_text(
+        text::Text {
+            content: ["Graph projection failed • ", error.message()].concat(),
+            bounds: clip.size(),
+            size: 14.0.into(),
+            line_height: text::LineHeight::default(),
+            font: renderer.default_font(),
+            align_x: text::Alignment::Left,
+            align_y: iced::alignment::Vertical::Top,
+            shaping: text::Shaping::Basic,
+            wrapping: text::Wrapping::Word,
+        },
+        clip.position(),
+        crate::theme::RED,
+        clip,
+    );
+}

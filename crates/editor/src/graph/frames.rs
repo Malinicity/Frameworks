@@ -133,4 +133,43 @@ mod tests {
         }
         Ok(())
     }
+
+    #[test]
+    fn each_catalog_member_moves_once_and_survives_resize_and_deletion() -> Result<(), GraphError> {
+        for kind in Kind::ALL {
+            let mut session = Session::new(2, 12)?;
+            let id = session
+                .apply(session.revision(), Edit::Add(kind, Position::new(24, 52)))?
+                .ok_or(GraphError::MissingNode)?;
+            let rect = new_frame_rect(session.graph(), &[id], None)?;
+            assert_eq!(rect.position(), Position::new(0, 0));
+            let size = super::super::geometry::size(
+                session.graph().node(id).ok_or(GraphError::MissingNode)?,
+            );
+            assert!(rect.width() >= FrameRect::MIN_WIDTH.max(size.width as u32 + 48));
+            assert!(rect.height() >= FrameRect::MIN_HEIGHT.max(size.height as u32 + 76));
+            let frame = session.add_frame(session.revision(), "Layout", rect, &[id])?;
+            let moved = FrameRect::new(Position::new(-32, 45), rect.width(), rect.height())?;
+            let resized = FrameRect::new(moved.position(), rect.width() + 20, rect.height() + 60)?;
+            let position = |s: &Session| s.graph().node(id).map(|n| n.position());
+            session.layout_frame(session.revision(), frame, moved)?;
+            assert_eq!(position(&session), Some(Position::new(-8, 97)));
+            session.layout_frame(session.revision(), frame, resized)?;
+            assert_eq!(position(&session), Some(Position::new(-8, 97)));
+            session.undo(session.revision())?;
+            assert_eq!(session.graph().frame(frame).map(|f| f.rect()), Some(moved));
+            session.undo(session.revision())?;
+            assert_eq!(position(&session), Some(Position::new(24, 52)));
+            session.redo(session.revision())?;
+            session.redo(session.revision())?;
+            assert_eq!(
+                session.graph().frame(frame).map(|f| f.rect()),
+                Some(resized)
+            );
+            session.delete_frame(session.revision(), frame)?;
+            assert!(session.graph().frame(frame).is_none());
+            assert_eq!(position(&session), Some(Position::new(-8, 97)));
+        }
+        Ok(())
+    }
 }

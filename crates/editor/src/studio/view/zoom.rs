@@ -3,11 +3,11 @@ use iced::advanced::text::{self, Paragraph as _, Renderer as _};
 use iced::advanced::widget::tree;
 use iced::advanced::{Layout, Widget, layout, renderer};
 use iced::{Element, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 
 pub(super) struct Readout<'a>(pub &'a Cell<u16>);
 type Paragraph = <Renderer as text::Renderer>::Paragraph;
-type State = RefCell<Option<(u16, Paragraph)>>;
+type State = Vec<Paragraph>;
 
 fn digits(value: u16) -> ([u8; 4], usize) {
     let value = value.clamp(20, 250);
@@ -37,10 +37,30 @@ impl Widget<Message, Theme, Renderer> for Readout<'_> {
 
     fn layout(
         &mut self,
-        _tree: &mut tree::Tree,
-        _renderer: &Renderer,
+        tree: &mut tree::Tree,
+        renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
+        // One complete paragraph per scale. No shaping or cache mutation during wheel events.
+        let state = tree.state.downcast_mut::<State>();
+        if state.is_empty() {
+            state.reserve_exact(231);
+            for value in 20..=250 {
+                let (bytes, skip) = digits(value);
+                let content = String::from_utf8_lossy(&bytes[skip..]);
+                state.push(Paragraph::with_text(text::Text {
+                    content: content.as_ref(),
+                    bounds: Size::new(29.0, 16.0),
+                    size: 12.0.into(),
+                    line_height: text::LineHeight::default(),
+                    font: renderer.default_font(),
+                    align_x: text::Alignment::Left,
+                    align_y: iced::alignment::Vertical::Top,
+                    shaping: text::Shaping::Basic,
+                    wrapping: text::Wrapping::None,
+                }));
+            }
+        }
         layout::atomic(limits, Length::Fixed(29.0), Length::Fixed(16.0))
     }
 
@@ -55,30 +75,10 @@ impl Widget<Message, Theme, Renderer> for Readout<'_> {
         viewport: &Rectangle,
     ) {
         let value = self.0.get().clamp(20, 250);
-        let mut state = tree.state.downcast_ref::<State>().borrow_mut();
-        if state
-            .as_ref()
-            .is_none_or(|(previous, _)| *previous != value)
-        {
-            let (bytes, skip) = digits(value);
-            if let Ok(content) = std::str::from_utf8(&bytes[skip..]) {
-                *state = Some((
-                    value,
-                    Paragraph::with_text(text::Text {
-                        content,
-                        bounds: Size::new(29.0, 16.0),
-                        size: 12.0.into(),
-                        line_height: text::LineHeight::default(),
-                        font: renderer.default_font(),
-                        align_x: text::Alignment::Left,
-                        align_y: iced::alignment::Vertical::Top,
-                        shaping: text::Shaping::Basic,
-                        wrapping: text::Wrapping::None,
-                    }),
-                ));
-            }
-        }
-        if let Some((_, paragraph)) = state.as_ref()
+        if let Some(paragraph) = tree
+            .state
+            .downcast_ref::<State>()
+            .get(usize::from(value - 20))
             && let Some(clip) = layout.bounds().intersection(viewport)
         {
             let bounds = layout.bounds();
@@ -106,6 +106,10 @@ mod tests {
     fn percentage_keeps_repeated_digits_and_clamps() {
         for (value, expected) in [
             (0, "20%"),
+            (20, "20%"),
+            (111, "111%"),
+            (222, "222%"),
+            (250, "250%"),
             (99, "99%"),
             (100, "100%"),
             (110, "110%"),
