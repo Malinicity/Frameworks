@@ -36,8 +36,16 @@ impl Studio {
 
     fn offset(fragment: &Fragment, offset: i32) -> Result<Position, GraphError> {
         Ok(Position::new(
-            fragment.origin().x().checked_add(offset).ok_or(GraphError::Exhausted)?,
-            fragment.origin().y().checked_add(offset).ok_or(GraphError::Exhausted)?,
+            fragment
+                .origin()
+                .x()
+                .checked_add(offset)
+                .ok_or(GraphError::Exhausted)?,
+            fragment
+                .origin()
+                .y()
+                .checked_add(offset)
+                .ok_or(GraphError::Exhausted)?,
         ))
     }
 
@@ -60,7 +68,8 @@ impl Studio {
             return;
         };
         let cascade = position.is_none();
-        let position = match position.map_or_else(|| Self::offset(fragment, self.paste_offset), Ok) {
+        let position = match position.map_or_else(|| Self::offset(fragment, self.paste_offset), Ok)
+        {
             Ok(position) => position,
             Err(error) => {
                 self.status = error.message();
@@ -195,22 +204,49 @@ mod tests {
     fn repeated_paste_offsets_without_changing_context_position() -> Result<(), GraphError> {
         let mut studio = Studio::new()?;
         let original = studio.selected().ok_or(GraphError::MissingNode)?;
-        let origin = studio.session().graph().node(original).ok_or(GraphError::MissingNode)?.position();
+        let origin = studio
+            .session()
+            .graph()
+            .node(original)
+            .ok_or(GraphError::MissingNode)?
+            .position();
         studio.copy_selection(false);
         for step in [PASTE_STEP, PASTE_STEP * 2] {
             studio.paste(None);
             let id = studio.selected().ok_or(GraphError::MissingNode)?;
-            assert_eq!(studio.session().graph().node(id).ok_or(GraphError::MissingNode)?.position(),
-                Position::new(origin.x() + step, origin.y() + step));
+            assert_eq!(
+                studio
+                    .session()
+                    .graph()
+                    .node(id)
+                    .ok_or(GraphError::MissingNode)?
+                    .position(),
+                Position::new(origin.x() + step, origin.y() + step)
+            );
         }
         let point = Position::new(800, 700);
         studio.paste(Some(point));
         let id = studio.selected().ok_or(GraphError::MissingNode)?;
-        assert_eq!(studio.session().graph().node(id).ok_or(GraphError::MissingNode)?.position(), point);
+        assert_eq!(
+            studio
+                .session()
+                .graph()
+                .node(id)
+                .ok_or(GraphError::MissingNode)?
+                .position(),
+            point
+        );
         studio.paste(None);
         let id = studio.selected().ok_or(GraphError::MissingNode)?;
-        assert_eq!(studio.session().graph().node(id).ok_or(GraphError::MissingNode)?.position(),
-            Position::new(origin.x() + PASTE_STEP * 3, origin.y() + PASTE_STEP * 3));
+        assert_eq!(
+            studio
+                .session()
+                .graph()
+                .node(id)
+                .ok_or(GraphError::MissingNode)?
+                .position(),
+            Position::new(origin.x() + PASTE_STEP * 3, origin.y() + PASTE_STEP * 3)
+        );
         Ok(())
     }
 }

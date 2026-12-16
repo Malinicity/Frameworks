@@ -299,12 +299,28 @@ mod feedback_tests {
             drop(studio.update(Message::Rename));
             assert_eq!(studio.name_error, Some(GraphError::InvalidTitle));
             assert_eq!(studio.session().revision(), revision);
-            assert_eq!(studio.session().graph().node(id).ok_or(GraphError::MissingNode)?.title(), original);
+            assert_eq!(
+                studio
+                    .session()
+                    .graph()
+                    .node(id)
+                    .ok_or(GraphError::MissingNode)?
+                    .title(),
+                original
+            );
         }
         drop(studio.update(Message::Name(String::from("Corrected"))));
         drop(studio.update(Message::Rename));
         assert_eq!(studio.name_error, None);
-        assert_eq!(studio.session().graph().node(id).ok_or(GraphError::MissingNode)?.title(), "Corrected");
+        assert_eq!(
+            studio
+                .session()
+                .graph()
+                .node(id)
+                .ok_or(GraphError::MissingNode)?
+                .title(),
+            "Corrected"
+        );
         Ok(())
     }
 }

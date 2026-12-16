@@ -288,14 +288,24 @@ impl Studio {
     pub(super) fn view(&self) -> Element<'_, Message> {
         // Stable child slots keep the canvas identity when side panels hide.
         let left: Element<'_, Message> = if self.explorer {
-            row![self.project(), container(space::vertical()).width(5)
-                .style(|_| theme::surface(theme::SPLIT))].height(Fill).into()
+            row![
+                self.project(),
+                container(space::vertical())
+                    .width(5)
+                    .style(|_| theme::surface(theme::SPLIT))
+            ]
+            .height(Fill)
+            .into()
         } else {
             space::horizontal().width(0).into()
         };
         let right: Element<'_, Message> = if self.inspector {
-            row![container(space::vertical()).width(5).style(theme::divider),
-                self.details()].height(Fill).into()
+            row![
+                container(space::vertical()).width(5).style(theme::divider),
+                self.details()
+            ]
+            .height(Fill)
+            .into()
         } else {
             space::horizontal().width(0).into()
         };
