@@ -10,14 +10,15 @@ pub(super) struct SlotChange {
 #[derive(Debug)]
 pub(super) enum Change {
     Presence {
-        id: NodeId,
-        alternate: Option<Node>,
+        node: (NodeId, Option<Node>),
         outgoing: Vec<SlotChange>,
     },
-    Move {
-        id: NodeId,
-        alternate: Position,
+    GroupPresence {
+        nodes: Vec<(NodeId, Option<Node>)>,
+        outgoing: Vec<SlotChange>,
     },
+    Moves(Vec<(NodeId, Position)>),
+    Move((NodeId, Position)),
     Rename {
         id: NodeId,
         alternate: Option<Box<str>>,
@@ -33,25 +34,14 @@ pub(super) enum Change {
 impl Change {
     pub fn toggle(&mut self, graph: &mut Graph, revision: Revision) -> Result<(), GraphError> {
         match self {
-            Self::Presence {
-                id,
-                alternate,
-                outgoing,
-            } => {
-                // Outgoing links only refer to other nodes. Preflight every slot
-                // before swapping presence or links.
-                for change in outgoing.iter() {
-                    graph.incoming(change.endpoint)?;
-                }
-                let stored = graph.nodes.get_mut(id.0).ok_or(GraphError::MissingNode)?;
-                std::mem::swap(stored, alternate);
-                for change in outgoing {
-                    graph.swap_incoming(change.endpoint, &mut change.alternate)?;
-                }
+            Self::Presence { node, outgoing } => {
+                toggle_presence(graph, std::slice::from_mut(node), outgoing)?;
             }
-            Self::Move { id, alternate } => {
-                std::mem::swap(&mut graph.node_mut(*id)?.position, alternate);
+            Self::GroupPresence { nodes, outgoing } => {
+                toggle_presence(graph, nodes, outgoing)?;
             }
+            Self::Moves(moves) => toggle_moves(graph, moves)?,
+            Self::Move(movement) => toggle_moves(graph, std::slice::from_mut(movement))?,
             Self::Rename { id, alternate } => {
                 let node = graph.node_mut(*id)?;
                 std::mem::swap(&mut node.title, alternate);
@@ -83,4 +73,36 @@ impl Change {
         }
         Ok(())
     }
+}
+
+fn toggle_presence(
+    graph: &mut Graph,
+    nodes: &mut [(NodeId, Option<Node>)],
+    outgoing: &mut [SlotChange],
+) -> Result<(), GraphError> {
+    // External links refer exclusively to nodes outside the presence delta.
+    for (id, _) in nodes.iter() {
+        graph.nodes.get(id.0).ok_or(GraphError::MissingNode)?;
+    }
+    for change in outgoing.iter() {
+        graph.incoming(change.endpoint)?;
+    }
+    for (id, alternate) in nodes {
+        let stored = graph.nodes.get_mut(id.0).ok_or(GraphError::MissingNode)?;
+        std::mem::swap(stored, alternate);
+    }
+    for change in outgoing {
+        graph.swap_incoming(change.endpoint, &mut change.alternate)?;
+    }
+    Ok(())
+}
+
+fn toggle_moves(graph: &mut Graph, moves: &mut [(NodeId, Position)]) -> Result<(), GraphError> {
+    for (id, _) in moves.iter() {
+        graph.node(*id).ok_or(GraphError::MissingNode)?;
+    }
+    for (id, position) in moves {
+        std::mem::swap(&mut graph.node_mut(*id)?.position, position);
+    }
+    Ok(())
 }

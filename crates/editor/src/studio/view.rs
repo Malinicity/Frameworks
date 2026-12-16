@@ -158,7 +158,7 @@ impl Studio {
             zoom: &self.zoom,
             snap: self.snap,
             revision: self.session().revision(),
-            selected: self.selected,
+            selected: &self.selection,
             camera: self.camera,
             minimap: self.minimap,
             popup_open: self.context.is_some() || self.menu.is_some(),
@@ -208,7 +208,7 @@ impl Studio {
             text(self.workspace.revision()).size(11),
             space::horizontal(),
             text("Design preview").size(11).color(theme::MUTED),
-            text(if self.selected.is_some() { "1 selected" } else { "0 selected" }).size(11),
+            row![text(self.selection.len()).size(11), text(" selected").size(11)],
             self.zoom_button(),
             flat("Iced 0.14", Some(Message::About), false),
         ].spacing(9).align_y(iced::alignment::Vertical::Center);

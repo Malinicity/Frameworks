@@ -1,7 +1,7 @@
 mod context;
 
 use super::{DockTab, Menu, Message, RightTab, Studio};
-use crate::{graph::CameraAction, theme};
+use crate::{graph::{Arrangement, CameraAction}, theme};
 use iced::widget::{button, column, container, row, space, text};
 use iced::{Element, Fill};
 use visual::graph::{DisconnectScope, Edit, Endpoint, Position};
@@ -24,6 +24,8 @@ pub(super) enum Command {
     Disconnect(Endpoint),
     DisconnectAll(DisconnectScope),
     DisconnectSelected,
+    SelectAll,
+    Arrange(Arrangement),
     ToggleEnabled,
     ToggleBreakpoint,
     CloseTab,
@@ -45,7 +47,7 @@ pub(super) enum Command {
 
 impl Command {
     pub(super) fn message(self, studio: &Studio) -> Option<Message> {
-        let selected = studio.selected.is_some();
+        let selected = !studio.selection.is_empty();
         match self {
             Self::Copy => selected.then_some(Message::Copy),
             Self::Cut => selected.then_some(Message::Cut),
@@ -53,16 +55,18 @@ impl Command {
             Self::AddHere(position) => Some(Message::AddHere(position)),
             Self::Disconnect(endpoint) => studio.session().graph().edges().any(|link| link.to == endpoint).then_some(Message::Commit(studio.workspace.active, studio.session().revision(), Edit::Disconnect(endpoint))),
             Self::DisconnectAll(scope) => studio.session().graph().edges().any(|link| scope.contains(&link)).then_some(Message::Commit(studio.workspace.active, studio.session().revision(), Edit::DisconnectAll(scope))),
-            Self::DisconnectSelected => studio.selected.and_then(|id| Self::DisconnectAll(DisconnectScope::Node(id)).message(studio)),
-            Self::ToggleEnabled => studio.selected.and_then(|id| studio.session().graph().node(id)).map(|node| Message::SetEnabled(!node.properties().enabled)),
-            Self::ToggleBreakpoint => studio.selected.and_then(|id| studio.session().graph().node(id)).map(|node| Message::SetBreakpoint(!node.properties().breakpoint)),
+            Self::DisconnectSelected => studio.session().graph().edges().any(|link| studio.selection.binary_search(&link.from.node).is_ok() || studio.selection.binary_search(&link.to.node).is_ok()).then_some(Message::DisconnectSelection),
+            Self::SelectAll => Some(Message::SelectAll),
+            Self::Arrange(arrangement) => (studio.selection.len() >= arrangement.minimum()).then_some(Message::Arrange(arrangement)),
+            Self::ToggleEnabled => studio.selected().and_then(|id| studio.session().graph().node(id)).map(|node| Message::SetEnabled(!node.properties().enabled)),
+            Self::ToggleBreakpoint => studio.selected().and_then(|id| studio.session().graph().node(id)).map(|node| Message::SetBreakpoint(!node.properties().breakpoint)),
             Self::CloseTab => Some(Message::CloseGraph(studio.workspace.active)),
             Self::Snap => Some(Message::Snap),
             Self::Undo => studio.session().can_undo().then_some(Message::Undo),
             Self::Redo => studio.session().can_redo().then_some(Message::Redo),
             Self::Duplicate => selected.then_some(Message::Duplicate),
             Self::Delete => selected.then_some(Message::Delete),
-            Self::Rename => selected.then_some(Message::Rename),
+            Self::Rename => studio.selected().is_some().then_some(Message::Rename),
             Self::Validate => Some(Message::Validate),
             Self::Palette => Some(Message::Right(RightTab::Palette)),
             Self::Explorer => Some(Message::Explorer),
@@ -114,7 +118,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Paste", "Ctrl+V", Some(C::Paste(None))),
             A("Duplicate", "Ctrl+D", Some(C::Duplicate)),
             A("Delete", "Del", Some(C::Delete)),
-            A("Select All", "Ctrl+A", None),
+            A("Select All", "Ctrl+A", Some(C::SelectAll)),
             D,
             A("Find…", "Ctrl+F", None),
             A("Command Palette…", "", None),
@@ -223,14 +227,14 @@ fn subentries(menu: Submenu) -> &'static [Entry] {
             A("Graph Document…", "", None),
         ],
         Submenu::Align => &[
-            A("Align Left", "", None),
-            A("Align Center", "", None),
-            A("Align Right", "", None),
-            A("Align Top", "", None),
-            A("Align Middle", "", None),
-            A("Align Bottom", "", None),
-            A("Distribute Horizontally", "", None),
-            A("Distribute Vertically", "", None),
+            A("Align Left", "", Some(C::Arrange(Arrangement::Left))),
+            A("Align Center", "", Some(C::Arrange(Arrangement::Center))),
+            A("Align Right", "", Some(C::Arrange(Arrangement::Right))),
+            A("Align Top", "", Some(C::Arrange(Arrangement::Top))),
+            A("Align Middle", "", Some(C::Arrange(Arrangement::Middle))),
+            A("Align Bottom", "", Some(C::Arrange(Arrangement::Bottom))),
+            A("Distribute Horizontally", "", Some(C::Arrange(Arrangement::Horizontal))),
+            A("Distribute Vertically", "", Some(C::Arrange(Arrangement::Vertical))),
         ],
         Submenu::Connections => &[
             A("Connect Pins…", "", None),

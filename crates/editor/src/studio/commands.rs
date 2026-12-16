@@ -1,42 +1,124 @@
 use super::Studio;
-use visual::graph::{Edit, GraphError, Position};
+use crate::graph::{Arrangement, arrange};
+use visual::graph::{Edit, Fragment, GraphError, NodeId, Position};
 
 impl Studio {
     pub(super) fn copy_selection(&mut self, cut: bool) {
-        let Some(id) = self.selected else {
-            self.status = GraphError::NoChange.message();
-            return;
+        let fragment = match Fragment::capture(self.session().graph(), &self.selection) {
+            Ok(fragment) => fragment,
+            Err(error) => {
+                self.status = error.message();
+                return;
+            }
         };
-        let Some(node) = self.session().graph().node(id) else {
-            self.status = GraphError::MissingNode.message();
-            return;
-        };
-        let template = node.template();
         if cut {
             let revision = self.session().revision();
-            if let Err(error) = self.workspace.session_mut().apply(revision, Edit::Delete(id)) {
+            if let Err(error) = self.workspace.session_mut().delete_nodes(revision, &self.selection) {
                 self.status = error.message();
                 return;
             }
             self.select(None);
         }
-        self.clipboard = Some(template);
-        self.status = if cut { "Node cut" } else { "Node copied" };
+        self.clipboard = Some(fragment);
+        self.status = if cut { "Selection cut" } else { "Selection copied" };
+    }
+
+    fn offset(fragment: &Fragment) -> Position {
+        Position::new(
+            fragment.origin().x().saturating_add(35),
+            fragment.origin().y().saturating_add(35),
+        )
+    }
+
+    fn finish_paste(&mut self, result: Result<Vec<NodeId>, GraphError>) {
+        match result {
+            Ok(ids) => {
+                self.selection.clear();
+                self.selection.extend(ids);
+                self.refresh_selection();
+                self.status = "Selection pasted";
+            }
+            Err(error) => self.status = error.message(),
+        }
     }
 
     pub(super) fn paste(&mut self, position: Option<Position>) {
-        let Some(template) = self.clipboard.as_ref() else {
+        let Some(fragment) = self.clipboard.as_ref() else {
             self.status = "Clipboard is empty";
             return;
         };
         let position = match position {
             Some(position) => position,
-            None => Position::new(
-                template.position().x().saturating_add(35),
-                template.position().y().saturating_add(35),
-            ),
+            None => Self::offset(fragment),
         };
-        let edit = Edit::Paste(template.clone(), position);
-        self.commit(self.session().revision(), edit);
+        let revision = self.workspace.session().revision();
+        let result = self.workspace.session_mut().paste_fragment(revision, fragment, position);
+        self.finish_paste(result);
+    }
+
+    pub(super) fn duplicate_selection(&mut self) {
+        let result = Fragment::capture(self.session().graph(), &self.selection).and_then(|fragment| {
+            let revision = self.session().revision();
+            self.workspace.session_mut().paste_fragment(revision, &fragment, Self::offset(&fragment))
+        });
+        self.finish_paste(result);
+    }
+
+    pub(super) fn delete_selection(&mut self) {
+        let revision = self.session().revision();
+        match self.workspace.session_mut().delete_nodes(revision, &self.selection) {
+            Ok(()) => {
+                self.select(None);
+                self.status = "Selection deleted";
+            }
+            Err(error) => self.status = error.message(),
+        }
+    }
+
+    pub(super) fn disconnect_selection(&mut self) {
+        let revision = self.session().revision();
+        self.status = match self.workspace.session_mut().disconnect_nodes(revision, &self.selection) {
+            Ok(()) => "Selection disconnected",
+            Err(error) => error.message(),
+        };
+    }
+
+    fn apply_positions(&mut self, result: Result<Vec<(NodeId, Position)>, GraphError>) {
+        let revision = self.session().revision();
+        self.status = match result.and_then(|moves| self.workspace.session_mut().move_nodes(revision, moves)) {
+            Ok(()) => "Selection moved",
+            Err(error) => error.message(),
+        };
+    }
+
+    pub(super) fn move_selection(&mut self, anchor: NodeId, position: Position) {
+        if self.selected() == Some(anchor) {
+            self.commit(self.session().revision(), Edit::Move(anchor, position));
+            return;
+        }
+        let result = (|| {
+            let graph = self.session().graph();
+            let origin = graph.node(anchor).ok_or(GraphError::MissingNode)?.position();
+            if self.selection.binary_search(&anchor).is_err() {
+                return Err(GraphError::InvalidSelection);
+            }
+            let dx = i64::from(position.x()) - i64::from(origin.x());
+            let dy = i64::from(position.y()) - i64::from(origin.y());
+            let mut moves = Vec::new();
+            moves.try_reserve_exact(self.selection.len()).map_err(|_| GraphError::Capacity)?;
+            for id in &self.selection {
+                let node = graph.node(*id).ok_or(GraphError::MissingNode)?;
+                let x = i32::try_from(i64::from(node.position().x()) + dx).map_err(|_| GraphError::Exhausted)?;
+                let y = i32::try_from(i64::from(node.position().y()) + dy).map_err(|_| GraphError::Exhausted)?;
+                moves.push((*id, Position::new(x, y)));
+            }
+            Ok(moves)
+        })();
+        self.apply_positions(result);
+    }
+
+    pub(super) fn arrange_selection(&mut self, arrangement: Arrangement) {
+        let result = arrange(self.session().graph(), &self.selection, arrangement);
+        self.apply_positions(result);
     }
 }

@@ -1,4 +1,6 @@
 mod commands;
+mod selection;
+mod update;
 mod menu;
 mod view;
 mod workspace;
@@ -8,12 +10,12 @@ pub use workspace::GraphTab;
 use workspace::Workspace;
 use symbols::{Group, Symbol};
 
-use crate::graph::{CameraAction, CameraRequest};
+use crate::graph::CameraRequest;
 use crate::theme;
 use iced::Element;
 use iced::widget::{container, text};
 use menu::Submenu;
-use visual::graph::{Edit, GraphError, Kind, NodeId, NodeTemplate, Position, Revision, Session};
+use visual::graph::{Edit, GraphError, Fragment, Kind, NodeId, Position, Revision, Session};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Menu {
@@ -81,6 +83,12 @@ pub enum Message {
     Minimap,
     Focus,
     Select(Option<NodeId>),
+    ToggleSelection(GraphTab, Revision, NodeId),
+    SelectAll,
+    SelectArea(GraphTab, Revision, iced::Rectangle, bool),
+    MoveGroup(GraphTab, Revision, NodeId, Position),
+    DisconnectSelection,
+    Arrange(crate::graph::Arrangement),
     Commit(GraphTab, Revision, Edit),
     Add(Kind),
     Delete,
@@ -150,10 +158,10 @@ pub struct Studio {
     snap: bool,
     symbol: Option<Symbol>,
     zoom: std::cell::Cell<u16>,
-    selected: Option<NodeId>,
+    selection: Vec<NodeId>,
     menu: Option<Menu>,
     context: Option<crate::graph::ContextRequest>,
-    clipboard: Option<NodeTemplate>,
+    clipboard: Option<Fragment>,
     add_position: Option<Position>,
     submenu: Option<Submenu>,
     right: RightTab,
@@ -176,14 +184,16 @@ impl Studio {
         if let Some(node) = selected {
             name.push_str(node.title());
         }
-        let selected = selected.map(visual::graph::Node::id);
+        let mut selection = Vec::new();
+        selection.try_reserve_exact(workspace::NODE_RESERVE).map_err(|_| GraphError::Capacity)?;
+        selection.extend(selected.map(visual::graph::Node::id));
         Ok(Self {
             workspace,
             collapsed: 0,
             snap: true,
             symbol: None,
             zoom: std::cell::Cell::new(100),
-            selected,
+            selection,
             menu: None,
             context: None,
             clipboard: None,
@@ -206,16 +216,6 @@ impl Studio {
         self.workspace.session()
     }
 
-    fn select(&mut self, id: Option<NodeId>) {
-        let id = id.filter(|id| self.session().graph().node(*id).is_some());
-        self.selected = id;
-        self.symbol = None;
-        self.name.clear();
-        if let Some(node) = id.and_then(|id| self.workspace.session().graph().node(id)) {
-            self.name.push_str(node.title());
-        }
-    }
-
     fn commit(&mut self, revision: Revision, edit: Edit) {
         match self.workspace.session_mut().apply(revision, edit) {
             Ok(id) => {
@@ -226,156 +226,4 @@ impl Studio {
         }
     }
 
-    fn update(&mut self, message: Message) {
-        if !matches!(
-            &message,
-            Message::Menu(_) | Message::Submenu(_) | Message::Search(_) | Message::Name(_)
-        ) {
-            self.menu = None;
-            self.submenu = None;
-        }
-        self.context = None;
-        let revision = self.session().revision();
-        match message {
-            Message::OpenContext(request) => {
-                if request.tab == self.workspace.active && request.revision == revision {
-                    self.select(request.target.node());
-                    self.context = Some(request);
-                } else {
-                    self.status = GraphError::StaleRevision.message();
-                }
-            }
-            Message::DismissPopup => {}
-            Message::Reject(error) => self.status = error.message(),
-            Message::Copy => self.copy_selection(false),
-            Message::Cut => self.copy_selection(true),
-            Message::Paste(position) => self.paste(position),
-            Message::AddHere(position) => {
-                self.add_position = Some(position);
-                self.right = RightTab::Palette;
-                self.inspector = true;
-            }
-            Message::OpenGraph(tab) | Message::CloseGraph(tab) => {
-                let old = self.workspace.active;
-                if matches!(message, Message::OpenGraph(_)) {
-                    self.workspace.open(tab);
-                } else {
-                    self.workspace.close(tab);
-                }
-                if old != self.workspace.active {
-                    self.select(None);
-                    self.add_position = None;
-                    self.camera.sequence = self.camera.sequence.saturating_add(1);
-                    self.camera.action = CameraAction::FrameAll;
-                }
-            }
-            Message::ToggleGroup(group) => self.collapsed ^= group.bit(),
-            Message::InspectSymbol(symbol) => {
-                self.select(None);
-                self.symbol = Some(symbol);
-                self.right = RightTab::Inspector;
-                self.inspector = true;
-            }
-            Message::Snap => self.snap = !self.snap,
-            Message::Menu(menu) => {
-                self.menu = (self.menu != Some(menu)).then_some(menu);
-                self.submenu = None;
-            }
-            Message::Submenu(menu) => {
-                self.submenu = (self.submenu != Some(menu)).then_some(menu);
-            }
-            Message::Right(tab) => {
-                self.add_position = None;
-                self.right = tab;
-                self.inspector = true;
-            }
-            Message::Dock(tab) => {
-                self.dock = tab;
-                self.diagnostics = true;
-            }
-            Message::Camera(action) => {
-                if let Some(sequence) = self.camera.sequence.checked_add(1) {
-                    self.camera = CameraRequest { sequence, action };
-                } else {
-                    self.status = GraphError::Exhausted.message();
-                }
-            }
-            Message::Minimap => self.minimap = !self.minimap,
-            Message::Focus => {
-                let visible = !self.explorer && !self.inspector;
-                self.explorer = visible;
-                self.inspector = visible;
-                self.diagnostics = visible;
-            }
-            Message::Select(id) => self.select(id),
-            Message::Commit(tab, revision, edit) => {
-                if tab == self.workspace.active {
-                    self.commit(revision, edit);
-                } else {
-                    self.status = GraphError::StaleRevision.message();
-                }
-            }
-            Message::SetTarget(_) | Message::SetEnabled(_) | Message::SetBreakpoint(_) => {
-                if let Some(node) = self.selected.and_then(|id| self.session().graph().node(id)) {
-                    let id = node.id();
-                    let mut properties = node.properties();
-                    match message {
-                        Message::SetTarget(target) => properties.target = target,
-                        Message::SetEnabled(enabled) => properties.enabled = enabled,
-                        Message::SetBreakpoint(breakpoint) => properties.breakpoint = breakpoint,
-                        _ => {}
-                    }
-                    self.commit(revision, Edit::Properties(id, properties));
-                }
-            }
-            Message::Add(kind) => {
-                let offset = i32::try_from(self.session().graph().nodes().count())
-                    .map_or(0, |count| count.saturating_mul(12));
-                let position = match self.add_position.take() {
-                    Some(position) => position,
-                    None => Position::new(100, 50 + offset),
-                };
-                self.commit(revision, Edit::Add(kind, position));
-            }
-            Message::Delete => {
-                if let Some(id) = self.selected {
-                    self.commit(revision, Edit::Delete(id));
-                }
-            }
-            Message::Duplicate => {
-                if let Some(id) = self.selected {
-                    self.commit(revision, Edit::Duplicate(id));
-                }
-            }
-            Message::Undo | Message::Redo => {
-                let result = if matches!(message, Message::Undo) {
-                    self.workspace.session_mut().undo(revision)
-                } else {
-                    self.workspace.session_mut().redo(revision)
-                };
-                self.select(self.selected);
-                self.status = match result {
-                    Ok(()) => "History updated · new revision",
-                    Err(error) => error.message(),
-                };
-            }
-            Message::Search(value) => self.search = value,
-            Message::Name(value) => self.name = value,
-            Message::Rename => {
-                if let Some(id) = self.selected {
-                    self.commit(revision, Edit::Rename(id, self.name.clone()));
-                }
-            }
-            Message::Inspector => self.inspector = !self.inspector,
-            Message::Explorer => self.explorer = !self.explorer,
-            Message::Diagnostics => self.diagnostics = !self.diagnostics,
-            Message::Validate => {
-                self.status =
-                    "Structural links valid by admission · language compilation unavailable";
-            }
-            Message::About => {
-                self.status = "Frameworks · Rust / Iced 0.14.0 · Godot 4.8 target";
-            }
-        }
-    }
 }

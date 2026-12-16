@@ -1,6 +1,6 @@
 use visual::graph::{Edit, Endpoint, GraphError, Kind, NodeId, Pin, Position, Revision, Session};
 
-const NODE_RESERVE: usize = 16_384;
+pub(super) const NODE_RESERVE: usize = 16_384;
 const HISTORY_RESERVE: usize = 4_096;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

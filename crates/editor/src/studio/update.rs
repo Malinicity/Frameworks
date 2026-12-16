@@ -1,0 +1,172 @@
+use super::{Message, RightTab, Studio};
+use crate::graph::{CameraAction, CameraRequest};
+use visual::graph::{Edit, GraphError, Position};
+
+impl Studio {
+    pub(super) fn update(&mut self, message: Message) {
+        if !matches!(
+            &message,
+            Message::Menu(_) | Message::Submenu(_) | Message::Search(_) | Message::Name(_)
+        ) {
+            self.menu = None;
+            self.submenu = None;
+        }
+        self.context = None;
+        let revision = self.session().revision();
+        match message {
+            Message::OpenContext(request) => {
+                if request.tab == self.workspace.active && request.revision == revision {
+                    if let Some(id) = request.target.node()
+                        && self.selection.binary_search(&id).is_err()
+                    {
+                        self.select(Some(id));
+                    }
+                    self.context = Some(request);
+                } else {
+                    self.status = GraphError::StaleRevision.message();
+                }
+            }
+            Message::DismissPopup => {}
+            Message::Reject(error) => self.status = error.message(),
+            Message::Copy => self.copy_selection(false),
+            Message::Cut => self.copy_selection(true),
+            Message::Paste(position) => self.paste(position),
+            Message::AddHere(position) => {
+                self.add_position = Some(position);
+                self.right = RightTab::Palette;
+                self.inspector = true;
+            }
+            Message::OpenGraph(tab) | Message::CloseGraph(tab) => {
+                let old = self.workspace.active;
+                if matches!(message, Message::OpenGraph(_)) {
+                    self.workspace.open(tab);
+                } else {
+                    self.workspace.close(tab);
+                }
+                if old != self.workspace.active {
+                    self.select(None);
+                    self.add_position = None;
+                    self.camera.sequence = self.camera.sequence.saturating_add(1);
+                    self.camera.action = CameraAction::FrameAll;
+                }
+            }
+            Message::ToggleGroup(group) => self.collapsed ^= group.bit(),
+            Message::InspectSymbol(symbol) => {
+                self.select(None);
+                self.symbol = Some(symbol);
+                self.right = RightTab::Inspector;
+                self.inspector = true;
+            }
+            Message::Snap => self.snap = !self.snap,
+            Message::Menu(menu) => {
+                self.menu = (self.menu != Some(menu)).then_some(menu);
+                self.submenu = None;
+            }
+            Message::Submenu(menu) => {
+                self.submenu = (self.submenu != Some(menu)).then_some(menu);
+            }
+            Message::Right(tab) => {
+                self.add_position = None;
+                self.right = tab;
+                self.inspector = true;
+            }
+            Message::Dock(tab) => {
+                self.dock = tab;
+                self.diagnostics = true;
+            }
+            Message::Camera(action) => {
+                if let Some(sequence) = self.camera.sequence.checked_add(1) {
+                    self.camera = CameraRequest { sequence, action };
+                } else {
+                    self.status = GraphError::Exhausted.message();
+                }
+            }
+            Message::Minimap => self.minimap = !self.minimap,
+            Message::Focus => {
+                let visible = !self.explorer && !self.inspector;
+                self.explorer = visible;
+                self.inspector = visible;
+                self.diagnostics = visible;
+            }
+            Message::Select(id) => self.select(id),
+            Message::ToggleSelection(tab, expected, id) => {
+                if self.current(tab, expected) {
+                    self.toggle_selection(id);
+                }
+            }
+            Message::SelectAll => self.select_all(),
+            Message::SelectArea(tab, expected, area, additive) => {
+                if self.current(tab, expected) {
+                    self.select_area(area, additive);
+                }
+            }
+            Message::MoveGroup(tab, expected, anchor, position) => {
+                if self.current(tab, expected) {
+                    self.move_selection(anchor, position);
+                }
+            }
+            Message::DisconnectSelection => self.disconnect_selection(),
+            Message::Arrange(arrangement) => self.arrange_selection(arrangement),
+            Message::Commit(tab, revision, edit) => {
+                if tab == self.workspace.active {
+                    self.commit(revision, edit);
+                } else {
+                    self.status = GraphError::StaleRevision.message();
+                }
+            }
+            Message::SetTarget(_) | Message::SetEnabled(_) | Message::SetBreakpoint(_) => {
+                if let Some(node) = self.selected().and_then(|id| self.session().graph().node(id)) {
+                    let id = node.id();
+                    let mut properties = node.properties();
+                    match message {
+                        Message::SetTarget(target) => properties.target = target,
+                        Message::SetEnabled(enabled) => properties.enabled = enabled,
+                        Message::SetBreakpoint(breakpoint) => properties.breakpoint = breakpoint,
+                        _ => {}
+                    }
+                    self.commit(revision, Edit::Properties(id, properties));
+                }
+            }
+            Message::Add(kind) => {
+                let offset = i32::try_from(self.session().graph().nodes().count())
+                    .map_or(0, |count| count.saturating_mul(12));
+                let position = match self.add_position.take() {
+                    Some(position) => position,
+                    None => Position::new(100, 50 + offset),
+                };
+                self.commit(revision, Edit::Add(kind, position));
+            }
+            Message::Delete => self.delete_selection(),
+            Message::Duplicate => self.duplicate_selection(),
+            Message::Undo | Message::Redo => {
+                let result = if matches!(message, Message::Undo) {
+                    self.workspace.session_mut().undo(revision)
+                } else {
+                    self.workspace.session_mut().redo(revision)
+                };
+                self.refresh_selection();
+                self.status = match result {
+                    Ok(()) => "History updated · new revision",
+                    Err(error) => error.message(),
+                };
+            }
+            Message::Search(value) => self.search = value,
+            Message::Name(value) => self.name = value,
+            Message::Rename => {
+                if let Some(id) = self.selected() {
+                    self.commit(revision, Edit::Rename(id, self.name.clone()));
+                }
+            }
+            Message::Inspector => self.inspector = !self.inspector,
+            Message::Explorer => self.explorer = !self.explorer,
+            Message::Diagnostics => self.diagnostics = !self.diagnostics,
+            Message::Validate => {
+                self.status =
+                    "Structural links valid by admission · language compilation unavailable";
+            }
+            Message::About => {
+                self.status = "Frameworks · Rust / Iced 0.14.0 · Godot 4.8 target";
+            }
+        }
+    }
+}

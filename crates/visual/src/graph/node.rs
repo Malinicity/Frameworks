@@ -277,6 +277,23 @@ pub struct Node {
 }
 
 impl Node {
+    pub(super) fn from_template(
+        id: NodeId,
+        template: NodeTemplate,
+        position: Position,
+        appearance: super::Revision,
+    ) -> Self {
+        Self {
+            id,
+            kind: template.kind,
+            title: template.title,
+            appearance,
+            position,
+            properties: template.properties,
+            incoming: [None; 2],
+        }
+    }
+
     pub const fn id(&self) -> NodeId {
         self.id
     }
