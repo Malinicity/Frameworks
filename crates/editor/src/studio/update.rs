@@ -1,9 +1,10 @@
-use super::{Message, RightTab, Studio};
+use super::{Message, RightTab, Studio, keys};
+use iced::{Task, widget::operation};
 use crate::graph::{CameraAction, CameraRequest};
 use visual::graph::{Edit, GraphError, Position};
 
 impl Studio {
-    pub(super) fn update(&mut self, message: Message) {
+    pub(super) fn update(&mut self, message: Message) -> Task<Message> {
         if !matches!(
             &message,
             Message::Menu(_) | Message::Submenu(_) | Message::Search(_) | Message::Name(_)
@@ -14,9 +15,50 @@ impl Studio {
         self.context = None;
         let revision = self.session().revision();
         match message {
+            Message::Shortcut(command) => {
+                if let Some(message) = command.message(self) {
+                    return self.update(message);
+                }
+            }
+            Message::FocusCanvas => return operation::focus(crate::graph::CANVAS_ID),
+            Message::FocusStep(reverse) => {
+                return if reverse { operation::focus_previous() } else { operation::focus_next() };
+            }
+            Message::FocusSearch => {
+                self.explorer = true;
+                return operation::focus(keys::SEARCH_ID);
+            }
+            Message::FocusPalette => {
+                self.inspector = true;
+                self.right = RightTab::Palette;
+                self.add_position = None;
+                return operation::focus(keys::PALETTE_ID);
+            }
+            Message::BeginRename => {
+                if self.selected().is_some() || self.selected_frame.is_some() {
+                    self.refresh_selection();
+                    self.inspector = true;
+                    self.right = RightTab::Inspector;
+                    return operation::focus(keys::NAME_ID).chain(operation::select_all(keys::NAME_ID));
+                }
+            }
+            Message::CycleTab(reverse) => {
+                let next = self.workspace.next_open(reverse);
+                return self.update(Message::OpenGraph(next));
+            }
+            Message::Nudge(direction) => self.nudge_selection(direction),
+            Message::AddFrame => self.add_frame(),
+            Message::SelectFrame(tab, expected, id) => {
+                if self.current(tab, expected) { self.select_frame(id); }
+            }
+            Message::FrameCommit(tab, expected, id, rect) => {
+                if self.current(tab, expected) { self.layout_frame(id, rect); }
+            }
             Message::OpenContext(request) => {
                 if request.tab == self.workspace.active && request.revision == revision {
-                    if let Some(id) = request.target.node()
+                    if let crate::graph::ContextTarget::Frame(id) = request.target {
+                        self.select_frame(id);
+                    } else if let Some(id) = request.target.node()
                         && self.selection.binary_search(&id).is_err()
                     {
                         self.select(Some(id));
@@ -153,7 +195,9 @@ impl Studio {
             Message::Search(value) => self.search = value,
             Message::Name(value) => self.name = value,
             Message::Rename => {
-                if let Some(id) = self.selected() {
+                if let Some(id) = self.selected_frame {
+                    self.rename_frame(id);
+                } else if let Some(id) = self.selected() {
                     self.commit(revision, Edit::Rename(id, self.name.clone()));
                 }
             }
@@ -168,5 +212,6 @@ impl Studio {
                 self.status = "Frameworks · Rust / Iced 0.14.0 · Godot 4.8 target";
             }
         }
+        Task::none()
     }
 }

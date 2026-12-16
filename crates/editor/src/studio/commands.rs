@@ -1,5 +1,5 @@
 use super::Studio;
-use crate::graph::{Arrangement, arrange};
+use crate::graph::{Arrangement, Direction, arrange};
 use visual::graph::{Edit, Fragment, GraphError, NodeId, Position};
 
 impl Studio {
@@ -33,6 +33,7 @@ impl Studio {
     fn finish_paste(&mut self, result: Result<Vec<NodeId>, GraphError>) {
         match result {
             Ok(ids) => {
+                self.selected_frame = None;
                 self.selection.clear();
                 self.selection.extend(ids);
                 self.refresh_selection();
@@ -65,6 +66,10 @@ impl Studio {
     }
 
     pub(super) fn delete_selection(&mut self) {
+        if let Some(id) = self.selected_frame {
+            self.delete_frame(id);
+            return;
+        }
         let revision = self.session().revision();
         match self.workspace.session_mut().delete_nodes(revision, &self.selection) {
             Ok(()) => {
@@ -115,6 +120,18 @@ impl Studio {
             Ok(moves)
         })();
         self.apply_positions(result);
+    }
+
+    pub(super) fn nudge_selection(&mut self, direction: Direction) {
+        let Some(id) = self.selection.first().copied() else { return; };
+        let Some(node) = self.session().graph().node(id) else { return; };
+        let (dx, dy) = direction.delta(if self.snap { 20 } else { 4 });
+        let origin = node.position();
+        if let (Some(x), Some(y)) = (origin.x().checked_add(dx), origin.y().checked_add(dy)) {
+            self.move_selection(id, Position::new(x, y));
+        } else {
+            self.status = GraphError::Exhausted.message();
+        }
     }
 
     pub(super) fn arrange_selection(&mut self, arrangement: Arrangement) {

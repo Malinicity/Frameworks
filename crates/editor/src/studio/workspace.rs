@@ -1,4 +1,4 @@
-use visual::graph::{Edit, Endpoint, GraphError, Kind, NodeId, Pin, Position, Revision, Session};
+use visual::graph::{Edit, Endpoint, FrameRect, GraphError, Kind, NodeId, Pin, Position, Revision, Session};
 
 pub(super) const NODE_RESERVE: usize = 16_384;
 const HISTORY_RESERVE: usize = 4_096;
@@ -108,6 +108,12 @@ impl Workspace {
         self.opened |= tab.bit();
     }
 
+    pub fn next_open(&self, reverse: bool) -> GraphTab {
+        let mut tabs = GraphTab::ALL.into_iter().cycle().skip_while(|tab| *tab != self.active).skip(1).take(3).filter(|tab| self.opened & tab.bit() != 0 && *tab != self.active);
+        let next = if reverse { tabs.last() } else { tabs.next() };
+        match next { Some(tab) => tab, None => self.active }
+    }
+
     pub fn close(&mut self, tab: GraphTab) {
         let remaining = self.opened & !tab.bit();
         if remaining == 0 {
@@ -150,6 +156,7 @@ fn sample(session: &mut Session) -> Result<(), GraphError> {
             Edit::Connect(Endpoint { node: a, pin: ap }, Endpoint { node: b, pin: bp }),
         )?;
     }
+    session.add_frame(session.revision(), "Update player health when damage is received", FrameRect::new(Position::new(15, 62), 1135, 365)?, &[event, health, subtract, setter, compare, branch, death])?;
     Ok(())
 }
 
@@ -163,6 +170,7 @@ mod tests {
         assert_eq!(workspace.session().graph().nodes().count(), 7);
         assert_eq!(workspace.session().graph().edges().count(), 8);
         assert_eq!(workspace.revision(), 0);
+        assert_eq!(workspace.session().graph().frames().count(), 1);
         workspace.open(GraphTab::Initialization);
         assert_eq!(workspace.session().graph().nodes().count(), 2);
         workspace.open(GraphTab::Death);

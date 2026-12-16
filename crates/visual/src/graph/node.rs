@@ -117,17 +117,16 @@ pub enum Kind {
     Boolean,
     Delay,
     Reroute,
-    Comment,
     Function,
     Macro,
 }
 
 impl Kind {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 16] = [
         Self::Damage, Self::Health, Self::Subtract, Self::SetHealth,
         Self::Compare, Self::Branch, Self::Death, Self::Print, Self::Constant,
         Self::Add, Self::Multiply, Self::Boolean, Self::Delay, Self::Reroute,
-        Self::Comment, Self::Function, Self::Macro,
+        Self::Function, Self::Macro,
     ];
 
     pub const fn title(self) -> &'static str {
@@ -146,7 +145,6 @@ impl Kind {
             Self::Boolean => "Boolean",
             Self::Delay => "Await Timer",
             Self::Reroute => "Reroute",
-            Self::Comment => "Comment",
             Self::Function => "Function",
             Self::Macro => "Macro",
         }
@@ -156,7 +154,7 @@ impl Kind {
         use Pin::{Condition, Enter, In, Left, Message, Right, Seconds, Value};
         use ValueType::{Boolean, Execution, Float, Text};
         match self {
-            Self::Damage | Self::Health | Self::Constant | Self::Boolean | Self::Comment => &[],
+            Self::Damage | Self::Health | Self::Constant | Self::Boolean => &[],
             Self::Subtract | Self::Compare | Self::Add | Self::Multiply => &[(Left, Float), (Right, Float)],
             Self::SetHealth => &[(Enter, Execution), (Value, Float)],
             Self::Branch => &[(Enter, Execution), (Condition, Boolean)],
@@ -180,7 +178,6 @@ impl Kind {
             Self::Boolean => &[(Value, Boolean)],
             Self::Delay => &[(Completed, Execution)],
             Self::Reroute => &[(Out, Float)],
-            Self::Comment => &[],
         }
     }
 

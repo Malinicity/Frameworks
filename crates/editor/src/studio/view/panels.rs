@@ -41,7 +41,7 @@ pub(super) fn kind_label(kind: Kind) -> &'static str {
         Kind::Branch => "Flow",
         Kind::Print => "Debug",
         Kind::Delay => "Async",
-        Kind::Reroute | Kind::Comment => "Layout",
+        Kind::Reroute => "Layout",
         Kind::Macro => "Macro",
     }
 }
@@ -67,19 +67,25 @@ fn tree_item(label: &'static str, icon: Icon, color: iced::Color, message: Messa
         .into()
 }
 
+fn catalog_item(label: &'static str, category: &'static str, message: Option<Message>) -> Element<'static, Message> {
+    button(row![
+        Icon::Graph.view(theme::ACCENT),
+        text(label).size(12),
+        space::horizontal(),
+        text(category).size(11).color(theme::MUTED),
+    ].spacing(7).align_y(iced::alignment::Vertical::Center))
+        .padding(8).width(Fill).style(theme::control).on_press_maybe(message).into()
+}
+
 impl Studio {
     pub(in crate::studio) fn catalog(&self, add: bool) -> Element<'_, Message> {
         let mut items = column![].spacing(4);
         for kind in Kind::ALL {
+            if kind == Kind::Function && (contains_ascii("Comment", &self.search) || contains_ascii("Layout", &self.search)) {
+                items = items.push(catalog_item("Comment", "Layout", add.then_some(Message::AddFrame)));
+            }
             if contains_ascii(kind.title(), &self.search) || contains_ascii(kind_label(kind), &self.search) {
-                items = items.push(button(row![
-                    Icon::Graph.view(theme::ACCENT),
-                    text(kind.title()).size(12),
-                    space::horizontal(),
-                    text(kind_label(kind)).size(11).color(theme::MUTED),
-                ].spacing(7).align_y(iced::alignment::Vertical::Center))
-                .padding(8).width(Fill).style(theme::control)
-                .on_press_maybe(add.then_some(Message::Add(kind))));
+                items = items.push(catalog_item(kind.title(), kind_label(kind), add.then_some(Message::Add(kind))));
             }
         }
         items.into()
@@ -118,7 +124,7 @@ impl Studio {
         }
         let search = container(row![
             Icon::Search.view(theme::MUTED),
-            text_input("Search symbols…", &self.search).on_input(Message::Search).padding([6, 0]).size(12),
+            text_input("Search symbols…", &self.search).id(crate::studio::keys::SEARCH_ID).on_input(Message::Search).padding([6, 0]).size(12),
             text("Ctrl+K").size(10).color(theme::MUTED),
         ].spacing(6).align_y(iced::alignment::Vertical::Center)).padding([9, 10]);
         container(column![

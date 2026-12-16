@@ -1,5 +1,6 @@
 use super::GraphView;
-use super::geometry::{COMMENT_FRAME, Minimap, anchor, bounds as node_bounds, origin};
+use super::geometry::{Minimap, anchor, bounds as node_bounds, origin};
+use super::frames::{drag_frame, frame_bounds, handle};
 use super::gesture::{Gesture, Interaction, drag_position, marquee};
 use super::shapes::{NodePaint, PIN_RADIUS, WireShape, node_geometry, node_size};
 use crate::{studio::GraphTab, theme};
@@ -9,7 +10,7 @@ use iced::advanced::renderer::Quad;
 use iced::widget::canvas::Cache;
 use iced::{Border, Color, Point, Rectangle, Renderer, Transformation, Vector, mouse};
 use std::collections::BTreeMap;
-use visual::graph::{EdgeId, GraphError, NodeId, Revision};
+use visual::graph::{EdgeId, FrameId, GraphError, NodeId, Revision};
 
 const GRID: f32 = 20.0;
 
@@ -19,11 +20,13 @@ struct WirePaint {
     seen: Revision,
 }
 
+struct FramePaint { appearance: Revision, cache: Cache }
+
 #[derive(Default)]
 pub struct Scene {
     revision: Option<Revision>,
     tab: Option<GraphTab>,
-    comment: Cache,
+    frames: BTreeMap<FrameId, FramePaint>,
     nodes: BTreeMap<NodeId, NodePaint>,
     wires: BTreeMap<EdgeId, WirePaint>,
 }
@@ -31,6 +34,7 @@ pub struct Scene {
 impl Scene {
     fn sync(&mut self, view: &GraphView<'_>, renderer: &Renderer) -> Result<(), GraphError> {
         if self.tab != Some(view.tab) {
+            self.frames.clear();
             self.nodes.clear();
             self.wires.clear();
             self.revision = None;
@@ -38,6 +42,15 @@ impl Scene {
         }
         if self.revision == Some(view.revision) {
             return Ok(());
+        }
+        self.frames.retain(|id, _| view.graph.frame(*id).is_some());
+        for frame in view.graph.frames() {
+            let paint = self.frames.entry(frame.id()).or_insert_with(|| FramePaint { appearance: frame.appearance_revision(), cache: Cache::new() });
+            if paint.appearance != frame.appearance_revision() {
+                paint.appearance = frame.appearance_revision();
+                paint.cache.clear();
+            }
+            drop(paint.cache.draw(renderer, frame_bounds(frame.rect()).size(), |canvas| super::shapes::comment_geometry(canvas, frame)));
         }
         self.nodes.retain(|id, _| view.graph.node(*id).is_some());
         for node in view.graph.nodes() {
@@ -170,11 +183,19 @@ impl Scene {
                 y += major;
             }
             renderer.with_transformation(transform, |renderer| {
-                if view.tab == GraphTab::Event {
-                    let geometry = self.comment.draw(renderer, COMMENT_FRAME.size(), super::shapes::comment_geometry);
-                    renderer.with_translation(Vector::new(COMMENT_FRAME.x, COMMENT_FRAME.y), |renderer| {
-                        renderer.draw_geometry(geometry);
-                    });
+                for frame in view.graph.frames() {
+                    let rect = frame_bounds(frame.rect());
+                    if !rect.intersects(&visible) { continue; }
+                    if let Some(paint) = self.frames.get(&frame.id()) {
+                        let geometry = paint.cache.draw(renderer, rect.size(), |canvas| super::shapes::comment_geometry(canvas, frame));
+                        renderer.with_translation(Vector::new(rect.x, rect.y), |renderer| renderer.draw_geometry(geometry));
+                        if view.selected_frame == Some(frame.id()) {
+                            quad(renderer, rect, Color::TRANSPARENT, Some(theme::ACCENT));
+                            quad(renderer, handle(rect), theme::ACCENT, None);
+                        }
+                    } else {
+                        quad(renderer, rect, theme::RED, None);
+                    }
                 }
                 for paint in self.wires.values() {
                     let bounds = paint.shape.bounds();
@@ -269,6 +290,21 @@ fn preview(renderer: &mut Renderer, view: &GraphView<'_>, camera: &Interaction, 
                 let dy = (i64::from(position.y()) - i64::from(origin.y())) as f32;
                 for id in view.selected {
                     if let Some(node) = view.graph.node(*id) {
+                        let mut bounds = node_bounds(node);
+                        bounds.x += dx;
+                        bounds.y += dy;
+                        quad(renderer, bounds, Color::TRANSPARENT, Some(theme::ACCENT));
+                    }
+                }
+            }
+        }
+        Some(Gesture::Frame { id, original, start, mode, .. }) => {
+            if let Ok(rect) = drag_frame(original, start, point, mode, view.snap) {
+                quad(renderer, frame_bounds(rect), Color::TRANSPARENT, Some(theme::ACCENT));
+                let dx = (i64::from(rect.position().x()) - i64::from(original.position().x())) as f32;
+                let dy = (i64::from(rect.position().y()) - i64::from(original.position().y())) as f32;
+                if dx != 0.0 || dy != 0.0 {
+                    for node in view.graph.frame_members(id) {
                         let mut bounds = node_bounds(node);
                         bounds.x += dx;
                         bounds.y += dy;

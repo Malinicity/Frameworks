@@ -1,16 +1,11 @@
 use iced::{Point, Rectangle, Size};
 use visual::graph::{Graph, Kind, Node, NodeId};
 
-pub const COMMENT_FRAME: Rectangle = Rectangle { x: 15.0, y: 62.0, width: 1135.0, height: 365.0 };
-
 pub fn origin(node: &Node) -> Point {
     Point::new(node.position().x() as f32, node.position().y() as f32)
 }
 
 pub fn size(node: &Node) -> Size {
-    if node.kind() == Kind::Comment {
-        return Size::new(158.0, 80.0);
-    }
     let width = (node.title().encode_utf16().count() as f32 * 7.0 + 42.0).clamp(158.0, 228.0);
     let rows = node.kind().inputs().len().max(node.kind().outputs().len()).max(1);
     Size::new(if node.kind() == Kind::Reroute { 100.0 } else { width }, 48.0 + rows as f32 * 25.0)
