@@ -5,7 +5,7 @@ use super::menu::Command;
 use super::{GraphTab, Menu, Message, Studio};
 use crate::graph::{CameraAction, GraphView};
 use crate::{icons::Icon, theme};
-use iced::widget::{button, column, container, row, space, text};
+use iced::widget::{button, column, container, mouse_area, row, space, text};
 use iced::{Element, Fill};
 
 const TITLE_HEIGHT: u32 = 39;
@@ -66,6 +66,14 @@ pub(super) fn line() -> Element<'static, Message> {
 
 fn separator() -> Element<'static, Message> {
     container(space::vertical()).width(1).height(24).style(theme::divider).into()
+}
+
+fn dismiss_area<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
+    mouse_area(content)
+        .on_press(Message::DismissPopup)
+        .on_right_press(Message::DismissPopup)
+        .on_middle_press(Message::DismissPopup)
+        .into()
 }
 
 impl Studio {
@@ -213,12 +221,26 @@ impl Studio {
             self.zoom_button(),
             flat("Iced 0.14", Some(Message::About), false),
         ].spacing(9).align_y(iced::alignment::Vertical::Center);
-        column![
-            self.titlebar(),
-            line(),
-            iced::widget::stack![main, overlay].height(Fill),
+        let body = column![
+            main,
             line(),
             container(footer).padding([0, 10]).height(FOOT_HEIGHT - 1).align_y(iced::alignment::Vertical::Center).style(|_| theme::surface(theme::TITLE)),
+        ].width(Fill).height(Fill);
+        let popup_open = self.menu.is_some() || self.context.is_some();
+        let backdrop: Element<'_, Message> = if popup_open {
+            dismiss_area(space::horizontal().height(Fill).into())
+        } else {
+            space::horizontal().height(0).into()
+        };
+        let titlebar = if popup_open {
+            dismiss_area(self.titlebar())
+        } else {
+            self.titlebar()
+        };
+        column![
+            titlebar,
+            line(),
+            iced::widget::stack![body, backdrop, overlay].height(Fill),
         ].width(Fill).height(Fill).into()
     }
 }

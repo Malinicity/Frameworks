@@ -227,3 +227,44 @@ impl Studio {
         Task::none()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::studio::{Menu, menu::Submenu};
+    use crate::graph::{ContextRequest, ContextTarget};
+
+    #[test]
+    fn popup_dismissal_preserves_document_and_menu_switching() -> Result<(), GraphError> {
+        let mut studio = Studio::new()?;
+        let revision = studio.session().revision();
+        for menu in Menu::ALL {
+            drop(studio.update(Message::Menu(menu)));
+            assert_eq!(studio.menu, Some(menu));
+            drop(studio.update(Message::DismissPopup));
+            assert!(studio.menu.is_none());
+            assert!(studio.submenu.is_none());
+        }
+        drop(studio.update(Message::Menu(Menu::Graph)));
+        drop(studio.update(Message::Submenu(Submenu::Align)));
+        assert_eq!(studio.submenu, Some(Submenu::Align));
+        drop(studio.update(Message::Menu(Menu::Edit)));
+        assert_eq!(studio.menu, Some(Menu::Edit));
+        assert!(studio.submenu.is_none());
+        drop(studio.update(Message::Menu(Menu::Edit)));
+        assert!(studio.menu.is_none());
+        let request = ContextRequest {
+            tab: studio.workspace.active,
+            revision,
+            target: ContextTarget::Canvas,
+            position: Position::new(0, 0),
+            screen: iced::Point::ORIGIN,
+        };
+        drop(studio.update(Message::OpenContext(request)));
+        assert!(studio.context.is_some());
+        drop(studio.update(Message::DismissPopup));
+        assert!(studio.context.is_none());
+        assert_eq!(studio.session().revision(), revision);
+        Ok(())
+    }
+}
