@@ -10,9 +10,10 @@ impl Studio {
         };
         match action {
             FrameAction::Contents => graph.frame_members(id).next().is_some(),
-            FrameAction::Membership(edit) => self.selection.iter().any(|node| {
-                frame.has_member(*node) == (edit == MembershipEdit::Detach)
-            }),
+            FrameAction::Membership(edit) => self
+                .selection
+                .iter()
+                .any(|node| frame.has_member(*node) == (edit == MembershipEdit::Detach)),
             _ => true,
         }
     }
@@ -31,14 +32,23 @@ impl Studio {
             FrameAction::Contents => {
                 self.selected_frame = None;
                 self.selection.clear();
-                self.selection.extend(self.workspace.session().graph().frame_members(id).map(Node::id));
+                self.selection.extend(
+                    self.workspace
+                        .session()
+                        .graph()
+                        .frame_members(id)
+                        .map(Node::id),
+                );
                 self.refresh_selection();
                 self.status = "Frame contents selected";
             }
             FrameAction::Membership(edit) => {
                 let revision = self.session().revision();
                 self.status = match self.workspace.session_mut().edit_frame_members(
-                    revision, id, edit, &self.selection,
+                    revision,
+                    id,
+                    edit,
+                    &self.selection,
                 ) {
                     Ok(()) => "Comment frame membership updated",
                     Err(error) => error.message(),
@@ -51,10 +61,15 @@ impl Studio {
     pub(super) fn add_frame(&mut self) {
         let position = self.add_position.take();
         let revision = self.session().revision();
-        let result = new_frame_rect(self.session().graph(), &self.selection, position)
-            .and_then(|rect| self.workspace.session_mut().add_frame(
-                revision, "New comment", rect, &self.selection,
-            ));
+        let result =
+            new_frame_rect(self.session().graph(), &self.selection, position).and_then(|rect| {
+                self.workspace.session_mut().add_frame(
+                    revision,
+                    "New comment",
+                    rect,
+                    &self.selection,
+                )
+            });
         match result {
             Ok(id) => {
                 self.select_frame(id);
@@ -68,7 +83,11 @@ impl Studio {
 
     pub(super) fn layout_frame(&mut self, id: FrameId, rect: FrameRect) {
         let revision = self.session().revision();
-        self.status = match self.workspace.session_mut().layout_frame(revision, id, rect) {
+        self.status = match self
+            .workspace
+            .session_mut()
+            .layout_frame(revision, id, rect)
+        {
             Ok(()) => "Comment frame updated",
             Err(error) => error.message(),
         };
@@ -87,7 +106,10 @@ impl Studio {
 
     pub(super) fn rename_frame(&mut self, id: FrameId) {
         let revision = self.session().revision();
-        let result = self.workspace.session_mut().rename_frame(revision, id, &self.name);
+        let result = self
+            .workspace
+            .session_mut()
+            .rename_frame(revision, id, &self.name);
         self.status = match result {
             Ok(()) => "Comment frame renamed",
             Err(error) => error.message(),

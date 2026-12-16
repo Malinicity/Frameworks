@@ -1,0 +1,79 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running `target\debug\xtask.exe visual`
+Running git rev-parse | HEAD; output: artifacts/local\revision.log
+b4ae739d80fc441c2698c10be86fe5fb200a92c4
+
+Running git status | --short; output: artifacts/local\worktree.log
+ M crates/editor/src/graph/arrangement.rs
+ M crates/editor/src/graph/context.rs
+ M crates/editor/src/graph/coordinates.rs
+ M crates/editor/src/graph/frames.rs
+ M crates/editor/src/graph/geometry.rs
+ M crates/editor/src/graph/gesture.rs
+ M crates/editor/src/graph/gesture/camera.rs
+ M crates/editor/src/graph/mod.rs
+ M crates/editor/src/graph/paint.rs
+ M crates/editor/src/graph/shapes.rs
+ M crates/editor/src/icons.rs
+ M crates/editor/src/studio.rs
+ M crates/editor/src/studio/commands.rs
+ M crates/editor/src/studio/frames.rs
+ M crates/editor/src/studio/keys.rs
+ M crates/editor/src/studio/menu.rs
+ M crates/editor/src/studio/menu/context.rs
+ M crates/editor/src/studio/selection.rs
+ M crates/editor/src/studio/symbols.rs
+ M crates/editor/src/studio/update.rs
+ M crates/editor/src/studio/view.rs
+ M crates/editor/src/studio/view/panels.rs
+ M crates/editor/src/studio/view/panels/dock.rs
+ M crates/editor/src/studio/view/panels/inspector.rs
+ M crates/editor/src/studio/view/zoom.rs
+ M crates/editor/src/studio/workspace.rs
+ M crates/editor/src/theme.rs
+ M crates/visual/src/graph/document.rs
+ M crates/visual/src/graph/fragment.rs
+ M crates/visual/src/graph/frame.rs
+ M crates/visual/src/graph/history.rs
+ M crates/visual/src/graph/mod.rs
+ M crates/visual/src/graph/node.rs
+ M crates/visual/src/graph/session.rs
+ M crates/visual/src/graph/session/frame.rs
+ M crates/visual/src/graph/session/group.rs
+ M crates/visual/tests/clipboard.rs
+ M crates/visual/tests/frame.rs
+ M crates/visual/tests/group.rs
+ M crates/visual/tests/properties.rs
+ M xtask/src/native.rs
+?? artifacts/
+
+Running rustc -vV; output: artifacts/local\rust.log
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-pc-windows-msvc
+release: 1.100.1
+LLVM version: 23.1.5
+
+Running <HOME>\.rustup\toolchains\1.100.1-x86_64-pc-windows-msvc\bin\cargo.exe fmt | --all | -- | --check; output: artifacts/local\format.log
+
+Running <HOME>\.rustup\toolchains\1.100.1-x86_64-pc-windows-msvc\bin\cargo.exe clippy | --locked | -p | visual | -p | editor | -p | xtask | --all-targets | --all-features | -- | -D | warnings; output: artifacts/local\clippy.log
+    Checking editor v0.1.0 (<HOME>\Documents\Projectos\Frameworks\crates\editor)
+error: useless conversion to the same type: `iced::advanced::iced_graphics::iced_core::Element<'_, studio::Message, iced::Theme, iced_wgpu::Renderer>`
+   --> crates\editor\src\studio\menu.rs:398:9
+    |
+398 |         opaque(container(items).padding(5).width(258).style(theme::popup)).into()
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider removing `.into()`: `opaque(container(items).padding(5).width(258).style(theme::popup))`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#useless_conversion
+    = note: `-D clippy::useless-conversion` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::useless_conversion)]`
+
+error: could not compile `editor` (bin "editor") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `editor` (bin "editor" test) due to 1 previous error
+
+FRAMEWORKS_LOCAL_FAIL: clippy: exit code: 101; see artifacts/local\clippy.log
+
+error: process didn't exit successfully: `target\debug\xtask.exe visual` (exit code: 1)

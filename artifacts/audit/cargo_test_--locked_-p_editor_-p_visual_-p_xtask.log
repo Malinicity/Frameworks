@@ -1,0 +1,96 @@
+   Compiling visual v0.1.0 (<HOME>\Documents\Projectos\Frameworks\crates\visual)
+   Compiling xtask v0.1.0 (<HOME>\Documents\Projectos\Frameworks\xtask)
+   Compiling editor v0.1.0 (<HOME>\Documents\Projectos\Frameworks\crates\editor)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.03s
+     Running unittests src\main.rs (target\debug\build\editor/db2491b617210a8f\out\editor-db2491b617210a8f.exe)
+
+running 4 tests
+test studio::keys::tests::shortcuts_respect_modifiers_and_repeat ... ok
+test graph::arrangement::tests::align_and_distribute_share_rendered_bounds ... ok
+test studio::workspace::tests::sample_graphs_are_independent ... ok
+test studio::update::tests::popup_dismissal_preserves_document_and_menu_switching ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\build\visual/17edd5c83ab4c840\out\visual-17edd5c83ab4c840.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\alloc.rs (target\debug\build\visual/92c957c91ab1711a\out\alloc-92c957c91ab1711a.exe)
+
+running 1 test
+test warmed_edits_do_not_allocate ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\clipboard.rs (target\debug\build\visual/7484bc95ba8f2ff0\out\clipboard-7484bc95ba8f2ff0.exe)
+
+running 4 tests
+test self_link_and_invalid_disconnect_do_not_mutate ... ok
+test disconnect_fanout_and_incident_links_are_one_history_entry ... ok
+test clipboard_survives_source_deletion_and_cross_document_paste ... ok
+test disconnect_history_reuses_owned_delta ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\emission.rs (target\debug\build\visual/2af4f18f94208cd4\out\emission-2af4f18f94208cd4.exe)
+
+running 2 tests
+test integer_source_is_typed_and_mapped ... ok
+test minimum_integer_is_a_valid_signed_expression ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\frame.rs (target\debug\build\visual/2ec44ded78b5217b\out\frame-2ec44ded78b5217b.exe)
+
+running 4 tests
+test frame_refusals_are_atomic_and_member_identity_survives_undo ... ok
+test frame_history_replays_without_allocations ... ok
+test frame_layout_and_members_share_one_history_entry ... ok
+test membership_edits_are_atomic_and_reversible ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\graph.rs (target\debug\build\visual/9b6385c84493906d\out\graph-9b6385c84493906d.exe)
+
+running 5 tests
+test execution_replacement_and_capacity ... ok
+test delete_restores_incident_edges ... ok
+test refusal_is_atomic ... ok
+test replacement_and_undo ... ok
+test revisions_and_identity_survive_history ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\group.rs (target\debug\build\visual/f0eaad0101aa7f30\out\group-f0eaad0101aa7f30.exe)
+
+running 4 tests
+test group_clipboard_preserves_internal_edges_and_relative_positions ... ok
+test group_delete_and_disconnect_restore_all_incident_edges ... ok
+test rejected_group_changes_preserve_revision_history_and_ids ... ok
+test group_history_does_not_allocate ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\properties.rs (target\debug\build\visual/769197d74359f38c\out\properties-769197d74359f38c.exe)
+
+running 2 tests
+test catalog_contracts_fit_admitted_storage ... ok
+test properties_are_reversible_and_allocation_free ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\build\xtask/a1b4edd7748bb79b\out\xtask-a1b4edd7748bb79b.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests visual
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,6 +1,6 @@
 use super::{Message, RightTab, Studio, keys};
-use iced::{Task, widget::operation};
 use crate::graph::{CameraAction, CameraRequest};
+use iced::{Task, widget::operation};
 use visual::graph::{Edit, GraphError, Position};
 
 impl Studio {
@@ -22,7 +22,11 @@ impl Studio {
             }
             Message::FocusCanvas => return operation::focus(crate::graph::CANVAS_ID),
             Message::FocusStep(reverse) => {
-                return if reverse { operation::focus_previous() } else { operation::focus_next() };
+                return if reverse {
+                    operation::focus_previous()
+                } else {
+                    operation::focus_next()
+                };
             }
             Message::FocusSearch => {
                 self.explorer = true;
@@ -39,7 +43,8 @@ impl Studio {
                     self.refresh_selection();
                     self.inspector = true;
                     self.right = RightTab::Inspector;
-                    return operation::focus(keys::NAME_ID).chain(operation::select_all(keys::NAME_ID));
+                    return operation::focus(keys::NAME_ID)
+                        .chain(operation::select_all(keys::NAME_ID));
                 }
             }
             Message::CycleTab(reverse) => {
@@ -58,10 +63,14 @@ impl Studio {
                 }
             }
             Message::SelectFrame(tab, expected, id) => {
-                if self.current(tab, expected) { self.select_frame(id); }
+                if self.current(tab, expected) {
+                    self.select_frame(id);
+                }
             }
             Message::FrameCommit(tab, expected, id, rect) => {
-                if self.current(tab, expected) { self.layout_frame(id, rect); }
+                if self.current(tab, expected) {
+                    self.layout_frame(id, rect);
+                }
             }
             Message::OpenContext(request) => {
                 if request.tab == self.workspace.active && request.revision == revision {
@@ -169,7 +178,10 @@ impl Studio {
                 }
             }
             Message::SetTarget(_) | Message::SetEnabled(_) | Message::SetBreakpoint(_) => {
-                if let Some(node) = self.selected().and_then(|id| self.session().graph().node(id)) {
+                if let Some(node) = self
+                    .selected()
+                    .and_then(|id| self.session().graph().node(id))
+                {
                     let id = node.id();
                     let mut properties = node.properties();
                     match message {
@@ -231,8 +243,8 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::studio::{Menu, menu::Submenu};
     use crate::graph::{ContextRequest, ContextTarget};
+    use crate::studio::{Menu, menu::Submenu};
 
     #[test]
     fn popup_dismissal_preserves_document_and_menu_switching() -> Result<(), GraphError> {

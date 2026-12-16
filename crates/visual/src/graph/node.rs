@@ -123,10 +123,22 @@ pub enum Kind {
 
 impl Kind {
     pub const ALL: [Self; 16] = [
-        Self::Damage, Self::Health, Self::Subtract, Self::SetHealth,
-        Self::Compare, Self::Branch, Self::Death, Self::Print, Self::Constant,
-        Self::Add, Self::Multiply, Self::Boolean, Self::Delay, Self::Reroute,
-        Self::Function, Self::Macro,
+        Self::Damage,
+        Self::Health,
+        Self::Subtract,
+        Self::SetHealth,
+        Self::Compare,
+        Self::Branch,
+        Self::Death,
+        Self::Print,
+        Self::Constant,
+        Self::Add,
+        Self::Multiply,
+        Self::Boolean,
+        Self::Delay,
+        Self::Reroute,
+        Self::Function,
+        Self::Macro,
     ];
 
     pub const fn title(self) -> &'static str {
@@ -155,7 +167,9 @@ impl Kind {
         use ValueType::{Boolean, Execution, Float, Text};
         match self {
             Self::Damage | Self::Health | Self::Constant | Self::Boolean => &[],
-            Self::Subtract | Self::Compare | Self::Add | Self::Multiply => &[(Left, Float), (Right, Float)],
+            Self::Subtract | Self::Compare | Self::Add | Self::Multiply => {
+                &[(Left, Float), (Right, Float)]
+            }
             Self::SetHealth => &[(Enter, Execution), (Value, Float)],
             Self::Branch => &[(Enter, Execution), (Condition, Boolean)],
             Self::Death | Self::Function | Self::Macro => &[(Enter, Execution)],
@@ -173,7 +187,9 @@ impl Kind {
             Self::Health | Self::Constant => &[(Value, Float)],
             Self::Subtract | Self::Add | Self::Multiply => &[(Result, Float)],
             Self::Compare => &[(Result, Boolean)],
-            Self::SetHealth | Self::Death | Self::Print | Self::Function | Self::Macro => &[(Next, Execution)],
+            Self::SetHealth | Self::Death | Self::Print | Self::Function | Self::Macro => {
+                &[(Next, Execution)]
+            }
             Self::Branch => &[(True, Execution), (False, Execution)],
             Self::Boolean => &[(Value, Boolean)],
             Self::Delay => &[(Completed, Execution)],
@@ -233,7 +249,11 @@ pub struct Properties {
 
 impl Default for Properties {
     fn default() -> Self {
-        Self { target: Target::default(), enabled: true, breakpoint: false }
+        Self {
+            target: Target::default(),
+            enabled: true,
+            breakpoint: false,
+        }
     }
 }
 

@@ -40,7 +40,7 @@ pub fn panel(_: &Theme) -> container::Style {
 
 pub fn control(_: &Theme, status: button::Status) -> button::Style {
     let (background, text_color, border) = match status {
-        button::Status::Active => (Color::from_rgb8(37,37,38), TEXT, BORDER),
+        button::Status::Active => (Color::from_rgb8(37, 37, 38), TEXT, BORDER),
         button::Status::Hovered => (PANEL, TEXT, ACCENT),
         button::Status::Pressed => (BORDER, TEXT, ACCENT),
         button::Status::Disabled => (SHELL, MUTED, BORDER),

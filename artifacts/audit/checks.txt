@@ -1,0 +1,43 @@
+File True
+Edit True
+Graph True
+Refactor True
+Build True
+Debug True
+View True
+Tools True
+Help True
+b4ae739d80fc441c2698c10be86fe5fb200a92c4
+ 41 files changed, 2334 insertions(+), 587 deletions(-)
+diff --git a/crates/editor/src/studio/menu.rs b/crates/editor/src/studio/menu.rs
+index 7f150a0..94193a4 100644
+--- a/crates/editor/src/studio/menu.rs
++++ b/crates/editor/src/studio/menu.rs
+@@ -2,7 +2,7 @@ mod context;
+ 
+ use super::{DockTab, Menu, Message, RightTab, Studio};
+ use crate::{graph::{Arrangement, CameraAction}, theme};
+-use iced::widget::{button, column, container, row, space, text};
++use iced::widget::{button, column, container, opaque, row, space, text};
+ use iced::{Element, Fill};
+ use visual::graph::{DisconnectScope, Edit, Endpoint, Position};
+ 
+@@ -308,7 +308,7 @@ impl Studio {
+                 .on_press_maybe(message),
+             );
+         }
+-        container(items).padding(5).width(258).style(theme::popup).into()
++        opaque(container(items).padding(5).width(258).style(theme::popup)).into()
+     }
+ 
+     pub(super) fn menu_panel(&self, menu: Menu) -> Element<'_, Message> {
+rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+clippy 0.1.100 (20ddd01716 2026-11-25)
+Microsoft Windows NT 10.0.26300.0
+
+Name                          DriverVersion
+----                          -------------
+NVIDIA GeForce RTX 4080 SUPER 32.0.16.2147
+Intel(R) Core(TM) i7-14700F   
+
+Godot binary --version 4.8.stable.steam.6b1d9928d

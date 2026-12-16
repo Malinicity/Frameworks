@@ -1,25 +1,25 @@
 mod commands;
 mod frames;
 mod keys;
-mod selection;
-mod update;
 mod menu;
+mod selection;
+mod symbols;
+mod update;
 mod view;
 mod workspace;
-mod symbols;
 
-pub use workspace::GraphTab;
-pub use menu::Command;
 pub use keys::shortcut;
-use workspace::Workspace;
+pub use menu::Command;
 use symbols::{Group, Symbol};
+pub use workspace::GraphTab;
+use workspace::Workspace;
 
 use crate::graph::{CameraAction, CameraRequest};
 use crate::theme;
 use iced::Element;
 use iced::widget::{container, text};
 use menu::Submenu;
-use visual::graph::{Edit, GraphError, Fragment, Kind, NodeId, Position, Revision, Session};
+use visual::graph::{Edit, Fragment, GraphError, Kind, NodeId, Position, Revision, Session};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Menu {
@@ -85,7 +85,12 @@ pub enum Message {
     AddFrame,
     FrameContext(GraphTab, Revision, visual::graph::FrameId, FrameAction),
     SelectFrame(GraphTab, Revision, visual::graph::FrameId),
-    FrameCommit(GraphTab, Revision, visual::graph::FrameId, visual::graph::FrameRect),
+    FrameCommit(
+        GraphTab,
+        Revision,
+        visual::graph::FrameId,
+        visual::graph::FrameRect,
+    ),
     Copy,
     Cut,
     Paste(Option<Position>),
@@ -213,13 +218,19 @@ pub struct Studio {
 impl Studio {
     fn new() -> Result<Self, GraphError> {
         let workspace = Workspace::new()?;
-        let selected = workspace.session().graph().nodes().find(|node| node.kind() == Kind::SetHealth);
+        let selected = workspace
+            .session()
+            .graph()
+            .nodes()
+            .find(|node| node.kind() == Kind::SetHealth);
         let mut name = String::with_capacity(320);
         if let Some(node) = selected {
             name.push_str(node.title());
         }
         let mut selection = Vec::new();
-        selection.try_reserve_exact(workspace::NODE_RESERVE).map_err(|_| GraphError::Capacity)?;
+        selection
+            .try_reserve_exact(workspace::NODE_RESERVE)
+            .map_err(|_| GraphError::Capacity)?;
         selection.extend(selected.map(visual::graph::Node::id));
         Ok(Self {
             workspace,
@@ -260,5 +271,4 @@ impl Studio {
             Err(error) => self.status = error.message(),
         }
     }
-
 }

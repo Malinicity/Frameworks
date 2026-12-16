@@ -73,9 +73,12 @@ impl Widget<Message, Theme, Renderer> for Readout<'_> {
                 let geometry = cache.draw(renderer, Size::new(GLYPH_WIDTH, 16.0), |frame| {
                     paint_glyph(frame, glyph);
                 });
-                renderer.with_translation(Vector::new(bounds.x + offset as f32 * GLYPH_WIDTH, bounds.y), |renderer| {
-                    renderer.draw_geometry(geometry);
-                });
+                renderer.with_translation(
+                    Vector::new(bounds.x + offset as f32 * GLYPH_WIDTH, bounds.y),
+                    |renderer| {
+                        renderer.draw_geometry(geometry);
+                    },
+                );
             }
         }
     }

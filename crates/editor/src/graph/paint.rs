@@ -1,6 +1,6 @@
 use super::GraphView;
-use super::geometry::{Minimap, anchor, bounds as node_bounds, origin};
 use super::frames::{drag_frame, frame_bounds, handle};
+use super::geometry::{Minimap, anchor, bounds as node_bounds, origin};
 use super::gesture::{Gesture, Interaction, drag_position, marquee};
 use super::shapes::{NodePaint, PIN_RADIUS, WireShape, node_geometry, node_size};
 use crate::{studio::GraphTab, theme};
@@ -20,7 +20,10 @@ struct WirePaint {
     seen: Revision,
 }
 
-struct FramePaint { appearance: Revision, cache: Cache }
+struct FramePaint {
+    appearance: Revision,
+    cache: Cache,
+}
 
 #[derive(Default)]
 pub struct Scene {
@@ -45,12 +48,21 @@ impl Scene {
         }
         self.frames.retain(|id, _| view.graph.frame(*id).is_some());
         for frame in view.graph.frames() {
-            let paint = self.frames.entry(frame.id()).or_insert_with(|| FramePaint { appearance: frame.appearance_revision(), cache: Cache::new() });
+            let paint = self.frames.entry(frame.id()).or_insert_with(|| FramePaint {
+                appearance: frame.appearance_revision(),
+                cache: Cache::new(),
+            });
             if paint.appearance != frame.appearance_revision() {
                 paint.appearance = frame.appearance_revision();
                 paint.cache.clear();
             }
-            drop(paint.cache.draw(renderer, frame_bounds(frame.rect()).size(), |canvas| super::shapes::comment_geometry(canvas, frame)));
+            drop(
+                paint
+                    .cache
+                    .draw(renderer, frame_bounds(frame.rect()).size(), |canvas| {
+                        super::shapes::comment_geometry(canvas, frame)
+                    }),
+            );
         }
         self.nodes.retain(|id, _| view.graph.node(*id).is_some());
         for node in view.graph.nodes() {
@@ -65,8 +77,14 @@ impl Scene {
         }
         for link in view.graph.edges() {
             let (shape, output, input) = WireShape::resolve(view.graph, link)?;
-            self.nodes.get_mut(&link.from.node).ok_or(GraphError::MissingNode)?.next_links |= super::shapes::pin_bit(true, output);
-            self.nodes.get_mut(&link.to.node).ok_or(GraphError::MissingNode)?.next_links |= super::shapes::pin_bit(false, input);
+            self.nodes
+                .get_mut(&link.from.node)
+                .ok_or(GraphError::MissingNode)?
+                .next_links |= super::shapes::pin_bit(true, output);
+            self.nodes
+                .get_mut(&link.to.node)
+                .ok_or(GraphError::MissingNode)?
+                .next_links |= super::shapes::pin_bit(false, input);
             let paint = self.wires.entry(link.id).or_insert_with(|| WirePaint {
                 shape,
                 cache: Cache::new(),
@@ -84,7 +102,10 @@ impl Scene {
             );
         }
         for node in view.graph.nodes() {
-            let paint = self.nodes.get_mut(&node.id()).ok_or(GraphError::MissingNode)?;
+            let paint = self
+                .nodes
+                .get_mut(&node.id())
+                .ok_or(GraphError::MissingNode)?;
             if paint.appearance != node.appearance_revision() || paint.links != paint.next_links {
                 paint.appearance = node.appearance_revision();
                 paint.links = paint.next_links;
@@ -92,8 +113,12 @@ impl Scene {
                 paint.detail.clear();
             }
             // Both detail levels are prepared on a document revision, not a zoom event.
-            drop(paint.cache.draw(renderer, node_size(node), |frame| node_geometry(frame, node, paint.links, false)));
-            drop(paint.detail.draw(renderer, node_size(node), |frame| node_geometry(frame, node, paint.links, true)));
+            drop(paint.cache.draw(renderer, node_size(node), |frame| {
+                node_geometry(frame, node, paint.links, false)
+            }));
+            drop(paint.detail.draw(renderer, node_size(node), |frame| {
+                node_geometry(frame, node, paint.links, true)
+            }));
         }
         self.wires.retain(|_, paint| paint.seen == view.revision);
         self.revision = Some(view.revision);
@@ -185,10 +210,16 @@ impl Scene {
             renderer.with_transformation(transform, |renderer| {
                 for frame in view.graph.frames() {
                     let rect = frame_bounds(frame.rect());
-                    if !rect.intersects(&visible) { continue; }
+                    if !rect.intersects(&visible) {
+                        continue;
+                    }
                     if let Some(paint) = self.frames.get(&frame.id()) {
-                        let geometry = paint.cache.draw(renderer, rect.size(), |canvas| super::shapes::comment_geometry(canvas, frame));
-                        renderer.with_translation(Vector::new(rect.x, rect.y), |renderer| renderer.draw_geometry(geometry));
+                        let geometry = paint.cache.draw(renderer, rect.size(), |canvas| {
+                            super::shapes::comment_geometry(canvas, frame)
+                        });
+                        renderer.with_translation(Vector::new(rect.x, rect.y), |renderer| {
+                            renderer.draw_geometry(geometry)
+                        });
                         if view.selected_frame == Some(frame.id()) {
                             quad(renderer, rect, Color::TRANSPARENT, Some(theme::ACCENT));
                             quad(renderer, handle(rect), theme::ACCENT, None);
@@ -217,7 +248,9 @@ impl Scene {
                     if let Some(paint) = self.nodes.get(&node.id()) {
                         let detail = camera.zoom > 0.65;
                         let cache = if detail { &paint.detail } else { &paint.cache };
-                        let geometry = cache.draw(renderer, node_size(node), |frame| node_geometry(frame, node, paint.links, detail));
+                        let geometry = cache.draw(renderer, node_size(node), |frame| {
+                            node_geometry(frame, node, paint.links, detail)
+                        });
                         renderer.with_translation(
                             Vector::new(point.x - PIN_RADIUS, point.y),
                             |renderer| {
@@ -235,14 +268,37 @@ impl Scene {
                     preview(renderer, view, camera, point);
                 }
             });
-            if view.minimap && let Some(map) = Minimap::new(view.graph, bounds) {
-                mini_quad(renderer, map.rect, theme::DOCK, Some(Color::from_rgb8(109, 101, 88)), 1.0, 5.0);
+            if view.minimap
+                && let Some(map) = Minimap::new(view.graph, bounds)
+            {
+                mini_quad(
+                    renderer,
+                    map.rect,
+                    theme::DOCK,
+                    Some(Color::from_rgb8(109, 101, 88)),
+                    1.0,
+                    5.0,
+                );
                 renderer.with_layer(map.rect, |renderer| {
                     for node in view.graph.nodes() {
                         let color = super::shapes::header_color(node.kind());
-                        mini_quad(renderer, map.project(node_bounds(node)), color, Some(Color::from_rgb8(119,119,119)), 0.4, 1.0);
+                        mini_quad(
+                            renderer,
+                            map.project(node_bounds(node)),
+                            color,
+                            Some(Color::from_rgb8(119, 119, 119)),
+                            0.4,
+                            1.0,
+                        );
                     }
-                    mini_quad(renderer, map.project(visible), Color::TRANSPARENT, Some(theme::ACCENT), 0.8, 0.0);
+                    mini_quad(
+                        renderer,
+                        map.project(visible),
+                        Color::TRANSPARENT,
+                        Some(theme::ACCENT),
+                        0.8,
+                        0.0,
+                    );
                 });
             }
         });
@@ -276,12 +332,21 @@ fn mini_quad(
 }
 
 fn quad(renderer: &mut Renderer, bounds: Rectangle, fill: Color, outline: Option<Color>) {
-    mini_quad(renderer, bounds, fill, outline, if outline.is_some() { 2.0 } else { 0.0 }, if outline.is_some() { 7.0 } else { 0.0 });
+    mini_quad(
+        renderer,
+        bounds,
+        fill,
+        outline,
+        if outline.is_some() { 2.0 } else { 0.0 },
+        if outline.is_some() { 7.0 } else { 0.0 },
+    );
 }
 
 fn preview(renderer: &mut Renderer, view: &GraphView<'_>, camera: &Interaction, point: Point) {
     match camera.active {
-        Some(Gesture::Move { id, origin, start, .. }) => {
+        Some(Gesture::Move {
+            id, origin, start, ..
+        }) => {
             if view.selected.binary_search(&id).is_err() {
                 return;
             }
@@ -298,11 +363,24 @@ fn preview(renderer: &mut Renderer, view: &GraphView<'_>, camera: &Interaction, 
                 }
             }
         }
-        Some(Gesture::Frame { id, original, start, mode, .. }) => {
+        Some(Gesture::Frame {
+            id,
+            original,
+            start,
+            mode,
+            ..
+        }) => {
             if let Ok(rect) = drag_frame(original, start, point, mode, view.snap) {
-                quad(renderer, frame_bounds(rect), Color::TRANSPARENT, Some(theme::ACCENT));
-                let dx = (i64::from(rect.position().x()) - i64::from(original.position().x())) as f32;
-                let dy = (i64::from(rect.position().y()) - i64::from(original.position().y())) as f32;
+                quad(
+                    renderer,
+                    frame_bounds(rect),
+                    Color::TRANSPARENT,
+                    Some(theme::ACCENT),
+                );
+                let dx =
+                    (i64::from(rect.position().x()) - i64::from(original.position().x())) as f32;
+                let dy =
+                    (i64::from(rect.position().y()) - i64::from(original.position().y())) as f32;
                 if dx != 0.0 || dy != 0.0 {
                     for node in view.graph.frame_members(id) {
                         let mut bounds = node_bounds(node);
@@ -314,13 +392,24 @@ fn preview(renderer: &mut Renderer, view: &GraphView<'_>, camera: &Interaction, 
             }
         }
         Some(Gesture::Marquee { start, .. }) => {
-            quad(renderer, marquee(start, point), theme::ACCENT.scale_alpha(0.12), Some(theme::ACCENT));
+            quad(
+                renderer,
+                marquee(start, point),
+                theme::ACCENT.scale_alpha(0.12),
+                Some(theme::ACCENT),
+            );
         }
-        Some(Gesture::Link { endpoint, output, .. }) => {
+        Some(Gesture::Link {
+            endpoint, output, ..
+        }) => {
             if let Some(node) = view.graph.node(endpoint.node)
-                && let Some(index) = (if output { node.kind().outputs() } else { node.kind().inputs() })
-                    .iter()
-                    .position(|(pin, _)| *pin == endpoint.pin)
+                && let Some(index) = (if output {
+                    node.kind().outputs()
+                } else {
+                    node.kind().inputs()
+                })
+                .iter()
+                .position(|(pin, _)| *pin == endpoint.pin)
             {
                 let start = anchor(node, origin(node), output, index);
                 let middle = (start.x + point.x) * 0.5;

@@ -29,7 +29,9 @@ fn resolve_godot(explicit: Option<PathBuf>) -> io::Result<PathBuf> {
         .or_else(|| env::var_os("GODOT_EXE").map(|path| (PathBuf::from(path), false)));
     if let Some((path, binding_path)) = configured {
         if binding_path && !path.is_absolute() {
-            return Err(failure("GDRUST_GODOT_BIN must be an absolute executable path"));
+            return Err(failure(
+                "GDRUST_GODOT_BIN must be an absolute executable path",
+            ));
         }
         if path.is_file() {
             return if binding_path {
@@ -59,7 +61,9 @@ fn resolve_godot(explicit: Option<PathBuf>) -> io::Result<PathBuf> {
             return Ok(prefer_console(candidate.canonicalize()?));
         }
     }
-    Err(failure("Godot 4.8 stable not found; set GDRUST_GODOT_BIN or pass --godot PATH"))
+    Err(failure(
+        "Godot 4.8 stable not found; set GDRUST_GODOT_BIN or pass --godot PATH",
+    ))
 }
 
 pub fn prepare(runner: &mut Runner, explicit: Option<PathBuf>) -> io::Result<PathBuf> {

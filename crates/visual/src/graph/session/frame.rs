@@ -1,9 +1,15 @@
 use super::{Change, GraphError, Revision, Session, valid_title};
-use crate::graph::{CommentFrame, FrameId, FrameRect, MembershipEdit, NodeId, Position};
 use crate::graph::fragment::validate_selection;
+use crate::graph::{CommentFrame, FrameId, FrameRect, MembershipEdit, NodeId, Position};
 
 impl Session {
-    pub fn add_frame(&mut self, expected: Revision, title: &str, rect: FrameRect, members: &[NodeId]) -> Result<FrameId, GraphError> {
+    pub fn add_frame(
+        &mut self,
+        expected: Revision,
+        title: &str,
+        rect: FrameRect,
+        members: &[NodeId],
+    ) -> Result<FrameId, GraphError> {
         let revision = self.admit_edit(expected)?;
         let title = valid_title(title)?;
         if !members.is_empty() {
@@ -13,28 +19,65 @@ impl Session {
             return Err(GraphError::Capacity);
         }
         let mut owned = Vec::new();
-        owned.try_reserve_exact(members.len()).map_err(|_| GraphError::Capacity)?;
+        owned
+            .try_reserve_exact(members.len())
+            .map_err(|_| GraphError::Capacity)?;
         owned.extend_from_slice(members);
         let id = FrameId(self.graph.frames.len());
-        let frame = CommentFrame { id, title: Box::from(title), rect, members: owned, appearance: revision };
+        let frame = CommentFrame {
+            id,
+            title: Box::from(title),
+            rect,
+            members: owned,
+            appearance: revision,
+        };
         self.graph.frames.push(None);
-        self.record(Change::FramePresence { id, alternate: Some(frame) }, revision)?;
+        self.record(
+            Change::FramePresence {
+                id,
+                alternate: Some(frame),
+            },
+            revision,
+        )?;
         Ok(id)
     }
 
     pub fn delete_frame(&mut self, expected: Revision, id: FrameId) -> Result<(), GraphError> {
         let revision = self.admit_edit(expected)?;
         self.graph.frame(id).ok_or(GraphError::MissingFrame)?;
-        self.record(Change::FramePresence { id, alternate: None }, revision)
+        self.record(
+            Change::FramePresence {
+                id,
+                alternate: None,
+            },
+            revision,
+        )
     }
 
-    pub fn rename_frame(&mut self, expected: Revision, id: FrameId, title: &str) -> Result<(), GraphError> {
+    pub fn rename_frame(
+        &mut self,
+        expected: Revision,
+        id: FrameId,
+        title: &str,
+    ) -> Result<(), GraphError> {
         let revision = self.admit_edit(expected)?;
         let title = valid_title(title)?;
-        if self.graph.frame(id).ok_or(GraphError::MissingFrame)?.title() == title {
+        if self
+            .graph
+            .frame(id)
+            .ok_or(GraphError::MissingFrame)?
+            .title()
+            == title
+        {
             return Err(GraphError::NoChange);
         }
-        self.record(Change::FrameTitle { id, alternate: Box::from(title) }, revision)
+        self.record(
+            Change::FrameTitle {
+                id,
+                alternate: Box::from(title),
+            },
+            revision,
+        )
     }
 
     /// Membership is explicit, independent of frame geometry. Existing absent
@@ -62,21 +105,39 @@ impl Session {
         }
         .ok_or(GraphError::Exhausted)?;
         let mut alternate = Vec::new();
-        alternate.try_reserve_exact(size).map_err(|_| GraphError::Capacity)?;
+        alternate
+            .try_reserve_exact(size)
+            .map_err(|_| GraphError::Capacity)?;
         match edit {
             MembershipEdit::Attach => {
                 alternate.extend_from_slice(&frame.members);
-                alternate.extend(selection.iter().copied().filter(|node| !frame.has_member(*node)));
+                alternate.extend(
+                    selection
+                        .iter()
+                        .copied()
+                        .filter(|node| !frame.has_member(*node)),
+                );
                 alternate.sort_unstable();
             }
             MembershipEdit::Detach => {
-                alternate.extend(frame.members.iter().copied().filter(|node| selection.binary_search(node).is_err()));
+                alternate.extend(
+                    frame
+                        .members
+                        .iter()
+                        .copied()
+                        .filter(|node| selection.binary_search(node).is_err()),
+                );
             }
         }
         self.record(Change::FrameMembers { id, alternate }, revision)
     }
 
-    pub fn layout_frame(&mut self, expected: Revision, id: FrameId, rect: FrameRect) -> Result<(), GraphError> {
+    pub fn layout_frame(
+        &mut self,
+        expected: Revision,
+        id: FrameId,
+        rect: FrameRect,
+    ) -> Result<(), GraphError> {
         let revision = self.admit_edit(expected)?;
         let original = self.graph.frame(id).ok_or(GraphError::MissingFrame)?.rect();
         if original == rect {
@@ -86,13 +147,24 @@ impl Session {
         let dy = i64::from(rect.position().y()) - i64::from(original.position().y());
         let mut moves = Vec::new();
         if dx != 0 || dy != 0 {
-            moves.try_reserve_exact(self.graph.frame_members(id).count()).map_err(|_| GraphError::Capacity)?;
+            moves
+                .try_reserve_exact(self.graph.frame_members(id).count())
+                .map_err(|_| GraphError::Capacity)?;
             for node in self.graph.frame_members(id) {
-                let x = i32::try_from(i64::from(node.position().x()) + dx).map_err(|_| GraphError::Exhausted)?;
-                let y = i32::try_from(i64::from(node.position().y()) + dy).map_err(|_| GraphError::Exhausted)?;
+                let x = i32::try_from(i64::from(node.position().x()) + dx)
+                    .map_err(|_| GraphError::Exhausted)?;
+                let y = i32::try_from(i64::from(node.position().y()) + dy)
+                    .map_err(|_| GraphError::Exhausted)?;
                 moves.push((node.id(), Position::new(x, y)));
             }
         }
-        self.record(Change::FrameLayout { id, alternate: rect, moves }, revision)
+        self.record(
+            Change::FrameLayout {
+                id,
+                alternate: rect,
+                moves,
+            },
+            revision,
+        )
     }
 }

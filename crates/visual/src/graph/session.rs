@@ -3,7 +3,9 @@ mod group;
 
 use super::history::{Change, SlotChange};
 use super::node::Incoming;
-use super::{EdgeId, Endpoint, Graph, Kind, Node, NodeId, NodeTemplate, Position, Properties, ValueType};
+use super::{
+    EdgeId, Endpoint, Graph, Kind, Node, NodeId, NodeTemplate, Position, Properties, ValueType,
+};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Revision(u64);
@@ -66,7 +68,9 @@ impl GraphError {
             Self::StaleRevision => "Document changed; retry the operation.",
             Self::MissingNode => "The node is no longer present.",
             Self::MissingFrame => "The comment frame is no longer present.",
-            Self::InvalidFrameSize => "Comment frame bounds exceed the admitted size or coordinate range.",
+            Self::InvalidFrameSize => {
+                "Comment frame bounds exceed the admitted size or coordinate range."
+            }
             Self::InvalidPin => "Choose a valid output and input.",
             Self::IncompatibleType => "Pin types do not match.",
             Self::SelfConnection => "Connect pins on different nodes.",
@@ -105,7 +109,10 @@ impl Session {
             .nodes
             .try_reserve_exact(nodes)
             .map_err(|_| GraphError::Capacity)?;
-        graph.frames.try_reserve_exact(nodes).map_err(|_| GraphError::Capacity)?;
+        graph
+            .frames
+            .try_reserve_exact(nodes)
+            .map_err(|_| GraphError::Capacity)?;
         changes
             .try_reserve_exact(history)
             .map_err(|_| GraphError::Capacity)?;
@@ -180,7 +187,10 @@ impl Session {
         self.graph.nodes.push(None);
         self.visited.push(false);
         Ok(Change::Presence {
-            node: (id, Some(Node::from_template(id, template, position, self.revision))),
+            node: (
+                id,
+                Some(Node::from_template(id, template, position, self.revision)),
+            ),
             outgoing: Vec::new(),
         })
     }
@@ -209,12 +219,20 @@ impl Session {
         })
     }
 
-    fn disconnect_all(&self, scope: DisconnectScope) -> Result<(Change, Option<NodeId>), GraphError> {
+    fn disconnect_all(
+        &self,
+        scope: DisconnectScope,
+    ) -> Result<(Change, Option<NodeId>), GraphError> {
         let id = match scope {
             DisconnectScope::Node(id) => id,
             DisconnectScope::Output(endpoint) => {
-                let node = self.graph.node(endpoint.node).ok_or(GraphError::MissingNode)?;
-                node.kind().output_type(endpoint.pin).ok_or(GraphError::InvalidPin)?;
+                let node = self
+                    .graph
+                    .node(endpoint.node)
+                    .ok_or(GraphError::MissingNode)?;
+                node.kind()
+                    .output_type(endpoint.pin)
+                    .ok_or(GraphError::InvalidPin)?;
                 endpoint.node
             }
         };
@@ -301,7 +319,10 @@ impl Session {
         let (change, selection) = match edit {
             Edit::Add(kind, position) => {
                 let id = NodeId(self.graph.nodes.len());
-                (self.new_node(NodeTemplate::new(kind, position), position)?, Some(id))
+                (
+                    self.new_node(NodeTemplate::new(kind, position), position)?,
+                    Some(id),
+                )
             }
             Edit::Duplicate(id) => {
                 let node = self.graph.node(id).ok_or(GraphError::MissingNode)?;
@@ -403,5 +424,9 @@ impl Session {
 
 fn valid_title(title: &str) -> Result<&str, GraphError> {
     let title = title.trim();
-    if title.is_empty() || title.chars().count() > 80 { Err(GraphError::InvalidTitle) } else { Ok(title) }
+    if title.is_empty() || title.chars().count() > 80 {
+        Err(GraphError::InvalidTitle)
+    } else {
+        Ok(title)
+    }
 }

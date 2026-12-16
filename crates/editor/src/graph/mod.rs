@@ -1,16 +1,16 @@
 mod arrangement;
 mod context;
 mod coordinates;
-mod geometry;
 mod frames;
+mod geometry;
 mod gesture;
 mod paint;
 mod shapes;
 
 pub use arrangement::{Arrangement, arrange};
 pub use context::{ContextRequest, ContextTarget};
-pub use geometry::bounds as node_bounds;
 pub use frames::new_frame_rect;
+pub use geometry::bounds as node_bounds;
 
 use crate::studio::{GraphTab, Message};
 use iced::advanced::widget::{Id, Operation, tree};
@@ -22,13 +22,20 @@ use visual::graph::{Graph, NodeId, Revision};
 pub const CANVAS_ID: Id = Id::new("frameworks-graph-canvas");
 
 #[derive(Clone, Copy, Debug)]
-pub enum Direction { Left, Right, Up, Down }
+pub enum Direction {
+    Left,
+    Right,
+    Up,
+    Down,
+}
 
 impl Direction {
     pub const fn delta(self, step: i32) -> (i32, i32) {
         match self {
-            Self::Left => (-step, 0), Self::Right => (step, 0),
-            Self::Up => (0, -step), Self::Down => (0, step),
+            Self::Left => (-step, 0),
+            Self::Right => (step, 0),
+            Self::Up => (0, -step),
+            Self::Down => (0, step),
         }
     }
 }
@@ -138,14 +145,10 @@ impl Widget<Message, Theme, Renderer> for GraphView<'_> {
         if let Some(clip) = layout.bounds().intersection(viewport) {
             let mut gesture = state.gesture.borrow_mut();
             gesture.apply_request(self, layout.bounds());
-            state.paint.borrow_mut().draw(
-                self,
-                &gesture,
-                renderer,
-                layout.bounds(),
-                clip,
-                cursor,
-            );
+            state
+                .paint
+                .borrow_mut()
+                .draw(self, &gesture, renderer, layout.bounds(), clip, cursor);
         }
     }
 }

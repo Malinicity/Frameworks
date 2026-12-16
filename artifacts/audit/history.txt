@@ -1,0 +1,12 @@
+b4ae739 Dismiss editor popups on outside clicks and remove redundant window title
+3cfa242 Implement transactional comment frame membership and contextual selection
+76b6c4b Unify IDE and native runner Godot executable configuration
+48fa5d2 Implement focus-aware keyboard navigation and transactional comment frames
+a9db716 Restore camera command import and explicit coordinate bounds
+642992a Implement atomic multi-node editing and grouped clipboard
+11702b3 Implement contextual graph editing and reversible clipboard operations
+e50aba3 Preserve approved UI and fix minimap border lint
+c7f3565 Reproduce approved workspace layout and typed reference documents
+6647805 Use Iced-compatible dimension types throughout workspace layout
+4516478 Replace rejected editor presentation and scope local visual verification
+31bb306 Suspend hosted CI and establish local RustRover verification

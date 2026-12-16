@@ -35,13 +35,22 @@ impl Studio {
     }
 
     pub(super) fn refresh_selection(&mut self) {
-        self.selected_frame = self.selected_frame.filter(|id| self.workspace.session().graph().frame(*id).is_some());
-        self.selection.retain(|id| self.workspace.session().graph().node(*id).is_some());
+        self.selected_frame = self
+            .selected_frame
+            .filter(|id| self.workspace.session().graph().frame(*id).is_some());
+        self.selection
+            .retain(|id| self.workspace.session().graph().node(*id).is_some());
         self.symbol = None;
         self.name.clear();
-        if let Some(node) = self.selected().and_then(|id| self.workspace.session().graph().node(id)) {
+        if let Some(node) = self
+            .selected()
+            .and_then(|id| self.workspace.session().graph().node(id))
+        {
             self.name.push_str(node.title());
-        } else if let Some(frame) = self.selected_frame.and_then(|id| self.workspace.session().graph().frame(id)) {
+        } else if let Some(frame) = self
+            .selected_frame
+            .and_then(|id| self.workspace.session().graph().frame(id))
+        {
             self.name.push_str(frame.title());
         }
     }
@@ -52,7 +61,9 @@ impl Studio {
             return;
         }
         match self.selection.binary_search(&id) {
-            Ok(index) => { self.selection.remove(index); }
+            Ok(index) => {
+                self.selection.remove(index);
+            }
             Err(index) => self.selection.insert(index, id),
         }
         self.refresh_selection();
@@ -61,7 +72,8 @@ impl Studio {
     pub(super) fn select_all(&mut self) {
         self.selected_frame = None;
         self.selection.clear();
-        self.selection.extend(self.workspace.session().graph().nodes().map(Node::id));
+        self.selection
+            .extend(self.workspace.session().graph().nodes().map(Node::id));
         self.refresh_selection();
     }
 
@@ -73,7 +85,10 @@ impl Studio {
         let prior = self.selection.len();
         for node in self.workspace.session().graph().nodes() {
             if node_bounds(node).intersects(&area)
-                && self.selection.get(..prior).is_some_and(|ids| ids.binary_search(&node.id()).is_err())
+                && self
+                    .selection
+                    .get(..prior)
+                    .is_some_and(|ids| ids.binary_search(&node.id()).is_err())
             {
                 self.selection.push(node.id());
             }

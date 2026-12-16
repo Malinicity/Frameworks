@@ -16,7 +16,10 @@ pub fn frame_bounds(rect: FrameRect) -> Rectangle {
 }
 
 pub fn handle(rect: Rectangle) -> Rectangle {
-    Rectangle::new(Point::new(rect.x + rect.width - 14.0, rect.y + rect.height - 14.0), Size::new(14.0, 14.0))
+    Rectangle::new(
+        Point::new(rect.x + rect.width - 14.0, rect.y + rect.height - 14.0),
+        Size::new(14.0, 14.0),
+    )
 }
 
 pub fn hit_frame(graph: &Graph, point: Point) -> Option<(FrameId, FrameRect, FrameDrag)> {
@@ -25,7 +28,12 @@ pub fn hit_frame(graph: &Graph, point: Point) -> Option<(FrameId, FrameRect, Fra
         let bounds = frame_bounds(rect);
         if handle(bounds).contains(point) {
             Some((frame.id(), rect, FrameDrag::Resize))
-        } else if (Rectangle { height: 30.0, ..bounds }).contains(point) {
+        } else if (Rectangle {
+            height: 30.0,
+            ..bounds
+        })
+        .contains(point)
+        {
             Some((frame.id(), rect, FrameDrag::Move))
         } else {
             None
@@ -41,18 +49,35 @@ fn integer(value: f64) -> Result<i32, GraphError> {
     }
 }
 
-pub fn new_frame_rect(graph: &Graph, ids: &[NodeId], position: Option<Position>) -> Result<FrameRect, GraphError> {
+pub fn new_frame_rect(
+    graph: &Graph,
+    ids: &[NodeId],
+    position: Option<Position>,
+) -> Result<FrameRect, GraphError> {
     if !ids.is_empty() {
         let bounds = extent(graph, ids).ok_or(GraphError::MissingNode)?;
         let x = integer(f64::from(bounds.x).floor() - 24.0)?;
         let y = integer(f64::from(bounds.y).floor() - 52.0)?;
-        return FrameRect::new(Position::new(x,y), (bounds.width.ceil() + 48.0) as u32, (bounds.height.ceil() + 76.0) as u32);
+        return FrameRect::new(
+            Position::new(x, y),
+            (bounds.width.ceil() + 48.0) as u32,
+            (bounds.height.ceil() + 76.0) as u32,
+        );
     }
-    let position = match position { Some(position) => position, None => Position::new(100,80) };
+    let position = match position {
+        Some(position) => position,
+        None => Position::new(100, 80),
+    };
     FrameRect::new(position, 340, 200)
 }
 
-pub fn drag_frame(rect: FrameRect, start: Point, end: Point, mode: FrameDrag, snap: bool) -> Result<FrameRect, GraphError> {
+pub fn drag_frame(
+    rect: FrameRect,
+    start: Point,
+    end: Point,
+    mode: FrameDrag,
+    snap: bool,
+) -> Result<FrameRect, GraphError> {
     match mode {
         FrameDrag::Move => rect.at(drag_position(rect.position(), start, end, snap)?),
         FrameDrag::Resize => {
@@ -60,11 +85,24 @@ pub fn drag_frame(rect: FrameRect, start: Point, end: Point, mode: FrameDrag, sn
                 return Ok(rect);
             }
             let quantize = |value: f32, min: u32| {
-                let value = if snap { (value / 20.0).round() * 20.0 } else { value.round() };
+                let value = if snap {
+                    (value / 20.0).round() * 20.0
+                } else {
+                    value.round()
+                };
                 value.clamp(min as f32, FrameRect::MAX_SIZE as f32) as u32
             };
-            if !end.x.is_finite() || !end.y.is_finite() { return Err(GraphError::InvalidFrameSize); }
-            FrameRect::new(rect.position(), quantize(rect.width() as f32 + end.x - start.x, FrameRect::MIN_WIDTH), quantize(rect.height() as f32 + end.y - start.y, FrameRect::MIN_HEIGHT))
+            if !end.x.is_finite() || !end.y.is_finite() {
+                return Err(GraphError::InvalidFrameSize);
+            }
+            FrameRect::new(
+                rect.position(),
+                quantize(rect.width() as f32 + end.x - start.x, FrameRect::MIN_WIDTH),
+                quantize(
+                    rect.height() as f32 + end.y - start.y,
+                    FrameRect::MIN_HEIGHT,
+                ),
+            )
         }
     }
 }
