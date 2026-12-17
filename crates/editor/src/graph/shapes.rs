@@ -5,6 +5,8 @@ use iced::widget::canvas::{self, Cache, Frame, Path, Stroke};
 use iced::{Color, Point, Rectangle, Size, Vector};
 use visual::graph::{CommentFrame, Graph, GraphError, Kind, Link, Node, Revision, ValueType};
 
+mod defaults;
+
 pub(super) const PIN_RADIUS: f32 = 4.5;
 const WIRE_PADDING: f32 = 4.0;
 
@@ -207,17 +209,14 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, links: u8, detail: b
                     },
                     ..Default::default()
                 });
-                if !output && !linked && detail {
+                let value = (!output && !linked && detail)
+                    .then(|| defaults::right_edge(node.kind(), index, metrics.width))
+                    .flatten();
+                if let (Some(right), Some(content)) = (value, defaults::text(*ty)) {
                     frame.fill_text(canvas::Text {
-                        content: match ty {
-                            ValueType::Float => "0.0",
-                            ValueType::Boolean => "false",
-                            ValueType::Text => "\"\"",
-                            ValueType::Execution => "",
-                        }
-                        .to_owned(),
-                        position: Point::new(point.x + metrics.width - 14.0, point.y - 5.0),
-                        size: 10.0.into(),
+                        content: content.to_owned(),
+                        position: Point::new(point.x + right, point.y - 5.0),
+                        size: defaults::SIZE.into(),
                         color: theme::MUTED.scale_alpha(opacity),
                         align_x: iced::advanced::text::Alignment::Right,
                         ..Default::default()

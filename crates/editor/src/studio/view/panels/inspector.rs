@@ -44,7 +44,7 @@ impl Studio {
             .and_then(|id| self.session().graph().frame(id))
         {
             return column![
-                text(frame.title()).size(16),
+                text(frame.title()).size(16).wrapping(text::Wrapping::WordOrGlyph),
                 section("⌄  Comment Frame"),
                 field("Name", text_input("Frame name", &self.name).id(crate::studio::keys::NAME_ID).on_input(Message::Name).on_submit(Message::Rename).padding([6,8]).size(12).width(168)),
                 self.name_feedback(),
@@ -109,11 +109,13 @@ impl Studio {
                     .align_y(iced::alignment::Vertical::Center)
                     .style(theme::panel),
                 column![
-                    text(node.title()).size(16),
+                    text(node.title())
+                        .size(16)
+                        .wrapping(text::Wrapping::WordOrGlyph),
                     text(kind_label(node.kind())).size(11).color(theme::MUTED)
                 ]
-                .spacing(3),
-                space::horizontal(),
+                .spacing(3)
+                .width(Fill),
                 text("↗").size(13).color(theme::MUTED),
             ]
             .spacing(10)

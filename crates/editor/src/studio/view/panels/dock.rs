@@ -18,17 +18,27 @@ fn scroll(dock: DockTab, graph: GraphTab) -> impl Fn(scrollable::Viewport) -> Me
 
 const BOTTOM_HEIGHT: u32 = 250;
 
+/// One gutter for every row of a listing, sized for its last line number.
+fn gutter_width(last_line: usize) -> u32 {
+    if last_line > 99 { 66 } else { 38 }
+}
+
 impl Studio {
     fn source_preview(&self) -> Element<'_, Message> {
         let mut lines = column![].spacing(3);
         let mono = iced::Font::with_name("Consolas");
         let initial =
             self.workspace.active == crate::studio::GraphTab::Event && self.workspace.is_initial();
+        let gutter = gutter_width(if initial {
+            0
+        } else {
+            self.session().graph().nodes().count() + 4
+        });
         let mut index = 1_u32;
-        let line = |number: u32, content: &'static str, color: iced::Color| {
+        let line = move |number: u32, content: &'static str, color: iced::Color| {
             row![
                 container(text(number).size(12).font(mono).color(theme::MUTED))
-                    .width(38)
+                    .width(gutter)
                     .align_x(iced::alignment::Horizontal::Right)
                     .padding([0, 12]),
                 text(content).size(12).font(mono).color(color)
@@ -45,7 +55,7 @@ impl Studio {
         }
         lines = lines.push(row![
             container(text(index).font(mono).size(12).color(theme::MUTED))
-                .width(38)
+                .width(gutter)
                 .align_x(iced::alignment::Horizontal::Right)
                 .padding([0, 12]),
             text("// ").font(mono).size(12).color(comment),
@@ -93,7 +103,7 @@ impl Studio {
                 lines = lines.push(
                     row![
                         container(text(index).font(mono).size(12).color(theme::MUTED))
-                            .width(if count > 95 { 66 } else { 38 })
+                            .width(gutter)
                             .align_x(iced::alignment::Horizontal::Right)
                             .padding([0, 12]),
                         text("// ").font(mono).size(12).color(comment),
@@ -274,6 +284,14 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gutter_fits_the_last_line_number_of_the_listing() {
+        assert_eq!(gutter_width(99), 38);
+        assert_eq!(gutter_width(100), 66);
+        assert_eq!(gutter_width(16_388), 66);
+    }
+
     #[test]
     fn dock_window_keeps_viewport_and_handles_shrinking_results() {
         for stride in [19, 34] {

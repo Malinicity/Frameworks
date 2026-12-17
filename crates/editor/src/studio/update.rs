@@ -390,6 +390,31 @@ mod feedback_tests {
 }
 
 #[cfg(test)]
+mod rename_tests {
+    use super::*;
+
+    #[test]
+    fn submitting_an_unchanged_title_is_not_a_validation_error() -> Result<(), GraphError> {
+        for frame in [false, true] {
+            let mut studio = Studio::new()?;
+            if frame {
+                drop(studio.update(Message::AddFrame));
+            }
+            let title = studio.name.clone();
+            let revision = studio.session().revision();
+            for draft in [title.clone(), [" ", title.as_str(), "  "].concat()] {
+                drop(studio.update(Message::Name(draft)));
+                drop(studio.update(Message::Rename));
+                assert_eq!(studio.name_error, None);
+                assert_eq!(studio.name, title);
+                assert_eq!(studio.session().revision(), revision);
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
 mod dock_tests {
     use super::*;
     use crate::studio::{DockTab, GraphTab};
@@ -404,12 +429,20 @@ mod dock_tests {
         assert_eq!(studio.dock_scroll, 0);
         drop(studio.update(Message::DockScroll(DockTab::Source, GraphTab::Event, 900)));
         assert_eq!(studio.dock_scroll, 0);
-        drop(studio.update(Message::DockScroll(DockTab::References, GraphTab::Event, 300)));
+        drop(studio.update(Message::DockScroll(
+            DockTab::References,
+            GraphTab::Event,
+            300,
+        )));
         assert_eq!(studio.dock_scroll, 300);
         assert_eq!(studio.session().revision(), revision);
         drop(studio.update(Message::OpenGraph(GraphTab::Initialization)));
         assert_eq!(studio.dock_scroll, 0);
-        drop(studio.update(Message::DockScroll(DockTab::References, GraphTab::Event, 300)));
+        drop(studio.update(Message::DockScroll(
+            DockTab::References,
+            GraphTab::Event,
+            300,
+        )));
         assert_eq!(studio.dock_scroll, 0);
         Ok(())
     }
