@@ -46,14 +46,12 @@ pub(super) fn request(
         Some(NodeHit::Pin(endpoint, true)) => ContextTarget::Output(endpoint),
         Some(NodeHit::Pin(endpoint, false)) => ContextTarget::Input(endpoint),
         Some(NodeHit::Body(node)) => ContextTarget::Node(node.id()),
-        None => {
-            if let Some((id, _, _)) = super::frames::hit_frame(view.graph, world) {
-                ContextTarget::Frame(id)
-            } else {
-                hit_wire(view.graph, world, radius)
-                    .map_or(ContextTarget::Canvas, ContextTarget::Wire)
-            }
-        }
+        // Wires are painted above comment frames, so they are resolved first.
+        None => match hit_wire(view.graph, world, radius) {
+            Some(link) => ContextTarget::Wire(link),
+            None => super::frames::hit_frame(view.graph, world)
+                .map_or(ContextTarget::Canvas, |(id, _, _)| ContextTarget::Frame(id)),
+        },
     };
     ContextRequest {
         tab: view.tab,
@@ -73,11 +71,11 @@ fn hit_wire(graph: &Graph, point: Point, radius: f32) -> Option<Link> {
         .edges()
         .filter_map(|link| {
             let (shape, _, _) = WireShape::resolve(graph, link).ok()?;
-            shape.hit_distance(point, radius).map(|distance| (distance, link))
+            shape
+                .hit_distance(point, radius)
+                .map(|distance| (distance, link))
         })
-        .min_by(|(a, first), (b, second)| {
-            a.total_cmp(b).then_with(|| second.id.cmp(&first.id))
-        })
+        .min_by(|(a, first), (b, second)| a.total_cmp(b).then_with(|| second.id.cmp(&first.id)))
         .map(|(_, link)| link)
 }
 
@@ -90,26 +88,50 @@ mod tests {
     fn coincident_wire_context_targets_topmost_identity() -> Result<(), GraphError> {
         let mut session = Session::new(8, 16)?;
         let source = session
-            .apply(session.revision(), Edit::Add(Kind::Health, Position::new(0, 0)))?
+            .apply(
+                session.revision(),
+                Edit::Add(Kind::Health, Position::new(0, 0)),
+            )?
             .ok_or(GraphError::MissingNode)?;
-        let from = Endpoint { node: source, pin: Pin::Value };
+        let from = Endpoint {
+            node: source,
+            pin: Pin::Value,
+        };
         for _ in 0..2 {
             let target = session
-                .apply(session.revision(), Edit::Add(Kind::Subtract, Position::new(250, 0)))?
+                .apply(
+                    session.revision(),
+                    Edit::Add(Kind::Subtract, Position::new(250, 0)),
+                )?
                 .ok_or(GraphError::MissingNode)?;
             session.apply(
                 session.revision(),
-                Edit::Connect(from, Endpoint { node: target, pin: Pin::Left }),
+                Edit::Connect(
+                    from,
+                    Endpoint {
+                        node: target,
+                        pin: Pin::Left,
+                    },
+                ),
             )?;
         }
-        let top = session.graph().edges().max_by_key(|link| link.id)
+        let top = session
+            .graph()
+            .edges()
+            .max_by_key(|link| link.id)
             .ok_or(GraphError::InvalidPin)?;
         let (shape, _, _) = WireShape::resolve(session.graph(), top)?;
         let point = Point::new((shape.from.x + shape.to.x) * 0.5, shape.from.y);
-        assert_eq!(hit_wire(session.graph(), point, 4.0).map(|link| link.id), Some(top.id));
+        assert_eq!(
+            hit_wire(session.graph(), point, 4.0).map(|link| link.id),
+            Some(top.id)
+        );
         session.apply(session.revision(), Edit::Disconnect(top.to))?;
         assert_eq!(session.graph().edges().count(), 1);
-        assert_ne!(hit_wire(session.graph(), point, 4.0).map(|link| link.id), Some(top.id));
+        assert_ne!(
+            hit_wire(session.graph(), point, 4.0).map(|link| link.id),
+            Some(top.id)
+        );
         assert!(hit_wire(session.graph(), point, 4.0).is_some());
         Ok(())
     }
@@ -125,24 +147,115 @@ mod distance_tests {
         let mut session = Session::new(8, 16)?;
         for y in [0, 8] {
             let source = session
-                .apply(session.revision(), Edit::Add(Kind::Health, Position::new(0, y)))?
+                .apply(
+                    session.revision(),
+                    Edit::Add(Kind::Health, Position::new(0, y)),
+                )?
                 .ok_or(GraphError::MissingNode)?;
             let target = session
-                .apply(session.revision(), Edit::Add(Kind::Subtract, Position::new(250, y)))?
+                .apply(
+                    session.revision(),
+                    Edit::Add(Kind::Subtract, Position::new(250, y)),
+                )?
                 .ok_or(GraphError::MissingNode)?;
             session.apply(
                 session.revision(),
                 Edit::Connect(
-                    Endpoint { node: source, pin: Pin::Value },
-                    Endpoint { node: target, pin: Pin::Left },
+                    Endpoint {
+                        node: source,
+                        pin: Pin::Value,
+                    },
+                    Endpoint {
+                        node: target,
+                        pin: Pin::Left,
+                    },
                 ),
             )?;
         }
-        let first = session.graph().edges().min_by_key(|link| link.id)
+        let first = session
+            .graph()
+            .edges()
+            .min_by_key(|link| link.id)
             .ok_or(GraphError::InvalidPin)?;
         let (shape, _, _) = WireShape::resolve(session.graph(), first)?;
         let point = Point::new((shape.from.x + shape.to.x) * 0.5, shape.from.y);
-        assert_eq!(hit_wire(session.graph(), point, 10.0).map(|link| link.id), Some(first.id));
+        assert_eq!(
+            hit_wire(session.graph(), point, 10.0).map(|link| link.id),
+            Some(first.id)
+        );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod layering_tests {
+    use super::*;
+    use crate::studio::GraphTab;
+    use iced::Size;
+    use std::cell::Cell;
+    use visual::graph::{Edit, FrameRect, GraphError, Kind, Pin, Session};
+
+    #[test]
+    fn wire_painted_over_a_frame_header_owns_the_context() -> Result<(), GraphError> {
+        let mut session = Session::new(8, 16)?;
+        let source = session
+            .apply(
+                session.revision(),
+                Edit::Add(Kind::Health, Position::new(0, 0)),
+            )?
+            .ok_or(GraphError::MissingNode)?;
+        let target = session
+            .apply(
+                session.revision(),
+                Edit::Add(Kind::Subtract, Position::new(500, 0)),
+            )?
+            .ok_or(GraphError::MissingNode)?;
+        session.apply(
+            session.revision(),
+            Edit::Connect(
+                Endpoint {
+                    node: source,
+                    pin: Pin::Value,
+                },
+                Endpoint {
+                    node: target,
+                    pin: Pin::Left,
+                },
+            ),
+        )?;
+        let frame = session.add_frame(
+            session.revision(),
+            "Header",
+            FrameRect::new(Position::new(190, 30), 260, 200)?,
+            &[],
+        )?;
+        let zoom = Cell::new(100);
+        let view = GraphView {
+            graph: session.graph(),
+            tab: GraphTab::Event,
+            zoom: &zoom,
+            snap: false,
+            revision: session.revision(),
+            selected: &[],
+            selected_frame: None,
+            camera: Default::default(),
+            minimap: false,
+            popup_open: false,
+        };
+        let bounds = Rectangle::with_size(Size::new(1000.0, 800.0));
+        let link = session
+            .graph()
+            .edges()
+            .next()
+            .ok_or(GraphError::InvalidPin)?;
+        let (shape, _, _) = WireShape::resolve(session.graph(), link)?;
+        let on_wire = Point::new((shape.from.x + shape.to.x) * 0.5, shape.from.y);
+        let target_at = |point| request(&view, point, point, bounds, 6.0).target;
+        assert!(matches!(target_at(on_wire), ContextTarget::Wire(hit) if hit.id == link.id));
+        assert!(matches!(
+            target_at(Point::new(440.0, 34.0)),
+            ContextTarget::Frame(id) if id == frame
+        ));
         Ok(())
     }
 }

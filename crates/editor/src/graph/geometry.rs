@@ -119,8 +119,7 @@ pub(super) fn hit_node(graph: &Graph, point: Point, radius: f32) -> Option<NodeH
             for (index, (pin, _)) in pins.iter().enumerate() {
                 let delta = anchor_in(rect, output, index) - point;
                 let distance = delta.x * delta.x + delta.y * delta.y;
-                if distance <= radius_squared
-                    && nearest.is_none_or(|(best, _, _)| distance < best)
+                if distance <= radius_squared && nearest.is_none_or(|(best, _, _)| distance < best)
                 {
                     nearest = Some((
                         distance,
@@ -152,10 +151,16 @@ mod tests {
     fn covered_pin_cannot_intercept_top_node() -> Result<(), GraphError> {
         let mut session = Session::new(8, 16)?;
         let lower = session
-            .apply(session.revision(), Edit::Add(Kind::Health, Position::new(0, 0)))?
+            .apply(
+                session.revision(),
+                Edit::Add(Kind::Health, Position::new(0, 0)),
+            )?
             .ok_or(GraphError::MissingNode)?;
         let upper = session
-            .apply(session.revision(), Edit::Add(Kind::Boolean, Position::new(100, 0)))?
+            .apply(
+                session.revision(),
+                Edit::Add(Kind::Boolean, Position::new(100, 0)),
+            )?
             .ok_or(GraphError::MissingNode)?;
         let node = session.graph().node(lower).ok_or(GraphError::MissingNode)?;
         let point = anchor(node, origin(node), true, 0);
@@ -175,7 +180,10 @@ mod tests {
     fn nearest_pin_wins_when_hot_zones_overlap() -> Result<(), GraphError> {
         let mut session = Session::new(8, 16)?;
         let id = session
-            .apply(session.revision(), Edit::Add(Kind::Branch, Position::new(0, 0)))?
+            .apply(
+                session.revision(),
+                Edit::Add(Kind::Branch, Position::new(0, 0)),
+            )?
             .ok_or(GraphError::MissingNode)?;
         let node = session.graph().node(id).ok_or(GraphError::MissingNode)?;
         let point = anchor(node, origin(node), true, 1);

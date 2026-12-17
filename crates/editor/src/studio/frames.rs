@@ -116,7 +116,7 @@ impl Studio {
         };
         match result {
             Ok(()) => self.refresh_selection(),
-            Err(error) => self.name_error = Some(error),
+            Err(error) => self.refuse_rename(error),
         }
     }
 }

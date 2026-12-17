@@ -40,6 +40,15 @@ impl Studio {
         }
     }
 
+    /// Submitting the current title is a no-op, not an invalid draft.
+    pub(super) fn refuse_rename(&mut self, error: GraphError) {
+        if error == GraphError::NoChange {
+            self.refresh_selection();
+        } else {
+            self.name_error = Some(error);
+        }
+    }
+
     pub(super) fn refresh_selection(&mut self) {
         self.selected_frame = self
             .selected_frame

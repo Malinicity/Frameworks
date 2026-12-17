@@ -105,8 +105,8 @@ impl Interaction {
                 })
         ) {
             if matches!(event, Event::Window(iced::window::Event::Unfocused)) {
+                // Keyboard focus survives deactivation; only held state is dropped.
                 self.modifiers = keyboard::Modifiers::default();
-                self.focused = false;
             }
             if let Some(Gesture::Pan { origin, .. }) = self.active {
                 self.offset = origin;
@@ -239,6 +239,17 @@ impl Interaction {
                 let Some(gesture) = self.active.take() else {
                     return;
                 };
+                // A marquee spans to the canvas edge; other gestures cancel outside it.
+                let point = match gesture {
+                    Gesture::Marquee { .. } => point.or_else(|| {
+                        let pointer = cursor.position()?;
+                        Some(self.world(Point::new(
+                            (pointer.x - bounds.x).clamp(0.0, bounds.width),
+                            (pointer.y - bounds.y).clamp(0.0, bounds.height),
+                        )))
+                    }),
+                    _ => point,
+                };
                 if let Some(point) = point {
                     let command = match gesture {
                         Gesture::Move {
@@ -291,23 +302,24 @@ impl Interaction {
                             endpoint,
                             output,
                             revision,
-                        } => {
-                            match hit_node(view.graph, point, radius) {
-                                Some(NodeHit::Pin(other, direction)) if direction != output => {
-                                    let (from, to) = if output {
-                                        (endpoint, other)
-                                    } else {
-                                        (other, endpoint)
-                                    };
-                                    Some((revision, Edit::Connect(from, to)))
-                                }
-                                Some(NodeHit::Pin(_, _)) => {
-                                    shell.publish(Message::Reject(GraphError::InvalidPin));
-                                    None
-                                }
-                                _ => None,
+                        } => match hit_node(view.graph, point, radius)
+                            .filter(|_| !over_minimap(view, bounds, cursor))
+                        {
+                            Some(NodeHit::Pin(other, _)) if other == endpoint => None,
+                            Some(NodeHit::Pin(other, direction)) if direction != output => {
+                                let (from, to) = if output {
+                                    (endpoint, other)
+                                } else {
+                                    (other, endpoint)
+                                };
+                                Some((revision, Edit::Connect(from, to)))
                             }
-                        }
+                            Some(NodeHit::Pin(_, _)) => {
+                                shell.publish(Message::Reject(GraphError::InvalidPin));
+                                None
+                            }
+                            _ => None,
+                        },
                         Gesture::Pan { .. } => None,
                     };
                     if let Some((revision, edit)) = command {
@@ -331,6 +343,7 @@ impl Interaction {
                 }
                 self.active = None;
                 if started == mouse::Button::Right
+                    && !over_minimap(view, bounds, cursor)
                     && let (Some(pointer), Some(absolute)) = (screen, cursor.position())
                     && (pointer.x - start.x).abs() + (pointer.y - start.y).abs() <= 4.0
                     && (self.offset.x - origin.x).abs() + (self.offset.y - origin.y).abs() <= 4.0
@@ -367,3 +380,14 @@ impl Interaction {
         shell.request_redraw();
     }
 }
+
+/// The minimap is painted above the graph and owns the pixels it covers.
+fn over_minimap(view: &GraphView<'_>, bounds: Rectangle, cursor: mouse::Cursor) -> bool {
+    view.minimap
+        && Minimap::new(view.graph, bounds)
+            .zip(cursor.position())
+            .is_some_and(|(map, pointer)| map.rect.contains(pointer))
+}
+
+#[cfg(test)]
+mod tests;

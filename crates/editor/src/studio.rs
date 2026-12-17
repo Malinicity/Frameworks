@@ -281,7 +281,7 @@ impl Studio {
             }
             Err(error) => {
                 if rename {
-                    self.name_error = Some(error);
+                    self.refuse_rename(error);
                 }
                 self.status = error.message();
             }
