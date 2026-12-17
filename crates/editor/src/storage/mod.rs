@@ -1,0 +1,131 @@
+//! Filesystem adapter for authoring documents and recovery drafts.
+
+mod disk;
+pub mod draft;
+#[cfg(test)]
+pub(crate) mod tests;
+
+pub use disk::{Disk, Fs, load, publish};
+
+use std::hash::{BuildHasher, RandomState};
+use std::path::{Path, PathBuf};
+use visual::document::{DocumentData, FormatError};
+
+pub const EXTENSION: &str = "fwdoc";
+
+/// Content identity of a file as last read or written by this editor.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Base {
+    pub length: u64,
+    pub hash: u64,
+}
+
+impl Base {
+    pub fn of(bytes: &[u8]) -> Self {
+        // FNV-1a: a stable, dependency-free content fingerprint.
+        let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        });
+        Self {
+            length: bytes.len() as u64,
+            hash,
+        }
+    }
+}
+
+/// What the destination must contain for a publication to be admitted.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Expect {
+    Absent,
+    Matches(Base),
+    /// An explicit user decision to replace whatever is there.
+    Any,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StoreError {
+    NotFound,
+    Denied,
+    Busy,
+    DiskFull,
+    Io,
+    NotText,
+    TooLarge,
+    Exists,
+    Changed,
+    Unverified,
+    InvalidPath,
+    Damaged,
+    Format(FormatError),
+}
+
+impl StoreError {
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::NotFound => "The file or folder does not exist.",
+            Self::Denied => "Access was denied. Check the permissions or choose another location.",
+            Self::Busy => "Another program is using the file. Close it there and retry.",
+            Self::DiskFull => "There is not enough disk space. The previous file was kept.",
+            Self::Io => "The file operation failed. The previous file was kept.",
+            Self::NotText => "The file is not UTF-8 text, so it is not a Frameworks document.",
+            Self::TooLarge => "The file exceeds the 32 MiB document limit.",
+            Self::Exists => "A file with that name already exists.",
+            Self::Changed => "The file was changed by another program since it was opened.",
+            Self::Unverified => {
+                "The written data could not be verified. The previous file was kept."
+            }
+            Self::InvalidPath => "Enter a valid file name.",
+            Self::Damaged => "The recovery draft is damaged.",
+            Self::Format(error) => error.problem.message(),
+        }
+    }
+
+    /// One-based line of a rejected document, when the failure has one.
+    pub const fn line(self) -> Option<usize> {
+        match self {
+            Self::Format(error) if error.line > 0 => Some(error.line),
+            _ => None,
+        }
+    }
+}
+
+/// A fully read and parsed file, detached from the workspace.
+#[derive(Clone, Debug)]
+pub struct Loaded {
+    pub path: PathBuf,
+    pub base: Base,
+    pub document: DocumentData,
+}
+
+/// Unpredictable value from the standard library's randomly keyed hasher.
+pub fn nonce() -> u64 {
+    RandomState::new().hash_one(std::time::SystemTime::now())
+}
+
+pub fn new_identity() -> visual::document::DocumentId {
+    visual::document::DocumentId::new((u128::from(nonce()) << 64) | u128::from(nonce()))
+}
+
+/// Resolve links, junctions and on-disk case. A file that does not exist yet
+/// is resolved through its parent folder.
+pub fn resolve(path: &Path) -> Result<PathBuf, StoreError> {
+    match std::fs::canonicalize(path) {
+        Ok(resolved) => Ok(resolved),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let name = path.file_name().ok_or(StoreError::InvalidPath)?;
+            let parent = path.parent().ok_or(StoreError::InvalidPath)?;
+            let parent = std::fs::canonicalize(parent).map_err(|error| disk::classify(&error))?;
+            Ok(parent.join(name))
+        }
+        Err(error) => Err(disk::classify(&error)),
+    }
+}
+
+/// Path text for people, without the Windows verbatim prefix.
+pub fn display(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(plain) if !plain.starts_with("UNC") => plain.to_owned(),
+        _ => text.into_owned(),
+    }
+}

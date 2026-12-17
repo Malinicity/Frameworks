@@ -1,0 +1,79 @@
+//! Open graph tabs and the saved state of their documents.
+
+use super::{Icon, flat, icon_action};
+use crate::studio::{GraphTab, Message, Studio};
+use crate::theme;
+use iced::widget::{button, row, scrollable, space, text};
+use iced::{Element, Fill};
+
+impl Studio {
+    pub(super) fn tab_strip(&self) -> Element<'_, Message> {
+        let mut tabs: iced::widget::Row<'_, Message> =
+            row![].spacing(3).align_y(iced::alignment::Vertical::Center);
+        let several = self.workspace.documents().len() > 1;
+        for tab in self.workspace.tabs() {
+            tabs = tabs.push(self.tab(*tab, several));
+        }
+        let add: Element<'_, Message> = icon_action(Icon::Plus, "", None, false, false).into();
+        tabs = tabs.push(add);
+        row![
+            scrollable(tabs)
+                .direction(scrollable::Direction::Horizontal(
+                    scrollable::Scrollbar::new().width(3).scroller_width(3),
+                ))
+                .width(Fill),
+            space::horizontal().width(0),
+        ]
+        .align_y(iced::alignment::Vertical::Center)
+        .into()
+    }
+
+    fn tab(&self, tab: GraphTab, several: bool) -> Element<'_, Message> {
+        let active = tab == self.workspace.active;
+        let color = if active { theme::ACCENT } else { theme::TEXT };
+        let mut content = row![
+            Icon::Graph.view(color),
+            text(self.workspace.label(tab)).size(13),
+        ]
+        .spacing(7)
+        .align_y(iced::alignment::Vertical::Center);
+        if let Some(document) = self.workspace.get(tab.document()) {
+            if several {
+                content = content.push(text(document.name()).size(11).color(theme::MUTED));
+            }
+            if document.is_dirty() {
+                content = content.push(text("●").size(9).color(theme::ACCENT));
+            }
+        }
+        row![
+            button(content)
+                .padding([5, 8])
+                .style(if active { theme::selected } else { theme::flat })
+                .on_press(Message::OpenGraph(tab)),
+            flat("×", Some(Message::CloseGraph(tab)), false),
+        ]
+        .into()
+    }
+
+    /// Name and saved state of the active document, for the status bar.
+    pub(super) fn document_state(&self) -> Element<'_, Message> {
+        let Some(document) = self.workspace.document() else {
+            return space::horizontal().width(0).into();
+        };
+        let (state, color) = if self.files.is_saving(document.key()) {
+            ("Saving…", theme::MUTED)
+        } else if document.is_dirty() {
+            ("Modified", theme::ACCENT)
+        } else if document.binding().is_some() {
+            ("Saved", theme::GREEN)
+        } else {
+            ("Not saved to a file", theme::MUTED)
+        };
+        row![
+            text(document.name()).size(11),
+            text(state).size(11).color(color)
+        ]
+        .spacing(6)
+        .into()
+    }
+}

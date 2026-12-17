@@ -1,5 +1,11 @@
+mod error;
 mod frame;
 mod group;
+mod snapshot;
+
+pub use error::GraphError;
+
+pub use snapshot::{Counters, EdgeRecord, FrameRecord, GraphData, ImportError, NodeRecord};
 
 use super::history::{Change, SlotChange};
 use super::node::Incoming;
@@ -45,51 +51,16 @@ pub enum Edit {
     DisconnectAll(DisconnectScope),
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum GraphError {
-    StaleRevision,
-    MissingNode,
-    MissingFrame,
-    InvalidFrameSize,
-    InvalidPin,
-    IncompatibleType,
-    SelfConnection,
-    DataCycle,
-    InvalidTitle,
-    InvalidSelection,
-    NoChange,
-    Capacity,
-    Exhausted,
-}
-
-impl GraphError {
-    pub const fn message(self) -> &'static str {
-        match self {
-            Self::StaleRevision => "Document changed; retry the operation.",
-            Self::MissingNode => "The node is no longer present.",
-            Self::MissingFrame => "The comment frame is no longer present.",
-            Self::InvalidFrameSize => {
-                "Comment frame bounds exceed the admitted size or coordinate range."
-            }
-            Self::InvalidPin => "Choose a valid output and input.",
-            Self::IncompatibleType => "Pin types do not match.",
-            Self::SelfConnection => "Connect pins on different nodes.",
-            Self::DataCycle => "Data dependencies cannot form a cycle.",
-            Self::InvalidTitle => "Enter a title of 1–80 characters.",
-            Self::InvalidSelection => "Selection must contain unique ordered node identities.",
-            Self::NoChange => "No document change.",
-            Self::Capacity => "Reserved edit capacity exhausted.",
-            Self::Exhausted => "Document identity or revision limit reached.",
-        }
-    }
-}
-
 #[derive(Debug)]
 pub struct Session {
     graph: Graph,
     revision: Revision,
     next_edge: u64,
     history: Vec<Change>,
+    /// Identity of the content that each history entry produces.
+    tokens: Vec<u64>,
+    base_token: u64,
+    next_token: u64,
     cursor: usize,
     node_limit: usize,
     history_limit: usize,
@@ -103,6 +74,7 @@ impl Session {
     pub fn new(nodes: usize, history: usize) -> Result<Self, GraphError> {
         let mut graph = Graph::default();
         let mut changes = Vec::new();
+        let mut tokens = Vec::new();
         let mut visited = Vec::new();
         let mut pending = Vec::new();
         graph
@@ -116,6 +88,9 @@ impl Session {
         changes
             .try_reserve_exact(history)
             .map_err(|_| GraphError::Capacity)?;
+        tokens
+            .try_reserve_exact(history)
+            .map_err(|_| GraphError::Capacity)?;
         visited
             .try_reserve_exact(nodes)
             .map_err(|_| GraphError::Capacity)?;
@@ -127,6 +102,9 @@ impl Session {
             revision: Revision::default(),
             next_edge: 0,
             history: changes,
+            tokens,
+            base_token: 0,
+            next_token: 0,
             cursor: 0,
             node_limit: nodes,
             history_limit: history,
@@ -151,7 +129,22 @@ impl Session {
         self.cursor < self.history.len()
     }
 
+    /// Token of the current content. Equal tokens imply equal persistable
+    /// content; undo and redo return to the tokens they had before.
+    pub fn content(&self) -> u64 {
+        match self
+            .cursor
+            .checked_sub(1)
+            .and_then(|index| self.tokens.get(index))
+        {
+            Some(token) => *token,
+            None => self.base_token,
+        }
+    }
+
     pub fn clear_history(&mut self) {
+        self.base_token = self.content();
+        self.tokens.clear();
         self.history.clear();
         self.cursor = 0;
     }
@@ -391,9 +384,16 @@ impl Session {
     }
 
     fn record(&mut self, mut change: Change, revision: Revision) -> Result<(), GraphError> {
+        let token = self
+            .next_token
+            .checked_add(1)
+            .ok_or(GraphError::Exhausted)?;
         change.toggle(&mut self.graph, revision)?;
         self.history.truncate(self.cursor);
         self.history.push(change);
+        self.tokens.truncate(self.cursor);
+        self.tokens.push(token);
+        self.next_token = token;
         self.cursor += 1;
         self.revision = revision;
         Ok(())

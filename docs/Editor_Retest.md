@@ -174,3 +174,176 @@ The owner authorized short additional checks to close the session.
 - T313 PASS for Ctrl+A, Delete and Backspace in the explorer search, palette search, node name and frame name fields; graph content and revision unchanged (`matrix-textfield-*.png`, `matrix-fields-node-name.png`, `matrix-fields-palette-search.png`, `matrix-framefield-cleared.png`). `matrix-fields-frame-name.png` is a missed click and is not evidence.
 - Final matrix: 221 PASS, 0 FAIL, 0 BUG, 6 PARTIAL (roadmap work: T071, T075, T083, T130, T275, T277), 75 NOT_IMPLEMENTED, 18 NOT_RUN.
 - Gates rerun on the final tree: `cargo fmt --all -- --check`, `cargo xtask visual` (65 tests, 0 failures), `cargo lint`, `cargo build --locked -p editor`: all PASS.
+
+## Renderer correctness, document persistence and editor delivery (2026-12-16)
+
+Base `9b780316ab9bbe2a73fc462b09301156d3071b41`, clean working tree apart from the untracked `.claude/` and one accidental file that predates the work. Same host and backend as the previous session (Windows 11, RTX 4080 SUPER, Vulkan, Rust 1.100.1). New evidence lives in `artifacts/retest/delivery/`.
+
+### Impact matrix
+
+| Changed contract | Prior evidence | New or existing test | State |
+|---|---|---|---|
+| Layer planning for overlapping nodes | 65 tests; old saturation test accepted merged layers | `graph/paint/layers/tests.rs`, `graph/paint/tests.rs`, native before/after | FIXED_VERIFIED |
+| Coincident collapse | Identity tests from the previous session | Same tests kept, plus silhouette and shadow cases | FIXED_VERIFIED |
+| Culling and paint bounds | D01–D11 | `paint_bounds_contain_pins_and_shadow_without_widening_hits`; existing hit tests unchanged | FIXED_VERIFIED |
+| Picking of fully covered nodes | None | `repeated_selection_below_reaches_every_stacked_node` | FIXED_UNVERIFIED until the final native pass |
+| Pan performance | p95 8.3 ms at 10,000 nodes | Release A/B below | PASS |
+| Panels, menus, search, clipboard, history | Previous session, 221 PASS matrix | Existing tests; not re-run natively unless touched later | Evidence reused |
+
+### A. Renderer
+
+**R-ORDER. More than 64 distinct overlapping nodes lose painter order.** Reproduced deterministically first (`distinct_overlaps_beyond_sixty_four_keep_painter_order` failed against the unmodified planner) and natively with 90 distinct nodes (`stair-before-fit.png`: titles of covered nodes painted over each other).
+
+- Cause, confirmed in the locked backend: an `iced_wgpu` 0.14.0 layer draws quads, then meshes, then text (`src/lib.rs` render loop, `src/layer.rs`). The old planner capped breaks at 63 and merged the deepest nodes into one layer. It also broke on painter-order contiguity, so independent overlapping pairs consumed the same cap.
+- References (canon 2.5): Godot 4.6 `GraphEdit` (the control Orchestrator `92d7275` builds on) orders whole node controls (`graph_edit.cpp:531`, `move_to_front`), so each node's text is finished before the next node paints. Slate gives each painted widget increasing `LayerId`s (public API model only; Unreal source inaccessible from this host). Shared principle: later nodes must be above the complete earlier node, text included. Difference: here a layer is a render pass, so one layer per node is not acceptable.
+- Decision: `graph/paint/layers.rs` assigns each node the lowest level above every earlier node whose visible text (or selection outline) it reaches, in world space, with no cap. Text that a later opaque body covers completely (rounded corners excluded) is not drawn and adds no level. Stacks therefore stay at one or two passes while partially covered chains get as many as they need.
+- After: `stair-after-fit.png`, same scene and script.
+
+**R-BOUNDS. Paint extent was defined twice and was too small.** Culling and planning used layout bounds, while pins and the shadow paint outside them; the canvas frame also clipped the execution pin tip by about 1 px. One definition now lives in `geometry::paint_bounds` / `text_bounds`; hit testing still uses layout bounds plus the pin radius.
+
+**R-FRAMES. A later comment frame could not cover an earlier frame's title.** Same cause as R-ORDER inside the single frame layer. Frames now begin a new layer when they reach the header of a frame already in it (`a_frame_covering_a_title_starts_a_new_layer`).
+
+**R-COLLAPSE. Coincident collapse review.** A node is left out only when an opaque node above it has the same silhouette (origin, width, kind, and a breakpoint dot if the lower node has one); every opaque pixel it would paint is then overdrawn regardless of title or links. The remaining node accumulates the shadows of the nodes it represents. Known approximation: if a distinct node is interleaved between two copies, the accumulated shadow is composed above that node. Identities, links, memberships and history are untouched. `Alt`+click selects the next node below the selected one, so a fully covered node stays reachable.
+
+**R-ALLOC. Planning ran inside every draw.** The plan is now rebuilt only when the revision, document or selection changes; pan and zoom reuse it. Measured with the existing allocation counter (`crates/visual/tests/planning.rs`): 0 allocations to replan 10,000 nodes in warmed storage and 0 allocations across 200 camera windows over that plan. Cost: `O(n log n)` indexing plus fixed comparison budgets per node and cell. No end-to-end zero-allocation claim is made: `iced_wgpu` allocates per layer and tessellates newly visible nodes on first draw.
+
+### A. Performance, release A/B
+
+Same machine, Vulkan, 1648x928, 6 s unthrottled middle-button pan after `Home`. Both binaries carry the same temporary scene generator and frame probe (removed from the tree afterwards); the base binary is `9b780316` exported with `git archive`. Raw lines in `performance.txt`. Intervals are draw-to-draw cadence, not presented FPS.
+
+| Scene | Base p50/p95/p99 ms | New p50/p95/p99 ms | Base/new private MB |
+|---|---|---|---|
+| 100 distributed | 4.2 / 8.3 / 12.5 | 4.2 / 8.3 / 12.5 | 295 / 295 |
+| 1,000 distributed | 4.2 / 8.3 / 12.5 | 4.2 / 8.3 / 12.5 | 346 / 348 |
+| 10,000 distributed | 4.2 / 8.3 / 12.5 | 4.2 / 8.3 / 12.5 | 459 / 459 |
+| 100 overlapping | 4.2 / 8.3 / 12.5 | 4.2 / 8.3 / 12.5 | 270 / 270 |
+| 1,000 overlapping | 4.2 / 8.3 / 12.5 | 4.2 / 8.3 / 12.5 | 270 / 272 |
+| 10,000 overlapping | 4.2 / 8.3 / 12.5 | 4.2 / 8.3 / 12.5 | 277 / 278 |
+| 7,168 connected | 4.2 / 8.3 / 12.5 | 4.2 / 8.3 / 12.5 | 527 / 538 |
+| 300 distinct, partially covered | 4.4 / 8.3 / 12.5 | 5.8 / 8.3 / 15.0 | 413 / 444 |
+| 2,000 distinct, partially covered | 12.2 / 13.1 / 16.6 | 28.2 / 29.6 / 32.0 | 1005 / 1208 |
+
+The last two rows are the real cost of correct order: the base binary is faster there because it paints them wrongly. 2,000 simultaneously visible, mutually overlapping distinct nodes stay inside the 33.3 ms stressed-view target; beyond that the cost grows with the number of levels and is not certified. No GPU-time, presented-frame or input-to-photon measurement was taken (NOT_RUN: no presentation tracer on this host).
+
+The historical 62.5 ms versus 8.3 ms difference is explained by the driver, not the renderer: the first series moved the pointer through a helper that slept 40 ms per step, so frames were input-throttled; the second series used the 2 ms driver that is also used here.
+
+Checkpoint: block A implemented and gated. Next: persistence ADR, snapshot and format.
+
+### Persistence and editor delivery (blocks B and C)
+
+Implemented on top of the block A checkpoint. No dependency, version, renderer or backend changes; `Cargo.lock` is untouched.
+
+Contracts and code:
+
+- ADR and format: `docs/editor-design.md`, "ADR: visual document persistence" (written before the first production save). Extension `.fwdoc`, schema 1, catalog core 1.
+- Pure domain: `crates/visual/src/document/` (codec, no IO) and `crates/visual/src/graph/session/snapshot.rs` (snapshot, validated restore with original identities and allocation counters, content tokens).
+- Storage adapter: `crates/editor/src/storage/` (staging, sync, re-read, base revalidation, publication, recovery drafts).
+- Use cases: `crates/editor/src/studio/files/`; workspace of open documents: `crates/editor/src/studio/workspace/`; dialogs: `crates/editor/src/studio/view/dialog.rs`.
+
+Decisions taken during implementation:
+
+- Graph messages carry a per-open document key, so a late message for a closed document cannot address a newer one.
+- Dirty state compares content tokens; no serialization happens per frame. Drafts snapshot once per 1.5 s debounce while dirty.
+- Unknown records or names reject the whole file instead of opening it partially, so a destructive re-save of unknown data is not reachable.
+- Without keyboard focus on a button, Enter is a default only for non-destructive dialog actions (save from the unsaved dialog, dismiss a notice). Discard and overwrite need a click or an explicit Tab to that button.
+
+Automated evidence (final tree, `artifacts/retest/delivery/final-gates.txt`): rustfmt check, `cargo xtask visual`, `cargo lint`, `cargo build --locked -p editor` pass; editor 97 tests; visual suites all pass.
+
+| §8 obligation | Status | Evidence |
+|---|---|---|
+| Snapshot roundtrip: 16 kinds, links, holes, Unicode, frames, deterministic bytes, no id reuse, 10k nodes | PASS | `crates/visual/tests/document.rs` |
+| Negative import: every truncation, newer schema/catalog, unknown names, bad counters, dangling links, cycles, fan-out, limits | PASS | same |
+| New, edit, Save As, Save, Close, Open; undo to clean; Save As cancel; occupied destination; outside root | PASS | `studio/files/tests.rs` against real temporary files |
+| Edits during an in-flight save, stale load completion, message for a closed document, clipboard across documents | PASS | same |
+| Disk full, sync failure, torn staging, replace failure; interrupted staging left behind | PASS | `storage/tests.rs` (fault injection at the IO boundary) |
+| Real Windows failures: destination locked with share mode 0, read-only destination; long path; path aliases | PASS | `storage/tests.rs` |
+| External change: conflict, cancel, Save As, explicit overwrite, Enter does not overwrite | PASS | `studio/files/tests/conflicts.rs`; native `docs-conflict.png` |
+| Recovery: draft lifecycle, bound recovery, changed file keeps both, two-step discard, damage detection | PASS | `studio/files/tests/drafts.rs`, `storage/tests.rs` |
+| Close tab, document, window button, Alt+F4, several dirty documents, cancel keeps all | PASS | `studio/files/tests/closing.rs`; native `docs-close-dirty.png`, `docs-alt-f4-dirty.png` |
+
+Native evidence, Vulkan, RTX 4080 SUPER, isolated temporary documents and state folder (`artifacts/retest/delivery/`):
+
+- `docs-modified`, `docs-save-as`, `docs-saved`: edit, Ctrl+S on an unbound document, Enter, clean bound document.
+- `docs-close-dirty`: WM_CLOSE with unsaved work shows Save / Discard / Cancel; Esc cancels.
+- Process killed with unsaved work; next launch: `docs-recovery-offer` (1648x928), `docs-recovery-offer-1280` (1280x720); `docs-recovered`, `docs-recovered-saved` (draft removed after the save).
+- `docs-conflict`: file changed externally before Ctrl+S; external bytes unchanged by hash. `docs-alt-f4-dirty`: Alt+F4, then "Discard and continue" exits with code 0, no draft left, external bytes unchanged.
+- `docs-open-rejected`: unknown node kind rejected with line 6, workspace unchanged. `docs-open-unicode`, `docs-open-unicode-1280`: `Daño 漢字.fwdoc` opened from the integrated chooser at both sizes.
+- `docs-stack-top`, `docs-stack-below`: Alt+click selects n8, fully covered by the coincident n9 (closes the native check of R-COLLAPSE).
+- `docs-zoom-after-100-sequences`: 100 wheel zoom sequences on the final debug build, exit 0, no panic or validation message in the log.
+
+Defects found by native or gate runs and fixed in the same intervention: clipped paths in dialogs (glyph wrapping), selection lost when cancelling a close of the already active document (`cancelling_a_close_keeps_the_selection`), fixed "Graphs (3)" counter with several documents open.
+
+Performance: the draw path was not changed by blocks B and C, so the block A A/B measurements and the earlier 100-cycle evidence were not repeated. Save and load latency of large documents was not measured natively (NOT_RUN).
+
+### Closing pass (2026-12-16)
+
+Defects reproduced after the delivery above, all fixed:
+
+| Defect | Reproduction | Cause | Correction |
+|---|---|---|---|
+| Discarded work could be offered again at the next launch | `a_draft_write_finishing_after_a_discard_leaves_nothing`, `a_draft_write_finishing_during_exit_leaves_nothing` (both failed first) | The draft was removed while a worker could still be creating it | A written-in-flight draft is retired and removed when the write lands; exit waits for draft writes |
+| A second editor offered the drafts of a running one | `drafts_of_a_running_editor_are_not_offered_to_another` (failed first); native `owner-second-no-offer.png` | Drafts had no owner | Each process holds an OS file lock and drafts carry its id; scans skip held owners |
+| Lock file left behind | `a_finished_exit_is_not_undone_by_the_draft_watcher`, `a_scan_clears_the_lock_of_an_editor_that_is_gone` (both failed first) | The draft watcher re-claimed ownership after exit; locks of killed processes were never cleared | Watcher stops after exit; scans remove unheld locks |
+| Dialog buttons unreachable from the keyboard | Native | Iced 0.14 buttons are not focusable | Tab/Shift+Tab ring over the dialog's buttons, Enter activates (`focus-*.png`) |
+| Decision dialog ignored Enter | Native `focus-field-before` (did not exit), fixed build `focus-field-after` (exits) | A text field behind the dialog kept focus and captured Enter | Opening a decision releases text-field focus |
+| Save As accepted `CON`, `nul.fwdoc`, `trailing.` | `names_that_windows_would_not_create_as_typed_stay_in_the_form` (failed first) | Only reserved characters were checked | Device names and trailing dots are rejected in the form |
+
+References: Unreal's `IPackageAutoSaver` API documents a restore file and a recovery prompt separate from the autosave timer; Orchestrator at `92d7275` derives its unsaved marker from the orchestration's edited flag (`script_editor_view.cpp:977`). Neither source documents ownership between two editor processes; the lock design is original.
+
+Measurements and native checks on this tree (short runs, per the owner's instruction):
+
+- Save and open latency at 14,336 nodes, release: interface thread 0.4 ms to request a save and 0.9 ms to show an opened document, against the 50 ms budget (`io-latency.txt`).
+- Alt+click through three coincident nodes: n10, n9, n8, n10, revision unchanged (`altclick-inspector.png`).
+- Scale factors 125%, 150% and 200% through a temporary build with an application scale override (source restored): layout and Open dialog render correctly; a click on the scaled Branch header selects Branch at 125% and 150% (`scale-overview.png`). The Windows display setting itself was not changed.
+
+### The ten original findings on this tree
+
+| Finding | Result | Evidence |
+|---|---|---|
+| R01 Explorer visibility crash | PASS | 10 hide/show cycles with an edited document, exit 0, clean log (`final-explorer-*`); the earlier 100-cycle run is reused |
+| R02 Zoom transition crash | PASS | 10 reset/plus/minus/frame sequences plus both bounds, exit 0, clean log (`final-zoom-*`); earlier 100-sequence runs are reused |
+| R03 10k session survival | PASS | One full run on the final release build: 10,000 nodes, undo to 9,000, redo to 10,000, pan, wheel, delete to 0, undo to 10,000, exit 0, clean log (`final-stress.png`). The audit's criterion names three runs; only one was run on this tree (owner asked for short tests) |
+| Q01 Strict lint | PASS | Final gates below |
+| F01 Automatic frame bounds | PASS | `every_kind_fits_a_valid_comment_frame` |
+| U01 Unreachable references | PASS | `final-refs-bottom.png` |
+| U02 Silent Inspector rejection | PASS | `final-names-empty-source.png` |
+| U03 Long label spill | PASS | `final-names-long80.png` |
+| Z01 Zoom percentage glyphs | PASS | 100, 115, 200, 250 and 20% in toolbar and footer (`final-readouts.png`) |
+| C01 Repeated paste | PASS | `final-paste-second.png` |
+
+### Reconciliation of the 320-case matrix after this intervention
+
+| State | Previous | Now |
+|---|---:|---:|
+| PASS | 221 | 225 |
+| FAIL / BUG | 0 | 0 |
+| PARTIAL | 6 | 10 |
+| NOT_IMPLEMENTED | 75 | 69 |
+| NOT_RUN | 18 | 16 |
+
+Rows that changed:
+
+- NOT_IMPLEMENTED to PASS: T036 Save, T037 Save All (automated against real files), T038 Save As, T283 Disk recovery.
+- NOT_IMPLEMENTED to PARTIAL: T033 New Graph (new documents exist; adding a graph to an open document does not), T034 Open Graph / Project (documents open; projects do not exist).
+- NOT_RUN to PARTIAL: T301 DPI (emulated scale factors only); T320 parent binary comparison (the block A A/B ran against `9b780316`, but both binaries carried a temporary scene generator and frame probe and it predates blocks B and C, so it is not a clean comparison of this tree).
+
+Remaining NOT_RUN, by reason:
+
+- Blocked by environment or dependency: T294 (presentation tracer needs elevation), T302 (no accessibility tree in Iced 0.14), T314 (needs other system keyboard layouts).
+- Outside the authorized scope: T308 runtime semantics, T318 Godot bridge and export, T319 formal proof.
+- Covered at model level, GUI case not executed: T297, T305, T310, T311.
+- Optional sweeps not executed: T299, T304, T306, T315, T316, T317.
+
+PARTIAL because the missing part is roadmap work: T033, T034, T071, T075, T083, T130, T275, T277. PARTIAL because of the environment: T301. PARTIAL because the comparison was instrumented: T320.
+
+### Open items
+
+| Item | Status | Note |
+|---|---|---|
+| Dark high-contrast theme | NOT_IMPLEMENTED | Needs a theme system; the mandate excludes adding one here. |
+| Screen reader accessibility | BLOCKED | Iced 0.14.0 exposes no accessibility tree; needs an Iced version with AccessKit support and an owner decision on the upgrade. |
+| Creating or renaming graphs inside a document, Open Recent, Revert to Saved | NOT_IMPLEMENTED | Controls remain disabled. The format and workspace already support several graphs. |
+
+No work was started on the compiler or GAS_Core. No dependency changes, no CI, no commit, no push.
+
+Final gates on this tree: see `artifacts/retest/delivery/final-gates.txt`. Next concrete action: owner review and commit.

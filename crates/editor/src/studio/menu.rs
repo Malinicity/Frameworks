@@ -1,5 +1,6 @@
 mod context;
 
+use super::files::{Action as FileAction, FileCommand as F};
 use super::{DockTab, Menu, Message, RightTab, Studio};
 use crate::{
     graph::{Arrangement, CameraAction},
@@ -19,6 +20,7 @@ pub enum Submenu {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Command {
+    File(F),
     Undo,
     Copy,
     Cut,
@@ -58,6 +60,7 @@ impl Command {
     pub(super) fn message(self, studio: &Studio) -> Option<Message> {
         let selected = !studio.selection.is_empty();
         match self {
+            Self::File(command) => Some(Message::File(FileAction::Command(command))),
             Self::Copy => selected.then_some(Message::Copy),
             Self::Cut => selected.then_some(Message::Cut),
             Self::Paste(position) => studio
@@ -157,20 +160,25 @@ fn entries(menu: Menu) -> &'static [Entry] {
     match menu {
         Menu::File => &[
             A("New Project…", "", None),
-            A("New Graph…", "Ctrl+N", None),
-            A("Open Graph / Project…", "Ctrl+O", None),
+            A("New Graph…", "Ctrl+N", Some(C::File(F::New))),
+            A("New Sample Graph", "", Some(C::File(F::NewSample))),
+            A("Open Graph / Project…", "Ctrl+O", Some(C::File(F::Open))),
             A("Open Recent…", "", None),
+            A("Recover Unsaved Work…", "", Some(C::File(F::Recover))),
             D,
-            A("Save", "Ctrl+S", None),
-            A("Save All", "Ctrl+Shift+S", None),
-            A("Save As…", "", None),
+            A("Save", "Ctrl+S", Some(C::File(F::Save))),
+            A("Save All", "Ctrl+Shift+S", Some(C::File(F::SaveAll))),
+            A("Save As…", "Ctrl+Alt+S", Some(C::File(F::SaveAs))),
             A("Revert to Saved…", "", None),
             D,
             G("Export", Submenu::Export),
             A("Project Settings…", "", None),
             A("Preferences…", "Ctrl+,", None),
             A("Close Tab", "Ctrl+W", Some(C::CloseTab)),
+            A("Close Document", "", Some(C::File(F::Close))),
             A("Close Project…", "", None),
+            D,
+            A("Exit", "Alt+F4", Some(C::File(F::Exit))),
         ],
         Menu::Edit => &[
             A("Undo", "Ctrl+Z", Some(C::Undo)),

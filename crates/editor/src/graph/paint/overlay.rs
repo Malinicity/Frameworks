@@ -182,3 +182,32 @@ pub(super) fn preview(
         _ => {}
     }
 }
+
+const GRID: f32 = 20.0;
+const MAJOR_EVERY: f32 = 5.0;
+
+pub(super) fn grid(renderer: &mut Renderer, camera: &Interaction, bounds: Rectangle) {
+    quad(renderer, bounds, theme::CANVAS, None);
+    let step = (GRID * camera.zoom).max(8.0);
+    for (spacing, width, color) in [
+        (step, 0.65, theme::GRID),
+        (step * MAJOR_EVERY, 0.8, theme::MAJOR_GRID),
+    ] {
+        let mut x = bounds.x + camera.offset.x.rem_euclid(spacing);
+        while x < bounds.x + bounds.width {
+            let line = Rectangle { x, width, ..bounds };
+            quad(renderer, line, color, None);
+            x += spacing;
+        }
+        let mut y = bounds.y + camera.offset.y.rem_euclid(spacing);
+        while y < bounds.y + bounds.height {
+            let line = Rectangle {
+                y,
+                height: width,
+                ..bounds
+            };
+            quad(renderer, line, color, None);
+            y += spacing;
+        }
+    }
+}

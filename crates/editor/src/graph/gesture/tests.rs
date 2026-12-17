@@ -40,7 +40,7 @@ fn send(
     let zoom = Cell::new(100);
     let view = GraphView {
         graph: session.graph(),
-        tab: GraphTab::Event,
+        tab: GraphTab::default(),
         zoom: &zoom,
         snap: false,
         revision: session.revision(),
@@ -196,7 +196,7 @@ fn window_focus_loss_cancels_the_gesture_and_keeps_keyboard_focus() -> Result<()
     let zoom = Cell::new(100);
     let view = GraphView {
         graph: session.graph(),
-        tab: GraphTab::Event,
+        tab: GraphTab::default(),
         zoom: &zoom,
         snap: false,
         revision: session.revision(),

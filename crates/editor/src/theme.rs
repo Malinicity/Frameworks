@@ -122,3 +122,17 @@ pub fn popup(_: &Theme) -> container::Style {
         ..Default::default()
     }
 }
+
+pub fn scrim(_: &Theme) -> iced::widget::container::Style {
+    iced::widget::container::Style {
+        background: Some(iced::Color::from_rgba8(5, 7, 10, 0.72).into()),
+        ..Default::default()
+    }
+}
+
+/// The same button with the keyboard focus ring.
+pub fn ringed(mut style: button::Style) -> button::Style {
+    style.border.color = TEXT;
+    style.border.width = 2.0;
+    style
+}

@@ -1,0 +1,337 @@
+//! Detached persistable content and its validated materialization.
+
+use super::{GraphError, Revision, Session, valid_title};
+use crate::graph::node::Incoming;
+use crate::graph::{
+    CommentFrame, EdgeId, Endpoint, FrameId, FrameRect, Kind, Node, NodeId, Pin, Position,
+    Properties, ValueType,
+};
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Counters {
+    pub nodes: usize,
+    pub edges: u64,
+    pub frames: usize,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NodeRecord {
+    pub id: usize,
+    pub kind: Kind,
+    pub title: Option<Box<str>>,
+    pub position: Position,
+    pub properties: Properties,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EdgeRecord {
+    pub id: u64,
+    pub from: (usize, Pin),
+    pub to: (usize, Pin),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FrameRecord {
+    pub id: usize,
+    pub title: Box<str>,
+    pub rect: FrameRect,
+    pub members: Vec<usize>,
+}
+
+/// Persistable content of one graph, independent of any live session.
+/// Records are in ascending identity order.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct GraphData {
+    pub counters: Counters,
+    pub nodes: Vec<NodeRecord>,
+    pub edges: Vec<EdgeRecord>,
+    pub frames: Vec<FrameRecord>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ImportError {
+    Capacity,
+    IdentityOrder,
+    CounterTooLow,
+    MissingNode,
+    MissingMember,
+    OccupiedInput,
+    ExecutionFanOut,
+    Graph(GraphError),
+}
+
+impl ImportError {
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::Capacity => "The graph exceeds the admitted identity capacity.",
+            Self::IdentityOrder => "Identities must be unique and in ascending order.",
+            Self::CounterTooLow => "An allocation counter is below a stored identity.",
+            Self::MissingNode => "A connection refers to a node that is not stored.",
+            Self::MissingMember => "A comment frame refers to a node that is not stored.",
+            Self::OccupiedInput => "Two connections target the same input.",
+            Self::ExecutionFanOut => "An execution output has more than one connection.",
+            Self::Graph(error) => error.message(),
+        }
+    }
+}
+
+impl From<GraphError> for ImportError {
+    fn from(error: GraphError) -> Self {
+        Self::Graph(error)
+    }
+}
+
+impl Session {
+    /// Copy the persistable content. History, revisions and members that only
+    /// history can restore are not part of it.
+    pub fn snapshot(&self) -> Result<GraphData, GraphError> {
+        let graph = &self.graph;
+        let mut data = GraphData {
+            counters: Counters {
+                nodes: graph.nodes.len(),
+                edges: self.next_edge,
+                frames: graph.frames.len(),
+            },
+            ..GraphData::default()
+        };
+        reserve(&mut data.nodes, graph.nodes().count())?;
+        reserve(&mut data.edges, graph.edges().count())?;
+        reserve(&mut data.frames, graph.frames().count())?;
+        data.nodes.extend(graph.nodes().map(|node| NodeRecord {
+            id: node.id().number(),
+            kind: node.kind(),
+            title: node.title.clone(),
+            position: node.position(),
+            properties: node.properties(),
+        }));
+        data.edges.extend(graph.edges().map(|link| EdgeRecord {
+            id: link.id.number(),
+            from: (link.from.node.number(), link.from.pin),
+            to: (link.to.node.number(), link.to.pin),
+        }));
+        data.edges.sort_unstable_by_key(|edge| edge.id);
+        for frame in graph.frames() {
+            let mut members = Vec::new();
+            reserve(&mut members, frame.members.len())?;
+            members.extend(
+                frame
+                    .members
+                    .iter()
+                    .filter(|id| graph.node(**id).is_some())
+                    .map(|id| id.number()),
+            );
+            data.frames.push(FrameRecord {
+                id: frame.id().number(),
+                title: frame.title.clone(),
+                rect: frame.rect(),
+                members,
+            });
+        }
+        Ok(data)
+    }
+
+    /// Materialize stored content with its original identities, under the same
+    /// invariants that interactive edits preserve. Nothing is published on error.
+    pub fn restore(data: &GraphData, nodes: usize, history: usize) -> Result<Self, ImportError> {
+        let counters = data.counters;
+        if counters.nodes > nodes || counters.frames > nodes {
+            return Err(ImportError::Capacity);
+        }
+        ascending(data.nodes.iter().map(|node| node.id))?;
+        ascending(data.frames.iter().map(|frame| frame.id))?;
+        ascending(data.edges.iter().map(|edge| edge.id))?;
+        below(data.nodes.last().map(|node| node.id), counters.nodes)?;
+        below(data.frames.last().map(|frame| frame.id), counters.frames)?;
+        if data.edges.first().is_some_and(|edge| edge.id == 0)
+            || data
+                .edges
+                .last()
+                .is_some_and(|edge| edge.id > counters.edges)
+        {
+            return Err(ImportError::CounterTooLow);
+        }
+        let mut session = Self::new(nodes, history)?;
+        session.graph.nodes.resize_with(counters.nodes, || None);
+        session.visited.resize(counters.nodes, false);
+        session.graph.frames.resize_with(counters.frames, || None);
+        session.next_edge = counters.edges;
+        for record in &data.nodes {
+            if let Some(title) = &record.title {
+                exact_title(title)?;
+            }
+            let slot = session
+                .graph
+                .nodes
+                .get_mut(record.id)
+                .ok_or(ImportError::CounterTooLow)?;
+            *slot = Some(Node {
+                id: NodeId(record.id),
+                kind: record.kind,
+                title: record.title.clone(),
+                appearance: Revision::default(),
+                position: record.position,
+                properties: record.properties,
+                incoming: [None; 2],
+            });
+        }
+        session.restore_edges(&data.edges)?;
+        session.restore_frames(&data.frames)?;
+        Ok(session)
+    }
+
+    fn restore_edges(&mut self, edges: &[EdgeRecord]) -> Result<(), ImportError> {
+        // One bit per output of each node records execution fan-out.
+        let mut used = Vec::new();
+        reserve(&mut used, self.graph.nodes.len())?;
+        used.resize(self.graph.nodes.len(), 0_u8);
+        for edge in edges {
+            let from = Endpoint {
+                node: NodeId(edge.from.0),
+                pin: edge.from.1,
+            };
+            let to = Endpoint {
+                node: NodeId(edge.to.0),
+                pin: edge.to.1,
+            };
+            let source = self.graph.node(from.node).ok_or(ImportError::MissingNode)?;
+            let kind = source.kind();
+            self.graph.node(to.node).ok_or(ImportError::MissingNode)?;
+            if self.graph.connection_type(from, to)? == ValueType::Execution {
+                let output = kind
+                    .outputs()
+                    .iter()
+                    .position(|(pin, _)| *pin == from.pin)
+                    .ok_or(GraphError::InvalidPin)?;
+                let bits = used.get_mut(from.node.0).ok_or(ImportError::MissingNode)?;
+                let bit = 1_u8 << output;
+                if *bits & bit != 0 {
+                    return Err(ImportError::ExecutionFanOut);
+                }
+                *bits |= bit;
+            }
+            let mut incoming = Some(Incoming {
+                id: EdgeId(edge.id),
+                source: from,
+            });
+            self.graph.swap_incoming(to, &mut incoming)?;
+            if incoming.is_some() {
+                return Err(ImportError::OccupiedInput);
+            }
+        }
+        self.reject_data_cycles()
+    }
+
+    /// Kahn's ordering over data connections: linear in nodes and edges.
+    fn reject_data_cycles(&self) -> Result<(), ImportError> {
+        let count = self.graph.nodes.len();
+        let mut pending = Vec::new();
+        reserve(&mut pending, count)?;
+        pending.resize(count, 0_u8);
+        let mut outgoing: Vec<(usize, usize)> = Vec::new();
+        reserve(&mut outgoing, count.saturating_mul(2))?;
+        for node in self.graph.nodes() {
+            for ((_, ty), incoming) in node.kind().inputs().iter().zip(node.incoming.iter()) {
+                if *ty != ValueType::Execution
+                    && let Some(link) = incoming
+                {
+                    outgoing.push((link.source.node.0, node.id.0));
+                    let degree = pending.get_mut(node.id.0).ok_or(ImportError::MissingNode)?;
+                    *degree += 1;
+                }
+            }
+        }
+        outgoing.sort_unstable();
+        let mut ready = Vec::new();
+        reserve(&mut ready, count)?;
+        ready.extend(
+            pending
+                .iter()
+                .enumerate()
+                .filter(|(_, degree)| **degree == 0)
+                .map(|(index, _)| index),
+        );
+        let mut settled = 0;
+        while let Some(source) = ready.pop() {
+            settled += 1;
+            let start = outgoing.partition_point(|(from, _)| *from < source);
+            for (_, target) in outgoing
+                .iter()
+                .skip(start)
+                .take_while(|(from, _)| *from == source)
+            {
+                let degree = pending.get_mut(*target).ok_or(ImportError::MissingNode)?;
+                *degree = degree.saturating_sub(1);
+                if *degree == 0 {
+                    ready.push(*target);
+                }
+            }
+        }
+        if settled == count {
+            Ok(())
+        } else {
+            Err(ImportError::Graph(GraphError::DataCycle))
+        }
+    }
+
+    fn restore_frames(&mut self, frames: &[FrameRecord]) -> Result<(), ImportError> {
+        for record in frames {
+            exact_title(&record.title)?;
+            ascending(record.members.iter().copied())?;
+            let mut members = Vec::new();
+            reserve(&mut members, record.members.len())?;
+            for id in &record.members {
+                let id = NodeId(*id);
+                self.graph.node(id).ok_or(ImportError::MissingMember)?;
+                members.push(id);
+            }
+            let slot = self
+                .graph
+                .frames
+                .get_mut(record.id)
+                .ok_or(ImportError::CounterTooLow)?;
+            *slot = Some(CommentFrame {
+                id: FrameId(record.id),
+                title: record.title.clone(),
+                rect: record.rect,
+                members,
+                appearance: Revision::default(),
+            });
+        }
+        Ok(())
+    }
+}
+
+fn exact_title(title: &str) -> Result<(), ImportError> {
+    if valid_title(title)? == title {
+        Ok(())
+    } else {
+        Err(ImportError::Graph(GraphError::InvalidTitle))
+    }
+}
+
+fn ascending<T: Ord + Copy>(mut ids: impl Iterator<Item = T>) -> Result<(), ImportError> {
+    let Some(mut previous) = ids.next() else {
+        return Ok(());
+    };
+    for id in ids {
+        if id <= previous {
+            return Err(ImportError::IdentityOrder);
+        }
+        previous = id;
+    }
+    Ok(())
+}
+
+fn below(last: Option<usize>, counter: usize) -> Result<(), ImportError> {
+    if last.is_some_and(|id| id >= counter) {
+        Err(ImportError::CounterTooLow)
+    } else {
+        Ok(())
+    }
+}
+
+fn reserve<T>(items: &mut Vec<T>, additional: usize) -> Result<(), GraphError> {
+    items
+        .try_reserve_exact(additional)
+        .map_err(|_| GraphError::Capacity)
+}

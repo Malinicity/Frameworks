@@ -3,7 +3,7 @@ mod dock;
 mod inspector;
 
 use crate::studio::symbols::{Group, Symbol};
-use crate::studio::{GraphTab, Message, RightTab, Studio};
+use crate::studio::{Message, RightTab, Studio};
 use crate::{icons::Icon, theme};
 use iced::widget::{button, column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
@@ -65,12 +65,12 @@ fn glyph(group: Group) -> Icon {
 }
 
 fn tree_item(
-    label: &'static str,
+    label: &str,
     icon: Icon,
     color: iced::Color,
     message: Message,
     selected: bool,
-) -> Element<'static, Message> {
+) -> Element<'_, Message> {
     button(
         row![icon.view(color), text(label).size(12)]
             .spacing(7)
@@ -137,6 +137,20 @@ impl Studio {
         items.into()
     }
 
+    /// Graphs are real content, so their count follows the open documents.
+    fn group_count(&self, group: Group) -> Element<'_, Message> {
+        if group != Group::Graphs {
+            return space::horizontal().width(0).into();
+        }
+        let count: usize = self
+            .workspace
+            .documents()
+            .iter()
+            .map(|document| document.graphs().count())
+            .sum();
+        row![text("(").size(12), text(count).size(12), text(")").size(12)].into()
+    }
+
     pub(in crate::studio) fn project(&self) -> Element<'_, Message> {
         let mut tree = column![].spacing(9);
         for group in Group::ALL {
@@ -147,6 +161,7 @@ impl Studio {
                         text(if expanded { "⌄" } else { "›" }).size(13),
                         glyph(group).view(theme::MUTED),
                         text(group.label()).size(12),
+                        self.group_count(group),
                         space::horizontal(),
                     ]
                     .spacing(7)
@@ -159,21 +174,24 @@ impl Studio {
             ];
             if expanded {
                 if group == Group::Graphs {
-                    for tab in GraphTab::ALL {
-                        if contains_ascii(tab.label(), &self.search) {
-                            entries = entries.push(
-                                container(tree_item(
-                                    tab.label(),
-                                    glyph(group),
-                                    theme::ACCENT,
-                                    Message::OpenGraph(tab),
-                                    tab == self.workspace.active,
-                                ))
-                                .padding(iced::Padding {
-                                    left: 20.0,
-                                    ..Default::default()
-                                }),
-                            );
+                    for document in self.workspace.documents() {
+                        entries = entries.push(document_row(document));
+                        for (tab, name) in document.graphs() {
+                            if contains_ascii(name, &self.search) {
+                                entries = entries.push(
+                                    container(tree_item(
+                                        name,
+                                        glyph(group),
+                                        theme::ACCENT,
+                                        Message::OpenGraph(tab),
+                                        tab == self.workspace.active,
+                                    ))
+                                    .padding(iced::Padding {
+                                        left: 34.0,
+                                        ..Default::default()
+                                    }),
+                                );
+                            }
                         }
                     }
                 } else {
@@ -257,4 +275,19 @@ impl Studio {
         .style(|_| theme::surface(theme::PANEL))
         .into()
     }
+}
+
+/// Explorer heading of one open document: name and unsaved marker.
+fn document_row(document: &crate::studio::workspace::Document) -> Element<'_, Message> {
+    let mut content = row![text(document.name()).size(11).color(theme::MUTED)].spacing(6);
+    if document.is_dirty() {
+        content = content.push(text("●").size(9).color(theme::ACCENT));
+    }
+    container(content)
+        .padding(iced::Padding {
+            left: 20.0,
+            top: 3.0,
+            ..Default::default()
+        })
+        .into()
 }

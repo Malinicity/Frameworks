@@ -1,3 +1,4 @@
+use super::files::FileCommand;
 use super::{Command, Message};
 use crate::graph::{CameraAction, Direction};
 use iced::{Event, event, keyboard, window};
@@ -19,7 +20,17 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
     else {
         return None;
     };
-    if modifiers.alt() || (modifiers.logo() && !modifiers.command()) {
+    if modifiers.alt() {
+        let save_as = modifiers.command()
+            && !modifiers.shift()
+            && !*repeat
+            && key
+                .to_latin(*physical_key)
+                .map(|value| value.to_ascii_lowercase())
+                == Some('s');
+        return save_as.then_some(Command::File(FileCommand::SaveAs));
+    }
+    if modifiers.logo() && !modifiers.command() {
         return None;
     }
     if modifiers.command() {
@@ -43,6 +54,10 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
             Some('a') => Some(Command::SelectAll),
             Some('f' | 'k') => Some(Command::Find),
             Some('w') => Some(Command::CloseTab),
+            Some('n') => Some(Command::File(FileCommand::New)),
+            Some('o') => Some(Command::File(FileCommand::Open)),
+            Some('s') if modifiers.shift() => Some(Command::File(FileCommand::SaveAll)),
+            Some('s') => Some(Command::File(FileCommand::Save)),
             Some('p') if modifiers.shift() => Some(Command::SearchPalette),
             Some('0') => Some(Command::Camera(CameraAction::Reset)),
             Some('+' | '=') => Some(Command::Camera(CameraAction::ZoomIn)),
@@ -98,6 +113,11 @@ pub(super) fn unhandled(
     if status != event::Status::Ignored {
         return None;
     }
+    if let Event::Keyboard(key_event) = &event
+        && let Some(command @ Command::File(_)) = shortcut(key_event)
+    {
+        return Some(Message::Shortcut(command));
+    }
     match event {
         Event::Keyboard(keyboard::Event::KeyPressed {
             key: keyboard::Key::Named(Named::Tab),
@@ -112,6 +132,12 @@ pub(super) fn unhandled(
             repeat: false,
             ..
         }) => Some(Message::DismissPopup),
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(Named::Enter),
+            modifiers,
+            repeat: false,
+            ..
+        }) if modifiers.is_empty() => Some(Message::File(super::files::Action::Default)),
         _ => None,
     }
 }

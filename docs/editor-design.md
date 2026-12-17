@@ -154,3 +154,92 @@ The follow-up fixes a presentation/input mismatch rather than changing domain se
 Reference-first research: Orchestrator at 311b31080523172f09e7e12b0a2957a994cfe9a0, src/editor/graph/graph_panel.h (GraphEdit subclass and input/output hot zones), src/editor/graph/graph_connection_line_style.h (one line geometry contract), src/editor/script_components_container.h (scrollable presentation); Godot GraphEdit public get_closest_connection_at_point; Unreal public SNodePanel/SGraphPanel, FGraphSplineOverlapResult (squared distance), SListView and STableViewBase (row generation and clipping). Iced 0.14 widget scrollable and runtime widget operation source confirms explicit IDs, viewport callbacks and scroll_to. Public Unreal API documentation observed for 5.8/5.9 is not a claim of direct source inspection or 5.9 interaction parity. Original Rust implementation; no third-party code reused, no dependency, backend, UI identity or CI changes.
 
 Decisions: exact-distance wire ties resolve to the last painted identity; a stack outline means at least one selected member, not that every identity in the stack is selected. Clicking still resolves the top identity. A dedicated overlap picker remains a future parity obligation. Dock/graph switches intentionally start at the top, rather than restoring a stale offset. Native replay of overlapping nodes/wires, reference scroll, long titles and stress remains mandatory on the amended tree; no claim of pixel-identical alpha compositing or GPU root-cause closure.
+
+## ADR: visual document persistence
+
+Status: accepted 2026-12-16, before the first production save. Scope: authoring documents of the visual editor. It does not define generated code, runtime formats or GAS_Core data.
+
+### Context
+
+Canon 12.4–12.6 requires a declarative, Git-readable format with canonical order, persistent identities, explicit versioning, bounded parsing, safe single-file replacement and recovery. No serialization crate is admitted in the workspace and dependencies are frozen.
+
+### References
+
+- Godot persists graphs as text resources with a format number in the header and saves through a temporary file followed by a rename. Orchestrator (`92d7275`) stores scripts as Godot resources with its own format version and keeps node positions on the nodes.
+- Unreal Blueprint stores a binary `.uasset` per asset (one asset owns several graphs), tracks dirty state per package, autosaves outside the asset path and offers restore after an abnormal exit. Source-level behavior was not inspected (repository inaccessible from this host); only the public product behavior is used.
+- Applied principles: one asset owns its graphs; dirty is per asset; recovery copies never replace the asset by themselves. Not adopted: binary storage (not reviewable in Git) and Godot resource syntax (couples authoring data to the engine, against NO-ENGINE-DOMAIN).
+
+### Candidates
+
+| Candidate | Outcome |
+|---|---|
+| JSON | Needs a general parser (new dependency or a large hand-written one); nested diffs are noisier. Rejected. |
+| `.tres` | Couples the domain to Godot syntax and loader semantics. Rejected. |
+| Binary | Not Git-readable. Rejected. |
+| One record per line, fixed grammar | Stable diffs, bounded single-pass parsing, no nesting, no dependency. Accepted. |
+
+### Decision
+
+- **Unit:** one `.fwdoc` file is one document. A document owns its persistent identity and an ordered list of named graphs. One file means one atomic replacement; no multi-file transaction is introduced.
+- **Encoding:** UTF-8, LF on write, LF or CRLF on read. Text values are double-quoted with `\"`, `\\`, `\n`, `\r`, `\t` and `\u{hex}` escapes.
+- **Versions:** the first line is `frameworks-document <schema>` and the second `catalog core <version>`. Schema and catalog versions evolve independently. Only schema 1 with catalog 1 exists.
+- **Identity:** `document` carries a random 128-bit identity created once. Graph, node, edge and frame identities are integers that are never derived from names or coordinates and never reused: each graph stores its allocation counters, so holes left by deletions survive a round trip.
+- **Order:** graphs in document order; nodes, edges, placements and frames by ascending identity. The same content always serializes to the same bytes.
+- **Semantic and layout data are separate sections** of each graph. Moving a node changes one `place` line and no semantic line.
+- **Personal state is not stored:** selection, camera, open tabs, panel layout and clipboard never reach the file and never make a document dirty.
+- **History is not stored.** Save and Save As keep the in-memory history; Open and Recover start an empty one. Frame members that only history can restore are written without those members.
+- **Catalog dependency:** kinds, pins and targets are written as stable lowercase names mapped explicitly to domain enums.
+
+```text
+frameworks-document 1
+catalog core 1
+document 5e0c2a9b7d1f43e8a6b4c3d2e1f00917
+graph 0 "Event Graph"
+counters nodes=4 edges=2 frames=1
+node 0 damage character
+node 1 health character
+node 3 set-health character disabled breakpoint "Apply damage"
+edge 2 0.next -> 3.enter
+layout
+place 0 34 115
+place 1 62 265
+place 3 493 112
+frame 0 15 62 1135 365 "Damage handling" 0 1 3
+end graph
+end document
+```
+
+### Admission and compatibility
+
+- Bounds are checked before allocation: 32 MiB per file, 4 KiB per line, 64 graphs, and per graph the editor's identity capacity for nodes and frames. Duplicate or out-of-order identities, counters below a stored identity, invalid pins, dangling endpoints, type mismatches, data cycles, a second link on an execution output and missing terminators reject the whole file.
+- Parsing builds a separate candidate. The workspace changes only after the candidate is complete and valid; a failed open leaves every open document, selection and history as it was.
+- A newer schema or catalog, and any record or name this version does not know, rejects the file with a line-numbered diagnostic. The file is not opened, so it cannot be rewritten without the unknown data.
+- Migration policy: a future schema reader keeps the schema 1 reader, converts into the current snapshot type and marks the document dirty; the first overwrite of an older file requires explicit confirmation and a backup copy next to it. No migration engine exists until a second schema does.
+
+### Dirty state
+
+Every recorded history entry receives a session-unique token; a graph's content token is the token of the entry under the history cursor. Saving records the tokens of the snapshot that was written. Undo back to the saved entry is clean again, and edits made while a save is in flight stay dirty. The guarantee is one-directional: equal tokens imply equal content, while reaching the same content through different edits is reported as modified.
+
+### Publication and recovery
+
+- Save serializes a snapshot, writes it to a new staging file in the destination directory, syncs and re-reads it, revalidates the destination against the expected base (absent, or the length and hash that were loaded or last written) and publishes with a no-clobber link for new files or a replacing rename for existing ones. The original is never deleted first.
+- Guarantees: a failed publication leaves the previous file intact. Not guaranteed: compare-and-swap against a writer that changes the file between revalidation and rename, hard-link aliases, and durability of the directory entry across power loss.
+- Paths are canonicalized (symlinks, junctions and on-disk case resolved) before comparison and before the project-root check. Locations outside the root need explicit confirmation.
+- Recovery drafts live in the per-user state directory, never next to the document. A draft holds the path, the base it started from and a checksummed snapshot, is rewritten on a debounce while the document is dirty and is removed only after a verified save or an explicit discard. Recovering opens a new dirty session; if the file changed since the draft's base, the recovered session is unbound from the path so both versions are kept.
+
+## Working with documents
+
+| Action | Menu | Shortcut |
+|---|---|---|
+| New document / new sample | File > New Graph… / New Sample Graph | Ctrl+N |
+| Open | File > Open Graph / Project… | Ctrl+O |
+| Save / Save As / Save All | File | Ctrl+S / Ctrl+Alt+S / Ctrl+Shift+S |
+| Close tab / close document | File | Ctrl+W / — |
+| Recover unsaved work | File > Recover Unsaved Work… | offered at startup |
+| Exit | File > Exit, window button | Alt+F4 |
+
+The tab strip holds graphs of every open document; a dot marks unsaved changes and the status bar names the active document and its state. Closing the last tab of a document closes the document. Saving outside the folder Frameworks was started in asks first. Recovery drafts are kept in `%LOCALAPPDATA%\Frameworks\recovery`, or under `FRAMEWORKS_STATE` when that variable is set.
+
+## Canvas composition
+
+Nodes are planned in world space into the fewest paint levels that preserve painter order: a node goes above another only when their painted extents interact, and text fully hidden by an opaque body is not submitted. The plan is rebuilt on content or selection changes, not on pan or zoom. Coincident nodes collapse into one silhouette; Alt+click on a node body selects the next node below the current selection at that point.

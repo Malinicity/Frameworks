@@ -1,4 +1,4 @@
-use iced::{Point, Rectangle, Size};
+use iced::{Point, Rectangle, Size, Vector};
 use visual::graph::{Endpoint, Graph, Kind, Node, NodeId};
 
 pub fn origin(node: &Node) -> Point {
@@ -25,6 +25,42 @@ pub fn size(node: &Node) -> Size {
 
 pub fn bounds(node: &Node) -> Rectangle {
     Rectangle::new(origin(node), size(node))
+}
+
+pub const CORNER_RADIUS: f32 = 7.0;
+pub const SHADOW_OFFSET: Vector = Vector::new(2.0, 4.0);
+pub const PIN_RADIUS: f32 = 4.5;
+/// Half extent of the execution pin triangle.
+pub const EXEC_PIN_HALF: f32 = 5.0;
+// Miter of the sharpest stroked pin vertex, beyond the pin's own extent.
+const PIN_STROKE: f32 = 2.0;
+const BORDER_STROKE: f32 = 1.0;
+const TEXT_INSET: f32 = 10.0;
+const TEXT_MARGIN: f32 = 4.0;
+
+/// Everything a node projection may paint: body and border, pins that stick
+/// out of both sides, and the offset shadow. Layout bounds stay [`bounds`];
+/// interaction zones are defined by [`hit_node`] and ignore the shadow.
+pub fn paint_bounds(node: &Node) -> Rectangle {
+    let body = bounds(node);
+    let side = EXEC_PIN_HALF + PIN_STROKE;
+    Rectangle {
+        x: body.x - side,
+        y: body.y - BORDER_STROKE,
+        width: body.width + side + side.max(SHADOW_OFFSET.x + BORDER_STROKE),
+        height: body.height + 2.0 * BORDER_STROKE + SHADOW_OFFSET.y,
+    }
+}
+
+/// Conservative region containing every glyph of a node projection.
+pub fn text_bounds(node: &Node) -> Rectangle {
+    let body = bounds(node);
+    Rectangle {
+        x: body.x + TEXT_INSET,
+        y: body.y + TEXT_MARGIN,
+        width: body.width - 2.0 * TEXT_INSET,
+        height: body.height - 2.0 * TEXT_MARGIN,
+    }
 }
 
 pub fn anchor(node: &Node, position: Point, output: bool, index: usize) -> Point {
@@ -142,6 +178,23 @@ pub(super) fn hit_node(graph: &Graph, point: Point, radius: f32) -> Option<NodeH
     None
 }
 
+/// The node under `point` that follows the selected one in reverse painter
+/// order, wrapping to the top. Without a single selected candidate it is the top.
+pub(super) fn body_below(graph: &Graph, point: Point, selected: &[NodeId]) -> Option<NodeId> {
+    let under = || {
+        graph
+            .nodes()
+            .rev()
+            .filter(move |node| bounds(node).contains(point))
+            .map(Node::id)
+    };
+    let next = match selected {
+        [current] => under().skip_while(|id| id != current).nth(1),
+        _ => None,
+    };
+    next.or_else(|| under().next())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,6 +226,62 @@ mod tests {
             hit_node(session.graph(), point, 10.0),
             Some(NodeHit::Pin(endpoint, true)) if endpoint.node == lower
         ));
+        Ok(())
+    }
+
+    #[test]
+    fn paint_bounds_contain_pins_and_shadow_without_widening_hits() -> Result<(), GraphError> {
+        for kind in Kind::ALL {
+            let mut session = Session::new(2, 4)?;
+            let id = session
+                .apply(session.revision(), Edit::Add(kind, Position::new(40, 60)))?
+                .ok_or(GraphError::MissingNode)?;
+            let node = session.graph().node(id).ok_or(GraphError::MissingNode)?;
+            let (body, paint) = (bounds(node), paint_bounds(node));
+            for (output, pins) in [(false, kind.inputs()), (true, kind.outputs())] {
+                for index in 0..pins.len() {
+                    let pin = anchor(node, origin(node), output, index);
+                    assert!(paint.contains(pin - Vector::new(EXEC_PIN_HALF, EXEC_PIN_HALF)));
+                    assert!(paint.contains(pin + Vector::new(EXEC_PIN_HALF, EXEC_PIN_HALF)));
+                }
+            }
+            let shadow = Point::new(
+                body.x + body.width + SHADOW_OFFSET.x - 0.5,
+                body.y + body.height + SHADOW_OFFSET.y - 0.5,
+            );
+            assert!(paint.contains(shadow));
+            assert!(hit_node(session.graph(), shadow, 0.0).is_none());
+            let text = text_bounds(node);
+            assert!(text.x > body.x && text.x + text.width < body.x + body.width);
+            assert!(text.y > body.y && text.y + text.height < body.y + body.height);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn repeated_selection_below_reaches_every_stacked_node() -> Result<(), GraphError> {
+        let mut session = Session::new(8, 16)?;
+        let mut ids = Vec::new();
+        for _ in 0..3 {
+            let edit = Edit::Add(Kind::Health, Position::new(0, 0));
+            ids.extend(session.apply(session.revision(), edit)?);
+        }
+        let point = Point::new(60.0, 40.0);
+        let mut selected = Vec::new();
+        let mut visited = Vec::new();
+        for _ in 0..4 {
+            let next = body_below(session.graph(), point, &selected);
+            selected.clear();
+            selected.extend(next);
+            visited.extend(next);
+        }
+        ids.reverse();
+        assert_eq!(visited.get(..3), Some(ids.as_slice()));
+        assert_eq!(visited.get(3), ids.first());
+        assert_eq!(
+            body_below(session.graph(), Point::new(-900.0, 0.0), &[]),
+            None
+        );
         Ok(())
     }
 

@@ -1,14 +1,17 @@
-use super::geometry::{anchor, size};
+use super::geometry::{
+    CORNER_RADIUS, EXEC_PIN_HALF, PIN_RADIUS, SHADOW_OFFSET, anchor, bounds as layout_bounds,
+    paint_bounds, size,
+};
 use crate::theme;
 use iced::advanced::text::{self, Paragraph as _};
 use iced::widget::canvas::{self, Cache, Frame, Path, Stroke};
-use iced::{Color, Point, Rectangle, Size, Vector};
-use visual::graph::{CommentFrame, Graph, GraphError, Kind, Link, Node, Revision, ValueType};
+use iced::{Color, Point, Size, Vector};
+use visual::graph::{CommentFrame, Kind, Node, Revision, ValueType};
 
 mod defaults;
+mod wire;
 
-pub(super) const PIN_RADIUS: f32 = 4.5;
-const WIRE_PADDING: f32 = 4.0;
+pub(super) use wire::WireShape;
 
 pub(super) fn tint(ty: ValueType) -> Color {
     match ty {
@@ -74,14 +77,15 @@ pub(super) fn pin_bit(output: bool, index: usize) -> u8 {
     1 << (index + if output { 2 } else { 0 })
 }
 
-pub(super) fn node_geometry(frame: &mut Frame, node: &Node, links: u8, detail: bool) {
+pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, detail: Detail) {
     let opacity = if node.properties().enabled { 1.0 } else { 0.45 };
-    let point = Point::new(PIN_RADIUS, 0.0);
+    let (body_box, paint_box) = (layout_bounds(node), paint_bounds(node));
+    let point = Point::new(body_box.x - paint_box.x, body_box.y - paint_box.y);
     let metrics = size(node);
-    let body = Path::rounded_rectangle(point, metrics, 7.0.into());
+    let body = Path::rounded_rectangle(point, metrics, CORNER_RADIUS.into());
     frame.fill(
-        &Path::rounded_rectangle(point + Vector::new(2.0, 4.0), metrics, 7.0.into()),
-        Color::BLACK.scale_alpha(0.55),
+        &Path::rounded_rectangle(point + SHADOW_OFFSET, metrics, CORNER_RADIUS.into()),
+        Color::BLACK.scale_alpha(shadow_alpha(paint.shadows)),
     );
     frame.fill(&body, theme::NODE.scale_alpha(opacity));
     frame.stroke(
@@ -90,20 +94,26 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, links: u8, detail: b
     );
     frame.fill(
         &Path::new(|path| {
-            path.move_to(Point::new(point.x + 7.0, 0.0));
-            path.line_to(Point::new(point.x + metrics.width - 7.0, 0.0));
+            path.move_to(Point::new(point.x + 7.0, point.y));
+            path.line_to(Point::new(point.x + metrics.width - 7.0, point.y));
             path.quadratic_curve_to(
-                Point::new(point.x + metrics.width, 0.0),
-                Point::new(point.x + metrics.width, 7.0),
+                Point::new(point.x + metrics.width, point.y),
+                Point::new(point.x + metrics.width, point.y + 7.0),
             );
-            path.line_to(Point::new(point.x + metrics.width, 29.0));
-            path.line_to(Point::new(point.x, 29.0));
-            path.line_to(Point::new(point.x, 7.0));
-            path.quadratic_curve_to(point, Point::new(point.x + 7.0, 0.0));
+            path.line_to(Point::new(point.x + metrics.width, point.y + 29.0));
+            path.line_to(Point::new(point.x, point.y + 29.0));
+            path.line_to(Point::new(point.x, point.y + 7.0));
+            path.quadratic_curve_to(point, Point::new(point.x + 7.0, point.y));
             path.close();
         }),
         header_color(node.kind()).scale_alpha(opacity),
     );
+    if node.properties().breakpoint {
+        let dot = Path::circle(point + Vector::new(1.0, 5.0), 5.0);
+        frame.fill(&dot, theme::RED);
+        frame.stroke(&dot, Stroke::default().with_color(Color::WHITE));
+    }
+    let text = detail != Detail::Bare;
     let mut title = String::new();
     title.push_str(match node.kind() {
         Kind::Damage => "◇ ",
@@ -118,28 +128,25 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, links: u8, detail: b
         _ => "",
     });
     title.push_str(node.title());
-    let title = fitted_title(title, metrics.width - 24.0, 13.0);
-    label(
-        frame,
-        &title,
-        Point::new(point.x + 12.0, 7.0),
-        13.0,
-        theme::TEXT.scale_alpha(opacity),
-    );
-    if node.properties().breakpoint {
-        let dot = Path::circle(point + Vector::new(1.0, 5.0), 5.0);
-        frame.fill(&dot, theme::RED);
-        frame.stroke(&dot, Stroke::default().with_color(Color::WHITE));
+    if text {
+        let title = fitted_title(title, metrics.width - 24.0, 13.0);
+        label(
+            frame,
+            &title,
+            Point::new(point.x + 12.0, point.y + 7.0),
+            13.0,
+            theme::TEXT.scale_alpha(opacity),
+        );
     }
     for (output, pins) in [(false, node.kind().inputs()), (true, node.kind().outputs())] {
         for (index, (pin, ty)) in pins.iter().enumerate() {
             let point = anchor(node, point, output, index);
-            let linked = links & pin_bit(output, index) != 0;
+            let linked = paint.links & pin_bit(output, index) != 0;
             let pin_shape = if *ty == ValueType::Execution {
                 Path::new(|path| {
-                    path.move_to(Point::new(point.x - 5.0, point.y - 5.0));
-                    path.line_to(Point::new(point.x + 5.0, point.y));
-                    path.line_to(Point::new(point.x - 5.0, point.y + 5.0));
+                    path.move_to(Point::new(point.x - EXEC_PIN_HALF, point.y - EXEC_PIN_HALF));
+                    path.line_to(Point::new(point.x + EXEC_PIN_HALF, point.y));
+                    path.line_to(Point::new(point.x - EXEC_PIN_HALF, point.y + EXEC_PIN_HALF));
                     path.close();
                 })
             } else {
@@ -163,6 +170,9 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, links: u8, detail: b
                         1.7
                     }),
             );
+            if !text {
+                continue;
+            }
             let position = Point::new(
                 if output {
                     point.x
@@ -209,7 +219,7 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, links: u8, detail: b
                     },
                     ..Default::default()
                 });
-                let value = (!output && !linked && detail)
+                let value = (!output && !linked && detail == Detail::Full)
                     .then(|| defaults::right_edge(node.kind(), index, metrics.width))
                     .flatten();
                 if let (Some(right), Some(content)) = (value, defaults::text(*ty)) {
@@ -227,133 +237,59 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, links: u8, detail: b
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Detail {
+    /// Meshes only, for a node whose text an opaque body covers completely.
+    Bare,
+    Plain,
+    Full,
+}
+
 pub(super) struct NodePaint {
     // Derived presentation cache key, never consulted by domain admission.
     pub(super) appearance: Revision,
     pub(super) links: u8,
     pub(super) next_links: u8,
-    pub(super) cache: Cache,
-    pub(super) detail: Cache,
+    /// Coincident projections represented by this one, itself included.
+    pub(super) shadows: u8,
+    pub(super) next_shadows: u8,
+    pub(super) bare: Cache,
+    pub(super) plain: Cache,
+    pub(super) full: Cache,
 }
 
-pub(super) fn node_size(node: &Node) -> Size {
-    let metrics = size(node);
-    Size::new(metrics.width + PIN_RADIUS * 2.0 + 2.0, metrics.height + 5.0)
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub(super) struct WireShape {
-    pub(super) from: Point,
-    pub(super) to: Point,
-    pub(super) color: Color,
-}
-
-impl WireShape {
-    pub(super) fn resolve(graph: &Graph, link: Link) -> Result<(Self, usize, usize), GraphError> {
-        let source = graph.node(link.from.node).ok_or(GraphError::MissingNode)?;
-        let target = graph.node(link.to.node).ok_or(GraphError::MissingNode)?;
-        let output = source
-            .kind()
-            .outputs()
-            .iter()
-            .position(|(pin, _)| *pin == link.from.pin)
-            .ok_or(GraphError::InvalidPin)?;
-        let input = target
-            .kind()
-            .inputs()
-            .iter()
-            .position(|(pin, _)| *pin == link.to.pin)
-            .ok_or(GraphError::InvalidPin)?;
-        let ty = graph.connection_type(link.from, link.to)?;
-        Ok((
-            Self {
-                from: anchor(source, super::geometry::origin(source), true, output),
-                to: anchor(target, super::geometry::origin(target), false, input),
-                color: tint(ty),
-            },
-            output,
-            input,
-        ))
-    }
-
-    fn controls(self) -> (Point, Point) {
-        let reach = self.reach();
-        (
-            Point::new(self.from.x + reach, self.from.y),
-            Point::new(self.to.x - reach, self.to.y),
-        )
-    }
-
-    pub(super) fn hit_distance(self, point: Point, radius: f32) -> Option<f32> {
-        let bounds = self.bounds();
-        if point.x < bounds.x - radius
-            || point.x > bounds.x + bounds.width + radius
-            || point.y < bounds.y - radius
-            || point.y > bounds.y + bounds.height + radius
-        {
-            return None;
-        }
-        let (a, b) = self.controls();
-        let mut previous = self.from;
-        let mut closest = f32::INFINITY;
-        for step in 1..=24 {
-            let t = step as f32 / 24.0;
-            let u = 1.0 - t;
-            let cubic = |start: f32, control_a: f32, control_b: f32, end: f32| {
-                u * u * u * start
-                    + 3.0 * u * u * t * control_a
-                    + 3.0 * u * t * t * control_b
-                    + t * t * t * end
-            };
-            let next = Point::new(
-                cubic(self.from.x, a.x, b.x, self.to.x),
-                cubic(self.from.y, a.y, b.y, self.to.y),
-            );
-            let line = next - previous;
-            let delta = point - previous;
-            let length = line.x * line.x + line.y * line.y;
-            let projection = if length > 0.0 {
-                ((delta.x * line.x + delta.y * line.y) / length).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            let x = delta.x - line.x * projection;
-            let y = delta.y - line.y * projection;
-            closest = closest.min(x * x + y * y);
-            previous = next;
-        }
-        (closest <= radius * radius).then_some(closest)
-    }
-
-    fn reach(self) -> f32 {
-        ((self.to.x - self.from.x).abs() * 0.43).max(42.0)
-    }
-
-    pub(super) fn bounds(self) -> Rectangle {
-        let reach = self.reach();
-        Rectangle {
-            x: self.from.x.min(self.to.x) - reach - WIRE_PADDING,
-            y: self.from.y.min(self.to.y) - WIRE_PADDING,
-            width: (self.from.x - self.to.x).abs() + 2.0 * reach + 2.0 * WIRE_PADDING,
-            height: (self.from.y - self.to.y).abs() + 2.0 * WIRE_PADDING,
+impl NodePaint {
+    pub(super) fn new(appearance: Revision, group: canvas::Group) -> Self {
+        Self {
+            appearance,
+            links: 0,
+            next_links: 0,
+            shadows: 1,
+            next_shadows: 1,
+            bare: Cache::with_group(group),
+            plain: Cache::with_group(group),
+            full: Cache::with_group(group),
         }
     }
 
-    pub(super) fn draw(self, frame: &mut Frame) {
-        let bounds = self.bounds();
-        let offset = Vector::new(bounds.x, bounds.y);
-        let from = self.from - offset;
-        let to = self.to - offset;
-        let (a, b) = self.controls();
-        let path = Path::new(|builder| {
-            builder.move_to(from);
-            builder.bezier_curve_to(a - offset, b - offset, to);
-        });
-        frame.stroke(
-            &path,
-            Stroke::default().with_color(self.color).with_width(2.0),
-        );
+    pub(super) fn cache(&self, detail: Detail) -> &Cache {
+        match detail {
+            Detail::Bare => &self.bare,
+            Detail::Plain => &self.plain,
+            Detail::Full => &self.full,
+        }
     }
+
+    pub(super) fn clear(&mut self) {
+        self.bare.clear();
+        self.plain.clear();
+        self.full.clear();
+    }
+}
+
+// Source-over composition of `count` identical shadows.
+fn shadow_alpha(count: u8) -> f32 {
+    1.0 - 0.45_f32.powi(i32::from(count))
 }
 
 pub(super) fn header_color(kind: Kind) -> Color {

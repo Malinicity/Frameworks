@@ -1,4 +1,5 @@
 mod commands;
+mod files;
 mod frames;
 mod keys;
 mod menu;
@@ -76,6 +77,7 @@ pub enum FrameAction {
 
 #[derive(Clone, Debug)]
 pub enum Message {
+    File(files::Action),
     Menu(Menu),
     Shortcut(Command),
     FocusCanvas,
@@ -163,23 +165,35 @@ pub enum App {
 }
 
 impl App {
-    pub fn new() -> Self {
+    pub fn new() -> (Self, iced::Task<Message>) {
         match Studio::new() {
-            Ok(studio) => Self::Ready(Box::new(studio)),
-            Err(error) => Self::Failed(error),
+            Ok(mut studio) => {
+                let folder = std::env::current_dir().ok();
+                studio.files = files::Files::new(folder, crate::storage::draft::directory());
+                let scan = studio.scan_drafts(false);
+                (Self::Ready(Box::new(studio)), scan)
+            }
+            Err(error) => (Self::Failed(error), iced::Task::none()),
         }
     }
 
     pub fn update(&mut self, message: Message) -> iced::Task<Message> {
         match self {
-            Self::Ready(studio) => studio.update(message),
+            Self::Ready(studio) => {
+                let task = studio.update(message);
+                iced::Task::batch([task, studio.watch_drafts()])
+            }
             Self::Failed(_) => iced::Task::none(),
         }
     }
 
     pub fn subscription(&self) -> iced::Subscription<Message> {
         match self {
-            Self::Ready(_) => iced::event::listen_with(keys::unhandled),
+            Self::Ready(_) => iced::Subscription::batch([
+                iced::event::listen_with(keys::unhandled),
+                iced::window::close_requests()
+                    .map(|_| Message::File(files::Action::Command(files::FileCommand::Exit))),
+            ]),
             Self::Failed(_) => iced::Subscription::none(),
         }
     }
@@ -196,6 +210,7 @@ impl App {
 
 pub struct Studio {
     workspace: Workspace,
+    files: files::Files,
     collapsed: u8,
     snap: bool,
     symbol: Option<Symbol>,
@@ -241,6 +256,7 @@ impl Studio {
         selection.extend(selected.map(visual::graph::Node::id));
         Ok(Self {
             workspace,
+            files: files::Files::new(None, None),
             collapsed: 0,
             snap: true,
             symbol: None,

@@ -1,0 +1,18 @@
+base  spread:100       frames=1157 interval p50=    4.2 p95=    8.3 p99=   12.5 max=   45.8 | draw p50=  0.02 p95=  0.03 | cpu=  15% private= 295MB handles=588
+new   spread:100       frames=1140 interval p50=    4.2 p95=    8.3 p99=   12.5 max=   49.8 | draw p50=  0.02 p95=  0.02 | cpu=  15% private= 295MB handles=587
+base  spread:1000      frames=1171 interval p50=    4.2 p95=    8.3 p99=   12.5 max=   45.9 | draw p50=  0.12 p95=  0.14 | cpu=  29% private= 346MB handles=575
+new   spread:1000      frames=1170 interval p50=    4.2 p95=    8.3 p99=   12.5 max=   45.8 | draw p50=  0.09 p95=  0.11 | cpu=  30% private= 348MB handles=575
+base  spread:10000     frames=1180 interval p50=    4.2 p95=    8.3 p99=   12.5 max=   45.8 | draw p50=  0.84 p95=  0.98 | cpu=  57% private= 459MB handles=575
+new   spread:10000     frames=1172 interval p50=    4.2 p95=    8.3 p99=   12.5 max=   45.8 | draw p50=  0.75 p95=  0.87 | cpu=  59% private= 459MB handles=575
+base  overlap:100      frames=1175 interval p50=    4.2 p95=    8.3 p99=   12.5 max=   50.0 | draw p50=  0.01 p95=  0.02 | cpu=   9% private= 270MB handles=573
+new   overlap:100      frames=1148 interval p50=    4.2 p95=    8.3 p99=   12.5 max=   50.0 | draw p50=  0.01 p95=  0.02 | cpu=  16% private= 270MB handles=574
+base  overlap:1000     frames=1169 interval p50=    4.2 p95=    8.3 p99=   12.5 max=   45.8 | draw p50=  0.02 p95=  0.03 | cpu=   8% private= 270MB handles=574
+new   overlap:1000     frames=1162 interval p50=    4.2 p95=    8.3 p99=   12.5 max=   49.9 | draw p50=  0.02 p95=  0.02 | cpu=  14% private= 272MB handles=574
+base  overlap:10000    frames=1169 interval p50=    4.2 p95=    8.3 p99=   12.5 max=   45.8 | draw p50=  0.07 p95=  0.11 | cpu=  15% private= 277MB handles=574
+new   overlap:10000    frames=1162 interval p50=    4.2 p95=    8.3 p99=   12.5 max=   45.7 | draw p50=  0.07 p95=  0.10 | cpu=  10% private= 278MB handles=574
+base  connected:7168   frames=1170 interval p50=    4.2 p95=    8.3 p99=   12.5 max=   45.7 | draw p50=  0.79 p95=  0.90 | cpu=  72% private= 527MB handles=574
+new   connected:7168   frames=1181 interval p50=    4.2 p95=    8.3 p99=   12.5 max=   50.0 | draw p50=  0.70 p95=  0.81 | cpu=  71% private= 538MB handles=574
+base  adverse:300      frames=1145 interval p50=    4.4 p95=    8.3 p99=   12.5 max=   45.9 | draw p50=  0.05 p95=  0.06 | cpu=  86% private= 413MB handles=574
+new   adverse:300      frames= 917 interval p50=    5.8 p95=    8.3 p99=   15.0 max=   45.9 | draw p50=  0.06 p95=  0.06 | cpu=  85% private= 444MB handles=574
+base  adverse:2000     frames= 459 interval p50=   12.2 p95=   13.1 p99=   16.6 max=   45.8 | draw p50=  0.26 p95=  0.36 | cpu=  98% private=1005MB handles=573
+new   adverse:2000     frames= 202 interval p50=   28.2 p95=   29.6 p99=   32.0 max=   72.0 | draw p50=  0.29 p95=  0.81 | cpu=  98% private=1208MB handles=574

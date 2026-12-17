@@ -1,0 +1,168 @@
+//! Closing documents and the application without losing work silently.
+
+use super::Dialog;
+use crate::studio::workspace::Document;
+use crate::studio::{Message, Studio};
+use iced::Task;
+
+/// What continues once a document has been saved or discarded.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum After {
+    Stay,
+    Close,
+    Exit,
+    SaveAll,
+}
+
+impl Studio {
+    pub(in crate::studio) fn close_document(&mut self, key: u64) -> Task<Message> {
+        if self.files.is_saving(key) {
+            self.status = "Wait for the save to finish before closing";
+            return Task::none();
+        }
+        match self.workspace.get(key).map(Document::is_dirty) {
+            Some(true) => {
+                let shown = self.bring_forward(key, "Unsaved changes");
+                self.files.dialog = Some(Dialog::Unsaved {
+                    key,
+                    after: After::Close,
+                });
+                shown
+            }
+            Some(false) => self.remove_document(key),
+            None => Task::none(),
+        }
+    }
+
+    /// Show the document a decision is about. Selection and camera are kept
+    /// when it is already in front, so cancelling leaves the view untouched.
+    fn bring_forward(&mut self, key: u64, status: &'static str) -> Task<Message> {
+        if self.workspace.active.document() == key {
+            self.status = status;
+            return Task::none();
+        }
+        self.workspace.activate(key);
+        self.shown(status)
+    }
+
+    fn remove_document(&mut self, key: u64) -> Task<Message> {
+        let removal = self.drop_draft(key);
+        match self.workspace.remove(key) {
+            Ok(()) => Task::batch([removal, self.shown("Document closed")]),
+            Err(error) => {
+                self.status = error.message();
+                removal
+            }
+        }
+    }
+
+    pub(super) fn discard_changes(&mut self) -> Task<Message> {
+        let Some(Dialog::Unsaved { key, after }) = self.files.dialog else {
+            return Task::none();
+        };
+        self.files.dialog = None;
+        match after {
+            After::Exit => {
+                self.files.discarded.push(key);
+                self.continue_exit()
+            }
+            After::Close | After::Stay | After::SaveAll => self.remove_document(key),
+        }
+    }
+
+    pub(super) fn after_save(&mut self, key: u64, after: After) -> Task<Message> {
+        match after {
+            After::Stay => Task::none(),
+            After::Close => self.close_document(key),
+            After::Exit => self.continue_exit(),
+            After::SaveAll => self.save_all(),
+        }
+    }
+
+    pub(super) fn save_all(&mut self) -> Task<Message> {
+        let next = self
+            .workspace
+            .documents()
+            .iter()
+            .find(|document| document.is_dirty())
+            .map(Document::key);
+        match next {
+            Some(key) => {
+                let shown = self.bring_forward(key, "Saving modified documents");
+                Task::batch([shown, self.save(key, After::SaveAll)])
+            }
+            None => {
+                self.status = "All documents are saved";
+                Task::none()
+            }
+        }
+    }
+
+    pub(super) fn request_exit(&mut self) -> Task<Message> {
+        match &self.files.dialog {
+            // An exit is already waiting for a decision.
+            Some(
+                Dialog::Unsaved {
+                    after: After::Exit, ..
+                }
+                | Dialog::Conflict {
+                    after: After::Exit, ..
+                }
+                | Dialog::Confirm {
+                    after: After::Exit, ..
+                },
+            ) => Task::none(),
+            _ => {
+                self.files.dialog = None;
+                self.files.discarded.clear();
+                self.continue_exit()
+            }
+        }
+    }
+
+    /// Continue an exit that was waiting for a draft write to land.
+    pub(super) fn resume_exit(&mut self) -> Task<Message> {
+        if self.files.exiting && !self.files.drafts.is_writing() {
+            self.files.exiting = false;
+            return self.continue_exit();
+        }
+        Task::none()
+    }
+
+    fn continue_exit(&mut self) -> Task<Message> {
+        let pending = self
+            .workspace
+            .documents()
+            .iter()
+            .find(|document| document.is_dirty() && !self.files.discarded.contains(&document.key()))
+            .map(Document::key);
+        match pending {
+            Some(key) if self.files.is_saving(key) => {
+                self.status = "Wait for the save to finish before exiting";
+                Task::none()
+            }
+            Some(key) => {
+                let shown = self.bring_forward(key, "Unsaved changes · choose before exiting");
+                self.files.dialog = Some(Dialog::Unsaved {
+                    key,
+                    after: After::Exit,
+                });
+                shown
+            }
+            None if !self.files.saving.is_empty() => {
+                self.status = "Wait for the save to finish before exiting";
+                Task::none()
+            }
+            None if self.files.drafts.is_writing() => {
+                // A worker could otherwise recreate a draft after it is removed.
+                self.files.exiting = true;
+                self.status = "Finishing recovery data before exiting";
+                Task::none()
+            }
+            None => {
+                self.drop_drafts_for_exit();
+                iced::exit()
+            }
+        }
+    }
+}

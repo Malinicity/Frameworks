@@ -1,15 +1,16 @@
 use super::GraphView;
 use super::frames::{frame_bounds, handle};
-use super::geometry::bounds as node_bounds;
+use super::geometry::{CORNER_RADIUS, bounds as node_bounds, paint_bounds, text_bounds};
 use super::gesture::Interaction;
-use super::shapes::{NodePaint, PIN_RADIUS, WireShape, node_geometry, node_size};
+use super::shapes::{Detail, NodePaint, WireShape, node_geometry};
 use crate::{studio::GraphTab, theme};
 use iced::advanced::Renderer as _;
 use iced::advanced::graphics::geometry::Renderer as _;
 use iced::widget::canvas::{Cache, Group};
 use iced::{Color, Rectangle, Renderer, Transformation, Vector, mouse};
+use layers::{Extent, Placed};
 use std::collections::BTreeMap;
-use visual::graph::{EdgeId, FrameId, GraphError, NodeId, Revision};
+use visual::graph::{EdgeId, FrameId, Graph, GraphError, Node, NodeId, Revision};
 
 mod layers;
 mod order;
@@ -17,7 +18,10 @@ mod overlay;
 
 use overlay::mini_quad;
 
-const GRID: f32 = 20.0;
+/// Height of the opaque comment header that carries the frame title.
+const FRAME_HEADER: f32 = 30.0;
+/// Shadow coverage saturates to within one 8-bit step before this count.
+const MAX_SHADOWS: u8 = 8;
 
 struct WirePaint {
     shape: WireShape,
@@ -32,7 +36,11 @@ struct FramePaint {
 
 pub struct Scene {
     order: order::DrawOrder,
-    batches: layers::Batches,
+    plan: layers::Planner,
+    /// Selection the current plan reserved outline levels for.
+    outlined: Vec<NodeId>,
+    /// Frames in painter order, marked where a new layer must begin.
+    frame_order: Vec<(FrameId, bool)>,
     group: Group,
     revision: Option<Revision>,
     tab: Option<GraphTab>,
@@ -45,7 +53,9 @@ impl Default for Scene {
     fn default() -> Self {
         Self {
             order: order::DrawOrder::default(),
-            batches: layers::Batches::default(),
+            plan: layers::Planner::default(),
+            outlined: Vec::new(),
+            frame_order: Vec::new(),
             group: Group::unique(),
             revision: None,
             tab: None,
@@ -57,6 +67,8 @@ impl Default for Scene {
 }
 
 impl Scene {
+    /// Reconcile the projection. Camera changes never reach the work below:
+    /// caches and order follow the revision, the plan also follows selection.
     fn sync(&mut self, view: &GraphView<'_>) -> Result<(), GraphError> {
         if self.tab != Some(view.tab) {
             self.frames.clear();
@@ -65,9 +77,34 @@ impl Scene {
             self.revision = None;
             self.tab = Some(view.tab);
         }
-        if self.revision == Some(view.revision) {
+        let reconcile = self.revision != Some(view.revision);
+        if !reconcile && self.outlined == view.selected {
             return Ok(());
         }
+        if reconcile {
+            self.revision = None;
+            self.reconcile(view)?;
+        }
+        self.outlined.clear();
+        self.outlined
+            .try_reserve(view.selected.len())
+            .map_err(|_| GraphError::Capacity)?;
+        let order = &self.order;
+        self.plan.rebuild(
+            order.len(),
+            order.nodes(view.graph).map(|node| {
+                (
+                    node.id(),
+                    surface(node, order.is_selected(node.id(), view.selected)),
+                )
+            }),
+        )?;
+        self.outlined.extend_from_slice(view.selected);
+        self.revision = Some(view.revision);
+        Ok(())
+    }
+
+    fn reconcile(&mut self, view: &GraphView<'_>) -> Result<(), GraphError> {
         self.frames.retain(|id, _| view.graph.frame(*id).is_some());
         for frame in view.graph.frames() {
             let paint = self.frames.entry(frame.id()).or_insert_with(|| FramePaint {
@@ -79,16 +116,15 @@ impl Scene {
                 paint.cache.clear();
             }
         }
+        plan_frames(view.graph, &mut self.frame_order)?;
         self.nodes.retain(|id, _| view.graph.node(*id).is_some());
         for node in view.graph.nodes() {
-            let paint = self.nodes.entry(node.id()).or_insert_with(|| NodePaint {
-                appearance: node.appearance_revision(),
-                links: 0,
-                next_links: 0,
-                cache: Cache::with_group(self.group),
-                detail: Cache::with_group(self.group),
-            });
+            let paint = self
+                .nodes
+                .entry(node.id())
+                .or_insert_with(|| NodePaint::new(node.appearance_revision(), self.group));
             paint.next_links = 0;
+            paint.next_shadows = 1;
         }
         for link in view.graph.edges() {
             let (shape, output, input) = WireShape::resolve(view.graph, link)?;
@@ -111,21 +147,27 @@ impl Scene {
             }
             paint.seen = view.revision;
         }
+        self.wires.retain(|_, paint| paint.seen == view.revision);
+        self.order.rebuild(view.graph, &self.wires)?;
+        for id in self.order.covering() {
+            let paint = self.nodes.get_mut(&id).ok_or(GraphError::MissingNode)?;
+            paint.next_shadows = paint.next_shadows.saturating_add(1).min(MAX_SHADOWS);
+        }
         for node in view.graph.nodes() {
             let paint = self
                 .nodes
                 .get_mut(&node.id())
                 .ok_or(GraphError::MissingNode)?;
-            if paint.appearance != node.appearance_revision() || paint.links != paint.next_links {
+            if paint.appearance != node.appearance_revision()
+                || paint.links != paint.next_links
+                || paint.shadows != paint.next_shadows
+            {
                 paint.appearance = node.appearance_revision();
                 paint.links = paint.next_links;
-                paint.cache.clear();
-                paint.detail.clear();
+                paint.shadows = paint.next_shadows;
+                paint.clear();
             }
         }
-        self.wires.retain(|_, paint| paint.seen == view.revision);
-        self.order.rebuild(view.graph, &self.nodes, &self.wires)?;
-        self.revision = Some(view.revision);
         Ok(())
     }
 
@@ -147,70 +189,9 @@ impl Scene {
             Transformation::translate(bounds.x + camera.offset.x, bounds.y + camera.offset.y)
                 * Transformation::scale(camera.zoom);
         let visible = clip * transform.inverse();
+        let window = extent(visible);
         renderer.with_layer(clip, |renderer| {
-            quad(renderer, bounds, theme::CANVAS, None);
-            let step = (GRID * camera.zoom).max(8.0);
-            let mut x = bounds.x + camera.offset.x.rem_euclid(step);
-            while x < bounds.x + bounds.width {
-                quad(
-                    renderer,
-                    Rectangle {
-                        x,
-                        y: bounds.y,
-                        width: 0.65,
-                        height: bounds.height,
-                    },
-                    theme::GRID,
-                    None,
-                );
-                x += step;
-            }
-            let mut y = bounds.y + camera.offset.y.rem_euclid(step);
-            while y < bounds.y + bounds.height {
-                quad(
-                    renderer,
-                    Rectangle {
-                        x: bounds.x,
-                        y,
-                        width: bounds.width,
-                        height: 0.65,
-                    },
-                    theme::GRID,
-                    None,
-                );
-                y += step;
-            }
-            let major = step * 5.0;
-            let mut x = bounds.x + camera.offset.x.rem_euclid(major);
-            while x < bounds.x + bounds.width {
-                quad(
-                    renderer,
-                    Rectangle {
-                        x,
-                        y: bounds.y,
-                        width: 0.8,
-                        height: bounds.height,
-                    },
-                    theme::MAJOR_GRID,
-                    None,
-                );
-                x += major;
-            }
-            let mut y = bounds.y + camera.offset.y.rem_euclid(major);
-            while y < bounds.y + bounds.height {
-                quad(
-                    renderer,
-                    Rectangle {
-                        x: bounds.x,
-                        y,
-                        width: bounds.width,
-                        height: 0.8,
-                    },
-                    theme::MAJOR_GRID,
-                    None,
-                );
-                y += major;
-            }
+            overlay::grid(renderer, camera, bounds);
         });
         let layer = |renderer: &mut Renderer, draw: &mut dyn FnMut(&mut Renderer)| {
             renderer.with_layer(clip, |renderer| {
@@ -218,45 +199,45 @@ impl Scene {
             });
         };
         let mut failure = None;
-        layer(renderer, &mut |renderer| {
-            failure = self.draw_frames(view, renderer, visible).err();
-        });
-        if let Err(error) = self.batches.plan(
-            self.order
-                .nodes(view.graph)
-                .map(|node| (node.id(), node_bounds(node)))
-                .filter(|(_, rect)| rect.intersects(&visible)),
-        ) {
-            failure = Some(error);
+        for run in self.frame_order.chunk_by(|_, (_, begins)| !begins) {
+            layer(renderer, &mut |renderer| {
+                if let Err(error) = self.draw_frames(view, renderer, visible, run) {
+                    failure = Some(error);
+                }
+            });
         }
-        // Each layer opens with the outlines of the items below it: quads
+        // Each layer opens with the outlines of the level below it: quads
         // precede meshes, so an outline sits above its node and below any
         // node that covers it.
-        let mut below: &[(NodeId, Rectangle)] = &[];
-        let mut batches = self.batches.iter();
-        let mut batch = batches.next();
+        let mut below: &[Placed] = &[];
+        let mut runs = self
+            .plan
+            .placed()
+            .chunk_by(|a, b| a.level == b.level)
+            .filter(|run| run.iter().any(|item| item.paint.intersects(window)));
+        let mut run = runs.next();
         let mut first = true;
-        while first || batch.is_some() {
+        while first || run.is_some() {
             layer(renderer, &mut |renderer| {
                 if first {
                     self.draw_frame_selection(view, renderer);
                     self.draw_wires(renderer, visible);
                 }
-                self.outlines(view, renderer, below);
-                if let Some(nodes) = batch
-                    && let Err(error) = self.draw_nodes(view, camera, renderer, nodes)
+                self.outlines(view, renderer, window, below);
+                if let Some(nodes) = run
+                    && let Err(error) = self.draw_nodes(view, camera, renderer, window, nodes)
                 {
                     failure = Some(error);
                 }
             });
             first = false;
-            if let Some(nodes) = batch {
+            if let Some(nodes) = run {
                 below = nodes;
-                batch = batches.next();
+                run = runs.next();
             }
         }
         layer(renderer, &mut |renderer| {
-            self.outlines(view, renderer, below);
+            self.outlines(view, renderer, window, below);
             if let Some(point) = cursor.position_in(bounds).map(|point| camera.world(point)) {
                 overlay::preview(renderer, view, camera, point);
             }
@@ -274,16 +255,15 @@ impl Scene {
         view: &GraphView<'_>,
         renderer: &mut Renderer,
         visible: Rectangle,
+        run: &[(FrameId, bool)],
     ) -> Result<(), GraphError> {
-        for frame in view.graph.frames() {
+        for (id, _) in run {
+            let frame = view.graph.frame(*id).ok_or(GraphError::MissingFrame)?;
             let rect = frame_bounds(frame.rect());
             if !rect.intersects(&visible) {
                 continue;
             }
-            let paint = self
-                .frames
-                .get(&frame.id())
-                .ok_or(GraphError::MissingFrame)?;
+            let paint = self.frames.get(id).ok_or(GraphError::MissingFrame)?;
             let geometry = paint.cache.draw(renderer, rect.size(), |canvas| {
                 super::shapes::comment_geometry(canvas, frame)
             });
@@ -321,17 +301,22 @@ impl Scene {
         view: &GraphView<'_>,
         camera: &Interaction,
         renderer: &mut Renderer,
-        nodes: &[(NodeId, Rectangle)],
+        window: Extent,
+        run: &[Placed],
     ) -> Result<(), GraphError> {
-        for (id, bounds) in nodes {
-            let node = view.graph.node(*id).ok_or(GraphError::MissingNode)?;
-            let paint = self.nodes.get(id).ok_or(GraphError::MissingNode)?;
-            let detail = camera.zoom > 0.65;
-            let cache = if detail { &paint.detail } else { &paint.cache };
-            let geometry = cache.draw(renderer, node_size(node), |frame| {
-                node_geometry(frame, node, paint.links, detail)
+        for item in run.iter().filter(|item| item.paint.intersects(window)) {
+            let node = view.graph.node(item.id).ok_or(GraphError::MissingNode)?;
+            let paint = self.nodes.get(&item.id).ok_or(GraphError::MissingNode)?;
+            let detail = match item.text {
+                layers::Text::Covered => Detail::Bare,
+                layers::Text::Shown if camera.zoom > 0.65 => Detail::Full,
+                layers::Text::Shown => Detail::Plain,
+            };
+            let area = paint_bounds(node);
+            let geometry = paint.cache(detail).draw(renderer, area.size(), |frame| {
+                node_geometry(frame, node, paint, detail)
             });
-            renderer.with_translation(Vector::new(bounds.x - PIN_RADIUS, bounds.y), |renderer| {
+            renderer.with_translation(Vector::new(area.x, area.y), |renderer| {
                 renderer.draw_geometry(geometry);
             });
         }
@@ -342,14 +327,72 @@ impl Scene {
         &self,
         view: &GraphView<'_>,
         renderer: &mut Renderer,
-        nodes: &[(NodeId, Rectangle)],
+        window: Extent,
+        run: &[Placed],
     ) {
-        for (id, bounds) in nodes {
-            if self.order.is_selected(*id, view.selected) {
-                quad(renderer, *bounds, Color::TRANSPARENT, Some(theme::ACCENT));
+        if view.selected.is_empty() {
+            return;
+        }
+        for item in run.iter().filter(|item| item.paint.intersects(window)) {
+            if self.order.is_selected(item.id, view.selected)
+                && let Some(node) = view.graph.node(item.id)
+            {
+                quad(
+                    renderer,
+                    node_bounds(node),
+                    Color::TRANSPARENT,
+                    Some(theme::ACCENT),
+                );
             }
         }
     }
+}
+
+fn extent(rect: Rectangle) -> Extent {
+    Extent {
+        left: rect.x,
+        top: rect.y,
+        right: rect.x + rect.width,
+        bottom: rect.y + rect.height,
+    }
+}
+
+fn surface(node: &Node, outlined: bool) -> layers::Surface {
+    let opaque = node.properties().enabled.then(|| layers::Cover {
+        body: extent(node_bounds(node)),
+        radius: CORNER_RADIUS,
+    });
+    layers::Surface {
+        paint: extent(paint_bounds(node)),
+        text: extent(text_bounds(node)),
+        cover: opaque,
+        outlined,
+    }
+}
+
+/// A frame begins a new layer when it reaches the title of a frame already
+/// in the current one; otherwise that title would be painted above it.
+fn plan_frames(graph: &Graph, order: &mut Vec<(FrameId, bool)>) -> Result<(), GraphError> {
+    order.clear();
+    order
+        .try_reserve(graph.frames().count())
+        .map_err(|_| GraphError::Capacity)?;
+    let mut start = 0;
+    for frame in graph.frames() {
+        let rect = extent(frame_bounds(frame.rect()));
+        let begins = order.iter().skip(start).any(|(id, _)| {
+            graph.frame(*id).is_some_and(|below| {
+                let mut title = extent(frame_bounds(below.rect()));
+                title.bottom = title.top + FRAME_HEADER;
+                title.intersects(rect)
+            })
+        });
+        if begins {
+            start = order.len();
+        }
+        order.push((frame.id(), begins));
+    }
+    Ok(())
 }
 
 fn quad(renderer: &mut Renderer, bounds: Rectangle, fill: Color, outline: Option<Color>) {
@@ -362,3 +405,6 @@ fn quad(renderer: &mut Renderer, bounds: Rectangle, fill: Color, outline: Option
         if outline.is_some() { 7.0 } else { 0.0 },
     );
 }
+
+#[cfg(test)]
+mod tests;
