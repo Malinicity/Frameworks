@@ -1,0 +1,199 @@
+//! Finishing what an earlier run left unfinished.
+//!
+//! A journal is read from disk, and its checksum only tells a whole record
+//! from a torn one: it says nothing about who wrote it. So nothing is done
+//! with a record until what it asks for is something this editor writes: a
+//! document replaced by a document, from the staging file of that document,
+//! next to it.
+
+use super::{Claim, EXTENSION, Entry, MAX_ENTRIES, MAX_JOURNAL_BYTES, Recovered, discard, parse};
+use crate::storage::disk::{Fs, Held, classify, is_staging_of};
+use crate::storage::{Base, Disk, StoreError};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use visual::document::{MAX_BYTES, decode};
+
+enum State {
+    Published,
+    Pending(Held),
+    Conflicting,
+    /// The record asks for a replacement this editor never performs.
+    Foreign,
+}
+
+fn is_document(bytes: &[u8]) -> bool {
+    std::str::from_utf8(bytes).is_ok_and(|text| decode(text).is_ok())
+}
+
+/// Whether the paths of `entry` are ones a publication would have recorded.
+fn names_a_publication(files: &impl Fs, entry: &Entry) -> Result<bool, StoreError> {
+    Ok(files.resolve(&entry.path)? == entry.path && is_staging_of(&entry.staged, &entry.path))
+}
+
+fn state(files: &impl Fs, entry: &Entry) -> Result<State, StoreError> {
+    let held = match files.hold(&entry.path) {
+        Ok(held) => held,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(State::Conflicting),
+        Err(error) => return Err(classify(&error)),
+    };
+    let current = Base::of(&held.bytes);
+    if current == entry.after {
+        return Ok(State::Published);
+    }
+    let Ok(staged) = files.read(&entry.staged, MAX_BYTES) else {
+        return Ok(State::Conflicting);
+    };
+    if current != entry.before || Base::of(&staged) != entry.after {
+        return Ok(State::Conflicting);
+    }
+    Ok(if is_document(&held.bytes) && is_document(&staged) {
+        State::Pending(held)
+    } else {
+        State::Foreign
+    })
+}
+
+fn set_aside(claim: Claim, journal: &Path, outcome: Recovered) -> Recovered {
+    match claim.retire() {
+        Ok(()) => outcome,
+        Err(error) => Recovered::Deferred {
+            path: journal.to_path_buf(),
+            error,
+        },
+    }
+}
+
+fn finish_set(files: &impl Fs, claim: Claim, journal: &Path, entries: &[Entry]) -> Recovered {
+    let deferred = |entry: &Entry, error| Recovered::Deferred {
+        path: entry.path.clone(),
+        error,
+    };
+    // Every record is admitted before anything is touched, staging files included.
+    for entry in entries {
+        match names_a_publication(files, entry) {
+            Ok(true) => {}
+            Ok(false) => return set_aside(claim, journal, Recovered::Foreign(journal.into())),
+            Err(error) => return deferred(entry, error),
+        }
+    }
+    let mut pending = Vec::new();
+    let mut published = Vec::new();
+    for entry in entries {
+        match state(files, entry) {
+            Ok(State::Published) => published.push(entry),
+            Ok(State::Pending(held)) => pending.push((entry, held)),
+            Ok(State::Foreign) => {
+                return set_aside(claim, journal, Recovered::Foreign(journal.into()));
+            }
+            Ok(State::Conflicting) => {
+                let kept = entries.iter().map(|entry| entry.staged.clone());
+                let kept = kept.filter(|staged| staged.exists()).collect();
+                let path = entry.path.clone();
+                return set_aside(claim, journal, Recovered::Conflicted { path, kept });
+            }
+            Err(error) => return deferred(entry, error),
+        }
+    }
+    for entry in published {
+        discard(files, std::slice::from_ref(entry));
+    }
+    for (entry, _held) in &pending {
+        if let Err(error) = files.replace(&entry.staged, &entry.path) {
+            return deferred(entry, classify(&error));
+        }
+    }
+    claim.finish(files);
+    Recovered::Completed(entries.iter().map(|entry| entry.path.clone()).collect())
+}
+
+fn one(files: &impl Fs, journal: PathBuf) -> Option<Recovered> {
+    let claim = match Claim::of(&journal) {
+        Ok(Some(claim)) => claim,
+        // Another editor is working on it, and will report it.
+        Ok(None) => return None,
+        Err(error) => {
+            return Some(Recovered::Deferred {
+                path: journal,
+                error,
+            });
+        }
+    };
+    let bytes = Disk.read(&journal, MAX_JOURNAL_BYTES);
+    Some(match bytes.ok().as_deref().and_then(parse) {
+        Some(entries) => finish_set(files, claim, &journal, &entries),
+        None => set_aside(claim, &journal, Recovered::Unreadable(journal.clone())),
+    })
+}
+
+/// The journals among `listing`, in a stable order, and the first entry the
+/// operating system refused to describe.
+fn journals_in(
+    listing: impl Iterator<Item = io::Result<PathBuf>>,
+) -> (Vec<PathBuf>, Option<StoreError>) {
+    let mut found = Vec::new();
+    let mut refused = None;
+    for entry in listing {
+        match entry {
+            Ok(path) if path.extension().is_some_and(|value| value == EXTENSION) => {
+                found.push(path);
+            }
+            Ok(_) => {}
+            Err(error) => {
+                refused.get_or_insert(classify(&error));
+            }
+        }
+    }
+    found.sort();
+    (found, refused)
+}
+
+/// Finish, or report, every set that an earlier run left unfinished in
+/// `journals`. A folder that does not exist has none; a folder, or an entry of
+/// it, that cannot be read is reported, because it may hold one.
+pub fn recover(files: &impl Fs, journals: &Path) -> Vec<Recovered> {
+    let unlisted = |error| Recovered::Unlisted {
+        folder: journals.to_path_buf(),
+        error,
+    };
+    let listing = match fs::read_dir(journals) {
+        Ok(listing) => listing,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Vec::new(),
+        Err(error) => return Vec::from([unlisted(classify(&error))]),
+    };
+    let (found, refused) = journals_in(listing.map(|entry| entry.map(|entry| entry.path())));
+    let left = found.len().saturating_sub(MAX_ENTRIES);
+    let found = found.into_iter().take(MAX_ENTRIES);
+    let mut outcomes: Vec<Recovered> = found.filter_map(|journal| one(files, journal)).collect();
+    outcomes.extend(refused.map(unlisted));
+    if left > 0 {
+        outcomes.push(Recovered::Remaining {
+            folder: journals.to_path_buf(),
+            count: left,
+        });
+    }
+    outcomes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{StoreError, journals_in};
+    use std::io;
+    use std::path::PathBuf;
+
+    #[test]
+    fn an_entry_that_cannot_be_described_does_not_hide_the_others() {
+        let listing = [
+            Ok(PathBuf::from("2.fwjournal")),
+            Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+            Ok(PathBuf::from("notes.txt")),
+            Ok(PathBuf::from("1.fwjournal")),
+        ];
+        let (found, refused) = journals_in(listing.into_iter());
+        assert_eq!(
+            found,
+            [PathBuf::from("1.fwjournal"), PathBuf::from("2.fwjournal")]
+        );
+        assert_eq!(refused, Some(StoreError::Denied));
+    }
+}
