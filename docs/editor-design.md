@@ -393,7 +393,7 @@ Open questions for the owner, to be decided in the compiler ADR before any code 
 | 7 | Effects while waiting | others may interleave; the graph instance is locked; cancellation on destruction | a variable written by another event during a wait is or is not seen after it |
 | 8 | Values, aliases and iteration | copy on assignment; shared references; ordered or unordered maps | mutating a copied list does or does not change the original; map iteration order is as stated |
 
-Pending, outside the current authoring model or not addressed yet: nested collections; imported members as placeable nodes; subtyping through imported classes; purity of a called function as a declared property; definite assignment for members; an editor control that sets a class-typed default to `null`; transactions over several documents; preserving unknown records opaquely; the historical backend; DPI and screen-reader verification; Godot integration and export; and every obligation of the canon that belongs to the compiler or GAS_Core. No parity with Unreal Blueprint is claimed.
+Pending, outside the current authoring model or not addressed yet: nested collections; imported members as placeable nodes; subtyping through imported classes; purity of a called function as a declared property; definite assignment for members; transactions over several documents; preserving unknown records opaquely; the historical backend; DPI and screen-reader verification; Godot integration and export; and every obligation of the canon that belongs to the compiler or GAS_Core. No parity with Unreal Blueprint is claimed.
 
 ## Working with documents
 

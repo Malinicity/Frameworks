@@ -223,3 +223,32 @@ fn a_frame_that_stays_names_the_node_it_stops_grouping() -> Outcome {
     );
     Ok(())
 }
+
+#[test]
+fn keeping_the_deletion_of_a_graph_names_the_connections_added_to_it() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let graph = fixture.authoring.create_graph("Other");
+    let graph = graph.map_err(|error| error.message())?;
+    let base = fixture.snapshot()?;
+    let local = version(&base, |f| {
+        let deleted = f.authoring.delete_graph(graph);
+        Ok(deleted.map_err(|error| error.message())?)
+    })?;
+    let external = version(&base, |f| {
+        let first = f.place_in(graph, Kind::Damage, 40)?;
+        let second = f.place_in(graph, Kind::Death, 400)?;
+        f.connect_in(graph, (first, Pin::Next), (second, Pin::Enter))
+    })?;
+    let proposal = proposal(&base, &local, &external)?;
+    let sides = Vec::from_iter(proposal.conflicts().iter().map(|_| Side::Local));
+    let lost = proposal.consequences(&sides).map_err(MergeError::message)?;
+    assert_eq!(
+        lost,
+        [
+            Loss::Content(Subject::Node(graph, 0)),
+            Loss::Content(Subject::Node(graph, 1)),
+            Loss::Content(Subject::Output(graph, 0, Pin::Next)),
+        ]
+    );
+    Ok(())
+}

@@ -6,6 +6,7 @@
 //! most once after it was first reached, and a collapsed graph is summarized
 //! once per pair of tunnels, so the work is bounded by the size of the body.
 
+use super::passage::Passages;
 use crate::authoring::Authoring;
 use crate::document::GraphId;
 use crate::graph::{Endpoint, Graph, Kind, Node, NodeId, Pin, SymbolId, ValueType};
@@ -25,6 +26,7 @@ pub(super) struct Assignment<'a> {
     /// way out, writes the local.
     summaries: BTreeMap<(GraphId, Pin, Pin), bool>,
     graphs: BTreeMap<GraphId, Arrivals>,
+    passages: Passages<'a>,
 }
 
 impl<'a> Assignment<'a> {
@@ -32,6 +34,7 @@ impl<'a> Assignment<'a> {
         Self {
             authoring,
             local,
+            passages: Passages::of(authoring),
             summaries: BTreeMap::new(),
             graphs: BTreeMap::new(),
         }
@@ -121,7 +124,9 @@ impl<'a> Assignment<'a> {
             let Some(node) = content.node(input.node) else {
                 continue;
             };
-            for exit in execution(node.outputs()) {
+            let ways = self.passages.ways_out(node.kind(), input.pin);
+            let exits = execution(node.outputs());
+            for exit in exits.filter(|pin| ways.as_ref().is_none_or(|w| w.contains(pin))) {
                 let after = state
                     || match node.kind() {
                         Kind::Set(target) => target == self.local && self.stores(node),

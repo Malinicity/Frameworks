@@ -331,7 +331,10 @@ fn requirements(subject: Subject, parts: &Parts) -> Vec<Subject> {
 /// the memberships that ended with it.
 fn prune(parts: &mut Parts) -> Vec<Loss> {
     let present: BTreeSet<Subject> = parts.keys().copied().collect();
-    let has_node = |graph: GraphId, node: usize| present.contains(&Subject::Node(graph, node));
+    // A node goes with its graph, and what joins or places it goes with it.
+    let has_node = |graph: GraphId, node: usize| {
+        present.contains(&Subject::Graph(graph)) && present.contains(&Subject::Node(graph, node))
+    };
     parts.retain(|subject, value| match (subject, &*value) {
         (Subject::Layout(graph, node), _) => has_node(*graph, *node),
         (Subject::Input(graph, ..) | Subject::Output(graph, ..), value) => ends(*subject, value)
