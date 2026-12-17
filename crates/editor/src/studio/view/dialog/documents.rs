@@ -7,7 +7,7 @@ use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{column, container, row, scrollable, space, text};
 use iced::{Element, Fill};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn recent_row(list: &RecentList, index: usize, buttons: Buttons) -> Option<Element<'_, Message>> {
     let item = list.items().get(index)?;
@@ -89,6 +89,40 @@ pub(super) fn location(path: &Path) -> Element<'_, Message> {
         .wrapping(text::Wrapping::Glyph)
         .color(theme::colors().muted)
         .into()
+}
+
+/// Files an unproven record would replace that are named; more are summed up.
+const NAMED_FILES: usize = 6;
+
+pub(super) fn unproven(files: &[PathBuf], buttons: Buttons) -> Element<'_, Message> {
+    let mut named = column![].spacing(4);
+    for path in files.iter().take(NAMED_FILES) {
+        named = named.push(location(path));
+    }
+    if files.len() > NAMED_FILES {
+        named = named.push(message_text("and more files"));
+    }
+    card(
+        "Finish an interrupted save?",
+        column![
+            message_text(
+                "A record of an interrupted save was found, and this editor cannot show that it wrote it. It may come from another profile, another computer or an older version. Nothing has been changed."
+            ),
+            message_text("If you replace, these files take the content the record staged:"),
+            named,
+            message_text(
+                "Setting it aside changes no file and keeps the record, renamed. Deciding later asks again at the next start."
+            ),
+            row![
+                buttons.secondary("Set aside", Control::Discard),
+                space::horizontal(),
+                buttons.secondary("Decide later", Control::Cancel),
+                buttons.primary("Replace these files", Control::Confirm),
+            ]
+            .spacing(8),
+        ]
+        .spacing(12),
+    )
 }
 
 pub(super) fn upgrade(path: &Path, buttons: Buttons) -> Element<'_, Message> {

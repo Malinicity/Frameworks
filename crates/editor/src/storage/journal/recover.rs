@@ -6,7 +6,9 @@
 //! document replaced by a document, from the staging file of that document,
 //! next to it.
 
-use super::{Claim, EXTENSION, Entry, MAX_ENTRIES, MAX_JOURNAL_BYTES, Recovered, discard, parse};
+use super::{
+    Claim, EXTENSION, Entry, MAX_ENTRIES, MAX_JOURNAL_BYTES, Recovered, discard, origin, parse,
+};
 use crate::storage::disk::{Fs, Held, classify, is_staging_of};
 use crate::storage::{Base, Disk, StoreError};
 use std::fs;
@@ -39,7 +41,13 @@ fn state(files: &impl Fs, entry: &Entry) -> Result<State, StoreError> {
     };
     let current = Base::of(&held.bytes);
     if current == entry.after {
-        return Ok(State::Published);
+        // Only a document is taken as published, so that what follows, the
+        // removal of the staging file, rests on the same proof as a replacement.
+        return Ok(if is_document(&held.bytes) {
+            State::Published
+        } else {
+            State::Foreign
+        });
     }
     let Ok(staged) = files.read(&entry.staged, MAX_BYTES) else {
         return Ok(State::Conflicting);
@@ -107,7 +115,7 @@ fn finish_set(files: &impl Fs, claim: Claim, journal: &Path, entries: &[Entry]) 
     Recovered::Completed(entries.iter().map(|entry| entry.path.clone()).collect())
 }
 
-fn one(files: &impl Fs, journal: PathBuf) -> Option<Recovered> {
+fn one(files: &impl Fs, journals: &Path, journal: PathBuf) -> Option<Recovered> {
     let claim = match Claim::of(&journal) {
         Ok(Some(claim)) => claim,
         // Another editor is working on it, and will report it.
@@ -121,9 +129,66 @@ fn one(files: &impl Fs, journal: PathBuf) -> Option<Recovered> {
     };
     let bytes = Disk.read(&journal, MAX_JOURNAL_BYTES);
     Some(match bytes.ok().as_deref().and_then(parse) {
-        Some(entries) => finish_set(files, claim, &journal, &entries),
+        Some(parsed) if parsed.origin.is_some() && parsed.origin == origin::known(journals) => {
+            finish_set(files, claim, &journal, &parsed.entries)
+        }
+        Some(parsed) => {
+            let files = parsed.entries.into_iter().map(|entry| entry.path).collect();
+            claim.release();
+            Recovered::Unproven { journal, files }
+        }
         None => set_aside(claim, &journal, Recovered::Unreadable(journal.clone())),
     })
+}
+
+/// Whether `journal` is a journal of the folder `journals`, and not a path
+/// that merely ends the same way.
+fn is_journal_of(journals: &Path, journal: &Path) -> bool {
+    journal.parent() == Some(journals) && journal.extension().is_some_and(|ext| ext == EXTENSION)
+}
+
+/// Finish the set of a journal that was found not to carry the origin of its
+/// folder, because the user allowed it. Everything else that recovery asks of
+/// a record is asked here too: what is allowed is the authority of the record,
+/// not its structure or the state of the files.
+pub fn adopt(files: &impl Fs, journals: &Path, journal: &Path) -> Recovered {
+    let deferred = |error| Recovered::Deferred {
+        path: journal.to_path_buf(),
+        error,
+    };
+    if !is_journal_of(journals, journal) {
+        return Recovered::Foreign(journal.to_path_buf());
+    }
+    if !journal.is_file() {
+        return deferred(StoreError::NotFound);
+    }
+    let claim = match Claim::of(journal) {
+        Ok(Some(claim)) => claim,
+        Ok(None) => return deferred(StoreError::Busy),
+        Err(error) => return deferred(error),
+    };
+    match Disk
+        .read(journal, MAX_JOURNAL_BYTES)
+        .ok()
+        .as_deref()
+        .and_then(parse)
+    {
+        Some(parsed) => finish_set(files, claim, journal, &parsed.entries),
+        None => set_aside(claim, journal, Recovered::Unreadable(journal.to_path_buf())),
+    }
+}
+
+/// Set aside a journal that was found not to carry the origin of its folder,
+/// because the user said so. Nothing it names is touched, and it is kept,
+/// renamed, for anyone who wants to read it.
+pub fn decline(journals: &Path, journal: &Path) -> Result<(), StoreError> {
+    if !is_journal_of(journals, journal) {
+        return Err(StoreError::InvalidPath);
+    }
+    if !journal.is_file() {
+        return Err(StoreError::NotFound);
+    }
+    Claim::of(journal)?.ok_or(StoreError::Busy)?.retire()
 }
 
 /// The journals among `listing`, in a stable order, and the first entry the
@@ -164,7 +229,9 @@ pub fn recover(files: &impl Fs, journals: &Path) -> Vec<Recovered> {
     let (found, refused) = journals_in(listing.map(|entry| entry.map(|entry| entry.path())));
     let left = found.len().saturating_sub(MAX_ENTRIES);
     let found = found.into_iter().take(MAX_ENTRIES);
-    let mut outcomes: Vec<Recovered> = found.filter_map(|journal| one(files, journal)).collect();
+    let mut outcomes: Vec<Recovered> = found
+        .filter_map(|journal| one(files, journals, journal))
+        .collect();
     outcomes.extend(refused.map(unlisted));
     if left > 0 {
         outcomes.push(Recovered::Remaining {

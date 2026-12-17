@@ -64,6 +64,7 @@ pub enum Code {
     StaleImport,
     EffectInPure,
     MissingTarget,
+    PartialRecursionCheck,
 }
 
 impl Code {
@@ -98,6 +99,7 @@ impl Code {
             Self::StaleImport => "FW0029",
             Self::EffectInPure => "FW0030",
             Self::MissingTarget => "FW0031",
+            Self::PartialRecursionCheck => "FW0032",
             Self::EndlessLoop => "FW0015",
             Self::MissingType => "FW0016",
             Self::UnavailableImport => "FW0017",
@@ -139,7 +141,7 @@ impl Code {
                 "This local variable does not start with a whole value and is not assigned on every path leading here."
             }
             Self::UnassignedMember => {
-                "This member does not start with a whole value and is not assigned on every path leading here."
+                "This member does not start with a whole value and is not assigned on every path leading here, or it is read from another object whose state is not known."
             }
             Self::StaleImport => {
                 "This class has changed in its document since its members were taken. Update the import to use them as they are now."
@@ -149,6 +151,9 @@ impl Code {
             }
             Self::MissingTarget => {
                 "This member belongs to an instance of its class, and the code here does not run as one. Connect the object it belongs to; a handler belongs in a function of the class."
+            }
+            Self::PartialRecursionCheck => {
+                "This document depends on more open documents than the analysis follows, so calls that lead back here through the others were not checked. Recursion is not ruled out."
             }
             Self::EndlessLoop => "Execution that reaches this node can never leave the loop.",
             Self::MissingType => "This declaration or node uses a type that is no longer declared.",
@@ -206,6 +211,19 @@ impl Authoring {
     ) -> Vec<Diagnostic> {
         let calls = Calls::of(self, &open);
         let mut found = Vec::new();
+        if let (false, Some((graph, _)), Some(import)) = (
+            calls.is_complete(),
+            self.graphs().next(),
+            self.symbols.imports.first(),
+        ) {
+            found.push(Diagnostic {
+                code: Code::PartialRecursionCheck,
+                graph,
+                node: None,
+                pin: None,
+                symbol: Some(import.id),
+            });
+        }
         for (graph, _) in self.graphs() {
             self.check_body(graph, &mut found);
             let Some(session) = self.session(graph) else {

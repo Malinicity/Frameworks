@@ -332,13 +332,16 @@ impl Authoring {
                 if produced && !dominators.strictly(source, node) {
                     report(Code::UnavailableValue, node, Some(pin));
                 }
-                let (Some(reader), Some(kind)) = (flow.nodes.get(node), flow.kind(source)) else {
+                let (Some(reader), Some(origin)) = (flow.nodes.get(node), flow.nodes.get(source))
+                else {
                     continue;
                 };
-                for read in variables_read(self, kind) {
-                    let tracked = unset.iter_mut().find(|(variable, ..)| *variable == read);
+                for read in variables_read(self, origin) {
+                    let tracked = unset.iter_mut().find(|(v, ..)| *v == read.variable);
+                    // A read that names its object is not shown by what this
+                    // instance wrote.
                     if let Some((_, code, state)) = tracked
-                        && !state.before(id, reader.id())
+                        && !(read.own && state.before(id, reader.id()))
                     {
                         report(*code, node, Some(pin));
                         break;

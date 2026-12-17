@@ -7,6 +7,7 @@
 mod browse;
 mod close;
 mod connect;
+mod decide;
 mod focus;
 mod graphs;
 mod merge;
@@ -129,6 +130,13 @@ pub enum Dialog {
         key: u64,
     },
     Recovery(Recovery),
+    /// A record of an interrupted save that this editor cannot show it wrote.
+    /// Nothing happens until the user allows it, and `files` are what it would
+    /// replace.
+    Unproven {
+        journal: PathBuf,
+        files: Vec<PathBuf>,
+    },
     GraphName(NameForm),
     Recent(RecentList),
     Revert(Question),
@@ -324,7 +332,10 @@ impl Studio {
                 }),
                 _ => Task::none(),
             },
-            Action::Discard => self.discard_changes(),
+            Action::Discard => match self.files.dialog {
+                Some(Dialog::Unproven { .. }) => self.set_journal_aside(),
+                _ => self.discard_changes(),
+            },
             Action::Recovery(choice) => self.recovery_choice(choice),
             Action::Loaded(generation, result) => self.finish_open(generation, result),
             Action::Saved(receipt) => self.finish_save(receipt),
@@ -392,51 +403,5 @@ impl Studio {
         self.camera.sequence = self.camera.sequence.saturating_add(1);
         self.camera.action = crate::graph::CameraAction::FrameAll;
         self.reset_dock_scroll()
-    }
-
-    fn confirm_dialog(&mut self) -> Task<Message> {
-        match self.files.dialog.take() {
-            Some(Dialog::Confirm {
-                key,
-                after,
-                path,
-                expect,
-                ..
-            }) => self.publish(key, after, path, expect),
-            Some(Dialog::Conflict {
-                key,
-                after,
-                path,
-                observed,
-            }) => self.publish(key, after, path, observed),
-            Some(Dialog::Unsaved { key, after }) => self.save(key, after),
-            Some(Dialog::Unverified { key }) => self.verify_publication(key),
-            Some(Dialog::Upgrade {
-                key,
-                after,
-                path,
-                expect,
-            }) => self.publish_with(key, after, path, expect, true),
-            Some(Dialog::DeleteGraph { tab }) => self.delete_graph(tab),
-            Some(Dialog::Revert(question)) => self.confirm_revert(&question),
-            Some(Dialog::Merge(review)) => self.confirm_merge(review),
-            Some(Dialog::Impact { key, plan }) => {
-                self.confirm_impact(key, *plan);
-                Task::none()
-            }
-            other => {
-                self.files.dialog = other;
-                Task::none()
-            }
-        }
-    }
-
-    fn cancel_dialog(&mut self) {
-        if let Some(Dialog::Merge(_)) = self.files.dialog.take() {
-            self.status = "Merge cancelled";
-        }
-        // Cancelling any step of an exit cancels the exit as a whole.
-        self.files.discarded.clear();
-        self.files.exiting = false;
     }
 }

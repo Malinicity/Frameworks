@@ -207,3 +207,44 @@ fn a_cycle_through_another_document_is_found_when_that_document_is_open() -> Out
     );
     Ok(())
 }
+
+/// Documents that each import the class of the next one, the first of them
+/// being the one that is analyzed.
+fn chain(length: u128) -> Made<Vec<Fixture>> {
+    let mut documents: Vec<Fixture> = Vec::new();
+    let mut next_class = None;
+    for id in (1..=length).rev() {
+        let (mut fixture, class, _) = document(id)?;
+        if let Some((_, imported)) = next_class.take() {
+            let source: &Fixture = documents.first().ok_or("no document")?;
+            take(&mut fixture, &source.authoring, imported)?;
+        }
+        next_class = Some((id, class));
+        documents.insert(0, fixture);
+    }
+    Ok(documents)
+}
+
+fn unfollowed(documents: &[Fixture]) -> Made<usize> {
+    let first = documents.first().ok_or("no document")?;
+    let open = |id: DocumentId| {
+        documents
+            .iter()
+            .map(|d| &d.authoring)
+            .find(|a| a.id() == id)
+    };
+    let findings = first.authoring.diagnostics_with(open);
+    Ok(findings.iter().filter(|f| f.code.id() == "FW0032").count())
+}
+
+#[test]
+fn a_dependency_chain_within_the_bound_is_fully_followed() -> Outcome {
+    assert_eq!(unfollowed(&chain(10)?)?, 0);
+    Ok(())
+}
+
+#[test]
+fn a_chain_beyond_the_bound_says_that_recursion_was_not_ruled_out() -> Outcome {
+    assert_eq!(unfollowed(&chain(20)?)?, 1);
+    Ok(())
+}

@@ -181,3 +181,136 @@ fn a_problem_found_while_a_decision_is_open_waits_for_it() -> Outcome {
     assert!(matches!(editor.dialog(), Some(Dialog::Notice { .. })));
     Ok(())
 }
+
+/// A journal this installation did not write, over two saved documents:
+/// Player.fwdoc would be replaced with the content of Enemy.fwdoc.
+struct Strange {
+    editor: Editor,
+    player: PathBuf,
+    journal: PathBuf,
+    before: String,
+    after: String,
+}
+
+fn strange() -> Result<Strange, Box<dyn Error>> {
+    let mut editor = Editor::new()?;
+    editor.save_as("Player");
+    editor.settle();
+    editor.command(F::New);
+    editor.settle();
+    editor.add();
+    editor.save_as("Enemy");
+    editor.settle();
+    let player = editor.scratch.file("Player.fwdoc");
+    let before = fs::read_to_string(&player)?;
+    let after = fs::read_to_string(editor.scratch.file("Enemy.fwdoc"))?;
+    let staged = editor.scratch.file(".Player.fwdoc.7.tmp");
+    fs::write(&staged, &after)?;
+    let journals = editor.scratch.file("journals");
+    fs::create_dir_all(&journals)?;
+    crate::storage::tests::recovery::forge_as(
+        None,
+        &journals,
+        &player,
+        &staged,
+        before.as_bytes(),
+        after.as_bytes(),
+    )?;
+    let journal = journals.join("1.fwjournal");
+    drop(editor.studio.recover_sets());
+    editor.settle();
+    Ok(Strange {
+        editor,
+        player,
+        journal,
+        before,
+        after,
+    })
+}
+
+#[test]
+fn a_record_that_cannot_show_where_it_came_from_asks_before_replacing_anything() -> Outcome {
+    let strange = strange()?;
+    let Some(Dialog::Unproven { files, .. }) = strange.editor.dialog() else {
+        return Err(Box::new(Failure("the user was not asked")));
+    };
+    assert_eq!(files, std::slice::from_ref(&strange.player));
+    assert_eq!(fs::read_to_string(&strange.player)?, strange.before);
+    Ok(())
+}
+
+#[test]
+fn deciding_later_leaves_the_record_to_be_asked_again() -> Outcome {
+    let mut strange = strange()?;
+    strange.editor.act(Action::Cancel);
+    strange.editor.settle();
+    assert!(strange.editor.dialog().is_none());
+    assert!(strange.journal.exists());
+    assert_eq!(fs::read_to_string(&strange.player)?, strange.before);
+    drop(strange.editor.studio.recover_sets());
+    strange.editor.settle();
+    assert!(matches!(
+        strange.editor.dialog(),
+        Some(Dialog::Unproven { .. })
+    ));
+    Ok(())
+}
+
+#[test]
+fn enter_alone_never_replaces_the_files() -> Outcome {
+    let mut strange = strange()?;
+    strange.editor.act(Action::Default);
+    strange.editor.settle();
+    assert!(matches!(
+        strange.editor.dialog(),
+        Some(Dialog::Unproven { .. })
+    ));
+    assert_eq!(fs::read_to_string(&strange.player)?, strange.before);
+    Ok(())
+}
+
+#[test]
+fn allowing_it_finishes_the_set() -> Outcome {
+    let mut strange = strange()?;
+    strange.editor.act(Action::Confirm);
+    strange.editor.settle();
+    assert!(strange.editor.dialog().is_none());
+    assert_eq!(fs::read_to_string(&strange.player)?, strange.after);
+    assert!(!strange.journal.exists());
+    assert_eq!(
+        strange.editor.studio.status,
+        "A save that was interrupted has been finished"
+    );
+    Ok(())
+}
+
+#[test]
+fn setting_it_aside_replaces_nothing_and_is_not_asked_again() -> Outcome {
+    let mut strange = strange()?;
+    strange.editor.act(Action::Discard);
+    strange.editor.settle();
+    assert!(strange.editor.dialog().is_none());
+    assert!(!strange.journal.exists());
+    assert!(strange.journal.with_extension("reported").exists());
+    assert_eq!(fs::read_to_string(&strange.player)?, strange.before);
+    drop(strange.editor.studio.recover_sets());
+    strange.editor.settle();
+    assert!(strange.editor.dialog().is_none());
+    Ok(())
+}
+
+#[test]
+fn the_keyboard_reaches_every_choice_and_starts_on_none() -> Outcome {
+    let mut strange = strange()?;
+    assert_eq!(strange.editor.studio.files.focused(), None);
+    let mut reached = Vec::new();
+    for _ in 0..3 {
+        strange.editor.studio.files.step_focus(false);
+        reached.extend(strange.editor.studio.files.focused());
+    }
+    assert_eq!(
+        reached,
+        [Control::Discard, Control::Cancel, Control::Confirm]
+    );
+    Ok(())
+}

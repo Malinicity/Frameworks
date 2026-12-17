@@ -209,6 +209,15 @@ impl Studio {
 
     pub(super) fn report_sets(&mut self, outcomes: Vec<Recovered>) {
         for outcome in outcomes {
+            let outcome = match outcome {
+                Recovered::Unproven { journal, files } => {
+                    self.status = "An interrupted save needs your decision";
+                    let ask = Dialog::Unproven { journal, files };
+                    self.files.notices.0.push_back(ask);
+                    continue;
+                }
+                other => other,
+            };
             let (title, message, path) = match outcome {
                 Recovered::Completed(_) => {
                     self.status = "A save that was interrupted has been finished";
@@ -235,6 +244,12 @@ impl Studio {
                 Recovered::Foreign(path) => (
                     "An interrupted save was not finished",
                     "Its record names files that a save would not replace, so no file was changed.",
+                    path,
+                ),
+                // Asked about above, before this match.
+                Recovered::Unproven { journal: path, .. } => (
+                    "An interrupted save needs your decision",
+                    "This editor did not write its record.",
                     path,
                 ),
                 Recovered::Unlisted { folder, error } => (

@@ -1,0 +1,99 @@
+//! What the buttons of a modal decision do.
+
+use super::{Action, Dialog};
+use crate::storage::journal::{self, Recovered};
+use crate::storage::{Disk, StoreError};
+use crate::studio::{Message, Studio};
+use iced::Task;
+use std::path::{Path, PathBuf};
+
+impl Studio {
+    pub(super) fn confirm_dialog(&mut self) -> Task<Message> {
+        match self.files.dialog.take() {
+            Some(Dialog::Confirm {
+                key,
+                after,
+                path,
+                expect,
+                ..
+            }) => self.publish(key, after, path, expect),
+            Some(Dialog::Conflict {
+                key,
+                after,
+                path,
+                observed,
+            }) => self.publish(key, after, path, observed),
+            Some(Dialog::Unsaved { key, after }) => self.save(key, after),
+            Some(Dialog::Unverified { key }) => self.verify_publication(key),
+            Some(Dialog::Upgrade {
+                key,
+                after,
+                path,
+                expect,
+            }) => self.publish_with(key, after, path, expect, true),
+            Some(Dialog::DeleteGraph { tab }) => self.delete_graph(tab),
+            Some(Dialog::Revert(question)) => self.confirm_revert(&question),
+            Some(Dialog::Merge(review)) => self.confirm_merge(review),
+            Some(Dialog::Impact { key, plan }) => {
+                self.confirm_impact(key, *plan);
+                Task::none()
+            }
+            Some(Dialog::Unproven { journal, .. }) => self.adopt_journal(journal),
+            other => {
+                self.files.dialog = other;
+                Task::none()
+            }
+        }
+    }
+
+    pub(super) fn cancel_dialog(&mut self) {
+        // A record whose origin is not shown stays where it is, and is asked
+        // about again at the next start.
+        if let Some(Dialog::Merge(_)) = self.files.dialog.take() {
+            self.status = "Merge cancelled";
+        }
+        // Cancelling any step of an exit cancels the exit as a whole.
+        self.files.discarded.clear();
+        self.files.exiting = false;
+    }
+
+    /// The user allowed the set of an unproven journal to be finished.
+    fn adopt_journal(&mut self, journal: PathBuf) -> Task<Message> {
+        let Some(journals) = self.files.journals.clone() else {
+            return Task::none();
+        };
+        let lost = lost(&journal);
+        self.status = "Finishing an interrupted save…";
+        self.background(lost, move || {
+            let outcome = journal::adopt(&Disk, &journals, &journal);
+            Action::Journals(Vec::from([outcome]))
+        })
+    }
+
+    /// The user set the journal aside: nothing it names is touched.
+    pub(super) fn set_journal_aside(&mut self) -> Task<Message> {
+        let (Some(Dialog::Unproven { journal, .. }), Some(journals)) =
+            (self.files.dialog.take(), self.files.journals.clone())
+        else {
+            return Task::none();
+        };
+        let lost = lost(&journal);
+        self.status = "The record was set aside";
+        self.background(lost.clone(), move || {
+            let result = journal::decline(&journals, &journal);
+            Action::Journals(result.err().map_or_else(Vec::new, |error| {
+                Vec::from([Recovered::Deferred {
+                    path: journal,
+                    error,
+                }])
+            }))
+        })
+    }
+}
+
+fn lost(journal: &Path) -> Action {
+    Action::Journals(Vec::from([Recovered::Deferred {
+        path: journal.to_path_buf(),
+        error: StoreError::Interrupted,
+    }]))
+}

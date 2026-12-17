@@ -151,7 +151,11 @@ fn a_set_is_published_whole_and_leaves_nothing_behind() -> Outcome {
     assert_eq!(bases.len(), 2);
     assert!(set.holds(["PlayerNext", "EnemyNext"])?);
     assert_eq!(set.documents.entries()?, 2);
-    assert_eq!(set.journals.entries()?, 0);
+    assert_eq!(
+        set.journals.entries()?,
+        1,
+        "only the name of the folder is left"
+    );
     Ok(())
 }
 
@@ -212,7 +216,11 @@ fn a_failure_before_any_document_is_replaced_is_a_refusal() -> Outcome {
     ));
     assert!(set.holds(["Player", "Enemy"])?);
     assert_eq!(set.documents.entries()?, 2);
-    assert_eq!(set.journals.entries()?, 0);
+    assert_eq!(
+        set.journals.entries()?,
+        1,
+        "only the name of the folder is left"
+    );
     Ok(())
 }
 
@@ -223,7 +231,11 @@ fn a_set_stopped_between_documents_is_finished_by_recovery() -> Outcome {
     assert!(matches!(recovered.as_slice(), [Recovered::Completed(files)] if files.len() == 2));
     assert!(set.holds(["PlayerNext", "EnemyNext"])?);
     assert_eq!(set.documents.entries()?, 2);
-    assert_eq!(set.journals.entries()?, 0);
+    assert_eq!(
+        set.journals.entries()?,
+        1,
+        "only the name of the folder is left"
+    );
     Ok(())
 }
 

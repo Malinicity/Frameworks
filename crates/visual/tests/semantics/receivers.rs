@@ -261,8 +261,9 @@ fn an_imported_member_needs_an_object_outside_a_derived_method() -> Outcome {
 }
 
 /// A method that writes a private member without a default, of its own
-/// instance or of another, and then reads its own.
-fn read_after_write(of_another: bool) -> Made<bool> {
+/// instance or of another, and then reads it, again of its own instance or of
+/// another. Whether the read is reported as not written.
+fn read_after_write(write_of_another: bool, read_of_another: bool) -> Made<bool> {
     let mut fixture = Fixture::new()?;
     let kind = fixture.declare(&Refactor::CreateEnumeration)?;
     fixture.plan_commit(&Refactor::SetCases {
@@ -287,9 +288,13 @@ fn read_after_write(of_another: bool) -> Made<bool> {
     let read = fixture.place_in(body, Kind::Get(state), 300)?;
     let switch = fixture.place_in(body, Kind::Switch(kind), 400)?;
     fixture.connect_in(body, (value, Pin::Value), (write, Pin::Value))?;
-    if of_another {
+    if write_of_another {
         let whose = fixture.place_in(body, Kind::Get(other), 100)?;
         fixture.connect_in(body, (whose, Pin::Value), (write, Pin::Target))?;
+    }
+    if read_of_another {
+        let whose = fixture.place_in(body, Kind::Get(other), 300)?;
+        fixture.connect_in(body, (whose, Pin::Value), (read, Pin::Target))?;
     }
     fixture.connect_in(body, (entry, Pin::Next), (write, Pin::Enter))?;
     fixture.connect_in(body, (write, Pin::Next), (switch, Pin::Enter))?;
@@ -300,8 +305,19 @@ fn read_after_write(of_another: bool) -> Made<bool> {
 
 #[test]
 fn writing_the_member_of_another_instance_does_not_assign_ones_own() -> Outcome {
-    assert!(!read_after_write(false)?);
-    assert!(read_after_write(true)?);
+    assert!(!read_after_write(false, false)?);
+    assert!(read_after_write(true, false)?);
+    Ok(())
+}
+
+#[test]
+fn what_self_wrote_proves_nothing_about_the_object_a_member_is_read_from() -> Outcome {
+    // Own write, own read: the control.
+    assert!(!read_after_write(false, false)?);
+    // Own write, then a read through a connected target: the write was on self.
+    assert!(read_after_write(false, true)?);
+    // Both through a connected target: which object each names is not proved.
+    assert!(read_after_write(true, true)?);
     Ok(())
 }
 

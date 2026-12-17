@@ -5,6 +5,10 @@
 //! uses them, a call of a function can run any override of it, and a call of a
 //! taken function runs a body in the document that declares it, which is
 //! followed while that document is open.
+//!
+//! The analysis follows a bounded number of documents. Reaching the bound is
+//! not silent: it is reported, because a result that did not look at every
+//! document it depends on does not show that there is no cycle.
 
 use super::Authoring;
 use crate::document::{DocumentId, GraphId};
@@ -51,12 +55,14 @@ fn called_from(document: &Authoring, graph: GraphId) -> Vec<SymbolId> {
     called
 }
 
-/// The open documents that `document` reaches through its imports, itself first.
+/// The open documents that `document` reaches through its imports, itself
+/// first, and whether the bound left an open document out.
 fn known<'a>(
     document: &'a Authoring,
     open: &impl Fn(DocumentId) -> Option<&'a Authoring>,
-) -> Vec<&'a Authoring> {
+) -> (Vec<&'a Authoring>, bool) {
     let mut known = Vec::from([document]);
+    let mut left_out = false;
     let mut next = 0;
     while let Some(current) = known.get(next).copied() {
         next += 1;
@@ -68,19 +74,26 @@ fn known<'a>(
             };
             for origin in members.chain([class]).chain(import.lineage.iter().copied()) {
                 let seen = known.iter().any(|held| held.id == origin.document);
-                if seen || known.len() == MAX_DOCUMENTS {
+                if seen {
+                    continue;
+                }
+                if known.len() == MAX_DOCUMENTS {
+                    // A document that is not open is a different finding: the
+                    // import that needs it is reported as unavailable.
+                    left_out |= open(origin.document).is_some();
                     continue;
                 }
                 known.extend(open(origin.document));
             }
         }
     }
-    known
+    (known, left_out)
 }
 
 /// What can run next when a function runs.
 pub(super) struct Calls {
     edges: Vec<(Key, Key)>,
+    complete: bool,
 }
 
 impl Calls {
@@ -89,7 +102,8 @@ impl Calls {
         open: &impl Fn(DocumentId) -> Option<&'a Authoring>,
     ) -> Self {
         let mut edges = Vec::new();
-        for source in known(document, open) {
+        let (documents, left_out) = known(document, open);
+        for source in documents {
             for function in &source.symbols.functions {
                 let own = (source.id, function.id);
                 let called = called_from(source, function.graph);
@@ -99,7 +113,15 @@ impl Calls {
                 }
             }
         }
-        Self { edges }
+        Self {
+            edges,
+            complete: !left_out,
+        }
+    }
+
+    /// Whether every open document that calls can lead into was looked at.
+    pub(super) fn is_complete(&self) -> bool {
+        self.complete
     }
 
     fn reaches(&self, from: Key, to: Key) -> bool {

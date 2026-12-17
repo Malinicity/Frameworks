@@ -43,7 +43,7 @@ impl Dialog {
             | Self::Upgrade { .. }
             | Self::Impact { .. }
             | Self::Revert(_) => Vec::from([Control::Cancel, Control::Confirm]),
-            Self::Unsaved { .. } => {
+            Self::Unsaved { .. } | Self::Unproven { .. } => {
                 Vec::from([Control::Discard, Control::Cancel, Control::Confirm])
             }
             Self::Conflict { .. } | Self::Unverified { .. } => {
