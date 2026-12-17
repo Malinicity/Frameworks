@@ -627,7 +627,14 @@ fn an_incomplete_function_is_diagnosed_until_it_is_completed() -> Outcome {
     };
     assert_eq!(codes(&f.authoring), [Code::MissingReturn]);
     let result = place(&mut f.authoring, f.body, Kind::Return(f.function))?;
-    assert_eq!(codes(&f.authoring), [Code::UnconnectedResult]);
+    assert_eq!(
+        codes(&f.authoring),
+        [
+            Code::UnconnectedResult,
+            Code::FallThrough,
+            Code::IsolatedReturn
+        ]
+    );
     let entry = f
         .authoring
         .session(f.body)
@@ -638,6 +645,17 @@ fn an_incomplete_function_is_diagnosed_until_it_is_completed() -> Outcome {
         f.body,
         (entry, Pin::Port(f.delta)),
         (result, Pin::Port(f.total)),
+    )?;
+    // A connected result is not enough: execution must reach the Return.
+    assert_eq!(
+        codes(&f.authoring),
+        [Code::FallThrough, Code::IsolatedReturn]
+    );
+    connect(
+        &mut f.authoring,
+        f.body,
+        (entry, Pin::Next),
+        (result, Pin::Enter),
     )?;
     assert!(codes(&f.authoring).is_empty());
     Ok(())

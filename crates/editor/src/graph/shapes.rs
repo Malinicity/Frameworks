@@ -13,13 +13,17 @@ mod wire;
 
 pub(super) use wire::WireShape;
 
-pub(super) fn tint(ty: ValueType) -> Color {
+pub(crate) fn tint(ty: ValueType) -> Color {
     match ty {
         ValueType::Execution => Color::from_rgb8(224, 222, 216),
-        ValueType::Float => theme::colors().data,
-        ValueType::Integer => theme::colors().green,
-        ValueType::Boolean => theme::colors().red,
-        ValueType::Text => theme::colors().accent,
+        ValueType::FLOAT => theme::colors().data,
+        ValueType::INTEGER => theme::colors().green,
+        ValueType::BOOLEAN => theme::colors().red,
+        ValueType::TEXT => theme::colors().accent,
+        ValueType::Data(DataType::Struct(_)) => Color::from_rgb8(86, 156, 214),
+        ValueType::Data(DataType::Enum(_)) => Color::from_rgb8(52, 168, 138),
+        ValueType::Data(DataType::Object(_)) => Color::from_rgb8(72, 132, 200),
+        ValueType::Data(_) => Color::from_rgb8(190, 140, 84),
         ValueType::Unknown => theme::colors().muted,
     }
 }
@@ -50,6 +54,11 @@ fn title_width(value: &str, size: f32) -> f32 {
         wrapping: text::Wrapping::None,
     })
     .min_width()
+}
+
+/// Where the type of an input starts, relative to its pin.
+fn input_type_offset(label: &str) -> f32 {
+    17.0 + title_width(label, 11.5)
 }
 
 fn fitted_title(title: String, width: f32, size: f32) -> String {
@@ -224,7 +233,7 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, d
                         if output {
                             point.x - 13.0
                         } else {
-                            point.x + 17.0 + spec.label().chars().count() as f32 * 5.7
+                            point.x + input_type_offset(spec.label())
                         },
                         point.y - 5.0,
                     ),
@@ -334,7 +343,15 @@ pub(super) fn header_color(kind: Kind) -> Color {
         | Kind::ToFloat => Color::from_rgb8(53, 62, 53),
         Kind::Get(_) => Color::from_rgb8(48, 70, 55),
         Kind::Set(_) | Kind::Call(_) => Color::from_rgb8(52, 71, 55),
-        Kind::Entry(_) | Kind::Return(_) => Color::from_rgb8(87, 53, 59),
+        Kind::Entry(_) | Kind::Return(_) | Kind::Handler(_) => Color::from_rgb8(87, 53, 59),
+        Kind::Emit(_) => Color::from_rgb8(52, 71, 55),
+        Kind::Make(_) | Kind::Break(_) | Kind::Field(_) | Kind::With(_) => {
+            Color::from_rgb8(46, 62, 78)
+        }
+        Kind::Switch(_) | Kind::Equal(_) => Color::from_rgb8(44, 68, 62),
+        Kind::Collection(..) => Color::from_rgb8(72, 61, 46),
+        Kind::Merge => Color::from_rgb8(57, 57, 57),
+        Kind::Expand(_) | Kind::Inputs(_) | Kind::Outputs(_) => Color::from_rgb8(76, 65, 79),
     }
 }
 
@@ -364,6 +381,23 @@ pub(super) fn comment_geometry(frame: &mut Frame, model: &CommentFrame) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_type_of_an_input_starts_after_its_measured_name() {
+        for name in [
+            "Message",
+            "amount",
+            "Condition",
+            "remaining",
+            "health",
+            "MMMM",
+            "info",
+        ] {
+            let end = 13.0 + title_width(name, 11.5);
+            let start = input_type_offset(name);
+            assert!(start >= end + 2.0, "{name}: ends at {end}, type at {start}");
+        }
+    }
+
     #[test]
     fn ellipsis_uses_complete_graphemes_and_measured_bounds() {
         for unit in ["W", "i", "e\u{301}", "漢", "👩‍💻"] {

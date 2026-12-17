@@ -275,6 +275,11 @@ impl Studio {
                 }
             }
             Message::Add(kind) => {
+                if let Some(node) = self.declarations.replacing.take() {
+                    self.add_position = None;
+                    self.replace_with(node, kind);
+                    return Task::none();
+                }
                 let position = match self.add_position.take() {
                     Some(position) => position,
                     None => self.next_position(kind),

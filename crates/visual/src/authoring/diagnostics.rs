@@ -4,9 +4,14 @@
 //! it still lacks; they are computed from the document and stored nowhere.
 
 use super::Authoring;
-use crate::document::GraphId;
+use crate::document::{DocumentId, GraphId};
 use crate::graph::{GraphError, Kind, Node, NodeId, Pin, SymbolId, ValueType};
 use crate::semantic::Access;
+
+mod declarations;
+mod flow;
+
+pub(super) use declarations::expands;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Severity {
@@ -34,12 +39,30 @@ pub enum Code {
     DuplicateEntry,
     MissingReturn,
     RecursiveCall,
+    UnreachableNode,
+    FallThrough,
+    IsolatedReturn,
+    UnavailableValue,
+    UnassignedLocal,
+    EndlessLoop,
+    MissingType,
+    UnavailableImport,
+    MissingImport,
+    IncompatibleOverride,
+    InaccessibleMember,
+    LegacyPlaceholder,
+    RecursiveMacro,
+    UnconnectedTunnel,
+    MissingOutputs,
 }
 
 impl Code {
     pub const fn severity(self) -> Severity {
         match self {
-            Self::RecursiveCall => Severity::Warning,
+            Self::RecursiveCall
+            | Self::UnreachableNode
+            | Self::UnavailableImport
+            | Self::LegacyPlaceholder => Severity::Warning,
             _ => Severity::Error,
         }
     }
@@ -55,6 +78,21 @@ impl Code {
             Self::DuplicateEntry => "FW0007",
             Self::MissingReturn => "FW0008",
             Self::RecursiveCall => "FW0009",
+            Self::UnreachableNode => "FW0010",
+            Self::FallThrough => "FW0011",
+            Self::IsolatedReturn => "FW0012",
+            Self::UnavailableValue => "FW0013",
+            Self::UnassignedLocal => "FW0014",
+            Self::EndlessLoop => "FW0015",
+            Self::MissingType => "FW0016",
+            Self::UnavailableImport => "FW0017",
+            Self::MissingImport => "FW0024",
+            Self::IncompatibleOverride => "FW0018",
+            Self::InaccessibleMember => "FW0019",
+            Self::LegacyPlaceholder => "FW0020",
+            Self::RecursiveMacro => "FW0021",
+            Self::UnconnectedTunnel => "FW0022",
+            Self::MissingOutputs => "FW0023",
         }
     }
 
@@ -71,6 +109,35 @@ impl Code {
             Self::DuplicateEntry => "The function has more than one entry node.",
             Self::MissingReturn => "The function declares results but has no Return node.",
             Self::RecursiveCall => "This call is part of a recursive cycle of functions.",
+            Self::UnreachableNode => "Execution never reaches this node.",
+            Self::FallThrough => {
+                "Execution ends here without reaching a Return, but the function declares results."
+            }
+            Self::IsolatedReturn => "Execution never reaches this Return.",
+            Self::UnavailableValue => {
+                "This reads the result of a step that has not run on every path leading here."
+            }
+            Self::UnassignedLocal => {
+                "This local variable has no default and is not assigned on every path leading here."
+            }
+            Self::EndlessLoop => "Execution that reaches this node can never leave the loop.",
+            Self::MissingType => "This declaration or node uses a type that is no longer declared.",
+            Self::UnavailableImport => {
+                "This class is declared in another document, which is not open."
+            }
+            Self::MissingImport => {
+                "The document this class is imported from no longer declares it."
+            }
+            Self::IncompatibleOverride => {
+                "This function no longer has the signature of the function it overrides."
+            }
+            Self::InaccessibleMember => "This member is not accessible from this graph.",
+            Self::LegacyPlaceholder => {
+                "This placeholder is not a call. Replace it with a declared function or macro."
+            }
+            Self::RecursiveMacro => "This macro contains a use of itself and cannot be expanded.",
+            Self::UnconnectedTunnel => "Connect a value to this output of the macro.",
+            Self::MissingOutputs => "The macro declares outputs but has no Outputs node.",
         }
     }
 }
@@ -89,8 +156,18 @@ pub struct Diagnostic {
 type Calls = Vec<(SymbolId, SymbolId)>;
 
 impl Authoring {
-    /// Every finding in the document, in graph order and then node order.
+    /// Every finding in the document on its own, with no other document
+    /// available to resolve its imports.
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
+        self.diagnostics_with(|_| None)
+    }
+
+    /// Every finding in the document, in graph order and then node order.
+    /// Imports are resolved against the documents `open` can supply.
+    pub fn diagnostics_with<'a>(
+        &self,
+        open: impl Fn(DocumentId) -> Option<&'a Authoring>,
+    ) -> Vec<Diagnostic> {
         let calls = self.calls();
         let mut found = Vec::new();
         for (graph, _) in self.graphs() {
@@ -102,7 +179,9 @@ impl Authoring {
             for node in session.graph().nodes() {
                 self.check_node(graph, node, &calls, &mut entered, &mut found);
             }
+            self.check_flow(graph, session.graph(), &mut found);
         }
+        self.check_declarations(&open, &mut found);
         found
     }
 
@@ -139,21 +218,33 @@ impl Authoring {
         found: &mut Vec<Diagnostic>,
     ) {
         let kind = node.kind();
-        let Some(symbol) = kind.symbol() else {
-            return;
-        };
+        let symbol = kind.mentions().next();
         let mut report = |code, pin| {
             found.push(Diagnostic {
                 code,
                 graph,
                 node: Some(node.id()),
                 pin,
-                symbol: Some(symbol),
+                symbol,
             });
         };
+        if matches!(kind, Kind::Function | Kind::Macro) {
+            // An unconnected placeholder is inert; a connected one stands where
+            // the author expects something to happen.
+            let mut inputs = node.inputs().iter();
+            if inputs.any(|spec| node.incoming_from(spec.pin).is_some()) {
+                report(Code::LegacyPlaceholder, None);
+            }
+            return;
+        }
+        if !kind.is_resolved() {
+            return;
+        }
         match self.symbols.visible(kind, graph) {
             Ok(()) => {}
             Err(GraphError::OutOfScope) => return report(Code::OutOfScope, None),
+            Err(GraphError::Inaccessible) => return report(Code::InaccessibleMember, None),
+            Err(_) if kind.symbol().is_none() => return report(Code::MissingType, None),
             Err(_) => return report(Code::MissingDeclaration, None),
         }
         match kind {

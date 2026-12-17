@@ -244,9 +244,10 @@ impl Session {
                 position: record.position,
                 properties: record.properties,
                 literal: record.literal.clone(),
-                resolved: match record.kind.symbol() {
-                    Some(_) => resolve(record.kind),
-                    None => None,
+                resolved: if record.kind.is_resolved() {
+                    resolve(record.kind)
+                } else {
+                    None
                 },
                 incoming: Incomings::reserved(crate::graph::node::widest_inputs(record.kind))?,
             });
@@ -261,7 +262,7 @@ impl Session {
         // One bit per output of each node records execution fan-out.
         let mut used = Vec::new();
         reserve(&mut used, self.graph.nodes.len())?;
-        used.resize(self.graph.nodes.len(), 0_u8);
+        used.resize(self.graph.nodes.len(), 0_u64);
         for edge in edges {
             let from = Endpoint {
                 node: NodeId(edge.from.0),
@@ -281,7 +282,9 @@ impl Session {
                     .position(|spec| spec.pin == from.pin)
                     .ok_or(GraphError::InvalidPin)?;
                 let bits = used.get_mut(from.node.0).ok_or(ImportError::MissingNode)?;
-                let bit = 1_u8 << output;
+                let bit = 1_u64
+                    .checked_shl(u32::try_from(output).map_err(|_| GraphError::InvalidPin)?)
+                    .ok_or(GraphError::InvalidPin)?;
                 if *bits & bit != 0 {
                     return Err(ImportError::ExecutionFanOut);
                 }

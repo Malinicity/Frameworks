@@ -2,24 +2,25 @@
 
 use super::super::{FormatError, MAX_LINE, Problem};
 
-pub(super) struct Lines<'a> {
+#[derive(Clone)]
+pub(in crate::document) struct Lines<'a> {
     rest: std::str::Split<'a, char>,
     number: usize,
 }
 
 impl<'a> Lines<'a> {
-    pub(super) fn over(text: &'a str) -> Self {
+    pub(in crate::document) fn over(text: &'a str) -> Self {
         Self {
             rest: text.split('\n'),
             number: 0,
         }
     }
 
-    pub(super) const fn number(&self) -> usize {
+    pub(in crate::document) const fn number(&self) -> usize {
         self.number
     }
 
-    pub(super) fn next(&mut self) -> Result<Option<Line<'a>>, FormatError> {
+    pub(in crate::document) fn next(&mut self) -> Result<Option<Line<'a>>, FormatError> {
         let Some(text) = self.rest.next() else {
             return Ok(None);
         };
@@ -33,7 +34,7 @@ impl<'a> Lines<'a> {
         }))
     }
 
-    pub(super) fn required(&mut self) -> Result<Line<'a>, FormatError> {
+    pub(in crate::document) fn required(&mut self) -> Result<Line<'a>, FormatError> {
         match self.next()? {
             Some(line) if !line.is_done() => Ok(line),
             _ => Err(FormatError::new(self.number, Problem::Truncated)),
@@ -41,33 +42,34 @@ impl<'a> Lines<'a> {
     }
 }
 
-pub(super) struct Line<'a> {
+#[derive(Clone)]
+pub(in crate::document) struct Line<'a> {
     rest: &'a str,
     number: usize,
 }
 
 impl<'a> Line<'a> {
-    pub(super) const fn rest(&self) -> &'a str {
+    pub(in crate::document) const fn rest(&self) -> &'a str {
         self.rest
     }
 
-    pub(super) const fn number(&self) -> usize {
+    pub(in crate::document) const fn number(&self) -> usize {
         self.number
     }
 
-    pub(super) const fn fail(&self, problem: Problem) -> FormatError {
+    pub(in crate::document) const fn fail(&self, problem: Problem) -> FormatError {
         FormatError::new(self.number, problem)
     }
 
-    pub(super) fn is_done(&self) -> bool {
+    pub(in crate::document) fn is_done(&self) -> bool {
         self.rest.trim_start_matches(' ').is_empty()
     }
 
-    pub(super) fn at_text(&self) -> bool {
+    pub(in crate::document) fn at_text(&self) -> bool {
         self.rest.trim_start_matches(' ').starts_with('"')
     }
 
-    pub(super) fn word(&mut self) -> Result<&'a str, FormatError> {
+    pub(in crate::document) fn word(&mut self) -> Result<&'a str, FormatError> {
         let text = self.rest.trim_start_matches(' ');
         let (word, rest) = match text.split_once(' ') {
             Some(parts) => parts,
@@ -80,7 +82,7 @@ impl<'a> Line<'a> {
         Ok(word)
     }
 
-    pub(super) fn keyword(&mut self, expected: &str) -> Result<(), FormatError> {
+    pub(in crate::document) fn keyword(&mut self, expected: &str) -> Result<(), FormatError> {
         if self.word()? == expected {
             Ok(())
         } else {
@@ -88,14 +90,17 @@ impl<'a> Line<'a> {
         }
     }
 
-    pub(super) fn parse<T: std::str::FromStr>(&mut self) -> Result<T, FormatError> {
+    pub(in crate::document) fn parse<T: std::str::FromStr>(&mut self) -> Result<T, FormatError> {
         let number = self.number;
         self.word()?
             .parse()
             .map_err(|_| FormatError::new(number, Problem::Malformed))
     }
 
-    pub(super) fn assignment<T: std::str::FromStr>(&mut self, key: &str) -> Result<T, FormatError> {
+    pub(in crate::document) fn assignment<T: std::str::FromStr>(
+        &mut self,
+        key: &str,
+    ) -> Result<T, FormatError> {
         let number = self.number;
         self.word()?
             .strip_prefix(key)
@@ -103,7 +108,7 @@ impl<'a> Line<'a> {
             .ok_or(FormatError::new(number, Problem::Malformed))
     }
 
-    pub(super) fn text(&mut self) -> Result<String, FormatError> {
+    pub(in crate::document) fn text(&mut self) -> Result<String, FormatError> {
         let malformed = self.fail(Problem::Malformed);
         let text = self.rest.trim_start_matches(' ');
         let mut characters = text.strip_prefix('"').ok_or(malformed)?.chars();
@@ -123,7 +128,7 @@ impl<'a> Line<'a> {
         Ok(value)
     }
 
-    pub(super) fn finish(&self) -> Result<(), FormatError> {
+    pub(in crate::document) fn finish(&self) -> Result<(), FormatError> {
         if self.is_done() {
             Ok(())
         } else {

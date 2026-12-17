@@ -79,12 +79,12 @@ impl Studio {
             self.status = "Not confirmed · the file could not be read back as written";
             return Task::none();
         }
-        match self
-            .workspace
-            .get(key)
-            .and_then(|document| document.binding().cloned())
-        {
-            Some(Binding { path, base }) => self.publish(key, after, path, Expect::Matches(base)),
+        let bound = self.workspace.get(key).and_then(|document| {
+            let path = document.binding()?.path.clone();
+            Some((path, document.expected_base()?))
+        });
+        match bound {
+            Some((path, base)) => self.publish(key, after, path, Expect::Matches(base)),
             None => self.browse(super::Purpose::Save { key, after }),
         }
     }

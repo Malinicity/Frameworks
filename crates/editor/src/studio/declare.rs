@@ -3,28 +3,37 @@
 //! Every change is prepared as a plan by the document. One that removes
 //! nodes, connections or graphs waits for a decision; the rest commit at once.
 
+mod actions;
+mod shape;
 mod state;
 #[cfg(test)]
 mod tests;
 
-pub(super) use state::{Declarations, PortRow};
+pub(super) use shape::PortRow;
+pub(super) use state::Declarations;
 
 use super::files::Dialog;
 use super::{DockTab, Message, RightTab, Studio};
 use crate::graph::CameraAction;
 use iced::Task;
-use visual::authoring::{PortDraft, Refactor, StructureError};
-use visual::document::GraphId;
+use visual::authoring::{Extraction, Refactor, StructureError};
+use visual::document::{DocumentId, GraphId};
 use visual::graph::{
     DataType, Edit, Endpoint, GraphError, Kind, Literal, NodeId, Position, SymbolId,
 };
-use visual::semantic::{Access, Scope};
+use visual::semantic::{Access, Visibility};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NewSymbol {
     Member,
     Local(SymbolId),
+    ClassMember(SymbolId),
     Function,
+    Structure,
+    Enumeration,
+    Class,
+    Signal(Option<SymbolId>),
+    Macro,
 }
 
 /// One change to the signature form, which is applied as a whole.
@@ -33,6 +42,7 @@ pub enum PortEdit {
     Add,
     Name(usize, String),
     Type(usize, DataType),
+    Execution(usize, bool),
     Value(usize, String),
     Remove(usize),
     Raise(usize),
@@ -64,6 +74,17 @@ pub enum Act {
     NodeValue(String),
     CommitNodeValue,
     NodeFlag(bool),
+    Visibility(Visibility),
+    Owner(Option<SymbolId>),
+    Base(Option<SymbolId>),
+    Override(Option<SymbolId>),
+    Extract(Extraction),
+    Expand,
+    Split(Endpoint, bool),
+    Recombine,
+    Replace,
+    /// Refer to a public class that another open document declares.
+    Import(DocumentId, SymbolId),
 }
 
 impl Studio {
@@ -92,23 +113,16 @@ impl Studio {
                     self.refactor(&Refactor::SetAccess { id, access }, "Access changed");
                 }
             }
-            Act::Delete(id) => {
-                let refactor = if self.function_graph(id).is_some() {
-                    Refactor::DeleteFunction(id)
-                } else {
-                    Refactor::DeleteVariable(id)
-                };
-                self.refactor(&refactor, "Declaration deleted · Ctrl+Z restores it");
-            }
+            Act::Delete(id) => self.delete_symbol(id),
             Act::Duplicate(id) => return self.duplicate_symbol(id),
             Act::Place(kind) => return self.update(Message::Add(kind)),
             Act::OpenBody(id) => {
-                if let Some(graph) = self.function_graph(id) {
+                if let Some(graph) = self.body_graph(id) {
                     return self.go_to(graph, None);
                 }
             }
-            Act::Port(output, edit) => self.declarations.edit_signature(output, edit),
-            Act::ApplySignature => self.apply_signature(),
+            Act::Port(output, edit) => self.declarations.edit_form(output, edit),
+            Act::ApplySignature => self.apply_form(),
             Act::ResetSignature => self.declarations.forget_buffers(),
             Act::References(id) => {
                 self.inspect_symbol(id);
@@ -117,6 +131,7 @@ impl Studio {
                 return self.reset_dock_scroll();
             }
             Act::Definition => self.go_to_definition(),
+            Act::Import(document, class) => self.import_class(document, class),
             Act::Goto(graph, node) => return self.go_to(graph, node),
             Act::Promote(endpoint, output) => self.promote(endpoint, output),
             Act::NodeValue(value) => self.declarations.node_value = value,
@@ -127,6 +142,15 @@ impl Studio {
                     self.commit(revision, Edit::Literal(id, Literal::Boolean(flag)));
                 }
             }
+            Act::Visibility(_)
+            | Act::Owner(_)
+            | Act::Base(_)
+            | Act::Override(_)
+            | Act::Extract(_)
+            | Act::Expand
+            | Act::Split(..)
+            | Act::Recombine
+            | Act::Replace => return self.structural(act),
         }
         Task::none()
     }
@@ -136,61 +160,6 @@ impl Studio {
         self.declarations.select(Some(id));
         self.right = RightTab::Inspector;
         self.inspector = true;
-    }
-
-    fn function_graph(&self, id: SymbolId) -> Option<GraphId> {
-        let document = self.workspace.document()?;
-        let function = document.authoring().symbols().function(id)?;
-        Some(function.graph)
-    }
-
-    fn create_symbol(&mut self, kind: NewSymbol) -> Task<Message> {
-        let (refactor, status) = match kind {
-            NewSymbol::Member => (
-                Refactor::CreateVariable {
-                    scope: Scope::Member,
-                    ty: DataType::Integer,
-                },
-                "Variable created",
-            ),
-            NewSymbol::Local(owner) => (
-                Refactor::CreateVariable {
-                    scope: Scope::Local(owner),
-                    ty: DataType::Integer,
-                },
-                "Local variable created",
-            ),
-            NewSymbol::Function => (Refactor::CreateFunction, "Function created"),
-        };
-        let Some(symbol) = self.refactor(&refactor, status) else {
-            return Task::none();
-        };
-        let task = if kind == NewSymbol::Function {
-            self.shown(status)
-        } else {
-            Task::none()
-        };
-        self.inspect_symbol(symbol);
-        task
-    }
-
-    fn duplicate_symbol(&mut self, id: SymbolId) -> Task<Message> {
-        let function = self.function_graph(id).is_some();
-        let refactor = if function {
-            Refactor::DuplicateFunction(id)
-        } else {
-            Refactor::DuplicateVariable(id)
-        };
-        let Some(copy) = self.refactor(&refactor, "Declaration duplicated") else {
-            return Task::none();
-        };
-        let task = if function {
-            self.shown("Declaration duplicated")
-        } else {
-            Task::none()
-        };
-        self.inspect_symbol(copy);
-        task
     }
 
     /// Commit `refactor`, or ask first if it takes anything away. Returns the
@@ -253,26 +222,6 @@ impl Studio {
         }
     }
 
-    fn rename_symbol(&mut self) {
-        let Some(id) = self.declarations.selected() else {
-            return;
-        };
-        let name = self.declarations.name.clone();
-        let Some(graph) = self.function_graph(id) else {
-            self.refactor(&Refactor::RenameVariable { id, name }, "Variable renamed");
-            return;
-        };
-        let tab = self.workspace.active.with_graph(graph);
-        match self.workspace.rename_graph(tab, &name) {
-            Ok(()) => {
-                self.status = "Function renamed";
-                self.declarations.forget_buffers();
-            }
-            Err(StructureError::Graph(GraphError::NoChange)) => {}
-            Err(error) => self.refuse(error.message()),
-        }
-    }
-
     fn commit_default(&mut self) {
         let Some(document) = self.workspace.document() else {
             return;
@@ -283,43 +232,12 @@ impl Studio {
         let Some(variable) = document.authoring().symbols().variable(id) else {
             return;
         };
-        match Literal::parse(variable.ty(), &self.declarations.value) {
+        let symbols = document.authoring().symbols();
+        match symbols.parse_value(variable.ty(), &self.declarations.value) {
             Ok(value) => {
                 self.refactor(&Refactor::SetDefault { id, value }, "Default changed");
             }
             Err(error) => self.refuse(error.message()),
-        }
-    }
-
-    fn apply_signature(&mut self) {
-        let Some(id) = self.declarations.selected() else {
-            return;
-        };
-        let Some(signature) = self.declarations.signature() else {
-            return;
-        };
-        let drafts = |rows: &[PortRow]| -> Result<Vec<PortDraft>, &'static str> {
-            rows.iter()
-                .map(|row| {
-                    let parsed = Literal::parse(row.ty, &row.value);
-                    Ok(PortDraft {
-                        id: row.id,
-                        name: row.name.clone(),
-                        default: parsed.map_err(|error| error.message())?,
-                    })
-                })
-                .collect()
-        };
-        match (drafts(&signature.inputs), drafts(&signature.outputs)) {
-            (Ok(inputs), Ok(outputs)) => {
-                let refactor = Refactor::SetSignature {
-                    id,
-                    inputs,
-                    outputs,
-                };
-                self.refactor(&refactor, "Signature applied");
-            }
-            (Err(message), _) | (_, Err(message)) => self.refuse(message),
         }
     }
 
@@ -369,15 +287,27 @@ impl Studio {
         let referred = self
             .selected()
             .and_then(|id| self.session().graph().node(id))
-            .and_then(|node| node.kind().symbol());
+            .and_then(|node| node.kind().mentions().next());
         let owner = self.workspace.document().and_then(|document| {
             let symbols = document.authoring().symbols();
             let function = symbols.function_of(self.workspace.active.graph());
             function.map(|function| function.id)
         });
-        match referred.or(owner) {
+        match referred.or(owner).map(|id| self.declaring(id)) {
             Some(id) => self.inspect_symbol(id),
             None => self.status = "Select a node that uses a variable or a function",
+        }
+    }
+
+    /// The declaration that has its own Inspector: a field is edited as part
+    /// of its structure.
+    fn declaring(&self, id: SymbolId) -> SymbolId {
+        let Some(document) = self.workspace.document() else {
+            return id;
+        };
+        match document.authoring().symbols().field(id) {
+            Some((structure, _)) => structure.id,
+            None => id,
         }
     }
 
@@ -392,7 +322,11 @@ impl Studio {
             return;
         };
         let id = node.id();
-        match Literal::parse(ty, &self.declarations.node_value) {
+        let Some(document) = self.workspace.document() else {
+            return;
+        };
+        let symbols = document.authoring().symbols();
+        match symbols.parse_value(ty, &self.declarations.node_value) {
             Ok(value) if node.literal() == Some(&value) => {}
             Ok(value) => {
                 let revision = self.session().revision();

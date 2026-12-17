@@ -370,3 +370,5 @@ fn a_return_added_to_a_body_covers_neither_the_entry_nor_another_return() -> Out
 fn placed(node: &visual::graph::Node) -> (NodeId, iced::Rectangle) {
     (node.id(), crate::graph::node_bounds(node))
 }
+
+mod nominal;

@@ -291,6 +291,70 @@ end document
 
 The function name is the name of its body graph, so it has one source. A port pin is written as `p<identity>`.
 
+## ADR: nominal types, classes, macros and merging
+
+Status: accepted 2026-12-17. Extends the semantic declarations ADR; everything there still holds.
+
+### References
+
+- Orchestrator (`92d72754989e5367a470b29718b46c2d6ed12033`) declares variables, functions and signals keyed by `StringName`. It has no user structures, user enumerations or macro declarations to compare against. Its interpreter is not a candidate (NO-RUNTIME-VM).
+- Unreal Blueprint (public documentation, 5.x): macros have any number of execution and data pins exposed through Inputs and Outputs tunnel nodes and are expanded where they are used; selections collapse to a graph, a function or a macro and can be expanded back; structure pins split and recombine; Make, Break and Set Members operate on structures; Event Dispatchers are typed and bound explicitly. Engine source and the Maps reference page were not inspected.
+- Applied principles: nominal identity, expansion at authoring/compile time instead of a runtime call for macros, tunnels as ordinary typed pins, and refactors that keep wiring by identity.
+
+### Decision
+
+- **Types.** `DataType` adds `Struct(id)`, `Enum(id)`, `Object(id)`, `List(element)`, `Set(key)` and `Map(key, element)`. Types are nominal: two structures with the same fields are different types. Collections are homogeneous and do not nest directly; a structure can carry a collection field. Keys are `i64`, `bool`, `String` or an enumeration. A structure cannot contain itself by value.
+- **Values.** Typed literals are canonical: record fields by identity, set items and map keys sorted and unique. Nesting is bounded at 8 levels and 4,096 values.
+- **Classes.** Single inheritance, acyclic. A document is the implicit owner of declarations that name no class, so existing documents need no migration. Members have public, protected or private visibility, checked against the graph that uses them. An override names the inherited function by identity and must keep its signature. A class of another document is referenced through an explicit `import` record. It is resolved by both identities against the documents the caller supplies (the editor supplies the open ones) into the public and protected members of the class and of its bases; nothing is loaded or resolved by path. An import whose document is not supplied is FW0017, and one whose document no longer declares the class is FW0024.
+- **Signals.** A signal is a typed declaration with parameters. Emit and Handler nodes derive their pins from it.
+- **Macros.** A macro owns a body graph and declares input and output tunnels that carry execution or data. A collapsed graph is the same thing with a parent graph. Macros cannot use themselves, directly or through another macro. They are not functions: they have no frame, no return and no runtime identity.
+- **Refactors.** Create, rename, edit ports/fields/cases/tunnels, move between owners, reparent, override, duplicate, delete, extract (collapse, function, macro), expand, split, recombine and replace are variants of the one `Refactor` plan. They share preview, impact, atomic commit and single-step undo.
+- **Analysis.** Diagnostics `FW0010`–`FW0024` add reachability, fall-through, unavailable values, unassigned locals, loops without exit, missing types, imports, overrides, visibility and macro findings. They are computed over authored graphs; no graph is executed.
+- **Merging.** `document::merge` compares base, local and external content by declaration, graph, node, position, input connection and frame. Changes on one side merge; a subject changed differently on both sides, or deleted on one and used on the other, is a conflict the user decides. The result is admitted like any document and applied as one refactor. The editor keeps the content a document and its file last had in common; an applied merge lets the next Save replace the file it read, and undoing the merge withdraws that.
+
+### Persistence
+
+A document that uses none of the above is still written byte for byte as schema 3 (or older readers' schema). Otherwise it is schema 4, which adds, after variables and functions and in this order: `struct`, `enum`, `signal`, `class`, `import` and `macro` records. Older builds refuse schema 4 as an unknown version. There is no in-place migration: opening never rewrites a file.
+
+```text
+variable 0 class=7 mutable private "armor" struct=2 {...}
+function 3 graph=1 owner=7 protected overrides=5
+struct 2 "DamageInfo"
+field 4 "amount" f32 12.5
+end struct
+enum 8 "DamageKind" next=2
+case 9 0 "Physical"
+case 10 1 "Fire"
+end enum
+signal 11 "DamageReceived" owner=7
+input 12 "info" struct=2 {...}
+end signal
+class 7 "CharacterStats" base=6
+import 6 "Actor" document=96d8577ff5f3b572d2d48f142ce858d5 symbol=3
+macro 13 graph=2 parent=0
+input 14 "in" exec
+output 15 "amount" f32 0.0
+end macro
+```
+
+Type words are `struct=<id>`, `enum=<id>`, `object=<id>`, `list:<type>`, `set:<type>` and `map:<key>:<type>`. Limits are those of schema 3 plus 32 fields or ports per declaration, 64 cases per enumeration and 4,096 declared identities per document. Unknown records, truncated content and dangling structural references reject the whole file.
+
+### Semantic input for the AOT compiler
+
+What a future compiler may assume about an admitted document without diagnostics of error severity. Nothing here is implemented as execution.
+
+- **Argument order** is declaration order of ports. **Evaluation** of data inputs is left to right in that order, after the node is reached by execution; pure nodes are evaluated on demand by their consumers and have no effects, so a compiler may share or repeat them.
+- **Short-circuit** is not implied by any data node. Conditional evaluation exists only through execution nodes (Branch, Switch).
+- **Joins.** An execution input may have several predecessors. A value is available at a node only if its producer dominates the use (`FW0013`); there are no implicit phi values.
+- **Initialization.** Members start from their declared default. Locals must be assigned on every path before they are read (`FW0014`).
+- **Returns.** A function body that declares results reaches a Return on every path (`FW0011`); all Returns carry the full result list.
+- **Numeric behavior** (`i64` overflow, division by zero, float-to-integer casts) is not defined by the document model and is **backend-dependent** until the compiler ADR fixes it. There are no implicit conversions.
+- **Nominality.** Structure, enumeration and class compatibility is by identity; class references accept subclasses.
+- **Collections** have value semantics in authored data. Set and map literals are canonical; iteration order of runtime collections is **backend-dependent**.
+- **Scopes.** Locals are visible in their function body and the collapsed graphs inside it. **Macros** are expanded before lowering, once per use, with tunnels replaced by the connections of the use.
+- **Latency and effects.** No node in this catalog suspends. Effects happen only on nodes with execution pins; emitting a signal is an effect whose handler order is **backend-dependent**.
+- **Visibility and override** are resolved statically by identity. Whether dispatch of an overridden function is static or a vtable is a backend decision; it must not introduce a graph interpreter.
+
 ## Working with documents
 
 | Action | Menu | Shortcut |

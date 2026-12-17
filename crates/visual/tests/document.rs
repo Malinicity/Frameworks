@@ -379,7 +379,7 @@ fn every_truncation_is_rejected() -> Outcome {
 fn incompatible_and_unknown_content_is_rejected() -> Outcome {
     let cases = [
         (
-            altered("frameworks-document 1", "frameworks-document 4"),
+            altered("frameworks-document 1", "frameworks-document 5"),
             Problem::NewerSchema,
         ),
         (

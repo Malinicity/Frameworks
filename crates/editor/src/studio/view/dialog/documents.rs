@@ -83,7 +83,7 @@ pub(super) fn recent(list: &RecentList, buttons: Buttons) -> Element<'_, Message
     card("Open recent", body.push(actions))
 }
 
-fn location(path: &Path) -> Element<'_, Message> {
+pub(super) fn location(path: &Path) -> Element<'_, Message> {
     text(storage::display(path))
         .size(12)
         .wrapping(text::Wrapping::Glyph)

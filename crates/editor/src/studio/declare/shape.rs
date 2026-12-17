@@ -1,0 +1,253 @@
+//! The ports of the selected declaration as rows of a form: parameters and
+//! results of a function, fields of a structure, cases of an enumeration,
+//! parameters of a signal or tunnels of a macro. The form is applied as one
+//! refactor.
+
+use visual::authoring::{CaseDraft, PortDraft, Refactor, TunnelDraft};
+use visual::graph::{DataType, Literal, SymbolId};
+use visual::semantic::{Carries, Case, MAX_PORTS, Port, Symbols, Tunnel};
+
+use super::PortEdit;
+
+/// One row as it is being typed.
+#[derive(Clone, Debug)]
+pub struct PortRow {
+    pub id: Option<SymbolId>,
+    pub name: String,
+    pub ty: DataType,
+    pub value: String,
+    /// A tunnel that carries execution instead of a value.
+    pub execution: bool,
+}
+
+impl PortRow {
+    fn of(port: &Port, symbols: &Symbols) -> Self {
+        Self {
+            id: Some(port.id),
+            name: String::from(&*port.name),
+            ty: port.ty(),
+            value: symbols.value_text(&port.default),
+            execution: false,
+        }
+    }
+
+    fn case(case: &Case) -> Self {
+        Self {
+            id: Some(case.id),
+            name: String::from(&*case.name),
+            ty: DataType::Integer,
+            value: String::new(),
+            execution: false,
+        }
+    }
+
+    fn tunnel(tunnel: &Tunnel, symbols: &Symbols) -> Self {
+        let (ty, value, execution) = match &tunnel.carries {
+            Carries::Execution => (DataType::Integer, String::new(), true),
+            Carries::Data(held) => (held.data_type(), symbols.value_text(held), false),
+        };
+        Self {
+            id: Some(tunnel.id),
+            name: String::from(&*tunnel.name),
+            ty,
+            value,
+            execution,
+        }
+    }
+}
+
+/// The declared ports a form was loaded from.
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum Source {
+    Function(Vec<Port>, Vec<Port>),
+    Fields(Vec<Port>),
+    Parameters(Vec<Port>),
+    Cases(Vec<Case>),
+    Tunnels(Vec<Tunnel>, Vec<Tunnel>),
+}
+
+fn source_of(symbols: &Symbols, id: SymbolId) -> Option<Source> {
+    if let Some(item) = symbols.function(id) {
+        Some(Source::Function(item.inputs.clone(), item.outputs.clone()))
+    } else if let Some(item) = symbols.structure(id) {
+        Some(Source::Fields(item.fields.clone()))
+    } else if let Some(item) = symbols.signal(id) {
+        Some(Source::Parameters(item.parameters.clone()))
+    } else if let Some(item) = symbols.enumeration(id) {
+        Some(Source::Cases(item.cases.clone()))
+    } else {
+        let item = symbols.expansion(id)?;
+        Some(Source::Tunnels(item.inputs.clone(), item.outputs.clone()))
+    }
+}
+
+#[derive(Debug)]
+pub struct Form {
+    pub inputs: Vec<PortRow>,
+    pub outputs: Vec<PortRow>,
+    source: Source,
+}
+
+impl Form {
+    /// The form of `id`, or `None` if that declaration has no ports to edit.
+    pub fn of(symbols: &Symbols, id: SymbolId) -> Option<Self> {
+        let source = source_of(symbols, id)?;
+        let ports = |ports: &[Port]| {
+            let rows = ports.iter().map(|port| PortRow::of(port, symbols));
+            rows.collect::<Vec<_>>()
+        };
+        let tunnels = |tunnels: &[Tunnel]| {
+            let rows = tunnels.iter().map(|t| PortRow::tunnel(t, symbols));
+            rows.collect::<Vec<_>>()
+        };
+        let (inputs, outputs) = match &source {
+            Source::Function(inputs, outputs) => (ports(inputs), ports(outputs)),
+            Source::Fields(fields) | Source::Parameters(fields) => (ports(fields), Vec::new()),
+            Source::Cases(cases) => (cases.iter().map(PortRow::case).collect(), Vec::new()),
+            Source::Tunnels(inputs, outputs) => (tunnels(inputs), tunnels(outputs)),
+        };
+        Some(Self {
+            inputs,
+            outputs,
+            source,
+        })
+    }
+
+    pub fn is_of(&self, symbols: &Symbols, id: SymbolId) -> bool {
+        source_of(symbols, id).as_ref() == Some(&self.source)
+    }
+
+    /// Apply one keystroke or button to the rows. Returns why not, if refused.
+    pub fn edit(&mut self, output: bool, edit: PortEdit) -> Option<&'static str> {
+        let base = match (&self.source, output) {
+            (Source::Function(..), true) => "result",
+            (Source::Function(..) | Source::Parameters(_), false) => "value",
+            (Source::Fields(_), _) => "field",
+            (Source::Cases(_), _) => "case",
+            (_, true) => "output",
+            _ => "input",
+        };
+        let rows = if output {
+            &mut self.outputs
+        } else {
+            &mut self.inputs
+        };
+        match edit {
+            PortEdit::Add if rows.len() < MAX_PORTS => {
+                let mut name = String::from(base);
+                if !rows.is_empty() {
+                    name.push('_');
+                    name.push_str(&(rows.len() + 1).to_string());
+                }
+                rows.push(PortRow {
+                    id: None,
+                    name,
+                    ty: DataType::Integer,
+                    value: Literal::default_of(DataType::Integer).text(),
+                    execution: false,
+                });
+            }
+            PortEdit::Add => return Some("A declaration takes at most 32 of each"),
+            PortEdit::Name(index, name) => {
+                if let Some(row) = rows.get_mut(index) {
+                    row.name = name;
+                }
+            }
+            PortEdit::Type(index, ty) => {
+                if let Some(row) = rows.get_mut(index)
+                    && row.ty != ty
+                {
+                    row.ty = ty;
+                    row.value = if ty.is_primitive() {
+                        Literal::default_of(ty).text()
+                    } else {
+                        String::new()
+                    };
+                }
+            }
+            PortEdit::Execution(index, execution) => {
+                if let Some(row) = rows.get_mut(index) {
+                    row.execution = execution;
+                }
+            }
+            PortEdit::Value(index, value) => {
+                if let Some(row) = rows.get_mut(index) {
+                    row.value = value;
+                }
+            }
+            PortEdit::Remove(index) => {
+                if index < rows.len() {
+                    rows.remove(index);
+                }
+            }
+            PortEdit::Raise(index) => {
+                if index > 0 && index < rows.len() {
+                    rows.swap(index - 1, index);
+                }
+            }
+        }
+        None
+    }
+
+    /// The refactor that makes the declaration `id` look like these rows.
+    pub fn refactor(&self, symbols: &Symbols, id: SymbolId) -> Result<Refactor, &'static str> {
+        let ports = |rows: &[PortRow]| -> Result<Vec<PortDraft>, &'static str> {
+            let draft = |row: &PortRow| {
+                let parsed = symbols.parse_value(row.ty, &row.value);
+                Ok(PortDraft {
+                    id: row.id,
+                    name: row.name.clone(),
+                    default: parsed.map_err(|error| error.message())?,
+                })
+            };
+            rows.iter().map(draft).collect()
+        };
+        let tunnels = |rows: &[PortRow]| -> Result<Vec<TunnelDraft>, &'static str> {
+            let draft = |row: &PortRow| {
+                let carries = if row.execution {
+                    Carries::Execution
+                } else {
+                    let parsed = symbols.parse_value(row.ty, &row.value);
+                    Carries::Data(parsed.map_err(|error| error.message())?)
+                };
+                Ok(TunnelDraft {
+                    id: row.id,
+                    name: row.name.clone(),
+                    carries,
+                })
+            };
+            rows.iter().map(draft).collect()
+        };
+        Ok(match self.source {
+            Source::Function(..) => Refactor::SetSignature {
+                id,
+                inputs: ports(&self.inputs)?,
+                outputs: ports(&self.outputs)?,
+            },
+            Source::Fields(_) => Refactor::SetFields {
+                id,
+                fields: ports(&self.inputs)?,
+            },
+            Source::Parameters(_) => Refactor::SetParameters {
+                id,
+                parameters: ports(&self.inputs)?,
+            },
+            Source::Cases(_) => Refactor::SetCases {
+                id,
+                cases: self
+                    .inputs
+                    .iter()
+                    .map(|row| CaseDraft {
+                        id: row.id,
+                        name: row.name.clone(),
+                    })
+                    .collect(),
+            },
+            Source::Tunnels(..) => Refactor::SetTunnels {
+                id,
+                inputs: tunnels(&self.inputs)?,
+                outputs: tunnels(&self.outputs)?,
+            },
+        })
+    }
+}

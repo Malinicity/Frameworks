@@ -25,7 +25,7 @@ impl SymbolId {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Pin {
     Enter,
     Next,
@@ -42,6 +42,10 @@ pub enum Pin {
     Completed,
     In,
     Out,
+    Index,
+    Key,
+    Found,
+    Item,
     /// A parameter or result of a declared function.
     Port(SymbolId),
 }
@@ -64,6 +68,10 @@ impl Pin {
             Self::Completed => "Completed",
             Self::In => "In",
             Self::Out => "Out",
+            Self::Index => "Index",
+            Self::Key => "Key",
+            Self::Found => "Found",
+            Self::Item => "Item",
             Self::Port(_) => "Port",
         }
     }
@@ -191,53 +199,69 @@ impl Kind {
     /// declaration have no ports until they are resolved against it.
     pub const fn contract(self) -> &'static Contract {
         match self {
-            Self::Damage => contract!("On Damage Received", [], [Next: Execution, Amount: Float]),
-            Self::Health => contract!("Get Health", [], [Value: Float]),
+            Self::Damage => contract!("On Damage Received", [], [Next: Execution, Amount: FLOAT]),
+            Self::Health => contract!("Get Health", [], [Value: FLOAT]),
             Self::Subtract => {
-                contract!("Subtract (Pure)", [Left: Float, Right: Float], [Result: Float])
+                contract!("Subtract (Pure)", [Left: FLOAT, Right: FLOAT], [Result: FLOAT])
             }
             Self::SetHealth => {
-                contract!("Set Health", [Enter: Execution, Value: Float], [Next: Execution])
+                contract!("Set Health", [Enter: Execution, Value: FLOAT], [Next: Execution])
             }
             Self::Compare => {
-                contract!("Health ≤ 0", [Left: Float, Right: Float], [Result: Boolean])
+                contract!("Health ≤ 0", [Left: FLOAT, Right: FLOAT], [Result: BOOLEAN])
             }
             Self::Branch => {
-                contract!("Branch", [Enter: Execution, Condition: Boolean], [True: Execution, False: Execution])
+                contract!("Branch", [Enter: Execution, Condition: BOOLEAN], [True: Execution, False: Execution])
             }
             Self::Death => contract!("Handle Death", [Enter: Execution], [Next: Execution]),
-            Self::Print => contract!("Print", [Enter: Execution, Message: Text], [Next: Execution]),
-            Self::Constant => contract!("Float Constant", [], [Value: Float]),
-            Self::Add => contract!("Add (Pure)", [Left: Float, Right: Float], [Result: Float]),
+            Self::Print => contract!("Print", [Enter: Execution, Message: TEXT], [Next: Execution]),
+            Self::Constant => contract!("Float Constant", [], [Value: FLOAT]),
+            Self::Add => contract!("Add (Pure)", [Left: FLOAT, Right: FLOAT], [Result: FLOAT]),
             Self::Multiply => {
-                contract!("Multiply (Pure)", [Left: Float, Right: Float], [Result: Float])
+                contract!("Multiply (Pure)", [Left: FLOAT, Right: FLOAT], [Result: FLOAT])
             }
-            Self::Boolean => contract!("Boolean", [], [Value: Boolean]),
+            Self::Boolean => contract!("Boolean", [], [Value: BOOLEAN]),
             Self::Delay => {
-                contract!("Await Timer", [Enter: Execution, Seconds: Float], [Completed: Execution])
+                contract!("Await Timer", [Enter: Execution, Seconds: FLOAT], [Completed: Execution])
             }
-            Self::Reroute => contract!("Reroute", [In: Float], [Out: Float]),
+            Self::Reroute => contract!("Reroute", [In: FLOAT], [Out: FLOAT]),
             Self::Function => contract!("Function", [Enter: Execution], [Next: Execution]),
             Self::Macro => contract!("Macro", [Enter: Execution], [Next: Execution]),
-            Self::Literal(DataType::Float) => contract!("f32 Literal", [], [Value: Float]),
-            Self::Literal(DataType::Integer) => contract!("i64 Literal", [], [Value: Integer]),
-            Self::Literal(DataType::Boolean) => contract!("bool Literal", [], [Value: Boolean]),
-            Self::Literal(DataType::Text) => contract!("String Literal", [], [Value: Text]),
+            Self::Literal(DataType::Float) => contract!("f32 Literal", [], [Value: FLOAT]),
+            Self::Literal(DataType::Integer) => contract!("i64 Literal", [], [Value: INTEGER]),
+            Self::Literal(DataType::Boolean) => contract!("bool Literal", [], [Value: BOOLEAN]),
+            Self::Literal(DataType::Text) => contract!("String Literal", [], [Value: TEXT]),
             Self::AddInteger => {
-                contract!("Add i64 (Pure)", [Left: Integer, Right: Integer], [Result: Integer])
+                contract!("Add i64 (Pure)", [Left: INTEGER, Right: INTEGER], [Result: INTEGER])
             }
             Self::SubtractInteger => {
-                contract!("Subtract i64 (Pure)", [Left: Integer, Right: Integer], [Result: Integer])
+                contract!("Subtract i64 (Pure)", [Left: INTEGER, Right: INTEGER], [Result: INTEGER])
             }
             Self::MultiplyInteger => {
-                contract!("Multiply i64 (Pure)", [Left: Integer, Right: Integer], [Result: Integer])
+                contract!("Multiply i64 (Pure)", [Left: INTEGER, Right: INTEGER], [Result: INTEGER])
             }
-            Self::ToFloat => contract!("To f32 (Pure)", [Value: Integer], [Result: Float]),
+            Self::ToFloat => contract!("To f32 (Pure)", [Value: INTEGER], [Result: FLOAT]),
+            Self::Merge => {
+                contract!("Merge", [Left: Execution, Right: Execution], [Next: Execution])
+            }
+            Self::Literal(_) => contract!("Literal", [], []),
             Self::Get(_) => contract!("Get variable", [], []),
             Self::Set(_) => contract!("Set variable", [], []),
             Self::Call(_) => contract!("Call function", [], []),
             Self::Entry(_) => contract!("Function entry", [], []),
             Self::Return(_) => contract!("Return", [], []),
+            Self::Make(_) => contract!("Make structure", [], []),
+            Self::Break(_) => contract!("Break structure", [], []),
+            Self::Field(_) => contract!("Get field", [], []),
+            Self::With(_) => contract!("Set field", [], []),
+            Self::Switch(_) => contract!("Switch", [], []),
+            Self::Equal(_) => contract!("Equal", [], []),
+            Self::Collection(..) => contract!("Collection", [], []),
+            Self::Emit(_) => contract!("Emit signal", [], []),
+            Self::Handler(_) => contract!("On signal", [], []),
+            Self::Expand(_) => contract!("Macro", [], []),
+            Self::Inputs(_) => contract!("Inputs", [], []),
+            Self::Outputs(_) => contract!("Outputs", [], []),
         }
     }
 }

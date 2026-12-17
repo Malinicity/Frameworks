@@ -1,18 +1,27 @@
-//! Declarations a document owns: variables, functions and their signatures.
+//! Declarations a document owns: variables, functions and their signatures,
+//! nominal types, signals, classes and macros.
 //!
 //! Declarations are typed authoring data with persistent identities. They are
 //! resolved statically into node contracts and diagnostics, the input a future
 //! ahead-of-time compiler needs. Nothing in this crate evaluates them.
 
 mod admission;
+mod classes;
+mod notation;
 mod resolve;
+mod types;
+mod values;
 
 pub use admission::{SymbolError, valid_identifier};
+pub use classes::unqualified;
+pub use types::{
+    Carries, Case, Class, Enumeration, Import, MAX_CASES, Macro, Signal, Structure, Tunnel,
+};
 
 use crate::document::GraphId;
 use crate::graph::{DataType, Literal, SymbolId};
 
-/// Declarations admitted in one document, functions and variables together.
+/// Top-level declarations admitted in one document, of all kinds together.
 pub const MAX_SYMBOLS: usize = 4_096;
 pub use crate::graph::MAX_PORTS;
 
@@ -40,39 +49,71 @@ impl std::fmt::Display for Access {
     }
 }
 
+/// From where a class member may be used.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Visibility {
+    #[default]
+    Public,
+    /// The declaring class and the classes that inherit from it.
+    Protected,
+    /// The declaring class only.
+    Private,
+}
+
+impl Visibility {
+    pub const ALL: [Self; 3] = [Self::Public, Self::Protected, Self::Private];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Public => "Public",
+            Self::Protected => "Protected",
+            Self::Private => "Private",
+        }
+    }
+}
+
+impl std::fmt::Display for Visibility {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.label())
+    }
+}
+
 /// Where a variable is declared, which decides where it is visible.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Scope {
-    /// Visible from every graph of the document.
+    /// A member of the document itself, visible from every graph.
     #[default]
     Member,
-    /// Visible only from the graph of this function.
+    /// Visible only from the body of this function.
     Local(SymbolId),
+    /// A member of this class, visible as its visibility allows.
+    Class(SymbolId),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Variable {
     pub id: SymbolId,
     pub name: Box<str>,
+    /// States the declared type, with or without a value.
     pub default: Literal,
     pub access: Access,
     pub scope: Scope,
+    pub visibility: Visibility,
 }
 
 impl Variable {
-    /// The declared type, which is the type of the default value.
     pub const fn ty(&self) -> DataType {
         self.default.data_type()
     }
 }
 
-/// A parameter or a result. Its identity names the pin it becomes.
+/// A parameter, a result or a field. Its identity names the pin it becomes.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Port {
     pub id: SymbolId,
     pub name: Box<str>,
-    /// Carries the type, and for a parameter the value used when a call
-    /// leaves its input unconnected.
+    /// States the declared type, with or without a value. For a parameter the
+    /// value is used when a call leaves its input unconnected.
     pub default: Literal,
 }
 
@@ -82,13 +123,34 @@ impl Port {
     }
 }
 
-/// A function and the graph that holds its body. Its name is that graph's name.
+/// A function and the graph that holds its body. Its name is that graph's
+/// name, qualified by the class name when a class owns it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Function {
     pub id: SymbolId,
     pub graph: GraphId,
     pub inputs: Vec<Port>,
     pub outputs: Vec<Port>,
+    /// The class that declares it, or `None` for the document itself.
+    pub owner: Option<SymbolId>,
+    pub visibility: Visibility,
+    /// The inherited function this one replaces.
+    pub overrides: Option<SymbolId>,
+}
+
+impl Function {
+    /// A public function of the document itself, without parameters.
+    pub const fn new(id: SymbolId, graph: GraphId) -> Self {
+        Self {
+            id,
+            graph,
+            inputs: Vec::new(),
+            outputs: Vec::new(),
+            owner: None,
+            visibility: Visibility::Public,
+            overrides: None,
+        }
+    }
 }
 
 /// Every declaration of a document, each list in ascending identity order.
@@ -96,19 +158,73 @@ pub struct Function {
 pub struct Symbols {
     pub variables: Vec<Variable>,
     pub functions: Vec<Function>,
+    pub structures: Vec<Structure>,
+    pub enumerations: Vec<Enumeration>,
+    pub signals: Vec<Signal>,
+    pub classes: Vec<Class>,
+    pub imports: Vec<Import>,
+    pub macros: Vec<Macro>,
+}
+
+fn find<T>(items: &[T], id: SymbolId, of: impl Fn(&T) -> SymbolId) -> Option<&T> {
+    items.iter().find(|item| of(item) == id)
 }
 
 impl Symbols {
     pub fn is_empty(&self) -> bool {
-        self.variables.is_empty() && self.functions.is_empty()
+        self.len() == 0
+    }
+
+    /// How many top-level declarations the table holds.
+    pub fn len(&self) -> usize {
+        self.variables.len()
+            + self.functions.len()
+            + self.structures.len()
+            + self.enumerations.len()
+            + self.signals.len()
+            + self.classes.len()
+            + self.imports.len()
+            + self.macros.len()
     }
 
     pub fn variable(&self, id: SymbolId) -> Option<&Variable> {
-        self.variables.iter().find(|variable| variable.id == id)
+        find(&self.variables, id, |item| item.id)
     }
 
     pub fn function(&self, id: SymbolId) -> Option<&Function> {
-        self.functions.iter().find(|function| function.id == id)
+        find(&self.functions, id, |item| item.id)
+    }
+
+    pub fn structure(&self, id: SymbolId) -> Option<&Structure> {
+        find(&self.structures, id, |item| item.id)
+    }
+
+    pub fn enumeration(&self, id: SymbolId) -> Option<&Enumeration> {
+        find(&self.enumerations, id, |item| item.id)
+    }
+
+    pub fn signal(&self, id: SymbolId) -> Option<&Signal> {
+        find(&self.signals, id, |item| item.id)
+    }
+
+    pub fn class(&self, id: SymbolId) -> Option<&Class> {
+        find(&self.classes, id, |item| item.id)
+    }
+
+    pub fn import(&self, id: SymbolId) -> Option<&Import> {
+        find(&self.imports, id, |item| item.id)
+    }
+
+    pub fn expansion(&self, id: SymbolId) -> Option<&Macro> {
+        find(&self.macros, id, |item| item.id)
+    }
+
+    /// The structure that declares `field`, with the field.
+    pub fn field(&self, field: SymbolId) -> Option<(&Structure, &Port)> {
+        self.structures.iter().find_map(|structure| {
+            let found = structure.fields.iter().find(|port| port.id == field)?;
+            Some((structure, found))
+        })
     }
 
     /// The function whose body is `graph`.
@@ -116,6 +232,11 @@ impl Symbols {
         self.functions
             .iter()
             .find(|function| function.graph == graph)
+    }
+
+    /// The macro or collapsed graph whose body is `graph`.
+    pub fn macro_of(&self, graph: GraphId) -> Option<&Macro> {
+        self.macros.iter().find(|item| item.graph == graph)
     }
 
     pub fn members(&self) -> impl Iterator<Item = &Variable> {
@@ -128,5 +249,19 @@ impl Symbols {
         self.variables
             .iter()
             .filter(move |variable| variable.scope == Scope::Local(function))
+    }
+
+    /// Whether `id` names a top-level declaration, a field or a case: anything
+    /// a node can refer to.
+    pub fn declares(&self, id: SymbolId) -> bool {
+        self.variable(id).is_some()
+            || self.function(id).is_some()
+            || self.structure(id).is_some()
+            || self.enumeration(id).is_some()
+            || self.signal(id).is_some()
+            || self.class(id).is_some()
+            || self.import(id).is_some()
+            || self.expansion(id).is_some()
+            || self.field(id).is_some()
     }
 }

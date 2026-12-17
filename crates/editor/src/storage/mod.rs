@@ -116,7 +116,7 @@ impl StoreError {
 pub struct Loaded {
     pub path: PathBuf,
     pub base: Base,
-    pub document: DocumentData,
+    pub document: Box<DocumentData>,
 }
 
 /// Unpredictable value from the standard library's randomly keyed hasher.

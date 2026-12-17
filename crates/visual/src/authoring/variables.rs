@@ -7,7 +7,7 @@ use crate::graph::{
     DataType, Endpoint, GraphError, Kind, Literal, NodeTemplate, Pin, Position, Rewrite, SymbolId,
     Wire,
 };
-use crate::semantic::{Access, Scope, SymbolError, Variable, valid_identifier};
+use crate::semantic::{Access, Scope, SymbolError, Variable, Visibility, valid_identifier};
 
 impl Authoring {
     /// A name no declaration or graph of the document uses: `base`, then
@@ -15,15 +15,27 @@ impl Authoring {
     pub(super) fn free_symbol_name(&self, base: &str) -> Box<str> {
         let taken = |name: &str| {
             let symbols = &self.symbols;
-            self.slots.iter().any(|slot| same_name(&slot.name, name))
-                || symbols
-                    .variables
-                    .iter()
-                    .any(|variable| same_name(&variable.name, name))
-                || symbols.functions.iter().any(|function| {
-                    let ports = function.inputs.iter().chain(&function.outputs);
-                    ports.into_iter().any(|port| same_name(&port.name, name))
-                })
+            let graphs = self
+                .slots
+                .iter()
+                .map(|slot| crate::semantic::unqualified(&slot.name));
+            let variables = symbols.variables.iter().map(|item| &*item.name);
+            let ports = symbols.functions.iter();
+            let ports = ports.flat_map(|f| f.inputs.iter().chain(&f.outputs));
+            let signals = symbols.signals.iter().map(|item| &*item.name);
+            let structures = symbols.structures.iter().map(|item| &*item.name);
+            let enumerations = symbols.enumerations.iter().map(|item| &*item.name);
+            let classes = symbols.classes.iter().map(|item| &*item.name);
+            let imports = symbols.imports.iter().map(|item| &*item.name);
+            graphs
+                .chain(variables)
+                .chain(ports.map(|port| &*port.name))
+                .chain(signals)
+                .chain(structures)
+                .chain(enumerations)
+                .chain(classes)
+                .chain(imports)
+                .any(|other| same_name(other, name))
         };
         let mut name: String = base.chars().take(56).collect();
         let stem = name.len();
@@ -75,10 +87,12 @@ impl Authoring {
             name: self.free_symbol_name(match scope {
                 Scope::Member => "variable",
                 Scope::Local(_) => "local",
+                Scope::Class(_) => "member",
             }),
             default: Literal::default_of(ty),
             access: Access::ReadWrite,
             scope,
+            visibility: Visibility::Public,
         });
         draft.outcome.symbol = Some(id);
         Ok(draft)
@@ -188,6 +202,7 @@ impl Authoring {
             default: Literal::default_of(ty),
             access: Access::ReadWrite,
             scope: Scope::Member,
+            visibility: Visibility::Public,
         });
         let (kind, offset) = if output {
             (Kind::Set(id), 270)

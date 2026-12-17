@@ -1,0 +1,237 @@
+//! Drafts of the changes that concern structures, enumerations and signals.
+
+use super::plan::{CaseDraft, Draft, PortDraft};
+use super::{Authoring, StructureError};
+use crate::graph::{GraphError, SymbolId};
+use crate::semantic::{
+    Enumeration, Port, Signal, Structure, SymbolError, Visibility, valid_identifier,
+};
+
+/// The ports an editor proposes, keeping the identity of those it continues
+/// and allocating one for each new port.
+pub(super) fn proposed_ports(
+    draft: &mut Draft,
+    proposed: &[PortDraft],
+    existing: &[Port],
+) -> Result<Vec<Port>, StructureError> {
+    let mut result: Vec<Port> = Vec::new();
+    for port in proposed {
+        let id = match port.id {
+            Some(id) => {
+                let kept = existing.iter().any(|known| known.id == id);
+                if !kept || result.iter().any(|taken| taken.id == id) {
+                    return Err(StructureError::MissingSymbol);
+                }
+                id
+            }
+            None => draft.allocate()?,
+        };
+        result.push(Port {
+            id,
+            name: port.name.as_str().into(),
+            default: port.default.clone(),
+        });
+    }
+    Ok(result)
+}
+
+fn unchanged() -> StructureError {
+    GraphError::NoChange.into()
+}
+
+impl Authoring {
+    pub(super) fn create_structure(&self) -> Result<Draft, StructureError> {
+        let mut draft = self.draft();
+        let id = draft.allocate()?;
+        draft.symbols.structures.push(Structure {
+            id,
+            name: self.free_symbol_name("Structure"),
+            fields: Vec::new(),
+        });
+        draft.outcome.symbol = Some(id);
+        Ok(draft)
+    }
+
+    pub(super) fn create_enumeration(&self) -> Result<Draft, StructureError> {
+        let mut draft = self.draft();
+        let id = draft.allocate()?;
+        draft.symbols.enumerations.push(Enumeration {
+            id,
+            name: self.free_symbol_name("Enumeration"),
+            next: 0,
+            cases: Vec::new(),
+        });
+        draft.outcome.symbol = Some(id);
+        Ok(draft)
+    }
+
+    pub(super) fn create_signal(&self, owner: Option<SymbolId>) -> Result<Draft, StructureError> {
+        if let Some(class) = owner {
+            self.symbols
+                .class(class)
+                .ok_or(StructureError::MissingSymbol)?;
+        }
+        let mut draft = self.draft();
+        let id = draft.allocate()?;
+        draft.symbols.signals.push(Signal {
+            id,
+            name: self.free_symbol_name("signal"),
+            owner,
+            visibility: Visibility::Public,
+            parameters: Vec::new(),
+        });
+        draft.outcome.symbol = Some(id);
+        Ok(draft)
+    }
+
+    pub(super) fn set_fields(
+        &self,
+        id: SymbolId,
+        fields: &[PortDraft],
+    ) -> Result<Draft, StructureError> {
+        let current = self
+            .symbols
+            .structure(id)
+            .ok_or(StructureError::MissingSymbol)?;
+        let mut draft = self.draft();
+        let fields = proposed_ports(&mut draft, fields, &current.fields)?;
+        if fields == current.fields {
+            return Err(unchanged());
+        }
+        for structure in &mut draft.symbols.structures {
+            if structure.id == id {
+                structure.fields = fields;
+                break;
+            }
+        }
+        draft.outcome.symbol = Some(id);
+        Ok(draft)
+    }
+
+    pub(super) fn set_parameters(
+        &self,
+        id: SymbolId,
+        parameters: &[PortDraft],
+    ) -> Result<Draft, StructureError> {
+        let current = self
+            .symbols
+            .signal(id)
+            .ok_or(StructureError::MissingSymbol)?;
+        let mut draft = self.draft();
+        let parameters = proposed_ports(&mut draft, parameters, &current.parameters)?;
+        if parameters == current.parameters {
+            return Err(unchanged());
+        }
+        for signal in &mut draft.symbols.signals {
+            if signal.id == id {
+                signal.parameters = parameters;
+                break;
+            }
+        }
+        draft.outcome.symbol = Some(id);
+        Ok(draft)
+    }
+
+    /// Cases keep the discriminant they were created with, whatever their new
+    /// order; a new case takes the next one, never a freed one.
+    pub(super) fn set_cases(
+        &self,
+        id: SymbolId,
+        cases: &[CaseDraft],
+    ) -> Result<Draft, StructureError> {
+        let current = self
+            .symbols
+            .enumeration(id)
+            .ok_or(StructureError::MissingSymbol)?;
+        let mut draft = self.draft();
+        let mut next = current.next;
+        let mut result = Vec::new();
+        for proposed in cases {
+            let (case_id, discriminant) = match proposed.id {
+                Some(known) => {
+                    let case = current.case(known).ok_or(StructureError::MissingSymbol)?;
+                    (known, case.discriminant)
+                }
+                None => {
+                    let assigned = next;
+                    next = next.checked_add(1).ok_or(GraphError::Exhausted)?;
+                    (draft.allocate()?, assigned)
+                }
+            };
+            result.push(crate::semantic::Case {
+                id: case_id,
+                name: proposed.name.as_str().into(),
+                discriminant,
+            });
+        }
+        if result == current.cases {
+            return Err(unchanged());
+        }
+        for enumeration in &mut draft.symbols.enumerations {
+            if enumeration.id == id {
+                enumeration.cases = result;
+                enumeration.next = next;
+                break;
+            }
+        }
+        draft.outcome.symbol = Some(id);
+        Ok(draft)
+    }
+
+    /// Rename a declaration that is not named by a graph. Renaming a class
+    /// renames the bodies of its functions with it.
+    pub(super) fn rename_declaration(
+        &self,
+        id: SymbolId,
+        name: &str,
+    ) -> Result<Draft, StructureError> {
+        if !valid_identifier(name) {
+            return Err(SymbolError::InvalidName.into());
+        }
+        let mut draft = self.draft();
+        let symbols = &mut draft.symbols;
+        let slot = if let Some(item) = symbols.structures.iter_mut().find(|i| i.id == id) {
+            &mut item.name
+        } else if let Some(item) = symbols.enumerations.iter_mut().find(|i| i.id == id) {
+            &mut item.name
+        } else if let Some(item) = symbols.signals.iter_mut().find(|i| i.id == id) {
+            &mut item.name
+        } else if let Some(item) = symbols.imports.iter_mut().find(|i| i.id == id) {
+            &mut item.name
+        } else if let Some(item) = symbols.classes.iter_mut().find(|i| i.id == id) {
+            &mut item.name
+        } else if let Some(field) = symbols
+            .structures
+            .iter_mut()
+            .flat_map(|item| &mut item.fields)
+            .find(|field| field.id == id)
+        {
+            &mut field.name
+        } else {
+            let cases = symbols.enumerations.iter_mut();
+            let mut cases = cases.flat_map(|item| &mut item.cases);
+            let case = cases.find(|case| case.id == id);
+            &mut case.ok_or(StructureError::MissingSymbol)?.name
+        };
+        if &**slot == name {
+            return Err(unchanged());
+        }
+        *slot = name.into();
+        if self.symbols.class(id).is_some() {
+            for function in &self.symbols.functions {
+                if function.owner != Some(id) {
+                    continue;
+                }
+                let Some(body) = self.name(function.graph) else {
+                    continue;
+                };
+                let mut renamed = String::from(name);
+                renamed.push('.');
+                renamed.push_str(crate::semantic::unqualified(body));
+                draft.renames.push((function.graph, renamed.into()));
+            }
+        }
+        draft.outcome.symbol = Some(id);
+        Ok(draft)
+    }
+}

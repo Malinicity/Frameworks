@@ -1,12 +1,13 @@
 //! Canonical serialization: the same content always yields the same bytes.
 
-use super::names::{TARGETS, TYPES, name, write_kind, write_pin};
+use super::names::{TARGETS, name, write_kind, write_pin};
+use super::values::{quote, write_body, write_typed};
 use super::{
     CATALOG_VERSION, DocumentData, FormatError, IMPLIED_COUNTER_SCHEMA, MAX_BYTES, MAX_EDGES,
     MAX_NODES, NamedGraph, Problem, SEMANTIC_SCHEMA, valid_graph_name,
 };
-use crate::graph::{DataType, ImportError, Literal};
-use crate::semantic::{Access, Port, Scope, Symbols};
+use crate::graph::{ImportError, Literal};
+use crate::semantic::{Access, Carries, Port, Scope, Symbols, Visibility};
 
 pub fn encode(document: &DocumentData) -> Result<String, FormatError> {
     admit(document)?;
@@ -28,11 +29,11 @@ pub fn encode(document: &DocumentData) -> Result<String, FormatError> {
     if schema != IMPLIED_COUNTER_SCHEMA {
         out.word("graphs next=").number(document.next_graph).line();
     }
-    if schema == SEMANTIC_SCHEMA {
+    if schema >= SEMANTIC_SCHEMA {
         out.word("symbols next=")
             .number(document.next_symbol)
             .line();
-        out.symbols(&document.symbols)?;
+        out.symbols(&document.symbols);
     }
     for graph in &document.graphs {
         out.graph(graph)?;
@@ -119,69 +120,123 @@ impl Writer {
     }
 
     fn text(&mut self, value: &str) -> &mut Self {
-        self.0.push('"');
-        for character in value.chars() {
-            match character {
-                '"' => self.0.push_str("\\\""),
-                '\\' => self.0.push_str("\\\\"),
-                '\n' => self.0.push_str("\\n"),
-                '\r' => self.0.push_str("\\r"),
-                '\t' => self.0.push_str("\\t"),
-                other if other.is_control() => {
-                    self.0.push_str("\\u{");
-                    for digit in other.escape_unicode().skip(3) {
-                        self.0.push(digit);
-                    }
-                }
-                other => self.0.push(other),
-            }
-        }
-        self.0.push('"');
+        quote(value, &mut self.0);
         self
     }
 
-    fn literal(&mut self, value: &Literal) -> &mut Self {
-        if value.data_type() == DataType::Text {
-            self.text(&value.text())
-        } else {
-            self.word(&value.text())
+    fn typed(&mut self, value: &Literal) -> &mut Self {
+        self.0.push(' ');
+        write_typed(value, &mut self.0);
+        self
+    }
+
+    fn visibility(&mut self, visibility: Visibility) -> &mut Self {
+        match visibility {
+            Visibility::Public => self,
+            Visibility::Protected => self.word(" protected"),
+            Visibility::Private => self.word(" private"),
         }
     }
 
-    fn typed(&mut self, value: &Literal) -> Result<&mut Self, FormatError> {
-        let ty = name(&TYPES, value.data_type()).ok_or(whole(Problem::UnknownName))?;
-        Ok(self.word(" ").word(ty).word(" ").literal(value))
-    }
-
-    fn symbols(&mut self, symbols: &Symbols) -> Result<(), FormatError> {
+    fn symbols(&mut self, symbols: &Symbols) {
         for variable in &symbols.variables {
             self.word("variable ").number(variable.id.number());
             match variable.scope {
                 Scope::Member => self.word(" member"),
                 Scope::Local(owner) => self.word(" local=").number(owner.number()),
+                Scope::Class(owner) => self.word(" class=").number(owner.number()),
             };
             self.word(match variable.access {
-                Access::ReadWrite => " mutable ",
-                Access::ReadOnly => " readonly ",
+                Access::ReadWrite => " mutable",
+                Access::ReadOnly => " readonly",
             });
-            self.text(&variable.name).typed(&variable.default)?.line();
+            self.visibility(variable.visibility).word(" ");
+            self.text(&variable.name).typed(&variable.default).line();
         }
         for function in &symbols.functions {
             self.word("function ").number(function.id.number());
-            self.word(" graph=").number(function.graph.number()).line();
-            self.ports("input ", &function.inputs)?;
-            self.ports("output ", &function.outputs)?;
+            self.word(" graph=").number(function.graph.number());
+            if let Some(owner) = function.owner {
+                self.word(" owner=").number(owner.number());
+            }
+            self.visibility(function.visibility);
+            if let Some(target) = function.overrides {
+                self.word(" overrides=").number(target.number());
+            }
+            self.line();
+            self.ports("input ", &function.inputs);
+            self.ports("output ", &function.outputs);
             self.word("end function").line();
         }
-        Ok(())
+        for structure in &symbols.structures {
+            self.word("struct ").number(structure.id.number());
+            self.word(" ").text(&structure.name).line();
+            self.ports("field ", &structure.fields);
+            self.word("end struct").line();
+        }
+        for enumeration in &symbols.enumerations {
+            self.word("enum ").number(enumeration.id.number());
+            self.word(" ").text(&enumeration.name);
+            self.word(" next=").number(enumeration.next).line();
+            for case in &enumeration.cases {
+                self.word("case ").number(case.id.number());
+                self.word(" ").number(case.discriminant);
+                self.word(" ").text(&case.name).line();
+            }
+            self.word("end enum").line();
+        }
+        for signal in &symbols.signals {
+            self.word("signal ").number(signal.id.number());
+            self.word(" ").text(&signal.name);
+            if let Some(owner) = signal.owner {
+                self.word(" owner=").number(owner.number());
+            }
+            self.visibility(signal.visibility).line();
+            self.ports("input ", &signal.parameters);
+            self.word("end signal").line();
+        }
+        for class in &symbols.classes {
+            self.word("class ").number(class.id.number());
+            self.word(" ").text(&class.name);
+            if let Some(base) = class.base {
+                self.word(" base=").number(base.number());
+            }
+            self.line();
+        }
+        for import in &symbols.imports {
+            self.word("import ").number(import.id.number());
+            self.word(" ").text(&import.name);
+            self.word(" document=").identity(import.document.number());
+            self.word(" symbol=").number(import.symbol.number()).line();
+        }
+        for item in &symbols.macros {
+            self.word("macro ").number(item.id.number());
+            self.word(" graph=").number(item.graph.number());
+            if let Some(parent) = item.parent {
+                self.word(" parent=").number(parent.number());
+            }
+            self.line();
+            let sides = [("input ", &item.inputs), ("output ", &item.outputs)];
+            for (record, tunnels) in sides {
+                for tunnel in tunnels {
+                    self.word(record).number(tunnel.id.number()).word(" ");
+                    self.text(&tunnel.name);
+                    match &tunnel.carries {
+                        Carries::Execution => self.word(" exec"),
+                        Carries::Data(value) => self.typed(value),
+                    };
+                    self.line();
+                }
+            }
+            self.word("end macro").line();
+        }
     }
 
-    fn ports(&mut self, record: &str, ports: &[Port]) -> Result<(), FormatError> {
+    fn ports(&mut self, record: &str, ports: &[Port]) {
         for port in ports {
             self.word(record).number(port.id.number()).word(" ");
-            self.text(&port.name).typed(&port.default)?.line();
+            self.text(&port.name).typed(&port.default).line();
         }
-        Ok(())
     }
 
     fn graph(&mut self, graph: &NamedGraph) -> Result<(), FormatError> {
@@ -207,7 +262,8 @@ impl Writer {
                 self.word(" breakpoint");
             }
             if let Some(literal) = &node.literal {
-                self.word(" value ").literal(literal);
+                self.word(" value ");
+                write_body(literal, &mut self.0);
             }
             if let Some(title) = &node.title {
                 self.word(" ").text(title);

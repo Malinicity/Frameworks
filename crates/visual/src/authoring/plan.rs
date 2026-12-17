@@ -4,66 +4,19 @@
 //! remove, so an interface can ask before committing. Committing checks that
 //! the document has not changed since, and either applies all of it or none.
 
+mod consequences;
+mod draft;
+mod refactor;
+
+pub(super) use draft::Draft;
+pub use refactor::{CaseDraft, Extraction, PortDraft, Refactor, TunnelDraft};
+
 use super::history::Change;
 use super::{Authoring, HISTORY_RESERVE, NODE_RESERVE, Slot, StructureError};
 use crate::document::{GraphId, MAX_GRAPHS, NamedGraph};
-use crate::graph::{
-    DataType, Endpoint, GraphError, Literal, Node, NodeId, Rewrite, Session, Staged, SymbolId,
-    ValueType,
-};
-use crate::semantic::{Access, Scope, Symbols};
+use crate::graph::{GraphError, NodeId, Session, Staged, SymbolId};
+use crate::semantic::Symbols;
 use std::sync::Arc;
-
-/// A parameter or result as an editor proposes it. `id` names the port it
-/// continues; `None` declares a new one.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PortDraft {
-    pub id: Option<SymbolId>,
-    pub name: String,
-    pub default: Literal,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Refactor {
-    CreateVariable {
-        scope: Scope,
-        ty: DataType,
-    },
-    RenameVariable {
-        id: SymbolId,
-        name: String,
-    },
-    /// Changes the type and resets the default to that type's.
-    RetypeVariable {
-        id: SymbolId,
-        ty: DataType,
-    },
-    SetDefault {
-        id: SymbolId,
-        value: Literal,
-    },
-    SetAccess {
-        id: SymbolId,
-        access: Access,
-    },
-    DeleteVariable(SymbolId),
-    DuplicateVariable(SymbolId),
-    CreateFunction,
-    DeleteFunction(SymbolId),
-    DuplicateFunction(SymbolId),
-    SetSignature {
-        id: SymbolId,
-        inputs: Vec<PortDraft>,
-        outputs: Vec<PortDraft>,
-    },
-    /// Declare a member variable for a data pin and connect the two through
-    /// a new Get node (for an input) or Set node (for an output).
-    Promote {
-        graph: GraphId,
-        endpoint: Endpoint,
-        output: bool,
-    },
-}
 
 /// What committing a plan takes away.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -73,15 +26,29 @@ pub struct Impact {
     /// Connections removed from graphs that stay.
     pub links: usize,
     pub graphs: usize,
-    /// Nodes that leave with a removed function body.
+    /// Nodes that leave with a removed body.
     pub body_nodes: usize,
     /// Local variables that leave with a removed function.
     pub locals: usize,
+    /// Stored values that lose a field, a case or an element.
+    pub values: usize,
+    /// Members that leave with a removed class.
+    pub members: usize,
+    /// Functions that stop overriding an inherited one.
+    pub overrides: usize,
+    /// Variables, ports and fields left with a type that is no longer declared.
+    pub types: usize,
 }
 
 impl Impact {
     pub const fn is_destructive(self) -> bool {
-        self.nodes > 0 || self.links > 0 || self.graphs > 0
+        self.nodes > 0
+            || self.links > 0
+            || self.graphs > 0
+            || self.values > 0
+            || self.members > 0
+            || self.overrides > 0
+            || self.types > 0
     }
 }
 
@@ -108,40 +75,7 @@ impl Plan {
     }
 }
 
-/// The intended end state, before its consequences for nodes are known.
-#[derive(Clone, Debug)]
-pub(super) struct Draft {
-    pub symbols: Symbols,
-    pub next_symbol: u32,
-    pub insert: Option<(usize, NamedGraph)>,
-    pub remove: Option<GraphId>,
-    pub rewrites: Vec<(GraphId, Rewrite)>,
-    pub outcome: Outcome,
-}
-
-impl Draft {
-    pub fn allocate(&mut self) -> Result<SymbolId, GraphError> {
-        let id = SymbolId::new(self.next_symbol);
-        self.next_symbol = self
-            .next_symbol
-            .checked_add(1)
-            .ok_or(GraphError::Exhausted)?;
-        Ok(id)
-    }
-}
-
 impl Authoring {
-    pub(super) fn draft(&self) -> Draft {
-        Draft {
-            symbols: self.symbols.clone(),
-            next_symbol: self.next_symbol,
-            insert: None,
-            remove: None,
-            rewrites: Vec::new(),
-            outcome: Outcome::default(),
-        }
-    }
-
     /// Prepare `refactor` against the document as it is now. Changes nothing.
     pub fn plan(&self, refactor: &Refactor) -> Result<Plan, StructureError> {
         let draft = match refactor {
@@ -165,110 +99,45 @@ impl Authoring {
                 endpoint,
                 output,
             } => self.promote(*graph, *endpoint, *output)?,
+            Refactor::CreateStructure => self.create_structure()?,
+            Refactor::CreateEnumeration => self.create_enumeration()?,
+            Refactor::CreateSignal { owner } => self.create_signal(*owner)?,
+            Refactor::CreateClass => self.create_class()?,
+            Refactor::CreateMacro => self.create_macro()?,
+            Refactor::Adopt(merged) => self.adopt(merged)?,
+            Refactor::Rename { id, name } => self.rename_declaration(*id, name)?,
+            Refactor::SetFields { id, fields } => self.set_fields(*id, fields)?,
+            Refactor::SetCases { id, cases } => self.set_cases(*id, cases)?,
+            Refactor::SetParameters { id, parameters } => self.set_parameters(*id, parameters)?,
+            Refactor::SetTunnels {
+                id,
+                inputs,
+                outputs,
+            } => self.set_tunnels(*id, inputs, outputs)?,
+            Refactor::Delete(id) => self.delete_declaration(*id)?,
+            Refactor::Duplicate(id) => self.duplicate_declaration(*id)?,
+            Refactor::SetVisibility { id, visibility } => self.set_visibility(*id, *visibility)?,
+            Refactor::SetOwner { id, owner } => self.set_owner(*id, *owner)?,
+            Refactor::Reparent { class, base } => self.reparent(*class, *base)?,
+            Refactor::SetOverride { function, target } => self.set_override(*function, *target)?,
+            Refactor::Import {
+                document,
+                symbol,
+                name,
+            } => self.import_class(*document, *symbol, name)?,
+            Refactor::Extract { graph, nodes, into } => self.extract(*graph, nodes, *into)?,
+            Refactor::ExpandNode { graph, node } => self.expand_node(*graph, *node)?,
+            Refactor::Split {
+                graph,
+                endpoint,
+                output,
+            } => self.split_pin(*graph, *endpoint, *output)?,
+            Refactor::Recombine { graph, node } => self.recombine(*graph, *node)?,
+            Refactor::ReplaceNode { graph, node, kind } => {
+                self.replace_node(*graph, *node, *kind)?
+            }
         };
         self.consequences(draft)
-    }
-
-    /// The name of `graph` once `draft` is applied.
-    fn name_after<'a>(&'a self, draft: &'a Draft, graph: GraphId) -> Option<&'a str> {
-        if draft.remove == Some(graph) {
-            return None;
-        }
-        match &draft.insert {
-            Some((_, inserted)) if inserted.id == graph => Some(&inserted.name),
-            _ => self.name(graph),
-        }
-    }
-
-    /// Admit the drafted declarations and add the node and link removals they
-    /// imply: nodes of removed declarations, and connections whose pin is gone
-    /// or no longer has a matching type.
-    fn consequences(&self, mut draft: Draft) -> Result<Plan, StructureError> {
-        draft
-            .symbols
-            .admit(|id| self.name_after(&draft, id), draft.next_symbol)?;
-        let mut impact = Impact {
-            graphs: usize::from(draft.remove.is_some()),
-            ..Impact::default()
-        };
-        if let Some(removed) = draft.remove.and_then(|body| self.symbols.function_of(body)) {
-            impact.locals = self.symbols.locals(removed.id).count();
-        }
-        let mut rewrites = Vec::new();
-        for slot in &self.slots {
-            if draft.remove == Some(slot.id) {
-                impact.body_nodes = slot.session.graph().nodes().count();
-                continue;
-            }
-            let rewrite = self.rewrite_of(slot, &draft, &mut impact);
-            if !rewrite.is_empty() {
-                rewrites.push((slot.id, rewrite));
-            }
-        }
-        draft.rewrites.append(&mut rewrites);
-        Ok(Plan {
-            instance: Arc::clone(&self.instance),
-            stamp: self.stamp,
-            impact,
-            draft,
-        })
-    }
-
-    fn rewrite_of(&self, slot: &Slot, draft: &Draft, impact: &mut Impact) -> Rewrite {
-        let mut rewrite = Rewrite::default();
-        let graph = slot.session.graph();
-        let declared = |symbols: &Symbols, id: SymbolId| {
-            symbols.variable(id).is_some() || symbols.function(id).is_some()
-        };
-        for node in graph.nodes() {
-            let removed = node
-                .kind()
-                .symbol()
-                .is_some_and(|id| declared(&self.symbols, id) && !declared(&draft.symbols, id));
-            if removed {
-                rewrite.delete.push(node.id());
-            }
-        }
-        let resolved = |node: &Node| {
-            draft
-                .symbols
-                .contract(node.kind(), |id| self.name_after(draft, id))
-        };
-        let gone = |id: NodeId| rewrite.delete.binary_search(&id).is_ok();
-        for link in graph.edges() {
-            if gone(link.from.node) || gone(link.to.node) {
-                impact.links += 1;
-                continue;
-            }
-            let (Some(from), Some(to)) = (graph.node(link.from.node), graph.node(link.to.node))
-            else {
-                continue;
-            };
-            if from.kind().symbol().is_none() && to.kind().symbol().is_none() {
-                continue;
-            }
-            let output = match resolved(from) {
-                Some(contract) => contract.output(link.from.pin).map(|spec| spec.ty),
-                None => from.output_type(link.from.pin),
-            };
-            let input = match resolved(to) {
-                Some(contract) => contract.input(link.to.pin).map(|spec| spec.ty),
-                None => to.input_type(link.to.pin),
-            };
-            // A missing declaration leaves no evidence against the type of
-            // its connections. A port that is gone removes them regardless.
-            if let (Some(output), Some(input)) = (output, input)
-                && (output == ValueType::Unknown || input == ValueType::Unknown)
-            {
-                continue;
-            }
-            if output.is_none() || output != input {
-                rewrite.disconnect.push(link.to);
-                impact.links += 1;
-            }
-        }
-        impact.nodes += rewrite.delete.len();
-        rewrite
     }
 
     /// Apply a plan as one history step. Nothing changes if it is refused.
@@ -279,35 +148,44 @@ impl Authoring {
         let Draft {
             symbols,
             next_symbol,
+            next_graph,
             insert,
             remove,
+            renames,
             rewrites,
+            impact: _,
             mut outcome,
         } = plan.draft;
-        if remove.is_some() && self.slots.len() == 1 && insert.is_none() {
+        let remaining = (self.slots.len() + insert.len()).saturating_sub(remove.len());
+        if remaining == 0 {
             return Err(StructureError::LastGraph);
         }
-        let inserted = match insert {
-            Some((index, named)) => Some((index, self.prepare_slot(named, &symbols)?)),
-            None => None,
-        };
-        let removed = match remove {
-            Some(graph) => Some(self.index(graph)?),
-            None => None,
-        };
-        let next_graph = match &inserted {
-            Some((_, slot)) => {
-                let spent = slot.id.number().checked_add(1);
-                self.next_graph.max(spent.ok_or(GraphError::Exhausted)?)
+        if remaining > MAX_GRAPHS {
+            return Err(StructureError::TooManyGraphs);
+        }
+        for graph in remove.iter().chain(renames.iter().map(|(id, _)| id)) {
+            self.index(*graph)?;
+        }
+        let name_after = |id: GraphId| {
+            let renamed = renames.iter().find(|(graph, _)| *graph == id);
+            if let Some((_, name)) = renamed {
+                return Some(&**name);
             }
-            None => self.next_graph,
+            match insert.iter().find(|(_, named)| named.id == id) {
+                Some((_, named)) => Some(&*named.name),
+                None => self.name(id),
+            }
         };
+        let mut inserted = Vec::new();
+        for (index, named) in &insert {
+            inserted.push((*index, prepare_slot(named, &symbols, &name_after)?));
+        }
         for slot in &self.slots {
             slot.session.admits_travel(2, None)?;
         }
         let after = self.prepare_step()?;
         self.slots
-            .try_reserve(1)
+            .try_reserve(inserted.len())
             .map_err(|_| GraphError::Capacity)?;
         let mut sessions = Vec::new();
         sessions
@@ -333,46 +211,45 @@ impl Authoring {
             }
         }
         let mut changes = Vec::new();
-        if let Some(index) = removed {
+        for graph in remove {
+            let index = self.index(graph)?;
             let absent = Some(Box::new(self.slots.remove(index)));
             changes.push(Change::Presence { index, absent });
         }
-        if let Some((index, slot)) = inserted {
+        for (graph, name) in renames {
+            let slot = self.slot_mut(graph)?;
+            let other = std::mem::replace(&mut slot.name, name);
+            changes.push(Change::Name { graph, other });
+        }
+        for (index, slot) in inserted {
             let index = index.min(self.slots.len());
-            self.next_graph = next_graph;
             self.slots.insert(index, slot);
             changes.push(Change::Presence {
                 index,
                 absent: None,
             });
         }
+        self.next_graph = self.next_graph.max(next_graph);
         let previous = std::mem::replace(&mut self.symbols, symbols);
         self.next_symbol = next_symbol;
         self.push(changes, sessions, Some(previous), after);
         self.refresh();
         Ok(outcome)
     }
+}
 
-    fn prepare_slot(&self, named: NamedGraph, symbols: &Symbols) -> Result<Slot, StructureError> {
-        if self.slots.len() >= MAX_GRAPHS {
-            return Err(StructureError::TooManyGraphs);
-        }
-        self.admit_name(&named.name, None)?;
-        let name_of = |id: GraphId| {
-            if id == named.id {
-                Some(&*named.name)
-            } else {
-                self.name(id)
-            }
-        };
-        let session = Session::restore_with(&named.data, NODE_RESERVE, HISTORY_RESERVE, |kind| {
-            symbols.contract(kind, name_of)
-        })
-        .map_err(|_| GraphError::Capacity)?;
-        Ok(Slot {
-            id: named.id,
-            name: named.name,
-            session,
-        })
-    }
+fn prepare_slot<'a>(
+    named: &NamedGraph,
+    symbols: &Symbols,
+    name_of: &impl Fn(GraphId) -> Option<&'a str>,
+) -> Result<Slot, StructureError> {
+    let session = Session::restore_with(&named.data, NODE_RESERVE, HISTORY_RESERVE, |kind| {
+        symbols.contract(kind, name_of)
+    })
+    .map_err(|_| GraphError::Capacity)?;
+    Ok(Slot {
+        id: named.id,
+        name: named.name.clone(),
+        session,
+    })
 }

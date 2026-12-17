@@ -12,6 +12,8 @@ pub enum Control {
     Recovery(Choice),
     Recent(RecentChoice),
     Connect(usize),
+    MergeSide(usize),
+    MergeShow(usize),
 }
 
 impl Control {
@@ -24,6 +26,8 @@ impl Control {
             Self::Recovery(choice) => Action::Recovery(choice),
             Self::Recent(choice) => Action::RecentChoice(choice),
             Self::Connect(index) => Action::Connect(index),
+            Self::MergeSide(index) => Action::MergeSide(index),
+            Self::MergeShow(index) => Action::MergeShow(index),
         }
     }
 }
@@ -46,6 +50,23 @@ impl Dialog {
                 Vec::from([Control::Confirm, Control::Cancel, Control::SaveCopy])
             }
             Self::Notice { .. } => Vec::from([Control::Cancel]),
+            Self::Merge(review) => {
+                let mut controls = Vec::new();
+                for index in 0..review.clashes.len() {
+                    if review.place(index).is_some() {
+                        controls.push(Control::MergeShow(index));
+                    }
+                    controls.push(Control::MergeSide(index));
+                }
+                let first = review.clashes.len();
+                for index in first..first + review.incoming.len() {
+                    if review.place(index).is_some() {
+                        controls.push(Control::MergeShow(index));
+                    }
+                }
+                controls.extend([Control::Cancel, Control::Confirm]);
+                controls
+            }
             Self::Recent(list) => {
                 let mut controls = Vec::new();
                 for (index, item) in list.items().iter().enumerate() {

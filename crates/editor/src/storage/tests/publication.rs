@@ -14,7 +14,7 @@ fn publishes_loads_and_replaces_without_leftovers() -> Outcome {
     let base = create(&path, "First")?;
     let loaded = load(&Disk, &path).map_err(Failure)?;
     assert_eq!(loaded.base, base);
-    assert_eq!(loaded.document, document("First"));
+    assert_eq!(*loaded.document, document("First"));
     let next = text("Second")?;
     let replaced = publish(&Disk, &path, next.as_bytes(), Expect::Matches(base));
     let clean = Published {

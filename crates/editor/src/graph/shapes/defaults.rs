@@ -1,6 +1,6 @@
 //! Placement of the preview value shown for an unconnected data input.
 
-use super::title_width;
+use super::{input_type_offset, title_width};
 use visual::graph::{Node, ValueType};
 
 pub(super) const SIZE: f32 = 10.0;
@@ -9,11 +9,11 @@ const EDGE_INSET: f32 = 14.0;
 
 pub(super) fn text(ty: ValueType) -> Option<&'static str> {
     match ty {
-        ValueType::Float => Some("0.0"),
-        ValueType::Integer => Some("0"),
-        ValueType::Boolean => Some("false"),
-        ValueType::Text => Some("\"\""),
-        ValueType::Execution | ValueType::Unknown => None,
+        ValueType::FLOAT => Some("0.0"),
+        ValueType::INTEGER => Some("0"),
+        ValueType::BOOLEAN => Some("false"),
+        ValueType::TEXT => Some("\"\""),
+        ValueType::Execution | ValueType::Unknown | ValueType::Data(_) => None,
     }
 }
 
@@ -30,7 +30,7 @@ pub(super) fn right_edge(node: &Node, index: usize, width: f32) -> Option<f32> {
     let Some(output) = node.outputs().get(index) else {
         return Some(width - EDGE_INSET);
     };
-    let type_end = 17.0 + input.label().len() as f32 * 5.7 + title_width(input.ty.label(), 9.0);
+    let type_end = input_type_offset(input.label()) + title_width(input.ty.label(), 9.0);
     let badge = if output.ty == ValueType::Execution {
         0.0
     } else {

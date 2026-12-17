@@ -6,10 +6,12 @@ use visual::authoring::{Authoring, Code, PortDraft, Refactor, StructureError};
 use visual::document::{DocumentData, DocumentId, GraphId, NamedGraph, decode, encode};
 use visual::graph::{
     Counters, DataType, EdgeRecord, Edit, Endpoint, Float, Fragment, GraphData, GraphError,
-    ImportError, Kind, Literal, MAX_EDGES, NodeId, NodeRecord, Pin, Position, Properties, SymbolId,
-    ValueType,
+    ImportError, Kind, Literal, LiteralError, MAX_EDGES, NodeId, NodeRecord, Pin, Position,
+    Properties, SymbolId, ValueType,
 };
-use visual::semantic::{Access, Function, MAX_PORTS, Port, Scope, SymbolError, Symbols, Variable};
+use visual::semantic::{
+    Access, Function, MAX_PORTS, Port, Scope, SymbolError, Symbols, Variable, Visibility,
+};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -151,13 +153,11 @@ fn with_connections(count: usize) -> DocumentData {
     );
     data.next_symbol = 33;
     data.symbols = Symbols {
-        variables: Vec::new(),
         functions: Vec::from([Function {
-            id: FUNCTION,
-            graph: BODY,
             inputs,
-            outputs: Vec::new(),
+            ..Function::new(FUNCTION, BODY)
         }]),
+        ..Symbols::default()
     };
     data
 }
@@ -272,6 +272,7 @@ fn with_default(default: Literal) -> DocumentData {
         default,
         access: Access::ReadWrite,
         scope: Scope::Member,
+        visibility: Visibility::Public,
     });
     data
 }
@@ -286,7 +287,9 @@ fn text_is_limited_in_characters_at_every_boundary() -> Outcome {
     let refused = with_default(beyond.clone());
     assert_eq!(
         Authoring::restore(&refused).err(),
-        Some(ImportError::Declarations(SymbolError::InvalidDefault))
+        Some(ImportError::Declarations(SymbolError::InvalidDefault(
+            LiteralError::TextTooLong
+        )))
     );
     assert!(encode(&refused).is_err());
 

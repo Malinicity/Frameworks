@@ -656,3 +656,114 @@ Reproduced first in both directions (`artifacts/retest/semantic-residual/reprodu
 Tests: `a_session_pastes_no_execution_connection_into_a_missing_declaration` and `a_session_pastes_no_execution_connection_from_a_missing_declaration`. Each also asserts atomicity: same snapshot (identity counters included), same revision, nothing to undo and the waiting redo intact.
 
 Gates: `cargo fmt --all -- --check` PASS; `cargo xtask visual` PASS, 339 tests passed, 0 failed (Godot, GUI and export NOT_RUN); `cargo lint` PASS; `cargo build --locked -p editor` PASS. Uncommitted; next action: the owner reviews and commits.
+
+## Advanced semantic authoring (started 2026-12-16)
+
+Mandate: `Frameworks_Implementation_05.md`. Base `fe3b8e3` (HEAD, clean except the owner's untracked `.claude/` and the stray `ive editor audit…` file, both untouched). Baseline 339 tests (212 editor, 127 visual).
+
+Decisions taken before implementation:
+
+- One `Symbols` table grows with structs, enums, signals, classes, macros and imports. No second model, history or format.
+- `DataType` stays `Copy`: nominal types are `SymbolId` handles and collection parameters are one level deep (`Element`, `Key`). Nested collections go through a struct.
+- A default carries its declared type; `Literal::Absent` is "no default", `Literal::Null` is an explicit null object reference.
+- Collapsed graphs and macros share one declaration (`Macro`, with `local` set for a collapsed graph) and one set of tunnel nodes.
+- Cross-document references are imports keyed by `DocumentId` + `SymbolId`. Because references are by identity, no operation of this mandate writes two documents, so no multi-file transaction is introduced.
+- Content that needs none of the above keeps being written as schema 1–3, byte for byte; schema 4 is used only when required.
+
+Status is updated below as each family is verified.
+
+Canon discrepancy recorded for the owner (not resolved here): sections 12.3 and 13 still contain passages describing a GDScript backend, while the approved destination is typed Rust through Cargo/rustc and GDExtension. No backend work is part of this mandate and the canon was not edited.
+
+### Nominal types and collections (2026-12-17)
+
+Domain, authoring and persistence for this family are implemented; editor integration follows with the other families.
+
+- Structures, enumerations and typed lists, sets and maps in `Symbols`, `DataType` and `Literal`, with resolved node contracts and schema 4 records.
+- Refactors go through the existing `plan` → `commit` path. `Impact` now also reports stored values that change, members, released overrides and declarations left with a missing type.
+- A graph rewrite can replace literal values, so a removed case and the values that held it change in one history step.
+- Defect found and fixed while building on it: a staged rewrite that reconnected an input previously fed by a deleted node cleared that input again after connecting it.
+- Tests: `crates/visual/tests/semantics/` (`nominal.rs`, `collections.rs`), 23 passing. All pre-existing visual and editor tests pass; `cargo lint` PASS.
+
+Next action: signals and classes tests, then macros and Collapse/Expand tests (authoring code for both is written and compiles, not yet verified).
+
+### Signals, classes, macros and static analysis (2026-12-17)
+
+- User signals (Emit and Handler nodes), nominal classes (inheritance, visibility, ownership, overrides, imports by `DocumentId` + `SymbolId`), macros and collapsed graphs.
+- Collapse, Extract Function and Extract Macro share one cut analysis (`authoring/extract/cut.rs`); Expand inlines one use. Each is one plan and one history step.
+- A use of a macro that would contain itself is refused at placement, paste and duplication (`GraphError::Recursive`) and diagnosed if it arrives in a file.
+- Find References covers types, fields, cases, signals, classes and macros.
+- New diagnostics FW0010–FW0023 (`authoring/diagnostics/`): reachability, fall-through, isolated Return, availability of impure results (dominators), definite assignment of locals without a default, loops with no way out, missing types, unavailable imports, incompatible overrides, inaccessible members, connected legacy placeholders, recursive macros, unconnected macro outputs, missing Outputs.
+- One pre-existing test changed because its contract changed by mandate: `an_incomplete_function_is_diagnosed_until_it_is_completed` accepted a Return that execution never reaches as complete. It now asserts FW0011 and FW0012 until the execution connection is made. No assertion was removed.
+- Tests: `crates/visual/tests/semantics/`, 60 passing (nominal, collections, classes, macros, analysis). Editor tests 212/212; `cargo lint` PASS.
+
+Next action: semantic diff and three-way merge, then editor integration.
+
+### Persistence, diff/merge and editor integration (2026-12-17)
+
+- Schema 4 round trip is byte-stable; a schema 4 file cut after any line and a file with an unknown declaration record are refused (`crates/visual/tests/semantics/persistence.rs`, 3 tests).
+- Three-way merge in `visual::document::merge` (8 tests in `semantics/merging.rs`).
+- File → Merge External Changes… reads the file, shows incoming changes and conflicts, and applies the decision as one history step through `Refactor::Adopt`. 4 tests against real files in `studio/files/tests/merging.rs`, including: an undone merge no longer lets Save replace the externally changed file.
+- Defect found by that test before release of the code path: the first implementation recognised an undone merge by comparing document versions, so undo followed by any new edit would have let Save overwrite the external content. Fixed by tying the merged base to the merge's history step (`Authoring::includes`).
+- Explorer, Palette and Inspector show and edit structures, enumerations, classes, signals and macros; Graph/Refactor menu entries for Collapse, Extract, Expand and Replace Node that were disabled are wired; the node context menu offers Collapse/Extract/Expand; struct pins offer Split.
+- Defect found by UI test: extracting a selection left the new body in front instead of the graph the author was editing. Fixed in `studio/declare/actions.rs`.
+- Checks at this point: `cargo test -p visual` PASS (73 semantic tests plus the existing suites), `cargo test -p editor` 219 passed, `cargo lint` PASS.
+
+### Closing review against the mandate (2026-12-17)
+
+Found while checking the finished work against the mandate, and fixed before closing:
+
+- The merge review listed changes without any way to see them (D2 asks for navigation). Each conflict and incoming change that exists in the open document now has **Show**, which closes the review without merging and selects the declaration or frames the node.
+- `Refactor::Import` had no entry point in the editor (B2/D3). Explorer → Types offers the classes of the other open documents. The FW0017 message no longer claims the source document is not loaded, because the analysis does not look at other documents.
+- Go to Definition on a field node selected the field, which has no Inspector. It now selects the declaring structure.
+- An incoming declaration whose identity was also taken locally was listed without its name; the review now names it from the rebased external content.
+- A second merge before the first is saved would have compared against identities the file does not use. It is refused with "Save the merged changes before merging the file again".
+
+Tests: one per item above in `studio/declare/tests.rs` and `studio/files/tests/merging.rs`. `cargo test -p editor` 224 passed.
+
+### Native demonstration
+
+Debug build, disposable `Combat.fwdoc` in the system temp directory, isolated `FRAMEWORKS_STATE`, restored (not maximized) window for the C09 reason already recorded. No owner file was opened. Evidence in `artifacts/retest/semantic-authoring/`:
+
+- 01: document with a structure, enumeration, class, typed list, function, signal and a graph with call, branch, get/set, make and emit.
+- 02: a signature change asks before removing two connections; cancelled, then applied, undone, redone and undone.
+- 03, 04: FW0011 and FW0012, navigation from the finding, and no findings after connecting the Return.
+- 05: Find References on `DamageInfo`.
+- 06, 07: Extract to Macro with derived tunnels, then Expand back to the original nodes.
+- 08–10: merge of an outside edit with one conflict and one independent addition, saved, closed and reopened with both present.
+- 11, 12: Show from the merge review; nothing merged.
+- 13: `CharacterStats` imported into a new document from Explorer.
+- 14, 15: Show reached with Tab and activated with Enter, in Dark High Contrast.
+
+Every editor process started for these checks, including the later ones for 16-18, was closed. Nothing was compiled or executed from a graph.
+
+### Status by obligation
+
+| Obligation | Status |
+|---|---|
+| A. Nominal types, structures, enumerations, typed collections | IMPLEMENTED_VERIFIED |
+| B. Signals, classes, inheritance, visibility, imports resolved by identity | IMPLEMENTED_VERIFIED |
+| C1. Macros, Collapse/Expand, Extract Function/Macro | IMPLEMENTED_VERIFIED |
+| C2. Refactoring with impact, references, definition, replace, split/recombine | IMPLEMENTED_VERIFIED within one document; no admitted operation writes two documents |
+| C3. Static analysis FW0010–FW0024 | IMPLEMENTED_VERIFIED |
+| D1. Schema 4; schemas 1–3 unchanged; unknown records refused | IMPLEMENTED_VERIFIED |
+| D2. Semantic diff and three-way merge | IMPLEMENTED_VERIFIED for one document |
+| D3. Editor integration | IMPLEMENTED_VERIFIED for the paths listed above |
+| D4. Input description for the future AOT compiler | IMPLEMENTED_VERIFIED as documentation (`editor-design.md`); no compiler work |
+| Release timing of resolution and refactor | Measured against `fe3b8e3` under the same conditions: rename at 1,024 declarations 69.7 ms (base 70.5), signature reorder over 512 calls 328 µs (base 324), opening and resolving 512 calls 680 µs (base 687); no regression. Diagnostics over 512 calls 49 µs (base 1.3) with the new flow analysis (`measurements.txt`) |
+| 10,000-node run, explorer/zoom cycles, T320 | NOT_RUN by mandate |
+| Screen reader, physical DPI, Godot, export | NOT_RUN |
+
+Open for the owner:
+
+- Canon sections 12.3 and 13 still describe a GDScript backend; the approved destination is typed Rust through GDExtension. To be decided before compiler work starts.
+
+Next action: owner review. No commit or push was made.
+
+### Items closed after the first closing review (2026-12-17)
+
+- FIXED_VERIFIED, members of an imported class. An import was stored and reported as FW0017 whether or not its document was open. `Authoring::imported_class` now resolves it against the open documents into the usable members of the class and its bases, the Inspector lists them, findings are recomputed when an open document changes, and FW0024 reports a class its document no longer declares. Tests: `crates/visual/tests/semantics/imports.rs` (5) and `declare::tests::nominal::findings_about_an_import_follow_the_document_it_comes_from`. Native: 17 (resolved, no findings), 18 (source closed, FW0017).
+- FIXED_VERIFIED, type label painted over the name of an input pin. Cause: the name is drawn at its shaped width and the type was placed at an estimate of 5.7 px per character (`Message` ended at 57.7 px, its type started at 56.9 px). The offset now comes from the existing text measurement, also in the default-value placement that repeated the estimate. Orchestrator `92d7275` lays the label out in an `HBoxContainer` and Slate auto-sized slots take the room their content needs; neither estimates from character count. Test failed before the fix: `graph::shapes::tests::the_type_of_an_input_starts_after_its_measured_name`. Native: 16.
+
+### Final gates (2026-12-17, definitive tree)
+
+`cargo fmt --all -- --check` PASS; `cargo xtask visual` PASS; `cargo lint` PASS; `cargo build --locked -p editor` PASS. 431 tests: 226 editor, 205 visual, 0 failing.
