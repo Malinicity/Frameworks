@@ -10,9 +10,9 @@ Display 5120x1440, scale 1.0. Editor maximized: window (-8,-8)-(5128,1448), clie
    4000,800  -> editor  rect=(-8,-8)-(5128,1448)  exstyle=0x40110
    4300,800  -> editor  rect=(-8,-8)-(5128,1448)  exstyle=0x40110
    4600,800  -> editor  rect=(-8,-8)-(5128,1448)  exstyle=0x40110
-   4780,160  -> claude  rect=(4572,20)-(5108,748)  exstyle=0x280108
-   5030,310  -> claude  rect=(4572,20)-(5108,748)  exstyle=0x280108   (Target pick list)
-   5100,340  -> claude  rect=(4572,20)-(5108,748)  exstyle=0x280108   (Enabled checkbox)
+   4780,160  -> other   rect=(4572,20)-(5108,748)  exstyle=0x280108
+   5030,310  -> other   rect=(4572,20)-(5108,748)  exstyle=0x280108   (Target pick list)
+   5100,340  -> other   rect=(4572,20)-(5108,748)  exstyle=0x280108   (Enabled checkbox)
 
    exstyle 0x280108 includes WS_EX_TOPMOST and WS_EX_LAYERED. The window belongs to the
    desktop automation host and is excluded from its own screenshots, so it is invisible
