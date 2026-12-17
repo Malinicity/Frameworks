@@ -126,7 +126,7 @@ mod tests {
             hit_wire(session.graph(), point, 4.0).map(|link| link.id),
             Some(top.id)
         );
-        session.apply(session.revision(), Edit::Disconnect(top.to))?;
+        session.apply(session.revision(), Edit::Unlink(top.from, top.to))?;
         assert_eq!(session.graph().edges().count(), 1);
         assert_ne!(
             hit_wire(session.graph(), point, 4.0).map(|link| link.id),

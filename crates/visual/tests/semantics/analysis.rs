@@ -8,15 +8,15 @@ use visual::graph::{DataType, Kind, Literal, NodeId, Pin, SymbolId};
 use visual::semantic::Scope;
 
 /// A function with one Boolean result and its entry node.
-struct Body {
-    fixture: Fixture,
-    function: SymbolId,
-    graph: GraphId,
-    entry: NodeId,
-    result: SymbolId,
+pub(crate) struct Body {
+    pub fixture: Fixture,
+    pub function: SymbolId,
+    pub graph: GraphId,
+    pub entry: NodeId,
+    pub result: SymbolId,
 }
 
-fn body() -> Made<Body> {
+pub(crate) fn body() -> Made<Body> {
     let mut fixture = Fixture::new()?;
     let outcome = fixture.plan_commit(&Refactor::CreateFunction)?;
     let (function, graph) = outcome.symbol.zip(outcome.graph).ok_or("no function")?;
@@ -39,16 +39,16 @@ fn body() -> Made<Body> {
 }
 
 impl Body {
-    fn place(&mut self, kind: Kind) -> Made<NodeId> {
+    pub fn place(&mut self, kind: Kind) -> Made<NodeId> {
         self.fixture.place_in(self.graph, kind, 300)
     }
 
-    fn wire(&mut self, from: (NodeId, Pin), to: (NodeId, Pin)) -> Outcome {
+    pub fn wire(&mut self, from: (NodeId, Pin), to: (NodeId, Pin)) -> Outcome {
         self.fixture.connect_in(self.graph, from, to)
     }
 
     /// A Return that hands back a constant, reached from `from`.
-    fn returns(&mut self, from: (NodeId, Pin)) -> Made<NodeId> {
+    pub fn returns(&mut self, from: (NodeId, Pin)) -> Made<NodeId> {
         let node = self.place(Kind::Return(self.function))?;
         let value = self.place(Kind::Literal(DataType::Boolean))?;
         self.wire((value, Pin::Value), (node, Pin::Port(self.result)))?;
@@ -56,7 +56,7 @@ impl Body {
         Ok(node)
     }
 
-    fn codes(&self) -> Vec<Code> {
+    pub fn codes(&self) -> Vec<Code> {
         let found = self.fixture.authoring.diagnostics();
         found.iter().map(|finding| finding.code).collect()
     }
@@ -144,11 +144,14 @@ fn local_after_join(both: bool) -> Made<Vec<Code>> {
     let branch = body.place(Kind::Branch)?;
     let join = body.place(Kind::Merge)?;
     body.wire((body.entry, Pin::Next), (branch, Pin::Enter))?;
+    let value = body.place(Kind::Literal(DataType::Enum(kind)))?;
     let write = body.place(Kind::Set(local))?;
+    body.wire((value, Pin::Value), (write, Pin::Value))?;
     body.wire((branch, Pin::True), (write, Pin::Enter))?;
     body.wire((write, Pin::Next), (join, Pin::Left))?;
     if both {
         let other = body.place(Kind::Set(local))?;
+        body.wire((value, Pin::Value), (other, Pin::Value))?;
         body.wire((branch, Pin::False), (other, Pin::Enter))?;
         body.wire((other, Pin::Next), (join, Pin::Right))?;
     } else {

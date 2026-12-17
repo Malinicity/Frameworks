@@ -44,3 +44,45 @@ fn warmed_edits_do_not_allocate() -> Result<(), GraphError> {
     assert_eq!(measured.bytes_total, 0);
     Ok(())
 }
+
+#[test]
+fn warmed_joins_and_retargets_do_not_allocate() -> Result<(), GraphError> {
+    let mut session = Session::new(16, 1024)?;
+    let mut place = |kind| -> Result<_, GraphError> {
+        let edit = Edit::Add(kind, Position::new(0, 0));
+        let placed = session.apply(session.revision(), edit)?;
+        placed.ok_or(GraphError::MissingNode)
+    };
+    let sources = [
+        place(Kind::Death)?,
+        place(Kind::Death)?,
+        place(Kind::Death)?,
+        place(Kind::Death)?,
+    ];
+    let join = place(Kind::Death)?;
+    let other = place(Kind::Death)?;
+    let at = |node, pin| Endpoint { node, pin };
+    let mut result = Ok(());
+    let measured = allocation_counter::measure(|| {
+        result = (|| -> Result<(), GraphError> {
+            for _ in 0..32 {
+                for node in sources {
+                    let link = Edit::Connect(at(node, Pin::Next), at(join, Pin::Enter));
+                    session.apply(session.revision(), link)?;
+                }
+                for node in sources {
+                    let link = Edit::Connect(at(node, Pin::Next), at(other, Pin::Enter));
+                    session.apply(session.revision(), link)?;
+                    session.undo(session.revision())?;
+                    let link = Edit::Unlink(at(node, Pin::Next), at(join, Pin::Enter));
+                    session.apply(session.revision(), link)?;
+                }
+            }
+            Ok(())
+        })();
+    });
+    result?;
+    assert_eq!(measured.count_total, 0);
+    assert_eq!(measured.bytes_total, 0);
+    Ok(())
+}

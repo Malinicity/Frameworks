@@ -1,11 +1,11 @@
 //! Detached persistable content and its validated materialization.
 
 use super::{GraphError, Revision, Session, unresolved, valid_title};
-use crate::graph::incoming::Incomings;
-use crate::graph::node::Incoming;
+use crate::graph::Nominals;
+use crate::graph::slots::{self, Held, Side, Slot, Slots};
 use crate::graph::{
     CommentFrame, Contract, DataType, EdgeId, Endpoint, FrameId, FrameRect, Kind, Literal,
-    MAX_EDGES, Node, NodeId, Pin, Position, Properties, ValueType,
+    MAX_EDGES, Node, NodeId, Pin, Position, Properties,
 };
 use std::sync::Arc;
 
@@ -103,19 +103,20 @@ impl GraphData {
     pub(crate) fn admit_with(
         &self,
         resolve: impl Fn(Kind) -> Option<Arc<Contract>>,
+        nominals: &Arc<Nominals>,
     ) -> Result<(), ImportError> {
         let slots = self.counters.nodes.max(self.counters.frames);
         if slots > crate::document::MAX_NODES {
             return Err(ImportError::Capacity);
         }
-        Session::restore_with(self, slots, 0, resolve).map(drop)
+        Session::restore_with(self, slots, 0, resolve, nominals).map(drop)
     }
 
     /// Whether this content materializes as a graph. It is the admission that
     /// [`Session::restore`] performs, so nothing is written that could not be
     /// opened again. Incomplete programs are admitted.
     pub fn admit(&self) -> Result<(), ImportError> {
-        self.admit_with(|_| None)
+        self.admit_with(|_| None, &Arc::default())
     }
 }
 
@@ -185,7 +186,7 @@ impl Session {
     /// Materialize stored content with its original identities, under the same
     /// invariants that interactive edits preserve. Nothing is published on error.
     pub fn restore(data: &GraphData, nodes: usize, history: usize) -> Result<Self, ImportError> {
-        Self::restore_with(data, nodes, history, |_| None)
+        Self::restore_with(data, nodes, history, |_| None, &Arc::default())
     }
 
     /// As [`Session::restore`], resolving the contracts of nodes that refer to
@@ -195,6 +196,7 @@ impl Session {
         nodes: usize,
         history: usize,
         resolve: impl Fn(Kind) -> Option<Arc<Contract>>,
+        nominals: &Arc<Nominals>,
     ) -> Result<Self, ImportError> {
         let counters = data.counters;
         if counters.nodes > nodes || counters.frames > nodes || data.edges.len() > MAX_EDGES {
@@ -214,6 +216,7 @@ impl Session {
             return Err(ImportError::CounterTooLow);
         }
         let mut session = Self::new(nodes, history)?;
+        session.graph.nominals = Arc::clone(nominals);
         session.graph.nodes.resize_with(counters.nodes, || None);
         session.visited.resize(counters.nodes, false);
         session.graph.frames.resize_with(counters.frames, || None);
@@ -249,7 +252,7 @@ impl Session {
                 } else {
                     None
                 },
-                incoming: Incomings::reserved(crate::graph::node::widest_inputs(record.kind))?,
+                slots: Slots::reserved(slots::widest(record.kind))?,
             });
         }
         unresolved::attach(&mut session.graph, &data.edges);
@@ -258,46 +261,29 @@ impl Session {
         Ok(session)
     }
 
+    /// Each connection takes the slot that owns it: two producers for one data
+    /// input, or two destinations for one execution output, find it taken.
     fn restore_edges(&mut self, edges: &[EdgeRecord]) -> Result<(), ImportError> {
-        // One bit per output of each node records execution fan-out.
-        let mut used = Vec::new();
-        reserve(&mut used, self.graph.nodes.len())?;
-        used.resize(self.graph.nodes.len(), 0_u64);
         for edge in edges {
-            let from = Endpoint {
-                node: NodeId(edge.from.0),
-                pin: edge.from.1,
+            let end = |(node, pin): (usize, Pin)| Endpoint {
+                node: NodeId(node),
+                pin,
             };
-            let to = Endpoint {
-                node: NodeId(edge.to.0),
-                pin: edge.to.1,
-            };
-            let source = self.graph.node(from.node).ok_or(ImportError::MissingNode)?;
+            let (from, to) = (end(edge.from), end(edge.to));
+            self.graph.node(from.node).ok_or(ImportError::MissingNode)?;
             self.graph.node(to.node).ok_or(ImportError::MissingNode)?;
-            if self.graph.stored_type(from, to)? == ValueType::Execution {
-                let output = source
-                    .outputs()
-                    .iter()
-                    .filter(|spec| spec.ty == ValueType::Execution)
-                    .position(|spec| spec.pin == from.pin)
-                    .ok_or(GraphError::InvalidPin)?;
-                let bits = used.get_mut(from.node.0).ok_or(ImportError::MissingNode)?;
-                let bit = 1_u64
-                    .checked_shl(u32::try_from(output).map_err(|_| GraphError::InvalidPin)?)
-                    .ok_or(GraphError::InvalidPin)?;
-                if *bits & bit != 0 {
-                    return Err(ImportError::ExecutionFanOut);
-                }
-                *bits |= bit;
+            let (slot, far) = Slot::of(from, to, self.graph.stored_type(from, to)?);
+            if self.graph.held(slot).is_some() {
+                return Err(match slot.side {
+                    Side::Input => ImportError::OccupiedInput,
+                    Side::Output => ImportError::ExecutionFanOut,
+                });
             }
-            let mut incoming = Some(Incoming {
+            let mut held = Some(Held {
                 id: EdgeId(edge.id),
-                source: from,
+                far,
             });
-            self.graph.swap_incoming(to, &mut incoming)?;
-            if incoming.is_some() {
-                return Err(ImportError::OccupiedInput);
-            }
+            self.graph.swap_slot(slot, &mut held)?;
         }
         self.reject_data_cycles()
     }
@@ -311,9 +297,9 @@ impl Session {
         let mut outgoing: Vec<(usize, usize)> = Vec::new();
         reserve(&mut outgoing, self.graph.edges().count())?;
         for node in self.graph.nodes() {
-            for (pin, link) in node.incoming.iter() {
-                if node.input_type(pin) != Some(ValueType::Execution) {
-                    outgoing.push((link.source.node.0, node.id.0));
+            for (side, _, held) in node.slots.iter() {
+                if side == Side::Input {
+                    outgoing.push((held.far.node.0, node.id.0));
                     let degree = pending.get_mut(node.id.0).ok_or(ImportError::MissingNode)?;
                     *degree += 1;
                 }

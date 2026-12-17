@@ -208,12 +208,21 @@ impl Authoring {
             template = template.with_contract(contract.ok_or(GraphError::Unresolved)?);
         }
         let contract = template.contract();
+        let nominals = draft.symbols.nominals();
+        let admits = |output: Option<ValueType>, input: Option<ValueType>| {
+            let fits = output
+                .zip(input)
+                .map(|(from, to)| nominals.carried(from, to));
+            matches!(fits, Some(Ok(ty)) if ty != ValueType::Unknown)
+        };
+        let other = |end: Endpoint| session.graph().node(end.node);
         let mut connect = Vec::new();
         let mut lost = 0;
         for link in session.graph().edges() {
             if link.to.node == id {
                 let found = contract.input(link.to.pin).map(|spec| spec.ty);
-                if found.is_some() && found == node.input_type(link.to.pin) {
+                let fed = other(link.from).and_then(|from| from.output_type(link.from.pin));
+                if admits(fed, found) {
                     let to = Wire::Inserted(0, link.to.pin);
                     connect.push((Wire::Existing(link.from), to));
                 } else {
@@ -221,7 +230,8 @@ impl Authoring {
                 }
             } else if link.from.node == id {
                 let found = contract.output(link.from.pin).map(|spec| spec.ty);
-                if found.is_some() && found == node.output_type(link.from.pin) {
+                let fed = other(link.to).and_then(|to| to.input_type(link.to.pin));
+                if admits(found, fed) {
                     let from = Wire::Inserted(0, link.from.pin);
                     connect.push((from, Wire::Existing(link.to)));
                 } else {

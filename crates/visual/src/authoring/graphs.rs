@@ -65,10 +65,11 @@ impl Authoring {
         let slot = self.slots.get(index).ok_or(GraphError::StaleRevision)?;
         let data = slot.session.snapshot()?;
         let symbols = &self.symbols;
-        let session = Session::restore_with(&data, NODE_RESERVE, HISTORY_RESERVE, |kind| {
-            symbols.contract(kind, |id| self.name(id))
-        })
-        .map_err(|_| GraphError::Capacity)?;
+        let resolve = |kind| symbols.contract(kind, |id| self.name(id));
+        let nominals = symbols.nominals();
+        let session =
+            Session::restore_with(&data, NODE_RESERVE, HISTORY_RESERVE, resolve, &nominals)
+                .map_err(|_| GraphError::Capacity)?;
         let mut base: String = slot.name.chars().take(70).collect();
         base.truncate(base.trim_end().len());
         base.push_str(" copy");
@@ -99,9 +100,11 @@ impl Authoring {
         self.next_graph = next;
         let changes = Vec::from([Change::Presence {
             index,
+            graph: id,
             absent: None,
         }]);
         self.push(changes, Vec::new(), None, after);
+        self.refresh();
         Ok(id)
     }
 
@@ -149,7 +152,11 @@ impl Authoring {
         }
         let after = self.prepare_step()?;
         let absent = Some(Box::new(self.slots.remove(index)));
-        let changes = Vec::from([Change::Presence { index, absent }]);
+        let changes = Vec::from([Change::Presence {
+            index,
+            graph,
+            absent,
+        }]);
         self.push(changes, Vec::new(), None, after);
         Ok(())
     }

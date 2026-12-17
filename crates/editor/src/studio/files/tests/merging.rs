@@ -183,3 +183,103 @@ fn a_reviewed_change_is_shown_in_the_document_without_merging() -> Outcome {
     assert!(!editor.dirty());
     Ok(())
 }
+
+#[test]
+fn a_file_that_changes_again_during_the_review_is_not_merged() -> Outcome {
+    let mut editor = saved()?;
+    outside(&editor, &variable())?;
+    review(&mut editor);
+    outside(&editor, &variable())?;
+    let written = fs::read(editor.scratch.file(NAME))?;
+    editor.act(Action::Confirm);
+    editor.settle();
+    assert_eq!(variables(&editor), 0);
+    assert!(!editor.dirty());
+    assert!(matches!(editor.dialog(), Some(Dialog::Notice { .. })));
+    assert_eq!(fs::read(editor.scratch.file(NAME))?, written);
+    Ok(())
+}
+
+/// A saved document whose second graph was deleted here while another program
+/// added a node to it.
+fn losing() -> Result<Editor, Box<dyn Error>> {
+    let mut editor = saved()?;
+    let key = editor.studio.workspace.active.document();
+    let created = editor.studio.workspace.create_graph(key, "Scratch");
+    created.map_err(|error| Failure(error.message()))?;
+    editor.command(F::Save);
+    editor.settle();
+    let path = editor.scratch.file(NAME);
+    let data = visual::document::decode(&fs::read_to_string(&path)?)
+        .map_err(|_| Failure("the saved file did not decode"))?;
+    let mut other =
+        Authoring::restore(&data).map_err(|_| Failure("the saved file was not admitted"))?;
+    let scratch = other.graphs().find(|(_, name)| *name == "Scratch");
+    let (graph, _) = scratch.ok_or(Failure("the graph was not saved"))?;
+    let kind = visual::graph::Kind::Print;
+    other
+        .place(graph, kind, visual::graph::Position::new(0, 0))
+        .map_err(|error| Failure(error.message()))?;
+    let text = visual::document::encode(&other.snapshot().map_err(|e| Failure(e.message()))?)
+        .map_err(|_| Failure("the changed document did not encode"))?;
+    fs::write(&path, text)?;
+    let deleted = editor
+        .studio
+        .workspace
+        .delete_graph(editor.studio.workspace.active);
+    deleted.map_err(|error| Failure(error.message()))?;
+    review(&mut editor);
+    Ok(editor)
+}
+
+fn graphs(editor: &Editor) -> usize {
+    let document = editor.studio.workspace.document();
+    document.map_or(0, |d| d.authoring().graphs().count())
+}
+
+#[test]
+fn a_merge_that_removes_more_than_was_deleted_names_it_and_asks_again() -> Outcome {
+    let mut editor = losing()?;
+    let Some(Dialog::Merge(pending)) = editor.dialog() else {
+        return Err(Box::new(Failure("the review did not open")));
+    };
+    assert_eq!(pending.losses, ["Node 1 in Scratch"]);
+    editor.act(Action::Confirm);
+    editor.settle();
+    assert!(
+        matches!(editor.dialog(), Some(Dialog::Merge(review)) if review.acknowledged),
+        "the first confirmation only acknowledges the losses"
+    );
+    assert_eq!(graphs(&editor), 1);
+    Ok(())
+}
+
+#[test]
+fn cancelling_after_the_losses_were_shown_changes_nothing() -> Outcome {
+    let mut editor = losing()?;
+    let before = editor.studio.workspace.document().map(|d| d.version());
+    editor.act(Action::Confirm);
+    editor.settle();
+    editor.act(Action::Cancel);
+    let after = editor.studio.workspace.document().map(|d| d.version());
+    assert_eq!(before, after);
+    assert_eq!(editor.studio.status, "Merge cancelled");
+    Ok(())
+}
+
+#[test]
+fn choosing_the_other_side_withdraws_the_acknowledgement() -> Outcome {
+    let mut editor = losing()?;
+    editor.act(Action::Confirm);
+    editor.settle();
+    editor.act(Action::MergeSide(0));
+    let Some(Dialog::Merge(pending)) = editor.dialog() else {
+        return Err(Box::new(Failure("the review closed")));
+    };
+    assert!(!pending.acknowledged);
+    assert!(pending.losses.is_empty());
+    editor.act(Action::Confirm);
+    editor.settle();
+    assert_eq!(graphs(&editor), 2);
+    Ok(())
+}

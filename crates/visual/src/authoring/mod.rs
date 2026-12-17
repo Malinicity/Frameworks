@@ -150,15 +150,20 @@ impl Authoring {
         data.symbols
             .admit(name_of, data.next_symbol)
             .map_err(ImportError::Declarations)?;
+        let nominals = data.symbols.nominals();
         let mut slots = Vec::new();
         slots
             .try_reserve_exact(data.graphs.len())
             .map_err(|_| ImportError::Capacity)?;
         for graph in &data.graphs {
-            let session =
-                Session::restore_with(&graph.data, NODE_RESERVE, HISTORY_RESERVE, |kind| {
-                    data.symbols.contract(kind, name_of)
-                })?;
+            let resolve = |kind| data.symbols.contract(kind, name_of);
+            let session = Session::restore_with(
+                &graph.data,
+                NODE_RESERVE,
+                HISTORY_RESERVE,
+                resolve,
+                &nominals,
+            )?;
             slots.push(Slot {
                 id: graph.id,
                 name: graph.name.clone(),
@@ -343,13 +348,15 @@ impl Authoring {
             .map(|slot| (slot.id, slot.name.clone()))
             .collect();
         let symbols = &self.symbols;
+        let nominals = symbols.nominals();
         for slot in &mut self.slots {
-            slot.session.refresh(|kind| {
+            let resolve = |kind| {
                 symbols.contract(kind, |id| {
                     let found = names.iter().find(|(candidate, _)| *candidate == id);
                     found.map(|(_, name)| &**name)
                 })
-            });
+            };
+            slot.session.refresh(resolve, &nominals);
         }
     }
 }

@@ -13,6 +13,7 @@ pub use refactor::{CaseDraft, Extraction, PortDraft, Refactor, TunnelDraft};
 
 use super::history::Change;
 use super::{Authoring, HISTORY_RESERVE, NODE_RESERVE, Slot, StructureError};
+use crate::document::Problem;
 use crate::document::{GraphId, MAX_GRAPHS, NamedGraph};
 use crate::graph::{GraphError, NodeId, Session, Staged, SymbolId};
 use crate::semantic::Symbols;
@@ -154,6 +155,7 @@ impl Authoring {
             renames,
             rewrites,
             impact: _,
+            adopted: _,
             mut outcome,
         } = plan.draft;
         let remaining = (self.slots.len() + insert.len()).saturating_sub(remove.len());
@@ -178,15 +180,16 @@ impl Authoring {
         };
         let mut inserted = Vec::new();
         for (index, named) in &insert {
-            inserted.push((*index, prepare_slot(named, &symbols, &name_after)?));
+            let mut slot = prepare_slot(named, &symbols, &name_after)?;
+            if let Some(revision) = self.latest_revision(named.id) {
+                slot.session.renew_past(revision)?;
+            }
+            inserted.push((*index, slot));
         }
         for slot in &self.slots {
             slot.session.admits_travel(2, None)?;
         }
-        let after = self.prepare_step()?;
-        self.slots
-            .try_reserve(inserted.len())
-            .map_err(|_| GraphError::Capacity)?;
+        let nominals = symbols.nominals();
         let mut sessions = Vec::new();
         sessions
             .try_reserve_exact(rewrites.len())
@@ -201,9 +204,14 @@ impl Authoring {
             if session.history_is_full() {
                 return Err(GraphError::HistoryFull.into());
             }
-            staged.push(session.stage(rewrite)?);
+            let declared = |kind| symbols.contract(kind, name_after);
+            staged.push(session.stage_with(rewrite, declared, &nominals)?);
             sessions.push(graph);
         }
+        let after = self.prepare_step()?;
+        self.slots
+            .try_reserve(inserted.len())
+            .map_err(|_| GraphError::Capacity)?;
         for (graph, prepared) in sessions.iter().zip(staged) {
             let nodes = self.slot_mut(*graph)?.session.publish(prepared)?;
             if outcome.node.is_none() {
@@ -214,7 +222,11 @@ impl Authoring {
         for graph in remove {
             let index = self.index(graph)?;
             let absent = Some(Box::new(self.slots.remove(index)));
-            changes.push(Change::Presence { index, absent });
+            changes.push(Change::Presence {
+                index,
+                graph,
+                absent,
+            });
         }
         for (graph, name) in renames {
             let slot = self.slot_mut(graph)?;
@@ -223,9 +235,11 @@ impl Authoring {
         }
         for (index, slot) in inserted {
             let index = index.min(self.slots.len());
+            let graph = slot.id;
             self.slots.insert(index, slot);
             changes.push(Change::Presence {
                 index,
+                graph,
                 absent: None,
             });
         }
@@ -243,10 +257,16 @@ fn prepare_slot<'a>(
     symbols: &Symbols,
     name_of: &impl Fn(GraphId) -> Option<&'a str>,
 ) -> Result<Slot, StructureError> {
-    let session = Session::restore_with(&named.data, NODE_RESERVE, HISTORY_RESERVE, |kind| {
-        symbols.contract(kind, name_of)
-    })
-    .map_err(|_| GraphError::Capacity)?;
+    let resolve = |kind| symbols.contract(kind, name_of);
+    let nominals = symbols.nominals();
+    let session = Session::restore_with(
+        &named.data,
+        NODE_RESERVE,
+        HISTORY_RESERVE,
+        resolve,
+        &nominals,
+    )
+    .map_err(|error| StructureError::Candidate(Problem::Import(error)))?;
     Ok(Slot {
         id: named.id,
         name: named.name.clone(),

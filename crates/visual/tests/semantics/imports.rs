@@ -162,3 +162,31 @@ fn findings_follow_what_is_available() -> Outcome {
     assert_eq!(codes, [Code::MissingImport]);
     Ok(())
 }
+
+#[test]
+fn an_import_whose_base_cannot_be_resolved_is_reported() -> Outcome {
+    let mut source = source()?;
+    let far = source.fixture.declare(&Refactor::Import {
+        document: DocumentId::new(41),
+        symbol: SymbolId::new(2),
+        name: "Entity".into(),
+    })?;
+    source.fixture.plan_commit(&Refactor::Reparent {
+        class: source.base,
+        base: Some(far),
+    })?;
+    let (document, import) = importing(source.class)?;
+    let open = [&source.fixture.authoring];
+    let resolved = resolve(&document, import, &open)?;
+    assert!(matches!(
+        resolved,
+        ImportedClass::Resolved {
+            complete: false,
+            ..
+        }
+    ));
+    let found = document.diagnostics_with(|id| open.iter().copied().find(|other| other.id() == id));
+    let found: Vec<_> = found.iter().map(|f| (f.code, f.symbol)).collect();
+    assert_eq!(found, [(Code::UnavailableImport, Some(import))]);
+    Ok(())
+}

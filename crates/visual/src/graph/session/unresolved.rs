@@ -11,11 +11,13 @@ const PORT: &str = "?";
 
 /// The execution pins of the catalog keep their meaning, and a pin connected
 /// to a known execution pin is one too. Every other pin carried data of a type
-/// only the missing declaration knew, and no neighbour decides it.
-fn stored(pin: Pin, opposite: Option<ValueType>) -> PinSpec {
+/// only the missing declaration knew, and no neighbour decides it. Only
+/// execution brings several connections to one input, so a stored input that
+/// several reach is execution, and so are the outputs that reach it.
+fn stored(pin: Pin, opposite: Option<ValueType>, joined: bool) -> PinSpec {
     let ty = match pin {
         Pin::Enter | Pin::Next => ValueType::Execution,
-        _ if opposite == Some(ValueType::Execution) => ValueType::Execution,
+        _ if joined || opposite == Some(ValueType::Execution) => ValueType::Execution,
         _ => ValueType::Unknown,
     };
     PinSpec::named(pin, ty, PORT)
@@ -31,6 +33,21 @@ pub(super) fn attach(graph: &mut Graph, edges: &[EdgeRecord]) {
     if orphans.is_empty() {
         return;
     }
+    let data = |ty: Option<ValueType>| {
+        ty.is_some_and(|ty| !matches!(ty, ValueType::Execution | ValueType::Unknown))
+    };
+    // A neighbour that is known to carry data outweighs the number of arrivals.
+    let joined = |to: (usize, Pin)| {
+        let target = graph.node(NodeId(to.0));
+        let mut arrivals = edges.iter().filter(|edge| edge.to == to);
+        let feeds = |edge: &EdgeRecord| {
+            let source = graph.node(NodeId(edge.from.0));
+            source.and_then(|node| node.output_type(edge.from.1))
+        };
+        !data(target.and_then(|node| node.input_type(to.1)))
+            && !arrivals.clone().any(|edge| data(feeds(edge)))
+            && arrivals.nth(1).is_some()
+    };
     let mut ports = Vec::new();
     for id in &orphans {
         let mut inputs: Vec<PinSpec> = Vec::new();
@@ -39,11 +56,11 @@ pub(super) fn attach(graph: &mut Graph, edges: &[EdgeRecord]) {
             let node = |index: usize| graph.node(NodeId(index));
             if edge.to.0 == *id && !inputs.iter().any(|spec| spec.pin == edge.to.1) {
                 let opposite = node(edge.from.0).and_then(|from| from.output_type(edge.from.1));
-                inputs.push(stored(edge.to.1, opposite));
+                inputs.push(stored(edge.to.1, opposite, joined(edge.to)));
             }
             if edge.from.0 == *id && !outputs.iter().any(|spec| spec.pin == edge.from.1) {
                 let opposite = node(edge.to.0).and_then(|to| to.input_type(edge.to.1));
-                outputs.push(stored(edge.from.1, opposite));
+                outputs.push(stored(edge.from.1, opposite, joined(edge.to)));
             }
         }
         ports.push((inputs, outputs));

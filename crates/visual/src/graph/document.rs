@@ -1,5 +1,8 @@
-use super::node::Incoming;
-use super::{CommentFrame, EdgeId, Endpoint, FrameId, GraphError, Node, NodeId, ValueType};
+use super::slots::{Held, Slot};
+use super::{
+    CommentFrame, EdgeId, Endpoint, FrameId, GraphError, Node, NodeId, Nominals, ValueType,
+};
+use std::sync::Arc;
 
 /// Connections one graph holds at most. Editing, reading and writing share it.
 pub const MAX_EDGES: usize = 32_768;
@@ -13,6 +16,7 @@ pub struct Link {
 
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct Graph {
+    pub(super) nominals: Arc<Nominals>,
     pub(super) nodes: Vec<Option<Node>>,
     pub(super) frames: Vec<Option<CommentFrame>>,
     /// Connections held by the nodes present, maintained by every exchange.
@@ -33,7 +37,7 @@ impl Graph {
         other: &mut Option<Node>,
     ) -> Result<(), GraphError> {
         let stored = self.nodes.get_mut(id.0).ok_or(GraphError::MissingNode)?;
-        let held = |node: &Option<Node>| node.as_ref().map_or(0, |node| node.incoming.len());
+        let held = |node: &Option<Node>| node.as_ref().map_or(0, |node| node.slots.len());
         let (leaving, arriving) = (held(stored), held(other));
         std::mem::swap(stored, other);
         self.links = self.links - leaving + arriving;
@@ -76,20 +80,56 @@ impl Graph {
             .ok_or(GraphError::MissingNode)
     }
 
-    /// Every connection, in node order and then in the order of the target's inputs.
+    /// Every connection exactly once: in node order, and for each node the
+    /// data arriving at its inputs and then the execution leaving its outputs.
     pub fn edges(&self) -> impl Iterator<Item = Link> + '_ {
+        self.owned().map(|(_, link)| link)
+    }
+
+    /// Every connection with the slot that keeps it.
+    pub(super) fn owned(&self) -> impl Iterator<Item = (Slot, Link)> + '_ {
         self.nodes().flat_map(|node| {
-            node.inputs().iter().filter_map(move |spec| {
-                node.incoming.get(spec.pin).map(|link| Link {
-                    id: link.id,
-                    from: link.source,
-                    to: Endpoint {
-                        node: node.id(),
-                        pin: spec.pin,
-                    },
-                })
-            })
+            let id = node.id();
+            let held = move |slot: Slot| {
+                let held = node.slots.get(slot.side, slot.pin)?;
+                Some((slot, slot.link(held)))
+            };
+            let at = move |pin| Endpoint { node: id, pin };
+            let inputs = node.inputs().iter();
+            let outputs = node.outputs().iter();
+            inputs
+                .filter_map(move |spec| held(Slot::input(at(spec.pin))))
+                .chain(outputs.filter_map(move |spec| held(Slot::output(at(spec.pin)))))
         })
+    }
+
+    /// The outputs connected to `input`: at most one for data, any number for
+    /// execution.
+    pub fn sources(&self, input: Endpoint) -> impl Iterator<Item = Endpoint> + '_ {
+        let edges = self.edges().filter(move |link| link.to == input);
+        edges.map(|link| link.from)
+    }
+
+    /// Whether anything is connected to `input`.
+    pub fn is_fed(&self, input: Endpoint) -> bool {
+        let data = self
+            .node(input.node)
+            .and_then(|node| node.incoming_from(input.pin));
+        data.is_some() || self.sources(input).next().is_some()
+    }
+
+    /// The slot keeping the connection from `from` to `to`, if there is one.
+    pub(super) fn slot_between(&self, from: Endpoint, to: Endpoint) -> Option<Slot> {
+        let keeps = |slot: Slot, far: Endpoint| {
+            self.held(slot)
+                .is_some_and(|held| held.far == far)
+                .then_some(slot)
+        };
+        keeps(Slot::input(to), from).or_else(|| keeps(Slot::output(from), to))
+    }
+
+    pub(super) fn held(&self, slot: Slot) -> Option<Held> {
+        self.node(slot.node)?.slots.get(slot.side, slot.pin)
     }
 
     /// The type a new connection from `from` to `to` would carry. Nothing new
@@ -103,6 +143,10 @@ impl Graph {
                 | GraphError::SelfConnection),
             ) => Err(error),
             _ if missing(from.node) || missing(to.node) => Err(GraphError::Unresolved),
+            Ok(_) => {
+                let (output, input) = self.pin_types(from, to)?;
+                self.nominals.offered(output, input)
+            }
             other => other,
         }
     }
@@ -111,47 +155,37 @@ impl Graph {
     /// what [`Graph::connection_type`] admits, and also keeps the connections
     /// of a node whose declaration is missing.
     pub fn stored_type(&self, from: Endpoint, to: Endpoint) -> Result<ValueType, GraphError> {
+        let (output, input) = self.pin_types(from, to)?;
+        if from.node == to.node {
+            return Err(GraphError::SelfConnection);
+        }
+        self.nominals.carried(output, input)
+    }
+
+    fn pin_types(
+        &self,
+        from: Endpoint,
+        to: Endpoint,
+    ) -> Result<(ValueType, ValueType), GraphError> {
         let source = self.node(from.node).ok_or(GraphError::MissingNode)?;
         let target = self.node(to.node).ok_or(GraphError::MissingNode)?;
         let output = source.output_type(from.pin).ok_or(GraphError::InvalidPin)?;
         let input = target.input_type(to.pin).ok_or(GraphError::InvalidPin)?;
-        if from.node == to.node {
-            return Err(GraphError::SelfConnection);
-        }
-        carried(output, input)
+        Ok((output, input))
     }
 
-    pub(super) fn incoming(&self, endpoint: Endpoint) -> Result<Option<Incoming>, GraphError> {
-        let node = self.node(endpoint.node).ok_or(GraphError::MissingNode)?;
-        node.input_type(endpoint.pin)
-            .ok_or(GraphError::InvalidPin)?;
-        Ok(node.incoming.get(endpoint.pin))
-    }
-
-    /// Exchange what arrives at an input. Admission of the pin happens when an
-    /// edit is prepared; history replays it regardless of the current contract.
-    pub(super) fn swap_incoming(
+    /// Exchange what a slot holds. Admission happens when an edit is prepared;
+    /// history replays it regardless of the current contract.
+    pub(super) fn swap_slot(
         &mut self,
-        endpoint: Endpoint,
-        other: &mut Option<Incoming>,
+        slot: Slot,
+        other: &mut Option<Held>,
     ) -> Result<(), GraphError> {
         let arriving = usize::from(other.is_some());
-        let node = self.node_mut(endpoint.node)?;
-        node.incoming.swap(endpoint.pin, other);
+        let node = self.node_mut(slot.node)?;
+        node.slots.swap(slot.side, slot.pin, other);
         let leaving = usize::from(other.is_some());
         self.links = self.links - leaving + arriving;
         Ok(())
-    }
-}
-
-/// The one compatibility rule: types match exactly, and conversions are nodes.
-/// A data pin of unknown type gives no evidence against another data pin.
-pub(super) fn carried(output: ValueType, input: ValueType) -> Result<ValueType, GraphError> {
-    let execution = output == ValueType::Execution || input == ValueType::Execution;
-    match (output, input) {
-        (ValueType::Unknown, _) | (_, ValueType::Unknown) if !execution => Ok(ValueType::Unknown),
-        _ if output == input => Ok(output),
-        (ValueType::INTEGER, ValueType::FLOAT) => Err(GraphError::NeedsConversion),
-        _ => Err(GraphError::IncompatibleType),
     }
 }

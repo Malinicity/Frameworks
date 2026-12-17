@@ -56,6 +56,21 @@ pub(super) fn review(review: &Review, buttons: Buttons) -> Element<'_, Message> 
         }
         list = list.push(line);
     }
+    if !review.losses.is_empty() {
+        list = list.push(
+            text("Also removed, because it belongs to something this merge deletes")
+                .size(12)
+                .color(theme::colors().red),
+        );
+        for loss in &review.losses {
+            list = list.push(text(loss).size(12));
+        }
+    }
+    let apply = if review.acknowledged {
+        "Remove these and merge"
+    } else {
+        "Apply merge"
+    };
     card(
         "Merge changes from the file",
         column![
@@ -67,7 +82,7 @@ pub(super) fn review(review: &Review, buttons: Buttons) -> Element<'_, Message> 
             row![
                 space::horizontal(),
                 buttons.secondary("Cancel", Control::Cancel),
-                buttons.secondary("Apply merge", Control::Confirm),
+                buttons.secondary(apply, Control::Confirm),
             ]
             .spacing(8),
         ]

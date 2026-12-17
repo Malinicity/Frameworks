@@ -13,7 +13,7 @@ pub use subjects::Subject;
 
 use super::{DocumentData, GraphId};
 use std::collections::BTreeSet;
-use subjects::{Parts, Value, put_together, take_apart};
+use subjects::{Parts, Value, ends, put_together, take_apart};
 
 /// What happened to a subject between two versions.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -97,6 +97,8 @@ pub enum MergeError {
     DifferentDocument,
     /// A decision is missing for at least one conflict.
     Undecided,
+    /// The identities both sides used cannot all be kept apart.
+    Exhausted,
 }
 
 impl MergeError {
@@ -104,6 +106,9 @@ impl MergeError {
         match self {
             Self::DifferentDocument => "That file is a different document.",
             Self::Undecided => "Choose a side for every conflict before merging.",
+            Self::Exhausted => {
+                "The two versions have used more identities than one document can number."
+            }
         }
     }
 }
@@ -131,7 +136,7 @@ impl Proposal {
         if base.id != local.id || base.id != external.id {
             return Err(MergeError::DifferentDocument);
         }
-        let external = rebase::rebased(base, local, external);
+        let external = rebase::rebased(base, local, external)?;
         let (base, ours, theirs) = (take_apart(base), take_apart(local), take_apart(&external));
         let local_changes = compare(&base, &ours);
         let external_changes = compare(&base, &theirs);
@@ -163,8 +168,23 @@ impl Proposal {
             incoming,
             conflicts,
         };
+        proposal.lift_layout_conflicts();
         proposal.find_dangling();
         Ok(proposal)
+    }
+
+    /// Moving a node that the other side deleted is a disagreement about the
+    /// node: its position alone cannot be kept.
+    fn lift_layout_conflicts(&mut self) {
+        for conflict in &mut self.conflicts {
+            if let Subject::Layout(graph, node) = conflict.subject
+                && conflict.reason == Reason::DeletedAndChanged
+            {
+                conflict.subject = Subject::Node(graph, node);
+            }
+        }
+        self.conflicts.sort_by_key(|conflict| conflict.subject);
+        self.conflicts.dedup_by_key(|conflict| conflict.subject);
     }
 
     /// A node or declaration that one side removed while the other added
@@ -218,9 +238,30 @@ impl Proposal {
         &self.conflicts
     }
 
+    /// What the decisions would take away without either side having deleted
+    /// it: content that belonged to something the merge removes.
+    pub fn consequences(&self, decisions: &[Side]) -> Result<Vec<Subject>, MergeError> {
+        let mut merged = self.combined(decisions)?;
+        let chosen: Vec<Subject> = merged.keys().copied().collect();
+        prune(&mut merged);
+        // A position goes with its node and is not a loss of its own.
+        let lost = chosen.into_iter().filter(|subject| {
+            !merged.contains_key(subject) && !matches!(subject, Subject::Layout(..))
+        });
+        Ok(lost.collect())
+    }
+
     /// The merged document, given a side for each conflict in the order of
     /// [`Proposal::conflicts`].
     pub fn resolve(&self, decisions: &[Side]) -> Result<DocumentData, MergeError> {
+        let mut merged = self.combined(decisions)?;
+        prune(&mut merged);
+        put_together(&merged, &self.local, &self.external)
+    }
+
+    /// What both sides and the decisions leave, before anything that lost
+    /// what it belonged to is dropped.
+    fn combined(&self, decisions: &[Side]) -> Result<Parts, MergeError> {
         if decisions.len() != self.conflicts.len() {
             return Err(MergeError::Undecided);
         }
@@ -247,8 +288,7 @@ impl Proposal {
                 take(Subject::Layout(graph, node), from);
             }
         }
-        prune(&mut merged);
-        Ok(put_together(&merged, &self.local, &self.external))
+        Ok(merged)
     }
 }
 
@@ -260,15 +300,15 @@ fn requirements(subject: Subject, parts: &Parts) -> Vec<Subject> {
     {
         needs.push(Subject::Graph(graph));
     }
-    match (subject, parts.get(&subject)) {
-        (Subject::Input(graph, target, _), Some(Value::Input(source, _))) => {
-            needs.push(Subject::Node(graph, target));
-            needs.push(Subject::Node(graph, *source));
-        }
-        (Subject::Node(..), Some(Value::Node { kind, .. })) => {
-            needs.extend(kind.symbol().map(Subject::Declaration));
-        }
-        _ => {}
+    let value = parts.get(&subject);
+    if let Some(graph) = subject.graph()
+        && let Some(((source, _), (target, _))) = value.and_then(|value| ends(subject, value))
+    {
+        needs.push(Subject::Node(graph, target));
+        needs.push(Subject::Node(graph, source));
+    }
+    if let (Subject::Node(..), Some(Value::Node { kind, .. })) = (subject, value) {
+        needs.extend(kind.symbol().map(Subject::Declaration));
     }
     needs
 }
@@ -279,9 +319,10 @@ fn prune(parts: &mut Parts) {
     let has_node = |graph: GraphId, node: usize| present.contains(&Subject::Node(graph, node));
     parts.retain(|subject, value| match (subject, &*value) {
         (Subject::Layout(graph, node), _) => has_node(*graph, *node),
-        (Subject::Input(graph, target, _), Value::Input(source, _)) => {
-            has_node(*graph, *target) && has_node(*graph, *source)
-        }
+        (Subject::Input(graph, ..) | Subject::Output(graph, ..), value) => ends(*subject, value)
+            .is_some_and(|((source, _), (target, _))| {
+                has_node(*graph, source) && has_node(*graph, target)
+            }),
         (Subject::Node(graph, _) | Subject::Frame(graph, _), _) => {
             present.contains(&Subject::Graph(*graph))
         }

@@ -137,7 +137,13 @@ fn execution_replacement_and_capacity() -> Result<(), GraphError> {
         revision,
         Edit::Connect(endpoint(a, Pin::Next), endpoint(c, Pin::Enter)),
     )?;
-    assert_eq!(session.graph().edges().count(), 1);
+    // The output gives up its one destination; the input keeps the
+    // predecessor it already had and gains another.
+    let mut reached: Vec<_> = session.graph().sources(endpoint(c, Pin::Enter)).collect();
+    reached.sort_by_key(|from| from.node);
+    assert_eq!(reached, [endpoint(a, Pin::Next), endpoint(d, Pin::Next)]);
+    assert_eq!(session.graph().sources(endpoint(b, Pin::Enter)).count(), 0);
+    assert_eq!(session.graph().edges().count(), 2);
     session.undo(session.revision())?;
     assert_eq!(session.graph().edges().collect::<Vec<_>>(), previous);
     Ok(())

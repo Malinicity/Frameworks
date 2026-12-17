@@ -16,7 +16,9 @@ impl Authoring {
         if *merged == current {
             return Err(GraphError::NoChange.into());
         }
+        merged.admit().map_err(StructureError::Candidate)?;
         let mut draft = self.draft();
+        draft.adopted = true;
         draft.symbols = merged.symbols.clone();
         draft.next_symbol = merged.next_symbol.max(self.next_symbol);
         draft.next_graph = merged.next_graph.max(self.next_graph);

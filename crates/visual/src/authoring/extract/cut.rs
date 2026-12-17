@@ -83,10 +83,17 @@ impl Cut {
                 }
             }
             if leaving {
-                let found = outputs
-                    .iter_mut()
-                    .find(|crossing| crossing.inside.contains(&link.from));
+                // Data is grouped by where it comes from; exits that lead to
+                // the same place are one way out.
+                let found = outputs.iter_mut().find(|crossing| {
+                    if execution {
+                        crossing.ty == ValueType::Execution && crossing.outside.contains(&link.to)
+                    } else {
+                        crossing.inside.contains(&link.from)
+                    }
+                });
                 match found {
+                    Some(crossing) if execution => crossing.inside.push(link.from),
                     Some(crossing) => crossing.outside.push(link.to),
                     None => outputs.push(Crossing {
                         ty: spec.ty,

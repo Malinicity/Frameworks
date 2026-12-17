@@ -1,4 +1,4 @@
-use super::incoming::Incomings;
+use super::slots::{self, Side, Slots};
 use super::{Contract, Kind, Literal, Pin, PinSpec, ValueType};
 use std::sync::Arc;
 
@@ -44,12 +44,6 @@ impl Position {
 pub struct Endpoint {
     pub node: NodeId,
     pub pin: Pin,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct Incoming {
-    pub id: EdgeId,
-    pub source: Endpoint,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -163,21 +157,6 @@ impl NodeTemplate {
     }
 }
 
-/// How many inputs a node of `kind` may ever present, whatever signature its
-/// declaration takes later.
-pub(super) const fn widest_inputs(kind: Kind) -> usize {
-    match kind {
-        Kind::Call(_)
-        | Kind::Return(_)
-        | Kind::Make(_)
-        | Kind::Emit(_)
-        | Kind::Expand(_)
-        | Kind::Outputs(_) => super::MAX_PORTS + 1,
-        Kind::Collection(..) => 3,
-        _ => 2,
-    }
-}
-
 #[derive(Debug, Eq, PartialEq)]
 pub struct Node {
     pub(super) id: NodeId,
@@ -188,7 +167,7 @@ pub struct Node {
     pub(super) properties: Properties,
     pub(super) literal: Option<Literal>,
     pub(super) resolved: Option<Arc<Contract>>,
-    pub(super) incoming: Incomings,
+    pub(super) slots: Slots,
 }
 
 impl Node {
@@ -212,7 +191,7 @@ impl Node {
             properties: template.properties,
             literal: template.literal,
             resolved: template.resolved,
-            incoming: Incomings::reserved(widest_inputs(template.kind))?,
+            slots: Slots::reserved(slots::widest(template.kind))?,
         })
     }
 
@@ -258,9 +237,10 @@ impl Node {
         }
     }
 
-    /// The output connected to `input`, if one is.
+    /// The output that feeds the data input `input`, if one does. Execution
+    /// inputs may have several predecessors: see [`super::Graph::sources`].
     pub fn incoming_from(&self, input: Pin) -> Option<Endpoint> {
-        self.incoming.get(input).map(|link| link.source)
+        self.slots.get(Side::Input, input).map(|held| held.far)
     }
 
     /// The constant of a literal node.

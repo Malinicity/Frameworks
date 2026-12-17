@@ -207,3 +207,20 @@ impl Symbols {
         false
     }
 }
+
+impl Symbols {
+    /// The nominal types as a graph needs them to admit connections.
+    pub(crate) fn nominals(&self) -> std::sync::Arc<crate::graph::Nominals> {
+        let structures = self.structures.iter().map(|item| item.id);
+        let enumerations = self.enumerations.iter().map(|item| item.id);
+        let classes = self.classes.iter().map(|item| item.id);
+        let imports = self.imports.iter().map(|item| item.id);
+        let declared = structures.chain(enumerations).chain(classes).chain(imports);
+        let bases = self.classes.iter().filter_map(|item| {
+            let base = self.class(item.base?)?;
+            Some((item.id, base.id))
+        });
+        let nominals = crate::graph::Nominals::new(declared.collect(), bases.collect());
+        std::sync::Arc::new(nominals)
+    }
+}
