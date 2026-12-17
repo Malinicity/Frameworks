@@ -14,7 +14,7 @@ struct Entry {
     x: i32,
     y: i32,
     width: u32,
-    kind: Option<usize>,
+    kind: Kind,
     id: Reverse<NodeId>,
 }
 
@@ -49,7 +49,7 @@ impl DrawOrder {
                 x: node.position().x(),
                 y: node.position().y(),
                 width: size(node).width.to_bits(),
-                kind: Kind::ALL.iter().position(|kind| *kind == node.kind()),
+                kind: node.kind(),
                 id: Reverse(node.id()),
             });
         }

@@ -1,7 +1,7 @@
 //! Accepting the file chooser: admitting an opened document or a save target.
 
 use super::{Action, Dialog, Purpose};
-use crate::storage::{self, Disk, Expect, Loaded, StoreError};
+use crate::storage::{self, Alias, Disk, Expect, Loaded, StoreError};
 use crate::studio::workspace::Binding;
 use crate::studio::{Message, Studio};
 use iced::Task;
@@ -26,16 +26,23 @@ impl Studio {
                 return Task::none();
             }
         };
-        let existing = self
-            .workspace
-            .documents()
-            .iter()
-            .find(|document| {
-                document
-                    .path()
-                    .is_some_and(|path| storage::same_file(path, &loaded.path))
-            })
-            .map(|document| document.key());
+        let mut existing = None;
+        for document in self.workspace.documents() {
+            let Some(path) = document.path() else {
+                continue;
+            };
+            match storage::compare_files(path, &loaded.path) {
+                Alias::Same => {
+                    existing = Some(document.key());
+                    break;
+                }
+                Alias::Unknown => {
+                    browser.fail(StoreError::Busy.message(), None);
+                    return Task::none();
+                }
+                Alias::Distinct => {}
+            }
+        }
         if let Some(key) = existing {
             self.files.dialog = None;
             self.workspace.activate(key);
@@ -105,8 +112,8 @@ impl Studio {
                     Ok(path) => path,
                     Err(error) => return self.refuse_choice(error.message()),
                 };
-                if self.claimed_elsewhere(key, &path) {
-                    return self.refuse_choice("That file is open in another document.");
+                if let Some(reason) = self.claimed_elsewhere(key, &path) {
+                    return self.refuse_choice(reason);
                 }
                 let own = self
                     .workspace

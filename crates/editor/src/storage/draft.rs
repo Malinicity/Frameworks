@@ -31,7 +31,25 @@ pub struct Draft {
 #[derive(Clone, Debug)]
 pub struct Found {
     pub file: PathBuf,
+    /// The bytes that were listed. Without them nothing may be taken or
+    /// discarded, because no later read could show it is the same file.
+    pub observed: Result<Base, StoreError>,
+    /// What those bytes parse as.
     pub draft: Result<Draft, StoreError>,
+}
+
+impl Found {
+    fn inspect(file: PathBuf) -> Self {
+        let (observed, draft) = match bytes(&file) {
+            Ok(bytes) => (Ok(Base::of(&bytes)), parse(&bytes)),
+            Err(error) => (Err(error), Err(error)),
+        };
+        Self {
+            file,
+            observed,
+            draft,
+        }
+    }
 }
 
 pub fn directory() -> Option<PathBuf> {
@@ -88,14 +106,23 @@ pub fn write(file: &Path, draft: &Draft) -> Result<(), StoreError> {
         .map_err(|failed| failed.error)
 }
 
-pub fn read(file: &Path) -> Result<Draft, StoreError> {
+fn bytes(file: &Path) -> Result<Vec<u8>, StoreError> {
     let bytes = Disk
         .read(file, MAX_DRAFT_BYTES)
         .map_err(|error| disk::classify(&error))?;
     if bytes.len() > MAX_DRAFT_BYTES {
         return Err(StoreError::TooLarge);
     }
-    let text = std::str::from_utf8(&bytes).map_err(|_| StoreError::Damaged)?;
+    Ok(bytes)
+}
+
+#[cfg(test)]
+pub fn read(file: &Path) -> Result<Draft, StoreError> {
+    parse(&bytes(file)?)
+}
+
+fn parse(bytes: &[u8]) -> Result<Draft, StoreError> {
+    let text = std::str::from_utf8(bytes).map_err(|_| StoreError::Damaged)?;
     let mut parts = text.splitn(6, '\n');
     let mut next = || parts.next().ok_or(StoreError::Damaged);
     if next()? != HEADER {
@@ -233,25 +260,22 @@ pub fn scan(folder: &Path) -> Result<Scan, StoreError> {
     files.sort();
     scan.more = files.len().saturating_sub(MAX_SCANNED);
     files.truncate(MAX_SCANNED);
-    scan.found = files
-        .into_iter()
-        .map(|file| Found {
-            draft: read(&file),
-            file,
-        })
-        .collect();
+    scan.found = files.into_iter().map(Found::inspect).collect();
     Ok(scan)
 }
 
 /// Take an abandoned draft for this process under the name `to`. The rename
 /// is the claim: of two editors racing for one draft only one still finds it.
-/// The claimed content must be the content that was offered.
+/// The claimed file must hold the bytes that were offered, whether or not
+/// they parse: two damaged files are not the same draft.
 pub fn claim(found: &Found, to: &Path) -> Result<(), StoreError> {
+    let offered = found.observed?;
     if to.exists() {
         return Err(StoreError::Exists);
     }
     fs::rename(&found.file, to).map_err(|error| disk::classify(&error))?;
-    if read(to) == found.draft {
+    let held = bytes(to).map(|bytes| Base::of(&bytes));
+    if held == Ok(offered) {
         return Ok(());
     }
     give_back(to, &found.file)?;

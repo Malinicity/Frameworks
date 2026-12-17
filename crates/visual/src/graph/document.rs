@@ -51,63 +51,55 @@ impl Graph {
             .ok_or(GraphError::MissingNode)
     }
 
+    /// Every connection, in node order and then in the order of the target's inputs.
     pub fn edges(&self) -> impl Iterator<Item = Link> + '_ {
         self.nodes().flat_map(|node| {
-            node.kind()
-                .inputs()
-                .iter()
-                .zip(node.incoming.iter())
-                .filter_map(move |((pin, _), incoming)| {
-                    incoming.map(|link| Link {
-                        id: link.id,
-                        from: link.source,
-                        to: Endpoint {
-                            node: node.id(),
-                            pin: *pin,
-                        },
-                    })
+            node.inputs().iter().filter_map(move |spec| {
+                node.incoming.get(spec.pin).map(|link| Link {
+                    id: link.id,
+                    from: link.source,
+                    to: Endpoint {
+                        node: node.id(),
+                        pin: spec.pin,
+                    },
                 })
+            })
         })
     }
 
+    /// The type a connection from `from` to `to` would carry. This is the one
+    /// compatibility rule: types match exactly, and conversions are nodes.
     pub fn connection_type(&self, from: Endpoint, to: Endpoint) -> Result<ValueType, GraphError> {
         let source = self.node(from.node).ok_or(GraphError::MissingNode)?;
         let target = self.node(to.node).ok_or(GraphError::MissingNode)?;
-        let output = source
-            .kind()
-            .output_type(from.pin)
-            .ok_or(GraphError::InvalidPin)?;
-        let input = target
-            .kind()
-            .input_type(to.pin)
-            .ok_or(GraphError::InvalidPin)?;
+        let output = source.output_type(from.pin).ok_or(GraphError::InvalidPin)?;
+        let input = target.input_type(to.pin).ok_or(GraphError::InvalidPin)?;
         if from.node == to.node {
             return Err(GraphError::SelfConnection);
         }
-        if output != input {
-            return Err(GraphError::IncompatibleType);
+        match (output, input) {
+            _ if output == input => Ok(output),
+            (ValueType::Integer, ValueType::Float) => Err(GraphError::NeedsConversion),
+            _ => Err(GraphError::IncompatibleType),
         }
-        Ok(output)
     }
 
     pub(super) fn incoming(&self, endpoint: Endpoint) -> Result<Option<Incoming>, GraphError> {
         let node = self.node(endpoint.node).ok_or(GraphError::MissingNode)?;
-        let slot = node.slot(endpoint.pin).ok_or(GraphError::InvalidPin)?;
-        node.incoming
-            .get(slot)
-            .copied()
-            .ok_or(GraphError::InvalidPin)
+        node.input_type(endpoint.pin)
+            .ok_or(GraphError::InvalidPin)?;
+        Ok(node.incoming.get(endpoint.pin))
     }
 
+    /// Exchange what arrives at an input. Admission of the pin happens when an
+    /// edit is prepared; history replays it regardless of the current contract.
     pub(super) fn swap_incoming(
         &mut self,
         endpoint: Endpoint,
         other: &mut Option<Incoming>,
     ) -> Result<(), GraphError> {
         let node = self.node_mut(endpoint.node)?;
-        let slot = node.slot(endpoint.pin).ok_or(GraphError::InvalidPin)?;
-        let stored = node.incoming.get_mut(slot).ok_or(GraphError::InvalidPin)?;
-        std::mem::swap(stored, other);
+        node.incoming.swap(endpoint.pin, other);
         Ok(())
     }
 }

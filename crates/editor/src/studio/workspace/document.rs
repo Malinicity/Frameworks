@@ -1,21 +1,22 @@
-//! One open document: persistent identity, its graph sessions and its file binding.
+//! One open document: the authored content and its binding to a file.
+//!
+//! Graphs, declarations and their history belong to [`Authoring`]. This type
+//! adds what only an editor knows: where the document is saved and what of it
+//! has been published.
 
-mod structure;
-
-pub use structure::StructureError;
-
-use super::{GraphTab, HISTORY_RESERVE, NODE_RESERVE};
+use super::GraphTab;
 use crate::storage::{self, Base};
 use std::path::{Path, PathBuf};
-use visual::document::{DocumentData, DocumentId, GraphId, NamedGraph};
-use visual::graph::{GraphError, ImportError, Revision, Session};
+use visual::authoring::{Authoring, Outcome, Plan, Refactor, StructureError, Version};
+use visual::document::{DocumentData, DocumentId, GraphId};
+use visual::graph::{Fragment, GraphError, ImportError, Kind, NodeId, Position, Revision, Session};
 
-/// Exact identity of a document's persistable state: the structure token and
-/// the content token of every graph, in document order.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Version {
-    structure: u64,
-    graphs: Vec<(GraphId, u64)>,
+/// A publication that named its content at `binding` but could not be read
+/// back. It settles nothing until the file is seen to hold those bytes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Unverified {
+    pub version: Version,
+    pub binding: Binding,
 }
 
 /// The file a document is saved to and the content last seen there.
@@ -25,41 +26,16 @@ pub struct Binding {
     pub base: Base,
 }
 
-struct Slot {
-    id: GraphId,
-    name: Box<str>,
-    session: Session,
-    /// Content token of this graph in the last written snapshot.
-    saved: u64,
-    baseline: Revision,
-}
-
-impl Slot {
-    fn new(id: GraphId, name: Box<str>, session: Session) -> Self {
-        Self {
-            id,
-            name,
-            saved: session.content(),
-            baseline: session.revision(),
-            session,
-        }
-    }
-}
-
 pub struct Document {
     key: u64,
-    id: DocumentId,
     name: String,
     binding: Option<Binding>,
-    slots: Vec<Slot>,
-    /// Token of the current set, order and names of graphs.
-    structure: u64,
-    saved_structure: u64,
-    next_token: u64,
-    /// The next graph identity. It only grows, so identities are never reused.
-    next_graph: u32,
-    history: Vec<structure::Step>,
-    cursor: usize,
+    authoring: Authoring,
+    /// The content as the last confirmed publication wrote it.
+    saved: Version,
+    unverified: Option<Unverified>,
+    /// The revision each graph had when it first appeared in this document.
+    baselines: Vec<(GraphId, Revision)>,
     /// Content that exists only in memory or in a recovery draft.
     unwritten: bool,
     sample: bool,
@@ -72,36 +48,39 @@ impl Document {
         graphs: impl IntoIterator<Item = (Box<str>, Session)>,
         sample: bool,
     ) -> Self {
-        let mut next_graph: u32 = 0;
-        let slots: Vec<Slot> = graphs
-            .into_iter()
-            .map(|(name, session)| {
-                let id = GraphId::new(next_graph);
-                next_graph = next_graph.saturating_add(1);
-                Slot::new(id, name, session)
-            })
-            .collect();
-        Self {
+        let authoring = Authoring::new(storage::new_identity(), graphs);
+        Self::around(key, name, None, authoring, sample)
+    }
+
+    fn around(
+        key: u64,
+        name: String,
+        binding: Option<Binding>,
+        authoring: Authoring,
+        sample: bool,
+    ) -> Self {
+        let mut document = Self {
             key,
-            id: storage::new_identity(),
             name,
-            binding: None,
-            next_graph,
-            slots,
-            structure: 0,
-            saved_structure: 0,
-            next_token: 0,
-            history: Vec::new(),
-            cursor: 0,
+            binding,
+            saved: authoring.version(),
+            authoring,
+            unverified: None,
+            baselines: Vec::new(),
             unwritten: false,
             sample,
-        }
+        };
+        document.note_graphs();
+        document
     }
 
     pub(super) fn untitled(key: u64, number: u32) -> Result<Self, GraphError> {
         let mut name = String::from("Untitled ");
         name.push_str(&number.to_string());
-        let session = Session::new(NODE_RESERVE, HISTORY_RESERVE)?;
+        let session = Session::new(
+            visual::authoring::NODE_RESERVE,
+            visual::authoring::HISTORY_RESERVE,
+        )?;
         Ok(Self::assemble(
             key,
             name,
@@ -116,30 +95,11 @@ impl Document {
         name: String,
         binding: Option<Binding>,
     ) -> Result<Self, ImportError> {
-        let mut slots = Vec::new();
-        slots
-            .try_reserve_exact(data.graphs.len())
-            .map_err(|_| ImportError::Capacity)?;
-        for graph in &data.graphs {
-            let session = Session::restore(&graph.data, NODE_RESERVE, HISTORY_RESERVE)?;
-            slots.push(Slot::new(graph.id, graph.name.clone(), session));
-        }
-        Ok(Self {
-            key,
-            id: data.id,
-            name,
-            // Content without a file behind it has not been written anywhere.
-            unwritten: binding.is_none(),
-            binding,
-            slots,
-            structure: 0,
-            saved_structure: 0,
-            next_token: 0,
-            next_graph: data.next_graph,
-            history: Vec::new(),
-            cursor: 0,
-            sample: false,
-        })
+        // Content without a file behind it has not been written anywhere.
+        let unwritten = binding.is_none();
+        let mut document = Self::around(key, name, binding, Authoring::restore(data)?, false);
+        document.unwritten = unwritten;
+        Ok(document)
     }
 
     pub const fn key(&self) -> u64 {
@@ -147,7 +107,7 @@ impl Document {
     }
 
     pub const fn id(&self) -> DocumentId {
-        self.id
+        self.authoring.id()
     }
 
     pub fn name(&self) -> &str {
@@ -158,60 +118,39 @@ impl Document {
         self.binding.as_ref()
     }
 
+    /// Declarations, references and diagnostics are read from here.
+    pub const fn authoring(&self) -> &Authoring {
+        &self.authoring
+    }
+
     pub fn is_dirty(&self) -> bool {
-        self.unwritten
-            || self.structure != self.saved_structure
-            || self
-                .slots
-                .iter()
-                .any(|slot| slot.session.content() != slot.saved)
+        self.unwritten || self.unverified.is_some() || !self.authoring.is_at(&self.saved)
+    }
+
+    pub const fn unverified(&self) -> Option<&Unverified> {
+        self.unverified.as_ref()
+    }
+
+    pub fn hold_unverified(&mut self, publication: Unverified) {
+        self.unverified = Some(publication);
     }
 
     pub fn version(&self) -> Version {
-        let mut version = Version::default();
-        self.record(&mut version);
-        version
+        self.authoring.version()
     }
 
     /// Copy the current identity into `version`, reusing its storage.
     pub fn record(&self, version: &mut Version) {
-        version.structure = self.structure;
-        version.graphs.clear();
-        let tokens = self
-            .slots
-            .iter()
-            .map(|slot| (slot.id, slot.session.content()));
-        version.graphs.extend(tokens);
+        self.authoring.record(version);
     }
 
     /// Whether the document still holds exactly `version`. Allocates nothing.
     pub fn is_at(&self, version: &Version) -> bool {
-        version.structure == self.structure
-            && version.graphs.len() == self.slots.len()
-            && self
-                .slots
-                .iter()
-                .zip(&version.graphs)
-                .all(|(slot, (id, token))| slot.id == *id && slot.session.content() == *token)
+        self.authoring.is_at(version)
     }
 
     pub fn snapshot(&self) -> Result<DocumentData, GraphError> {
-        let mut graphs = Vec::new();
-        graphs
-            .try_reserve_exact(self.slots.len())
-            .map_err(|_| GraphError::Capacity)?;
-        for slot in &self.slots {
-            graphs.push(NamedGraph {
-                id: slot.id,
-                name: slot.name.clone(),
-                data: slot.session.snapshot()?,
-            });
-        }
-        Ok(DocumentData {
-            id: self.id,
-            next_graph: self.next_graph,
-            graphs,
-        })
+        self.authoring.snapshot()
     }
 
     /// Recovered content stays dirty until it is published.
@@ -222,12 +161,8 @@ impl Document {
     /// Record a completed publication of the snapshot identified by `version`.
     /// Edits made after that snapshot keep the document dirty.
     pub fn written(&mut self, version: &Version, binding: Binding) {
-        for (id, token) in &version.graphs {
-            if let Some(slot) = self.slots.iter_mut().find(|slot| slot.id == *id) {
-                slot.saved = *token;
-            }
-        }
-        self.saved_structure = version.structure;
+        self.saved.clone_from(version);
+        self.unverified = None;
         if let Some(name) = binding.path.file_stem() {
             self.name = name.to_string_lossy().into_owned();
         }
@@ -241,21 +176,17 @@ impl Document {
     }
 
     pub fn graphs(&self) -> impl Iterator<Item = (GraphTab, &str)> {
-        self.slots.iter().map(|slot| {
+        self.authoring.graphs().map(|(graph, name)| {
             let tab = GraphTab {
                 document: self.key,
-                graph: slot.id,
+                graph,
             };
-            (tab, &*slot.name)
+            (tab, name)
         })
     }
 
     pub(super) fn first_tab(&self) -> Option<GraphTab> {
         self.graphs().next().map(|(tab, _)| tab)
-    }
-
-    fn slot(&self, graph: GraphId) -> Option<&Slot> {
-        self.slots.iter().find(|slot| slot.id == graph)
     }
 
     /// Whether a graph holds no nodes and no frames.
@@ -266,35 +197,126 @@ impl Document {
     }
 
     pub(super) fn session(&self, graph: GraphId) -> Option<&Session> {
-        self.slot(graph).map(|slot| &slot.session)
-    }
-
-    pub(super) fn session_mut(&mut self, graph: GraphId) -> Option<&mut Session> {
-        self.slots
-            .iter_mut()
-            .find(|slot| slot.id == graph)
-            .map(|slot| &mut slot.session)
+        self.authoring.session(graph)
     }
 
     pub(super) fn graph_name(&self, graph: GraphId) -> Option<&str> {
-        self.slot(graph).map(|slot| &*slot.name)
+        self.authoring.name(graph)
+    }
+
+    fn baseline(&self, graph: GraphId) -> Option<Revision> {
+        let found = self.baselines.iter().find(|(id, _)| *id == graph);
+        found.map(|(_, revision)| *revision)
+    }
+
+    fn note_graphs(&mut self) {
+        for (graph, _) in self.authoring.graphs() {
+            if self.baselines.iter().any(|(id, _)| *id == graph) {
+                continue;
+            }
+            if let Some(session) = self.authoring.session(graph) {
+                self.baselines.push((graph, session.revision()));
+            }
+        }
     }
 
     pub(super) fn revision(&self, graph: GraphId) -> u64 {
-        self.slot(graph).map_or(0, |slot| {
-            slot.session
+        match (self.session(graph), self.baseline(graph)) {
+            (Some(session), Some(baseline)) => session
                 .revision()
                 .number()
-                .saturating_sub(slot.baseline.number())
-        })
+                .saturating_sub(baseline.number()),
+            _ => 0,
+        }
     }
 
     pub(super) fn is_pristine_sample(&self, graph: GraphId) -> bool {
         self.sample
-            && self.structure == 0
+            && !self.authoring.restructured()
             && graph == GraphId::default()
             && self
-                .slot(graph)
-                .is_some_and(|slot| slot.session.revision() == slot.baseline)
+                .session(graph)
+                .is_some_and(|session| Some(session.revision()) == self.baseline(graph))
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.authoring.can_undo()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.authoring.can_redo()
+    }
+
+    pub(super) fn edit<T>(
+        &mut self,
+        graph: GraphId,
+        run: impl FnOnce(&mut Session) -> Result<T, GraphError>,
+    ) -> Result<T, GraphError> {
+        self.authoring.edit(graph, run)
+    }
+
+    pub(super) fn place(
+        &mut self,
+        graph: GraphId,
+        kind: Kind,
+        position: Position,
+    ) -> Result<Option<NodeId>, GraphError> {
+        self.authoring.place(graph, kind, position)
+    }
+
+    pub(super) fn paste(
+        &mut self,
+        graph: GraphId,
+        origin: DocumentId,
+        fragment: &Fragment,
+        position: Position,
+    ) -> Result<Vec<NodeId>, GraphError> {
+        self.authoring.paste(graph, origin, fragment, position)
+    }
+
+    pub(in crate::studio) fn plan(&self, refactor: &Refactor) -> Result<Plan, StructureError> {
+        self.authoring.plan(refactor)
+    }
+
+    pub(super) fn commit(&mut self, plan: Plan) -> Result<Outcome, StructureError> {
+        let outcome = self.authoring.commit(plan)?;
+        self.note_graphs();
+        Ok(outcome)
+    }
+
+    pub(in crate::studio) fn free_name(&self, base: &str) -> String {
+        self.authoring.free_name(base)
+    }
+
+    pub(super) fn create_graph(&mut self, name: &str) -> Result<GraphId, StructureError> {
+        let graph = self.authoring.create_graph(name)?;
+        self.note_graphs();
+        Ok(graph)
+    }
+
+    pub(super) fn duplicate_graph(&mut self, source: GraphId) -> Result<GraphId, StructureError> {
+        let graph = self.authoring.duplicate_graph(source)?;
+        self.note_graphs();
+        Ok(graph)
+    }
+
+    pub(super) fn rename_graph(
+        &mut self,
+        graph: GraphId,
+        name: &str,
+    ) -> Result<(), StructureError> {
+        self.authoring.rename_graph(graph, name)
+    }
+
+    pub(super) fn delete_graph(&mut self, graph: GraphId) -> Result<(), StructureError> {
+        self.authoring.delete_graph(graph)
+    }
+
+    pub(super) fn undo(&mut self) -> Result<Option<GraphId>, GraphError> {
+        self.authoring.undo()
+    }
+
+    pub(super) fn redo(&mut self) -> Result<Option<GraphId>, GraphError> {
+        self.authoring.redo()
     }
 }

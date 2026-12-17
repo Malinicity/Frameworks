@@ -154,12 +154,12 @@ pub(super) fn preview(
         }) => {
             if let Some(node) = view.graph.node(endpoint.node)
                 && let Some(index) = (if output {
-                    node.kind().outputs()
+                    node.outputs()
                 } else {
-                    node.kind().inputs()
+                    node.inputs()
                 })
                 .iter()
-                .position(|(pin, _)| *pin == endpoint.pin)
+                .position(|spec| spec.pin == endpoint.pin)
             {
                 let start = anchor(node, origin(node), output, index);
                 let middle = (start.x + point.x) * 0.5;

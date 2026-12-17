@@ -21,11 +21,11 @@ impl Group {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Graphs => "Graphs",
-            Self::Functions => "Functions (6)",
-            Self::Variables => "Variables (4)",
-            Self::Signals => "Signals (2)",
-            Self::Types => "Types (2)",
-            Self::Modules => "Rust Modules (3)",
+            Self::Functions => "Functions",
+            Self::Variables => "Variables",
+            Self::Signals => "Signals",
+            Self::Types => "Types",
+            Self::Modules => "Rust Modules",
         }
     }
 
@@ -38,40 +38,5 @@ impl Group {
             Self::Types => 16,
             Self::Modules => 32,
         }
-    }
-
-    pub const fn symbols(self) -> &'static [&'static str] {
-        match self {
-            Self::Graphs => &[],
-            Self::Functions => &[
-                "ApplyDamage(amount: f32)",
-                "IsAlive() → bool",
-                "Heal(amount: f32)",
-                "GetHealth() → f32",
-                "SetHealth(value: f32)",
-                "Reset()",
-            ],
-            Self::Variables => &[
-                "Health : f32",
-                "MaxHealth : f32",
-                "IsDead : bool",
-                "DamageMultiplier : f32",
-            ],
-            Self::Signals => &["HealthChanged(new_value: f32)", "Died()"],
-            Self::Types => &["DamageInfo", "HealthConfig"],
-            Self::Modules => &["combat.rs", "health.rs", "player.rs"],
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct Symbol {
-    pub group: Group,
-    pub index: usize,
-}
-
-impl Symbol {
-    pub fn label(self) -> Option<&'static str> {
-        self.group.symbols().get(self.index).copied()
     }
 }

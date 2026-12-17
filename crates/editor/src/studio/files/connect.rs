@@ -115,15 +115,15 @@ impl Studio {
             let (Some(source), Some(target)) = (graph.node(source), graph.node(target)) else {
                 continue;
             };
-            for (output, _) in source.kind().outputs() {
-                for (input, _) in target.kind().inputs() {
+            for output in source.outputs() {
+                for input in target.inputs() {
                     let from = Endpoint {
                         node: source.id(),
-                        pin: *output,
+                        pin: output.pin,
                     };
                     let to = Endpoint {
                         node: target.id(),
-                        pin: *input,
+                        pin: input.pin,
                     };
                     let exists = graph.edges().any(|link| link.from == from && link.to == to);
                     if exists || graph.connection_type(from, to).is_err() {

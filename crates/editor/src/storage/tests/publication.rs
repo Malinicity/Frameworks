@@ -337,8 +337,22 @@ fn hard_links_are_the_same_file_and_copies_are_not() -> Outcome {
     fs::hard_link(&case.path, &link)?;
     let copy = case.scratch.file("copy.fwdoc");
     fs::copy(&case.path, &copy)?;
-    assert!(same_file(&case.path, &link));
-    assert!(!same_file(&case.path, &copy));
-    assert!(!same_file(&case.path, &case.scratch.file("absent.fwdoc")));
+    assert_eq!(compare_files(&case.path, &link), Alias::Same);
+    assert_eq!(compare_files(&case.path, &copy), Alias::Distinct);
+    let absent = case.scratch.file("absent.fwdoc");
+    assert_eq!(compare_files(&case.path, &absent), Alias::Distinct);
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn a_link_that_cannot_be_probed_is_unknown_rather_than_distinct() -> Outcome {
+    let case = Case::new()?;
+    let link = case.scratch.file("link.fwdoc");
+    fs::hard_link(&case.path, &link)?;
+    let held = std::fs::File::open(&case.path)?;
+    assert_eq!(compare_files(&case.path, &link), Alias::Unknown);
+    drop(held);
+    assert_eq!(compare_files(&case.path, &link), Alias::Same);
     Ok(())
 }

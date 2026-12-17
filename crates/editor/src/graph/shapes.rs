@@ -6,7 +6,7 @@ use crate::theme;
 use iced::advanced::text::{self, Paragraph as _};
 use iced::widget::canvas::{self, Cache, Frame, Path, Stroke};
 use iced::{Color, Point, Size, Vector};
-use visual::graph::{CommentFrame, Kind, Node, Revision, ValueType};
+use visual::graph::{CommentFrame, DataType, Kind, Node, Revision, ValueType};
 
 mod defaults;
 mod wire;
@@ -17,6 +17,7 @@ pub(super) fn tint(ty: ValueType) -> Color {
     match ty {
         ValueType::Execution => Color::from_rgb8(224, 222, 216),
         ValueType::Float => theme::colors().data,
+        ValueType::Integer => theme::colors().green,
         ValueType::Boolean => theme::colors().red,
         ValueType::Text => theme::colors().accent,
     }
@@ -73,8 +74,10 @@ fn fitted_title(title: String, width: f32, size: f32) -> String {
     best
 }
 
-pub(super) fn pin_bit(output: bool, index: usize) -> u8 {
-    1 << (index + if output { 2 } else { 0 })
+/// The bit of one pin in a mask of connected pins. Each side owns 64 bits,
+/// more than any admitted contract presents.
+pub(super) fn pin_bit(output: bool, index: usize) -> u128 {
+    1 << (index + if output { 64 } else { 0 })
 }
 
 pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, detail: Detail) {
@@ -122,9 +125,12 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, d
         | Kind::Death
         | Kind::Constant
         | Kind::Multiply
-        | Kind::Function => "ƒ ",
-        Kind::Subtract => "− ",
-        Kind::Add => "+ ",
+        | Kind::Function
+        | Kind::Call(_)
+        | Kind::Entry(_)
+        | Kind::Return(_) => "ƒ ",
+        Kind::Subtract | Kind::SubtractInteger => "− ",
+        Kind::Add | Kind::AddInteger => "+ ",
         _ => "",
     });
     title.push_str(node.title());
@@ -138,8 +144,19 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, d
             theme::colors().text.scale_alpha(opacity),
         );
     }
-    for (output, pins) in [(false, node.kind().inputs()), (true, node.kind().outputs())] {
-        for (index, (pin, ty)) in pins.iter().enumerate() {
+    if let Some(literal) = node.literal().filter(|_| text) {
+        let room = (metrics.width - 112.0).max(24.0);
+        label(
+            frame,
+            &fitted_title(literal.text(), room, defaults::SIZE),
+            Point::new(point.x + 12.0, point.y + 39.0),
+            defaults::SIZE,
+            theme::colors().muted.scale_alpha(opacity),
+        );
+    }
+    for (output, pins) in [(false, node.inputs()), (true, node.outputs())] {
+        for (index, spec) in pins.iter().enumerate() {
+            let ty = &spec.ty;
             let point = anchor(node, point, output, index);
             let linked = paint.links & pin_bit(output, index) != 0;
             let pin_shape = if *ty == ValueType::Execution {
@@ -188,7 +205,7 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, d
                 point.y - 7.0,
             );
             frame.fill_text(canvas::Text {
-                content: pin.label().to_owned(),
+                content: spec.label().to_owned(),
                 position,
                 size: 11.5.into(),
                 color: theme::colors().text.scale_alpha(opacity),
@@ -206,7 +223,7 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, d
                         if output {
                             point.x - 13.0
                         } else {
-                            point.x + 17.0 + pin.label().len() as f32 * 5.7
+                            point.x + 17.0 + spec.label().chars().count() as f32 * 5.7
                         },
                         point.y - 5.0,
                     ),
@@ -220,7 +237,7 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, d
                     ..Default::default()
                 });
                 let value = (!output && !linked && detail == Detail::Full)
-                    .then(|| defaults::right_edge(node.kind(), index, metrics.width))
+                    .then(|| defaults::right_edge(node, index, metrics.width))
                     .flatten();
                 if let (Some(right), Some(content)) = (value, defaults::text(*ty)) {
                     frame.fill_text(canvas::Text {
@@ -248,8 +265,8 @@ pub(super) enum Detail {
 pub(super) struct NodePaint {
     // Derived presentation cache key, never consulted by domain admission.
     pub(super) appearance: Revision,
-    pub(super) links: u8,
-    pub(super) next_links: u8,
+    pub(super) links: u128,
+    pub(super) next_links: u128,
     /// Coincident projections represented by this one, itself included.
     pub(super) shadows: u8,
     pub(super) next_shadows: u8,
@@ -307,6 +324,16 @@ pub(super) fn header_color(kind: Kind) -> Color {
         Kind::Delay => Color::from_rgb8(71, 64, 53),
         Kind::Reroute => Color::from_rgb8(56, 56, 56),
         Kind::Macro => Color::from_rgb8(76, 65, 79),
+        Kind::Literal(DataType::Boolean) => Color::from_rgb8(71, 57, 53),
+        Kind::Literal(DataType::Text) => Color::from_rgb8(70, 64, 51),
+        Kind::Literal(_)
+        | Kind::AddInteger
+        | Kind::SubtractInteger
+        | Kind::MultiplyInteger
+        | Kind::ToFloat => Color::from_rgb8(53, 62, 53),
+        Kind::Get(_) => Color::from_rgb8(48, 70, 55),
+        Kind::Set(_) | Kind::Call(_) => Color::from_rgb8(52, 71, 55),
+        Kind::Entry(_) | Kind::Return(_) => Color::from_rgb8(87, 53, 59),
     }
 }
 

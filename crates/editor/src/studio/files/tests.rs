@@ -14,6 +14,7 @@ mod documents;
 mod drafts;
 mod graphs;
 mod operations;
+mod unverified;
 
 type Outcome = Result<(), Box<dyn Error>>;
 
@@ -108,6 +109,20 @@ impl Editor {
 
     fn add(&mut self) {
         self.send(Message::Add(Kind::Health));
+    }
+
+    /// An edit that assigns no identity, so undoing it restores the same bytes.
+    fn remove_node(&mut self) -> Outcome {
+        let id = self.studio.session().graph().nodes().next();
+        let id = id
+            .map(|node| node.id())
+            .ok_or(Failure("no node to remove"))?;
+        let edited = self.studio.workspace.edit(|session| {
+            session
+                .apply(session.revision(), Edit::Delete(id))
+                .map(drop)
+        });
+        edited.map_err(|error| Box::new(Failure(error.message())) as Box<dyn Error>)
     }
 
     fn nodes(&self) -> usize {
@@ -217,6 +232,7 @@ fn opening_never_writes_and_reopening_activates_the_same_document() -> Outcome {
 #[test]
 fn undo_to_the_saved_content_is_clean_and_view_state_never_dirties() -> Outcome {
     let mut editor = Editor::new()?;
+    editor.add();
     editor.save_as("Clean");
     editor.settle();
     editor.send(Message::SelectAll);
@@ -224,7 +240,7 @@ fn undo_to_the_saved_content_is_clean_and_view_state_never_dirties() -> Outcome 
     editor.send(Message::Minimap);
     editor.send(Message::Camera(crate::graph::CameraAction::ZoomIn));
     assert!(!editor.dirty());
-    editor.add();
+    editor.remove_node()?;
     assert!(editor.dirty());
     editor.send(Message::Undo);
     assert!(!editor.dirty());
@@ -323,7 +339,7 @@ fn edits_made_while_a_save_is_in_flight_stay_dirty() -> Outcome {
     editor.command(F::New);
     editor.add();
     editor.save_as("Race");
-    editor.add();
+    editor.remove_node()?;
     editor.settle();
     assert!(editor.bound());
     assert!(editor.dirty());

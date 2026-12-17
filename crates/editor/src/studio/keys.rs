@@ -57,11 +57,13 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
             Some('y') => Some(Command::Redo),
             Some('c') => Some(Command::Copy),
             Some('x') => Some(Command::Cut),
+            Some('e') if modifiers.shift() => Some(Command::NewVariable),
             Some('v') => Some(Command::Paste(None)),
             Some('d') if modifiers.shift() => Some(Command::Graph(GraphCommand::Duplicate(None))),
             Some('d') => Some(Command::Duplicate),
             Some('r') if modifiers.shift() => Some(Command::Graph(GraphCommand::Rename(None))),
             Some('a') => Some(Command::SelectAll),
+            Some('f') if modifiers.shift() => Some(Command::NewFunction),
             Some('f' | 'k') => Some(Command::Find),
             Some('w') => Some(Command::CloseTab),
             Some('l') => Some(Command::ConnectPins),
@@ -110,6 +112,7 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
         keyboard::Key::Named(Named::F2) => Some(Command::Rename),
         keyboard::Key::Named(Named::F7) => Some(Command::Validate),
         keyboard::Key::Named(Named::F9) => Some(Command::ToggleBreakpoint),
+        keyboard::Key::Named(Named::F12) if !modifiers.shift() => Some(Command::Definition),
         keyboard::Key::Named(Named::F12) if modifiers.shift() => {
             Some(Command::Dock(super::DockTab::References))
         }
@@ -141,6 +144,9 @@ pub(super) fn unhandled(
             | Command::Graph(_)
             | Command::CycleGraph(_)
             | Command::ConnectPins
+            | Command::NewVariable
+            | Command::NewFunction
+            | Command::Definition
             | Command::MenuBar),
         ) = shortcut(key_event)
     {
@@ -191,6 +197,47 @@ mod tests {
     use super::*;
     use keyboard::key::{Code, Physical};
     use keyboard::{Key, Location, Modifiers};
+
+    #[test]
+    fn declaration_shortcuts_work_while_the_canvas_is_not_focused() {
+        let outside = |key: &str, code, modifiers| {
+            let event = press(
+                Key::Character(key.into()),
+                Physical::Code(code),
+                modifiers,
+                false,
+            );
+            unhandled(
+                Event::Keyboard(event),
+                event::Status::Ignored,
+                window::Id::unique(),
+            )
+        };
+        let chord = Modifiers::COMMAND | Modifiers::SHIFT;
+        assert!(matches!(
+            outside("e", Code::KeyE, chord),
+            Some(Message::Shortcut(Command::NewVariable))
+        ));
+        assert!(matches!(
+            outside("f", Code::KeyF, chord),
+            Some(Message::Shortcut(Command::NewFunction))
+        ));
+        let definition = press(
+            Key::Named(Named::F12),
+            Physical::Code(Code::F12),
+            Modifiers::NONE,
+            false,
+        );
+        let definition = unhandled(
+            Event::Keyboard(definition),
+            event::Status::Ignored,
+            window::Id::unique(),
+        );
+        assert!(matches!(
+            definition,
+            Some(Message::Shortcut(Command::Definition))
+        ));
+    }
 
     fn press(
         key: Key,

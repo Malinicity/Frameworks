@@ -1,12 +1,14 @@
 use super::{flat, icon_action, line};
+mod declared;
 mod dock;
 mod explorer;
+mod findings;
 mod inspector;
 
 use explorer::document_row;
 
 use crate::studio::files::{Action, GraphCommand};
-use crate::studio::symbols::{Group, Symbol};
+use crate::studio::symbols::Group;
 use crate::studio::{Message, RightTab, Studio};
 use crate::{icons::Icon, theme};
 use iced::widget::{button, column, container, row, scrollable, space, text, text_input};
@@ -40,21 +42,6 @@ pub(super) fn property<'a>(name: &'a str, value: &'a str) -> Element<'a, Message
     .spacing(10)
     .align_y(iced::alignment::Vertical::Center)
     .into()
-}
-
-pub(super) fn kind_label(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Damage => "Event",
-        Kind::Health => "Variable",
-        Kind::Subtract | Kind::Add | Kind::Multiply | Kind::Constant => "Math",
-        Kind::SetHealth | Kind::Death | Kind::Function => "Function",
-        Kind::Compare | Kind::Boolean => "Logic",
-        Kind::Branch => "Flow",
-        Kind::Print => "Debug",
-        Kind::Delay => "Async",
-        Kind::Reroute => "Layout",
-        Kind::Macro => "Macro",
-    }
 }
 
 fn glyph(group: Group) -> Icon {
@@ -93,7 +80,7 @@ fn tree_item(
 }
 
 fn catalog_item(
-    label: &'static str,
+    label: impl text::IntoFragment<'static>,
     category: &'static str,
     message: Option<Message>,
 ) -> Element<'static, Message> {
@@ -117,7 +104,7 @@ fn catalog_item(
 impl Studio {
     pub(in crate::studio) fn catalog(&self, add: bool) -> Element<'_, Message> {
         let mut items = column![].spacing(4);
-        for kind in Kind::ALL {
+        for kind in Kind::ALL.into_iter().chain(Kind::GENERAL) {
             if kind == Kind::Function
                 && (contains_ascii("Comment", &self.search)
                     || contains_ascii("Layout", &self.search))
@@ -129,29 +116,23 @@ impl Studio {
                 ));
             }
             if contains_ascii(kind.title(), &self.search)
-                || contains_ascii(kind_label(kind), &self.search)
+                || contains_ascii(kind.category(), &self.search)
             {
                 items = items.push(catalog_item(
                     kind.title(),
-                    kind_label(kind),
+                    kind.category(),
                     add.then_some(Message::Add(kind)),
                 ));
             }
         }
-        items.into()
+        items.push(self.declared_catalog(add)).into()
     }
 
-    /// Graphs are real content, so their count follows the open documents.
+    /// Counts follow the open content. A heading without content has none.
     fn group_count(&self, group: Group) -> Element<'_, Message> {
-        if group != Group::Graphs {
+        let Some(count) = self.declared_count(group) else {
             return space::horizontal().width(0).into();
-        }
-        let count: usize = self
-            .workspace
-            .documents()
-            .iter()
-            .map(|document| document.graphs().count())
-            .sum();
+        };
         row![text("(").size(12), text(count).size(12), text(")").size(12)].into()
     }
 
@@ -187,27 +168,7 @@ impl Studio {
                         }
                     }
                 } else {
-                    for (index, label) in group.symbols().iter().enumerate() {
-                        if contains_ascii(label, &self.search) {
-                            entries = entries.push(
-                                container(tree_item(
-                                    label,
-                                    glyph(group),
-                                    if group == Group::Variables {
-                                        theme::colors().green
-                                    } else {
-                                        theme::colors().accent
-                                    },
-                                    Message::InspectSymbol(Symbol { group, index }),
-                                    false,
-                                ))
-                                .padding(iced::Padding {
-                                    left: 20.0,
-                                    ..Default::default()
-                                }),
-                            );
-                        }
-                    }
+                    entries = entries.push(self.declared_entries(group));
                 }
             }
             tree = tree.push(entries);

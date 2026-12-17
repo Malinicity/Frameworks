@@ -55,7 +55,7 @@ impl Studio {
             .filter(|id| self.workspace.session().graph().frame(*id).is_some());
         self.selection
             .retain(|id| self.workspace.session().graph().node(*id).is_some());
-        self.symbol = None;
+        self.declarations.select(None);
         self.clear_name_error();
         self.name.clear();
         if let Some(node) = self

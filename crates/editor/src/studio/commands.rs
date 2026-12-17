@@ -24,7 +24,10 @@ impl Studio {
             }
             self.select(None);
         }
-        self.clipboard = Some(fragment);
+        self.clipboard = self
+            .workspace
+            .document()
+            .map(|document| (document.id(), fragment));
         self.paste_offset = PASTE_STEP;
         self.status = if cut {
             "Selection cut"
@@ -62,7 +65,7 @@ impl Studio {
     }
 
     pub(super) fn paste(&mut self, position: Option<Position>) {
-        let Some(fragment) = self.clipboard.as_ref() else {
+        let Some((origin, fragment)) = self.clipboard.as_ref() else {
             self.status = "Clipboard is empty";
             return;
         };
@@ -75,10 +78,7 @@ impl Studio {
                 return;
             }
         };
-        let revision = self.workspace.session().revision();
-        let result = self
-            .workspace
-            .edit(|session| session.paste_fragment(revision, fragment, position));
+        let result = self.workspace.paste(*origin, fragment, position);
         if cascade && result.is_ok() {
             self.paste_offset = self.paste_offset.saturating_add(PASTE_STEP);
         }
@@ -88,14 +88,9 @@ impl Studio {
     pub(super) fn duplicate_selection(&mut self) {
         let result =
             Fragment::capture(self.session().graph(), &self.selection).and_then(|fragment| {
-                let revision = self.session().revision();
-                self.workspace.edit(|session| {
-                    session.paste_fragment(
-                        revision,
-                        &fragment,
-                        Self::offset(&fragment, PASTE_STEP)?,
-                    )
-                })
+                let origin = self.workspace.document().ok_or(GraphError::StaleRevision)?;
+                let position = Self::offset(&fragment, PASTE_STEP)?;
+                self.workspace.paste(origin.id(), &fragment, position)
             });
         self.finish_paste(result);
     }

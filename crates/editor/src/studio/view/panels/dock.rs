@@ -163,15 +163,7 @@ impl Studio {
     pub(in crate::studio) fn bottom(&self) -> Element<'_, Message> {
         let mut tabs = row![].spacing(3);
         for (tab, title, icon) in [
-            (
-                DockTab::Diagnostics,
-                if self.name_error.is_some() {
-                    "Diagnostics (1)"
-                } else {
-                    "Diagnostics (0)"
-                },
-                Icon::Check,
-            ),
+            (DockTab::Diagnostics, "Diagnostics", Icon::Check),
             (DockTab::References, "Find References", Icon::Search),
             (DockTab::Source, "Generated Rust", Icon::Code),
             (DockTab::Debugger, "Debugger", Icon::Bug),
@@ -184,6 +176,18 @@ impl Studio {
                 self.dock == tab,
                 false,
             ));
+            if tab == DockTab::Diagnostics {
+                let count = self.declarations.findings().len();
+                let count = count + usize::from(self.name_error.is_some());
+                tabs = tabs.push(
+                    container(row![
+                        text("(").size(12),
+                        text(count).size(12),
+                        text(")").size(12)
+                    ])
+                    .padding([8, 2]),
+                );
+            }
         }
         tabs = tabs.push(space::horizontal()).push(icon_action(
             Icon::Down,
@@ -194,14 +198,22 @@ impl Studio {
         ));
         let content: Element<'_, Message> = match self.dock {
             DockTab::Diagnostics => column![
-                text(self.status).size(13),
-                text("Structural validation is separate from language compilation.")
-                    .size(12)
-                    .color(theme::colors().muted),
-                action("Validate graph", Some(Message::Validate)),
+                row![
+                    text(self.status).size(13),
+                    space::horizontal(),
+                    action("Validate graph", Some(Message::Validate)),
+                ]
+                .padding([4, 10])
+                .align_y(iced::alignment::Vertical::Center),
+                self.diagnostics_list(),
             ]
-            .spacing(9)
             .into(),
+            DockTab::References if self.declarations.selected().is_some() => {
+                match self.reference_list() {
+                    Some(list) => list,
+                    None => space::vertical().into(),
+                }
+            }
             DockTab::References => {
                 let mut entries = column![text("Connected references").size(13)].spacing(7);
                 let links = || {

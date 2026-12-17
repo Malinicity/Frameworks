@@ -41,12 +41,18 @@ fn dirty_follows_content_through_undo_and_redo() -> Result<(), GraphError> {
     assert!(!dirty(&workspace));
     edit(&mut workspace)?;
     assert!(dirty(&workspace));
+    let version = workspace
+        .get(0)
+        .map(Document::version)
+        .ok_or(GraphError::Exhausted)?;
+    let document = workspace.get_mut(0).ok_or(GraphError::Exhausted)?;
+    document.written(&version, binding("saved.fwdoc"));
     let revision = workspace.session().revision();
     workspace.undo(revision)?;
-    assert!(!dirty(&workspace));
+    assert!(dirty(&workspace));
     let revision = workspace.session().revision();
     workspace.redo(revision)?;
-    assert!(dirty(&workspace));
+    assert!(!dirty(&workspace));
     Ok(())
 }
 
@@ -58,7 +64,13 @@ fn a_receipt_cleans_only_the_snapshot_that_was_written() -> Result<(), GraphErro
         .get(0)
         .map(Document::version)
         .ok_or(GraphError::Exhausted)?;
-    edit(&mut workspace)?;
+    workspace.edit(|session| {
+        let first = session.graph().nodes().next();
+        let id = first.map(|node| node.id()).ok_or(GraphError::MissingNode)?;
+        session
+            .apply(session.revision(), Edit::Delete(id))
+            .map(|_| ())
+    })?;
     let document = workspace.get_mut(0).ok_or(GraphError::Exhausted)?;
     document.written(&version, binding("late.fwdoc"));
     assert!(document.is_dirty());

@@ -101,7 +101,10 @@ fn rename_and_duplicate_are_undone_in_order() -> Outcome {
     assert_eq!(names(&editor), ["Main"]);
     editor.send(Message::Undo);
     assert_eq!(names(&editor), ["Event Graph"]);
-    assert!(!editor.dirty());
+    assert!(
+        editor.dirty(),
+        "the identity of the undone copy stays spent"
+    );
     Ok(())
 }
 
@@ -138,7 +141,10 @@ fn a_graph_created_while_a_save_is_in_flight_stays_unsaved() -> Outcome {
     editor.settle();
     assert!(editor.dirty());
     editor.send(Message::Undo);
-    assert!(!editor.dirty());
+    assert!(
+        editor.dirty(),
+        "the identity of the undone graph stays spent"
+    );
     Ok(())
 }
 
@@ -170,6 +176,35 @@ fn updating_a_format_one_file_asks_first_and_keeps_a_verified_copy() -> Outcome 
     editor.settle();
     assert!(editor.dialog().is_none());
     assert!(!editor.dirty());
+    Ok(())
+}
+
+#[test]
+fn declarations_in_a_format_two_file_ask_again_and_keep_that_version() -> Outcome {
+    use crate::studio::declare::{Act, NewSymbol};
+    let mut editor = saved()?;
+    let path = editor.scratch.file("Graphs.fwdoc");
+    let first = fs::read(&path)?;
+    create(&mut editor, "Gone");
+    graph(&mut editor, G::Delete(None));
+    editor.command(F::Save);
+    editor.settle();
+    editor.act(Action::Confirm);
+    editor.settle();
+    let second = fs::read(&path)?;
+    assert!(second.starts_with(b"frameworks-document 2\n"));
+
+    editor.send(Message::Declare(Act::Create(NewSymbol::Member)));
+    editor.command(F::Save);
+    editor.settle();
+    assert!(matches!(editor.dialog(), Some(Dialog::Upgrade { .. })));
+    assert_eq!(fs::read(&path)?, second);
+    editor.act(Action::Confirm);
+    editor.settle();
+    assert!(editor.dialog().is_none());
+    assert!(fs::read_to_string(&path)?.starts_with("frameworks-document 3\n"));
+    assert_eq!(fs::read(editor.scratch.file("Graphs.v2.bak"))?, second);
+    assert_eq!(fs::read(editor.scratch.file("Graphs.v1.bak"))?, first);
     Ok(())
 }
 

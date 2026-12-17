@@ -2,12 +2,15 @@
 //! to receipt. A result only ever settles the operation that produced it.
 
 use super::{Action, After, Dialog};
-use crate::storage::{self, Disk, Expect, Failed, Published, StoreError};
+use crate::storage::{self, Alias, Disk, Expect, Failed, Published, StoreError, Warning};
 use crate::studio::workspace::{Binding, Version};
 use crate::studio::{Message, Studio};
 use iced::Task;
 use std::path::{Path, PathBuf};
 use visual::graph::GraphError;
+
+const UNVERIFIABLE: &str =
+    "That file is in use and could not be told apart from an open document. Try again";
 
 /// A publication in flight and the destination it holds until it reports.
 pub(super) struct Flight {
@@ -36,6 +39,22 @@ pub struct Receipt {
     observed: Option<Expect>,
 }
 
+#[cfg(test)]
+impl Receipt {
+    /// Report the publication as one whose read-back failed.
+    pub(super) fn unconfirm(&mut self) {
+        if let Ok(published) = &mut self.result {
+            published.warning = Some(Warning::Unconfirmed);
+        }
+    }
+
+    pub(super) fn leave_staging(&mut self) {
+        if let Ok(published) = &mut self.result {
+            published.warning = Some(Warning::StagingLeft);
+        }
+    }
+}
+
 const fn not_published(error: StoreError) -> Result<Published, Failed> {
     Err(Failed {
         error,
@@ -49,6 +68,17 @@ impl Studio {
             self.status = "A save of this document is already in progress";
             return Task::none();
         }
+        // The file may already hold the unconfirmed bytes. Writing again before
+        // knowing would report this editor's own content as a conflict.
+        if self
+            .workspace
+            .get(key)
+            .is_some_and(|document| document.unverified().is_some())
+        {
+            self.files.dialog = Some(Dialog::Unverified { key });
+            self.status = "Not confirmed · the file could not be read back as written";
+            return Task::none();
+        }
         match self
             .workspace
             .get(key)
@@ -59,30 +89,35 @@ impl Studio {
         }
     }
 
-    /// Whether another open document is bound to this file, under any name.
-    pub(super) fn claimed_elsewhere(&self, key: u64, path: &Path) -> bool {
-        self.workspace.documents().iter().any(|document| {
-            document.key() != key
-                && document
-                    .path()
-                    .is_some_and(|other| storage::same_file(other, path))
-        })
+    /// Why `path` cannot be taken by document `key`: another open document is
+    /// bound to it under some name, or that could not be ruled out.
+    pub(super) fn claimed_elsewhere(&self, key: u64, path: &Path) -> Option<&'static str> {
+        let mut verdict = None;
+        for document in self.workspace.documents() {
+            let Some(other) = document.path().filter(|_| document.key() != key) else {
+                continue;
+            };
+            match storage::compare_files(other, path) {
+                Alias::Same => return Some("That file is open in another document"),
+                Alias::Unknown => verdict = Some(UNVERIFIABLE),
+                Alias::Distinct => {}
+            }
+        }
+        verdict
     }
 
     fn refusal(&self, key: u64, path: &Path) -> Option<&'static str> {
-        let writing = &self.files.saving;
         if self.files.is_saving(key) {
-            Some("A save of this document is already in progress")
-        } else if writing
-            .iter()
-            .any(|flight| storage::same_file(&flight.path, path))
-        {
-            Some("Another document is being saved to that file")
-        } else if self.claimed_elsewhere(key, path) {
-            Some("That file is open in another document")
-        } else {
-            None
+            return Some("A save of this document is already in progress");
         }
+        for flight in &self.files.saving {
+            match storage::compare_files(&flight.path, path) {
+                Alias::Same => return Some("Another document is being saved to that file"),
+                Alias::Unknown => return Some(UNVERIFIABLE),
+                Alias::Distinct => {}
+            }
+        }
+        self.claimed_elsewhere(key, path)
     }
 
     pub(super) fn publish(
@@ -199,6 +234,13 @@ impl Studio {
                 self.status = StoreError::OlderFormat.message();
                 Task::none()
             }
+            (
+                Ok(Published {
+                    base,
+                    warning: Some(Warning::Unconfirmed),
+                }),
+                _,
+            ) => self.hold_unverified(key, version, Binding { path, base }),
             (Ok(published), _) => {
                 let Some(document) = self.workspace.get_mut(key) else {
                     return Task::none();

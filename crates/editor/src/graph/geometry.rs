@@ -1,26 +1,43 @@
 use iced::{Point, Rectangle, Size, Vector};
-use visual::graph::{Endpoint, Graph, Kind, Node, NodeId};
+use visual::graph::{Endpoint, Graph, Kind, Node, NodeId, PinSpec, ValueType};
 
 pub fn origin(node: &Node) -> Point {
     Point::new(node.position().x() as f32, node.position().y() as f32)
 }
 
 pub fn size(node: &Node) -> Size {
-    let width = (node.title().encode_utf16().count() as f32 * 7.0 + 42.0).clamp(158.0, 228.0);
-    let rows = node
-        .kind()
-        .inputs()
-        .len()
-        .max(node.kind().outputs().len())
-        .max(1);
-    Size::new(
-        if node.kind() == Kind::Reroute {
-            100.0
-        } else {
-            width
-        },
-        48.0 + rows as f32 * 25.0,
-    )
+    let title = (node.title().encode_utf16().count() as f32 * 7.0 + 42.0).clamp(158.0, 228.0);
+    let rows = node.inputs().len().max(node.outputs().len()).max(1);
+    let kind = node.kind();
+    let width = if kind == Kind::Reroute {
+        100.0
+    } else if kind.symbol().is_some() || matches!(kind, Kind::Literal(_)) {
+        title.max(rows_width(node)).min(MAX_WIDTH)
+    } else {
+        title
+    };
+    Size::new(width, 48.0 + rows as f32 * 25.0)
+}
+
+const MAX_WIDTH: f32 = 360.0;
+
+/// Room for the widest row of a node whose pin names are authored.
+fn rows_width(node: &Node) -> f32 {
+    let side = |spec: Option<&PinSpec>| {
+        spec.map_or(0.0, |spec| {
+            let badge = if spec.ty == ValueType::Execution {
+                0.0
+            } else {
+                spec.ty.label().len() as f32 * 5.4 + 8.0
+            };
+            spec.label().chars().count() as f32 * 6.2 + badge
+        })
+    };
+    let value = node.literal().map_or(0.0, |_| 64.0);
+    let (inputs, outputs) = (node.inputs(), node.outputs());
+    (0..inputs.len().max(outputs.len()))
+        .map(|row| 40.0 + value + side(inputs.get(row)) + side(outputs.get(row)))
+        .fold(0.0, f32::max)
 }
 
 pub fn bounds(node: &Node) -> Rectangle {
@@ -151,8 +168,8 @@ pub(super) fn hit_node(graph: &Graph, point: Point, radius: f32) -> Option<NodeH
             continue;
         }
         let mut nearest = None;
-        for (output, pins) in [(true, node.kind().outputs()), (false, node.kind().inputs())] {
-            for (index, (pin, _)) in pins.iter().enumerate() {
+        for (output, pins) in [(true, node.outputs()), (false, node.inputs())] {
+            for (index, spec) in pins.iter().enumerate() {
                 let delta = anchor_in(rect, output, index) - point;
                 let distance = delta.x * delta.x + delta.y * delta.y;
                 if distance <= radius_squared && nearest.is_none_or(|(best, _, _)| distance < best)
@@ -161,7 +178,7 @@ pub(super) fn hit_node(graph: &Graph, point: Point, radius: f32) -> Option<NodeH
                         distance,
                         Endpoint {
                             node: node.id(),
-                            pin: *pin,
+                            pin: spec.pin,
                         },
                         output,
                     ));

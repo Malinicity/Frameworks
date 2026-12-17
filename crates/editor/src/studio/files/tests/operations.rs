@@ -181,3 +181,36 @@ fn names_windows_would_not_keep_are_refused_as_typed() -> Outcome {
     }
     Ok(())
 }
+
+#[cfg(windows)]
+#[test]
+fn a_busy_hard_link_to_an_open_document_is_not_a_free_destination() -> Outcome {
+    let mut editor = saved("Owned")?;
+    let original = editor.scratch.file("Owned.fwdoc");
+    let link = editor.scratch.file("Twin.fwdoc");
+    fs::hard_link(&original, &link)?;
+    let bytes = fs::read(&original)?;
+    editor.command(F::New);
+    editor.add();
+    let held = fs::File::open(&original)?;
+    editor.save_as("Twin");
+    let Some(Dialog::Browse(browser)) = editor.dialog() else {
+        return Err(Box::new(Failure("the destination was admitted")));
+    };
+    assert_eq!(
+        browser.error().map(|(message, _)| message),
+        Some("That file is in use and could not be told apart from an open document. Try again")
+    );
+    drop(held);
+    editor.act(Action::Submit);
+    let Some(Dialog::Browse(browser)) = editor.dialog() else {
+        return Err(Box::new(Failure("the alias was admitted")));
+    };
+    assert_eq!(
+        browser.error().map(|(message, _)| message),
+        Some("That file is open in another document")
+    );
+    editor.settle();
+    assert_eq!(fs::read(&original)?, bytes);
+    Ok(())
+}

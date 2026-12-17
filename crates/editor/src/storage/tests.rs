@@ -249,3 +249,60 @@ fn a_scan_states_how_many_drafts_it_left_out() -> Outcome {
     assert_eq!((scan.found.len(), scan.more, scan.unreadable), (64, 3, 0));
     Ok(())
 }
+
+fn damaged(scratch: &Scratch, content: &str) -> Result<draft::Found, Box<dyn std::error::Error>> {
+    let folder = scratch.file("recovery");
+    fs::create_dir_all(&folder)?;
+    let file = folder.join(draft::file_name(1, DocumentId::new(0), 7));
+    fs::write(&file, content)?;
+    let mut found = draft::scan(&folder).map_err(Failure)?.found;
+    found
+        .pop()
+        .ok_or_else(|| Box::new(Failure(StoreError::NotFound)) as Box<dyn std::error::Error>)
+}
+
+#[test]
+fn a_damaged_draft_replaced_by_another_damaged_draft_is_not_taken() -> Outcome {
+    let scratch = Scratch::new()?;
+    let found = damaged(&scratch, "first unreadable work")?;
+    assert_eq!(found.draft, Err(StoreError::Damaged));
+    fs::write(&found.file, "second unreadable work")?;
+    let mine = scratch.file("mine.fwdraft");
+    assert_eq!(draft::claim(&found, &mine), Err(StoreError::Changed));
+    assert_eq!(fs::read_to_string(&found.file)?, "second unreadable work");
+    assert!(!mine.exists());
+    Ok(())
+}
+
+#[test]
+fn an_unchanged_damaged_draft_can_be_taken_for_discarding() -> Outcome {
+    let scratch = Scratch::new()?;
+    let found = damaged(&scratch, "unreadable work")?;
+    let mine = scratch.file("mine.fwdraft");
+    assert_eq!(draft::claim(&found, &mine), Ok(()));
+    assert!(mine.exists() && !found.file.exists());
+    Ok(())
+}
+
+#[test]
+fn a_draft_whose_bytes_were_never_read_authorizes_nothing() -> Outcome {
+    let scratch = Scratch::new()?;
+    let mut found = damaged(&scratch, "unreadable work")?;
+    found.observed = Err(StoreError::Busy);
+    let mine = scratch.file("mine.fwdraft");
+    assert_eq!(draft::claim(&found, &mine), Err(StoreError::Busy));
+    assert_eq!(fs::read_to_string(&found.file)?, "unreadable work");
+    Ok(())
+}
+
+#[test]
+fn a_failed_claim_leaves_both_names_as_they_were() -> Outcome {
+    let scratch = Scratch::new()?;
+    let found = damaged(&scratch, "unreadable work")?;
+    let mine = scratch.file("mine.fwdraft");
+    fs::write(&mine, "already here")?;
+    assert_eq!(draft::claim(&found, &mine), Err(StoreError::Exists));
+    assert_eq!(fs::read_to_string(&mine)?, "already here");
+    assert_eq!(fs::read_to_string(&found.file)?, "unreadable work");
+    Ok(())
+}

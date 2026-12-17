@@ -16,6 +16,7 @@ mod save;
 mod submit;
 #[cfg(test)]
 mod tests;
+mod verify;
 
 pub use browse::{Browser, Entry, Listing, Purpose};
 pub use close::After;
@@ -35,7 +36,7 @@ use std::path::PathBuf;
 
 pub(super) const NAME_ID: &str = "frameworks-file-name";
 /// An id no widget carries: focusing it releases every text field.
-const NO_FIELD_ID: &str = "frameworks-no-field";
+pub(super) const NO_FIELD_ID: &str = "frameworks-no-field";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FileCommand {
@@ -71,6 +72,7 @@ pub enum Action {
     Listed(u64, Result<Listing, StoreError>),
     Loaded(u64, Result<Loaded, StoreError>),
     Saved(Receipt),
+    Verified(verify::Check),
     Draft(recovery::Event),
     Graph(GraphCommand),
     Recent(recent::Event),
@@ -109,6 +111,10 @@ pub enum Dialog {
         path: PathBuf,
         expect: Expect,
     },
+    /// The last publication of this document could not be read back.
+    Unverified {
+        key: u64,
+    },
     Recovery(Recovery),
     GraphName(NameForm),
     Recent(RecentList),
@@ -121,6 +127,12 @@ pub enum Dialog {
         title: &'static str,
         message: &'static str,
         path: String,
+    },
+    /// A change of declarations that removes nodes, connections or graphs.
+    /// Nothing happens until it is confirmed.
+    Impact {
+        key: u64,
+        plan: Box<visual::authoring::Plan>,
     },
 }
 
@@ -155,6 +167,12 @@ struct Work {
 }
 
 impl Files {
+    /// Put a decision in front of the user, with no button chosen yet.
+    pub(super) fn ask(&mut self, dialog: Dialog) {
+        self.dialog = Some(dialog);
+        self.focused = None;
+    }
+
     pub(super) fn new(folder: Option<PathBuf>, drafts: Option<PathBuf>) -> Self {
         // Without a resolvable root every destination asks for confirmation.
         let root = folder.and_then(|folder| storage::resolve(&folder).ok());
@@ -276,12 +294,17 @@ impl Studio {
                 Some(Dialog::Conflict { key, after, .. }) => {
                     self.browse(Purpose::Save { key, after })
                 }
+                Some(Dialog::Unverified { key }) => self.browse(Purpose::Save {
+                    key,
+                    after: After::Stay,
+                }),
                 _ => Task::none(),
             },
             Action::Discard => self.discard_changes(),
             Action::Recovery(choice) => self.recovery_choice(choice),
             Action::Loaded(generation, result) => self.finish_open(generation, result),
             Action::Saved(receipt) => self.finish_save(receipt),
+            Action::Verified(check) => self.finish_verification(check),
             Action::Draft(event) => self.draft_event(event),
             Action::Recent(event) => self.recent_event(event),
             Action::RecentChoice(choice) => self.recent_choice(choice),
@@ -329,7 +352,7 @@ impl Studio {
     /// Reset per-graph interface state after a different graph came forward.
     pub(super) fn shown(&mut self, status: &'static str) -> Task<Message> {
         self.select(None);
-        self.symbol = None;
+        self.declarations.select(None);
         self.add_position = None;
         self.status = status;
         self.camera.sequence = self.camera.sequence.saturating_add(1);
@@ -353,6 +376,7 @@ impl Studio {
                 observed,
             }) => self.publish(key, after, path, observed),
             Some(Dialog::Unsaved { key, after }) => self.save(key, after),
+            Some(Dialog::Unverified { key }) => self.verify_publication(key),
             Some(Dialog::Upgrade {
                 key,
                 after,
@@ -361,6 +385,10 @@ impl Studio {
             }) => self.publish_with(key, after, path, expect, true),
             Some(Dialog::DeleteGraph { tab }) => self.delete_graph(tab),
             Some(Dialog::Revert(question)) => self.confirm_revert(&question),
+            Some(Dialog::Impact { key, plan }) => {
+                self.confirm_impact(key, *plan);
+                Task::none()
+            }
             other => {
                 self.files.dialog = other;
                 Task::none()

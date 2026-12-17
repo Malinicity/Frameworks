@@ -5,6 +5,7 @@ mod submenus;
 pub use keyboard::MenuKey;
 use submenus::subentries;
 
+use super::declare::{Act, NewSymbol};
 use super::files::{Action as FileAction, FileCommand as F, GraphCommand as GC};
 use super::{DockTab, Menu, Message, RightTab, Studio};
 use crate::{
@@ -29,6 +30,9 @@ pub enum Command {
     File(F),
     Graph(GC),
     Contrast,
+    NewVariable,
+    NewFunction,
+    Definition,
     Undo,
     Copy,
     Cut,
@@ -80,6 +84,9 @@ impl Command {
             Self::File(command) => Some(Message::File(FileAction::Command(command))),
             Self::Graph(command) => Some(Message::File(FileAction::Graph(command))),
             Self::Contrast => Some(Message::Contrast),
+            Self::NewVariable => Some(Message::Declare(Act::Create(NewSymbol::Member))),
+            Self::NewFunction => Some(Message::Declare(Act::Create(NewSymbol::Function))),
+            Self::Definition => Some(Message::Declare(Act::Definition)),
             Self::Copy => selected.then_some(Message::Copy),
             Self::Cut => selected.then_some(Message::Cut),
             Self::Paste(position) => studio
@@ -248,11 +255,17 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Graph Settings…", "", None),
         ],
         Menu::Refactor => &[
+            A("New Variable", "Ctrl+Shift+E", Some(C::NewVariable)),
+            A("New Function", "Ctrl+Shift+F", Some(C::NewFunction)),
+            D,
             A("Rename…", "", Some(C::Rename)),
-            A("Find References", "", Some(C::Dock(DockTab::References))),
-            A("Go to Definition", "F12", None),
-            A("Promote to Variable…", "", None),
-            A("Change Signature…", "", None),
+            A(
+                "Find References",
+                "Shift+F12",
+                Some(C::Dock(DockTab::References)),
+            ),
+            A("Go to Definition", "F12", Some(C::Definition)),
+            A("Change Signature…", "", Some(C::Definition)),
             A("Replace Node…", "", None),
             A("Extract Function…", "", None),
             A("Inline / Expand", "", None),

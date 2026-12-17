@@ -1,4 +1,5 @@
 mod commands;
+mod declare;
 mod files;
 mod frames;
 mod keys;
@@ -11,7 +12,7 @@ mod workspace;
 
 pub use keys::shortcut;
 pub use menu::{Command, MenuKey};
-use symbols::{Group, Symbol};
+use symbols::Group;
 pub use workspace::GraphTab;
 
 const DOCK_SCROLL_ID: iced::advanced::widget::Id =
@@ -110,7 +111,7 @@ pub enum Message {
     GraphMenu(Option<GraphTab>),
     CloseGraph(GraphTab),
     ToggleGroup(Group),
-    InspectSymbol(Symbol),
+    Declare(declare::Act),
     SetTarget(visual::graph::Target),
     SetEnabled(bool),
     SetBreakpoint(bool),
@@ -230,13 +231,14 @@ pub struct Studio {
     files: files::Files,
     collapsed: u8,
     snap: bool,
-    symbol: Option<Symbol>,
+    declarations: declare::Declarations,
     zoom: std::cell::Cell<u16>,
     selection: Vec<NodeId>,
     selected_frame: Option<visual::graph::FrameId>,
     menu: Option<Menu>,
     context: Option<crate::graph::ContextRequest>,
-    clipboard: Option<Fragment>,
+    /// Copied nodes and the document they were copied from.
+    clipboard: Option<(visual::document::DocumentId, Fragment)>,
     paste_offset: i32,
     /// Where interface preferences are kept, when there is a state folder.
     preferences: Option<std::path::PathBuf>,
@@ -282,7 +284,7 @@ impl Studio {
             files: files::Files::new(None, None),
             collapsed: 0,
             snap: true,
-            symbol: None,
+            declarations: declare::Declarations::default(),
             zoom: std::cell::Cell::new(100),
             selection,
             selected_frame: None,
@@ -312,6 +314,16 @@ impl Studio {
 
     fn session(&self) -> &Session {
         self.workspace.session()
+    }
+
+    fn place(&mut self, kind: Kind, position: Position) {
+        match self.workspace.place(kind, position) {
+            Ok(id) => {
+                self.select(id);
+                self.status = "Edit accepted · document modified";
+            }
+            Err(error) => self.status = error.message(),
+        }
     }
 
     fn commit(&mut self, revision: Revision, edit: Edit) {

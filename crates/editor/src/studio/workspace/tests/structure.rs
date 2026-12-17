@@ -88,7 +88,8 @@ fn one_history_orders_structure_and_graph_edits() -> Outcome {
     assert_eq!(nodes(&workspace), 1);
     undo(&mut workspace)?;
     assert_eq!(nodes(&workspace), 0);
-    assert!(!dirty(&workspace));
+    // Everything is undone, but the identities it spent are persisted content.
+    assert!(dirty(&workspace));
     assert!(!workspace.can_undo());
 
     for _ in 0..5 {
@@ -280,13 +281,49 @@ fn a_receipt_for_an_older_structure_leaves_the_document_dirty() -> Outcome {
     let key = workspace.active.document();
     add(&mut workspace)?;
     let written = workspace.document().ok_or(Failure("document"))?.version();
+    let tab = workspace.active;
     workspace
-        .create_graph(key, "During the save")
+        .rename_graph(tab, "During the save")
         .map_err(structure)?;
     let document = workspace.get_mut(key).ok_or(Failure("document"))?;
     document.written(&written, binding("raced.fwdoc"));
     assert!(document.is_dirty());
     undo(&mut workspace)?;
     assert!(!dirty(&workspace));
+    Ok(())
+}
+
+#[test]
+fn a_new_branch_releases_the_deltas_it_makes_unreachable() -> Outcome {
+    let mut workspace = empty()?;
+    let key = workspace.active.document();
+    let first = workspace.active;
+    add(&mut workspace)?;
+    workspace.create_graph(key, "Second").map_err(structure)?;
+    let second = workspace.active;
+    for _ in 0..3 {
+        add(&mut workspace)?;
+    }
+    for _ in 0..2 {
+        undo(&mut workspace)?;
+    }
+    assert!(workspace.session().can_redo());
+
+    // A branch taken in the other graph.
+    workspace.open(first);
+    add(&mut workspace)?;
+    assert!(!workspace.can_redo());
+    workspace.open(second);
+    assert_eq!(nodes(&workspace), 1);
+    assert!(!workspace.session().can_redo());
+
+    // A structural branch releases them as well.
+    workspace.open(first);
+    undo(&mut workspace)?;
+    workspace.open(first);
+    workspace
+        .rename_graph(second, "Renamed")
+        .map_err(structure)?;
+    assert!(!workspace.session().can_redo());
     Ok(())
 }

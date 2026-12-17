@@ -97,7 +97,7 @@ pub(super) fn upgrade(path: &Path, buttons: Buttons) -> Element<'_, Message> {
         column![
             location(path),
             message_text(
-                "This document now records the identities of deleted graphs, which needs format 2. Earlier versions of Frameworks cannot open format 2. A copy of the current file is kept next to it as .v1.bak before it is replaced."
+                "This document now contains content that needs a newer file format, such as variables, functions or deleted graph identities. Earlier versions of Frameworks may not open it. A copy of the current file is kept next to it, named for its format, before it is replaced."
             ),
             row![
                 space::horizontal(),
@@ -140,6 +140,40 @@ impl Studio {
                     space::horizontal(),
                     buttons.secondary("Cancel", Control::Cancel),
                     buttons.secondary("Revert", Control::Confirm),
+                ]
+                .spacing(8),
+            ),
+        )
+    }
+}
+
+impl Studio {
+    pub(super) fn unverified(&self, key: u64, buttons: Buttons) -> Element<'_, Message> {
+        let path = self
+            .workspace
+            .get(key)
+            .and_then(|document| document.unverified())
+            .map(|publication| storage::display(&publication.binding.path));
+        let mut body = column![message_text(
+            "Frameworks wrote this document but could not read the file back as written. Your work stays open and counts as unsaved until the file is confirmed."
+        )]
+        .spacing(12);
+        if let Some(path) = path {
+            body = body.push(
+                text(path)
+                    .size(12)
+                    .wrapping(text::Wrapping::Glyph)
+                    .color(theme::colors().muted),
+            );
+        }
+        card(
+            "Save not confirmed",
+            body.push(
+                row![
+                    buttons.secondary("Save a copy…", Control::SaveCopy),
+                    space::horizontal(),
+                    buttons.secondary("Keep editing", Control::Cancel),
+                    buttons.primary("Check again", Control::Confirm),
                 ]
                 .spacing(8),
             ),

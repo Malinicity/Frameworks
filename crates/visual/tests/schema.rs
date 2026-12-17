@@ -1,9 +1,13 @@
 //! Graph identity counter and the symmetry between writing and reading.
 
 use visual::document::{
-    DocumentData, DocumentId, FormatError, GraphId, MAX_GRAPHS, NamedGraph, Problem, decode, encode,
+    DocumentData, DocumentId, FormatError, GraphId, MAX_GRAPHS, MAX_NODES, NamedGraph, Problem,
+    decode, encode,
 };
-use visual::graph::{GraphData, ImportError};
+use visual::graph::{
+    Counters, EdgeRecord, FrameRecord, FrameRect, GraphData, GraphError, ImportError, Kind,
+    NodeRecord, Pin, Position, Properties,
+};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -124,7 +128,139 @@ fn the_writer_refuses_what_the_reader_would_refuse() {
 
 #[test]
 fn the_largest_admitted_graph_count_roundtrips() -> Outcome {
-    let full = document((0..MAX_GRAPHS as u32).map(|id| graph(id, "Graph")));
+    let full = document((0..MAX_GRAPHS as u32).map(|id| {
+        let mut name = String::from("Graph ");
+        name.push_str(&id.to_string());
+        graph(id, &name)
+    }));
     assert_eq!(decode(&text(&full)?), Ok(full));
     Ok(())
+}
+
+#[test]
+fn graph_names_that_differ_only_in_case_are_refused_both_ways() -> Outcome {
+    for (first, second) in [("Combat", "COMBAT"), ("Énergie", "éNERGIE"), ("ΔΩ", "δω")] {
+        let ambiguous = document([graph(0, first), graph(1, second)]);
+        assert_eq!(
+            encode(&ambiguous).err().map(|error| error.problem),
+            Some(Problem::NameTaken)
+        );
+        let written = text(&document([graph(0, first), graph(1, "Placeholder")]))?;
+        let altered = written.replacen("Placeholder", second, 1);
+        assert_eq!(refused(decode(&altered)), Some(Problem::NameTaken));
+    }
+    Ok(())
+}
+
+#[test]
+fn distinct_unicode_names_round_trip_unnormalized() -> Outcome {
+    // Precomposed and combining spellings are different names on purpose.
+    let original = document([graph(0, "Caf\u{e9}"), graph(1, "Cafe\u{301}")]);
+    assert_eq!(decode(&text(&original)?), Ok(original));
+    Ok(())
+}
+
+fn node(id: usize, kind: Kind) -> NodeRecord {
+    NodeRecord {
+        id,
+        kind,
+        title: None,
+        position: Position::new(0, 0),
+        properties: Properties::default(),
+        literal: None,
+    }
+}
+
+fn with(data: GraphData) -> Option<Problem> {
+    let mut only = graph(0, "Event Graph");
+    only.data = data;
+    encode(&document([only])).err().map(|error| error.problem)
+}
+
+#[test]
+fn a_snapshot_that_would_not_open_again_is_not_written() -> Outcome {
+    let rect = FrameRect::new(Position::new(0, 0), 320, 200)
+        .map_err(|error| Failure(Problem::Import(ImportError::Graph(error))))?;
+    let counters = |nodes, edges, frames| Counters {
+        nodes,
+        edges,
+        frames,
+    };
+    let import = |error| Some(Problem::Import(error));
+    let pair = Vec::from([node(0, Kind::Add), node(1, Kind::Add)]);
+    let edge = |id, from, to| EdgeRecord { id, from, to };
+
+    let low = GraphData {
+        counters: counters(1, 0, 0),
+        nodes: pair.clone(),
+        ..GraphData::default()
+    };
+    assert_eq!(with(low), import(ImportError::CounterTooLow));
+
+    let unordered = GraphData {
+        counters: counters(2, 0, 0),
+        nodes: Vec::from([node(1, Kind::Add), node(0, Kind::Add)]),
+        ..GraphData::default()
+    };
+    assert_eq!(with(unordered), import(ImportError::IdentityOrder));
+
+    let wrong_pin = GraphData {
+        counters: counters(2, 1, 0),
+        nodes: pair.clone(),
+        edges: Vec::from([edge(1, (0, Pin::Message), (1, Pin::Left))]),
+        ..GraphData::default()
+    };
+    assert_eq!(
+        with(wrong_pin),
+        import(ImportError::Graph(GraphError::InvalidPin))
+    );
+
+    let cycle = GraphData {
+        counters: counters(2, 2, 0),
+        nodes: pair.clone(),
+        edges: Vec::from([
+            edge(1, (0, Pin::Result), (1, Pin::Left)),
+            edge(2, (1, Pin::Result), (0, Pin::Left)),
+        ]),
+        ..GraphData::default()
+    };
+    assert_eq!(
+        with(cycle),
+        import(ImportError::Graph(GraphError::DataCycle))
+    );
+
+    let stray = GraphData {
+        counters: counters(2, 0, 1),
+        nodes: pair,
+        frames: Vec::from([FrameRecord {
+            id: 0,
+            title: "Stray".into(),
+            rect,
+            members: Vec::from([5]),
+        }]),
+        ..GraphData::default()
+    };
+    assert_eq!(with(stray), import(ImportError::MissingMember));
+
+    let oversized = GraphData {
+        counters: counters(MAX_NODES + 1, 0, 0),
+        ..GraphData::default()
+    };
+    assert_eq!(with(oversized), import(ImportError::Capacity));
+    Ok(())
+}
+
+#[test]
+fn empty_and_incomplete_programs_are_written() {
+    assert_eq!(with(GraphData::default()), None);
+    let unconnected = GraphData {
+        counters: Counters {
+            nodes: 2,
+            edges: 0,
+            frames: 0,
+        },
+        nodes: Vec::from([node(0, Kind::Branch), node(1, Kind::Subtract)]),
+        ..GraphData::default()
+    };
+    assert_eq!(with(unconnected), None);
 }

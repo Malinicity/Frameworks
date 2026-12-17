@@ -1,11 +1,13 @@
 //! Detached persistable content and its validated materialization.
 
-use super::{GraphError, Revision, Session, valid_title};
+use super::{GraphError, Revision, Session, unresolved, valid_title};
+use crate::graph::incoming::Incomings;
 use crate::graph::node::Incoming;
 use crate::graph::{
-    CommentFrame, EdgeId, Endpoint, FrameId, FrameRect, Kind, Node, NodeId, Pin, Position,
-    Properties, ValueType,
+    CommentFrame, Contract, DataType, EdgeId, Endpoint, FrameId, FrameRect, Kind, Literal, Node,
+    NodeId, Pin, Position, Properties, ValueType,
 };
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Counters {
@@ -21,6 +23,8 @@ pub struct NodeRecord {
     pub title: Option<Box<str>>,
     pub position: Position,
     pub properties: Properties,
+    /// Present exactly on literal nodes.
+    pub literal: Option<Literal>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -57,6 +61,7 @@ pub enum ImportError {
     MissingMember,
     OccupiedInput,
     ExecutionFanOut,
+    Declarations(crate::semantic::SymbolError),
     Graph(GraphError),
 }
 
@@ -70,6 +75,7 @@ impl ImportError {
             Self::MissingMember => "A comment frame refers to a node that is not stored.",
             Self::OccupiedInput => "Two connections target the same input.",
             Self::ExecutionFanOut => "An execution output has more than one connection.",
+            Self::Declarations(error) => error.message(),
             Self::Graph(error) => error.message(),
         }
     }
@@ -81,17 +87,52 @@ impl From<GraphError> for ImportError {
     }
 }
 
+impl GraphData {
+    /// Whether a session could be built from this data, with references to
+    /// declarations resolved by `resolve`.
+    pub(crate) fn admit_with(
+        &self,
+        resolve: impl Fn(Kind) -> Option<Arc<Contract>>,
+    ) -> Result<(), ImportError> {
+        let slots = self.counters.nodes.max(self.counters.frames);
+        if slots > crate::document::MAX_NODES {
+            return Err(ImportError::Capacity);
+        }
+        Session::restore_with(self, slots, 0, resolve).map(drop)
+    }
+
+    /// Whether this content materializes as a graph. It is the admission that
+    /// [`Session::restore`] performs, so nothing is written that could not be
+    /// opened again. Incomplete programs are admitted.
+    pub fn admit(&self) -> Result<(), ImportError> {
+        self.admit_with(|_| None)
+    }
+}
+
 impl Session {
+    /// Release the edits that can no longer be redone. A document history that
+    /// takes a new branch calls this on the sessions its dropped steps named.
+    pub fn discard_redo(&mut self) {
+        self.history.truncate(self.cursor);
+        self.tokens.truncate(self.cursor);
+    }
+
+    /// The allocation high-water marks. Undo does not lower them, and they are
+    /// part of the persisted content, so identities are never assigned twice.
+    pub fn counters(&self) -> Counters {
+        Counters {
+            nodes: self.graph.nodes.len(),
+            edges: self.next_edge,
+            frames: self.graph.frames.len(),
+        }
+    }
+
     /// Copy the persistable content. History, revisions and members that only
     /// history can restore are not part of it.
     pub fn snapshot(&self) -> Result<GraphData, GraphError> {
         let graph = &self.graph;
         let mut data = GraphData {
-            counters: Counters {
-                nodes: graph.nodes.len(),
-                edges: self.next_edge,
-                frames: graph.frames.len(),
-            },
+            counters: self.counters(),
             ..GraphData::default()
         };
         reserve(&mut data.nodes, graph.nodes().count())?;
@@ -103,6 +144,7 @@ impl Session {
             title: node.title.clone(),
             position: node.position(),
             properties: node.properties(),
+            literal: node.literal.clone(),
         }));
         data.edges.extend(graph.edges().map(|link| EdgeRecord {
             id: link.id.number(),
@@ -133,6 +175,17 @@ impl Session {
     /// Materialize stored content with its original identities, under the same
     /// invariants that interactive edits preserve. Nothing is published on error.
     pub fn restore(data: &GraphData, nodes: usize, history: usize) -> Result<Self, ImportError> {
+        Self::restore_with(data, nodes, history, |_| None)
+    }
+
+    /// As [`Session::restore`], resolving the contracts of nodes that refer to
+    /// declarations. A reference that does not resolve is kept as it is stored.
+    pub(crate) fn restore_with(
+        data: &GraphData,
+        nodes: usize,
+        history: usize,
+        resolve: impl Fn(Kind) -> Option<Arc<Contract>>,
+    ) -> Result<Self, ImportError> {
         let counters = data.counters;
         if counters.nodes > nodes || counters.frames > nodes {
             return Err(ImportError::Capacity);
@@ -159,6 +212,14 @@ impl Session {
             if let Some(title) = &record.title {
                 exact_title(title)?;
             }
+            let literal = record.literal.as_ref().map(Literal::data_type);
+            let expected: Option<DataType> = match record.kind {
+                Kind::Literal(ty) => Some(ty),
+                _ => None,
+            };
+            if literal != expected {
+                return Err(ImportError::Graph(GraphError::InvalidLiteral));
+            }
             let slot = session
                 .graph
                 .nodes
@@ -171,9 +232,15 @@ impl Session {
                 appearance: Revision::default(),
                 position: record.position,
                 properties: record.properties,
-                incoming: [None; 2],
+                literal: record.literal.clone(),
+                resolved: match record.kind.symbol() {
+                    Some(_) => resolve(record.kind),
+                    None => None,
+                },
+                incoming: Incomings::default(),
             });
         }
+        unresolved::attach(&mut session.graph, &data.edges);
         session.restore_edges(&data.edges)?;
         session.restore_frames(&data.frames)?;
         Ok(session)
@@ -194,13 +261,13 @@ impl Session {
                 pin: edge.to.1,
             };
             let source = self.graph.node(from.node).ok_or(ImportError::MissingNode)?;
-            let kind = source.kind();
             self.graph.node(to.node).ok_or(ImportError::MissingNode)?;
             if self.graph.connection_type(from, to)? == ValueType::Execution {
-                let output = kind
+                let output = source
                     .outputs()
                     .iter()
-                    .position(|(pin, _)| *pin == from.pin)
+                    .filter(|spec| spec.ty == ValueType::Execution)
+                    .position(|spec| spec.pin == from.pin)
                     .ok_or(GraphError::InvalidPin)?;
                 let bits = used.get_mut(from.node.0).ok_or(ImportError::MissingNode)?;
                 let bit = 1_u8 << output;
@@ -226,14 +293,12 @@ impl Session {
         let count = self.graph.nodes.len();
         let mut pending = Vec::new();
         reserve(&mut pending, count)?;
-        pending.resize(count, 0_u8);
+        pending.resize(count, 0_u32);
         let mut outgoing: Vec<(usize, usize)> = Vec::new();
-        reserve(&mut outgoing, count.saturating_mul(2))?;
+        reserve(&mut outgoing, self.graph.edges().count())?;
         for node in self.graph.nodes() {
-            for ((_, ty), incoming) in node.kind().inputs().iter().zip(node.incoming.iter()) {
-                if *ty != ValueType::Execution
-                    && let Some(link) = incoming
-                {
+            for (pin, link) in node.incoming.iter() {
+                if node.input_type(pin) != Some(ValueType::Execution) {
                     outgoing.push((link.source.node.0, node.id.0));
                     let degree = pending.get_mut(node.id.0).ok_or(ImportError::MissingNode)?;
                     *degree += 1;

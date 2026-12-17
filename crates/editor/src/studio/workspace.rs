@@ -1,17 +1,19 @@
 //! Open documents and the graph tabs that look into them.
 
+mod declare;
 mod document;
 mod sample;
 #[cfg(test)]
 mod tests;
 
-pub use document::{Binding, Document, StructureError, Version};
+pub use document::{Binding, Document, Unverified};
+pub use visual::authoring::{StructureError, Version};
 
 use visual::document::GraphId;
 use visual::graph::{GraphError, Revision, Session};
 
-pub(super) const NODE_RESERVE: usize = visual::document::MAX_NODES;
-const HISTORY_RESERVE: usize = 4_096;
+use visual::authoring::HISTORY_RESERVE;
+pub(super) use visual::authoring::NODE_RESERVE;
 /// Documents that can be open at once.
 pub(super) const MAX_DOCUMENTS: usize = 32;
 
@@ -26,6 +28,15 @@ pub struct GraphTab {
 impl GraphTab {
     pub const fn document(self) -> u64 {
         self.document
+    }
+
+    pub const fn graph(self) -> GraphId {
+        self.graph
+    }
+
+    /// Another graph of the same open document.
+    pub const fn with_graph(self, graph: GraphId) -> Self {
+        Self { graph, ..self }
     }
 }
 

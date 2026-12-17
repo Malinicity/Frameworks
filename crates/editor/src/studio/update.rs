@@ -1,8 +1,8 @@
-use super::files::Action;
+use super::files::{Action, Dialog};
 use super::{DOCK_SCROLL_ID, MenuKey, Message, RightTab, Studio, keys};
 use crate::graph::CameraRequest;
 use iced::{Task, widget::operation};
-use visual::graph::{Edit, GraphError, Position};
+use visual::graph::{Edit, GraphError};
 
 impl Studio {
     pub(super) fn reset_dock_scroll(&mut self) -> Task<Message> {
@@ -14,6 +14,17 @@ impl Studio {
     }
 
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
+        let asked = self.files.dialog.is_some();
+        let task = self.handle(message);
+        self.follow_declarations();
+        if !asked && matches!(self.files.dialog, Some(Dialog::Impact { .. })) {
+            // A field behind the decision would otherwise capture Enter.
+            return Task::batch([task, operation::focus(super::files::NO_FIELD_ID)]);
+        }
+        task
+    }
+
+    fn handle(&mut self, message: Message) -> Task<Message> {
         if !matches!(
             &message,
             Message::DockScroll(..)
@@ -178,12 +189,7 @@ impl Studio {
                 }
             }
             Message::ToggleGroup(group) => self.collapsed ^= group.bit(),
-            Message::InspectSymbol(symbol) => {
-                self.select(None);
-                self.symbol = Some(symbol);
-                self.right = RightTab::Inspector;
-                self.inspector = true;
-            }
+            Message::Declare(act) => return self.declare(act),
             Message::Snap => self.snap = !self.snap,
             Message::Menu(menu) => {
                 self.menu = (self.menu != Some(menu)).then_some(menu);
@@ -264,13 +270,11 @@ impl Studio {
                 }
             }
             Message::Add(kind) => {
-                let offset = i32::try_from(self.session().graph().nodes().count())
-                    .map_or(0, |count| count.saturating_mul(12));
                 let position = match self.add_position.take() {
                     Some(position) => position,
-                    None => Position::new(100, 50 + offset),
+                    None => self.next_position(),
                 };
-                self.commit(revision, Edit::Add(kind, position));
+                self.place(kind, position);
             }
             Message::Delete => self.delete_selection(),
             Message::Duplicate => self.duplicate_selection(),

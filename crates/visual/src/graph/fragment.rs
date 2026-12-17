@@ -70,6 +70,23 @@ impl Fragment {
         })
     }
 
+    /// The kind of every captured node.
+    pub fn kinds(&self) -> impl Iterator<Item = super::Kind> + '_ {
+        self.nodes.iter().map(NodeTemplate::kind)
+    }
+
+    /// Re-derive the contracts of captured nodes that refer to declarations.
+    pub(crate) fn resolve(
+        &mut self,
+        resolve: impl Fn(super::Kind) -> Option<std::sync::Arc<super::Contract>>,
+    ) {
+        for node in &mut self.nodes {
+            if let Some(contract) = resolve(node.kind) {
+                node.resolved = Some(contract);
+            }
+        }
+    }
+
     pub const fn origin(&self) -> Position {
         self.origin
     }

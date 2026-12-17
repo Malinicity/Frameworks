@@ -1,6 +1,6 @@
 use super::node::Incoming;
 use super::{
-    CommentFrame, Endpoint, FrameId, FrameRect, Graph, GraphError, Node, NodeId, Position,
+    CommentFrame, Endpoint, FrameId, FrameRect, Graph, GraphError, Literal, Node, NodeId, Position,
     Properties, Revision,
 };
 
@@ -46,6 +46,10 @@ pub(super) enum Change {
     Properties {
         id: NodeId,
         alternate: Properties,
+    },
+    Literal {
+        id: NodeId,
+        alternate: Option<Literal>,
     },
     Disconnect(Vec<SlotChange>),
     Links {
@@ -100,18 +104,29 @@ impl Change {
                 std::mem::swap(&mut node.properties, alternate);
                 node.appearance = revision;
             }
+            Self::Literal { id, alternate } => {
+                let node = graph.node_mut(*id)?;
+                std::mem::swap(&mut node.literal, alternate);
+                node.appearance = revision;
+            }
             Self::Disconnect(slots) => {
                 for change in slots.iter() {
-                    graph.incoming(change.endpoint)?;
+                    graph
+                        .node(change.endpoint.node)
+                        .ok_or(GraphError::MissingNode)?;
                 }
                 for change in slots {
                     graph.swap_incoming(change.endpoint, &mut change.alternate)?;
                 }
             }
             Self::Links { primary, displaced } => {
-                graph.incoming(primary.endpoint)?;
+                graph
+                    .node(primary.endpoint.node)
+                    .ok_or(GraphError::MissingNode)?;
                 if let Some(change) = displaced.as_ref() {
-                    graph.incoming(change.endpoint)?;
+                    graph
+                        .node(change.endpoint.node)
+                        .ok_or(GraphError::MissingNode)?;
                 }
                 graph.swap_incoming(primary.endpoint, &mut primary.alternate)?;
                 if let Some(change) = displaced {
@@ -133,7 +148,10 @@ fn toggle_presence(
         graph.nodes.get(id.0).ok_or(GraphError::MissingNode)?;
     }
     for change in outgoing.iter() {
-        graph.incoming(change.endpoint)?;
+        graph
+            .nodes
+            .get(change.endpoint.node.0)
+            .ok_or(GraphError::MissingNode)?;
     }
     for (id, alternate) in nodes {
         let stored = graph.nodes.get_mut(id.0).ok_or(GraphError::MissingNode)?;
