@@ -3,10 +3,32 @@
 use super::*;
 use crate::storage::journal::{self, Recovered};
 
-/// A journal as this editor writes them, checksum included, for paths of the
-/// test's choosing.
+/// A journal as this editor writes them for `folder`, origin and checksum
+/// included, for paths of the test's choosing.
 fn forge(folder: &Path, path: &Path, staged: &Path, before: &[u8], after: &[u8]) -> Outcome {
-    let mut text = String::from("frameworks-journal 1");
+    let origin = journal::origin(folder).map_err(Failure)?;
+    forge_as(Some(&origin), folder, path, staged, before, after)
+}
+
+/// The same, naming `origin` as the folder it was written for, or none, as
+/// the builds that did not name it.
+pub(crate) fn forge_as(
+    origin: Option<&str>,
+    folder: &Path,
+    path: &Path,
+    staged: &Path,
+    before: &[u8],
+    after: &[u8],
+) -> Outcome {
+    let mut text = String::from(if origin.is_some() {
+        "frameworks-journal 2"
+    } else {
+        "frameworks-journal 1"
+    });
+    if let Some(origin) = origin {
+        text.push_str("\norigin ");
+        text.push_str(origin);
+    }
     for name in [path, staged] {
         text.push('\n');
         text.push_str(name.to_str().ok_or("the path is not text")?);
@@ -40,7 +62,7 @@ fn refuses(path: &Path, staged: &Path, before: &[u8], after: &[u8]) -> Outcome {
 }
 
 #[test]
-fn a_forged_journal_in_the_expected_form_is_the_control() -> Outcome {
+fn a_record_that_names_its_folder_and_describes_a_save_is_completed() -> Outcome {
     let folder = Scratch::new()?;
     let journals = Scratch::new()?;
     let path = folder.file("player.fwdoc");
@@ -152,5 +174,188 @@ fn journals_beyond_the_scan_limit_are_reported() -> Outcome {
     );
     let second = journal::recover(&Disk, scratch.path());
     assert_eq!(second.len(), 6);
+    Ok(())
+}
+
+/// Structurally perfect, and not proof of anything: a journal found in
+/// `journals` that does not carry the origin of that folder is not acted on,
+/// is put in front of the user and leaves every file as it was.
+struct Unproven {
+    _folder: Scratch,
+    journals: Scratch,
+    journal: PathBuf,
+    path: PathBuf,
+    staged: PathBuf,
+    before: String,
+    after: String,
+}
+
+fn unproven_set(origin: Option<&str>) -> Result<Unproven, Box<dyn std::error::Error>> {
+    let folder = Scratch::new()?;
+    let journals = Scratch::new()?;
+    // The folder has an origin of its own, as it has once a set was saved in it.
+    journal::origin(journals.path()).map_err(Failure)?;
+    let path = folder.file("player.fwdoc");
+    let staged = folder.file(".player.fwdoc.7.tmp");
+    let (before, after) = (text("Player")?, text("PlayerNext")?);
+    fs::write(&path, &before)?;
+    fs::write(&staged, &after)?;
+    forge_as(
+        origin,
+        journals.path(),
+        &path,
+        &staged,
+        before.as_bytes(),
+        after.as_bytes(),
+    )?;
+    let recovered = journal::recover(&Disk, journals.path());
+    let [Recovered::Unproven { journal, files }] = recovered.as_slice() else {
+        return Err("the record was not put in front of the user".into());
+    };
+    assert_eq!(
+        files,
+        std::slice::from_ref(&path),
+        "what it would replace was not said"
+    );
+    assert_eq!(
+        fs::read_to_string(&path)?,
+        before,
+        "the document was replaced"
+    );
+    assert_eq!(
+        fs::read_to_string(&staged)?,
+        after,
+        "the staged content was lost"
+    );
+    // Nothing decided: it is asked again, and nothing was lost meanwhile.
+    assert_eq!(journal::recover(&Disk, journals.path()).len(), 1);
+    assert!(journal.exists());
+    let journal = journal.clone();
+    Ok(Unproven {
+        _folder: folder,
+        journals,
+        journal,
+        path,
+        staged,
+        before,
+        after,
+    })
+}
+
+fn unproven(origin: Option<&str>) -> Outcome {
+    unproven_set(origin)?;
+    Ok(())
+}
+
+#[test]
+fn an_unproven_record_replaces_files_once_the_user_says_so() -> Outcome {
+    let held = unproven_set(None)?;
+    let done = journal::adopt(&Disk, held.journals.path(), &held.journal);
+    assert!(matches!(done, Recovered::Completed(files) if files == [held.path.clone()]));
+    assert_eq!(fs::read_to_string(&held.path)?, held.after);
+    assert!(!held.staged.exists() && !held.journal.exists());
+    assert!(journal::recover(&Disk, held.journals.path()).is_empty());
+    Ok(())
+}
+
+#[test]
+fn what_the_user_allowed_is_still_checked_against_the_files() -> Outcome {
+    let held = unproven_set(None)?;
+    fs::write(&held.path, text("EditedSince")?)?;
+    let done = journal::adopt(&Disk, held.journals.path(), &held.journal);
+    assert!(matches!(done, Recovered::Conflicted { .. }));
+    assert_eq!(fs::read_to_string(&held.path)?, text("EditedSince")?);
+    Ok(())
+}
+
+#[test]
+fn a_decision_cannot_name_a_file_outside_the_folder_of_journals() -> Outcome {
+    let held = unproven_set(None)?;
+    let elsewhere = held.path.with_file_name("9.fwjournal");
+    fs::copy(&held.journal, &elsewhere)?;
+    let done = journal::adopt(&Disk, held.journals.path(), &elsewhere);
+    assert!(matches!(done, Recovered::Foreign(_)));
+    assert_eq!(fs::read_to_string(&held.path)?, held.before);
+    assert!(journal::decline(held.journals.path(), &elsewhere).is_err());
+    assert!(elsewhere.exists());
+    Ok(())
+}
+
+#[test]
+fn an_unproven_record_set_aside_is_not_asked_again_and_replaces_nothing() -> Outcome {
+    let held = unproven_set(None)?;
+    journal::decline(held.journals.path(), &held.journal).map_err(Failure)?;
+    assert!(journal::recover(&Disk, held.journals.path()).is_empty());
+    assert_eq!(fs::read_to_string(&held.path)?, held.before);
+    assert_eq!(fs::read_to_string(&held.staged)?, held.after);
+    assert!(held.journal.with_extension("reported").exists());
+    Ok(())
+}
+
+#[test]
+fn a_record_that_names_no_folder_is_never_acted_on() -> Outcome {
+    unproven(None)
+}
+
+#[test]
+fn a_record_written_for_another_folder_is_never_acted_on() -> Outcome {
+    unproven(Some("1-2"))
+}
+
+#[test]
+fn a_folder_without_an_origin_completes_nothing() -> Outcome {
+    // Nothing was ever saved through this folder, so nothing in it is ours.
+    let folder = Scratch::new()?;
+    let journals = Scratch::new()?;
+    let path = folder.file("player.fwdoc");
+    let staged = folder.file(".player.fwdoc.7.tmp");
+    let (before, after) = (text("Player")?, text("PlayerNext")?);
+    fs::write(&path, &before)?;
+    fs::write(&staged, &after)?;
+    forge_as(
+        Some("1-2"),
+        journals.path(),
+        &path,
+        &staged,
+        before.as_bytes(),
+        after.as_bytes(),
+    )?;
+    let recovered = journal::recover(&Disk, journals.path());
+    assert!(matches!(recovered.as_slice(), [Recovered::Unproven { .. }]));
+    assert_eq!(fs::read_to_string(&path)?, before);
+    Ok(())
+}
+
+#[test]
+fn every_save_of_a_set_names_the_folder_it_was_written_for() -> Outcome {
+    let journals = Scratch::new()?;
+    let first = journal::origin(journals.path()).map_err(Failure)?;
+    assert_eq!(journal::origin(journals.path()).map_err(Failure)?, first);
+    fs::write(journals.file("origin"), "not a name")?;
+    assert!(journal::origin(journals.path()).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_record_whose_destination_is_not_a_document_removes_nothing() -> Outcome {
+    // The destination already holds what the record says it will hold, so it
+    // looks published and its staging file looks leftover.
+    let folder = Scratch::new()?;
+    let journals = Scratch::new()?;
+    let path = folder.file("player.fwdoc");
+    let staged = folder.file(".player.fwdoc.7.tmp");
+    let (before, after) = (text("Player")?, "not a document at all");
+    fs::write(&path, after)?;
+    fs::write(&staged, "work that is not published")?;
+    forge(
+        journals.path(),
+        &path,
+        &staged,
+        before.as_bytes(),
+        after.as_bytes(),
+    )?;
+    journal::recover(&Disk, journals.path());
+    assert_eq!(fs::read_to_string(&staged)?, "work that is not published");
+    assert_eq!(fs::read_to_string(&path)?, after);
     Ok(())
 }

@@ -109,6 +109,7 @@ impl Studio {
             ),
             Dialog::Recovery(recovery) => recover(recovery, buttons),
             Dialog::Upgrade { path, .. } => documents::upgrade(path, buttons),
+            Dialog::Unproven { files, .. } => documents::unproven(files, buttons),
             Dialog::Unverified { key } => self.unverified(*key, buttons),
             Dialog::Recent(list) => documents::recent(list, buttons),
             Dialog::Revert(question) => self.revert(question, buttons),

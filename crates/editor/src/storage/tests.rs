@@ -1,6 +1,6 @@
 mod journal;
 mod publication;
-mod recovery;
+pub(crate) mod recovery;
 
 use super::draft::{self, Draft, Origin};
 use super::*;

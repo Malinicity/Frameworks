@@ -195,17 +195,27 @@ impl<'a> Assignment<'a> {
     }
 }
 
-/// The variables whose value a node of `kind` hands to its consumer: what a
-/// Get reads, and what a macro or collapsed graph without execution reads to produce
-/// its outputs, however deep.
-pub(super) fn variables_read(authoring: &Authoring, kind: Kind) -> Vec<SymbolId> {
+/// A variable that a value comes from.
+pub(super) struct Read {
+    pub variable: SymbolId,
+    /// Whether it is the variable of the running instance. A read that names
+    /// its object, through a connected target, reads one this analysis does
+    /// not follow: what the running instance wrote says nothing about it.
+    pub own: bool,
+}
+
+/// The variables whose value `node` hands to its consumer: what a Get reads,
+/// and what a macro or collapsed graph without execution reads to produce its
+/// outputs, however deep.
+pub(super) fn variables_read<'a>(authoring: &'a Authoring, node: &'a Node) -> Vec<Read> {
     let mut read = Vec::new();
-    let mut kinds = Vec::from([kind]);
+    let mut nodes = Vec::from([node]);
     let mut seen = Vec::new();
-    while let Some(kind) = kinds.pop() {
-        let used = match kind {
+    while let Some(node) = nodes.pop() {
+        let used = match node.kind() {
             Kind::Get(variable) => {
-                read.push(variable);
+                let own = node.incoming_from(Pin::Target).is_none();
+                read.push(Read { variable, own });
                 continue;
             }
             Kind::Expand(used) if !seen.contains(&used) => used,
@@ -237,8 +247,7 @@ pub(super) fn variables_read(authoring: &Authoring, kind: Kind) -> Vec<SymbolId>
                 }
             }
         }
-        let feeding = feeding.iter().filter_map(|id| content.node(*id));
-        kinds.extend(feeding.map(Node::kind));
+        nodes.extend(feeding.iter().filter_map(|id| content.node(*id)));
     }
     read
 }

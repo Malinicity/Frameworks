@@ -8,15 +8,20 @@
 //! point leaves a journal from which the set is finished, or from which a
 //! later change by someone else is recognized and left alone.
 
+mod origin;
 mod recover;
 
-pub use recover::recover;
+pub(crate) use origin::of as origin;
+pub use recover::{adopt, decline, recover};
 
 use super::disk::{self, Fs, Held, classify, staging_path};
 use super::{Base, Expect, StoreError, nonce};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
-const HEADER: &str = "frameworks-journal 1";
+const HEADER: &str = "frameworks-journal 2";
+/// Journals written before they named the folder they belong to.
+const ANONYMOUS_HEADER: &str = "frameworks-journal 1";
+const ORIGIN: &str = "origin ";
 const CHECKSUM: &str = "checksum ";
 const EXTENSION: &str = "fwjournal";
 const LOCK_EXTENSION: &str = "lock";
@@ -67,6 +72,14 @@ pub enum Recovered {
     /// file that is not a document, or from a file that is not the staging
     /// file of its document. Nothing was replaced.
     Foreign(PathBuf),
+    /// The journal is whole, but this editor installation did not write it:
+    /// it does not carry the origin of the folder it was found in. Nothing was
+    /// replaced and the files it names were not touched. It stays where it is,
+    /// to be adopted or set aside by the user; `files` are what it would replace.
+    Unproven {
+        journal: PathBuf,
+        files: Vec<PathBuf>,
+    },
     /// The folder of journals, or an entry of it, could not be read, so there
     /// may be saves that were not looked at.
     Unlisted { folder: PathBuf, error: StoreError },
@@ -178,6 +191,14 @@ impl Claim {
         }
     }
 
+    /// Let go of the journal, leaving it as it is.
+    fn release(self) {
+        drop(self._held);
+        match fs::remove_file(&self.lock) {
+            Ok(()) | Err(_) => {}
+        }
+    }
+
     fn retire(self) -> Result<(), StoreError> {
         let retired = self.journal.with_extension(RETIRED_EXTENSION);
         fs::rename(&self.journal, retired).map_err(|error| classify(&error))?;
@@ -188,8 +209,11 @@ impl Claim {
     }
 }
 
-fn written(entries: &[Entry]) -> Result<String, StoreError> {
+fn written(origin: &str, entries: &[Entry]) -> Result<String, StoreError> {
     let mut text = String::from(HEADER);
+    text.push('\n');
+    text.push_str(ORIGIN);
+    text.push_str(origin);
     for entry in entries {
         for path in [&entry.path, &entry.staged] {
             let path = path.to_str().ok_or(StoreError::InvalidPath)?;
@@ -217,7 +241,14 @@ fn written(entries: &[Entry]) -> Result<String, StoreError> {
     Ok(text)
 }
 
-fn parse(bytes: &[u8]) -> Option<Vec<Entry>> {
+/// What a journal says: the folder it was written for, if it says, and the
+/// documents of its set.
+struct Parsed {
+    origin: Option<String>,
+    entries: Vec<Entry>,
+}
+
+fn parse(bytes: &[u8]) -> Option<Parsed> {
     let text = std::str::from_utf8(bytes).ok()?;
     let split = text.rfind(CHECKSUM)?;
     let (body, tail) = text.split_at_checked(split)?;
@@ -226,9 +257,11 @@ fn parse(bytes: &[u8]) -> Option<Vec<Entry>> {
         return None;
     }
     let mut lines = body.lines();
-    if lines.next()? != HEADER {
-        return None;
-    }
+    let origin = match lines.next()? {
+        HEADER => Some(lines.next()?.strip_prefix(ORIGIN)?.to_owned()),
+        ANONYMOUS_HEADER => None,
+        _ => return None,
+    };
     let mut entries = Vec::new();
     while let Some(path) = lines.next() {
         if entries.len() == MAX_ENTRIES {
@@ -251,18 +284,18 @@ fn parse(bytes: &[u8]) -> Option<Vec<Entry>> {
             after,
         });
     }
-    Some(entries)
+    Some(Parsed { origin, entries })
 }
 
 /// Record `entries` as a new, locked journal in `journals`.
 fn record(files: &impl Fs, journals: &Path, entries: &[Entry]) -> Result<Claim, StoreError> {
-    fs::create_dir_all(journals).map_err(|error| classify(&error))?;
+    let origin = origin::of(journals)?;
     let mut name = nonce().to_string();
     name.push('.');
     name.push_str(EXTENSION);
     let journal = journals.join(name);
     let claim = Claim::of(&journal)?.ok_or(StoreError::Busy)?;
-    let text = written(entries)?;
+    let text = written(&origin, entries)?;
     match disk::publish(files, &journal, text.as_bytes(), Expect::Absent) {
         Ok(_) => Ok(claim),
         Err(failed) => {
