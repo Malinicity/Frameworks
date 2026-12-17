@@ -6,7 +6,7 @@
 use super::Authoring;
 use crate::document::DocumentId;
 use crate::graph::{DataType, SymbolId};
-use crate::semantic::{Scope, Visibility, unqualified};
+use crate::semantic::{Origin, Scope, Visibility, unqualified};
 
 /// Documents an inheritance chain is followed through.
 const MAX_DOCUMENTS: usize = 16;
@@ -38,6 +38,8 @@ pub enum ImportedClass<'a> {
     Resolved {
         /// What the class is called now.
         name: &'a str,
+        /// The classes it inherits from, nearest first.
+        lineage: Vec<Origin>,
         /// Public and protected members, nearest class first. A name declared
         /// by a nearer class hides the same name further up.
         members: Vec<Member<'a>>,
@@ -62,12 +64,19 @@ impl Authoring {
             return Some(ImportedClass::Missing);
         };
         let mut members = Vec::new();
+        let mut lineage = Vec::new();
         let mut at = (source, class.id);
         let mut complete = false;
         for _ in 0..MAX_DOCUMENTS {
             let (document, first) = at;
             let mut base = None;
             for step in document.symbols.lineage(first) {
+                if (document.id, step) != (source.id, class.id) {
+                    lineage.push(Origin {
+                        document: document.id,
+                        symbol: step,
+                    });
+                }
                 document.usable_members(step, &mut members);
                 base = document.symbols.class(step).and_then(|item| item.base);
             }
@@ -86,6 +95,7 @@ impl Authoring {
         }
         Some(ImportedClass::Resolved {
             name: &class.name,
+            lineage,
             members,
             complete,
         })

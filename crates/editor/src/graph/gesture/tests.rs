@@ -91,7 +91,7 @@ fn marquee_released_outside_the_canvas_selects_up_to_the_edge() -> Result<(), Gr
         Point::new(2000.0, 2000.0),
     );
     let area = messages.iter().find_map(|message| match message {
-        Message::SelectArea(_, _, area, false) => Some(*area),
+        Message::SelectArea(_, _, area, crate::studio::Combine::Replace) => Some(*area),
         _ => None,
     });
     assert_eq!(
@@ -289,3 +289,7 @@ fn every_pin_of_every_kind_is_hit_at_every_admitted_scale() -> Result<(), GraphE
     }
     Ok(())
 }
+
+mod hover;
+mod selection;
+mod wiring;

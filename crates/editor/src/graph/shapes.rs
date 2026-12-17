@@ -332,7 +332,7 @@ pub(super) fn header_color(kind: Kind) -> Color {
         Kind::Print => Color::from_rgb8(70, 64, 51),
         Kind::Boolean => Color::from_rgb8(71, 57, 53),
         Kind::Delay => Color::from_rgb8(71, 64, 53),
-        Kind::Reroute => Color::from_rgb8(56, 56, 56),
+        Kind::Reroute | Kind::Relay(_) => Color::from_rgb8(56, 56, 56),
         Kind::Macro => Color::from_rgb8(76, 65, 79),
         Kind::Literal(DataType::Boolean) => Color::from_rgb8(71, 57, 53),
         Kind::Literal(DataType::Text) => Color::from_rgb8(70, 64, 51),

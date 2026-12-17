@@ -68,46 +68,62 @@ impl Studio {
         for (index, port) in rows.iter().enumerate() {
             let mut item = column![
                 row![
-                    text_input("Name", &port.name)
-                        .on_input(move |name| edit(PortEdit::Name(index, name)))
-                        .padding([5, 7])
-                        .size(12)
-                        .width(Fill),
+                    crate::access::field(
+                        "Port name",
+                        text_input("Name", &port.name)
+                            .on_input(move |name| edit(PortEdit::Name(index, name)))
+                            .padding([5, 7])
+                            .size(12)
+                            .width(Fill)
+                    ),
                     flat(
                         "↑",
                         (index > 0).then(|| edit(PortEdit::Raise(index))),
                         false
-                    ),
-                    flat("✕", Some(edit(PortEdit::Remove(index))), false),
+                    )
+                    .name("Move port up"),
+                    flat("✕", Some(edit(PortEdit::Remove(index))), false).name("Remove port"),
                 ]
                 .spacing(4)
                 .align_y(iced::alignment::Vertical::Center)
             ]
             .spacing(4);
             if shape.execution {
-                item = item.push(
+                item = item.push(crate::access::check(
+                    "",
+                    port.execution,
+                    Some(edit(PortEdit::Execution(index, !port.execution))),
                     checkbox(port.execution)
                         .label("Carries execution")
                         .on_toggle(move |flag| edit(PortEdit::Execution(index, flag)))
                         .size(14)
                         .text_size(12),
-                );
+                ));
             }
             if shape.typed && !port.execution {
-                let options = types::options(symbols);
+                let options = types::options(symbols, port.ty);
                 let current = types::option(symbols, port.ty);
                 item = item.push(
                     column![
-                        pick_list(options, Some(current), move |choice| edit(PortEdit::Type(
-                            index, choice.ty
-                        )))
-                        .text_size(12)
-                        .width(Fill),
-                        text_input(types::hint(port.ty), &port.value)
-                            .on_input(move |value| edit(PortEdit::Value(index, value)))
-                            .padding([5, 7])
-                            .size(12)
-                            .width(Fill),
+                        crate::access::choice(
+                            "Port type",
+                            options.clone(),
+                            Some(current.clone()),
+                            move |choice| edit(PortEdit::Type(index, choice.ty)),
+                            pick_list(options, Some(current), move |choice| edit(PortEdit::Type(
+                                index, choice.ty
+                            )))
+                            .text_size(12)
+                            .width(Fill)
+                        ),
+                        crate::access::field(
+                            "Port default value",
+                            text_input(types::hint(port.ty), &port.value)
+                                .on_input(move |value| edit(PortEdit::Value(index, value)))
+                                .padding([5, 7])
+                                .size(12)
+                                .width(Fill)
+                        ),
                     ]
                     .spacing(4),
                 );

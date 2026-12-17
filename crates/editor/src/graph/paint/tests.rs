@@ -2,6 +2,7 @@ use super::layers::Text;
 use super::{GraphView, Scene};
 use crate::studio::GraphTab;
 use crate::theme;
+use iced::Rectangle;
 use std::cell::Cell;
 use visual::graph::{
     Edit, Endpoint, FrameRect, GraphError, Kind, Node, NodeId, Pin, Position, Properties, Session,
@@ -263,4 +264,42 @@ fn a_frame_covering_a_title_starts_a_new_layer() -> Result<(), GraphError> {
 #[test]
 fn covering_bodies_are_opaque() {
     assert_eq!(theme::colors().node.a, 1.0);
+}
+
+#[test]
+fn a_clip_change_repaints_only_what_the_previous_clip_cut() -> Result<(), GraphError> {
+    let mut session = Session::new(16, 64)?;
+    add(&mut session, Kind::Health, 100, 100)?;
+    add(&mut session, Kind::Health, 500, 380)?;
+    add(&mut session, Kind::Health, 100, 4000)?;
+    session.add_frame(
+        session.revision(),
+        "Comment",
+        FrameRect::new(Position::new(600, 300), 300, 300)?,
+        &[],
+    )?;
+    let mut scene = Scene::default();
+    sync(&mut scene, &session, &[])?;
+    let zoom = Cell::new(100);
+    let view = view(&session, &[], &zoom);
+    let area = |height| Rectangle {
+        x: 0.0,
+        y: 0.0,
+        width: 1000.0,
+        height,
+    };
+    assert_eq!(scene.reclip(&view, area(400.0), area(400.0)), 0);
+    assert_eq!(scene.reclip(&view, area(400.0), area(400.0)), 0);
+    // A pan under the same clip is the renderer's own invalidation.
+    let panned = Rectangle {
+        y: 40.0,
+        ..area(400.0)
+    };
+    assert_eq!(scene.reclip(&view, area(400.0), panned), 0);
+    assert_eq!(scene.reclip(&view, area(400.0), area(400.0)), 0);
+    // The straddling node, the straddling frame and the node below the clip.
+    assert_eq!(scene.reclip(&view, area(800.0), area(800.0)), 3);
+    // Only the node far below was still cut by the larger clip.
+    assert_eq!(scene.reclip(&view, area(900.0), area(900.0)), 1);
+    Ok(())
 }

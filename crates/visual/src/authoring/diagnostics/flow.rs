@@ -14,6 +14,7 @@ use super::{Code, Diagnostic};
 use crate::authoring::Authoring;
 use crate::document::GraphId;
 use crate::graph::{Graph, Kind, Node, Pin, SymbolId};
+use crate::semantic::Scope;
 use assignment::{Assignment, execution, variables_read};
 use dominance::Dominators;
 use passage::Passages;
@@ -308,15 +309,20 @@ impl Authoring {
             report(Code::EndlessLoop, node, None);
         }
         let dominators = Dominators::of(&flow);
-        let mut locals: Vec<(SymbolId, Assignment<'_>)> = match function {
-            Some(function) => self
-                .symbols
-                .locals(function.id)
-                .filter(|local| !self.symbols.is_complete(&local.default))
-                .map(|local| (local.id, Assignment::of(self, local.id)))
-                .collect(),
-            None => Vec::new(),
-        };
+        let symbols = &self.symbols;
+        // The variables that start without a value and are answered for where
+        // they are read, each with the finding a read of it may earn.
+        let members = symbols.variables.iter();
+        let members = members.filter(|variable| !matches!(variable.scope, Scope::Local(_)));
+        let locals = function.into_iter().flat_map(|f| symbols.locals(f.id));
+        let locals = locals.map(|local| (local, Code::UnassignedLocal));
+        let members = members.map(|member| (member, Code::UnassignedMember));
+        let mut unset: Vec<(SymbolId, Code, Assignment<'_>)> = locals
+            .chain(members)
+            .filter(|(variable, _)| variable.answered_where_read())
+            .filter(|(variable, _)| !symbols.is_complete(&variable.default))
+            .map(|(variable, code)| (variable.id, code, Assignment::of(self, variable.id)))
+            .collect();
         for node in 0..flow.nodes.len() {
             if !flow.is_reached(node) {
                 continue;
@@ -330,9 +336,11 @@ impl Authoring {
                     continue;
                 };
                 for read in variables_read(self, kind) {
-                    let state = locals.iter_mut().find(|(local, _)| *local == read);
-                    if state.is_some_and(|(_, state)| !state.before(id, reader.id())) {
-                        report(Code::UnassignedLocal, node, Some(pin));
+                    let tracked = unset.iter_mut().find(|(variable, ..)| *variable == read);
+                    if let Some((_, code, state)) = tracked
+                        && !state.before(id, reader.id())
+                    {
+                        report(*code, node, Some(pin));
                         break;
                     }
                 }

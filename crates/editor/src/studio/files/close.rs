@@ -80,6 +80,9 @@ impl Studio {
     }
 
     pub(super) fn save_all(&mut self) -> Task<Message> {
+        if let Some(set) = self.save_set() {
+            return set;
+        }
         let next = self
             .workspace
             .documents()

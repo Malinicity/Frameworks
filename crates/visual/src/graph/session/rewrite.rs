@@ -4,6 +4,7 @@
 mod admission;
 
 use super::{Change, GraphError, Revision, Session, SlotChange};
+use crate::graph::fragment::FramePaste;
 use crate::graph::slots::Held;
 use crate::graph::{
     Contract, EdgeId, Endpoint, Kind, Literal, Node, NodeId, NodeTemplate, Nominals, Pin,
@@ -31,12 +32,15 @@ pub(crate) struct Rewrite {
     pub moved: Vec<(Wire, Wire)>,
     /// Replacement values for surviving literal nodes.
     pub literals: Vec<(NodeId, Literal)>,
+    /// Comment frames around inserted nodes.
+    pub frames: FramePaste,
 }
 
 /// A rewrite with everything that can fail about it already done. Publishing
 /// it is the only thing left, so a document can prepare every graph a change
 /// touches before it alters the first one.
 pub(crate) struct Staged {
+    frames: Vec<Change>,
     change: Change,
     revision: Revision,
     next_edge: u64,
@@ -52,6 +56,7 @@ impl Rewrite {
             && self.connect.is_empty()
             && self.moved.is_empty()
             && self.literals.is_empty()
+            && self.frames.is_empty()
     }
 }
 
@@ -113,14 +118,16 @@ impl Session {
             alternate: None,
         }));
         nodes.extend(rewrite.delete.iter().map(|id| (*id, None)));
+        let frames = self.pasted_frames(&rewrite.frames, &inserted, revision)?;
         Ok(Staged {
+            frames,
             change: Change::GroupPresence {
                 nodes,
                 outgoing,
                 literals: rewrite
                     .literals
                     .into_iter()
-                    .map(|(id, value)| (id, Some(value)))
+                    .map(|(id, value)| (id, Some(Box::new(value))))
                     .collect(),
             },
             revision,
@@ -138,7 +145,7 @@ impl Session {
         // Room for every admitted slot was reserved when the session was built.
         self.graph.nodes.resize_with(staged.end, || None);
         self.visited.resize(staged.end, false);
-        self.record(staged.change, staged.revision)?;
+        self.record_with_frames(staged.change, staged.frames, staged.revision)?;
         self.next_edge = staged.next_edge;
         Ok(staged.inserted)
     }

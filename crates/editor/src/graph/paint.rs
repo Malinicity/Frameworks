@@ -12,9 +12,11 @@ use layers::{Extent, Placed};
 use std::collections::BTreeMap;
 use visual::graph::{EdgeId, FrameId, Graph, GraphError, Node, NodeId, Revision};
 
+mod clip;
 mod layers;
 mod order;
 mod overlay;
+pub(in crate::graph) mod trace;
 
 use overlay::mini_quad;
 
@@ -48,6 +50,8 @@ pub struct Scene {
     frames: BTreeMap<FrameId, FramePaint>,
     nodes: BTreeMap<NodeId, NodePaint>,
     wires: BTreeMap<EdgeId, WirePaint>,
+    replacing: trace::Caption,
+    clip: Option<clip::Clip>,
 }
 
 impl Default for Scene {
@@ -64,6 +68,8 @@ impl Default for Scene {
             frames: BTreeMap::new(),
             nodes: BTreeMap::new(),
             wires: BTreeMap::new(),
+            replacing: trace::Caption::new(String::from("Replaces this connection")),
+            clip: None,
         }
     }
 }
@@ -193,6 +199,7 @@ impl Scene {
             Transformation::translate(bounds.x + camera.offset.x, bounds.y + camera.offset.y)
                 * Transformation::scale(camera.zoom);
         let visible = clip * transform.inverse();
+        self.reclip(view, clip, visible);
         let window = extent(visible);
         renderer.with_layer(clip, |renderer| {
             overlay::grid(renderer, camera, bounds);
@@ -244,6 +251,7 @@ impl Scene {
             self.outlines(view, renderer, window, below);
             if let Some(point) = cursor.position_in(bounds).map(|point| camera.world(point)) {
                 overlay::preview(renderer, view, camera, point);
+                trace::draw(renderer, view, camera, point, &self.replacing);
             }
         });
         renderer.with_layer(clip, |renderer| {

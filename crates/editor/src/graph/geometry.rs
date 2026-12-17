@@ -13,7 +13,7 @@ pub fn size(node: &Node) -> Size {
     let title = (node.title().encode_utf16().count() as f32 * 7.0 + 42.0).clamp(158.0, 228.0);
     let rows = node.inputs().len().max(node.outputs().len()).max(1);
     let kind = node.kind();
-    let width = if kind == Kind::Reroute {
+    let width = if matches!(kind, Kind::Reroute | Kind::Relay(_)) {
         100.0
     } else if kind.symbol().is_some() || matches!(kind, Kind::Literal(_)) {
         title.max(rows_width(node)).min(MAX_WIDTH)

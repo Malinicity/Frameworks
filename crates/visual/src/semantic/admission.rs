@@ -5,7 +5,7 @@ mod names;
 
 use super::{Carries, MAX_CASES, MAX_PORTS, MAX_SYMBOLS, Port, Scope, Symbols};
 use crate::document::GraphId;
-use crate::graph::{DataType, Element, Key, Literal, LiteralError, SymbolId};
+use crate::graph::{DataType, Literal, LiteralError, SymbolId};
 
 pub use names::valid_identifier;
 
@@ -243,6 +243,10 @@ impl Symbols {
         }
         for import in &self.imports {
             visit(import.id);
+            for member in &import.members {
+                visit(member.id);
+                member.shape.ports().for_each(|taken| visit(taken.port.id));
+            }
         }
         for item in &self.macros {
             visit(item.id);
@@ -264,11 +268,14 @@ impl Symbols {
             Carries::Data(value) => Some(value),
             Carries::Execution => None,
         });
+        let taken = self.imports.iter().flat_map(|import| &import.members);
+        let taken = taken.flat_map(|member| member.shape.defaults());
         let variables = self.variables.iter().map(|variable| &variable.default);
         let named = ports.chain(fields).chain(parameters);
         variables
             .chain(named.map(|port: &Port| &port.default))
             .chain(carried)
+            .chain(taken)
     }
 
     fn admit_types(&self, next_symbol: u32) -> Result<(), SymbolError> {
@@ -284,6 +291,12 @@ impl Symbols {
         if ty.nominals().any(|id| id.number() >= next_symbol) {
             return Err(SymbolError::CounterTooLow);
         }
+        self.admit_named(ty)
+    }
+
+    /// Whether every identity `ty` mentions that is declared here is declared
+    /// as what `ty` says it is, at every level.
+    fn admit_named(&self, ty: DataType) -> Result<(), SymbolError> {
         let right = |id: SymbolId, matches: bool| {
             if !matches && self.declares(id) {
                 Err(SymbolError::WrongKind)
@@ -291,27 +304,19 @@ impl Symbols {
                 Ok(())
             }
         };
-        let element = |element: Element| match element {
-            Element::Struct(id) => right(id, self.structure(id).is_some()),
-            Element::Enum(id) => right(id, self.enumeration(id).is_some()),
-            Element::Object(id) => right(id, self.class(id).is_some() || self.import(id).is_some()),
-            _ => Ok(()),
-        };
-        let key = |key: Key| match key {
-            Key::Enum(id) => right(id, self.enumeration(id).is_some()),
-            _ => Ok(()),
-        };
         match ty {
-            DataType::List(of) => element(of),
-            DataType::Set(of) => key(of),
-            DataType::Map(by, of) => {
-                key(by)?;
-                element(of)
+            DataType::Float | DataType::Integer | DataType::Boolean | DataType::Text => Ok(()),
+            DataType::Struct(id) => right(id, self.structure(id).is_some()),
+            DataType::Enum(id) => right(id, self.enumeration(id).is_some()),
+            DataType::Object(id) => {
+                right(id, self.class(id).is_some() || self.import(id).is_some())
             }
-            other => match Element::of(other) {
-                Some(of) => element(of),
-                None => Ok(()),
-            },
+            DataType::List(of) => self.admit_named(of.ty()),
+            DataType::Set(by) => self.admit_named(by.ty()),
+            DataType::Map(by, of) => {
+                self.admit_named(by.ty())?;
+                self.admit_named(of.ty())
+            }
         }
     }
 }

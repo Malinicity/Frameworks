@@ -1,3 +1,4 @@
+mod compound;
 mod error;
 mod frame;
 mod group;
@@ -8,6 +9,7 @@ mod unresolved;
 
 pub(crate) use rewrite::{Rewrite, Staged, Wire};
 
+pub use compound::{End, Rewire};
 pub use error::GraphError;
 
 pub use snapshot::{Counters, EdgeRecord, FrameRecord, GraphData, ImportError, NodeRecord};
@@ -318,7 +320,7 @@ impl Session {
                 if *held == value {
                     return Err(GraphError::NoChange);
                 }
-                let alternate = Some(value);
+                let alternate = Some(Box::new(value));
                 (Change::Literal { id, alternate }, Some(id))
             }
             Edit::Delete(id) => (self.delete(id)?, None),
@@ -338,11 +340,16 @@ impl Session {
     }
 
     fn record(&mut self, mut change: Change, revision: Revision) -> Result<(), GraphError> {
+        change.toggle(&mut self.graph, revision)?;
+        self.push(change, revision)
+    }
+
+    /// Make a change that is already applied the newest history entry.
+    fn push(&mut self, change: Change, revision: Revision) -> Result<(), GraphError> {
         let token = self
             .next_token
             .checked_add(1)
             .ok_or(GraphError::Exhausted)?;
-        change.toggle(&mut self.graph, revision)?;
         self.history.truncate(self.cursor);
         self.history.push(change);
         self.tokens.truncate(self.cursor);

@@ -278,3 +278,29 @@ fn macros_survive_writing_and_reading() -> Outcome {
     assert_eq!(chain.fixture.reopened()?, chain.fixture.snapshot()?);
     Ok(())
 }
+
+#[test]
+fn an_extracted_parameter_is_not_named_after_the_member_it_feeds() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let count = fixture.declare(&Refactor::CreateVariable {
+        scope: Scope::Member,
+        ty: DataType::Integer,
+    })?;
+    let value = fixture.place(Kind::Literal(DataType::Integer))?;
+    let before = fixture.place(Kind::Set(count))?;
+    let set = fixture.place(Kind::Set(count))?;
+    fixture.connect((before, Pin::Next), (set, Pin::Enter))?;
+    fixture.connect((value, Pin::Value), (set, Pin::Value))?;
+    let made = fixture.plan_commit(&Refactor::Extract {
+        graph: fixture.main,
+        nodes: Vec::from([set]),
+        into: Extraction::Function,
+    })?;
+    let id = made.symbol.ok_or("nothing was extracted")?;
+    let symbols = fixture.authoring.symbols();
+    let member = symbols.variable(count).ok_or("missing member")?;
+    let function = symbols.function(id).ok_or("missing function")?;
+    let parameter = function.inputs.first().ok_or("no parameter")?;
+    assert!(!parameter.name.eq_ignore_ascii_case(&member.name));
+    Ok(())
+}

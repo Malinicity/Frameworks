@@ -52,7 +52,7 @@ impl Studio {
             return column![
                 text(frame.title()).size(16).wrapping(text::Wrapping::WordOrGlyph),
                 section("⌄  Comment Frame"),
-                field("Name", text_input("Frame name", &self.name).id(crate::studio::keys::NAME_ID).on_input(Message::Name).on_submit(Message::Rename).padding([6,8]).size(12).width(168)),
+                field("Name", crate::access::field("Frame name", text_input("Frame name", &self.name).id(crate::studio::keys::NAME_ID).on_input(Message::Name).on_submit(Message::Rename).padding([6,8]).size(12).width(168))),
                 self.name_feedback(),
                 field("Width", text(frame.rect().width()).size(12)),
                 field("Height", text(frame.rect().height()).size(12)),
@@ -124,26 +124,40 @@ impl Studio {
             property("Type", node.kind().category()),
             field(
                 "Name",
-                text_input("Node name", &self.name)
-                    .id(crate::studio::keys::NAME_ID)
-                    .on_input(Message::Name)
-                    .on_submit(Message::Rename)
-                    .padding([6, 8])
-                    .size(12)
-                    .width(168)
+                crate::access::field(
+                    "Node name",
+                    text_input("Node name", &self.name)
+                        .id(crate::studio::keys::NAME_ID)
+                        .on_input(Message::Name)
+                        .on_submit(Message::Rename)
+                        .padding([6, 8])
+                        .size(12)
+                        .width(168)
+                )
             ),
             self.name_feedback(),
             field(
                 "Target",
-                pick_list(Target::ALL, Some(props.target), Message::SetTarget)
-                    .text_size(12)
-                    .width(168)
+                crate::access::choice(
+                    "Target",
+                    Target::ALL.to_vec(),
+                    Some(props.target),
+                    Message::SetTarget,
+                    pick_list(Target::ALL, Some(props.target), Message::SetTarget)
+                        .text_size(12)
+                        .width(168)
+                )
             ),
             field(
                 "Enabled",
-                checkbox(props.enabled)
-                    .on_toggle(Message::SetEnabled)
-                    .size(14)
+                crate::access::check(
+                    "Enabled",
+                    props.enabled,
+                    Some(Message::SetEnabled(!props.enabled)),
+                    checkbox(props.enabled)
+                        .on_toggle(Message::SetEnabled)
+                        .size(14)
+                )
             ),
             self.node_declaration(node),
             section("⌄  Inputs"),
@@ -235,9 +249,14 @@ impl Studio {
             .push(field("References", text(references).size(12)))
             .push(field(
                 "Breakpoint",
-                checkbox(props.breakpoint)
-                    .size(14)
-                    .on_toggle(Message::SetBreakpoint),
+                crate::access::check(
+                    "Breakpoint",
+                    props.breakpoint,
+                    Some(Message::SetBreakpoint(!props.breakpoint)),
+                    checkbox(props.breakpoint)
+                        .size(14)
+                        .on_toggle(Message::SetBreakpoint),
+                ),
             ))
             .push(section("⌄  Metadata"))
             .push(field(
@@ -287,10 +306,13 @@ impl Studio {
         let content = match self.right {
             RightTab::Inspector => self.inspector_content(),
             RightTab::Palette | RightTab::Library => column![
-                text_input("Search nodes…", &self.search)
-                    .id(crate::studio::keys::PALETTE_ID)
-                    .on_input(Message::Search)
-                    .padding(6),
+                crate::access::field(
+                    "Search nodes",
+                    text_input("Search nodes…", &self.search)
+                        .id(crate::studio::keys::PALETTE_ID)
+                        .on_input(Message::Search)
+                        .padding(6)
+                ),
                 self.catalog(true),
             ]
             .spacing(8)

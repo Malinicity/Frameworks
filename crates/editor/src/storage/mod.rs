@@ -3,6 +3,7 @@
 mod alias;
 mod disk;
 pub mod draft;
+pub mod journal;
 pub mod preferences;
 pub mod recent;
 #[cfg(test)]

@@ -5,7 +5,7 @@ use crate::authoring::classes::same_signature;
 use crate::authoring::{Authoring, ImportedClass};
 use crate::document::{DocumentId, GraphId};
 use crate::graph::{Kind, Pin, SymbolId, ValueType};
-use crate::semantic::{Carries, Scope};
+use crate::semantic::{Carries, Purity, Scope};
 
 /// Whether a use of `used` expands, directly or through other macros, into a
 /// use of `target`.
@@ -70,9 +70,7 @@ impl Authoring {
                     variable.id,
                 );
             }
-            // A local may start without a value; where it is read is checked.
-            let local = matches!(variable.scope, Scope::Local(_));
-            if !local && !symbols.is_complete(&variable.default) {
+            if !variable.answered_where_read() && !symbols.is_complete(&variable.default) {
                 report(Code::MissingValue, first, variable.id);
             }
         }
@@ -110,7 +108,13 @@ impl Authoring {
                     },
                 ) => report(Code::UnavailableImport, first, import.id),
                 Some(ImportedClass::Missing) => report(Code::MissingImport, first, import.id),
-                Some(ImportedClass::Resolved { .. }) | None => {}
+                Some(ImportedClass::Resolved { .. }) => {
+                    let fresh = self.interface_of(import.id, open);
+                    if fresh.is_some_and(|fresh| fresh.outdates(import)) {
+                        report(Code::StaleImport, first, import.id);
+                    }
+                }
+                None => {}
             }
         }
         for item in &symbols.macros {
@@ -174,11 +178,11 @@ fn unconnected(
     }
 }
 
-/// Whether a node of `kind` waits: it is a step that does, or a use of a macro
-/// or collapsed graph that holds one, however deep.
-pub(in crate::authoring) fn suspends(document: &Authoring, kind: Kind) -> bool {
+/// Whether a node of `kind` is one that `direct` answers for, or a use of a
+/// macro that holds one, however deep.
+fn reaches_one(document: &Authoring, kind: Kind, direct: impl Fn(Kind) -> bool) -> bool {
     let Kind::Expand(used) = kind else {
-        return kind == Kind::Delay;
+        return direct(kind);
     };
     let mut seen = Vec::from([used]);
     let mut next = 0;
@@ -190,11 +194,32 @@ pub(in crate::authoring) fn suspends(document: &Authoring, kind: Kind) -> bool {
         };
         for node in session.graph().nodes() {
             match node.kind() {
-                Kind::Delay => return true,
                 Kind::Expand(inner) if !seen.contains(&inner) => seen.push(inner),
+                Kind::Expand(_) => {}
+                held if direct(held) => return true,
                 _ => {}
             }
         }
     }
     false
+}
+
+/// Whether running a node of `kind` suspends the activation it runs in.
+pub(in crate::authoring) fn suspends(document: &Authoring, kind: Kind) -> bool {
+    reaches_one(document, kind, |held| held == Kind::Delay)
+}
+
+/// Whether running a node of `kind` can change something other than a local
+/// of the function it runs in.
+pub(in crate::authoring) fn changes(document: &Authoring, kind: Kind) -> bool {
+    let symbols = &document.symbols;
+    reaches_one(document, kind, |held| match held {
+        Kind::SetHealth | Kind::Print | Kind::Death | Kind::Delay | Kind::Emit(_) => true,
+        Kind::Set(id) => {
+            let variable = symbols.variable(id);
+            variable.is_none_or(|found| !matches!(found.scope, Scope::Local(_)))
+        }
+        Kind::Call(id) => symbols.purity(id) == Some(Purity::Impure),
+        _ => false,
+    })
 }

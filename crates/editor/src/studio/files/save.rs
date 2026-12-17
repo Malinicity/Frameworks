@@ -20,6 +20,18 @@ pub(super) struct Flight {
 }
 
 impl Flight {
+    pub(super) const fn new(operation: u64, key: u64, path: PathBuf) -> Self {
+        Self {
+            operation,
+            key,
+            path,
+        }
+    }
+
+    pub(super) const fn belongs_to(&self, operation: u64) -> bool {
+        self.operation == operation
+    }
+
     pub(super) const fn key(&self) -> u64 {
         self.key
     }

@@ -6,7 +6,7 @@
 use super::Authoring;
 use crate::document::{DocumentId, GraphId};
 use crate::graph::{Endpoint, Graph, GraphError, Kind, Node, NodeId, Pin, SymbolId, ValueType};
-use crate::semantic::Access;
+use crate::semantic::{Access, Purity};
 
 mod declarations;
 mod flow;
@@ -44,6 +44,7 @@ pub enum Code {
     IsolatedReturn,
     UnavailableValue,
     UnassignedLocal,
+    UnassignedMember,
     EndlessLoop,
     MissingType,
     UnavailableImport,
@@ -57,6 +58,8 @@ pub enum Code {
     MisplacedRoot,
     MissingValue,
     SuspendingFunction,
+    StaleImport,
+    EffectInPure,
 }
 
 impl Code {
@@ -65,6 +68,7 @@ impl Code {
             Self::RecursiveCall
             | Self::UnreachableNode
             | Self::UnavailableImport
+            | Self::StaleImport
             | Self::LegacyPlaceholder => Severity::Warning,
             _ => Severity::Error,
         }
@@ -86,6 +90,9 @@ impl Code {
             Self::IsolatedReturn => "FW0012",
             Self::UnavailableValue => "FW0013",
             Self::UnassignedLocal => "FW0014",
+            Self::UnassignedMember => "FW0028",
+            Self::StaleImport => "FW0029",
+            Self::EffectInPure => "FW0030",
             Self::EndlessLoop => "FW0015",
             Self::MissingType => "FW0016",
             Self::UnavailableImport => "FW0017",
@@ -125,6 +132,15 @@ impl Code {
             }
             Self::UnassignedLocal => {
                 "This local variable does not start with a whole value and is not assigned on every path leading here."
+            }
+            Self::UnassignedMember => {
+                "This member does not start with a whole value and is not assigned on every path leading here."
+            }
+            Self::StaleImport => {
+                "This class has changed in its document since its members were taken. Update the import to use them as they are now."
+            }
+            Self::EffectInPure => {
+                "This function is declared pure, so it cannot change anything outside its own locals."
             }
             Self::EndlessLoop => "Execution that reaches this node can never leave the loop.",
             Self::MissingType => "This declaration or node uses a type that is no longer declared.",
@@ -259,6 +275,9 @@ impl Authoring {
             }
             return;
         }
+        if self.changes_in_a_pure_function(graph, kind) {
+            report(Code::EffectInPure, None);
+        }
         if self.waits_in_a_function(graph, kind) {
             report(Code::SuspendingFunction, None);
         }
@@ -291,8 +310,7 @@ impl Authoring {
         }
         match kind {
             Kind::Set(id) => {
-                let variable = self.symbols.variable(id);
-                if variable.is_some_and(|variable| variable.access == Access::ReadOnly) {
+                if self.symbols.access(id) == Some(Access::ReadOnly) {
                     report(Code::ReadOnlyWrite, None);
                 }
                 if node.incoming_from(Pin::Value).is_none() {
@@ -320,6 +338,21 @@ impl Authoring {
             }
             _ => {}
         }
+    }
+
+    /// Whether `kind`, placed in `graph`, gives a function declared pure an
+    /// effect. What a collapsed graph holds is reported inside it.
+    fn changes_in_a_pure_function(&self, graph: GraphId, kind: Kind) -> bool {
+        if let Kind::Expand(used) = kind {
+            let item = self.symbols.expansion(used);
+            if item.is_some_and(|item| item.parent.is_some()) {
+                return false;
+            }
+        }
+        let home = self.symbols.home(graph);
+        let function = self.symbols.function_of(home);
+        let pure = function.is_some_and(|function| function.purity == Purity::Pure);
+        pure && declarations::changes(self, kind)
     }
 
     /// Whether `kind`, placed in `graph`, makes a function wait. What a

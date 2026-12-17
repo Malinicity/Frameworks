@@ -15,6 +15,8 @@ mod drafts;
 mod graphs;
 mod merging;
 mod operations;
+mod sets;
+mod unknown;
 mod unverified;
 
 type Outcome = Result<(), Box<dyn Error>>;

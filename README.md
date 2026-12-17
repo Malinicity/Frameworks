@@ -8,19 +8,19 @@ A Rust-first framework for Godot 4.8: professional visual programming compiled a
 
 A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model:
 
-- **Graph editing** — typed pins, execution and data connections, multiple predecessors of one execution input, comment frames, multi-selection, clipboard, minimap, undo and redo.
-- **Declarations** — variables and locals, functions with parameters and results, structures, enumerations, classes with inheritance, signals, macros and collapsed graphs.
+- **Graph editing** — typed pins, execution and data connections, reroutes, multiple predecessors of one execution input, comment frames, multi-selection, clipboard, minimap, search across open graphs, back and forward between graphs, undo and redo.
+- **Declarations** — variables and locals, functions with parameters and results (pure or not), structures, enumerations, nested collections, classes with inheritance and members imported from other documents, signals, macros and collapsed graphs.
 - **Refactoring** — rename, signature and base-class changes, extract to function or macro, expand, find references and go to definition. A change that would remove something says what it removes before it is applied.
 - **Diagnostics** — type and reference problems, unreachable nodes, paths that never return, locals read before they are assigned, missing values and waiting inside a function, each with a code and a location.
 - **Documents** — versioned text format (`.fwdoc`), multiple open documents, recent files, recovery of unsaved work, detection of external changes and a reviewed three-way merge.
-- **Verification** — more than 540 automated tests across the model and the editor, strict Clippy policy and a locked dependency graph.
+- **Verification** — more than 700 automated tests across the model and the editor, strict Clippy policy and a locked dependency graph.
 
 ## What does not work yet
 
 - Compiling graphs to Rust or to a GDExtension. The *Generated Rust* panel is a preview.
 - Run, Stop and the debugger, and any live connection to a Godot editor.
 - GAS_Core. It will be a direct port of [GAS_Engine](https://github.com/Malinicity/Godot_GAS_Engine/tree/89d829527a036e6b4610966087f993c6e98172b6).
-- Imported classes as placeable nodes, nested collections and screen-reader support. Known limits are listed in [docs/editor-design.md](docs/editor-design.md).
+- Screen-reader support on Windows is provided through AccessKit and verified with UI Automation; no full evaluation with Narrator or NVDA has been made. Display scales of 125% and 150% are verified on a single display; two displays with different scales have not been tried. Known limits are listed in [docs/editor-design.md](docs/editor-design.md).
 - Platforms other than Windows x86_64. No parity with Unreal Blueprint is claimed.
 
 ## Repository layout

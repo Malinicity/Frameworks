@@ -232,7 +232,7 @@ pub fn publish(
     }
 }
 
-fn staging_path(path: &Path) -> Result<PathBuf, StoreError> {
+pub(super) fn staging_path(path: &Path) -> Result<PathBuf, StoreError> {
     let mut name = std::ffi::OsString::from(".");
     name.push(path.file_name().ok_or(StoreError::InvalidPath)?);
     name.push(".");

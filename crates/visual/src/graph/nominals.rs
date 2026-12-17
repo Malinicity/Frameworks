@@ -11,9 +11,8 @@ use super::{DataType, GraphError, SymbolId, ValueType};
 pub(crate) struct Nominals {
     /// Structures, enumerations, classes and imports, ascending.
     declared: Vec<SymbolId>,
-    /// Each class that inherits from another class of the same document, with
-    /// that class, ascending. An imported base is not listed: its lineage is
-    /// not known here.
+    /// Each class or import with the nearest class or import it inherits from,
+    /// ascending.
     bases: Vec<(SymbolId, SymbolId)>,
 }
 

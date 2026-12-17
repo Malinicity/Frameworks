@@ -7,12 +7,12 @@ use iced::{Element, Fill};
 
 // Keep a screenful of overscan on either side of the 215 px dock viewport.
 const BUFFER: usize = 16;
-fn visible_rows(count: usize, offset: u32, stride: u32) -> std::ops::Range<usize> {
+pub(super) fn visible_rows(count: usize, offset: u32, stride: u32) -> std::ops::Range<usize> {
     let first = ((offset / stride) as usize).min(count.saturating_sub(BUFFER));
     first.saturating_sub(BUFFER)..(first + 2 * BUFFER).min(count)
 }
 
-fn scroll(dock: DockTab, graph: GraphTab) -> impl Fn(scrollable::Viewport) -> Message {
+pub(super) fn scroll(dock: DockTab, graph: GraphTab) -> impl Fn(scrollable::Viewport) -> Message {
     move |viewport| Message::DockScroll(dock, graph, viewport.absolute_offset().y as u32)
 }
 
@@ -167,6 +167,7 @@ impl Studio {
             (DockTab::References, "Find References", Icon::Search),
             (DockTab::Source, "Generated Rust", Icon::Code),
             (DockTab::Debugger, "Debugger", Icon::Bug),
+            (DockTab::Search, "Search", Icon::Search),
             (DockTab::Output, "Output", Icon::File),
         ] {
             tabs = tabs.push(icon_action(
@@ -189,13 +190,10 @@ impl Studio {
                 );
             }
         }
-        tabs = tabs.push(space::horizontal()).push(icon_action(
-            Icon::Down,
-            "",
-            Some(Message::Diagnostics),
-            false,
-            false,
-        ));
+        tabs = tabs.push(space::horizontal()).push(
+            icon_action(Icon::Down, "", Some(Message::Diagnostics), false, false)
+                .name("Hide the bottom panel"),
+        );
         let content: Element<'_, Message> = match self.dock {
             DockTab::Diagnostics => column![
                 row![
@@ -280,6 +278,7 @@ impl Studio {
             ]
             .spacing(8)
             .into(),
+            DockTab::Search => self.search_results(),
             DockTab::Output => text(self.status).size(12).into(),
         };
         container(column![

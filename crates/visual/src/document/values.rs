@@ -1,13 +1,14 @@
 //! The written form of types and typed values.
 //!
-//! A type is one word: `f32`, `struct=4`, `list:string`, `map:string:enum=7`.
-//! A value is written under a known type, so only a declaration's default and
-//! a field inside a structure value state their type first. Primitive types
-//! and values are written exactly as schema 3 wrote them.
+//! A type is one word: `f32`, `struct=4`, `list:string`, `map:string:enum=7`,
+//! `list:map:string:set:i64`. A value is written under a known type, so only a
+//! declaration's default and a field inside a structure value state their type
+//! first. Primitive types and values are written exactly as schema 3 wrote
+//! them.
 
 use super::decode::Line;
 use super::names::{TYPES, canonical, name, value};
-use super::{FormatError, Problem};
+use super::{Dialect, FormatError, Problem};
 use crate::graph::{DataType, Element, Key, Literal, MAX_DEPTH, MAX_VALUES, SymbolId};
 
 pub(super) fn write_type(ty: DataType, out: &mut String) {
@@ -37,20 +38,26 @@ pub(super) fn write_type(ty: DataType, out: &mut String) {
     }
 }
 
-/// The type a word names, if it names one.
-pub(super) fn read_type(word: &str) -> Option<DataType> {
+/// The type a word names, if the dialect has it.
+pub(super) fn read_type(word: &str, dialect: Dialect) -> Option<DataType> {
+    within(word, dialect.collections())
+}
+
+/// The type a word names, holding at most `collections` collections inside
+/// one another. The bound also bounds how deep a hostile word is followed.
+fn within(word: &str, collections: usize) -> Option<DataType> {
     if let Some(rest) = word.strip_prefix("list:") {
-        return Some(DataType::List(Element::of(single(rest)?)?));
+        let held = within(rest, collections.checked_sub(1)?)?;
+        return Some(DataType::List(Element::of(held)?));
     }
     if let Some(rest) = word.strip_prefix("set:") {
+        collections.checked_sub(1)?;
         return Some(DataType::Set(Key::of(single(rest)?)?));
     }
     if let Some(rest) = word.strip_prefix("map:") {
         let (key, of) = rest.split_once(':')?;
-        return Some(DataType::Map(
-            Key::of(single(key)?)?,
-            Element::of(single(of)?)?,
-        ));
+        let held = within(of, collections.checked_sub(1)?)?;
+        return Some(DataType::Map(Key::of(single(key)?)?, Element::of(held)?));
     }
     single(word)
 }
@@ -138,24 +145,24 @@ pub(super) fn write_typed(held: &Literal, out: &mut String) {
     write_body(held, out);
 }
 
-/// Read a value written after its type. `extended` admits the types schema 4
-/// introduced.
-pub(super) fn read_typed(line: &mut Line<'_>, extended: bool) -> Result<Literal, FormatError> {
-    let ty = read_type(line.word()?)
-        .filter(|ty| extended || ty.is_primitive())
+/// Read a value written after its type. Types beyond the primitive ones came
+/// with schema 4.
+pub(super) fn read_typed(line: &mut Line<'_>, dialect: Dialect) -> Result<Literal, FormatError> {
+    let ty = read_type(line.word()?, dialect)
+        .filter(|ty| dialect.extended() || ty.is_primitive())
         .ok_or(line.fail(Problem::UnknownName))?;
-    read_body(line, ty, extended)
+    read_body(line, ty, dialect)
 }
 
 /// Read a value of `ty`.
 pub(super) fn read_body(
     line: &mut Line<'_>,
     ty: DataType,
-    extended: bool,
+    dialect: Dialect,
 ) -> Result<Literal, FormatError> {
     let mut left = MAX_VALUES;
     let first = next(line)?;
-    let reader = Reader { extended };
+    let reader = Reader { dialect };
     reader.body(line, ty, first, MAX_DEPTH, &mut left)
 }
 
@@ -173,7 +180,7 @@ fn next<'a>(line: &mut Line<'a>) -> Result<Token<'a>, FormatError> {
 }
 
 struct Reader {
-    extended: bool,
+    dialect: Dialect,
 }
 
 impl Reader {
@@ -191,13 +198,13 @@ impl Reader {
             (Token::Text(text), DataType::Text) => {
                 return Literal::parse(ty, &text).map_err(|_| malformed);
             }
-            (Token::Word("none"), DataType::Text) if self.extended => {
+            (Token::Word("none"), DataType::Text) if self.dialect.extended() => {
                 return Ok(Literal::Absent(ty));
             }
             (Token::Text(_), _) | (Token::Word(_), DataType::Text) => return Err(malformed),
             (Token::Word(word), _) => word,
         };
-        if word == "none" && self.extended {
+        if word == "none" && self.dialect.extended() {
             return Ok(Literal::Absent(ty));
         }
         let inner = depth.checked_sub(1).ok_or(malformed);
@@ -224,7 +231,8 @@ impl Reader {
                         });
                     }
                     let id = SymbolId::new(canonical(word).ok_or(malformed)?);
-                    let field = read_type(line.word()?).ok_or(line.fail(Problem::UnknownName))?;
+                    let field = read_type(line.word()?, self.dialect)
+                        .ok_or(line.fail(Problem::UnknownName))?;
                     let first = next(line)?;
                     fields.push((id, self.body(line, field, first, depth, left)?));
                 }

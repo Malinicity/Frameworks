@@ -1,28 +1,21 @@
 //! Types and values checked against the declarations that define them.
 
 use super::{SymbolError, Symbols};
-use crate::graph::{DataType, Element, Key, Literal, SymbolId};
+use crate::graph::{DataType, Literal, SymbolId};
 
 impl Symbols {
-    /// Whether every declaration `ty` mentions exists and is of the right
-    /// kind. A type that fails this takes no new nodes; stored uses of it are
-    /// kept and diagnosed.
+    /// Whether every declaration `ty` mentions, at any level, exists and is of
+    /// the right kind. A type that fails this takes no new nodes; stored uses
+    /// of it are kept and diagnosed.
     pub fn declares_type(&self, ty: DataType) -> bool {
-        let element = |element: Element| match element {
-            Element::Struct(id) => self.structure(id).is_some(),
-            Element::Enum(id) => self.enumeration(id).is_some(),
-            Element::Object(id) => self.class(id).is_some() || self.import(id).is_some(),
-            _ => true,
-        };
-        let key = |key: Key| match key {
-            Key::Enum(id) => self.enumeration(id).is_some(),
-            _ => true,
-        };
         match ty {
-            DataType::List(of) => element(of),
-            DataType::Set(of) => key(of),
-            DataType::Map(by, of) => key(by) && element(of),
-            other => Element::of(other).is_none_or(element),
+            DataType::Float | DataType::Integer | DataType::Boolean | DataType::Text => true,
+            DataType::Struct(id) => self.structure(id).is_some(),
+            DataType::Enum(id) => self.enumeration(id).is_some(),
+            DataType::Object(id) => self.class(id).is_some() || self.import(id).is_some(),
+            DataType::List(of) => self.declares_type(of.ty()),
+            DataType::Set(by) => self.declares_type(by.ty()),
+            DataType::Map(by, of) => self.declares_type(by.ty()) && self.declares_type(of.ty()),
         }
     }
 
@@ -216,10 +209,9 @@ impl Symbols {
         let classes = self.classes.iter().map(|item| item.id);
         let imports = self.imports.iter().map(|item| item.id);
         let declared = structures.chain(enumerations).chain(classes).chain(imports);
-        let bases = self.classes.iter().filter_map(|item| {
-            let base = self.class(item.base?)?;
-            Some((item.id, base.id))
-        });
+        let classes = self.classes.iter().map(|item| item.id);
+        let related = classes.chain(self.imports.iter().map(|item| item.id));
+        let bases = related.filter_map(|id| Some((id, self.superclass(id)?)));
         let nominals = crate::graph::Nominals::new(declared.collect(), bases.collect());
         std::sync::Arc::new(nominals)
     }

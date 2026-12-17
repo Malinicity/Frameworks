@@ -64,6 +64,12 @@ impl Symbols {
         let Pin::Port(id) = pin else {
             return None;
         };
+        if let Kind::Call(member) | Kind::Emit(member) = kind
+            && let Some((_, taken)) = self.taken(member)
+        {
+            let mut ports = taken.shape.ports();
+            return Some(&ports.find(|taken| taken.port.id == id)?.port.default);
+        }
         let ports = match kind {
             Kind::Call(function) => &self.function(function)?.inputs,
             Kind::Emit(signal) => &self.signal(signal)?.parameters,

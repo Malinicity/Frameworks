@@ -1,21 +1,21 @@
+mod command;
 mod context;
 mod keyboard;
 mod submenus;
 
+pub use command::Command;
 pub use keyboard::MenuKey;
 use submenus::subentries;
 
-use super::declare::{Act, NewSymbol};
-use super::files::{Action as FileAction, FileCommand as F, GraphCommand as GC};
-use super::{DockTab, Menu, Message, RightTab, Studio};
-use crate::{
-    graph::{Arrangement, CameraAction},
-    theme,
-};
-use iced::widget::{button, column, container, opaque, row, space, text};
+use super::declare::NewSymbol;
+use super::files::{FileCommand as F, GraphCommand as GC};
+use super::navigate::Go;
+use super::{DockTab, Menu, Message, Studio};
+use crate::access::button;
+use crate::{graph::CameraAction, theme};
+use iced::widget::{column, container, opaque, row, space, text};
 use iced::{Element, Fill};
 use visual::authoring::Extraction;
-use visual::graph::{DisconnectScope, Edit, Endpoint, Position};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Submenu {
@@ -24,167 +24,7 @@ pub enum Submenu {
     Align,
     Connections,
     Zoom,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub enum Command {
-    File(F),
-    Graph(GC),
-    Contrast,
-    NewVariable,
-    NewFunction,
-    Declare(NewSymbol),
-    Extract(Extraction),
-    Expand,
-    Replace,
-    Definition,
-    Undo,
-    Copy,
-    Cut,
-    Paste(Option<Position>),
-    AddHere(Position),
-    Unlink(Endpoint, Endpoint),
-    DisconnectAll(DisconnectScope),
-    DisconnectSelected,
-    SelectAll,
-    Find,
-    SearchPalette,
-    AddFrame,
-    Frame(visual::graph::FrameId, super::FrameAction),
-    CycleTab(bool),
-    CycleGraph(bool),
-    CycleNode { reverse: bool, extend: bool },
-    ConnectPins,
-    MenuBar,
-    Nudge(crate::graph::Direction),
-    Arrange(Arrangement),
-    ToggleEnabled,
-    ToggleBreakpoint,
-    CloseTab,
-    Snap,
-    Redo,
-    Duplicate,
-    Delete,
-    Rename,
-    Validate,
-    Palette,
-    Explorer,
-    Inspector,
-    Dock(DockTab),
-    Minimap,
-    Focus,
-    Camera(CameraAction),
-    About,
-}
-
-impl Command {
-    pub(super) fn message(self, studio: &Studio) -> Option<Message> {
-        let selected = !studio.selection.is_empty();
-        match self {
-            Self::File(command @ (F::Revert | F::Merge)) => studio
-                .workspace
-                .document()
-                .and_then(|document| document.path())
-                .map(|_| Message::File(FileAction::Command(command))),
-            Self::File(command) => Some(Message::File(FileAction::Command(command))),
-            Self::Graph(command) => Some(Message::File(FileAction::Graph(command))),
-            Self::Contrast => Some(Message::Contrast),
-            Self::NewVariable => Some(Message::Declare(Act::Create(NewSymbol::Member))),
-            Self::NewFunction => Some(Message::Declare(Act::Create(NewSymbol::Function))),
-            Self::Definition => Some(Message::Declare(Act::Definition)),
-            Self::Declare(kind) => Some(Message::Declare(Act::Create(kind))),
-            Self::Extract(into) => selected.then_some(Message::Declare(Act::Extract(into))),
-            Self::Expand => selected.then_some(Message::Declare(Act::Expand)),
-            Self::Replace => selected.then_some(Message::Declare(Act::Replace)),
-            Self::Copy => selected.then_some(Message::Copy),
-            Self::Cut => selected.then_some(Message::Cut),
-            Self::Paste(position) => studio
-                .clipboard
-                .is_some()
-                .then_some(Message::Paste(position)),
-            Self::AddHere(position) => Some(Message::AddHere(position)),
-            Self::Unlink(from, to) => studio
-                .session()
-                .graph()
-                .edges()
-                .any(|link| link.from == from && link.to == to)
-                .then_some(Message::Commit(
-                    studio.workspace.active,
-                    studio.session().revision(),
-                    Edit::Unlink(from, to),
-                )),
-            Self::DisconnectAll(scope) => studio
-                .session()
-                .graph()
-                .edges()
-                .any(|link| scope.contains(&link))
-                .then_some(Message::Commit(
-                    studio.workspace.active,
-                    studio.session().revision(),
-                    Edit::DisconnectAll(scope),
-                )),
-            Self::DisconnectSelected => studio
-                .session()
-                .graph()
-                .edges()
-                .any(|link| {
-                    studio.selection.binary_search(&link.from.node).is_ok()
-                        || studio.selection.binary_search(&link.to.node).is_ok()
-                })
-                .then_some(Message::DisconnectSelection),
-            Self::SelectAll => Some(Message::SelectAll),
-            Self::Find => Some(Message::FocusSearch),
-            Self::SearchPalette => Some(Message::FocusPalette),
-            Self::AddFrame => Some(Message::AddFrame),
-            Self::Frame(id, action) => {
-                studio
-                    .frame_action_available(id, action)
-                    .then_some(Message::FrameContext(
-                        studio.workspace.active,
-                        studio.session().revision(),
-                        id,
-                        action,
-                    ))
-            }
-            Self::CycleTab(reverse) => Some(Message::CycleTab(reverse)),
-            Self::MenuBar => Some(Message::MenuKey(MenuKey::Open)),
-            Self::CycleGraph(reverse) => Some(Message::CycleGraph(reverse)),
-            Self::CycleNode { reverse, extend } => Some(Message::CycleNode(reverse, extend)),
-            Self::ConnectPins => {
-                (studio.selection.len() == 2).then_some(Message::File(FileAction::OfferConnections))
-            }
-            Self::Nudge(direction) => selected.then_some(Message::Nudge(direction)),
-            Self::Arrange(arrangement) => (studio.selection.len() >= arrangement.minimum())
-                .then_some(Message::Arrange(arrangement)),
-            Self::ToggleEnabled => studio
-                .selected()
-                .and_then(|id| studio.session().graph().node(id))
-                .map(|node| Message::SetEnabled(!node.properties().enabled)),
-            Self::ToggleBreakpoint => studio
-                .selected()
-                .and_then(|id| studio.session().graph().node(id))
-                .map(|node| Message::SetBreakpoint(!node.properties().breakpoint)),
-            Self::CloseTab => Some(Message::CloseGraph(studio.workspace.active)),
-            Self::Snap => Some(Message::Snap),
-            Self::Undo => studio.workspace.can_undo().then_some(Message::Undo),
-            Self::Redo => studio.workspace.can_redo().then_some(Message::Redo),
-            Self::Duplicate => selected.then_some(Message::Duplicate),
-            Self::Delete => {
-                (selected || studio.selected_frame.is_some()).then_some(Message::Delete)
-            }
-            Self::Rename => (studio.selected().is_some() || studio.selected_frame.is_some())
-                .then_some(Message::BeginRename),
-            Self::Validate => Some(Message::Validate),
-            Self::Palette => Some(Message::Right(RightTab::Palette)),
-            Self::Explorer => Some(Message::Explorer),
-            Self::Inspector => Some(Message::Inspector),
-            Self::Dock(tab) => Some(Message::Dock(tab)),
-            Self::Minimap => Some(Message::Minimap),
-            Self::Focus => Some(Message::Focus),
-            Self::Camera(action) => Some(Message::Camera(action)),
-            Self::About => Some(Message::About),
-        }
-    }
+    Select,
 }
 
 #[derive(Clone, Copy)]
@@ -231,7 +71,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Paste", "Ctrl+V", Some(C::Paste(None))),
             A("Duplicate", "Ctrl+D", Some(C::Duplicate)),
             A("Delete", "Del", Some(C::Delete)),
-            A("Select All", "Ctrl+A", Some(C::SelectAll)),
+            G("Select", Submenu::Select),
             D,
             A("Find…", "Ctrl+F", Some(C::Find)),
             A("Command Palette…", "", None),
@@ -241,8 +81,8 @@ fn entries(menu: Menu) -> &'static [Entry] {
         Menu::Graph => &[
             G("Graphs", Submenu::Graphs),
             A("Add Node…", "Space", Some(C::SearchPalette)),
-            A("Add Variable…", "", Some(C::NewVariable)),
-            A("Add Function…", "", Some(C::NewFunction)),
+            A("Add Variable…", "", Some(C::Declare(NewSymbol::Member))),
+            A("Add Function…", "", Some(C::Declare(NewSymbol::Function))),
             A("Add Macro…", "", Some(C::Declare(NewSymbol::Macro))),
             A("Add Signal…", "", Some(C::Declare(NewSymbol::Signal(None)))),
             A("Add Comment Frame", "C", Some(C::AddFrame)),
@@ -273,8 +113,16 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Graph Settings…", "", None),
         ],
         Menu::Refactor => &[
-            A("New Variable", "Ctrl+Shift+E", Some(C::NewVariable)),
-            A("New Function", "Ctrl+Shift+F", Some(C::NewFunction)),
+            A(
+                "New Variable",
+                "Ctrl+Shift+E",
+                Some(C::Declare(NewSymbol::Member)),
+            ),
+            A(
+                "New Function",
+                "Ctrl+Shift+U",
+                Some(C::Declare(NewSymbol::Function)),
+            ),
             D,
             A("Rename…", "", Some(C::Rename)),
             A(
@@ -283,6 +131,13 @@ fn entries(menu: Menu) -> &'static [Entry] {
                 Some(C::Dock(DockTab::References)),
             ),
             A("Go to Definition", "F12", Some(C::Definition)),
+            A("Go Back", "Alt+Left", Some(C::Go(Go::Back))),
+            A("Go Forward", "Alt+Right", Some(C::Go(Go::Forward))),
+            A(
+                "Find in All Graphs",
+                "Ctrl+Shift+F",
+                Some(C::Go(Go::FindAll)),
+            ),
             A("Change Signature…", "", Some(C::Definition)),
             A("Replace Node…", "", Some(C::Replace)),
             A(
@@ -410,6 +265,7 @@ impl Studio {
                     .align_y(iced::alignment::Vertical::Center),
                 )
                 .width(Fill)
+                .name(label)
                 .height(29)
                 .padding([4, 8])
                 .style(if cursor == Some(index) {

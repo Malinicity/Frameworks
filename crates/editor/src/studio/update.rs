@@ -1,3 +1,4 @@
+use super::WireAct;
 use super::files::{Action, Dialog};
 use super::{DOCK_SCROLL_ID, MenuKey, Message, RightTab, Studio, keys};
 use crate::graph::CameraRequest;
@@ -30,23 +31,35 @@ impl Studio {
     }
 
     fn handle(&mut self, message: Message) -> Task<Message> {
-        if !matches!(
-            &message,
-            Message::DockScroll(..)
-                | Message::Menu(_)
-                | Message::Submenu(_)
-                | Message::MenuKey(_)
-                | Message::Shortcut(super::Command::MenuBar)
-                | Message::File(Action::Default)
-                | Message::Search(_)
-                | Message::Name(_)
-        ) {
+        // Assistive technology is served beside the interaction: its own traffic
+        // dismisses nothing and is not held back by a pending decision.
+        let message = match message {
+            Message::Access(signal) => return self.assist(signal),
+            other => other,
+        };
+        let report = matches!(&message, Message::File(action) if action.is_report());
+        if !report
+            && !matches!(
+                &message,
+                Message::DockScroll(..)
+                    | Message::Menu(_)
+                    | Message::Submenu(_)
+                    | Message::MenuKey(_)
+                    | Message::Shortcut(super::Command::MenuBar)
+                    | Message::File(Action::Default)
+                    | Message::Search(_)
+                    | Message::Name(_)
+            )
+        {
             self.menu = None;
             self.submenu = None;
             self.menu_cursor = None;
         }
-        if !matches!(message, Message::DockScroll(..)) {
+        if !report && !matches!(message, Message::DockScroll(..)) {
             self.context = None;
+            if !matches!(message, Message::Wire(WireAct::Choose(_))) {
+                self.offer = None;
+            }
         }
         if self.files.dialog.is_some() {
             match &message {
@@ -148,6 +161,7 @@ impl Studio {
                 }
             }
             Message::DismissPopup => {}
+            Message::Wire(act) => self.wire(act),
             Message::Reject(error) => self.status = error.message(),
             Message::Copy => self.copy_selection(false),
             Message::Cut => self.copy_selection(true),
@@ -160,6 +174,7 @@ impl Studio {
             Message::GraphMenu(tab) => {
                 self.graph_menu = if self.graph_menu == tab { None } else { tab };
             }
+            Message::Access(_) => {}
             Message::Contrast => {
                 let chosen = crate::theme::contrast().toggled();
                 crate::theme::set_contrast(chosen);
@@ -175,9 +190,13 @@ impl Studio {
                     self.status = error.message();
                 }
             }
+            Message::Nav(nav) => return self.navigate(nav),
             Message::OpenGraph(tab) => {
                 self.graph_menu = None;
                 let old = self.workspace.active;
+                if self.workspace.get(tab.document()).is_some() {
+                    self.leave(tab);
+                }
                 self.workspace.open(tab);
                 if old != self.workspace.active {
                     return self.shown("Graph opened");
@@ -233,15 +252,16 @@ impl Studio {
                 self.diagnostics = visible;
             }
             Message::Select(id) => self.select(id),
-            Message::ToggleSelection(tab, expected, id) => {
+            Message::SelectNode(tab, expected, id, combine) => {
                 if self.current(tab, expected) {
-                    self.toggle_selection(id);
+                    self.select_nodes(&[id], combine);
                 }
             }
             Message::SelectAll => self.select_all(),
-            Message::SelectArea(tab, expected, area, additive) => {
+            Message::SelectLinked(reach) => self.select_linked(reach),
+            Message::SelectArea(tab, expected, area, combine) => {
                 if self.current(tab, expected) {
-                    self.select_area(area, additive);
+                    self.select_area(area, combine);
                 }
             }
             Message::MoveGroup(tab, expected, anchor, position) => {

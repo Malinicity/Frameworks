@@ -1,0 +1,420 @@
+# ADR: semantics of compiled visual programs
+
+| | |
+|---|---|
+| Status | Accepted, December 17, 2026. Not implemented: the AOT compiler does not exist yet. |
+| Scope | Eight questions that decide what a compiled graph does when it runs, left open by the semantic model and required by canon 12.3.2 before compiler work. |
+| Authority | [`Frameworks_Canon.md`](Frameworks_Canon.md) is the only normative source. This record refines it for implementation and adds no mandate of its own. Where the two disagree, the canon governs and this record is corrected. |
+| Target | The single backend of canon 1.1: typed IR and CFG, Rust source, Cargo and rustc, native GDExtension for Godot 4.8. |
+
+## How to read this record
+
+Each decision states its context, the problem, what the references actually do, the alternatives that were weighed, the decision, and what an implementation must demonstrate. The acceptance tests are obligations of the future compiler delivery. None of them is implemented, simulated or claimed to pass today.
+
+References were read on December 17, 2026. Godot statements were checked against the source at tag `4.8-stable`; Orchestrator statements against the revision pinned by the canon, `92d72754989e5367a470b29718b46c2d6ed12033`. Where only secondary evidence was found, that is said. No third-party code is copied or translated.
+
+## Terms shared by all decisions
+
+- **Activation.** One run of compiled code started from outside it: an engine callback, one handler receiving one signal, a call from handwritten Rust or GDScript, or the resumption of one wait. It ends when it completes, when it reaches a wait, or when it faults.
+- **Fault.** A defined failure of one operation: overflow, a zero divisor, a non-finite result, a conversion that does not fit, a null or freed reference, or an exhausted call depth. A fault is a value in generated code (`Result`), never a Rust panic and never undefined behavior.
+- **Effect of a fault.** The activation stops at the faulting node. Nothing after that node runs, in that activation or in the compiled calls that lead to it. Effects already performed stay performed; there is no rollback. The fault is reported once, through Godot's error output and to an attached debugger, with the class, document, graph, node and pin. The instance stays usable for later activations.
+- **Profile independence.** Debug and release builds of the same program produce the same values, the same effects in the same order and the same faults. Generated code therefore never relies on an operator whose behavior depends on a build flag, and contains no semantic `cfg(debug_assertions)`, `debug_assert!` or profile-dependent check. Instrumentation may observe; it may not change an outcome.
+
+## 1. Overflow of `i64` arithmetic
+
+**Context.** `Integer` is a signed 64-bit type. The catalog has `AddInteger`, `SubtractInteger` and `MultiplyInteger`, and will gain negation and division.
+
+**Problem.** Define the result when the mathematical value does not fit in `i64`.
+
+**References.**
+- Rust Reference, [operator expressions](https://doc.rust-lang.org/reference/expressions/operator-expr.html): integer operators panic on overflow when overflow checks are on; `MIN / -1` and `MIN % -1` are checked even with them off.
+- Cargo Book, [profiles](https://doc.rust-lang.org/cargo/reference/profiles.html): `overflow-checks` is `true` in `dev` and `false` in `release` by default. Plain `+` on `i64` is therefore a different program in each profile.
+- Godot 4.8, [`core/variant/variant_op.h`](https://github.com/godotengine/godot/blob/4.8-stable/core/variant/variant_op.h): integer addition and multiplication are the C++ operators, with no overflow check.
+- C2Rust, [`operators.rs`](https://github.com/immunant/c2rust/blob/master/c2rust-transpile/src/translator/operators.rs): unsigned arithmetic is emitted as wrapping method calls and signed arithmetic as plain Rust operators. A generator that emits plain operators hands this decision to the build profile.
+
+**Alternatives evaluated.**
+
+| Alternative | For | Against |
+|---|---|---|
+| Wrapping | Fastest, matches what Godot does in practice | A health or currency counter silently changes sign. Violates NO-SILENT-FAILURE |
+| Saturating | No sign flips | Silently wrong, and no longer associative, so regrouping nodes changes results |
+| Rust default operators | No work in the generator | Panics in debug, wraps in release: two semantics for one graph |
+| Error output pin on every arithmetic node | Failure visible in the graph | Every expression grows a second wire and a branch; unusable for ordinary math |
+| Checked, faulting | Never wrong silently, identical in both profiles, no extra wires | One predictable branch per operation |
+
+**Decision.** `i64` arithmetic is checked. When the result does not fit, the operation faults. Wrapping or saturating arithmetic, if the catalog ever offers it, is a separate node with that word in its name; no setting, profile or optimization level selects it.
+
+**Justification.** It is the only alternative that is at once deterministic across profiles, free of silently wrong values and free of extra wiring. Overflow in gameplay arithmetic is almost always a bug, so the default must surface it at its node.
+
+**Guarantees.** An `i64` value observed by a compiled program is the mathematically exact result of the operations that produced it.
+
+**Edge cases.** `MIN` negated, `MIN - 1`, `MIN * -1` and `MIN / -1` fault. `MIN % -1` is `0`, which is exact and does not fault (Godot's `modulo_no_overflow` returns the same). `-0` does not exist for integers.
+
+**Architectural consequences.** Lowering emits `checked_add`, `checked_sub`, `checked_mul`, `checked_neg` and checked division. Constant folding uses the same operations; a folded overflow that is reachable is a compile diagnostic at the node and never a folded value. Reassociation of integer expressions is not a permitted optimization, because it can move or remove a fault.
+
+**Performance.** On x86-64 a checked addition is the addition and a jump on the overflow flag. Fault construction is out of line. The paired budget of canon 20.4 applies against handwritten Rust that uses the same checked operations.
+
+**Ownership.** None: operands and results are `Copy`.
+
+**Acceptance tests.**
+1. `i64::MAX + 1` faults at the addition node; the node connected after it does not run.
+2. A `Set` executed before the faulting node keeps its effect.
+3. The same program yields the same fault at the same node in `dev` and `release`.
+4. `i64::MIN % -1` yields `0`; `i64::MIN / -1` faults.
+5. A constant expression that always overflows is reported at compile time with its node.
+6. After a fault, the next activation of the same instance runs normally.
+
+## 2. Division and remainder by zero
+
+**Context.** The catalog has no division or remainder nodes yet; it must not gain them with undefined behavior at zero. `Integer` is `i64` and `Float` is `f32`.
+
+**Problem.** Define `a / b` and `a % b` when `b` is zero, for both types, and fix the rounding of integer division.
+
+**References.**
+- Rust Reference, [operator expressions](https://doc.rust-lang.org/reference/expressions/operator-expr.html): integer division and remainder by zero panic; integer division rounds toward zero and the remainder takes the sign of the dividend.
+- Godot 4.8, [`variant_op.h`](https://github.com/godotengine/godot/blob/4.8-stable/core/variant/variant_op.h): the checked evaluator reports `Division by zero error` and `Modulo by zero error`, while the validated and pointer evaluators of the same operators do not check the divisor.
+- Orchestrator, [`script_vm.cpp`](https://github.com/CraterCrash/godot-orchestrator/blob/92d72754989e5367a470b29718b46c2d6ed12033/src/script/script_vm.cpp): the VM inspects the validity of an operator result only under `DEBUG_ENABLED`, so whether the program stops depends on the build.
+- Unreal Engine, [SafeDivide](https://dev.epicgames.com/documentation/en-us/unreal-engine/BlueprintAPI/Math/Float/SafeDivide): returns `0` when the denominator is zero.
+
+**Alternatives evaluated.**
+
+| Alternative | For | Against |
+|---|---|---|
+| Return `0` (Blueprint) | Never stops | Invents a value. A missing divisor becomes indistinguishable from a real zero and propagates |
+| IEEE result for floats (`inf`, `NaN`) | What the hardware does | Admits non-finite values, excluded by decision 3 |
+| Return the dividend, or a type extreme | Never stops | Arbitrary, and wrong silently |
+| Optional result pin | Explicit | Every division needs a branch, including the ones with a constant divisor |
+| Fault, plus a separate total operation | Correct by default, explicit when zero is expected | Authors who expect zero divisors must say so |
+
+**Decision.**
+- Integer `/` truncates toward zero and `%` takes the sign of the dividend. A zero divisor faults.
+- Float `/` and `%` fault when the divisor is `+0.0` or `-0.0`, and when the result is not finite.
+- A divisor that is a literal zero, or folds to one, is a compile diagnostic at the node.
+- A graph that expects zero divisors says so with a distinct node that takes the value to produce in that case as an input (`Divide or`). There is no hidden fallback value.
+
+**Justification.** One rule for both numeric types, the same as for overflow: an operation without a correct answer does not invent one. The explicit fallback node keeps the convenient case convenient without making it the default.
+
+**Guarantees.** No division produces a value that the author did not either compute or provide.
+
+**Edge cases.** `0 / 0` faults for both types. `MIN / -1` is an overflow (decision 1). A subnormal float divisor is not zero; if the quotient overflows `f32` the non-finite rule applies. `Divide or` produces its fallback only for a zero divisor, not for overflow.
+
+**Architectural consequences.** Division is never emitted as a bare operator. It is not hoisted out of a branch or speculated, because that would create a fault on a path that does not divide.
+
+**Performance.** One compare and a predictable branch before an instruction that already costs tens of cycles. A nonzero constant divisor lowers without the check.
+
+**Ownership.** None.
+
+**Acceptance tests.**
+1. `7 / 0`, `7 % 0`, `7.0 / 0.0`, `7.0 / -0.0` and `0.0 / 0.0` fault at their node in both profiles.
+2. `-7 / 2 == -3` and `-7 % 2 == -1`.
+3. A literal zero divisor is reported without running the program.
+4. `Divide or` with fallback `1` yields `1` for a zero divisor and the quotient otherwise.
+5. A division inside the untaken side of a `Branch` with a zero divisor does not fault.
+
+## 3. NaN, infinities and conversions between `f32` and `i64`
+
+**Context.** `Float` is `f32`. Documents already refuse non-finite literals: `Float::new` returns `None` for NaN and both infinities. The catalog has `ToFloat` (`i64` to `f32`) and no conversion in the other direction yet.
+
+**Problem.** Decide whether non-finite values exist while a program runs, and define both conversions.
+
+**References.**
+- Rust Reference, [casts](https://doc.rust-lang.org/reference/expressions/operator-expr.html#numeric-cast): float-to-integer `as` truncates, saturates at the bounds and maps NaN to `0`.
+- Rust std, [`f64`](https://doc.rust-lang.org/std/primitive.f64.html): NaN sign and payload are unspecified and may change between versions and targets; the precision of functions such as `sin` is non-deterministic. The same notes apply to `f32`.
+- Godot 4.8, [`variant_construct.h`](https://github.com/godotengine/godot/blob/4.8-stable/core/variant/variant_construct.h): `int` is constructed from `float` with a plain C++ conversion, with no check for NaN, infinity or range.
+
+**Alternatives evaluated.**
+
+| Alternative | For | Against |
+|---|---|---|
+| IEEE propagation | No checks, familiar to engine programmers | NaN makes comparisons false both ways, so `Branch` takes the wrong side silently; it breaks equality of values, cannot be saved as a default and surfaces far from its cause |
+| Replace non-finite results with `0` | Never stops | Invents values |
+| Saturating float-to-integer (Rust `as`) | Total | NaN becomes `0` and `1e30` becomes `i64::MAX`, both silently |
+| Finite-only values, checked at the producing operation and at the boundary | The fault is reported where it is born; runtime values and saved values are the same set | A check on float results that cannot be proved finite |
+
+**Decision.**
+- Every `f32` that a compiled program holds is finite. An operation whose IEEE result is NaN or infinite faults.
+- A float arriving from outside compiled code (an engine property, a signal argument, a call from GDScript or handwritten Rust) is checked where it enters. A non-finite value faults there, naming the source.
+- `i64` to `f32` is total and rounds to nearest, ties to even. It stays an explicit node; no connection converts implicitly.
+- `f32` to `i64` is an explicit node, truncates toward zero and faults when the truncated value does not fit in `i64`. Floor, ceiling and round are distinct nodes with the same range rule.
+
+**Justification.** The document model is already finite-only. Extending that invariant to runtime gives one value domain for defaults, variables, pins and saved data, and turns the hardest class of float bug (a NaN found frames later) into a diagnostic at the node that made it.
+
+**Guarantees.** Comparisons of floats in compiled programs are total. A runtime value of type `Float` can always be written as a literal of that type.
+
+**Edge cases.** `-0.0` is finite, compares equal to `+0.0` and converts to `0`. Subnormals are admitted and are not flushed. `f32::MAX + f32::MAX` faults. `ToFloat` of `i64::MAX` is finite (`2^63`) and inexact. Floats are not admitted as map or set keys. Transcendental functions, when added, are excluded from any claim of bit-identical results across platforms.
+
+**Architectural consequences.** Lowering inserts `is_finite` checks after operations that can leave the finite range and at boundary reads. The IR carries finiteness so that checks after operations that cannot overflow (comparisons, `min`, `max`, negation, absolute value) are not emitted. No fast-math and no reassociation of float expressions (canon 6.6 applies the same rule to the port).
+
+**Performance.** One compare per checked result, branch predicted not taken. A chain of multiplications and additions may be checked once at its end when no intermediate value escapes, because a non-finite intermediate keeps the final value non-finite; a chain containing division, comparison or selection is checked per operation.
+
+**Ownership.** None.
+
+**Acceptance tests.**
+1. `f32::MAX * 2.0` faults at the multiplication node in both profiles.
+2. A GDScript caller passing `NAN` to a compiled method gets a reported fault naming the parameter, and the method body does not run.
+3. `-1.9` converts to `-1`; `9.3e18` faults; `-0.0` converts to `0`.
+4. `ToFloat` of `16_777_217` yields `16_777_216.0`.
+5. No generated comparison of two `Float` values has a path for NaN.
+
+## 4. Short circuit and evaluation order
+
+**Context.** Execution wires order impure nodes. Data wires feed them from pure nodes (literals, reads, arithmetic, field access) which have no execution pins. `Get` reads mutable state, so when and how often a pure node is evaluated is observable.
+
+**Problem.** Define when pure nodes are evaluated, how many times, in which order, and whether `And`, `Or` and `Select` evaluate the operands they do not need.
+
+**References.**
+- Rust Reference, [lazy boolean operators](https://doc.rust-lang.org/reference/expressions/operator-expr.html#lazy-boolean-operators): the right operand is evaluated only when the left does not decide.
+- Godot 4.8, [`gdscript_byte_codegen.cpp`](https://github.com/godotengine/godot/blob/4.8-stable/modules/gdscript/gdscript_byte_codegen.cpp): `and` and `or` compile to conditional jumps over the right operand.
+- Unreal Engine, [Functions](https://dev.epicgames.com/documentation/en-us/unreal-engine/functions-in-unreal-engine): a pure function is called once for each node it is connected to. That `AND`, `OR` and `Select` evaluate all their inputs is reported consistently by users ([Epic forums](https://forums.unrealengine.com/t/and-and-or-blueprint-nodes-connections-are-always-evaluated-no-short-circuit-evaluation/335079)); no official page stating it was found.
+
+**Alternatives evaluated.**
+
+| Alternative | For | Against |
+|---|---|---|
+| Evaluate every connected input eagerly | Simple to explain | A guard such as `is valid and target.health > 0` faults on the guarded read |
+| Re-evaluate a pure node once per consuming pin | No sharing analysis | A diamond of pure nodes is evaluated exponentially, and two pins of one node can see two different values of one wire |
+| Evaluate each pure node once per activation and cache | Cheapest | A `Get` after a `Set` in the same activation would read the old value |
+| Demand-driven, once per arrival at the consuming impure node | Matches what the wires say at the moment the node runs | Lowering must place temporaries per consumer |
+
+**Decision.**
+1. When execution arrives at an impure node (including `Branch`, `Switch`, `Set`, `Call`, `Emit`, `Return` and waits), its data inputs are evaluated then, before the node acts, in the declared order of its input pins. Each input evaluates its producers depth-first, again in declared pin order.
+2. Within one arrival, a pure node is evaluated at most once, and every pin that reads it in that arrival sees that value. The next arrival, at the same or another impure node, evaluates it again.
+3. A value produced by an impure node is computed when that node runs and read as stored afterwards.
+4. `And` and `Or` evaluate their left operand first and evaluate the right operand only if the left does not decide the result. `Select` evaluates its selector and then only the chosen input. A pure node needed only by a skipped operand is not evaluated, and cannot fault.
+5. Node positions, wire shapes, creation order and identifiers never influence evaluation order.
+
+**Justification.** Rule 2 gives a wire one value per step, which is how a graph is read, without freezing reads of mutable state for a whole activation. Short circuit matches both Rust and GDScript, the two languages a compiled class lives between, and makes guards expressible without nesting `Branch` nodes.
+
+**Guarantees.** For a given state and inputs, the sequence of state reads, faults and effects of an activation is a function of the graph's semantics alone.
+
+**Edge cases.** A pure node read both by a skipped operand and by a later input of the same arrival is evaluated once, at its first actual demand. A pure node feeding two successive impure nodes is evaluated twice, with a `Set` between them visible to the second. An unconnected input takes its default at the same point in the order.
+
+**Architectural consequences.** The CFG, not the data graph, owns evaluation: lowering emits, per impure node, an ordered prelude of temporaries, and splits blocks for `And`, `Or` and `Select`. Common subexpressions may be merged across arrivals only when the expression reads no mutable state and cannot fault. Source maps attribute each temporary to its producing node.
+
+**Performance.** Temporaries are Rust locals. No memo table, hash lookup or allocation exists at runtime.
+
+**Ownership.** A temporary that holds a collection or text is borrowed by all readers in its arrival and moved into the last one that needs ownership.
+
+**Acceptance tests.**
+1. `Or(true, <operand that divides by zero>)` completes without a fault.
+2. A pure `Get` wired to two pins of one `Call` is read once; wired to two consecutive `Call` nodes with a `Set` between them, it yields the old value to the first and the new value to the second.
+3. Two faulting operands on pins 1 and 2 of one node report the fault of pin 1.
+4. `Select` with a faulting unselected input completes.
+5. Moving every node of a program on the canvas produces byte-identical generated code.
+
+## 5. Signal delivery: timing, order and reentrancy
+
+**Context.** A document declares signals, `Emit` nodes raise them and `Handler` nodes receive them. Compiled classes register their signals with Godot, so GDScript and handwritten Rust can connect to them and emit them.
+
+**Problem.** Decide whether delivery is synchronous or queued, in which order handlers run, and what happens when handlers connect, disconnect, free objects or emit again.
+
+**References.**
+- Godot 4.8, [`core/object/object.cpp`](https://github.com/godotengine/godot/blob/4.8-stable/core/object/object.cpp), `Object::emit_signalp`: the connections are copied before the first call; one-shot connections are removed before any call; deferred connections are pushed to the message queue and the rest are called inline; a target freed during the emission is skipped; nested emission is allowed.
+- Godot 4.8, [`core/templates/hash_map.h`](https://github.com/godotengine/godot/blob/4.8-stable/core/templates/hash_map.h): the map that holds the connections remembers insertion order and iterates by it.
+- Unreal Engine, [Multicast delegates](https://dev.epicgames.com/documentation/en-us/unreal-engine/multicast-delegates-in-unreal-engine): the execution order of bound functions on `Broadcast` is not defined.
+
+**Alternatives evaluated.**
+
+| Alternative | For | Against |
+|---|---|---|
+| Queue every delivery | No reentrancy | State changes by handlers arrive a frame late; differs from every Godot signal the author knows; a second queue beside Godot's |
+| Unordered synchronous (Blueprint) | Freedom for the implementation | Programs that work by accident and break on an unrelated edit |
+| Own dispatcher with mutation-safe lists | Cleaner rules for disconnection during emission | A second signal system. GDScript listeners would follow different rules than compiled ones |
+| Godot's emission, with compiled connections made in a defined order | One system for all listeners, synchronous and ordered | Inherits Godot's rule that a listener disconnected mid-emission can still receive that emission |
+
+**Decision.**
+- `Emit` emits the Godot signal. Delivery is synchronous: it returns after every non-deferred handler has run to completion or to its first wait.
+- Handlers run in connection order. A compiled class connects its own `Handler` nodes when the instance is initialized, in the order of the signal declarations and, for one signal, in the order the handler nodes are stored in the document.
+- The set of receivers is fixed when the emission starts. A handler connected during it does not receive it; a handler disconnected during it may still receive it, as in Godot; a receiver freed during it is skipped.
+- Reentrant emission is allowed and nests depth-first. It counts against the call depth of decision 6.
+- Deferred delivery exists only where an author asks for it, on the emission or the connection, and uses Godot's message queue.
+- Arguments are evaluated once, before the first handler. Each handler receives the same values (decision 8 governs copies).
+- Each handler invocation is its own activation. A fault in one is reported and does not stop the other handlers or the emitter.
+
+**Justification.** Signals are a boundary shared with code that is not compiled from graphs, so the engine's semantics must be the semantics. What Godot leaves to the program, the order in which a class connects its own handlers, is fixed here so that it is reproducible.
+
+**Guarantees.** Two runs of the same program with the same connections deliver in the same order. No compiled handler runs on a freed instance.
+
+**Edge cases.** A handler that emits its own signal recurses until it stops or exhausts the call depth. A one-shot handler that re-emits does not receive the nested emission. A handler that frees the emitter lets the remaining activation of the emitter end at its next use of itself, with a freed-reference fault.
+
+**Architectural consequences.** No dispatcher is generated. Generated code holds no borrow of the instance while it emits, so a handler can call back into it (canon 5.3, reentrancy). The handler order within a document becomes part of the semantic content that the compilation key hashes.
+
+**Performance.** The cost of a Godot signal emission. Calls between compiled functions that are not signals stay direct Rust calls.
+
+**Ownership.** Arguments are converted once per emission. An emission holds no strong reference to its receivers.
+
+**Acceptance tests.**
+1. Three handlers of one signal append `1`, `2`, `3` to a list in document order, before the node after `Emit` runs.
+2. A GDScript listener connected after instantiation runs after the compiled handlers.
+3. A handler that frees a later receiver prevents that receiver from running.
+4. A handler connected during an emission first runs on the next emission.
+5. A faulting first handler is reported, and the second handler and the emitter's next node still run.
+6. Unbounded self-emission faults with the call-depth fault instead of crashing the process.
+
+## 6. Null, references, ownership, invalid references and recursion
+
+**Context.** Class types are nominal and are the only types that admit `null`. Godot objects are either manually owned (`Object`, `Node`) or reference counted (`RefCounted`, `Resource`), and a `Node` can be freed by code that the holder of a reference never sees.
+
+**Problem.** Define what a reference owns, what happens when it is null or its object is gone, and what bounds recursion.
+
+**References.**
+- Godot 4.8, [`RefCounted`](https://docs.godotengine.org/en/4.8/classes/class_refcounted.html): freed when no longer referenced; instances in a reference cycle are not freed automatically, and `weakref()` breaks a cycle.
+- Godot 4.8, [`ProjectSettings`](https://docs.godotengine.org/en/4.8/classes/class_projectsettings.html): `debug/settings/gdscript/max_call_stack` defaults to `1024`.
+- Orchestrator, [`script_vm.cpp`](https://github.com/CraterCrash/godot-orchestrator/blob/92d72754989e5367a470b29718b46c2d6ed12033/src/script/script_vm.cpp): awaiting on a freed object is detected and reported as an error.
+- gdext 0.5.6, the pinned binding: `Gd<T>` to a reference-counted class holds a strong count, `Gd<T>` to a manually owned class does not keep it alive, and validity of the latter is checked by instance id.
+
+**Alternatives evaluated.**
+
+| Alternative | For | Against |
+|---|---|---|
+| Treat a null or freed reference as a no-op returning defaults | Programs keep running | A missing target looks like a target with zero health. Failures surface far from their cause |
+| Non-null references only, `Option` for the rest | Strongest static story | Godot returns null and frees nodes at runtime, so the check still exists; every pin from the engine would be optional |
+| Strong ownership of every referenced object | No dangling | Changes Godot's ownership: a graph variable would keep a freed enemy alive |
+| Godot's ownership, checked use, faulting | Same lifetimes as handwritten code, defined failure | A validity check at uses that cannot be proved |
+
+**Decision.**
+- Only class-typed values can be `null`. Text, numbers, booleans, enumerations, structures and collections cannot.
+- A reference does not change the ownership Godot gives its target: it keeps a `RefCounted` or `Resource` alive while it is held, and never keeps an `Object` or `Node` alive. Compiled code frees an object only where a node says so.
+- Reading a member of, calling, or emitting on a reference that is null or whose object was freed faults at that node, with distinct faults for the two cases. It never produces a default value.
+- `Is valid` is total: false for null and for a freed object. Equality of references is identity.
+- A proof of validity ends at anything that can run other code: a wait, a signal emission, a call into the engine or into handwritten code. The next use is checked again.
+- Cycles of strong references are not collected. The compiler reports a cycle it can see in class members and offers weak references; it does not add a collector.
+- Recursion is allowed. An activation may nest at most 1024 compiled calls and signal deliveries, in both profiles; the call that would exceed it faults. A structure cannot contain itself by value, which the editor already refuses; it can contain itself through a collection or a reference.
+
+**Justification.** Lifetimes are the engine's, because scenes, GDScript and handwritten code share the same objects. Within those lifetimes the only safe choice is checked use with a named failure. The depth bound equals Godot's own default and exists because a native stack overflow terminates the process and cannot be reported.
+
+**Guarantees.** No compiled program dereferences a freed object, and none ends the process through unbounded recursion of compiled calls.
+
+**Edge cases.** An object freed by a handler during an emission is invalid for the rest of the emitter's activation. A reference stored in a collection is checked when it is used, not when it is read out. A reused engine slot does not revalidate an old reference, because identity includes the engine's generation. A loop made of execution wires without a wait is not bounded by the language, exactly like a loop in handwritten Rust; a cycle with no exit at all is a compile diagnostic.
+
+**Architectural consequences.** Generated code carries an activation context with the depth counter. No borrow of an instance's state is held across a call that can re-enter. Null and validity analysis in the IR may remove a check only between points that cannot run other code.
+
+**Performance.** An instance-id lookup per unproved use and one counter increment per compiled call. No tracing, no collector.
+
+**Ownership.** Member and local variables of reference-counted class types own a count. Continuations hold what decision 7 says they hold.
+
+**Acceptance tests.**
+1. Calling a method on a null reference faults at the call node with the null fault.
+2. Freeing a node from GDScript and then using a stored reference to it faults with the freed fault; `Is valid` on it returns false.
+3. A variable holding a `Resource` keeps it alive after every other holder releases it; a variable holding a `Node` does not prevent `queue_free`.
+4. A function that calls itself without end faults at depth 1025 in both profiles and the game keeps running.
+5. A reference proved valid before an `Emit` whose handler frees it faults on its next use.
+
+## 7. Interleaving, suspension, resumption, cancellation and destruction
+
+**Context.** `Delay` is the only node that waits today; waits on signals and engine operations follow. Events, handlers and macros expanded into them may wait. A function body that can wait is already refused by the editor (diagnostic FW0027), so calls stay synchronous.
+
+**Problem.** Define what else may run while a wait is pending, what a wait keeps, when it resumes, and what happens when it is canceled or its instance is destroyed.
+
+**References.**
+- Godot 4.8, [`gdscript_function.cpp`](https://github.com/godotengine/godot/blob/4.8-stable/modules/gdscript/gdscript_function.cpp): a coroutine whose instance is gone is not resumed; debug builds report an error and release builds return silently.
+- Orchestrator, [`script_vm.cpp`](https://github.com/CraterCrash/godot-orchestrator/blob/92d72754989e5367a470b29718b46c2d6ed12033/src/script/script_vm.cpp): a suspended function state is attached to its instance and resumed through a one-shot signal connection.
+- Unreal Engine, [Delay](https://dev.epicgames.com/documentation/en-us/unreal-engine/BlueprintAPI/Utilities/FlowControl/Delay): calling the node again while it is counting down is ignored.
+
+**Alternatives evaluated.**
+
+| Alternative | For | Against |
+|---|---|---|
+| One pending wait per node, new arrivals ignored (Blueprint) | No accumulation | An arrival disappears silently, and two overlapping events share one timer by accident |
+| One pending wait per node, new arrivals restart it | Useful for debouncing | The same silent loss, as the default |
+| One continuation per arrival | Every arrival does what its wires say | Authors who want debouncing need a node that says so |
+| A graph scheduler with tasks and priorities | Flexible | A runtime for visual programs; canon 12.3.1 excludes it |
+
+**Decision.**
+- Compiled code runs on Godot's main thread and is never preempted. Activations interleave only at waits. Between two waits, an activation is atomic with respect to every other activation, except those it causes itself by emitting or calling.
+- Each arrival at a wait creates its own continuation. Debouncing and "ignore while pending" are separate nodes with those meanings.
+- A continuation holds the values that are live after the wait, by value (decision 8), and references as references, revalidated on use after resumption (decision 6). Instance members are not captured: the resumed code reads their current values.
+- A wait is registered before control can reach anything that could complete it, so a signal emitted during the registering step is not missed. A repeated signal resumes a given continuation once.
+- Continuations that become due at the same engine step resume in the order they were created. A wait never resumes synchronously inside the node that created it: a `Delay` of zero or less resumes on the next processing step.
+- `Delay` measures scene time: it follows the time scale and does not advance while its owner is paused.
+- A continuation is canceled when its owning instance is freed, or when the program cancels it. Leaving and re-entering the tree does not cancel it. A canceled continuation never runs again: no node after the wait executes and no late mutation happens. Effects before the wait are not reverted and no cleanup code is implied. Cancellation by destruction is a normal outcome and is not reported as an error, in either profile.
+- When the awaited source is destroyed before completing, the wait faults in the waiting activation.
+
+**Justification.** One continuation per arrival is the only default in which reading the wires predicts the behavior. Tying lifetime to the owning instance matches what Godot does for GDScript coroutines, minus the profile-dependent report.
+
+**Guarantees.** No statement of a compiled program runs on behalf of a freed instance. Resumption order is reproducible for the same schedule of engine steps.
+
+**Edge cases.** A handler that waits returns to the emitter at the wait; the emitter continues before the handler does. Several arrivals at one `Delay` in one step resume in arrival order. An owner freed and another instance created at the same address does not revive a continuation. Hot reload of the library cancels every pending continuation of its classes (canon 5.3).
+
+**Architectural consequences.** Each event or handler that can wait lowers to a state enum of its own, with one variant per wait holding exactly the live values, resumed through a one-shot Godot connection or timer callback that carries the instance id and a continuation token. There is no scheduler, no executor and no interpretation loop.
+
+**Performance.** One allocation per pending continuation and none for code paths that do not wait. Live-value analysis keeps continuations to what is read after the wait.
+
+**Ownership.** The instance owns its pending continuations and drops them when it is freed. A continuation owns its captured values and the strong counts of captured `RefCounted` references, and nothing else.
+
+**Acceptance tests.**
+1. Two arrivals at one `Delay` resume twice, in arrival order.
+2. Freeing the owner during a wait means no node after the wait runs and no error is reported, in both profiles.
+3. A member changed by another activation during the wait is read with its new value after it; a local set before the wait keeps its value.
+4. An awaited signal emitted synchronously by the registering step resumes the continuation.
+5. A paused owner does not resume until unpaused; a time scale of 2 halves the wall time.
+6. Removing the owner from the tree and adding it back during a wait does not cancel the wait.
+
+## 8. Copies, references, aliasing, mutability and map order
+
+**Context.** Values flow on wires and are stored in variables, fields and collections. Godot's `Array` and `Dictionary` are shared by reference in GDScript; Rust values are owned. Collection nodes and `With` already take a value and produce a new one.
+
+**Problem.** Decide which types are copied and which are shared, whether two names can observe each other's mutations, and in which order maps and sets are iterated.
+
+**References.**
+- Godot 4.8, [`Dictionary`](https://docs.godotengine.org/en/4.8/classes/class_dictionary.html): dictionaries are always passed by reference and preserve insertion order.
+- Godot 4.8, [GDScript basics](https://docs.godotengine.org/en/4.8/tutorials/scripting/gdscript/gdscript_basics.html): arrays are passed by reference and shared.
+- Unreal Engine, [Map containers](https://dev.epicgames.com/documentation/en-us/unreal-engine/map-containers-in-unreal-engine): a `TMap` owns its elements and copies deeply; iteration order is not reliable or stable.
+- Rust std, [`HashMap`](https://doc.rust-lang.org/std/collections/struct.HashMap.html): iteration order is arbitrary and the default hasher is randomly seeded.
+
+**Alternatives evaluated.**
+
+| Alternative | For | Against |
+|---|---|---|
+| Collections shared by reference (GDScript) | Cheap, same as GDScript | Aliasing through wires: appending to a list read from one variable changes another, with no wire between them |
+| Value semantics with iteration in hash order | Simple in Rust | Output changes between runs of the same program |
+| Value semantics with sorted iteration | Deterministic | Differs from Godot's dictionaries, and reorders data the author inserted on purpose |
+| Value semantics with insertion order | No aliasing, deterministic, matches Godot's order | Needs an insertion-ordered representation in generated code |
+
+**Decision.**
+- Booleans, numbers, text, enumerations, structures, lists, sets and maps are values, at any nesting depth. Assigning, passing, returning, emitting and capturing each give the receiver an independent value. No operation on one is observable through another.
+- Class-typed values are references. Copies of a reference denote the same object.
+- Only `Set` changes a variable. There are no reference parameters and no aliases of variables; a function hands results back through its outputs.
+- Every instance initializes its members with its own copies of the declared defaults. A default is never shared between instances.
+- Maps and sets iterate in insertion order. Replacing the value of a present key keeps its position; removing a key and inserting it again moves it to the end. A literal inserts its entries in the order its document stores them, which is ascending key order. `Union` yields the left set's elements followed by the right set's new elements in their order; `Intersection` and `Difference` keep the left set's order.
+- Equality is structural for values, ignoring order in maps and sets, and identity for references.
+- At the engine boundary, values are converted by copying in both directions. A GDScript caller that mutates an `Array` it received does not change compiled state.
+
+**Justification.** Wires should be the only way data moves. Value semantics make that true, and insertion order is the one deterministic order that also matches what Godot users already observe.
+
+**Guarantees.** A compiled program has no data races and no action at a distance between value-typed variables. Iteration order is a function of the program's operations.
+
+**Edge cases.** A structure containing a reference copies the reference, not the object. A list of references to one object holds that object several times. Nested collections copy at every level observably, however storage is shared. Text compares by Unicode scalar values, without normalization.
+
+**Architectural consequences.** Generated code never iterates a `std::collections::HashMap` or `HashSet`; maps and sets lower to an insertion-ordered representation owned by the generated support code. The compiler may move instead of copy, share storage with copy-on-write, or update in place when the old value is dead: these are optimizations under the rule that no program can tell.
+
+**Performance.** Last-use moves and in-place updates remove most copies, in particular for the common `Get`, `Append`, `Set` sequence, which must lower without copying the collection. Acceptance includes a paired benchmark of that sequence against handwritten Rust.
+
+**Ownership.** Values are owned by the variable, field, temporary or continuation that holds them. References follow decision 6.
+
+**Acceptance tests.**
+1. Copying a list into a second variable and appending to the second leaves the first unchanged, including for a list of lists.
+2. Inserting `b`, `a`, `c` into a map iterates `b`, `a`, `c`; replacing `a` keeps the order; removing and reinserting `b` yields `a`, `c`, `b`.
+3. Two runs in two processes iterate the same map identically.
+4. Mutating a member of one instance does not change the same member of another instance with the same default.
+5. A GDScript caller appending to a returned `Array` does not change the compiled member it came from.
+6. `Get`, `Append`, `Set` on a list of 100 000 elements performs no full copy of the list.
+
+## Coverage of canon 12.3.2
+
+Canon 12.3.2 lists what must be specified before the compiler. This table says where each item is settled, so that nothing is specified twice.
+
+| Item | Where |
+|---|---|
+| Argument order, no-exec evaluation, select and branch | Decision 4 |
+| Boolean short circuit | Decision 4 |
+| Overflow, NaN, invalid casts, division | Decisions 1, 2 and 3 |
+| Recursion | Decision 6 |
+| Member initialization and mutable defaults | Decision 8 |
+| Return and error propagation | Terms shared by all decisions; decision 2 for explicit fallbacks |
+| Definite assignment at joins | Settled by the static analysis of the authoring model; see "Semantic input for the AOT compiler" in [editor-design.md](editor-design.md) |
+| Macro variable scope, shadowing | Settled by the authoring model: expansion is hygienic and locals belong to their function; see the same section |
+| Implicit conversion | None between value types. A reference converts to a base class type |
+| Overload resolution | There are no overloads: a name identifies one function in its scope |
+| Virtual dispatch | A call to an overridden function runs the override of the instance's class, resolved by class identity; signatures of overrides are checked by the editor |
+| Per-instance `Gate`, `DoOnce`, `MultiGate` | The nodes are not in the catalog. They are specified when they are added, as per-instance state under decisions 7 and 8 |

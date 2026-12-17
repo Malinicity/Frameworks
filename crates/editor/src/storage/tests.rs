@@ -1,3 +1,4 @@
+mod journal;
 mod publication;
 
 use super::draft::{self, Draft, Origin};

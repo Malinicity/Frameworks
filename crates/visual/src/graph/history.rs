@@ -37,7 +37,7 @@ pub(super) enum Change {
         nodes: Vec<(NodeId, Option<Node>)>,
         outgoing: Vec<SlotChange>,
         /// Values of surviving nodes that change with the group.
-        literals: Vec<(NodeId, Option<Literal>)>,
+        literals: Vec<(NodeId, Option<Box<Literal>>)>,
     },
     Moves(Vec<(NodeId, Position)>),
     Move((NodeId, Position)),
@@ -51,10 +51,16 @@ pub(super) enum Change {
     },
     Literal {
         id: NodeId,
-        alternate: Option<Literal>,
+        alternate: Option<Box<Literal>>,
     },
     Disconnect(Vec<SlotChange>),
     Link(SlotChange),
+    /// Several changes that are one step of history. `done` says which way
+    /// they stand, because they are undone in reverse order.
+    Batch {
+        steps: Vec<Change>,
+        done: bool,
+    },
 }
 
 impl Change {
@@ -131,6 +137,18 @@ impl Change {
                 }
             }
             Self::Link(change) => graph.swap_slot(change.slot, &mut change.alternate)?,
+            Self::Batch { steps, done } => {
+                if *done {
+                    for step in steps.iter_mut().rev() {
+                        step.toggle(graph, revision)?;
+                    }
+                } else {
+                    for step in steps.iter_mut() {
+                        step.toggle(graph, revision)?;
+                    }
+                }
+                *done = !*done;
+            }
         }
         Ok(())
     }

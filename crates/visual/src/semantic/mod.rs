@@ -8,6 +8,7 @@
 mod admission;
 mod classes;
 mod completeness;
+mod interface;
 mod notation;
 mod resolve;
 mod types;
@@ -15,6 +16,7 @@ mod values;
 
 pub use admission::{SymbolError, valid_identifier};
 pub use classes::unqualified;
+pub use interface::{Origin, Shape, Taken, TakenPort};
 pub use types::{
     Carries, Case, Class, Enumeration, Import, MAX_CASES, Macro, Signal, Structure, Tunnel,
 };
@@ -79,6 +81,17 @@ impl std::fmt::Display for Visibility {
     }
 }
 
+/// Whether calling a function may change anything.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Purity {
+    /// Its call takes a place in execution.
+    #[default]
+    Impure,
+    /// It is called for its results alone, and changes nothing outside its
+    /// own locals.
+    Pure,
+}
+
 /// Where a variable is declared, which decides where it is visible.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Scope {
@@ -105,6 +118,13 @@ pub struct Variable {
 impl Variable {
     pub const fn ty(&self) -> DataType {
         self.default.data_type()
+    }
+
+    /// Whether every read of this variable is in its own document, so that it
+    /// may start without a value and be checked where it is read. Anything
+    /// else can be read by code this document does not hold.
+    pub(crate) const fn answered_where_read(&self) -> bool {
+        matches!(self.scope, Scope::Local(_)) || matches!(self.visibility, Visibility::Private)
     }
 }
 
@@ -137,6 +157,7 @@ pub struct Function {
     pub visibility: Visibility,
     /// The inherited function this one replaces.
     pub overrides: Option<SymbolId>,
+    pub purity: Purity,
 }
 
 impl Function {
@@ -150,6 +171,7 @@ impl Function {
             owner: None,
             visibility: Visibility::Public,
             overrides: None,
+            purity: Purity::Impure,
         }
     }
 }
@@ -262,6 +284,7 @@ impl Symbols {
             || self.signal(id).is_some()
             || self.class(id).is_some()
             || self.import(id).is_some()
+            || self.taken(id).is_some()
             || self.expansion(id).is_some()
             || self.field(id).is_some()
     }

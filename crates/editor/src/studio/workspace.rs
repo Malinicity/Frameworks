@@ -401,7 +401,6 @@ impl Workspace {
         }
     }
 
-    #[cfg(test)]
     pub fn tab(&self, key: u64, graph: u32) -> GraphTab {
         GraphTab {
             document: key,

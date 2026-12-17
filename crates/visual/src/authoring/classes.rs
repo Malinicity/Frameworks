@@ -13,7 +13,8 @@ use crate::semantic::{
 pub(super) fn same_signature(first: &Function, second: &Function) -> bool {
     let inputs = |function: &Function| function.inputs.len();
     let outputs = |function: &Function| function.outputs.len();
-    inputs(first) == inputs(second)
+    first.purity == second.purity
+        && inputs(first) == inputs(second)
         && outputs(first) == outputs(second)
         && first
             .inputs
@@ -206,6 +207,9 @@ impl Authoring {
             name: name.into(),
             document,
             symbol,
+            lineage: Vec::new(),
+            members: Vec::new(),
+            withheld: Vec::new(),
         });
         draft.outcome.symbol = Some(id);
         Ok(draft)

@@ -64,13 +64,16 @@ impl Studio {
     fn name_field(&self) -> Element<'_, Message> {
         field(
             "Name",
-            text_input("Name", &self.declarations.name)
-                .id(crate::studio::keys::NAME_ID)
-                .on_input(|value| act(Act::Name(value)))
-                .on_submit(act(Act::CommitName))
-                .padding([6, 8])
-                .size(12)
-                .width(190),
+            crate::access::field(
+                "Name",
+                text_input("Name", &self.declarations.name)
+                    .id(crate::studio::keys::NAME_ID)
+                    .on_input(|value| act(Act::Name(value)))
+                    .on_submit(act(Act::CommitName))
+                    .padding([6, 8])
+                    .size(12)
+                    .width(190),
+            ),
         )
     }
 
@@ -97,20 +100,26 @@ impl Studio {
     pub(super) fn node_declaration<'a>(&'a self, node: &'a Node) -> Element<'a, Message> {
         if let Some(literal) = node.literal() {
             let value: Element<'a, Message> = match literal {
-                visual::graph::Literal::Boolean(value) => checkbox(*value)
-                    .on_toggle(|flag| act(Act::NodeFlag(flag)))
-                    .size(14)
-                    .into(),
-                _ => text_input(
-                    types::hint(literal.data_type()),
-                    &self.declarations.node_value,
-                )
-                .on_input(|value| act(Act::NodeValue(value)))
-                .on_submit(act(Act::CommitNodeValue))
-                .padding([6, 8])
-                .size(12)
-                .width(168)
-                .into(),
+                visual::graph::Literal::Boolean(value) => crate::access::check(
+                    "Value",
+                    *value,
+                    Some(act(Act::NodeFlag(!*value))),
+                    checkbox(*value)
+                        .on_toggle(|flag| act(Act::NodeFlag(flag)))
+                        .size(14),
+                ),
+                _ => crate::access::field(
+                    "Value",
+                    text_input(
+                        types::hint(literal.data_type()),
+                        &self.declarations.node_value,
+                    )
+                    .on_input(|value| act(Act::NodeValue(value)))
+                    .on_submit(act(Act::CommitNodeValue))
+                    .padding([6, 8])
+                    .size(12)
+                    .width(168),
+                ),
             };
             return column![field("Value", value), self.declaration_error()]
                 .spacing(6)
@@ -138,7 +147,7 @@ impl Studio {
 }
 
 fn flat_owned(label: String, message: Message, selected: bool) -> Element<'static, Message> {
-    iced::widget::button(text(label).size(12))
+    crate::access::button(text(label).size(12))
         .padding([6, 8])
         .width(Fill)
         .style(if selected {

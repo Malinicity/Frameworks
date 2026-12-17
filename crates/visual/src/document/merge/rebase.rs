@@ -7,7 +7,7 @@
 
 use super::{DocumentData, GraphId, MergeError};
 use crate::graph::{Literal, Pin, SymbolId};
-use crate::semantic::Carries;
+use crate::semantic::{Carries, Shape};
 
 pub(super) fn rebased(
     base: &DocumentData,
@@ -155,9 +155,19 @@ fn declarations(
         item.base = item.base.map(symbol);
     }
     for item in &mut symbols.imports {
-        // The imported declaration belongs to the other document; only the
-        // import itself is renumbered.
+        // Declarations of the other document keep their identities there;
+        // what this document assigned to them is renumbered.
         item.id = symbol(item.id);
+        for member in &mut item.members {
+            member.id = symbol(member.id);
+            if let Shape::Variable { default, .. } = &mut member.shape {
+                value(default);
+            }
+            for taken in member.shape.ports_mut() {
+                taken.port.id = symbol(taken.port.id);
+                value(&mut taken.port.default);
+            }
+        }
     }
     for item in &mut symbols.macros {
         item.id = symbol(item.id);

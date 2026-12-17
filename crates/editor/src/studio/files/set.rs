@@ -1,0 +1,231 @@
+//! Save All for the documents that already have a file: one publication of
+//! the whole set, and the report of a set an earlier run left unfinished.
+
+use super::save::Flight;
+use super::{Action, After, Dialog};
+use crate::storage::journal::{self, Change, Recovered, SetResult};
+use crate::storage::{self, Disk, StoreError};
+use crate::studio::workspace::{Binding, Document, Version};
+use crate::studio::{Message, Studio};
+use iced::Task;
+use std::path::{Path, PathBuf};
+use visual::document::DocumentData;
+use visual::graph::GraphError;
+
+/// One document taking part, as it was when the set was started.
+#[derive(Clone, Debug)]
+struct Member {
+    key: u64,
+    version: Version,
+    path: PathBuf,
+}
+
+#[derive(Clone, Debug)]
+pub struct SetReceipt {
+    operation: u64,
+    members: Vec<Member>,
+    result: SetResult,
+}
+
+struct Job {
+    base: storage::Base,
+    data: DocumentData,
+}
+
+fn run(journals: &Path, members: &[Member], jobs: Vec<Job>) -> SetResult {
+    let mut changes = Vec::new();
+    for (member, job) in members.iter().zip(jobs) {
+        let prepared =
+            storage::admit_format(&Disk, &member.path, job.base, job.data.schema(), false)
+                .and_then(|()| visual::document::encode(&job.data).map_err(StoreError::Format));
+        match prepared {
+            Ok(text) => changes.push(Change {
+                path: member.path.clone(),
+                bytes: text.into_bytes(),
+                expect: job.base,
+            }),
+            Err(error) => {
+                return SetResult::Refused {
+                    path: member.path.clone(),
+                    error,
+                };
+            }
+        }
+    }
+    journal::publish(&Disk, journals, &changes)
+}
+
+impl Studio {
+    /// Start publishing every modified document that has a file as one set.
+    /// `None` if fewer than two do: a single file needs no journal.
+    pub(super) fn save_set(&mut self) -> Option<Task<Message>> {
+        let journals = self.files.journals.clone()?;
+        let mut members = Vec::new();
+        let mut jobs = Vec::new();
+        for document in self.workspace.documents() {
+            let Some(path) = document.path().filter(|_| document.is_dirty()) else {
+                continue;
+            };
+            let key = document.key();
+            if document.unverified().is_some() || self.files.is_saving(key) {
+                continue;
+            }
+            let Some(base) = document.expected_base() else {
+                continue;
+            };
+            let data = match document.snapshot() {
+                Ok(data) => data,
+                Err(error) => {
+                    self.status = error.message();
+                    return Some(Task::none());
+                }
+            };
+            members.push(Member {
+                key,
+                version: document.version(),
+                path: path.to_path_buf(),
+            });
+            jobs.push(Job { base, data });
+        }
+        if members.len() < 2 {
+            return None;
+        }
+        let Some(operation) = self.files.next_operation() else {
+            self.status = GraphError::Exhausted.message();
+            return Some(Task::none());
+        };
+        for member in &members {
+            let flight = Flight::new(operation, member.key, member.path.clone());
+            self.files.saving.push(flight);
+        }
+        self.status = "Saving modified documents…";
+        let first = members.first()?.path.clone();
+        let mut receipt = SetReceipt {
+            operation,
+            members,
+            result: SetResult::Refused {
+                path: first,
+                error: StoreError::Interrupted,
+            },
+        };
+        Some(self.background(Action::SavedSet(receipt.clone()), move || {
+            receipt.result = run(&journals, &receipt.members, jobs);
+            Action::SavedSet(receipt)
+        }))
+    }
+
+    pub(super) fn finish_set(&mut self, receipt: SetReceipt) -> Task<Message> {
+        let saving = &mut self.files.saving;
+        let before = saving.len();
+        saving.retain(|flight| !flight.belongs_to(receipt.operation));
+        if saving.len() == before {
+            return Task::none();
+        }
+        let members = receipt.members;
+        match receipt.result {
+            SetResult::Committed(bases) => {
+                let tasks = self.settle_members(&members, bases);
+                self.status = "Saved";
+                // Documents without a file, or edited meanwhile, are still left.
+                let more = self.workspace.documents().iter().any(Document::is_dirty);
+                let next = if more { self.save_all() } else { Task::none() };
+                Task::batch([tasks, next])
+            }
+            SetResult::Incomplete {
+                published,
+                path,
+                error,
+            } => {
+                let tasks = self.settle_members(&members, published);
+                self.status = "Only some documents were saved";
+                self.files.ask(Dialog::Notice {
+                    title: "Only some documents were saved",
+                    message: error.message(),
+                    path: storage::display(&path),
+                });
+                tasks
+            }
+            SetResult::Refused { path, error } => {
+                let culprit = members.iter().find(|member| member.path == path);
+                match (culprit, error) {
+                    // Both have a decision of their own, asked by the ordinary
+                    // save of that document. Nothing has been written yet.
+                    (Some(member), StoreError::Changed | StoreError::OlderFormat) => {
+                        self.save(member.key, After::SaveAll)
+                    }
+                    _ => {
+                        self.status = error.message();
+                        self.files.ask(Dialog::Notice {
+                            title: "No document was saved",
+                            message: error.message(),
+                            path: storage::display(&path),
+                        });
+                        Task::none()
+                    }
+                }
+            }
+        }
+    }
+
+    fn settle_members(&mut self, members: &[Member], bases: Vec<storage::Base>) -> Task<Message> {
+        let mut tasks = Vec::new();
+        for (member, base) in members.iter().zip(bases) {
+            let Some(document) = self.workspace.get_mut(member.key) else {
+                continue;
+            };
+            let path = member.path.clone();
+            document.written(&member.version, Binding { path, base });
+            tasks.push(self.note_recent(&member.path));
+            tasks.push(self.settle_draft(member.key));
+        }
+        Task::batch(tasks)
+    }
+
+    /// Finish, in the background, any set an earlier run was stopped during.
+    pub(in crate::studio) fn recover_sets(&mut self) -> Task<Message> {
+        let Some(journals) = self.files.journals.clone() else {
+            return Task::none();
+        };
+        self.background(Action::Journals(Vec::new()), move || {
+            Action::Journals(journal::recover(&Disk, &journals))
+        })
+    }
+
+    pub(super) fn report_sets(&mut self, outcomes: Vec<Recovered>) {
+        for outcome in outcomes {
+            let (title, message, path) = match outcome {
+                Recovered::Completed(_) => {
+                    self.status = "A save that was interrupted has been finished";
+                    continue;
+                }
+                Recovered::Conflicted { path, kept } => {
+                    let message = if kept.is_empty() {
+                        "A file was changed after the save was interrupted. It was left as it is."
+                    } else {
+                        "A file was changed after the save was interrupted. It was left as it is, and the content that was not saved is kept in a .tmp file next to it."
+                    };
+                    ("An interrupted save could not be finished", message, path)
+                }
+                Recovered::Deferred { path, error } => (
+                    "An interrupted save is still waiting to be finished",
+                    error.message(),
+                    path,
+                ),
+                Recovered::Unreadable(path) => (
+                    "An interrupted save could not be read",
+                    "Its record is damaged, so no file was changed.",
+                    path,
+                ),
+            };
+            self.status = title;
+            // A decision already in front of the user is not replaced.
+            if self.files.dialog.is_none() {
+                self.files.ask(Dialog::Notice {
+                    title,
+                    message,
+                    path: storage::display(&path),
+                });
+            }
+        }
+    }
+}

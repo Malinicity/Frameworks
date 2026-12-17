@@ -5,12 +5,16 @@ mod frames;
 mod geometry;
 mod gesture;
 mod paint;
+mod semantics;
 mod shapes;
 
 pub use arrangement::{Arrangement, arrange};
 pub use context::{ContextRequest, ContextTarget};
 pub use frames::new_frame_rect;
 pub use geometry::{bounds as node_bounds, footprint, free_position};
+pub use semantics::PinPress;
+#[cfg(test)]
+pub use semantics::describe;
 pub(crate) use shapes::tint;
 
 use crate::studio::{GraphTab, Message};
@@ -112,6 +116,12 @@ impl Widget<Message, Theme, Renderer> for GraphView<'_> {
     ) {
         let state = tree.state.downcast_mut::<State>();
         operation.focusable(Some(&CANVAS_ID), layout.bounds(), state.gesture.get_mut());
+        if crate::access::active() {
+            let gesture = state.gesture.get_mut();
+            gesture.apply_request(self, layout.bounds());
+            let (offset, zoom) = (gesture.offset, gesture.zoom);
+            semantics::describe(self, offset, zoom, layout.bounds(), operation);
+        }
     }
 
     fn update(

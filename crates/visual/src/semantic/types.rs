@@ -1,6 +1,6 @@
 //! Declarations of types, signals, classes and macros.
 
-use super::{Port, Visibility};
+use super::{Origin, Port, Taken, Visibility};
 use crate::document::{DocumentId, GraphId};
 use crate::graph::{Literal, SymbolId};
 
@@ -61,13 +61,20 @@ pub struct Class {
 }
 
 /// A class declared by another document. It is referred to by both
-/// identities; the name is what it was called when it was imported.
+/// identities; the name is what it was called when it was imported. The rest
+/// is what was taken of it when it was last updated.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Import {
     pub id: SymbolId,
     pub name: Box<str>,
     pub document: DocumentId,
     pub symbol: SymbolId,
+    /// The classes it inherited from, nearest first.
+    pub lineage: Vec<Origin>,
+    pub members: Vec<Taken>,
+    /// Members that could not be taken: their types belong to declarations
+    /// this document has no name for.
+    pub withheld: Vec<Box<str>>,
 }
 
 /// What a macro tunnel carries.

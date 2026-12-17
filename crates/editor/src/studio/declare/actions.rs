@@ -72,6 +72,28 @@ impl Studio {
         }
     }
 
+    pub(super) fn take_members(&mut self, id: SymbolId) {
+        let Some(document) = self.workspace.document() else {
+            return;
+        };
+        let authoring = document.authoring();
+        let interface = authoring.interface_of(id, |wanted| {
+            let mut open = self.workspace.documents().iter();
+            Some(open.find(|other| other.id() == wanted)?.authoring())
+        });
+        let Some(interface) = interface else {
+            return self
+                .refuse("Open the document this class comes from and the ones it inherits from");
+        };
+        let import = authoring.symbols().import(id);
+        if import.is_some_and(|import| interface.matches(import)) {
+            self.status = "The members of this class are up to date";
+            return;
+        }
+        let refactor = Refactor::UpdateImport { id, interface };
+        self.refactor(&refactor, "Members taken from the class");
+    }
+
     /// The graph that is the body of `id`, if it is a function or a macro.
     pub(super) fn body_graph(&self, id: SymbolId) -> Option<GraphId> {
         let symbols = self.workspace.document()?.authoring().symbols();

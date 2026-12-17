@@ -52,6 +52,23 @@ impl WireShape {
         )
     }
 
+    /// The point of the curve at `t`, which runs from 0 at the output to 1 at
+    /// the input.
+    pub(in crate::graph) fn at(self, t: f32) -> Point {
+        let (a, b) = self.controls();
+        let u = 1.0 - t;
+        let cubic = |start: f32, control_a: f32, control_b: f32, end: f32| {
+            u * u * u * start
+                + 3.0 * u * u * t * control_a
+                + 3.0 * u * t * t * control_b
+                + t * t * t * end
+        };
+        Point::new(
+            cubic(self.from.x, a.x, b.x, self.to.x),
+            cubic(self.from.y, a.y, b.y, self.to.y),
+        )
+    }
+
     pub(in crate::graph) fn hit_distance(self, point: Point, radius: f32) -> Option<f32> {
         let bounds = self.bounds();
         if point.x < bounds.x - radius
@@ -61,22 +78,11 @@ impl WireShape {
         {
             return None;
         }
-        let (a, b) = self.controls();
         let mut previous = self.from;
         let mut closest = f32::INFINITY;
         for step in 1..=24 {
             let t = step as f32 / 24.0;
-            let u = 1.0 - t;
-            let cubic = |start: f32, control_a: f32, control_b: f32, end: f32| {
-                u * u * u * start
-                    + 3.0 * u * u * t * control_a
-                    + 3.0 * u * t * t * control_b
-                    + t * t * t * end
-            };
-            let next = Point::new(
-                cubic(self.from.x, a.x, b.x, self.to.x),
-                cubic(self.from.y, a.y, b.y, self.to.y),
-            );
+            let next = self.at(t);
             let line = next - previous;
             let delta = point - previous;
             let length = line.x * line.x + line.y * line.y;

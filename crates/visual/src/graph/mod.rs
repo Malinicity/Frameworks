@@ -14,14 +14,15 @@ mod value;
 pub use contract::{Contract, MAX_PORTS, Pin, PinSpec, SymbolId};
 pub use document::{Graph, Link, MAX_EDGES};
 pub use fragment::Fragment;
+pub(crate) use fragment::FramePaste;
 pub use frame::{CommentFrame, FrameId, FrameRect, MembershipEdit};
 pub use kind::{Kind, Operation};
 pub use literal::{Float, Literal, LiteralError, MAX_DEPTH, MAX_TEXT, MAX_VALUES, key_order};
 pub use node::{EdgeId, Endpoint, Node, NodeId, NodeTemplate, Position, Properties, Target};
 pub(crate) use nominals::Nominals;
 pub use session::{
-    Counters, DisconnectScope, EdgeRecord, Edit, FrameRecord, GraphData, GraphError, ImportError,
-    NodeRecord, Revision, Session,
+    Counters, DisconnectScope, EdgeRecord, Edit, End, FrameRecord, GraphData, GraphError,
+    ImportError, NodeRecord, Revision, Rewire, Session,
 };
 pub(crate) use session::{Rewrite, Staged, Wire};
-pub use value::{DataType, Element, Key, ValueType};
+pub use value::{DataType, Element, Key, MAX_COLLECTIONS, Nested, ValueType};

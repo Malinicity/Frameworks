@@ -1,6 +1,31 @@
 use super::{A, C, D, Entry};
 use crate::graph::{CameraAction, ContextRequest, ContextTarget};
-use crate::studio::{DockTab, FrameAction, Message, Studio};
+use crate::studio::{DockTab, FrameAction, Message, Place, Studio, WireAct};
+
+fn place(request: ContextRequest) -> Place {
+    Place {
+        position: request.position,
+        screen: request.screen,
+    }
+}
+
+fn reroute(request: ContextRequest, link: visual::graph::Link) -> WireAct {
+    WireAct::Reroute {
+        tab: request.tab,
+        revision: request.revision,
+        link,
+        place: place(request),
+    }
+}
+
+fn insert(request: ContextRequest, link: visual::graph::Link) -> WireAct {
+    WireAct::Insert {
+        tab: request.tab,
+        revision: request.revision,
+        link,
+        place: place(request),
+    }
+}
 use iced::Element;
 use iced::widget::container;
 use visual::authoring::Extraction;
@@ -12,7 +37,8 @@ impl Studio {
         request: ContextRequest,
         title_height: f32,
     ) -> Element<'_, Message> {
-        let entries: [Entry; 13];
+        let entries: [Entry; 14];
+        let place = place(request);
         let visible = match request.target {
             ContextTarget::Canvas => {
                 entries = [
@@ -21,6 +47,7 @@ impl Studio {
                     D,
                     A("Frame All", "", Some(C::Camera(CameraAction::FrameAll))),
                     A("Validate Graph", "", Some(C::Validate)),
+                    D,
                     D,
                     D,
                     D,
@@ -69,10 +96,11 @@ impl Studio {
                     D,
                     D,
                     D,
+                    D,
                 ];
                 8
             }
-            ContextTarget::Node(_) => {
+            ContextTarget::Node(id) => {
                 entries = [
                     A("Find References", "", Some(C::Dock(DockTab::References))),
                     A(
@@ -85,6 +113,11 @@ impl Studio {
                     A("Cut", "Ctrl+X", Some(C::Cut)),
                     A("Duplicate", "Ctrl+D", Some(C::Duplicate)),
                     A("Delete", "Del", Some(C::Delete)),
+                    A(
+                        "Delete and Reconnect…",
+                        "",
+                        Some(C::Wire(WireAct::Bridge(id, place))),
+                    ),
                     A("Toggle Enabled", "", Some(C::ToggleEnabled)),
                     A("Disconnect All", "", Some(C::DisconnectSelected)),
                     A("Collapse Nodes", "", Some(C::Extract(Extraction::Collapse))),
@@ -96,7 +129,7 @@ impl Studio {
                     A("Extract to Macro", "", Some(C::Extract(Extraction::Macro))),
                     A("Expand Node", "", Some(C::Expand)),
                 ];
-                13
+                14
             }
             ContextTarget::Input(endpoint) | ContextTarget::Output(endpoint) => {
                 let command = match request.target {
@@ -121,12 +154,15 @@ impl Studio {
                     D,
                     D,
                     D,
+                    D,
                 ];
                 3
             }
             ContextTarget::Wire(link) => {
                 entries = [
                     A("Disconnect Wire", "", Some(C::Unlink(link.from, link.to))),
+                    A("Add Reroute", "", Some(C::Wire(reroute(request, link)))),
+                    A("Insert Node…", "", Some(C::Wire(insert(request, link)))),
                     A("Find References", "", Some(C::Dock(DockTab::References))),
                     A(
                         "Frame Target",
@@ -142,9 +178,8 @@ impl Studio {
                     D,
                     D,
                     D,
-                    D,
                 ];
-                3
+                5
             }
         };
         let slice = match entries.get(..visible) {

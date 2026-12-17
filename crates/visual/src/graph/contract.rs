@@ -225,6 +225,16 @@ impl Kind {
                 contract!("Await Timer", [Enter: Execution, Seconds: FLOAT], [Completed: Execution])
             }
             Self::Reroute => contract!("Reroute", [In: FLOAT], [Out: FLOAT]),
+            Self::Relay(None) => contract!("Reroute", [Enter: Execution], [Next: Execution]),
+            Self::Relay(Some(DataType::Float)) => contract!("Reroute", [In: FLOAT], [Out: FLOAT]),
+            Self::Relay(Some(DataType::Integer)) => {
+                contract!("Reroute", [In: INTEGER], [Out: INTEGER])
+            }
+            Self::Relay(Some(DataType::Boolean)) => {
+                contract!("Reroute", [In: BOOLEAN], [Out: BOOLEAN])
+            }
+            Self::Relay(Some(DataType::Text)) => contract!("Reroute", [In: TEXT], [Out: TEXT]),
+            Self::Relay(Some(_)) => contract!("Reroute", [], []),
             Self::Function => contract!("Function", [Enter: Execution], [Next: Execution]),
             Self::Macro => contract!("Macro", [Enter: Execution], [Next: Execution]),
             Self::Literal(DataType::Float) => contract!("f32 Literal", [], [Value: FLOAT]),
