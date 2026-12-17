@@ -1,8 +1,11 @@
+mod dialog;
 mod panels;
+mod tabs;
 mod zoom;
 
+use super::files::FileCommand;
 use super::menu::Command;
-use super::{GraphTab, Menu, Message, Studio};
+use super::{Menu, Message, Studio};
 use crate::graph::{CameraAction, GraphView};
 use crate::{icons::Icon, theme};
 use iced::widget::{button, column, container, mouse_area, row, space, text};
@@ -101,9 +104,27 @@ impl Studio {
 
     fn toolbar(&self) -> Element<'_, Message> {
         let toolbar = row![
-            icon_action(Icon::File, "", None, false, true),
-            icon_action(Icon::Folder, "", None, false, true),
-            icon_action(Icon::Save, "Save", None, false, true),
+            icon_action(
+                Icon::File,
+                "",
+                Command::File(FileCommand::New).message(self),
+                false,
+                true
+            ),
+            icon_action(
+                Icon::Folder,
+                "",
+                Command::File(FileCommand::Open).message(self),
+                false,
+                true
+            ),
+            icon_action(
+                Icon::Save,
+                "Save",
+                Command::File(FileCommand::Save).message(self),
+                false,
+                true
+            ),
             text("Ctrl+S").size(11).color(theme::MUTED),
             separator(),
             icon_action(Icon::Undo, "", Command::Undo.message(self), false, false),
@@ -180,35 +201,14 @@ impl Studio {
     }
 
     fn central(&self) -> Element<'_, Message> {
-        let mut tabs = row![].spacing(3).align_y(iced::alignment::Vertical::Center);
-        for tab in GraphTab::ALL {
-            if self.workspace.opened & tab.bit() != 0 {
-                let active = tab == self.workspace.active;
-                tabs = tabs.push(
-                    row![
-                        icon_action(
-                            Icon::Graph,
-                            tab.label(),
-                            Some(Message::OpenGraph(tab)),
-                            active,
-                            false
-                        ),
-                        flat("×", Some(Message::CloseGraph(tab)), false),
-                    ]
-                    .spacing(0),
-                );
-            }
-        }
-        tabs = tabs
-            .push(icon_action(Icon::Plus, "", None, false, false))
-            .push(space::horizontal());
+        let tabs = self.tab_strip();
         let crumbs = row![
             flat("‹", None, false),
             flat("›", None, false),
             text("Arhalies  /  Character  /")
                 .size(12)
                 .color(theme::MUTED),
-            text(self.workspace.active.label()).size(12),
+            text(self.workspace.label(self.workspace.active)).size(12),
             space::horizontal(),
             icon_action(
                 Icon::Frame,
@@ -325,6 +325,7 @@ impl Studio {
             text("│").size(11).color(theme::MUTED),
             text("Target: Godot 4.8").size(11),
             text("Not built").size(11).color(theme::MUTED),
+            self.document_state(),
             text("Rev").size(11),
             text(self.workspace.revision()).size(11),
             text(self.status).size(11).color(theme::MUTED).width(Fill),
@@ -359,13 +360,18 @@ impl Studio {
         } else {
             self.titlebar()
         };
-        column![
+        let window = column![
             titlebar,
             line(),
             iced::widget::stack![body, backdrop, overlay].height(Fill),
         ]
         .width(Fill)
-        .height(Fill)
-        .into()
+        .height(Fill);
+        // The second slot is stable so opening a dialog keeps the canvas state.
+        let dialog = match self.dialog() {
+            Some(dialog) => dialog,
+            None => space::horizontal().height(0).into(),
+        };
+        iced::widget::stack![window, dialog].into()
     }
 }

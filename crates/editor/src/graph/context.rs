@@ -232,7 +232,7 @@ mod layering_tests {
         let zoom = Cell::new(100);
         let view = GraphView {
             graph: session.graph(),
-            tab: GraphTab::Event,
+            tab: GraphTab::default(),
             zoom: &zoom,
             snap: false,
             revision: session.revision(),

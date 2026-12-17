@@ -27,8 +27,7 @@ impl Studio {
     fn source_preview(&self) -> Element<'_, Message> {
         let mut lines = column![].spacing(3);
         let mono = iced::Font::with_name("Consolas");
-        let initial =
-            self.workspace.active == crate::studio::GraphTab::Event && self.workspace.is_initial();
+        let initial = self.workspace.is_pristine_sample();
         let gutter = gutter_width(if initial {
             0
         } else {
@@ -59,7 +58,7 @@ impl Studio {
                 .align_x(iced::alignment::Horizontal::Right)
                 .padding([0, 12]),
             text("// ").font(mono).size(12).color(comment),
-            text(self.workspace.active.label())
+            text(self.workspace.label(self.workspace.active))
                 .font(mono)
                 .size(12)
                 .color(comment),

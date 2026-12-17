@@ -2,7 +2,7 @@ mod camera;
 
 pub(super) use super::coordinates::{drag_position, marquee};
 use super::frames::{FrameDrag, drag_frame, hit_frame};
-use super::geometry::{Minimap, NodeHit, hit_node};
+use super::geometry::{Minimap, NodeHit, body_below, hit_node};
 use super::{GraphView, context};
 use crate::studio::Message;
 use iced::advanced::Shell;
@@ -175,7 +175,11 @@ impl Interaction {
                 } else {
                     let additive = self.modifiers.control() || self.modifiers.shift();
                     if let Some(NodeHit::Body(node)) = hit {
-                        if additive {
+                        if self.modifiers.alt() {
+                            // Reaches nodes that others cover completely.
+                            let next = body_below(view.graph, point, view.selected);
+                            shell.publish(Message::Select(next));
+                        } else if additive {
                             shell.publish(Message::ToggleSelection(
                                 view.tab,
                                 view.revision,

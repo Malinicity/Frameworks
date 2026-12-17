@@ -12,4 +12,7 @@ pub use node::{
     EdgeId, Endpoint, Kind, Node, NodeId, NodeTemplate, Pin, Position, Properties, Target,
     ValueType,
 };
-pub use session::{DisconnectScope, Edit, GraphError, Revision, Session};
+pub use session::{
+    Counters, DisconnectScope, EdgeRecord, Edit, FrameRecord, GraphData, GraphError, ImportError,
+    NodeRecord, Revision, Session,
+};

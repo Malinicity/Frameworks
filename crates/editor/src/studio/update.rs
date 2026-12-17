@@ -1,10 +1,11 @@
+use super::files::Action;
 use super::{DOCK_SCROLL_ID, Message, RightTab, Studio, keys};
-use crate::graph::{CameraAction, CameraRequest};
+use crate::graph::CameraRequest;
 use iced::{Task, widget::operation};
 use visual::graph::{Edit, GraphError, Position};
 
 impl Studio {
-    fn reset_dock_scroll(&mut self) -> Task<Message> {
+    pub(super) fn reset_dock_scroll(&mut self) -> Task<Message> {
         self.dock_scroll = 0;
         operation::scroll_to(
             DOCK_SCROLL_ID,
@@ -27,8 +28,17 @@ impl Studio {
         if !matches!(message, Message::DockScroll(..)) {
             self.context = None;
         }
+        if self.files.dialog.is_some() {
+            match &message {
+                Message::DismissPopup => return self.file_action(Action::Cancel),
+                Message::File(_) | Message::FocusStep(_) | Message::DockScroll(..) => {}
+                // A pending file decision owns the interaction.
+                _ => return Task::none(),
+            }
+        }
         let revision = self.session().revision();
         match message {
+            Message::File(action) => return self.file_action(action),
             Message::DockScroll(dock, graph, offset) => {
                 if self.dock == dock && self.workspace.active == graph {
                     self.dock_scroll = offset;
@@ -41,6 +51,9 @@ impl Studio {
             }
             Message::FocusCanvas => return operation::focus(crate::graph::CANVAS_ID),
             Message::FocusStep(reverse) => {
+                if self.files.step_focus(reverse) {
+                    return Task::none();
+                }
                 return if reverse {
                     operation::focus_previous()
                 } else {
@@ -118,20 +131,21 @@ impl Studio {
                 self.right = RightTab::Palette;
                 self.inspector = true;
             }
-            Message::OpenGraph(tab) | Message::CloseGraph(tab) => {
+            Message::OpenGraph(tab) => {
                 let old = self.workspace.active;
-                if matches!(message, Message::OpenGraph(_)) {
-                    self.workspace.open(tab);
-                } else {
-                    self.workspace.close(tab);
-                }
+                self.workspace.open(tab);
                 if old != self.workspace.active {
-                    self.select(None);
-                    self.status = "Graph opened";
-                    self.add_position = None;
-                    self.camera.sequence = self.camera.sequence.saturating_add(1);
-                    self.camera.action = CameraAction::FrameAll;
-                    return self.reset_dock_scroll();
+                    return self.shown("Graph opened");
+                }
+            }
+            Message::CloseGraph(tab) => {
+                if self.workspace.is_last_tab_of_document(tab) {
+                    return self.close_document(tab.document());
+                }
+                let old = self.workspace.active;
+                self.workspace.close(tab);
+                if old != self.workspace.active {
+                    return self.shown("Graph opened");
                 }
             }
             Message::ToggleGroup(group) => self.collapsed ^= group.bit(),
@@ -269,181 +283,4 @@ impl Studio {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::graph::{ContextRequest, ContextTarget};
-    use crate::studio::{Menu, menu::Submenu};
-
-    #[test]
-    fn popup_dismissal_preserves_document_and_menu_switching() -> Result<(), GraphError> {
-        let mut studio = Studio::new()?;
-        let revision = studio.session().revision();
-        for menu in Menu::ALL {
-            drop(studio.update(Message::Menu(menu)));
-            assert_eq!(studio.menu, Some(menu));
-            drop(studio.update(Message::DismissPopup));
-            assert!(studio.menu.is_none());
-            assert!(studio.submenu.is_none());
-        }
-        drop(studio.update(Message::Menu(Menu::Graph)));
-        drop(studio.update(Message::Submenu(Submenu::Align)));
-        assert_eq!(studio.submenu, Some(Submenu::Align));
-        drop(studio.update(Message::Menu(Menu::Edit)));
-        assert_eq!(studio.menu, Some(Menu::Edit));
-        assert!(studio.submenu.is_none());
-        drop(studio.update(Message::Menu(Menu::Edit)));
-        assert!(studio.menu.is_none());
-        let request = ContextRequest {
-            tab: studio.workspace.active,
-            revision,
-            target: ContextTarget::Canvas,
-            position: Position::new(0, 0),
-            screen: iced::Point::ORIGIN,
-        };
-        drop(studio.update(Message::OpenContext(request)));
-        assert!(studio.context.is_some());
-        drop(studio.update(Message::DismissPopup));
-        assert!(studio.context.is_none());
-        assert_eq!(studio.session().revision(), revision);
-        Ok(())
-    }
-}
-
-#[cfg(test)]
-mod feedback_tests {
-    use super::*;
-
-    #[test]
-    fn rejected_names_keep_model_and_visible_error() -> Result<(), GraphError> {
-        let mut studio = Studio::new()?;
-        let id = studio.selected().ok_or(GraphError::MissingNode)?;
-        let revision = studio.session().revision();
-        let original = studio.name.clone();
-        for invalid in [String::new(), "W".repeat(81)] {
-            drop(studio.update(Message::Name(invalid)));
-            drop(studio.update(Message::Rename));
-            assert_eq!(studio.name_error, Some(GraphError::InvalidTitle));
-            assert_eq!(studio.session().revision(), revision);
-            assert_eq!(
-                studio
-                    .session()
-                    .graph()
-                    .node(id)
-                    .ok_or(GraphError::MissingNode)?
-                    .title(),
-                original
-            );
-        }
-        drop(studio.update(Message::Name(String::from("Corrected"))));
-        drop(studio.update(Message::Rename));
-        assert_eq!(studio.name_error, None);
-        assert_eq!(
-            studio
-                .session()
-                .graph()
-                .node(id)
-                .ok_or(GraphError::MissingNode)?
-                .title(),
-            "Corrected"
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn both_title_fields_recover_without_stale_feedback() -> Result<(), GraphError> {
-        for frame in [false, true] {
-            let mut studio = Studio::new()?;
-            if frame {
-                drop(studio.update(Message::AddFrame));
-            }
-            for value in [" ".repeat(4), String::new(), "界".repeat(81)] {
-                let revision = studio.session().revision();
-                drop(studio.update(Message::Name(value)));
-                drop(studio.update(Message::Rename));
-                assert_eq!(studio.name_error, Some(GraphError::InvalidTitle));
-                assert_eq!(studio.session().revision(), revision);
-                drop(studio.update(Message::Name("x".into())));
-                assert_eq!(studio.name_error, None);
-                assert_ne!(studio.status, GraphError::InvalidTitle.message());
-            }
-            for valid in [
-                "x".to_owned(),
-                "W".repeat(80),
-                "i".repeat(80),
-                "  Árbol 漢字 a\u{301}  ".to_owned(),
-            ] {
-                let before = studio.name.clone();
-                drop(studio.update(Message::Name(valid.clone())));
-                drop(studio.update(Message::Rename));
-                assert_eq!(studio.name, valid.trim());
-                assert_eq!(studio.name_error, None);
-                drop(studio.update(Message::Undo));
-                if valid != "x" {
-                    assert_eq!(studio.name, before);
-                }
-                drop(studio.update(Message::Redo));
-                assert_eq!(studio.name, valid.trim());
-            }
-        }
-        Ok(())
-    }
-}
-
-#[cfg(test)]
-mod rename_tests {
-    use super::*;
-
-    #[test]
-    fn submitting_an_unchanged_title_is_not_a_validation_error() -> Result<(), GraphError> {
-        for frame in [false, true] {
-            let mut studio = Studio::new()?;
-            if frame {
-                drop(studio.update(Message::AddFrame));
-            }
-            let title = studio.name.clone();
-            let revision = studio.session().revision();
-            for draft in [title.clone(), [" ", title.as_str(), "  "].concat()] {
-                drop(studio.update(Message::Name(draft)));
-                drop(studio.update(Message::Rename));
-                assert_eq!(studio.name_error, None);
-                assert_eq!(studio.name, title);
-                assert_eq!(studio.session().revision(), revision);
-            }
-        }
-        Ok(())
-    }
-}
-
-#[cfg(test)]
-mod dock_tests {
-    use super::*;
-    use crate::studio::{DockTab, GraphTab};
-
-    #[test]
-    fn dock_offsets_are_reset_and_late_scrolls_ignored() -> Result<(), GraphError> {
-        let mut studio = Studio::new()?;
-        let revision = studio.session().revision();
-        drop(studio.update(Message::DockScroll(DockTab::Source, GraphTab::Event, 900)));
-        assert_eq!(studio.dock_scroll, 900);
-        drop(studio.update(Message::Dock(DockTab::References)));
-        assert_eq!(studio.dock_scroll, 0);
-        drop(studio.update(Message::DockScroll(DockTab::Source, GraphTab::Event, 900)));
-        assert_eq!(studio.dock_scroll, 0);
-        drop(studio.update(Message::DockScroll(
-            DockTab::References,
-            GraphTab::Event,
-            300,
-        )));
-        assert_eq!(studio.dock_scroll, 300);
-        assert_eq!(studio.session().revision(), revision);
-        drop(studio.update(Message::OpenGraph(GraphTab::Initialization)));
-        assert_eq!(studio.dock_scroll, 0);
-        drop(studio.update(Message::DockScroll(
-            DockTab::References,
-            GraphTab::Event,
-            300,
-        )));
-        assert_eq!(studio.dock_scroll, 0);
-        Ok(())
-    }
-}
+mod tests;

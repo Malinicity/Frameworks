@@ -1,209 +1,275 @@
-use visual::graph::{
-    Edit, Endpoint, FrameRect, GraphError, Kind, NodeId, Pin, Position, Revision, Session,
-};
+//! Open documents and the graph tabs that look into them.
 
-pub(super) const NODE_RESERVE: usize = 16_384;
+mod document;
+mod sample;
+#[cfg(test)]
+mod tests;
+
+pub use document::{Binding, Document};
+
+use visual::document::GraphId;
+use visual::graph::{GraphError, Session};
+
+pub(super) const NODE_RESERVE: usize = visual::document::MAX_NODES;
 const HISTORY_RESERVE: usize = 4_096;
+/// Documents that can be open at once.
+pub(super) const MAX_DOCUMENTS: usize = 32;
 
+/// One graph of one open document. The document part is a per-open key, so a
+/// message addressed to a closed document can never reach a newer one.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum GraphTab {
-    #[default]
-    Event,
-    Initialization,
-    Death,
+pub struct GraphTab {
+    document: u64,
+    graph: GraphId,
 }
 
 impl GraphTab {
-    pub const ALL: [Self; 3] = [Self::Event, Self::Initialization, Self::Death];
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Event => "Event Graph",
-            Self::Initialization => "Initialization",
-            Self::Death => "Death Flow",
-        }
-    }
-
-    pub const fn bit(self) -> u8 {
-        match self {
-            Self::Event => 1,
-            Self::Initialization => 2,
-            Self::Death => 4,
-        }
-    }
-}
-
-struct Document {
-    session: Session,
-    baseline: Revision,
-}
-
-impl Document {
-    fn new(tab: GraphTab) -> Result<Self, GraphError> {
-        let mut session = Session::new(NODE_RESERVE, HISTORY_RESERVE)?;
-        match tab {
-            GraphTab::Event => sample(&mut session)?,
-            GraphTab::Initialization => {
-                let event = add(&mut session, Kind::Damage, 70, 100)?;
-                session.apply(
-                    session.revision(),
-                    Edit::Rename(event, String::from("On Ready")),
-                )?;
-                add(&mut session, Kind::SetHealth, 350, 100)?;
-            }
-            GraphTab::Death => {
-                add(&mut session, Kind::Death, 100, 100)?;
-            }
-        }
-        session.clear_history();
-        let baseline = session.revision();
-        Ok(Self { session, baseline })
+    pub const fn document(self) -> u64 {
+        self.document
     }
 }
 
 pub struct Workspace {
-    event: Document,
-    initialization: Document,
-    death: Document,
+    /// Never empty, and every entry owns at least one graph.
+    documents: Vec<Document>,
+    tabs: Vec<GraphTab>,
     pub active: GraphTab,
-    pub opened: u8,
+    /// Shown if the invariant above were ever broken; never edited.
+    fallback: Session,
+    next_key: u64,
+    untitled: u32,
 }
 
 impl Workspace {
     pub fn new() -> Result<Self, GraphError> {
-        Ok(Self {
-            event: Document::new(GraphTab::Event)?,
-            initialization: Document::new(GraphTab::Initialization)?,
-            death: Document::new(GraphTab::Death)?,
-            active: GraphTab::Event,
-            opened: GraphTab::Event.bit(),
-        })
+        let mut workspace = Self {
+            documents: Vec::new(),
+            tabs: Vec::new(),
+            active: GraphTab::default(),
+            fallback: Session::new(0, 0)?,
+            next_key: 0,
+            untitled: 0,
+        };
+        let key = workspace.allocate();
+        workspace.insert(sample::document(key)?);
+        Ok(workspace)
     }
 
-    fn document(&self) -> &Document {
-        match self.active {
-            GraphTab::Event => &self.event,
-            GraphTab::Initialization => &self.initialization,
-            GraphTab::Death => &self.death,
+    fn allocate(&mut self) -> u64 {
+        let key = self.next_key;
+        self.next_key = self.next_key.saturating_add(1);
+        key
+    }
+
+    pub(super) fn insert(&mut self, document: Document) {
+        let tab = document.first_tab();
+        self.documents.push(document);
+        if let Some(tab) = tab {
+            self.tabs.push(tab);
+            self.active = tab;
         }
+    }
+
+    pub fn create(&mut self) -> Result<(), GraphError> {
+        self.admit_document()?;
+        self.untitled = self.untitled.saturating_add(1);
+        let key = self.allocate();
+        self.insert(Document::untitled(key, self.untitled)?);
+        Ok(())
+    }
+
+    pub fn create_sample(&mut self) -> Result<(), GraphError> {
+        self.admit_document()?;
+        let key = self.allocate();
+        self.insert(sample::document(key)?);
+        Ok(())
+    }
+
+    /// Materialize parsed content as a new open document. Nothing changes on error.
+    pub fn adopt(
+        &mut self,
+        data: &visual::document::DocumentData,
+        name: String,
+        binding: Option<Binding>,
+    ) -> Result<u64, visual::graph::ImportError> {
+        self.admit_document()?;
+        let document = Document::restore(self.next_key, data, name, binding)?;
+        let key = self.allocate();
+        self.insert(document);
+        Ok(key)
+    }
+
+    fn admit_document(&self) -> Result<(), GraphError> {
+        if self.documents.len() < MAX_DOCUMENTS {
+            Ok(())
+        } else {
+            Err(GraphError::Capacity)
+        }
+    }
+
+    /// Remove a document and its tabs. Closing the last one leaves a new empty document.
+    pub fn remove(&mut self, key: u64) -> Result<(), GraphError> {
+        let index = self
+            .documents
+            .iter()
+            .position(|document| document.key() == key)
+            .ok_or(GraphError::StaleRevision)?;
+        if self.documents.len() == 1 {
+            self.create()?;
+        }
+        self.documents.remove(index);
+        self.tabs.retain(|tab| tab.document != key);
+        if self.tabs.is_empty()
+            && let Some(tab) = self.documents.first().and_then(Document::first_tab)
+        {
+            self.tabs.push(tab);
+        }
+        if self.active.document == key
+            && let Some(tab) = self.tabs.last()
+        {
+            self.active = *tab;
+        }
+        Ok(())
+    }
+
+    pub fn documents(&self) -> &[Document] {
+        &self.documents
+    }
+
+    pub fn get(&self, key: u64) -> Option<&Document> {
+        self.documents.iter().find(|document| document.key() == key)
+    }
+
+    pub fn get_mut(&mut self, key: u64) -> Option<&mut Document> {
+        self.documents
+            .iter_mut()
+            .find(|document| document.key() == key)
+    }
+
+    pub fn document(&self) -> Option<&Document> {
+        self.get(self.active.document)
     }
 
     pub fn session(&self) -> &Session {
-        &self.document().session
-    }
-
-    pub fn session_mut(&mut self) -> &mut Session {
-        match self.active {
-            GraphTab::Event => &mut self.event.session,
-            GraphTab::Initialization => &mut self.initialization.session,
-            GraphTab::Death => &mut self.death.session,
+        match self.document().and_then(|d| d.session(self.active.graph)) {
+            Some(session) => session,
+            None => &self.fallback,
         }
     }
 
-    pub fn revision(&self) -> u64 {
-        self.session()
-            .revision()
-            .number()
-            .saturating_sub(self.document().baseline.number())
+    pub fn session_mut(&mut self) -> &mut Session {
+        let tab = self.active;
+        match self
+            .documents
+            .iter_mut()
+            .find(|document| document.key() == tab.document)
+            .and_then(|document| document.session_mut(tab.graph))
+        {
+            Some(session) => session,
+            None => &mut self.fallback,
+        }
     }
 
-    pub fn is_initial(&self) -> bool {
-        self.session().revision() == self.document().baseline
+    pub fn label(&self, tab: GraphTab) -> &str {
+        let Some(name) = self
+            .get(tab.document)
+            .and_then(|document| document.graph_name(tab.graph))
+        else {
+            return "";
+        };
+        name
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.document()
+            .map_or(0, |document| document.revision(self.active.graph))
+    }
+
+    /// True while the active graph is the unmodified event graph of the sample.
+    pub fn is_pristine_sample(&self) -> bool {
+        self.document()
+            .is_some_and(|document| document.is_pristine_sample(self.active.graph))
+    }
+
+    pub fn tabs(&self) -> &[GraphTab] {
+        &self.tabs
     }
 
     pub fn open(&mut self, tab: GraphTab) {
+        let exists = self
+            .get(tab.document)
+            .is_some_and(|document| document.session(tab.graph).is_some());
+        if !exists {
+            return;
+        }
+        if !self.tabs.contains(&tab) {
+            self.tabs.push(tab);
+        }
         self.active = tab;
-        self.opened |= tab.bit();
+    }
+
+    /// Bring a document forward on its first open tab.
+    pub fn activate(&mut self, key: u64) {
+        if self.active.document == key {
+            return;
+        }
+        let tab = self
+            .tabs
+            .iter()
+            .copied()
+            .find(|tab| tab.document == key)
+            .or_else(|| self.get(key).and_then(Document::first_tab));
+        if let Some(tab) = tab {
+            self.open(tab);
+        }
     }
 
     pub fn next_open(&self, reverse: bool) -> GraphTab {
-        let mut tabs = GraphTab::ALL
-            .into_iter()
-            .cycle()
-            .skip_while(|tab| *tab != self.active)
-            .skip(1)
-            .take(3)
-            .filter(|tab| self.opened & tab.bit() != 0 && *tab != self.active);
-        let next = if reverse { tabs.last() } else { tabs.next() };
+        let count = self.tabs.len();
+        let next = self
+            .tabs
+            .iter()
+            .position(|tab| *tab == self.active)
+            .and_then(|index| {
+                let step = if reverse { count - 1 } else { 1 };
+                self.tabs.get((index + step) % count)
+            });
         match next {
-            Some(tab) => tab,
+            Some(tab) => *tab,
             None => self.active,
         }
     }
 
+    /// Whether closing this tab would close its document.
+    pub fn is_last_tab_of_document(&self, tab: GraphTab) -> bool {
+        self.tabs.contains(&tab)
+            && !self
+                .tabs
+                .iter()
+                .any(|other| other.document == tab.document && *other != tab)
+    }
+
+    /// Hide a tab whose document stays open through another tab.
     pub fn close(&mut self, tab: GraphTab) {
-        let remaining = self.opened & !tab.bit();
-        if remaining == 0 {
+        if self.is_last_tab_of_document(tab) {
             return;
         }
-        self.opened = remaining;
+        let Some(index) = self.tabs.iter().position(|other| *other == tab) else {
+            return;
+        };
+        self.tabs.remove(index);
         if self.active == tab
-            && let Some(next) = GraphTab::ALL
-                .into_iter()
-                .find(|entry| self.opened & entry.bit() != 0)
+            && let Some(next) = self.tabs.get(index).or(self.tabs.last())
         {
-            self.active = next;
+            self.active = *next;
         }
     }
-}
 
-fn add(session: &mut Session, kind: Kind, x: i32, y: i32) -> Result<NodeId, GraphError> {
-    session
-        .apply(session.revision(), Edit::Add(kind, Position::new(x, y)))?
-        .ok_or(GraphError::MissingNode)
-}
-
-fn sample(session: &mut Session) -> Result<(), GraphError> {
-    let event = add(session, Kind::Damage, 34, 115)?;
-    let health = add(session, Kind::Health, 62, 265)?;
-    let subtract = add(session, Kind::Subtract, 268, 190)?;
-    let setter = add(session, Kind::SetHealth, 493, 112)?;
-    let compare = add(session, Kind::Compare, 493, 276)?;
-    let branch = add(session, Kind::Branch, 719, 112)?;
-    let death = add(session, Kind::Death, 934, 112)?;
-    for (a, ap, b, bp) in [
-        (event, Pin::Next, setter, Pin::Enter),
-        (health, Pin::Value, subtract, Pin::Left),
-        (event, Pin::Amount, subtract, Pin::Right),
-        (subtract, Pin::Result, setter, Pin::Value),
-        (subtract, Pin::Result, compare, Pin::Left),
-        (setter, Pin::Next, branch, Pin::Enter),
-        (compare, Pin::Result, branch, Pin::Condition),
-        (branch, Pin::True, death, Pin::Enter),
-    ] {
-        session.apply(
-            session.revision(),
-            Edit::Connect(Endpoint { node: a, pin: ap }, Endpoint { node: b, pin: bp }),
-        )?;
-    }
-    session.add_frame(
-        session.revision(),
-        "Update player health when damage is received",
-        FrameRect::new(Position::new(15, 62), 1135, 365)?,
-        &[event, health, subtract, setter, compare, branch, death],
-    )?;
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sample_graphs_are_independent() -> Result<(), GraphError> {
-        let mut workspace = Workspace::new()?;
-        assert_eq!(workspace.session().graph().nodes().count(), 7);
-        assert_eq!(workspace.session().graph().edges().count(), 8);
-        assert_eq!(workspace.revision(), 0);
-        assert_eq!(workspace.session().graph().frames().count(), 1);
-        workspace.open(GraphTab::Initialization);
-        assert_eq!(workspace.session().graph().nodes().count(), 2);
-        workspace.open(GraphTab::Death);
-        assert_eq!(workspace.session().graph().nodes().count(), 1);
-        workspace.open(GraphTab::Event);
-        assert_eq!(workspace.session().graph().edges().count(), 8);
-        workspace.close(GraphTab::Event);
-        assert_ne!(workspace.active, GraphTab::Event);
-        Ok(())
+    #[cfg(test)]
+    pub fn tab(&self, key: u64, graph: u32) -> GraphTab {
+        GraphTab {
+            document: key,
+            graph: GraphId::new(graph),
+        }
     }
 }

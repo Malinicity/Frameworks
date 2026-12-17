@@ -20,7 +20,7 @@ impl Group {
 
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Graphs => "Graphs (3)",
+            Self::Graphs => "Graphs",
             Self::Functions => "Functions (6)",
             Self::Variables => "Variables (4)",
             Self::Signals => "Signals (2)",

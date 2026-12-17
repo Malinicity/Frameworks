@@ -82,7 +82,7 @@ impl Studio {
         else {
             return column![
                 section("⌄  Graph"),
-                property("Name", self.workspace.active.label()),
+                property("Name", self.workspace.label(self.workspace.active)),
                 field(
                     "Nodes",
                     text(self.session().graph().nodes().count()).size(12)

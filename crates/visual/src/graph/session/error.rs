@@ -1,0 +1,38 @@
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GraphError {
+    StaleRevision,
+    MissingNode,
+    MissingFrame,
+    InvalidFrameSize,
+    InvalidPin,
+    IncompatibleType,
+    SelfConnection,
+    DataCycle,
+    InvalidTitle,
+    InvalidSelection,
+    NoChange,
+    Capacity,
+    Exhausted,
+}
+
+impl GraphError {
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::StaleRevision => "Document changed; retry the operation.",
+            Self::MissingNode => "The node is no longer present.",
+            Self::MissingFrame => "The comment frame is no longer present.",
+            Self::InvalidFrameSize => {
+                "Comment frame bounds exceed the admitted size or coordinate range."
+            }
+            Self::InvalidPin => "Choose a valid output and input.",
+            Self::IncompatibleType => "Pin types do not match.",
+            Self::SelfConnection => "Connect pins on different nodes.",
+            Self::DataCycle => "Data dependencies cannot form a cycle.",
+            Self::InvalidTitle => "Enter a title of 1–80 characters.",
+            Self::InvalidSelection => "Selection must contain unique ordered node identities.",
+            Self::NoChange => "No document change.",
+            Self::Capacity => "Reserved edit capacity exhausted.",
+            Self::Exhausted => "Document identity or revision limit reached.",
+        }
+    }
+}
