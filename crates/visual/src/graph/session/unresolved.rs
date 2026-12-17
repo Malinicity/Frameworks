@@ -38,7 +38,7 @@ pub(super) fn attach(graph: &mut Graph, edges: &[EdgeRecord]) {
             }
         }
         if let Ok(node) = graph.node_mut(NodeId(*id)) {
-            node.resolved = Some(Arc::new(Contract::resolved(TITLE, inputs, outputs)));
+            node.resolved = Some(Arc::new(Contract::missing(TITLE, inputs, outputs)));
         }
     }
 }

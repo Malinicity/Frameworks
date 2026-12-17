@@ -119,6 +119,9 @@ pub struct Contract {
     title: Label,
     inputs: Cow<'static, [PinSpec]>,
     outputs: Cow<'static, [PinSpec]>,
+    /// The declaration is absent, and the ports are only the ones stored
+    /// connections mention.
+    missing: bool,
 }
 
 impl Contract {
@@ -127,7 +130,19 @@ impl Contract {
             title: Label::Shared(title.into()),
             inputs: Cow::Owned(inputs),
             outputs: Cow::Owned(outputs),
+            missing: false,
         }
+    }
+
+    pub(super) fn missing(title: &str, inputs: Vec<PinSpec>, outputs: Vec<PinSpec>) -> Self {
+        Self {
+            missing: true,
+            ..Self::resolved(title, inputs, outputs)
+        }
+    }
+
+    pub(super) const fn is_missing(&self) -> bool {
+        self.missing
     }
 
     pub fn title(&self) -> &str {
@@ -165,6 +180,7 @@ macro_rules! contract {
             title: Label::Static($title),
             inputs: Cow::Borrowed(&[$(spec(Pin::$input, ValueType::$input_ty)),*]),
             outputs: Cow::Borrowed(&[$(spec(Pin::$output, ValueType::$output_ty)),*]),
+            missing: false,
         };
         CONTRACT
     }};

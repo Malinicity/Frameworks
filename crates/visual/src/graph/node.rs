@@ -349,6 +349,10 @@ impl Node {
         self.kind
     }
 
+    pub(super) fn is_missing(&self) -> bool {
+        self.resolved.as_deref().is_some_and(Contract::is_missing)
+    }
+
     pub fn contract(&self) -> &Contract {
         match &self.resolved {
             Some(contract) => contract,
