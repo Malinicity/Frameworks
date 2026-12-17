@@ -305,7 +305,8 @@ fn an_imported_pure_function_is_called_with_data_pins_only() -> Outcome {
     let taken = symbols.import(import).ok_or("no import")?;
     let member = taken.members.first().ok_or("nothing was taken")?.id;
     let call = user.place(Kind::Call(member))?;
-    assert_eq!((user.inputs(call), user.outputs(call)), (0, 0));
+    // No execution pins. The one input names the instance the method runs on.
+    assert_eq!((user.inputs(call), user.outputs(call)), (1, 0));
     let reopened = user.reopened()?;
     assert_eq!(reopened.symbols, *user.authoring.symbols());
     Ok(())

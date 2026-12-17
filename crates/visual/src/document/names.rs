@@ -192,7 +192,7 @@ pub(super) const KINDS: [(Kind, &str); 16] = [
     (Kind::Macro, "macro"),
 ];
 
-pub(super) const PINS: [(Pin, &str); 19] = [
+pub(super) const PINS: [(Pin, &str); 20] = [
     (Pin::Enter, "enter"),
     (Pin::Next, "next"),
     (Pin::Amount, "amount"),
@@ -212,6 +212,7 @@ pub(super) const PINS: [(Pin, &str); 19] = [
     (Pin::Key, "key"),
     (Pin::Found, "found"),
     (Pin::Item, "item"),
+    (Pin::Target, "target"),
 ];
 
 pub(super) const TARGETS: [(Target, &str); 3] = [

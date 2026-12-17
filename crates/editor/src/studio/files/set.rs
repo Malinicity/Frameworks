@@ -20,6 +20,22 @@ struct Member {
     path: PathBuf,
 }
 
+/// What recovery found that the user has not been shown yet. One notice is in
+/// front of them at a time, and none replaces a decision they are taking.
+#[derive(Default)]
+pub(super) struct Notices(std::collections::VecDeque<Dialog>);
+
+impl super::Files {
+    /// Show the next waiting notice, if nothing else is being asked.
+    pub(super) fn next_notice(&mut self) {
+        if self.dialog.is_none()
+            && let Some(notice) = self.notices.0.pop_front()
+        {
+            self.ask(notice);
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct SetReceipt {
     operation: u64,
@@ -216,16 +232,28 @@ impl Studio {
                     "Its record is damaged, so no file was changed.",
                     path,
                 ),
+                Recovered::Foreign(path) => (
+                    "An interrupted save was not finished",
+                    "Its record names files that a save would not replace, so no file was changed.",
+                    path,
+                ),
+                Recovered::Unlisted { folder, error } => (
+                    "Interrupted saves could not be checked",
+                    error.message(),
+                    folder,
+                ),
+                Recovered::Remaining { folder, .. } => (
+                    "There are more interrupted saves to check",
+                    "Only the first 64 were looked at. The others are checked the next time the editor starts.",
+                    folder,
+                ),
             };
             self.status = title;
-            // A decision already in front of the user is not replaced.
-            if self.files.dialog.is_none() {
-                self.files.ask(Dialog::Notice {
-                    title,
-                    message,
-                    path: storage::display(&path),
-                });
-            }
+            self.files.notices.0.push_back(Dialog::Notice {
+                title,
+                message,
+                path: storage::display(&path),
+            });
         }
     }
 }

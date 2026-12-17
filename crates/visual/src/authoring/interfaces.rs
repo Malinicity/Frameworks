@@ -186,6 +186,7 @@ impl Authoring {
         import.lineage.clone_from(&interface.lineage);
         import.members = members;
         import.withheld.clone_from(&interface.withheld);
+        draft.impact.overrides += super::classes::release_overrides(&mut draft.symbols);
         draft.outcome.symbol = Some(id);
         Ok(draft)
     }

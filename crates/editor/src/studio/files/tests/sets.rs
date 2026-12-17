@@ -144,3 +144,40 @@ fn a_set_finished_at_startup_is_said() -> Outcome {
     );
     Ok(())
 }
+
+#[test]
+fn every_problem_found_at_startup_is_put_in_front_of_the_user() -> Outcome {
+    let mut editor = Editor::new()?;
+    let conflicted = |name: &str| Recovered::Conflicted {
+        path: editor.scratch.file(name),
+        kept: Vec::new(),
+    };
+    let outcomes = Vec::from([
+        conflicted("Enemy.fwdoc"),
+        conflicted("Player.fwdoc"),
+        Recovered::Foreign(editor.scratch.file("9.fwjournal")),
+    ]);
+    editor.act(Action::Journals(outcomes));
+    for name in ["Enemy.fwdoc", "Player.fwdoc", "9.fwjournal"] {
+        let Some(Dialog::Notice { path, .. }) = editor.dialog() else {
+            return Err(Box::new(Failure("a problem was not shown")));
+        };
+        assert!(path.ends_with(name), "{path} is not about {name}");
+        editor.act(Action::Cancel);
+    }
+    assert!(editor.dialog().is_none());
+    Ok(())
+}
+
+#[test]
+fn a_problem_found_while_a_decision_is_open_waits_for_it() -> Outcome {
+    let mut editor = Editor::new()?;
+    editor.command(F::SaveAs);
+    assert!(matches!(editor.dialog(), Some(Dialog::Browse(_))));
+    let path = editor.scratch.file("Enemy.fwdoc");
+    editor.act(Action::Journals(Vec::from([Recovered::Unreadable(path)])));
+    assert!(matches!(editor.dialog(), Some(Dialog::Browse(_))));
+    editor.act(Action::Cancel);
+    assert!(matches!(editor.dialog(), Some(Dialog::Notice { .. })));
+    Ok(())
+}

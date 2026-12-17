@@ -159,7 +159,8 @@ impl<'a> Assignment<'a> {
     fn stores(&self, node: &Node) -> bool {
         let declared = self.authoring.symbols.variable(self.variable);
         let writable = declared.is_some_and(|local| local.access != Access::ReadOnly);
-        writable && node.incoming_from(Pin::Value).is_some()
+        let own = node.incoming_from(Pin::Target).is_none();
+        writable && own && node.incoming_from(Pin::Value).is_some()
     }
 
     /// Whether going through a use of `used`, in by `way_in` and out by

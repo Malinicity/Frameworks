@@ -169,7 +169,14 @@ fn an_imported_variable_is_read_and_written_with_its_type() -> Outcome {
     let health = user.member("health")?;
     let get = user.fixture.place(Kind::Get(health))?;
     let set = user.fixture.place(Kind::Set(health))?;
-    assert_eq!(user.pins(get)?, [("health".into(), ValueType::FLOAT)]);
+    let whose = ValueType::Data(DataType::Object(user.import));
+    assert_eq!(
+        user.pins(get)?,
+        [
+            ("Target".into(), whose),
+            ("health".into(), ValueType::FLOAT)
+        ]
+    );
     user.fixture.connect((get, Pin::Value), (set, Pin::Value))?;
     assert_eq!(user.fixture.links(), 1);
     Ok(())
@@ -185,6 +192,10 @@ fn an_imported_function_is_called_with_its_parameters_and_results() -> Outcome {
         [
             ("Exec".into(), ValueType::Execution),
             ("amount".into(), ValueType::INTEGER),
+            (
+                "Target".into(),
+                ValueType::Data(DataType::Object(user.import))
+            ),
             ("Exec".into(), ValueType::Execution),
             ("healed".into(), ValueType::Data(DataType::Boolean)),
         ]
@@ -258,7 +269,14 @@ fn a_member_renamed_at_the_source_keeps_its_nodes_and_connections() -> Outcome {
     rename_variable(&mut source.fixture, source.health, "vitality")?;
     user.take(&source)?;
     assert_eq!(user.member("vitality")?, health);
-    assert_eq!(user.pins(get)?, [("vitality".into(), ValueType::FLOAT)]);
+    let whose = ValueType::Data(DataType::Object(user.import));
+    assert_eq!(
+        user.pins(get)?,
+        [
+            ("Target".into(), whose),
+            ("vitality".into(), ValueType::FLOAT)
+        ]
+    );
     assert_eq!(user.fixture.links(), 1);
     Ok(())
 }
@@ -367,7 +385,10 @@ fn a_member_that_refers_to_an_imported_class_refers_to_that_import() -> Outcome 
     let mut user = user(&source)?;
     let get = user.fixture.place(Kind::Get(user.member("owner")?))?;
     let ty = ValueType::Data(DataType::Object(user.import));
-    assert_eq!(user.pins(get)?, [("owner".into(), ty)]);
+    assert_eq!(
+        user.pins(get)?,
+        [("Target".into(), ty), ("owner".into(), ty)]
+    );
     Ok(())
 }
 

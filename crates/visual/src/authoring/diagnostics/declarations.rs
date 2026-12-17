@@ -1,7 +1,6 @@
 //! Findings about declarations themselves and about macro bodies.
 
 use super::{Code, Diagnostic};
-use crate::authoring::classes::same_signature;
 use crate::authoring::{Authoring, ImportedClass};
 use crate::document::{DocumentId, GraphId};
 use crate::graph::{Kind, Pin, SymbolId, ValueType};
@@ -94,8 +93,8 @@ impl Authoring {
                     report(Code::MissingType, function.graph, port.id);
                 }
             }
-            let target = function.overrides.and_then(|id| symbols.function(id));
-            if target.is_some_and(|target| !same_signature(function, target)) {
+            let target = function.overrides;
+            if target.is_some_and(|target| !symbols.same_signature(function, target)) {
                 report(Code::IncompatibleOverride, function.graph, function.id);
             }
         }

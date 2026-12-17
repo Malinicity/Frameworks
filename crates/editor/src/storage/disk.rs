@@ -241,6 +241,20 @@ pub(super) fn staging_path(path: &Path) -> Result<PathBuf, StoreError> {
     Ok(path.with_file_name(name))
 }
 
+/// Whether `staged` has the place and the name `staging_path` gives the
+/// staging files of `path`.
+pub(super) fn is_staging_of(staged: &Path, path: &Path) -> bool {
+    let parts = || {
+        let name = staged.file_name()?.to_str()?;
+        let of = path.file_name()?.to_str()?;
+        let rest = name.strip_prefix('.')?.strip_prefix(of)?;
+        rest.strip_prefix('.')?.strip_suffix(".tmp")
+    };
+    let numbered =
+        |nonce: &str| !nonce.is_empty() && nonce.bytes().all(|byte| byte.is_ascii_digit());
+    staged.parent() == path.parent() && parts().is_some_and(numbered)
+}
+
 /// Everything up to and including the single operation that names the new content.
 fn commit(
     files: &impl Fs,

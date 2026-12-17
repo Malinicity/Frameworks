@@ -189,6 +189,7 @@ impl Symbols {
             }
             _ => return None,
         };
+        let inputs = super::resolve::addressed(inputs, self.target_pin(kind));
         Some(Contract::resolved(
             &title(verb, import, member),
             inputs,

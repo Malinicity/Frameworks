@@ -38,6 +38,12 @@ fn tunnels(tunnels: &[Tunnel]) -> Vec<PinSpec> {
     tunnels.iter().map(pin).collect()
 }
 
+/// `inputs` followed by the pin that names the object, when there is one.
+pub(super) fn addressed(mut inputs: Vec<PinSpec>, target: Option<PinSpec>) -> Vec<PinSpec> {
+    inputs.extend(target);
+    inputs
+}
+
 fn title(verb: &str, name: &str) -> String {
     let mut title = String::from(verb);
     title.push_str(name);
@@ -63,7 +69,7 @@ impl Symbols {
                 let value = PinSpec::named(Pin::Value, variable.ty().value(), &variable.name);
                 Contract::resolved(
                     &title("Get ", &variable.name),
-                    Vec::new(),
+                    self.target_pin(kind).into_iter().collect(),
                     Vec::from([value]),
                 )
             }
@@ -72,7 +78,10 @@ impl Symbols {
                 let value = PinSpec::named(Pin::Value, variable.ty().value(), &variable.name);
                 Contract::resolved(
                     &title("Set ", &variable.name),
-                    Vec::from([execution(Pin::Enter), value]),
+                    addressed(
+                        Vec::from([execution(Pin::Enter), value]),
+                        self.target_pin(kind),
+                    ),
                     Vec::from([execution(Pin::Next)]),
                 )
             }
@@ -81,7 +90,7 @@ impl Symbols {
                 let (enter, next) = function.purity.call_pins();
                 Contract::resolved(
                     &title("Call ", named(function)?),
-                    pins(enter, &function.inputs),
+                    addressed(pins(enter, &function.inputs), self.target_pin(kind)),
                     pins(next, &function.outputs),
                 )
             }
@@ -105,7 +114,10 @@ impl Symbols {
                 let signal = self.signal(id)?;
                 Contract::resolved(
                     &title("Emit ", &signal.name),
-                    pins(Some(Pin::Enter), &signal.parameters),
+                    addressed(
+                        pins(Some(Pin::Enter), &signal.parameters),
+                        self.target_pin(kind),
+                    ),
                     Vec::from([execution(Pin::Next)]),
                 )
             }
