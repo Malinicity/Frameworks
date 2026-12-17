@@ -30,7 +30,11 @@ impl Studio {
 
     fn tab(&self, tab: GraphTab, several: bool) -> Element<'_, Message> {
         let active = tab == self.workspace.active;
-        let color = if active { theme::ACCENT } else { theme::TEXT };
+        let color = if active {
+            theme::colors().accent
+        } else {
+            theme::colors().text
+        };
         let mut content = row![
             Icon::Graph.view(color),
             text(self.workspace.label(tab)).size(13),
@@ -39,10 +43,10 @@ impl Studio {
         .align_y(iced::alignment::Vertical::Center);
         if let Some(document) = self.workspace.get(tab.document()) {
             if several {
-                content = content.push(text(document.name()).size(11).color(theme::MUTED));
+                content = content.push(text(document.name()).size(11).color(theme::colors().muted));
             }
             if document.is_dirty() {
-                content = content.push(text("●").size(9).color(theme::ACCENT));
+                content = content.push(text("●").size(9).color(theme::colors().accent));
             }
         }
         row![
@@ -61,13 +65,13 @@ impl Studio {
             return space::horizontal().width(0).into();
         };
         let (state, color) = if self.files.is_saving(document.key()) {
-            ("Saving…", theme::MUTED)
+            ("Saving…", theme::colors().muted)
         } else if document.is_dirty() {
-            ("Modified", theme::ACCENT)
+            ("Modified", theme::colors().accent)
         } else if document.binding().is_some() {
-            ("Saved", theme::GREEN)
+            ("Saved", theme::colors().green)
         } else {
-            ("Not saved to a file", theme::MUTED)
+            ("Not saved to a file", theme::colors().muted)
         };
         row![
             text(document.name()).size(11),

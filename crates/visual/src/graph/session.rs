@@ -113,6 +113,13 @@ impl Session {
         })
     }
 
+    /// Advance the revision without changing content, so anything addressed to
+    /// an earlier revision of this session is refused.
+    pub fn renew(&mut self) -> Result<(), GraphError> {
+        self.revision = self.next_revision(self.revision)?;
+        Ok(())
+    }
+
     pub const fn graph(&self) -> &Graph {
         &self.graph
     }

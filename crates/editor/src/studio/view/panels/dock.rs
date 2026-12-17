@@ -36,10 +36,15 @@ impl Studio {
         let mut index = 1_u32;
         let line = move |number: u32, content: &'static str, color: iced::Color| {
             row![
-                container(text(number).size(12).font(mono).color(theme::MUTED))
-                    .width(gutter)
-                    .align_x(iced::alignment::Horizontal::Right)
-                    .padding([0, 12]),
+                container(
+                    text(number)
+                        .size(12)
+                        .font(mono)
+                        .color(theme::colors().muted)
+                )
+                .width(gutter)
+                .align_x(iced::alignment::Horizontal::Right)
+                .padding([0, 12]),
                 text(content).size(12).font(mono).color(color)
             ]
             .spacing(0)
@@ -53,7 +58,7 @@ impl Studio {
             index += 1;
         }
         lines = lines.push(row![
-            container(text(index).font(mono).size(12).color(theme::MUTED))
+            container(text(index).font(mono).size(12).color(theme::colors().muted))
                 .width(gutter)
                 .align_x(iced::alignment::Horizontal::Right)
                 .padding([0, 12]),
@@ -81,7 +86,7 @@ impl Studio {
                 "    }",
                 "}",
             ] {
-                lines = lines.push(line(index, content, theme::TEXT));
+                lines = lines.push(line(index, content, theme::colors().text));
                 index += 1;
             }
         } else {
@@ -101,7 +106,7 @@ impl Studio {
             for node in nodes.skip(range.start).take(range.len()) {
                 lines = lines.push(
                     row![
-                        container(text(index).font(mono).size(12).color(theme::MUTED))
+                        container(text(index).font(mono).size(12).color(theme::colors().muted))
                             .width(gutter)
                             .align_x(iced::alignment::Horizontal::Right)
                             .padding([0, 12]),
@@ -135,14 +140,14 @@ impl Studio {
                     property("Target", "Godot 4.8"),
                     property("Mode", "AOT · design preview"),
                     row![
-                        text("Revision").size(12).color(theme::MUTED),
+                        text("Revision").size(12).color(theme::colors().muted),
                         space::horizontal(),
                         text(self.workspace.revision()).size(12)
                     ],
                     row![
-                        text("State").size(12).color(theme::MUTED),
+                        text("State").size(12).color(theme::colors().muted),
                         space::horizontal(),
-                        text("Not compiled").size(12).color(theme::ACCENT)
+                        text("Not compiled").size(12).color(theme::colors().accent)
                     ],
                     icon_action(Icon::Save, "Download preview", None, false, false),
                 ]
@@ -192,7 +197,7 @@ impl Studio {
                 text(self.status).size(13),
                 text("Structural validation is separate from language compilation.")
                     .size(12)
-                    .color(theme::MUTED),
+                    .color(theme::colors().muted),
                 action("Validate graph", Some(Message::Validate)),
             ]
             .spacing(9)
@@ -228,7 +233,7 @@ impl Studio {
                                 )
                                 .width(Fill)
                                 .max_width(320),
-                                text("→").color(theme::MUTED),
+                                text("→").color(theme::colors().muted),
                                 container(
                                     flat(to.title(), Some(Message::Select(Some(to.id()))), false)
                                         .width(Fill)
@@ -259,7 +264,7 @@ impl Studio {
                 text("Debugger").size(14),
                 text("No attached native debugger or running game.")
                     .size(12)
-                    .color(theme::MUTED),
+                    .color(theme::colors().muted),
             ]
             .spacing(8)
             .into(),
@@ -275,7 +280,7 @@ impl Studio {
         ])
         .width(Fill)
         .height(BOTTOM_HEIGHT)
-        .style(|_| theme::surface(theme::DOCK))
+        .style(|_| theme::surface(theme::colors().dock))
         .into()
     }
 }

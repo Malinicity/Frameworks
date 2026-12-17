@@ -1,0 +1,148 @@
+//! Open Recent and Revert to Saved.
+
+use super::{Buttons, LIST_HEIGHT, card, message_text};
+use crate::storage;
+use crate::studio::files::{Control, Question, RecentChoice, RecentList};
+use crate::studio::{Message, Studio};
+use crate::theme;
+use iced::widget::{column, container, row, scrollable, space, text};
+use iced::{Element, Fill};
+use std::path::Path;
+
+fn recent_row(list: &RecentList, index: usize, buttons: Buttons) -> Option<Element<'_, Message>> {
+    let item = list.items().get(index)?;
+    let name = match item.path.file_stem() {
+        Some(stem) => stem.to_string_lossy().into_owned(),
+        None => String::new(),
+    };
+    let mut content = column![
+        text(name).size(13),
+        text(storage::display(&item.path))
+            .size(11)
+            .color(theme::colors().muted)
+            .wrapping(text::Wrapping::Glyph),
+    ]
+    .spacing(4);
+    let mut actions = row![].spacing(8);
+    if item.available {
+        actions = actions.push(buttons.primary("Open", Control::Recent(RecentChoice::Open(index))));
+    } else {
+        content = content.push(
+            text("Not found. It may have been moved, renamed or be on a disconnected drive.")
+                .size(11)
+                .color(theme::colors().red),
+        );
+    }
+    actions = actions.push(buttons.secondary(
+        "Remove from list",
+        Control::Recent(RecentChoice::Remove(index)),
+    ));
+    Some(
+        container(content.push(actions))
+            .padding(10)
+            .width(Fill)
+            .style(|_| theme::surface(theme::colors().dock))
+            .into(),
+    )
+}
+
+pub(super) fn recent(list: &RecentList, buttons: Buttons) -> Element<'_, Message> {
+    let mut rows = column![].spacing(6);
+    for index in 0..list.items().len() {
+        if let Some(item) = recent_row(list, index, buttons) {
+            rows = rows.push(item);
+        }
+    }
+    let mut body = column![].spacing(12);
+    if list.items().is_empty() {
+        body = body.push(message_text(
+            "Documents you open or save will be listed here.",
+        ));
+    } else {
+        body = body.push(container(scrollable(rows).width(Fill)).max_height(LIST_HEIGHT + 40));
+    }
+    if list.checking() {
+        body = body.push(
+            text("Checking the files…")
+                .size(12)
+                .color(theme::colors().muted),
+        );
+    }
+    let mut actions = row![].spacing(8);
+    if !list.items().is_empty() {
+        let clear = if list.armed() {
+            "Confirm clearing the list"
+        } else {
+            "Clear list"
+        };
+        actions = actions.push(buttons.secondary(clear, Control::Recent(RecentChoice::Clear)));
+    }
+    actions = actions
+        .push(space::horizontal())
+        .push(buttons.secondary("Close", Control::Cancel));
+    card("Open recent", body.push(actions))
+}
+
+fn location(path: &Path) -> Element<'_, Message> {
+    text(storage::display(path))
+        .size(12)
+        .wrapping(text::Wrapping::Glyph)
+        .color(theme::colors().muted)
+        .into()
+}
+
+pub(super) fn upgrade(path: &Path, buttons: Buttons) -> Element<'_, Message> {
+    card(
+        "Update the file format?",
+        column![
+            location(path),
+            message_text(
+                "This document now records the identities of deleted graphs, which needs format 2. Earlier versions of Frameworks cannot open format 2. A copy of the current file is kept next to it as .v1.bak before it is replaced."
+            ),
+            row![
+                space::horizontal(),
+                buttons.secondary("Cancel", Control::Cancel),
+                buttons.primary("Keep a copy and save", Control::Confirm),
+            ]
+            .spacing(8),
+        ]
+        .spacing(12),
+    )
+}
+
+impl Studio {
+    pub(super) fn revert<'a>(
+        &'a self,
+        question: &'a Question,
+        buttons: Buttons,
+    ) -> Element<'a, Message> {
+        let mut body = column![
+            text(self.document_name(question.key()))
+                .size(14)
+                .color(theme::colors().accent),
+            location(question.path()),
+        ]
+        .spacing(12);
+        if question.external() {
+            body = body.push(
+                text("Another program changed this file since you opened or last saved it. Reverting loads that newer content.")
+                    .size(13)
+                    .color(theme::colors().red),
+            );
+        }
+        card(
+            "Revert to saved?",
+            body.push(message_text(
+                "The open document is replaced by the file. Unsaved changes and the undo history of this document are discarded. The file itself is not modified.",
+            ))
+            .push(
+                row![
+                    space::horizontal(),
+                    buttons.secondary("Cancel", Control::Cancel),
+                    buttons.secondary("Revert", Control::Confirm),
+                ]
+                .spacing(8),
+            ),
+        )
+    }
+}

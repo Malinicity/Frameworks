@@ -10,7 +10,7 @@ mod view;
 mod workspace;
 
 pub use keys::shortcut;
-pub use menu::Command;
+pub use menu::{Command, MenuKey};
 use symbols::{Group, Symbol};
 pub use workspace::GraphTab;
 
@@ -79,6 +79,7 @@ pub enum FrameAction {
 pub enum Message {
     File(files::Action),
     Menu(Menu),
+    MenuKey(MenuKey),
     Shortcut(Command),
     FocusCanvas,
     FocusStep(bool),
@@ -86,6 +87,8 @@ pub enum Message {
     FocusPalette,
     BeginRename,
     CycleTab(bool),
+    CycleGraph(bool),
+    CycleNode(bool, bool),
     Nudge(crate::graph::Direction),
     AddFrame,
     FrameContext(GraphTab, Revision, visual::graph::FrameId, FrameAction),
@@ -104,6 +107,7 @@ pub enum Message {
     OpenContext(crate::graph::ContextRequest),
     DismissPopup,
     OpenGraph(GraphTab),
+    GraphMenu(Option<GraphTab>),
     CloseGraph(GraphTab),
     ToggleGroup(Group),
     InspectSymbol(Symbol),
@@ -139,6 +143,7 @@ pub enum Message {
     Diagnostics,
     Validate,
     About,
+    Contrast,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -169,9 +174,21 @@ impl App {
         match Studio::new() {
             Ok(mut studio) => {
                 let folder = std::env::current_dir().ok();
-                studio.files = files::Files::new(folder, crate::storage::draft::directory());
+                let drafts = crate::storage::draft::directory();
+                studio.preferences = drafts
+                    .as_deref()
+                    .and_then(std::path::Path::parent)
+                    .map(|state| state.join("preferences.txt"));
+                if let Some(file) = &studio.preferences {
+                    crate::theme::set_contrast(crate::storage::preferences::read(file));
+                }
+                studio.files = files::Files::new(folder, drafts);
+                let recent = studio.load_recent();
                 let scan = studio.scan_drafts(false);
-                (Self::Ready(Box::new(studio)), scan)
+                (
+                    Self::Ready(Box::new(studio)),
+                    iced::Task::batch([recent, scan]),
+                )
             }
             Err(error) => (Self::Failed(error), iced::Task::none()),
         }
@@ -201,7 +218,7 @@ impl App {
     pub fn view(&self) -> Element<'_, Message> {
         match self {
             Self::Ready(studio) => studio.view(),
-            Self::Failed(error) => container(text(error.message()).color(theme::RED))
+            Self::Failed(error) => container(text(error.message()).color(theme::colors().red))
                 .padding(24)
                 .into(),
         }
@@ -221,8 +238,14 @@ pub struct Studio {
     context: Option<crate::graph::ContextRequest>,
     clipboard: Option<Fragment>,
     paste_offset: i32,
+    /// Where interface preferences are kept, when there is a state folder.
+    preferences: Option<std::path::PathBuf>,
     add_position: Option<Position>,
+    /// The graph whose Explorer actions are unfolded.
+    graph_menu: Option<GraphTab>,
     submenu: Option<Submenu>,
+    /// The entry the keyboard is on, in the deepest open menu panel.
+    menu_cursor: Option<usize>,
     right: RightTab,
     dock: DockTab,
     dock_scroll: u32,
@@ -267,8 +290,11 @@ impl Studio {
             context: None,
             clipboard: None,
             paste_offset: commands::PASTE_STEP,
+            preferences: None,
             add_position: None,
+            graph_menu: None,
             submenu: None,
+            menu_cursor: None,
             right: RightTab::Inspector,
             dock: DockTab::Source,
             dock_scroll: 0,
@@ -290,7 +316,7 @@ impl Studio {
 
     fn commit(&mut self, revision: Revision, edit: Edit) {
         let rename = matches!(&edit, Edit::Rename(..));
-        match self.workspace.session_mut().apply(revision, edit) {
+        match self.workspace.edit(|session| session.apply(revision, edit)) {
             Ok(id) => {
                 self.select(id);
                 self.status = "Edit accepted · document modified";

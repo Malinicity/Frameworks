@@ -1,4 +1,4 @@
-use super::files::FileCommand;
+use super::files::{FileCommand, GraphCommand};
 use super::{Command, Message};
 use crate::graph::{CameraAction, Direction};
 use iced::{Event, event, keyboard, window};
@@ -37,6 +37,14 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
         if *repeat {
             return None;
         }
+        if modifiers.shift() && *key == keyboard::Key::Named(Named::Delete) {
+            return Some(Command::Graph(GraphCommand::Delete(None)));
+        }
+        match key.as_ref() {
+            keyboard::Key::Named(Named::PageDown) => return Some(Command::CycleGraph(false)),
+            keyboard::Key::Named(Named::PageUp) => return Some(Command::CycleGraph(true)),
+            _ => {}
+        }
         if *key == keyboard::Key::Named(Named::Tab) {
             return Some(Command::CycleTab(modifiers.shift()));
         }
@@ -50,10 +58,16 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
             Some('c') => Some(Command::Copy),
             Some('x') => Some(Command::Cut),
             Some('v') => Some(Command::Paste(None)),
+            Some('d') if modifiers.shift() => Some(Command::Graph(GraphCommand::Duplicate(None))),
             Some('d') => Some(Command::Duplicate),
+            Some('r') if modifiers.shift() => Some(Command::Graph(GraphCommand::Rename(None))),
             Some('a') => Some(Command::SelectAll),
             Some('f' | 'k') => Some(Command::Find),
             Some('w') => Some(Command::CloseTab),
+            Some('l') => Some(Command::ConnectPins),
+            // Not F10: Windows answers it with a modal loop for its own menu.
+            Some('m') => Some(Command::MenuBar),
+            Some('n') if modifiers.shift() => Some(Command::Graph(GraphCommand::New)),
             Some('n') => Some(Command::File(FileCommand::New)),
             Some('o') => Some(Command::File(FileCommand::Open)),
             Some('s') if modifiers.shift() => Some(Command::File(FileCommand::SaveAll)),
@@ -83,6 +97,14 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
     }
     match key.as_ref() {
         keyboard::Key::Named(Named::Delete) => Some(Command::Delete),
+        keyboard::Key::Named(Named::PageDown) => Some(Command::CycleNode {
+            reverse: false,
+            extend: modifiers.shift(),
+        }),
+        keyboard::Key::Named(Named::PageUp) => Some(Command::CycleNode {
+            reverse: true,
+            extend: modifiers.shift(),
+        }),
         keyboard::Key::Named(Named::Space) => Some(Command::SearchPalette),
         keyboard::Key::Named(Named::Home) => Some(Command::Camera(CameraAction::FrameAll)),
         keyboard::Key::Named(Named::F2) => Some(Command::Rename),
@@ -114,7 +136,13 @@ pub(super) fn unhandled(
         return None;
     }
     if let Event::Keyboard(key_event) = &event
-        && let Some(command @ Command::File(_)) = shortcut(key_event)
+        && let Some(
+            command @ (Command::File(_)
+            | Command::Graph(_)
+            | Command::CycleGraph(_)
+            | Command::ConnectPins
+            | Command::MenuBar),
+        ) = shortcut(key_event)
     {
         return Some(Message::Shortcut(command));
     }
@@ -138,6 +166,22 @@ pub(super) fn unhandled(
             repeat: false,
             ..
         }) if modifiers.is_empty() => Some(Message::File(super::files::Action::Default)),
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(key),
+            modifiers,
+            ..
+        }) if modifiers.is_empty() => menu_key(key).map(Message::MenuKey),
+        _ => None,
+    }
+}
+
+const fn menu_key(key: Named) -> Option<super::MenuKey> {
+    use super::MenuKey;
+    match key {
+        Named::ArrowLeft => Some(MenuKey::Move(Direction::Left)),
+        Named::ArrowRight => Some(MenuKey::Move(Direction::Right)),
+        Named::ArrowUp => Some(MenuKey::Move(Direction::Up)),
+        Named::ArrowDown => Some(MenuKey::Move(Direction::Down)),
         _ => None,
     }
 }

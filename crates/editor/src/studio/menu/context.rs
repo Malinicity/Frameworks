@@ -126,7 +126,7 @@ impl Studio {
             Some(slice) => slice,
             None => entries.as_slice(),
         };
-        container(self.entry_panel(slice))
+        container(self.entry_panel(slice, None))
             .padding(iced::Padding {
                 left: request.screen.x.max(0.0),
                 top: (request.screen.y - title_height).max(0.0),

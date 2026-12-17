@@ -1,11 +1,23 @@
-//! Choosing what to do with an offered draft, and opening it.
+//! Taking an offered draft: it is claimed on disk first and opened second.
 
-use super::{Choice, Event, Track};
-use crate::storage::{Base, Disk, Fs as _, StoreError, draft};
+use super::{Choice, Event, State, Track};
+use crate::storage::{self, Base, Disk, Fs as _, StoreError, draft};
 use crate::studio::files::{Action, Dialog};
 use crate::studio::workspace::Binding;
 use crate::studio::{Message, Studio};
 use iced::Task;
+use std::path::PathBuf;
+use visual::document::{DocumentId, MAX_BYTES};
+
+const fn refusal(error: StoreError) -> &'static str {
+    match error {
+        StoreError::NotFound => "Another editor already took that recovery draft",
+        StoreError::Changed => {
+            "That recovery draft changed since it was listed. Open Recover again"
+        }
+        other => other.message(),
+    }
+}
 
 impl Studio {
     pub(in crate::studio::files) fn recovery_choice(&mut self, choice: Choice) -> Task<Message> {
@@ -27,39 +39,87 @@ impl Studio {
         if recovery.found.is_empty() {
             self.files.dialog = None;
         }
-        match choice {
-            Choice::Discard(_) => {
-                self.background(move || Action::Draft(Event::Removed(draft::remove(&found.file))))
-            }
-            Choice::KeepBoth(_) => self.adopt_draft(found, false),
-            Choice::Recover(_) => self.background(move || {
-                let bind = found.draft.as_ref().is_ok_and(|draft| {
-                    draft.origin.as_ref().is_some_and(|origin| {
-                        Disk.read(&origin.path)
-                            .is_ok_and(|bytes| Base::of(&bytes) == origin.base)
-                    })
-                });
-                Action::Draft(Event::Checked { found, bind })
-            }),
-        }
-    }
-
-    /// Open a draft as a new dirty document. The document owns the draft file
-    /// until it is saved or discarded.
-    pub(super) fn adopt_draft(&mut self, found: draft::Found, bind: bool) -> Task<Message> {
-        if self.files.drafts.owns(&found.file) {
-            return Task::none();
-        }
-        let Ok(saved) = found.draft else {
-            self.status = StoreError::Damaged.message();
-            return Task::none();
-        };
-        if let Err(error) = self.files.drafts.own() {
+        let drafts = &mut self.files.drafts;
+        if let Err(error) = drafts.own() {
             self.status = error.message();
             return Task::none();
         }
-        let Some(folder) = &self.files.drafts.folder else {
+        let Some(folder) = &drafts.folder else {
             return Task::none();
+        };
+        let document = match &found.draft {
+            Ok(saved) => saved.document.id,
+            Err(_damaged) => DocumentId::new(0),
+        };
+        let file = folder.join(draft::file_name(drafts.run, document, storage::nonce()));
+        drafts.claims += 1;
+        match choice {
+            Choice::Discard(_) => {
+                let lost = Action::Draft(Event::Discarded(Err(StoreError::Interrupted)));
+                self.background(lost, move || {
+                    let result = draft::claim(&found, &file).and_then(|()| draft::remove(&file));
+                    Action::Draft(Event::Discarded(result))
+                })
+            }
+            Choice::KeepBoth(_) => self.claim_draft(found, file, false),
+            Choice::Recover(_) => self.claim_draft(found, file, true),
+        }
+    }
+
+    fn claim_draft(&mut self, found: draft::Found, file: PathBuf, bind: bool) -> Task<Message> {
+        let lost = Action::Draft(Event::Claimed {
+            found: found.clone(),
+            file: file.clone(),
+            bind: false,
+            result: Err(StoreError::Interrupted),
+        });
+        self.background(lost, move || {
+            let result = draft::claim(&found, &file);
+            let bind = bind
+                && result.is_ok()
+                && found.draft.as_ref().is_ok_and(|draft| {
+                    draft.origin.as_ref().is_some_and(|origin| {
+                        Disk.read(&origin.path, MAX_BYTES)
+                            .is_ok_and(|bytes| Base::of(&bytes) == origin.base)
+                    })
+                });
+            Action::Draft(Event::Claimed {
+                found,
+                file,
+                bind,
+                result,
+            })
+        })
+    }
+
+    pub(super) fn discarded_draft(&mut self, result: Result<(), StoreError>) {
+        self.files.drafts.claims = self.files.drafts.claims.saturating_sub(1);
+        self.status = match result {
+            Ok(()) => "Recovery draft discarded",
+            Err(error) => refusal(error),
+        };
+    }
+
+    /// Open a claimed draft as a new dirty document that owns the claimed
+    /// file until it is saved or discarded.
+    pub(super) fn adopt_draft(
+        &mut self,
+        found: draft::Found,
+        file: PathBuf,
+        bind: bool,
+        result: Result<(), StoreError>,
+    ) -> Task<Message> {
+        self.files.drafts.claims = self.files.drafts.claims.saturating_sub(1);
+        if let Err(error) = result {
+            self.status = refusal(error);
+            return Task::none();
+        }
+        let saved = match &found.draft {
+            Ok(saved) => saved,
+            Err(_damaged) => {
+                self.status = StoreError::Damaged.message();
+                return self.return_draft(file, found.file);
+            }
         };
         let origin = saved.origin.as_ref();
         let mut name = match origin.and_then(|origin| origin.path.file_stem()) {
@@ -69,11 +129,11 @@ impl Studio {
         let binding = origin
             .filter(|_| bind)
             .filter(|origin| {
-                !self
-                    .workspace
-                    .documents()
-                    .iter()
-                    .any(|document| document.path() == Some(origin.path.as_path()))
+                !self.workspace.documents().iter().any(|document| {
+                    document
+                        .path()
+                        .is_some_and(|open| storage::same_file(open, &origin.path))
+                })
             })
             .map(|origin| Binding {
                 path: origin.path.clone(),
@@ -82,38 +142,42 @@ impl Studio {
         if binding.is_none() && origin.is_some() {
             name.push_str(" (recovered)");
         }
-        let run = self.files.drafts.run;
-        let folder = folder.clone();
         match self.workspace.adopt(&saved.document, name, binding) {
             Ok(key) => {
-                // From here on the draft belongs to this process.
-                let mut file = folder.join(draft::file_name(run, saved.document.id, key));
-                if let Err(error) = draft::transfer(&found.file, &file) {
-                    self.status = error.message();
-                    file = found.file;
-                }
                 if let Some(document) = self.workspace.get_mut(key) {
                     document.mark_unwritten();
-                    let stamp = document.stamp();
+                    let seen = document.version();
                     self.files.drafts.tracks.push(Track {
                         key,
                         file,
-                        stamp,
+                        seen,
                         due: false,
-                        busy: false,
-                        writing: false,
+                        state: State::Idle,
                         retired: false,
                     });
-                }
-                if self.status == StoreError::Io.message() {
-                    return Task::none();
                 }
                 self.shown("Recovered unsaved work")
             }
             Err(error) => {
                 self.status = error.message();
-                Task::none()
+                self.return_draft(file, found.file)
             }
+        }
+    }
+
+    /// A claim that did not become a document goes back where it was offered.
+    fn return_draft(&mut self, claimed: PathBuf, original: PathBuf) -> Task<Message> {
+        self.files.drafts.claims += 1;
+        let lost = Action::Draft(Event::Returned(Err(StoreError::Interrupted)));
+        self.background(lost, move || {
+            Action::Draft(Event::Returned(draft::give_back(&claimed, &original)))
+        })
+    }
+
+    pub(super) fn returned_draft(&mut self, result: Result<(), StoreError>) {
+        self.files.drafts.claims = self.files.drafts.claims.saturating_sub(1);
+        if let Err(error) = result {
+            self.status = error.message();
         }
     }
 }

@@ -1,6 +1,11 @@
 mod context;
+mod keyboard;
+mod submenus;
 
-use super::files::{Action as FileAction, FileCommand as F};
+pub use keyboard::MenuKey;
+use submenus::subentries;
+
+use super::files::{Action as FileAction, FileCommand as F, GraphCommand as GC};
 use super::{DockTab, Menu, Message, RightTab, Studio};
 use crate::{
     graph::{Arrangement, CameraAction},
@@ -13,6 +18,7 @@ use visual::graph::{DisconnectScope, Edit, Endpoint, Position};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Submenu {
     Export,
+    Graphs,
     Align,
     Connections,
     Zoom,
@@ -21,6 +27,8 @@ pub enum Submenu {
 #[derive(Clone, Copy, Debug)]
 pub enum Command {
     File(F),
+    Graph(GC),
+    Contrast,
     Undo,
     Copy,
     Cut,
@@ -35,6 +43,10 @@ pub enum Command {
     AddFrame,
     Frame(visual::graph::FrameId, super::FrameAction),
     CycleTab(bool),
+    CycleGraph(bool),
+    CycleNode { reverse: bool, extend: bool },
+    ConnectPins,
+    MenuBar,
     Nudge(crate::graph::Direction),
     Arrange(Arrangement),
     ToggleEnabled,
@@ -60,7 +72,14 @@ impl Command {
     pub(super) fn message(self, studio: &Studio) -> Option<Message> {
         let selected = !studio.selection.is_empty();
         match self {
+            Self::File(F::Revert) => studio
+                .workspace
+                .document()
+                .and_then(|document| document.path())
+                .map(|_| Message::File(FileAction::Command(F::Revert))),
             Self::File(command) => Some(Message::File(FileAction::Command(command))),
+            Self::Graph(command) => Some(Message::File(FileAction::Graph(command))),
+            Self::Contrast => Some(Message::Contrast),
             Self::Copy => selected.then_some(Message::Copy),
             Self::Cut => selected.then_some(Message::Cut),
             Self::Paste(position) => studio
@@ -112,6 +131,12 @@ impl Command {
                     ))
             }
             Self::CycleTab(reverse) => Some(Message::CycleTab(reverse)),
+            Self::MenuBar => Some(Message::MenuKey(MenuKey::Open)),
+            Self::CycleGraph(reverse) => Some(Message::CycleGraph(reverse)),
+            Self::CycleNode { reverse, extend } => Some(Message::CycleNode(reverse, extend)),
+            Self::ConnectPins => {
+                (studio.selection.len() == 2).then_some(Message::File(FileAction::OfferConnections))
+            }
             Self::Nudge(direction) => selected.then_some(Message::Nudge(direction)),
             Self::Arrange(arrangement) => (studio.selection.len() >= arrangement.minimum())
                 .then_some(Message::Arrange(arrangement)),
@@ -125,8 +150,8 @@ impl Command {
                 .map(|node| Message::SetBreakpoint(!node.properties().breakpoint)),
             Self::CloseTab => Some(Message::CloseGraph(studio.workspace.active)),
             Self::Snap => Some(Message::Snap),
-            Self::Undo => studio.session().can_undo().then_some(Message::Undo),
-            Self::Redo => studio.session().can_redo().then_some(Message::Redo),
+            Self::Undo => studio.workspace.can_undo().then_some(Message::Undo),
+            Self::Redo => studio.workspace.can_redo().then_some(Message::Redo),
             Self::Duplicate => selected.then_some(Message::Duplicate),
             Self::Delete => {
                 (selected || studio.selected_frame.is_some()).then_some(Message::Delete)
@@ -160,16 +185,16 @@ fn entries(menu: Menu) -> &'static [Entry] {
     match menu {
         Menu::File => &[
             A("New Project…", "", None),
-            A("New Graph…", "Ctrl+N", Some(C::File(F::New))),
-            A("New Sample Graph", "", Some(C::File(F::NewSample))),
-            A("Open Graph / Project…", "Ctrl+O", Some(C::File(F::Open))),
-            A("Open Recent…", "", None),
+            A("New Document", "Ctrl+N", Some(C::File(F::New))),
+            A("New Sample Document", "", Some(C::File(F::NewSample))),
+            A("Open Document…", "Ctrl+O", Some(C::File(F::Open))),
+            A("Open Recent…", "", Some(C::File(F::Recent))),
             A("Recover Unsaved Work…", "", Some(C::File(F::Recover))),
             D,
             A("Save", "Ctrl+S", Some(C::File(F::Save))),
             A("Save All", "Ctrl+Shift+S", Some(C::File(F::SaveAll))),
             A("Save As…", "Ctrl+Alt+S", Some(C::File(F::SaveAs))),
-            A("Revert to Saved…", "", None),
+            A("Revert to Saved…", "", Some(C::File(F::Revert))),
             D,
             G("Export", Submenu::Export),
             A("Project Settings…", "", None),
@@ -197,6 +222,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Preferences…", "", None),
         ],
         Menu::Graph => &[
+            G("Graphs", Submenu::Graphs),
             A("Add Node…", "Space", Some(C::SearchPalette)),
             A("Add Variable…", "", None),
             A("Add Function…", "", None),
@@ -271,7 +297,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             G("Zoom", Submenu::Zoom),
             A("Snap to Grid", "", Some(C::Snap)),
             A("Reset Workspace", "", None),
-            A("Dark High Contrast", "", None),
+            A("Dark High Contrast", "", Some(C::Contrast)),
         ],
         Menu::Tools => &[
             A("Godot Scene Picker…", "", None),
@@ -289,50 +315,6 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Report Issue…", "", None),
             A("About Frameworks…", "", Some(C::About)),
             A("Environment Info…", "", None),
-        ],
-    }
-}
-
-fn subentries(menu: Submenu) -> &'static [Entry] {
-    match menu {
-        Submenu::Export => &[
-            A("Rust Native Debug…", "", None),
-            A("Rust Native Release…", "", None),
-            A("Rust Source…", "", None),
-            A("Graph Document…", "", None),
-        ],
-        Submenu::Align => &[
-            A("Align Left", "", Some(C::Arrange(Arrangement::Left))),
-            A("Align Center", "", Some(C::Arrange(Arrangement::Center))),
-            A("Align Right", "", Some(C::Arrange(Arrangement::Right))),
-            A("Align Top", "", Some(C::Arrange(Arrangement::Top))),
-            A("Align Middle", "", Some(C::Arrange(Arrangement::Middle))),
-            A("Align Bottom", "", Some(C::Arrange(Arrangement::Bottom))),
-            A(
-                "Distribute Horizontally",
-                "",
-                Some(C::Arrange(Arrangement::Horizontal)),
-            ),
-            A(
-                "Distribute Vertically",
-                "",
-                Some(C::Arrange(Arrangement::Vertical)),
-            ),
-        ],
-        Submenu::Connections => &[
-            A("Connect Pins…", "", None),
-            A("Disconnect Selection", "", None),
-            A(
-                "Disconnect All Selected Pins",
-                "",
-                Some(C::DisconnectSelected),
-            ),
-        ],
-        Submenu::Zoom => &[
-            A("Zoom In", "", Some(C::Camera(CameraAction::ZoomIn))),
-            A("Zoom Out", "", Some(C::Camera(CameraAction::ZoomOut))),
-            A("Reset Zoom", "", Some(C::Camera(CameraAction::Reset))),
-            A("Frame All", "", Some(C::Camera(CameraAction::FrameAll))),
         ],
     }
 }
@@ -358,9 +340,9 @@ impl Menu {
 }
 
 impl Studio {
-    fn entry_panel(&self, entries: &[Entry]) -> Element<'_, Message> {
+    fn entry_panel(&self, entries: &[Entry], cursor: Option<usize>) -> Element<'_, Message> {
         let mut items = column![].spacing(1);
-        for entry in entries {
+        for (index, entry) in entries.iter().enumerate() {
             let (label, shortcut, message, selected) = match *entry {
                 Entry::Divider => {
                     items = items.push(
@@ -388,14 +370,16 @@ impl Studio {
                     row![
                         text(label).size(12),
                         space::horizontal(),
-                        text(shortcut).size(11).color(theme::MUTED),
+                        text(shortcut).size(11).color(theme::colors().muted),
                     ]
                     .align_y(iced::alignment::Vertical::Center),
                 )
                 .width(Fill)
                 .height(29)
                 .padding([4, 8])
-                .style(if selected {
+                .style(if cursor == Some(index) {
+                    |theme: &iced::Theme, status| theme::ringed(theme::selected(theme, status))
+                } else if selected {
                     theme::selected
                 } else {
                     theme::flat
@@ -407,9 +391,13 @@ impl Studio {
     }
 
     pub(super) fn menu_panel(&self, menu: Menu) -> Element<'_, Message> {
-        let mut panels = row![self.entry_panel(entries(menu))].spacing(3);
+        let outer = match self.submenu {
+            Some(_) => None,
+            None => self.menu_cursor,
+        };
+        let mut panels = row![self.entry_panel(entries(menu), outer)].spacing(3);
         if let Some(submenu) = self.submenu {
-            panels = panels.push(self.entry_panel(subentries(submenu)));
+            panels = panels.push(self.entry_panel(subentries(submenu), self.menu_cursor));
         }
         container(panels)
             .padding(iced::Padding {

@@ -25,7 +25,7 @@ pub(super) fn minimap(
         mini_quad(
             renderer,
             map.rect,
-            theme::DOCK,
+            theme::colors().dock,
             Some(Color::from_rgb8(109, 101, 88)),
             1.0,
             5.0,
@@ -44,7 +44,7 @@ pub(super) fn minimap(
             renderer,
             map.project(visible),
             Color::TRANSPARENT,
-            Some(theme::ACCENT),
+            Some(theme::colors().accent),
             0.8,
             0.0,
         );
@@ -98,7 +98,12 @@ pub(super) fn preview(
                         let mut bounds = node_bounds(node);
                         bounds.x += dx;
                         bounds.y += dy;
-                        quad(renderer, bounds, Color::TRANSPARENT, Some(theme::ACCENT));
+                        quad(
+                            renderer,
+                            bounds,
+                            Color::TRANSPARENT,
+                            Some(theme::colors().accent),
+                        );
                     }
                 }
             }
@@ -115,7 +120,7 @@ pub(super) fn preview(
                     renderer,
                     frame_bounds(rect),
                     Color::TRANSPARENT,
-                    Some(theme::ACCENT),
+                    Some(theme::colors().accent),
                 );
                 let dx =
                     (i64::from(rect.position().x()) - i64::from(original.position().x())) as f32;
@@ -126,7 +131,12 @@ pub(super) fn preview(
                         let mut bounds = node_bounds(node);
                         bounds.x += dx;
                         bounds.y += dy;
-                        quad(renderer, bounds, Color::TRANSPARENT, Some(theme::ACCENT));
+                        quad(
+                            renderer,
+                            bounds,
+                            Color::TRANSPARENT,
+                            Some(theme::colors().accent),
+                        );
                     }
                 }
             }
@@ -135,8 +145,8 @@ pub(super) fn preview(
             quad(
                 renderer,
                 marquee(start, point),
-                theme::ACCENT.scale_alpha(0.12),
-                Some(theme::ACCENT),
+                theme::colors().accent.scale_alpha(0.12),
+                Some(theme::colors().accent),
             );
         }
         Some(Gesture::Link {
@@ -175,7 +185,7 @@ pub(super) fn preview(
                         height: 2.0,
                     },
                 ] {
-                    quad(renderer, bounds, theme::ACCENT, None);
+                    quad(renderer, bounds, theme::colors().accent, None);
                 }
             }
         }
@@ -187,11 +197,11 @@ const GRID: f32 = 20.0;
 const MAJOR_EVERY: f32 = 5.0;
 
 pub(super) fn grid(renderer: &mut Renderer, camera: &Interaction, bounds: Rectangle) {
-    quad(renderer, bounds, theme::CANVAS, None);
+    quad(renderer, bounds, theme::colors().canvas, None);
     let step = (GRID * camera.zoom).max(8.0);
     for (spacing, width, color) in [
-        (step, 0.65, theme::GRID),
-        (step * MAJOR_EVERY, 0.8, theme::MAJOR_GRID),
+        (step, 0.65, theme::colors().grid),
+        (step * MAJOR_EVERY, 0.8, theme::colors().major_grid),
     ] {
         let mut x = bounds.x + camera.offset.x.rem_euclid(spacing);
         while x < bounds.x + bounds.width {

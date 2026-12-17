@@ -30,31 +30,48 @@ impl Studio {
             .workspace
             .documents()
             .iter()
-            .find(|document| document.path() == Some(loaded.path.as_path()))
+            .find(|document| {
+                document
+                    .path()
+                    .is_some_and(|path| storage::same_file(path, &loaded.path))
+            })
             .map(|document| document.key());
         if let Some(key) = existing {
             self.files.dialog = None;
             self.workspace.activate(key);
-            return self.shown("That file is already open");
+            let noted = self.note_recent(&loaded.path);
+            return Task::batch([noted, self.shown("That file is already open")]);
         }
         let name = match loaded.path.file_stem() {
             Some(stem) => stem.to_string_lossy().into_owned(),
             None => storage::display(&loaded.path),
         };
         let binding = Binding {
-            path: loaded.path,
+            path: loaded.path.clone(),
             base: loaded.base,
         };
         match self.workspace.adopt(&loaded.document, name, Some(binding)) {
             Ok(_key) => {
                 self.files.dialog = None;
-                self.shown("Document opened")
+                Task::batch([
+                    self.note_recent(&loaded.path),
+                    self.shown("Document opened"),
+                ])
             }
             Err(error) => {
-                browser.fail(error.message(), None);
+                if let Some(Dialog::Browse(browser)) = &mut self.files.dialog {
+                    browser.fail(error.message(), None);
+                }
                 Task::none()
             }
         }
+    }
+
+    fn refuse_choice(&mut self, message: &'static str) -> Task<Message> {
+        if let Some(Dialog::Browse(browser)) = &mut self.files.dialog {
+            browser.fail(message, None);
+        }
+        Task::none()
     }
 
     pub(super) fn submit_dialog(&mut self) -> Task<Message> {
@@ -74,25 +91,22 @@ impl Studio {
         if let Some(parent) = path.parent() {
             self.files.folder = parent.to_path_buf();
         }
-        match browser.purpose() {
+        let purpose = browser.purpose();
+        match purpose {
             Purpose::Open => {
                 let generation = browser.wait();
-                self.background(move || Action::Loaded(generation, storage::load(&Disk, &path)))
+                let lost = Action::Loaded(generation, Err(StoreError::Interrupted));
+                self.background(lost, move || {
+                    Action::Loaded(generation, storage::load(&Disk, &path))
+                })
             }
             Purpose::Save { key, after } => {
                 let path = match storage::resolve(&path) {
                     Ok(path) => path,
-                    Err(error) => {
-                        browser.fail(error.message(), None);
-                        return Task::none();
-                    }
+                    Err(error) => return self.refuse_choice(error.message()),
                 };
-                let claimed = self.workspace.documents().iter().any(|document| {
-                    document.key() != key && document.path() == Some(path.as_path())
-                });
-                if claimed {
-                    browser.fail("That file is open in another document.", None);
-                    return Task::none();
+                if self.claimed_elsewhere(key, &path) {
+                    return self.refuse_choice("That file is open in another document.");
                 }
                 let own = self
                     .workspace
@@ -100,7 +114,15 @@ impl Studio {
                     .and_then(|document| document.binding())
                     .filter(|binding| binding.path == path)
                     .map(|binding| binding.base);
-                let replace = own.is_none() && path.exists();
+                // What the user is asked about is what may later be replaced.
+                let expect = match own {
+                    Some(base) => Expect::Matches(base),
+                    None => match storage::observe(&Disk, &path) {
+                        Ok(expect) => expect,
+                        Err(error) => return self.refuse_choice(error.message()),
+                    },
+                };
+                let replace = own.is_none() && expect != Expect::Absent;
                 let outside = match &self.files.root {
                     Some(root) => !path.starts_with(root),
                     None => true,
@@ -110,18 +132,13 @@ impl Studio {
                         key,
                         after,
                         path,
-                        replace,
+                        expect,
                         outside,
                     });
                     return Task::none();
                 }
                 self.files.dialog = None;
-                self.publish(
-                    key,
-                    after,
-                    path,
-                    own.map_or(Expect::Absent, Expect::Matches),
-                )
+                self.publish(key, after, path, expect)
             }
         }
     }

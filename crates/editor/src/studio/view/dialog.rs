@@ -1,7 +1,10 @@
 //! Modal surfaces for file decisions, drawn inside the editor window.
 
+mod documents;
+mod graphs;
+
 use super::{action, line};
-use crate::storage::{self, draft};
+use crate::storage::{self, Expect, draft};
 use crate::studio::files::{
     Action, After, Browser, Choice, Control, Dialog, NAME_ID, Purpose, Recovery,
 };
@@ -77,7 +80,7 @@ fn card<'a>(title: &'a str, body: Column<'a, Message>) -> Element<'a, Message> {
 }
 
 fn message_text(content: &str) -> Element<'_, Message> {
-    text(content).size(13).color(theme::TEXT).into()
+    text(content).size(13).color(theme::colors().text).into()
 }
 
 impl Studio {
@@ -90,11 +93,22 @@ impl Studio {
             Dialog::Conflict { key, .. } => self.conflict(*key, buttons),
             Dialog::Confirm {
                 path,
-                replace,
+                expect,
                 outside,
                 ..
-            } => confirm(path, *replace, *outside, buttons),
+            } => confirm(
+                path,
+                matches!(expect, Expect::Matches(_)),
+                *outside,
+                buttons,
+            ),
             Dialog::Recovery(recovery) => recover(recovery, buttons),
+            Dialog::Upgrade { path, .. } => documents::upgrade(path, buttons),
+            Dialog::Recent(list) => documents::recent(list, buttons),
+            Dialog::Revert(question) => self.revert(question, buttons),
+            Dialog::Connect(list) => graphs::connections(list, buttons),
+            Dialog::GraphName(form) => graphs::name_form(form),
+            Dialog::DeleteGraph { tab } => self.deletion(*tab, buttons),
             Dialog::Notice {
                 title,
                 message,
@@ -106,7 +120,7 @@ impl Studio {
                     text(path)
                         .size(12)
                         .wrapping(text::Wrapping::Glyph)
-                        .color(theme::MUTED),
+                        .color(theme::colors().muted),
                     row![
                         space::horizontal(),
                         buttons.primary("Close", Control::Cancel)
@@ -133,7 +147,7 @@ impl Studio {
         card(
             "Save changes?",
             column![
-                text(self.document_name(key)).size(14).color(theme::ACCENT),
+                text(self.document_name(key)).size(14).color(theme::colors().accent),
                 message_text(
                     "This document has changes that are not saved. Discarding them cannot be undone."
                 ),
@@ -153,7 +167,7 @@ impl Studio {
         card(
             "The file changed on disk",
             column![
-                text(self.document_name(key)).size(14).color(theme::ACCENT),
+                text(self.document_name(key)).size(14).color(theme::colors().accent),
                 message_text(
                     "Another program changed or removed this file since it was opened or last saved. Cancel keeps both the file and your changes as they are."
                 ),
@@ -180,7 +194,7 @@ fn confirm(
         text(storage::display(path))
             .size(12)
             .wrapping(text::Wrapping::Glyph)
-            .color(theme::MUTED)
+            .color(theme::colors().muted)
     ]
     .spacing(12);
     if replace {
@@ -219,7 +233,7 @@ fn browse(browser: &Browser) -> Element<'_, Message> {
             text(if entry.folder { "›" } else { "◇" })
                 .size(12)
                 .width(12)
-                .color(theme::ACCENT),
+                .color(theme::colors().accent),
         );
         button(content.push(text(label.to_owned()).size(12)))
             .width(Fill)
@@ -258,7 +272,7 @@ fn browse(browser: &Browser) -> Element<'_, Message> {
         container(scrollable(rows).height(Fill).width(Fill))
             .height(LIST_HEIGHT)
             .padding(4)
-            .style(|_| theme::surface(theme::DOCK)),
+            .style(|_| theme::surface(theme::colors().dock)),
         text_input("File name", browser.name())
             .id(NAME_ID)
             .size(13)
@@ -267,16 +281,35 @@ fn browse(browser: &Browser) -> Element<'_, Message> {
             .on_submit(file(Action::Submit)),
     ]
     .spacing(10);
+    let (more, unreadable) = browser.omitted();
+    if more > 0 {
+        let note = row![
+            text(more).size(11),
+            text("more entries are not listed. Type a file name to open one of them.")
+                .size(11)
+                .color(theme::colors().muted),
+        ];
+        body = body.push(note.spacing(5).wrap());
+    }
+    if unreadable > 0 {
+        let note = row![
+            text(unreadable).size(11),
+            text("entries in this folder could not be read.")
+                .size(11)
+                .color(theme::colors().muted),
+        ];
+        body = body.push(note.spacing(5).wrap());
+    }
     if let Some((error, at)) = browser.error() {
-        let mut notice = row![text(error).size(12).color(theme::RED)].spacing(6);
+        let mut notice = row![text(error).size(12).color(theme::colors().red)].spacing(6);
         if let Some(number) = at {
-            notice = notice.push(text("Line").size(12).color(theme::RED));
-            notice = notice.push(text(number).size(12).color(theme::RED));
+            notice = notice.push(text("Line").size(12).color(theme::colors().red));
+            notice = notice.push(text(number).size(12).color(theme::colors().red));
         }
         body = body.push(notice.wrap());
     }
     if browser.busy() {
-        body = body.push(text("Reading…").size(12).color(theme::MUTED));
+        body = body.push(text("Reading…").size(12).color(theme::colors().muted));
     }
     card(
         title,
@@ -317,13 +350,13 @@ fn draft_row(
             };
             let mut summary = row![
                 text(saved.document.graphs.len()).size(11),
-                text("graphs ·").size(11).color(theme::MUTED),
+                text("graphs ·").size(11).color(theme::colors().muted),
                 text(nodes).size(11),
-                text("nodes").size(11).color(theme::MUTED),
+                text("nodes").size(11).color(theme::colors().muted),
             ]
             .spacing(5);
             if let Some(graph) = saved.document.graphs.first() {
-                summary = summary.push(text(&*graph.name).size(11).color(theme::MUTED));
+                summary = summary.push(text(&*graph.name).size(11).color(theme::colors().muted));
             }
             content = content.push(summary);
             let mut buttons =
@@ -338,11 +371,11 @@ fn draft_row(
         }
         Err(error) => {
             content = content
-                .push(text(error.message()).size(12).color(theme::RED))
+                .push(text(error.message()).size(12).color(theme::colors().red))
                 .push(
                     text(storage::display(&found.file))
                         .size(11)
-                        .color(theme::MUTED),
+                        .color(theme::colors().muted),
                 )
                 .push(keys.secondary(discard, Control::Recovery(Choice::Discard(index))));
         }
@@ -350,7 +383,7 @@ fn draft_row(
     container(content)
         .padding(10)
         .width(Fill)
-        .style(|_| theme::surface(theme::DOCK))
+        .style(|_| theme::surface(theme::colors().dock))
         .into()
 }
 
@@ -363,6 +396,15 @@ fn recover(recovery: &Recovery, buttons: Buttons) -> Element<'_, Message> {
             recovery.armed() == Some(index),
             buttons,
         ));
+    }
+    if recovery.more() > 0 {
+        let note = row![
+            text(recovery.more()).size(11),
+            text("more drafts will be listed after these are handled.")
+                .size(11)
+                .color(theme::colors().muted),
+        ];
+        rows = rows.push(note.spacing(5));
     }
     card(
         "Recover unsaved work",

@@ -17,8 +17,7 @@ impl Studio {
             let revision = self.session().revision();
             if let Err(error) = self
                 .workspace
-                .session_mut()
-                .delete_nodes(revision, &self.selection)
+                .edit(|session| session.delete_nodes(revision, &self.selection))
             {
                 self.status = error.message();
                 return;
@@ -79,8 +78,7 @@ impl Studio {
         let revision = self.workspace.session().revision();
         let result = self
             .workspace
-            .session_mut()
-            .paste_fragment(revision, fragment, position);
+            .edit(|session| session.paste_fragment(revision, fragment, position));
         if cascade && result.is_ok() {
             self.paste_offset = self.paste_offset.saturating_add(PASTE_STEP);
         }
@@ -91,11 +89,13 @@ impl Studio {
         let result =
             Fragment::capture(self.session().graph(), &self.selection).and_then(|fragment| {
                 let revision = self.session().revision();
-                self.workspace.session_mut().paste_fragment(
-                    revision,
-                    &fragment,
-                    Self::offset(&fragment, PASTE_STEP)?,
-                )
+                self.workspace.edit(|session| {
+                    session.paste_fragment(
+                        revision,
+                        &fragment,
+                        Self::offset(&fragment, PASTE_STEP)?,
+                    )
+                })
             });
         self.finish_paste(result);
     }
@@ -108,8 +108,7 @@ impl Studio {
         let revision = self.session().revision();
         match self
             .workspace
-            .session_mut()
-            .delete_nodes(revision, &self.selection)
+            .edit(|session| session.delete_nodes(revision, &self.selection))
         {
             Ok(()) => {
                 self.select(None);
@@ -123,8 +122,7 @@ impl Studio {
         let revision = self.session().revision();
         self.status = match self
             .workspace
-            .session_mut()
-            .disconnect_nodes(revision, &self.selection)
+            .edit(|session| session.disconnect_nodes(revision, &self.selection))
         {
             Ok(()) => "Selection disconnected",
             Err(error) => error.message(),
@@ -133,9 +131,10 @@ impl Studio {
 
     fn apply_positions(&mut self, result: Result<Vec<(NodeId, Position)>, GraphError>) {
         let revision = self.session().revision();
-        self.status = match result
-            .and_then(|moves| self.workspace.session_mut().move_nodes(revision, moves))
-        {
+        self.status = match result.and_then(|moves| {
+            self.workspace
+                .edit(|session| session.move_nodes(revision, moves))
+        }) {
             Ok(()) => "Selection moved",
             Err(error) => error.message(),
         };

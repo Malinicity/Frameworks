@@ -1,5 +1,5 @@
 use super::files::Action;
-use super::{DOCK_SCROLL_ID, Message, RightTab, Studio, keys};
+use super::{DOCK_SCROLL_ID, MenuKey, Message, RightTab, Studio, keys};
 use crate::graph::CameraRequest;
 use iced::{Task, widget::operation};
 use visual::graph::{Edit, GraphError, Position};
@@ -19,11 +19,15 @@ impl Studio {
             Message::DockScroll(..)
                 | Message::Menu(_)
                 | Message::Submenu(_)
+                | Message::MenuKey(_)
+                | Message::Shortcut(super::Command::MenuBar)
+                | Message::File(Action::Default)
                 | Message::Search(_)
                 | Message::Name(_)
         ) {
             self.menu = None;
             self.submenu = None;
+            self.menu_cursor = None;
         }
         if !matches!(message, Message::DockScroll(..)) {
             self.context = None;
@@ -38,6 +42,10 @@ impl Studio {
         }
         let revision = self.session().revision();
         match message {
+            Message::MenuKey(key) => return self.menu_key(key),
+            Message::File(Action::Default) if self.menu.is_some() => {
+                return self.menu_key(MenuKey::Activate);
+            }
             Message::File(action) => return self.file_action(action),
             Message::DockScroll(dock, graph, offset) => {
                 if self.dock == dock && self.workspace.active == graph {
@@ -83,6 +91,8 @@ impl Studio {
                 let next = self.workspace.next_open(reverse);
                 return self.update(Message::OpenGraph(next));
             }
+            Message::CycleGraph(reverse) => return self.cycle_graph(reverse),
+            Message::CycleNode(reverse, extend) => return self.cycle_node(reverse, extend),
             Message::Nudge(direction) => self.nudge_selection(direction),
             Message::AddFrame => self.add_frame(),
             Message::FrameContext(tab, expected, id, action) => {
@@ -131,7 +141,26 @@ impl Studio {
                 self.right = RightTab::Palette;
                 self.inspector = true;
             }
+            Message::GraphMenu(tab) => {
+                self.graph_menu = if self.graph_menu == tab { None } else { tab };
+            }
+            Message::Contrast => {
+                let chosen = crate::theme::contrast().toggled();
+                crate::theme::set_contrast(chosen);
+                self.status = match chosen {
+                    crate::theme::Contrast::High => "Dark High Contrast on",
+                    crate::theme::Contrast::Standard => "Dark High Contrast off",
+                };
+                // One short line in the state folder; a failure only loses
+                // the preference for the next start.
+                if let Some(file) = &self.preferences
+                    && let Err(error) = crate::storage::preferences::write(file, chosen)
+                {
+                    self.status = error.message();
+                }
+            }
             Message::OpenGraph(tab) => {
+                self.graph_menu = None;
                 let old = self.workspace.active;
                 self.workspace.open(tab);
                 if old != self.workspace.active {
@@ -159,9 +188,11 @@ impl Studio {
             Message::Menu(menu) => {
                 self.menu = (self.menu != Some(menu)).then_some(menu);
                 self.submenu = None;
+                self.menu_cursor = None;
             }
             Message::Submenu(menu) => {
                 self.submenu = (self.submenu != Some(menu)).then_some(menu);
+                self.menu_cursor = None;
             }
             Message::Right(tab) => {
                 self.add_position = None;
@@ -245,13 +276,16 @@ impl Studio {
             Message::Duplicate => self.duplicate_selection(),
             Message::Undo | Message::Redo => {
                 let result = if matches!(message, Message::Undo) {
-                    self.workspace.session_mut().undo(revision)
+                    self.workspace.undo(revision)
                 } else {
-                    self.workspace.session_mut().redo(revision)
+                    self.workspace.redo(revision)
                 };
+                if result == Ok(true) {
+                    return self.shown("History updated in another graph");
+                }
                 self.refresh_selection();
                 self.status = match result {
-                    Ok(()) => "History updated · new revision",
+                    Ok(_) => "History updated · new revision",
                     Err(error) => error.message(),
                 };
             }

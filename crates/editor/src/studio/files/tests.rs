@@ -10,7 +10,10 @@ use visual::graph::{Edit, GraphError, Kind};
 
 mod closing;
 mod conflicts;
+mod documents;
 mod drafts;
+mod graphs;
+mod operations;
 
 type Outcome = Result<(), Box<dyn Error>>;
 
@@ -74,12 +77,19 @@ impl Editor {
         self.run(work)
     }
 
-    fn run(&mut self, work: Option<Box<dyn FnOnce() -> Action + Send>>) -> bool {
+    fn run(&mut self, work: Option<super::Work>) -> bool {
         let Some(work) = work else {
             return false;
         };
-        self.act(work());
+        self.act((work.run)());
         true
+    }
+
+    /// The worker of the oldest pending work dies without reporting.
+    fn lose(&mut self) {
+        if let Some(work) = self.studio.files.pending.pop_front() {
+            self.act(work.lost);
+        }
     }
 
     fn save_as(&mut self, name: &str) {
@@ -245,7 +255,7 @@ fn an_occupied_destination_needs_explicit_replacement() -> Outcome {
     assert!(matches!(
         editor.dialog(),
         Some(Dialog::Confirm {
-            replace: true,
+            expect: crate::storage::Expect::Matches(_),
             outside: false,
             ..
         })
@@ -278,7 +288,7 @@ fn a_destination_outside_the_root_needs_confirmation() -> Outcome {
     assert!(matches!(
         editor.dialog(),
         Some(Dialog::Confirm {
-            replace: false,
+            expect: crate::storage::Expect::Absent,
             outside: true,
             ..
         })

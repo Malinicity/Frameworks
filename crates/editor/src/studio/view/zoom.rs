@@ -85,7 +85,7 @@ impl Widget<Message, Theme, Renderer> for Readout<'_> {
             renderer.fill_paragraph(
                 paragraph,
                 Point::new(bounds.x, bounds.y + 1.0),
-                theme::TEXT,
+                theme::colors().text,
                 clip,
             );
         }

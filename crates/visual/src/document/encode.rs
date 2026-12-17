@@ -2,10 +2,13 @@
 
 use super::names::{KINDS, PINS, TARGETS, name};
 use super::{
-    CATALOG_VERSION, DocumentData, FormatError, MAX_BYTES, NamedGraph, Problem, SCHEMA_VERSION,
+    CATALOG_VERSION, DocumentData, FormatError, MAX_BYTES, MAX_EDGES, MAX_GRAPHS, MAX_NODES,
+    NamedGraph, Problem, SCHEMA_VERSION, valid_graph_name,
 };
+use crate::graph::ImportError;
 
 pub fn encode(document: &DocumentData) -> Result<String, FormatError> {
+    admit(document)?;
     let mut out = Writer(String::new());
     let records: usize = document
         .graphs
@@ -16,21 +19,54 @@ pub fn encode(document: &DocumentData) -> Result<String, FormatError> {
         .try_reserve(records.saturating_mul(48).saturating_add(256))
         .map_err(|_| whole(Problem::Exhausted))?;
     out.word("frameworks-document ")
-        .number(SCHEMA_VERSION)
+        .number(document.schema())
         .line();
     out.word("catalog core ").number(CATALOG_VERSION).line();
     out.word("document ").identity(document.id.number()).line();
-    if document.graphs.is_empty() {
-        return Err(whole(Problem::EmptyDocument));
+    if document.schema() == SCHEMA_VERSION {
+        out.word("graphs next=").number(document.next_graph).line();
     }
     for graph in &document.graphs {
         out.graph(graph)?;
+        if out.0.len() > MAX_BYTES {
+            return Err(whole(Problem::TooLarge));
+        }
     }
     out.word("end document").line();
     if out.0.len() > MAX_BYTES {
         return Err(whole(Problem::TooLarge));
     }
     Ok(out.0)
+}
+
+/// Refuse to write what the decoder would refuse to read.
+fn admit(document: &DocumentData) -> Result<(), FormatError> {
+    let graphs = &document.graphs;
+    if graphs.is_empty() {
+        return Err(whole(Problem::EmptyDocument));
+    }
+    if graphs.len() > MAX_GRAPHS {
+        return Err(whole(Problem::TooManyGraphs));
+    }
+    for (index, graph) in graphs.iter().enumerate() {
+        if !valid_graph_name(&graph.name) {
+            return Err(whole(Problem::InvalidName));
+        }
+        if graphs.iter().take(index).any(|other| other.id == graph.id) {
+            return Err(whole(Problem::DuplicateGraph));
+        }
+        if graph.id.number() >= document.next_graph {
+            return Err(whole(Problem::GraphCounter));
+        }
+        let data = &graph.data;
+        if data.nodes.len() > MAX_NODES
+            || data.edges.len() > MAX_EDGES
+            || data.frames.len() > MAX_NODES
+        {
+            return Err(whole(Problem::Import(ImportError::Capacity)));
+        }
+    }
+    Ok(())
 }
 
 const fn whole(problem: Problem) -> FormatError {

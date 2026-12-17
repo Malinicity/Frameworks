@@ -16,9 +16,9 @@ pub(super) use wire::WireShape;
 pub(super) fn tint(ty: ValueType) -> Color {
     match ty {
         ValueType::Execution => Color::from_rgb8(224, 222, 216),
-        ValueType::Float => theme::DATA,
-        ValueType::Boolean => theme::RED,
-        ValueType::Text => theme::ACCENT,
+        ValueType::Float => theme::colors().data,
+        ValueType::Boolean => theme::colors().red,
+        ValueType::Text => theme::colors().accent,
     }
 }
 
@@ -87,10 +87,10 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, d
         &Path::rounded_rectangle(point + SHADOW_OFFSET, metrics, CORNER_RADIUS.into()),
         Color::BLACK.scale_alpha(shadow_alpha(paint.shadows)),
     );
-    frame.fill(&body, theme::NODE.scale_alpha(opacity));
+    frame.fill(&body, theme::colors().node.scale_alpha(opacity));
     frame.stroke(
         &body,
-        Stroke::default().with_color(theme::NODE_BORDER.scale_alpha(opacity)),
+        Stroke::default().with_color(theme::colors().node_border.scale_alpha(opacity)),
     );
     frame.fill(
         &Path::new(|path| {
@@ -110,7 +110,7 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, d
     );
     if node.properties().breakpoint {
         let dot = Path::circle(point + Vector::new(1.0, 5.0), 5.0);
-        frame.fill(&dot, theme::RED);
+        frame.fill(&dot, theme::colors().red);
         frame.stroke(&dot, Stroke::default().with_color(Color::WHITE));
     }
     let text = detail != Detail::Bare;
@@ -135,7 +135,7 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, d
             &title,
             Point::new(point.x + 12.0, point.y + 7.0),
             13.0,
-            theme::TEXT.scale_alpha(opacity),
+            theme::colors().text.scale_alpha(opacity),
         );
     }
     for (output, pins) in [(false, node.kind().inputs()), (true, node.kind().outputs())] {
@@ -157,7 +157,7 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, d
                 if linked {
                     tint(*ty).scale_alpha(opacity)
                 } else {
-                    theme::NODE.scale_alpha(opacity)
+                    theme::colors().node.scale_alpha(opacity)
                 },
             );
             frame.stroke(
@@ -191,7 +191,7 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, d
                 content: pin.label().to_owned(),
                 position,
                 size: 11.5.into(),
-                color: theme::TEXT.scale_alpha(opacity),
+                color: theme::colors().text.scale_alpha(opacity),
                 align_x: if output {
                     iced::advanced::text::Alignment::Right
                 } else {
@@ -227,7 +227,7 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, d
                         content: content.to_owned(),
                         position: Point::new(point.x + right, point.y - 5.0),
                         size: defaults::SIZE.into(),
-                        color: theme::MUTED.scale_alpha(opacity),
+                        color: theme::colors().muted.scale_alpha(opacity),
                         align_x: iced::advanced::text::Alignment::Right,
                         ..Default::default()
                     });

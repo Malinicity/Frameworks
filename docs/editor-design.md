@@ -182,12 +182,12 @@ Canon 12.4–12.6 requires a declarative, Git-readable format with canonical ord
 
 - **Unit:** one `.fwdoc` file is one document. A document owns its persistent identity and an ordered list of named graphs. One file means one atomic replacement; no multi-file transaction is introduced.
 - **Encoding:** UTF-8, LF on write, LF or CRLF on read. Text values are double-quoted with `\"`, `\\`, `\n`, `\r`, `\t` and `\u{hex}` escapes.
-- **Versions:** the first line is `frameworks-document <schema>` and the second `catalog core <version>`. Schema and catalog versions evolve independently. Only schema 1 with catalog 1 exists.
+- **Versions:** the first line is `frameworks-document <schema>` and the second `catalog core <version>`. Schema and catalog versions evolve independently. Catalog 1 exists, with schemas 1 and 2. Schema 2 adds exactly one line after `document`: `graphs next=<N>`, the graph identity counter. A document whose counter equals its highest graph identity plus one is written as schema 1, byte for byte as before; schema 2 is used only when a deleted graph would otherwise let its identity be issued again.
 - **Identity:** `document` carries a random 128-bit identity created once. Graph, node, edge and frame identities are integers that are never derived from names or coordinates and never reused: each graph stores its allocation counters, so holes left by deletions survive a round trip.
 - **Order:** graphs in document order; nodes, edges, placements and frames by ascending identity. The same content always serializes to the same bytes.
 - **Semantic and layout data are separate sections** of each graph. Moving a node changes one `place` line and no semantic line.
 - **Personal state is not stored:** selection, camera, open tabs, panel layout and clipboard never reach the file and never make a document dirty.
-- **History is not stored.** Save and Save As keep the in-memory history; Open and Recover start an empty one. Frame members that only history can restore are written without those members.
+- **History is not stored.** Each open document owns one ordered history that covers node edits of all its graphs and graph creation, renaming, duplication and deletion; Undo takes the newest step and brings the affected graph forward. Save and Save As keep the in-memory history; Open, Recover and Revert to Saved start an empty one. Frame members that only history can restore are written without those members.
 - **Catalog dependency:** kinds, pins and targets are written as stable lowercase names mapped explicitly to domain enums.
 
 ```text
@@ -211,10 +211,10 @@ end document
 
 ### Admission and compatibility
 
-- Bounds are checked before allocation: 32 MiB per file, 4 KiB per line, 64 graphs, and per graph the editor's identity capacity for nodes and frames. Duplicate or out-of-order identities, counters below a stored identity, invalid pins, dangling endpoints, type mismatches, data cycles, a second link on an execution output and missing terminators reject the whole file.
+- Bounds are checked before allocation: 32 MiB per file, 256 KiB per line, 64 graphs, and per graph the editor's identity capacity for nodes and frames. Duplicate or out-of-order identities, counters below a stored identity, invalid pins, dangling endpoints, type mismatches, data cycles, a second link on an execution output and missing terminators reject the whole file.
 - Parsing builds a separate candidate. The workspace changes only after the candidate is complete and valid; a failed open leaves every open document, selection and history as it was.
 - A newer schema or catalog, and any record or name this version does not know, rejects the file with a line-numbered diagnostic. The file is not opened, so it cannot be rewritten without the unknown data.
-- Migration policy: a future schema reader keeps the schema 1 reader, converts into the current snapshot type and marks the document dirty; the first overwrite of an older file requires explicit confirmation and a backup copy next to it. No migration engine exists until a second schema does.
+- Migration policy: both schemas are read by one decoder into the same snapshot type and opening never writes. Replacing a schema 1 file with schema 2 requires explicit confirmation; before the replacement, the current bytes are written and verified as `<name>.v1.bak` (numbered if that name holds something else). Declining leaves the file untouched and the document dirty.
 
 ### Dirty state
 
@@ -223,22 +223,31 @@ Every recorded history entry receives a session-unique token; a graph's content 
 ### Publication and recovery
 
 - Save serializes a snapshot, writes it to a new staging file in the destination directory, syncs and re-reads it, revalidates the destination against the expected base (absent, or the length and hash that were loaded or last written) and publishes with a no-clobber link for new files or a replacing rename for existing ones. The original is never deleted first.
-- Guarantees: a failed publication leaves the previous file intact. Not guaranteed: compare-and-swap against a writer that changes the file between revalidation and rename, hard-link aliases, and durability of the directory entry across power loss.
+- Guarantees: a failed publication leaves the previous file intact. An overwrite holds the destination open without write sharing from the base check until the rename has finished, so an ordinary writer cannot slip in between on Windows; a confirmation to replace a file covers only the content that was observed when it was asked. Hard-link aliases of an open file are recognized when opening. Each background operation has its own identity, so a lost or late completion cannot be attributed to another one. Not guaranteed: exclusion of programs that rename over the file in that window, compare-and-swap on filesystems without share modes, and durability of the directory entry across power loss.
 - Paths are canonicalized (symlinks, junctions and on-disk case resolved) before comparison and before the project-root check. Locations outside the root need explicit confirmation.
-- Recovery drafts live in the per-user state directory, never next to the document. A draft holds the path, the base it started from and a checksummed snapshot, is rewritten on a debounce while the document is dirty and is removed only after a verified save or an explicit discard. Recovering opens a new dirty session; if the file changed since the draft's base, the recovered session is unbound from the path so both versions are kept.
+- Recovery drafts live in the per-user state directory, never next to the document. A draft holds the path, the base it started from and a checksummed snapshot, is rewritten on a debounce while the document is dirty and is removed only after a verified save or an explicit discard. Recovering first claims the draft by renaming it and verifying its content, so two editors cannot restore the same one; discarding removes only the content that was listed. Recovering opens a new dirty session; if the file changed since the draft's base, the recovered session is unbound from the path so both versions are kept.
 
 ## Working with documents
 
 | Action | Menu | Shortcut |
 |---|---|---|
-| New document / new sample | File > New Graph… / New Sample Graph | Ctrl+N |
-| Open | File > Open Graph / Project… | Ctrl+O |
+| New document / new sample | File > New Document / New Sample Document | Ctrl+N / — |
+| Open / Open Recent | File > Open Document… / Open Recent… | Ctrl+O / — |
 | Save / Save As / Save All | File | Ctrl+S / Ctrl+Alt+S / Ctrl+Shift+S |
+| Revert to saved | File > Revert to Saved… (bound documents) | — |
 | Close tab / close document | File | Ctrl+W / — |
 | Recover unsaved work | File > Recover Unsaved Work… | offered at startup |
+| New / rename / duplicate / delete graph | Graph > Graphs, Explorer row `⋯` or right click | Ctrl+Shift+N / Ctrl+Shift+R / Ctrl+Shift+D / Ctrl+Shift+Del |
+| Next / previous graph of the document | Graph > Graphs | Ctrl+PageDown / Ctrl+PageUp |
+| Select next / previous node (Shift adds) | Graph > Connections | PageDown / PageUp, with the canvas focused |
+| Connect two selected nodes | Graph > Connections > Connect Pins… | Ctrl+L |
+| Menu bar from the keyboard | — | Ctrl+M, then arrows, Enter, Escape |
+| Dark high contrast | View > Dark High Contrast | — |
 | Exit | File > Exit, window button | Alt+F4 |
 
-The tab strip holds graphs of every open document; a dot marks unsaved changes and the status bar names the active document and its state. Closing the last tab of a document closes the document. Saving outside the folder Frameworks was started in asks first. Recovery drafts are kept in `%LOCALAPPDATA%\Frameworks\recovery`, or under `FRAMEWORKS_STATE` when that variable is set.
+The tab strip holds graphs of every open document; a dot marks unsaved changes and the status bar names the active document and its state. Closing the last tab of a document closes the document. Closing a tab never deletes a graph; deleting a graph is a separate, undoable command and the last graph of a document cannot be deleted. Graph names are unique within a document, compared case-insensitively. Saving outside the folder Frameworks was started in asks first. Recovery drafts are kept in `%LOCALAPPDATA%\Frameworks\recovery`, or under `FRAMEWORKS_STATE` when that variable is set. The list of recent documents (`recent.txt`) and interface preferences (`preferences.txt`) are kept in the same state folder, never in documents.
+
+Dark High Contrast is a second set of values for the same color tokens in `theme.rs`; layout, iconography and hues do not change. Ctrl+M opens the menu bar because Windows answers F10 with a modal loop for its own system menu. Accessibility limit: Iced 0.14 publishes no accessibility tree, so screen readers cannot read the editor; that needs upstream support or an owner decision about dependencies.
 
 ## Canvas composition
 
