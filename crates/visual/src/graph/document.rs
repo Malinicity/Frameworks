@@ -151,7 +151,7 @@ pub(super) fn carried(output: ValueType, input: ValueType) -> Result<ValueType, 
     match (output, input) {
         (ValueType::Unknown, _) | (_, ValueType::Unknown) if !execution => Ok(ValueType::Unknown),
         _ if output == input => Ok(output),
-        (ValueType::Integer, ValueType::Float) => Err(GraphError::NeedsConversion),
+        (ValueType::INTEGER, ValueType::FLOAT) => Err(GraphError::NeedsConversion),
         _ => Err(GraphError::IncompatibleType),
     }
 }

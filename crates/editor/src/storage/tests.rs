@@ -137,7 +137,7 @@ fn long_paths_roundtrip() -> Outcome {
     assert!(path.as_os_str().len() > 260);
     create(&path, "Deep")?;
     assert_eq!(
-        load(&Disk, &path).map_err(Failure)?.document,
+        *load(&Disk, &path).map_err(Failure)?.document,
         document("Deep")
     );
     Ok(())

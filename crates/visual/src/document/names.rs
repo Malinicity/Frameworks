@@ -1,6 +1,7 @@
 //! Stable textual names of catalog values. Display labels may change; these do not.
 
-use crate::graph::{DataType, Kind, Pin, SymbolId, Target};
+use super::values::{read_type, write_type};
+use crate::graph::{DataType, Kind, Operation, Pin, SymbolId, Target};
 
 pub(super) const TYPES: [(DataType, &str); 4] = [
     (DataType::Float, "f32"),
@@ -32,15 +33,66 @@ const REFERRING: [(Referring, &str); 5] = [
     (Kind::Return, "return="),
 ];
 
-/// The kind a schema 3 record names.
-pub(super) fn kind(word: &str) -> Option<Kind> {
-    if let Some(found) = value(&KINDS, word).or_else(|| value(&TYPED_KINDS, word)) {
-        return Some(found);
-    }
-    REFERRING.iter().find_map(|(make, prefix)| {
+/// Kinds that refer to a declaration and exist from schema 4 on.
+const EXTENDED: [(Referring, &str); 11] = [
+    (Kind::Make, "make="),
+    (Kind::Break, "break="),
+    (Kind::Field, "field="),
+    (Kind::With, "with="),
+    (Kind::Switch, "switch="),
+    (Kind::Equal, "equal="),
+    (Kind::Emit, "emit="),
+    (Kind::Handler, "handler="),
+    (Kind::Expand, "expand="),
+    (Kind::Inputs, "inputs="),
+    (Kind::Outputs, "outputs="),
+];
+
+const MERGE: &str = "merge";
+const LITERAL: &str = "literal:";
+
+const OPERATIONS: [(Operation, &str); 10] = [
+    (Operation::Length, "length:"),
+    (Operation::Get, "element:"),
+    (Operation::Replace, "replace:"),
+    (Operation::Insert, "insert:"),
+    (Operation::Append, "append:"),
+    (Operation::Remove, "remove:"),
+    (Operation::Contains, "contains:"),
+    (Operation::Union, "union:"),
+    (Operation::Intersection, "intersection:"),
+    (Operation::Difference, "difference:"),
+];
+
+fn referring(table: &[(Referring, &str)], word: &str) -> Option<Kind> {
+    table.iter().find_map(|(make, prefix)| {
         let id = canonical(word.strip_prefix(prefix)?)?;
         Some(make(SymbolId::new(id)))
     })
+}
+
+/// The kind a record names. `extended` admits the kinds schema 4 introduced.
+pub(super) fn kind(word: &str, extended: bool) -> Option<Kind> {
+    let older = value(&KINDS, word)
+        .or_else(|| value(&TYPED_KINDS, word))
+        .or_else(|| referring(&REFERRING, word));
+    if older.is_some() || !extended {
+        return older;
+    }
+    if word == MERGE {
+        return Some(Kind::Merge);
+    }
+    if let Some(ty) = word.strip_prefix(LITERAL) {
+        let ty = read_type(ty).filter(|ty| !ty.is_primitive())?;
+        return Some(Kind::Literal(ty));
+    }
+    let collection = OPERATIONS.iter().find_map(|(operation, prefix)| {
+        let ty = read_type(word.strip_prefix(prefix)?)?;
+        operation
+            .admits(ty)
+            .then_some(Kind::Collection(*operation, ty))
+    });
+    collection.or_else(|| referring(&EXTENDED, word))
 }
 
 /// Append the name of `kind`. False if it has none.
@@ -49,15 +101,31 @@ pub(super) fn write_kind(kind: Kind, out: &mut String) -> bool {
         out.push_str(word);
         return true;
     }
-    let Some(id) = kind.symbol() else {
-        return false;
-    };
-    let found = REFERRING.iter().find(|(make, _)| make(id) == kind);
-    let Some((_, prefix)) = found else {
-        return false;
-    };
-    out.push_str(prefix);
-    out.push_str(&id.number().to_string());
+    match kind {
+        Kind::Merge => out.push_str(MERGE),
+        Kind::Literal(ty) => {
+            out.push_str(LITERAL);
+            write_type(ty, out);
+        }
+        Kind::Collection(operation, ty) => {
+            let Some(prefix) = name(&OPERATIONS, operation) else {
+                return false;
+            };
+            out.push_str(prefix);
+            write_type(ty, out);
+        }
+        other => {
+            let Some(id) = other.symbol() else {
+                return false;
+            };
+            let mut table = REFERRING.iter().chain(&EXTENDED);
+            let Some((_, prefix)) = table.find(|(make, _)| make(id) == other) else {
+                return false;
+            };
+            out.push_str(prefix);
+            out.push_str(&id.number().to_string());
+        }
+    }
     true
 }
 
@@ -83,7 +151,7 @@ pub(super) fn write_pin(pin: Pin, out: &mut String) -> bool {
 }
 
 /// An identity in its one written form: decimal digits without a leading zero.
-fn canonical(digits: &str) -> Option<u32> {
+pub(super) fn canonical(digits: &str) -> Option<u32> {
     let id: u32 = digits.parse().ok()?;
     let leading = digits.len() > 1 && digits.starts_with('0');
     (!leading && !digits.starts_with('+')).then_some(id)
@@ -108,7 +176,7 @@ pub(super) const KINDS: [(Kind, &str); 16] = [
     (Kind::Macro, "macro"),
 ];
 
-pub(super) const PINS: [(Pin, &str); 15] = [
+pub(super) const PINS: [(Pin, &str); 19] = [
     (Pin::Enter, "enter"),
     (Pin::Next, "next"),
     (Pin::Amount, "amount"),
@@ -124,6 +192,10 @@ pub(super) const PINS: [(Pin, &str); 15] = [
     (Pin::Completed, "completed"),
     (Pin::In, "in"),
     (Pin::Out, "out"),
+    (Pin::Index, "index"),
+    (Pin::Key, "key"),
+    (Pin::Found, "found"),
+    (Pin::Item, "item"),
 ];
 
 pub(super) const TARGETS: [(Target, &str); 3] = [

@@ -13,6 +13,7 @@ mod conflicts;
 mod documents;
 mod drafts;
 mod graphs;
+mod merging;
 mod operations;
 mod unverified;
 

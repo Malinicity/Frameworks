@@ -1,0 +1,76 @@
+//! The review of changes another program wrote to the open document's file.
+
+use super::documents::location;
+use super::{Buttons, card, message_text};
+use crate::studio::Message;
+use crate::studio::files::{Control, Review};
+use crate::theme;
+use iced::widget::{column, container, row, scrollable, space, text};
+use iced::{Element, Fill};
+use visual::document::Side;
+
+pub(super) fn review(review: &Review, buttons: Buttons) -> Element<'_, Message> {
+    let mut list = column![].spacing(6);
+    if !review.clashes.is_empty() {
+        list = list.push(
+            text("Changed here and in the file. Choose what each one keeps.")
+                .size(12)
+                .color(theme::colors().red),
+        );
+    }
+    for (index, clash) in review.clashes.iter().enumerate() {
+        let choice = match clash.side {
+            Side::Local => "Keep mine",
+            Side::External => "Take the file's",
+        };
+        let mut line = row![
+            column![
+                text(&clash.subject).size(13),
+                text(clash.reason).size(11).color(theme::colors().muted),
+            ]
+            .spacing(2)
+            .width(Fill)
+        ]
+        .spacing(10)
+        .align_y(iced::alignment::Vertical::Center);
+        if review.place(index).is_some() {
+            line = line.push(buttons.secondary("Show", Control::MergeShow(index)));
+        }
+        list = list.push(line.push(buttons.secondary(choice, Control::MergeSide(index))));
+    }
+    list = list.push(
+        text(if review.incoming.is_empty() {
+            "The file has no other changes."
+        } else {
+            "Taken from the file"
+        })
+        .size(12)
+        .color(theme::colors().muted),
+    );
+    for (index, change) in (review.clashes.len()..).zip(&review.incoming) {
+        let mut line = row![text(change).size(12).width(Fill)]
+            .spacing(10)
+            .align_y(iced::alignment::Vertical::Center);
+        if review.place(index).is_some() {
+            line = line.push(buttons.secondary("Show", Control::MergeShow(index)));
+        }
+        list = list.push(line);
+    }
+    card(
+        "Merge changes from the file",
+        column![
+            location(review.path()),
+            message_text(
+                "The result is one step in history and is not saved until you save it. The file is not modified now."
+            ),
+            container(scrollable(list).width(Fill)).max_height(360),
+            row![
+                space::horizontal(),
+                buttons.secondary("Cancel", Control::Cancel),
+                buttons.secondary("Apply merge", Control::Confirm),
+            ]
+            .spacing(8),
+        ]
+        .spacing(12),
+    )
+}

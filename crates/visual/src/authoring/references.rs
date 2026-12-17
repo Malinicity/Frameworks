@@ -2,8 +2,8 @@
 
 use super::Authoring;
 use crate::document::GraphId;
-use crate::graph::{Kind, NodeId, SymbolId};
-use crate::semantic::Scope;
+use crate::graph::{Kind, Literal, Node, NodeId, SymbolId};
+use crate::semantic::{Scope, Symbols};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Role {
@@ -13,6 +13,18 @@ pub enum Role {
     Call,
     Entry,
     Return,
+    Construct,
+    Destructure,
+    Branch,
+    Compare,
+    Emit,
+    Handle,
+    Expansion,
+    Tunnel,
+    /// A node holding or operating on a value of the declared type.
+    Value,
+    /// Another declaration whose type mentions this one.
+    Type,
 }
 
 impl Role {
@@ -24,6 +36,16 @@ impl Role {
             Self::Call => "Call",
             Self::Entry => "Entry",
             Self::Return => "Return",
+            Self::Construct => "Make",
+            Self::Destructure => "Break",
+            Self::Branch => "Switch",
+            Self::Compare => "Compare",
+            Self::Emit => "Emit",
+            Self::Handle => "Handler",
+            Self::Expansion => "Use",
+            Self::Tunnel => "Tunnels",
+            Self::Value => "Value",
+            Self::Type => "Used as a type",
         }
     }
 }
@@ -31,53 +53,110 @@ impl Role {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Reference {
     pub role: Role,
-    /// The graph to show for this reference. A member variable is declared in
-    /// no particular graph.
+    /// The graph to show for this reference. Most declarations are made in no
+    /// particular graph.
     pub graph: Option<GraphId>,
     pub node: Option<NodeId>,
 }
 
+fn holds_case(value: &Literal, case: SymbolId) -> bool {
+    match value {
+        Literal::Case { case: held, .. } => *held == case,
+        Literal::Record { fields, .. } => fields.iter().any(|(_, held)| holds_case(held, case)),
+        Literal::List { items, .. } | Literal::Set { items, .. } => {
+            items.iter().any(|held| holds_case(held, case))
+        }
+        Literal::Map { entries, .. } => entries
+            .iter()
+            .any(|(key, held)| holds_case(key, case) || holds_case(held, case)),
+        _ => false,
+    }
+}
+
+/// What `node` does with `symbol`, if it refers to it at all.
+fn role_of(symbols: &Symbols, node: &Node, symbol: SymbolId) -> Option<Role> {
+    let kind = node.kind();
+    if node
+        .literal()
+        .is_some_and(|value| holds_case(value, symbol))
+    {
+        return Some(Role::Value);
+    }
+    if let Kind::Switch(of) = kind {
+        let owner = symbols.enumeration(of);
+        if owner.is_some_and(|owner| owner.case(symbol).is_some()) {
+            return Some(Role::Branch);
+        }
+    }
+    let owns_field = |field: SymbolId| {
+        let found = symbols.field(field);
+        found.is_some_and(|(owner, _)| owner.id == symbol)
+    };
+    let mentioned = kind.mentions().any(|id| id == symbol);
+    match kind {
+        Kind::Field(field) if mentioned || owns_field(field) => Some(Role::Read),
+        Kind::With(field) if mentioned || owns_field(field) => Some(Role::Write),
+        _ if !mentioned => None,
+        Kind::Get(_) => Some(Role::Read),
+        Kind::Set(_) => Some(Role::Write),
+        Kind::Call(_) => Some(Role::Call),
+        Kind::Entry(_) => Some(Role::Entry),
+        Kind::Return(_) => Some(Role::Return),
+        Kind::Make(_) => Some(Role::Construct),
+        Kind::Break(_) => Some(Role::Destructure),
+        Kind::Switch(_) => Some(Role::Branch),
+        Kind::Equal(_) => Some(Role::Compare),
+        Kind::Emit(_) => Some(Role::Emit),
+        Kind::Handler(_) => Some(Role::Handle),
+        Kind::Expand(_) => Some(Role::Expansion),
+        Kind::Inputs(_) | Kind::Outputs(_) => Some(Role::Tunnel),
+        _ => Some(Role::Value),
+    }
+}
+
 impl Authoring {
-    /// The declaration of `symbol` followed by every node that refers to it,
-    /// in graph order and then node order. Empty if nothing is declared as it.
+    /// The declaration of `symbol` followed by everything that refers to it:
+    /// other declarations first, then nodes in graph order and node order.
+    /// Empty if nothing is declared as it.
     pub fn references(&self, symbol: SymbolId) -> Vec<Reference> {
-        let declared_in = if let Some(function) = self.symbols.function(symbol) {
-            Some(function.graph)
-        } else if let Some(variable) = self.symbols.variable(symbol) {
-            match variable.scope {
-                Scope::Member => None,
-                Scope::Local(owner) => self.symbols.function(owner).map(|owner| owner.graph),
-            }
-        } else {
+        let symbols = &self.symbols;
+        if !symbols.declares(symbol) {
             return Vec::new();
+        }
+        let declared_in = if let Some(function) = symbols.function(symbol) {
+            Some(function.graph)
+        } else if let Some(item) = symbols.expansion(symbol) {
+            Some(item.graph)
+        } else {
+            match symbols.variable(symbol).map(|variable| variable.scope) {
+                Some(Scope::Local(owner)) => symbols.function(owner).map(|owner| owner.graph),
+                _ => None,
+            }
         };
         let mut found = Vec::from([Reference {
             role: Role::Declaration,
             graph: declared_in,
             node: None,
         }]);
+        let typed = symbols.each_default();
+        let typed = typed.filter(|value| value.data_type().nominals().any(|id| id == symbol));
+        found.extend(typed.map(|_| Reference {
+            role: Role::Type,
+            graph: None,
+            node: None,
+        }));
         for (graph, _) in self.graphs() {
             let Some(session) = self.session(graph) else {
                 continue;
             };
             for node in session.graph().nodes() {
-                let kind = node.kind();
-                if kind.symbol() != Some(symbol) {
-                    continue;
+                if let Some(role) = role_of(symbols, node, symbol) {
+                    found.push(Reference {
+                        role,
+                        graph: Some(graph),
+                        node: Some(node.id()),
+                    });
                 }
-                let role = match kind {
-                    Kind::Get(_) => Role::Read,
-                    Kind::Set(_) => Role::Write,
-                    Kind::Call(_) => Role::Call,
-                    Kind::Entry(_) => Role::Entry,
-                    Kind::Return(_) => Role::Return,
-                    _ => continue,
-                };
-                found.push(Reference {
-                    role,
-                    graph: Some(graph),
-                    node: Some(node.id()),
-                });
             }
         }
         found

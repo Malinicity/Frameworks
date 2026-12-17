@@ -6,7 +6,7 @@ use iced::widget::{
     checkbox, column, container, pick_list, row, scrollable, space, text, text_input,
 };
 use iced::{Element, Fill};
-use visual::graph::{Target, ValueType};
+use visual::graph::{DataType, Target, ValueType};
 
 const RIGHT_WIDTH: u32 = 310;
 
@@ -24,10 +24,11 @@ fn field<'a>(name: &'a str, content: impl Into<Element<'a, Message>>) -> Element
 fn color(ty: ValueType) -> iced::Color {
     match ty {
         ValueType::Execution => theme::colors().text,
-        ValueType::Float => theme::colors().data,
-        ValueType::Integer => theme::colors().green,
-        ValueType::Boolean => theme::colors().red,
-        ValueType::Text => theme::colors().accent,
+        ValueType::FLOAT => theme::colors().data,
+        ValueType::INTEGER => theme::colors().green,
+        ValueType::BOOLEAN => theme::colors().red,
+        ValueType::TEXT => theme::colors().accent,
+        ValueType::Data(_) => crate::graph::tint(ty),
         ValueType::Unknown => theme::colors().muted,
     }
 }
@@ -148,18 +149,19 @@ impl Studio {
             section("⌄  Inputs"),
         ]
         .spacing(10);
-        let promote = |pin, output| {
+        let promote = |spec: &visual::graph::PinSpec, output| {
+            use crate::studio::declare::Act;
             let endpoint = visual::graph::Endpoint {
                 node: node.id(),
-                pin,
+                pin: spec.pin,
             };
-            flat(
-                "Promote",
-                Some(Message::Declare(crate::studio::declare::Act::Promote(
-                    endpoint, output,
-                ))),
-                false,
-            )
+            let promote = Some(Message::Declare(Act::Promote(endpoint, output)));
+            let mut actions = row![flat("Promote", promote, false)].spacing(2);
+            if let ValueType::Data(DataType::Struct(_)) = spec.ty {
+                let split = Some(Message::Declare(Act::Split(endpoint, output)));
+                actions = actions.push(flat("Split", split, false));
+            }
+            Element::from(actions)
         };
         for spec in node.inputs() {
             let (pin, ty) = (&spec.pin, &spec.ty);
@@ -183,7 +185,7 @@ impl Studio {
                             .size(11)
                             .color(theme::colors().muted)
                             .into(),
-                        _ => promote(*pin, false).into(),
+                        _ => promote(spec, false),
                     },
                 ]
                 .spacing(6)
@@ -203,7 +205,7 @@ impl Studio {
                     if spec.ty == ValueType::Execution {
                         Element::from(space::horizontal().width(0))
                     } else {
-                        promote(spec.pin, true).into()
+                        promote(spec, true)
                     },
                 ]
                 .spacing(4)

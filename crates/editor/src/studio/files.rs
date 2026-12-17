@@ -9,6 +9,7 @@ mod close;
 mod connect;
 mod focus;
 mod graphs;
+mod merge;
 mod recent;
 mod recovery;
 mod revert;
@@ -23,6 +24,7 @@ pub use close::After;
 pub use connect::Offers;
 pub use focus::Control;
 pub use graphs::{FIELD_ID as GRAPH_FIELD_ID, GraphCommand, NameForm, NameTarget};
+pub use merge::Review;
 pub use recent::{RecentChoice, RecentList};
 pub use recovery::{Choice, Recovery};
 pub use revert::Question;
@@ -50,6 +52,7 @@ pub enum FileCommand {
     Recover,
     Recent,
     Revert,
+    Merge,
     Exit,
 }
 
@@ -78,6 +81,9 @@ pub enum Action {
     Recent(recent::Event),
     RecentChoice(RecentChoice),
     Reverted(revert::Request),
+    MergeRead(merge::Request),
+    MergeSide(usize),
+    MergeShow(usize),
     OfferConnections,
     Connect(usize),
 }
@@ -119,6 +125,7 @@ pub enum Dialog {
     GraphName(NameForm),
     Recent(RecentList),
     Revert(Question),
+    Merge(Review),
     Connect(Offers),
     DeleteGraph {
         tab: GraphTab,
@@ -154,6 +161,7 @@ pub struct Files {
     recents: recent::Recents,
     /// The revert read whose result is still wanted.
     reverting: Option<u64>,
+    merging: Option<u64>,
     /// Background work waits here in tests, so a test decides when and in
     /// which order it runs, or that its worker is lost.
     #[cfg(test)]
@@ -190,6 +198,7 @@ impl Files {
             exiting: false,
             recents: recent::Recents::new(drafts.as_deref()),
             reverting: None,
+            merging: None,
             drafts: recovery::Drafts::new(drafts),
             #[cfg(test)]
             pending: std::collections::VecDeque::new(),
@@ -309,6 +318,9 @@ impl Studio {
             Action::Recent(event) => self.recent_event(event),
             Action::RecentChoice(choice) => self.recent_choice(choice),
             Action::Reverted(request) => self.finish_revert(request),
+            Action::MergeRead(request) => self.finish_merge_read(request),
+            Action::MergeSide(index) => self.choose_merge_side(index),
+            Action::MergeShow(index) => self.show_merge_subject(index),
             Action::OfferConnections => self.offer_connections(),
             Action::Connect(index) => self.connect_offer(index),
         }
@@ -345,6 +357,7 @@ impl Studio {
             FileCommand::Recover => self.scan_drafts(true),
             FileCommand::Recent => self.show_recent(),
             FileCommand::Revert => self.request_revert(),
+            FileCommand::Merge => self.request_merge(),
             FileCommand::Exit => self.request_exit(),
         }
     }
@@ -385,6 +398,7 @@ impl Studio {
             }) => self.publish_with(key, after, path, expect, true),
             Some(Dialog::DeleteGraph { tab }) => self.delete_graph(tab),
             Some(Dialog::Revert(question)) => self.confirm_revert(&question),
+            Some(Dialog::Merge(review)) => self.confirm_merge(review),
             Some(Dialog::Impact { key, plan }) => {
                 self.confirm_impact(key, *plan);
                 Task::none()

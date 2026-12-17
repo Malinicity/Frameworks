@@ -82,11 +82,15 @@ pub(super) fn impact(
 ) -> Element<'static, Message> {
     let mut removed = column![].spacing(4);
     for (count, what) in [
-        (impact.graphs, "Function graphs removed"),
-        (impact.body_nodes, "Nodes inside the function"),
+        (impact.graphs, "Function and macro graphs removed"),
+        (impact.body_nodes, "Nodes inside those graphs"),
         (impact.locals, "Local variables removed"),
         (impact.nodes, "Nodes removed from other places"),
         (impact.links, "Connections removed"),
+        (impact.values, "Stored values that lose a part"),
+        (impact.members, "Class members removed"),
+        (impact.overrides, "Overrides released"),
+        (impact.types, "Uses left with a missing type"),
     ] {
         if count > 0 {
             removed = removed.push(

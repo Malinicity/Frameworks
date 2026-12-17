@@ -43,7 +43,14 @@ impl Session {
         let outgoing = self.slots_where(|link| {
             ids.binary_search(&link.from.node).is_ok() && ids.binary_search(&link.to.node).is_err()
         })?;
-        self.record(Change::GroupPresence { nodes, outgoing }, revision)
+        self.record(
+            Change::GroupPresence {
+                nodes,
+                outgoing,
+                literals: Vec::new(),
+            },
+            revision,
+        )
     }
 
     pub fn disconnect_nodes(
@@ -150,6 +157,7 @@ impl Session {
             Change::GroupPresence {
                 nodes,
                 outgoing: Vec::new(),
+                literals: Vec::new(),
             },
             revision,
         )?;

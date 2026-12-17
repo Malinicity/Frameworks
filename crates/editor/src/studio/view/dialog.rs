@@ -2,6 +2,7 @@
 
 mod documents;
 mod graphs;
+mod merge;
 
 use super::{action, line};
 use crate::storage::{self, Expect, draft};
@@ -107,6 +108,7 @@ impl Studio {
             Dialog::Unverified { key } => self.unverified(*key, buttons),
             Dialog::Recent(list) => documents::recent(list, buttons),
             Dialog::Revert(question) => self.revert(question, buttons),
+            Dialog::Merge(review) => merge::review(review, buttons),
             Dialog::Connect(list) => graphs::connections(list, buttons),
             Dialog::GraphName(form) => graphs::name_form(form),
             Dialog::DeleteGraph { tab } => self.deletion(*tab, buttons),

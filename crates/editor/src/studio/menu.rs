@@ -14,6 +14,7 @@ use crate::{
 };
 use iced::widget::{button, column, container, opaque, row, space, text};
 use iced::{Element, Fill};
+use visual::authoring::Extraction;
 use visual::graph::{DisconnectScope, Edit, Endpoint, Position};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -32,6 +33,10 @@ pub enum Command {
     Contrast,
     NewVariable,
     NewFunction,
+    Declare(NewSymbol),
+    Extract(Extraction),
+    Expand,
+    Replace,
     Definition,
     Undo,
     Copy,
@@ -76,17 +81,21 @@ impl Command {
     pub(super) fn message(self, studio: &Studio) -> Option<Message> {
         let selected = !studio.selection.is_empty();
         match self {
-            Self::File(F::Revert) => studio
+            Self::File(command @ (F::Revert | F::Merge)) => studio
                 .workspace
                 .document()
                 .and_then(|document| document.path())
-                .map(|_| Message::File(FileAction::Command(F::Revert))),
+                .map(|_| Message::File(FileAction::Command(command))),
             Self::File(command) => Some(Message::File(FileAction::Command(command))),
             Self::Graph(command) => Some(Message::File(FileAction::Graph(command))),
             Self::Contrast => Some(Message::Contrast),
             Self::NewVariable => Some(Message::Declare(Act::Create(NewSymbol::Member))),
             Self::NewFunction => Some(Message::Declare(Act::Create(NewSymbol::Function))),
             Self::Definition => Some(Message::Declare(Act::Definition)),
+            Self::Declare(kind) => Some(Message::Declare(Act::Create(kind))),
+            Self::Extract(into) => selected.then_some(Message::Declare(Act::Extract(into))),
+            Self::Expand => selected.then_some(Message::Declare(Act::Expand)),
+            Self::Replace => selected.then_some(Message::Declare(Act::Replace)),
             Self::Copy => selected.then_some(Message::Copy),
             Self::Cut => selected.then_some(Message::Cut),
             Self::Paste(position) => studio
@@ -202,6 +211,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Save All", "Ctrl+Shift+S", Some(C::File(F::SaveAll))),
             A("Save As…", "Ctrl+Alt+S", Some(C::File(F::SaveAs))),
             A("Revert to Saved…", "", Some(C::File(F::Revert))),
+            A("Merge External Changes…", "", Some(C::File(F::Merge))),
             D,
             G("Export", Submenu::Export),
             A("Project Settings…", "", None),
@@ -231,16 +241,24 @@ fn entries(menu: Menu) -> &'static [Entry] {
         Menu::Graph => &[
             G("Graphs", Submenu::Graphs),
             A("Add Node…", "Space", Some(C::SearchPalette)),
-            A("Add Variable…", "", None),
-            A("Add Function…", "", None),
-            A("Add Macro…", "", None),
-            A("Add Signal…", "", None),
+            A("Add Variable…", "", Some(C::NewVariable)),
+            A("Add Function…", "", Some(C::NewFunction)),
+            A("Add Macro…", "", Some(C::Declare(NewSymbol::Macro))),
+            A("Add Signal…", "", Some(C::Declare(NewSymbol::Signal(None)))),
             A("Add Comment Frame", "C", Some(C::AddFrame)),
             A("Insert Reroute", "R", None),
             D,
-            A("Collapse to Function…", "", None),
-            A("Collapse to Macro…", "", None),
-            A("Expand Node", "", None),
+            A(
+                "Collapse to Function…",
+                "",
+                Some(C::Extract(Extraction::Function)),
+            ),
+            A(
+                "Collapse to Macro…",
+                "",
+                Some(C::Extract(Extraction::Macro)),
+            ),
+            A("Expand Node", "", Some(C::Expand)),
             G("Align & Distribute", Submenu::Align),
             A("Auto Arrange", "", None),
             A(
@@ -266,9 +284,13 @@ fn entries(menu: Menu) -> &'static [Entry] {
             ),
             A("Go to Definition", "F12", Some(C::Definition)),
             A("Change Signature…", "", Some(C::Definition)),
-            A("Replace Node…", "", None),
-            A("Extract Function…", "", None),
-            A("Inline / Expand", "", None),
+            A("Replace Node…", "", Some(C::Replace)),
+            A(
+                "Extract Function…",
+                "",
+                Some(C::Extract(Extraction::Function)),
+            ),
+            A("Inline / Expand", "", Some(C::Expand)),
         ],
         Menu::Build => &[
             A("Check Graph", "", Some(C::Validate)),

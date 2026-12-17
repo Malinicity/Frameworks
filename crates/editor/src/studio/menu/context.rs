@@ -3,6 +3,7 @@ use crate::graph::{CameraAction, ContextRequest, ContextTarget};
 use crate::studio::{DockTab, FrameAction, Message, Studio};
 use iced::Element;
 use iced::widget::container;
+use visual::authoring::Extraction;
 use visual::graph::{DisconnectScope, MembershipEdit};
 
 impl Studio {
@@ -11,7 +12,7 @@ impl Studio {
         request: ContextRequest,
         title_height: f32,
     ) -> Element<'_, Message> {
-        let entries: [Entry; 9];
+        let entries: [Entry; 13];
         let visible = match request.target {
             ContextTarget::Canvas => {
                 entries = [
@@ -20,6 +21,10 @@ impl Studio {
                     D,
                     A("Frame All", "", Some(C::Camera(CameraAction::FrameAll))),
                     A("Validate Graph", "", Some(C::Validate)),
+                    D,
+                    D,
+                    D,
+                    D,
                     D,
                     D,
                     D,
@@ -60,6 +65,10 @@ impl Studio {
                     D,
                     A("Delete Frame", "", Some(C::Frame(id, FrameAction::Delete))),
                     D,
+                    D,
+                    D,
+                    D,
+                    D,
                 ];
                 8
             }
@@ -78,8 +87,16 @@ impl Studio {
                     A("Delete", "Del", Some(C::Delete)),
                     A("Toggle Enabled", "", Some(C::ToggleEnabled)),
                     A("Disconnect All", "", Some(C::DisconnectSelected)),
+                    A("Collapse Nodes", "", Some(C::Extract(Extraction::Collapse))),
+                    A(
+                        "Extract to Function",
+                        "",
+                        Some(C::Extract(Extraction::Function)),
+                    ),
+                    A("Extract to Macro", "", Some(C::Extract(Extraction::Macro))),
+                    A("Expand Node", "", Some(C::Expand)),
                 ];
-                9
+                13
             }
             ContextTarget::Input(endpoint) | ContextTarget::Output(endpoint) => {
                 let command = match request.target {
@@ -100,6 +117,10 @@ impl Studio {
                     D,
                     D,
                     D,
+                    D,
+                    D,
+                    D,
+                    D,
                 ];
                 3
             }
@@ -112,6 +133,10 @@ impl Studio {
                         "",
                         Some(C::Camera(CameraAction::FrameSelection)),
                     ),
+                    D,
+                    D,
+                    D,
+                    D,
                     D,
                     D,
                     D,

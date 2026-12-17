@@ -1,0 +1,200 @@
+//! The naming policy of declarations.
+//!
+//! Nothing shadows. Document members share one namespace. The members of a
+//! class share that class's namespace together with what it inherits, except
+//! private members and functions it explicitly overrides, and may not repeat a
+//! document name. Parameters, results and locals of a function may not repeat
+//! a name visible from its body. Fields, cases, signal parameters and tunnels
+//! are unique within their own declaration.
+
+use super::SymbolError;
+use crate::document::{GraphId, same_name};
+use crate::graph::SymbolId;
+use crate::semantic::{Scope, Symbols, Visibility, unqualified};
+
+/// The canonical rule for declared names: a letter or `_`, then letters,
+/// digits or `_`, at most 64 characters, and not `_` alone.
+pub fn valid_identifier(name: &str) -> bool {
+    let mut characters = name.chars();
+    let Some(first) = characters.next() else {
+        return false;
+    };
+    (first.is_alphabetic() || first == '_')
+        && name != "_"
+        && name.chars().count() <= 64
+        && characters.all(|next| next.is_alphanumeric() || next == '_')
+}
+
+/// A name in some namespace, with the declaration that holds it.
+type Named<'a> = (&'a str, SymbolId);
+
+fn distinct<'a>(names: impl Iterator<Item = &'a str>) -> Result<(), SymbolError> {
+    let mut seen: Vec<&str> = Vec::new();
+    for name in names {
+        if !valid_identifier(name) {
+            return Err(SymbolError::InvalidName);
+        }
+        if seen.iter().any(|other| same_name(other, name)) {
+            return Err(SymbolError::NameTaken);
+        }
+        seen.push(name);
+    }
+    Ok(())
+}
+
+/// Declared names with the graph-derived ones resolved once.
+struct Index<'a> {
+    document: Vec<&'a str>,
+    /// Every class member, with its owner.
+    members: Vec<(SymbolId, Named<'a>)>,
+}
+
+impl<'x> Index<'x> {
+    fn of<'a: 'x>(
+        symbols: &'x Symbols,
+        graph_name: &impl Fn(GraphId) -> Option<&'a str>,
+    ) -> Result<Self, SymbolError> {
+        let mut index = Self {
+            document: Vec::new(),
+            members: Vec::new(),
+        };
+        for function in &symbols.functions {
+            let full = graph_name(function.graph).ok_or(SymbolError::MissingGraph)?;
+            let name = unqualified(full);
+            if !valid_identifier(name) {
+                return Err(SymbolError::FunctionName);
+            }
+            let Some(owner) = function.owner else {
+                if full != name {
+                    return Err(SymbolError::FunctionName);
+                }
+                index.document.push(name);
+                continue;
+            };
+            let class = symbols.class(owner).ok_or(SymbolError::MissingClass)?;
+            let prefix = full.strip_suffix(name);
+            if prefix.and_then(|rest| rest.strip_suffix('.')) != Some(&*class.name) {
+                return Err(SymbolError::FunctionName);
+            }
+            index.members.push((owner, (name, function.id)));
+        }
+        for item in symbols.macros.iter().filter(|item| item.parent.is_none()) {
+            let name = graph_name(item.graph).ok_or(SymbolError::MissingGraph)?;
+            if !valid_identifier(name) {
+                return Err(SymbolError::MacroName);
+            }
+            index.document.push(name);
+        }
+        for variable in &symbols.variables {
+            match variable.scope {
+                Scope::Member => index.document.push(&variable.name),
+                Scope::Class(owner) => index.members.push((owner, (&*variable.name, variable.id))),
+                Scope::Local(_) => {}
+            }
+        }
+        for signal in &symbols.signals {
+            match signal.owner {
+                None => index.document.push(&signal.name),
+                Some(owner) => index.members.push((owner, (&*signal.name, signal.id))),
+            }
+        }
+        let document = &mut index.document;
+        document.extend(symbols.structures.iter().map(|item| &*item.name));
+        document.extend(symbols.enumerations.iter().map(|item| &*item.name));
+        document.extend(symbols.classes.iter().map(|item| &*item.name));
+        document.extend(symbols.imports.iter().map(|item| &*item.name));
+        Ok(index)
+    }
+
+    /// The members visible by name inside `class`: its own, and what it
+    /// inherits that is not private.
+    fn visible_in<'s>(
+        &'s self,
+        symbols: &'s Symbols,
+        class: SymbolId,
+    ) -> impl Iterator<Item = Named<'x>> + 's {
+        symbols.lineage(class).flat_map(move |step| {
+            let own = self.members.iter().filter(move |(owner, _)| *owner == step);
+            own.filter(move |(_, (_, id))| {
+                let inherited = step != class;
+                let private = symbols
+                    .membership(*id)
+                    .is_some_and(|(_, visibility)| visibility == Visibility::Private);
+                !(inherited && private)
+            })
+            .map(|(_, named)| *named)
+        })
+    }
+}
+
+impl Symbols {
+    pub(super) fn admit_names<'x, 'a: 'x>(
+        &'x self,
+        graph_name: &impl Fn(GraphId) -> Option<&'a str>,
+    ) -> Result<(), SymbolError> {
+        let index = Index::of(self, graph_name)?;
+        distinct(index.document.iter().copied())?;
+        let in_document = |name: &str| index.document.iter().any(|other| same_name(other, name));
+        for (owner, (name, id)) in &index.members {
+            if !valid_identifier(name) {
+                return Err(SymbolError::InvalidName);
+            }
+            if in_document(name) {
+                return Err(SymbolError::NameTaken);
+            }
+            let overridden = self.function(*id).and_then(|function| function.overrides);
+            let taken = index.visible_in(self, *owner).any(|(other, holder)| {
+                holder != *id && same_name(other, name) && !self.replaces(holder, overridden)
+            });
+            if taken {
+                return Err(SymbolError::NameTaken);
+            }
+        }
+        for structure in &self.structures {
+            distinct(structure.fields.iter().map(|field| &*field.name))?;
+        }
+        for enumeration in &self.enumerations {
+            distinct(enumeration.cases.iter().map(|case| &*case.name))?;
+        }
+        for signal in &self.signals {
+            distinct(signal.parameters.iter().map(|port| &*port.name))?;
+        }
+        for item in &self.macros {
+            distinct(item.inputs.iter().map(|tunnel| &*tunnel.name))?;
+            distinct(item.outputs.iter().map(|tunnel| &*tunnel.name))?;
+        }
+        for function in &self.functions {
+            let ports = function.inputs.iter().chain(&function.outputs);
+            let names: Vec<&str> = ports
+                .map(|port| &*port.name)
+                .chain(self.locals(function.id).map(|local| &*local.name))
+                .collect();
+            for name in names.iter().copied() {
+                let member = function.owner.is_some_and(|class| {
+                    index
+                        .visible_in(self, class)
+                        .any(|(other, _)| same_name(other, name))
+                });
+                if in_document(name) || member {
+                    return Err(SymbolError::NameTaken);
+                }
+            }
+            distinct(names.into_iter())?;
+        }
+        Ok(())
+    }
+
+    /// Whether `function` is replaced, directly or in turn, by the chain of
+    /// overrides that starts at `overridden`.
+    fn replaces(&self, function: SymbolId, overridden: Option<SymbolId>) -> bool {
+        let mut next = overridden;
+        for _ in 0..self.functions.len() {
+            match next {
+                Some(id) if id == function => return true,
+                Some(id) => next = self.function(id).and_then(|item| item.overrides),
+                None => return false,
+            }
+        }
+        false
+    }
+}

@@ -56,6 +56,22 @@ impl Authoring {
         self.cursor < self.history.len()
     }
 
+    /// The newest step in effect, if it changed structure or declarations. It
+    /// is identified for as long as the document is open.
+    pub fn newest_change(&self) -> Option<u64> {
+        match self.history.get(self.cursor.checked_sub(1)?)? {
+            Step::Transaction(transaction) => Some(transaction.after),
+            Step::Graph(_) => None,
+        }
+    }
+
+    /// Whether the change identified by `change` is in effect: it has been
+    /// made and not undone.
+    pub fn includes(&self, change: u64) -> bool {
+        let mut done = self.history.iter().take(self.cursor);
+        done.any(|step| matches!(step, Step::Transaction(t) if t.after == change))
+    }
+
     /// Drop the steps a new edit makes unreachable, including the deltas they
     /// keep inside graph sessions. Deleted graphs they hold are freed with them.
     pub(super) fn branch(&mut self) {

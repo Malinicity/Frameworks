@@ -4,18 +4,26 @@
 
 mod decode;
 mod encode;
+mod merge;
 mod names;
+mod values;
+
+pub use merge::{
+    Conflict, Difference, Edited, MergeError, Proposal, Reason, Side, Subject, differences,
+};
 
 pub use decode::decode;
 pub use encode::encode;
 
-use crate::graph::{GraphData, ImportError, Kind, MAX_EDGES, Pin, SymbolId};
-use crate::semantic::Symbols;
+use crate::graph::{GraphData, ImportError, Kind, Literal, MAX_EDGES, Pin, SymbolId};
+use crate::semantic::{Scope, Symbols, Visibility};
 
-/// Newest schema this build reads. Schema 2 adds the graph identity counter and
-/// schema 3 adds declarations and typed literals. Content is written in the
+/// Newest schema this build reads. Schema 2 adds the graph identity counter,
+/// schema 3 adds declarations and typed literals, and schema 4 adds nominal
+/// types, collections, signals, classes and macros. Content is written in the
 /// oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 3;
+pub const SCHEMA_VERSION: u32 = 4;
+const EXTENDED_SCHEMA: u32 = 4;
 const SEMANTIC_SCHEMA: u32 = 3;
 const COUNTER_SCHEMA: u32 = 2;
 const IMPLIED_COUNTER_SCHEMA: u32 = 1;
@@ -90,13 +98,47 @@ impl DocumentData {
 
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if self.is_semantic() {
+        if self.is_extended() {
+            EXTENDED_SCHEMA
+        } else if self.is_semantic() {
             SEMANTIC_SCHEMA
         } else if implied_counter(&self.graphs) == Some(self.next_graph) {
             IMPLIED_COUNTER_SCHEMA
         } else {
             COUNTER_SCHEMA
         }
+    }
+
+    fn is_extended(&self) -> bool {
+        let symbols = &self.symbols;
+        let declared = !(symbols.structures.is_empty()
+            && symbols.enumerations.is_empty()
+            && symbols.signals.is_empty()
+            && symbols.classes.is_empty()
+            && symbols.imports.is_empty()
+            && symbols.macros.is_empty());
+        let member = symbols.variables.iter().any(|variable| {
+            matches!(variable.scope, Scope::Class(_)) || variable.visibility != Visibility::Public
+        });
+        let function = symbols.functions.iter().any(|function| {
+            function.owner.is_some()
+                || function.overrides.is_some()
+                || function.visibility != Visibility::Public
+        });
+        let older = |kind: Kind| match kind {
+            Kind::Literal(ty) => ty.is_primitive(),
+            Kind::Merge => false,
+            Kind::Get(_) | Kind::Set(_) | Kind::Call(_) | Kind::Entry(_) | Kind::Return(_) => true,
+            other => !other.is_resolved(),
+        };
+        declared
+            || member
+            || function
+            || !symbols.each_default().all(Literal::is_scalar)
+            || self
+                .graphs
+                .iter()
+                .any(|graph| !graph.data.nodes.iter().all(|node| older(node.kind)))
     }
 
     fn is_semantic(&self) -> bool {
@@ -156,9 +198,7 @@ impl DocumentData {
         };
         for graph in &self.graphs {
             let nodes = graph.data.nodes.iter();
-            let kinds = nodes
-                .map(|node| node.kind.symbol())
-                .all(|id| id.is_none_or(spent));
+            let kinds = nodes.flat_map(|node| node.kind.mentions()).all(spent);
             let pins = graph
                 .data
                 .edges

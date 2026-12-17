@@ -3,7 +3,7 @@
 
 use super::{Change, GraphError, Revision, Session, SlotChange};
 use crate::graph::node::Incoming;
-use crate::graph::{EdgeId, Endpoint, MAX_EDGES, Node, NodeId, NodeTemplate, Pin};
+use crate::graph::{EdgeId, Endpoint, Literal, MAX_EDGES, Node, NodeId, NodeTemplate, Pin};
 
 /// One end of a connection a rewrite creates.
 #[derive(Clone, Copy, Debug)]
@@ -20,6 +20,8 @@ pub(crate) struct Rewrite {
     pub disconnect: Vec<Endpoint>,
     pub insert: Vec<NodeTemplate>,
     pub connect: Vec<(Wire, Wire)>,
+    /// Replacement values for surviving literal nodes.
+    pub literals: Vec<(NodeId, Literal)>,
 }
 
 /// A rewrite with everything that can fail about it already done. Publishing
@@ -46,6 +48,7 @@ impl Rewrite {
             && self.disconnect.is_empty()
             && self.insert.is_empty()
             && self.connect.is_empty()
+            && self.literals.is_empty()
     }
 }
 
@@ -61,6 +64,13 @@ impl Session {
             self.graph
                 .node(endpoint.node)
                 .ok_or(GraphError::MissingNode)?;
+        }
+        for (id, value) in &rewrite.literals {
+            let node = self.graph.node(*id).ok_or(GraphError::MissingNode)?;
+            let held = node.literal().ok_or(GraphError::InvalidLiteral)?;
+            if held.data_type() != value.data_type() || value.admit().is_err() {
+                return Err(GraphError::InvalidLiteral);
+            }
         }
         let total = self.graph.nodes.len().checked_add(rewrite.insert.len());
         if total.is_none_or(|total| total > self.node_limit) {
@@ -89,7 +99,7 @@ impl Session {
                 Wire::Inserted(index, pin) => rewrite
                     .insert
                     .get(index)
-                    .and_then(|template| template_contract(template).input(pin))
+                    .and_then(|template| template.contract().input(pin))
                     .map(|spec| spec.ty),
             };
             if output != input.ok_or(GraphError::InvalidPin)? {
@@ -112,7 +122,7 @@ impl Session {
             Wire::Inserted(index, pin) => rewrite
                 .insert
                 .get(index)
-                .and_then(|template| template_contract(template).output(pin))
+                .and_then(|template| template.contract().output(pin))
                 .map(|spec| spec.ty),
         };
         found.ok_or(GraphError::InvalidPin)
@@ -163,13 +173,16 @@ impl Session {
             }
         }
         let gone = |id: NodeId| rewrite.delete.contains(&id);
+        // A connection made to an existing input already replaces whatever
+        // arrived there; clearing that input as well would undo it.
+        let replaced: Vec<Endpoint> = outgoing.iter().map(|change| change.endpoint).collect();
         let mut cleared: Vec<Endpoint> = rewrite.disconnect;
         for link in self.graph.edges() {
             if gone(link.from.node) {
                 cleared.push(link.to);
             }
         }
-        cleared.retain(|endpoint| !gone(endpoint.node));
+        cleared.retain(|endpoint| !gone(endpoint.node) && !replaced.contains(endpoint));
         cleared.sort_unstable_by_key(|endpoint| endpoint.node);
         cleared.dedup();
         outgoing.extend(cleared.into_iter().map(|endpoint| SlotChange {
@@ -178,7 +191,15 @@ impl Session {
         }));
         nodes.extend(rewrite.delete.iter().map(|id| (*id, None)));
         Ok(Staged {
-            change: Change::GroupPresence { nodes, outgoing },
+            change: Change::GroupPresence {
+                nodes,
+                outgoing,
+                literals: rewrite
+                    .literals
+                    .into_iter()
+                    .map(|(id, value)| (id, Some(value)))
+                    .collect(),
+            },
             revision,
             next_edge,
             end: start + inserted.len(),
@@ -211,7 +232,7 @@ impl Session {
         };
         let mut changed = false;
         for node in self.graph.nodes.iter_mut().flatten() {
-            if node.kind.symbol().is_none() {
+            if !node.kind.is_resolved() {
                 continue;
             }
             let Some(contract) = resolve(node.kind) else {
@@ -225,18 +246,11 @@ impl Session {
         if changed {
             self.revision = revision;
             for node in self.graph.nodes.iter_mut().flatten() {
-                if node.kind.symbol().is_some() {
+                if node.kind.is_resolved() {
                     node.appearance = revision;
                 }
             }
         }
         changed
-    }
-}
-
-fn template_contract(template: &NodeTemplate) -> &crate::graph::Contract {
-    match &template.resolved {
-        Some(contract) => contract,
-        None => template.kind.contract(),
     }
 }

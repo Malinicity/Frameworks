@@ -1,5 +1,6 @@
 //! Open documents and the graph tabs that look into them.
 
+mod ancestry;
 mod declare;
 mod document;
 mod sample;

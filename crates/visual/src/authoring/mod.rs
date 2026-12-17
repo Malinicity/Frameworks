@@ -4,21 +4,30 @@
 //! It performs no IO and knows nothing about files, windows or selection. The
 //! editor and headless tests change a document through these same commands.
 
+mod classes;
 mod diagnostics;
 mod editing;
 mod error;
+mod expand;
+mod extract;
 mod functions;
 mod graphs;
 mod history;
+mod imports;
+mod macros;
+mod merging;
 mod plan;
 mod references;
+mod removal;
+mod types;
 mod variables;
 
 pub use diagnostics::{Code, Diagnostic, Severity};
 pub use editing::Editing;
-pub use error::StructureError;
+pub use error::{SelectionError, StructureError};
 pub use history::{HISTORY_STEPS, STRUCTURE_STEPS};
-pub use plan::{Impact, Outcome, Plan, PortDraft, Refactor};
+pub use imports::{ImportedClass, Member, MemberKind};
+pub use plan::{CaseDraft, Extraction, Impact, Outcome, Plan, PortDraft, Refactor, TunnelDraft};
 pub use references::{Reference, Role};
 
 use crate::document::{DocumentData, DocumentId, GraphId, MAX_GRAPHS, NamedGraph};
@@ -269,17 +278,13 @@ impl Authoring {
         kind: Kind,
         position: Position,
     ) -> Result<Option<NodeId>, GraphError> {
-        self.symbols.visible(kind, graph)?;
-        let template = match kind.symbol() {
-            Some(_) => {
-                let resolved = self.symbols.contract(kind, |id| self.name(id));
-                Some(NodeTemplate::resolved(
-                    kind,
-                    position,
-                    resolved.ok_or(GraphError::Unresolved)?,
-                ))
-            }
-            None => None,
+        self.admit_kind(kind, graph)?;
+        let template = if kind.is_resolved() {
+            let resolved = self.symbols.contract(kind, |id| self.name(id));
+            let contract = resolved.ok_or(GraphError::Unresolved)?;
+            Some(NodeTemplate::resolved(kind, position, contract))
+        } else {
+            None
         };
         self.record_edit(graph, |session| {
             let edit = match template {
@@ -300,10 +305,10 @@ impl Authoring {
         position: Position,
     ) -> Result<Vec<NodeId>, GraphError> {
         for kind in fragment.kinds() {
-            if kind.symbol().is_some() && origin != self.id {
+            if kind.mentions().next().is_some() && origin != self.id {
                 return Err(GraphError::Unresolved);
             }
-            self.symbols.visible(kind, graph)?;
+            self.admit_kind(kind, graph)?;
         }
         let mut current = fragment.clone();
         let symbols = &self.symbols;
@@ -311,6 +316,23 @@ impl Authoring {
         self.record_edit(graph, |session| {
             session.paste_fragment(session.revision(), &current, position)
         })
+    }
+
+    /// Whether a node of `kind` may be added to `graph`: what it refers to is
+    /// visible there, and a use of a macro would not contain itself.
+    fn admit_kind(&self, kind: Kind, graph: GraphId) -> Result<(), GraphError> {
+        self.symbols.visible(kind, graph)?;
+        let Kind::Expand(used) = kind else {
+            return Ok(());
+        };
+        let mut body = self.symbols.macro_of(graph);
+        while let Some(item) = body {
+            if diagnostics::expands(self, used, item.id) {
+                return Err(GraphError::Recursive);
+            }
+            body = item.parent.and_then(|parent| self.symbols.macro_of(parent));
+        }
+        Ok(())
     }
 
     /// Re-derive the contracts of every node that refers to a declaration.

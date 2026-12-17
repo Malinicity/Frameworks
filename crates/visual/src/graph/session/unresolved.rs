@@ -9,11 +9,13 @@ use std::sync::Arc;
 const TITLE: &str = "Missing declaration";
 const PORT: &str = "?";
 
-/// The execution pins are named by the catalog. Every other pin carried data
-/// of a type only the missing declaration knew, and no neighbour decides it.
-fn stored(pin: Pin) -> PinSpec {
+/// The execution pins of the catalog keep their meaning, and a pin connected
+/// to a known execution pin is one too. Every other pin carried data of a type
+/// only the missing declaration knew, and no neighbour decides it.
+fn stored(pin: Pin, opposite: Option<ValueType>) -> PinSpec {
     let ty = match pin {
         Pin::Enter | Pin::Next => ValueType::Execution,
+        _ if opposite == Some(ValueType::Execution) => ValueType::Execution,
         _ => ValueType::Unknown,
     };
     PinSpec::named(pin, ty, PORT)
@@ -23,21 +25,33 @@ fn stored(pin: Pin) -> PinSpec {
 pub(super) fn attach(graph: &mut Graph, edges: &[EdgeRecord]) {
     let orphans: Vec<usize> = graph
         .nodes()
-        .filter(|node| node.kind().symbol().is_some() && node.resolved.is_none())
+        .filter(|node| node.kind().is_resolved() && node.resolved.is_none())
         .map(|node| node.id().number())
         .collect();
+    if orphans.is_empty() {
+        return;
+    }
+    let mut ports = Vec::new();
     for id in &orphans {
         let mut inputs: Vec<PinSpec> = Vec::new();
         let mut outputs: Vec<PinSpec> = Vec::new();
         for edge in edges {
+            let node = |index: usize| graph.node(NodeId(index));
             if edge.to.0 == *id && !inputs.iter().any(|spec| spec.pin == edge.to.1) {
-                inputs.push(stored(edge.to.1));
+                let opposite = node(edge.from.0).and_then(|from| from.output_type(edge.from.1));
+                inputs.push(stored(edge.to.1, opposite));
             }
             if edge.from.0 == *id && !outputs.iter().any(|spec| spec.pin == edge.from.1) {
-                outputs.push(stored(edge.from.1));
+                let opposite = node(edge.to.0).and_then(|to| to.input_type(edge.to.1));
+                outputs.push(stored(edge.from.1, opposite));
             }
         }
-        if let Ok(node) = graph.node_mut(NodeId(*id)) {
+        ports.push((inputs, outputs));
+    }
+    // Contracts are assigned only after every neighbour has been consulted, so
+    // the result does not depend on the order of the orphans.
+    for (id, (inputs, outputs)) in orphans.into_iter().zip(ports) {
+        if let Ok(node) = graph.node_mut(NodeId(id)) {
             node.resolved = Some(Arc::new(Contract::missing(TITLE, inputs, outputs)));
         }
     }

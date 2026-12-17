@@ -5,6 +5,7 @@
 //! has been published.
 
 use super::GraphTab;
+use super::ancestry::Ancestry;
 use crate::storage::{self, Base};
 use std::path::{Path, PathBuf};
 use visual::authoring::{Authoring, Editing, Outcome, Plan, Refactor, StructureError, Version};
@@ -50,6 +51,7 @@ pub struct Document {
     /// Content that exists only in memory or in a recovery draft.
     unwritten: bool,
     sample: bool,
+    ancestry: Ancestry,
 }
 
 impl Document {
@@ -85,6 +87,7 @@ impl Document {
             baselines: Vec::new(),
             unwritten: false,
             sample,
+            ancestry: Ancestry::default(),
         };
         document.note_graphs();
         document
@@ -110,6 +113,9 @@ impl Document {
         let unwritten = binding.is_none();
         let mut document = Self::around(key, name, binding, Authoring::restore(data)?, false);
         document.unwritten = unwritten;
+        if !unwritten {
+            document.ancestry = Ancestry::opened(data);
+        }
         Ok(document)
     }
 
@@ -185,6 +191,31 @@ impl Document {
         self.binding = Some(binding);
         self.unwritten = false;
         self.sample = false;
+        self.ancestry.published(&self.authoring, version);
+    }
+
+    /// What this document and its file last had in common.
+    pub fn ancestor(&self) -> Option<&DocumentData> {
+        self.ancestry.content(&self.authoring)
+    }
+
+    pub fn has_unsaved_merge(&self) -> bool {
+        self.ancestry.base(&self.authoring).is_some()
+    }
+
+    /// The file content a save may replace without asking.
+    pub fn expected_base(&self) -> Option<Base> {
+        match self.ancestry.base(&self.authoring) {
+            Some(base) => Some(base),
+            None => Some(self.binding.as_ref()?.base),
+        }
+    }
+
+    /// Record that the changes of `base` were merged into what was `before`.
+    pub fn took_in(&mut self, base: Base) {
+        if let Some(change) = self.authoring.newest_change() {
+            self.ancestry.merged(change, base);
+        }
     }
 
     pub fn path(&self) -> Option<&Path> {

@@ -36,6 +36,8 @@ pub(super) enum Change {
     GroupPresence {
         nodes: Vec<(NodeId, Option<Node>)>,
         outgoing: Vec<SlotChange>,
+        /// Values of surviving nodes that change with the group.
+        literals: Vec<(NodeId, Option<Literal>)>,
     },
     Moves(Vec<(NodeId, Position)>),
     Move((NodeId, Position)),
@@ -89,8 +91,20 @@ impl Change {
             Self::Presence { node, outgoing } => {
                 toggle_presence(graph, std::slice::from_mut(node), outgoing)?;
             }
-            Self::GroupPresence { nodes, outgoing } => {
+            Self::GroupPresence {
+                nodes,
+                outgoing,
+                literals,
+            } => {
+                for (id, _) in literals.iter() {
+                    graph.node(*id).ok_or(GraphError::MissingNode)?;
+                }
                 toggle_presence(graph, nodes, outgoing)?;
+                for (id, alternate) in literals {
+                    let node = graph.node_mut(*id)?;
+                    std::mem::swap(&mut node.literal, alternate);
+                    node.appearance = revision;
+                }
             }
             Self::Moves(moves) => toggle_moves(graph, moves)?,
             Self::Move(movement) => toggle_moves(graph, std::slice::from_mut(movement))?,

@@ -1,6 +1,60 @@
 use crate::graph::GraphError;
 use crate::semantic::SymbolError;
 
+/// Why a selection of nodes cannot be extracted or a node expanded.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SelectionError {
+    Empty,
+    Boundary,
+    Pure,
+    Detour,
+    Entries,
+    Exits,
+    Effects,
+    TooManyPorts,
+    UntypedPort,
+    Recursive,
+    NotExpandable,
+    OpenTunnel,
+    NotStructured,
+}
+
+impl SelectionError {
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::Empty => "Select the nodes to extract.",
+            Self::Pure => "A function call is a step of execution: include a node that runs.",
+            Self::Detour => {
+                "Nodes outside the selection sit between selected nodes. Include them or select less."
+            }
+            Self::Boundary => {
+                "Entry, Return and tunnel nodes belong to their graph and cannot be moved out of it."
+            }
+            Self::Entries => {
+                "A function has one entry: the selection is entered by execution at more than one point."
+            }
+            Self::Exits => {
+                "A function has one exit: the selection leaves by execution through more than one path. Extract a macro instead."
+            }
+            Self::Effects => {
+                "The selection handles a signal or awaits, which a function body cannot do."
+            }
+            Self::TooManyPorts => "The selection crosses more than 32 connections on one side.",
+            Self::UntypedPort => {
+                "A connection crossing the selection has no known type. Repair it first."
+            }
+            Self::Recursive => {
+                "The macro would contain a use of itself and could never be expanded."
+            }
+            Self::NotExpandable => "Only a use of a macro or a collapsed graph can be expanded.",
+            Self::OpenTunnel => {
+                "A connection passes straight through the macro or depends on a tunnel default. Connect it inside first."
+            }
+            Self::NotStructured => "Only a structure pin can be split or recombined.",
+        }
+    }
+}
+
 /// Why a change to a document's graphs or declarations was refused.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StructureError {
@@ -10,6 +64,12 @@ pub enum StructureError {
     LastGraph,
     FunctionGraph,
     MissingSymbol,
+    MacroGraph,
+    OwnsCollapsed,
+    IncompatibleOverride,
+    InvalidImport,
+    Selection(SelectionError),
+    Merge(crate::document::MergeError),
     Graph(GraphError),
     Symbol(SymbolError),
 }
@@ -25,6 +85,14 @@ impl StructureError {
                 "This graph is the body of a function. Delete the function instead."
             }
             Self::MissingSymbol => "That declaration is no longer in the document.",
+            Self::MacroGraph => "This graph is the body of a macro. Delete the macro instead.",
+            Self::OwnsCollapsed => "This graph holds collapsed graphs. Expand them first.",
+            Self::IncompatibleOverride => {
+                "A function overrides an inherited, non-private function with the same name, parameter types and result types."
+            }
+            Self::InvalidImport => "That class is declared here or is already imported.",
+            Self::Selection(error) => error.message(),
+            Self::Merge(error) => error.message(),
             Self::Graph(error) => error.message(),
             Self::Symbol(error) => error.message(),
         }

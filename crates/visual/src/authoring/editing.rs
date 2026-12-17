@@ -60,17 +60,23 @@ impl Authoring {
         match edit {
             Edit::Paste(template, position) => {
                 let kind = template.kind();
-                self.symbols.visible(kind, graph)?;
+                self.admit_kind(kind, graph)?;
                 let template = match self.symbols.contract(kind, |id| self.name(id)) {
                     Some(contract) => template.with_contract(contract),
                     None => template,
                 };
                 Ok(Edit::Paste(template, position))
             }
+            Edit::Literal(id, value) => {
+                self.symbols
+                    .admit_value(&value)
+                    .map_err(|_| GraphError::InvalidLiteral)?;
+                Ok(Edit::Literal(id, value))
+            }
             Edit::Duplicate(id) => {
                 let session = self.session(graph).ok_or(GraphError::StaleRevision)?;
                 let node = session.graph().node(id).ok_or(GraphError::MissingNode)?;
-                self.symbols.visible(node.kind(), graph)?;
+                self.admit_kind(node.kind(), graph)?;
                 Ok(Edit::Duplicate(id))
             }
             other => Ok(other),

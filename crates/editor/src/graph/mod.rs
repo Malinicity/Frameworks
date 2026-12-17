@@ -11,6 +11,7 @@ pub use arrangement::{Arrangement, arrange};
 pub use context::{ContextRequest, ContextTarget};
 pub use frames::new_frame_rect;
 pub use geometry::{bounds as node_bounds, footprint, free_position};
+pub(crate) use shapes::tint;
 
 use crate::studio::{GraphTab, Message};
 use iced::advanced::widget::{Id, Operation, tree};

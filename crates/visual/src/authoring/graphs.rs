@@ -47,8 +47,15 @@ impl Authoring {
     /// Copy a graph under a new identity, without history. The body of a
     /// function is copied together with its declaration.
     pub fn duplicate_graph(&mut self, source: GraphId) -> Result<GraphId, StructureError> {
-        if let Some(function) = self.symbols.function_of(source) {
-            let plan = self.plan(&Refactor::DuplicateFunction(function.id))?;
+        let body = match self.symbols.function_of(source) {
+            Some(function) => Some(Refactor::DuplicateFunction(function.id)),
+            None => self
+                .symbols
+                .macro_of(source)
+                .map(|item| Refactor::Duplicate(item.id)),
+        };
+        if let Some(refactor) = body {
+            let plan = self.plan(&refactor)?;
             let outcome = self.commit(plan)?;
             return outcome
                 .graph
@@ -129,6 +136,13 @@ impl Authoring {
         let index = self.index(graph)?;
         if self.symbols.function_of(graph).is_some() {
             return Err(StructureError::FunctionGraph);
+        }
+        if self.symbols.macro_of(graph).is_some() {
+            return Err(StructureError::MacroGraph);
+        }
+        let collapsed = self.symbols.macros.iter();
+        if collapsed.into_iter().any(|item| item.parent == Some(graph)) {
+            return Err(StructureError::OwnsCollapsed);
         }
         if self.slots.len() == 1 {
             return Err(StructureError::LastGraph);

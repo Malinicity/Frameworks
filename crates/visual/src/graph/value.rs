@@ -1,44 +1,13 @@
-//! Types of values that travel through pins, and typed literal data.
+//! Types of values that travel through pins.
+//!
+//! A type is a small copyable handle. Nominal types carry the identity of the
+//! declaration that defines them, so two structures with the same fields stay
+//! different types. A collection is parameterized one level deep; a collection
+//! of collections is expressed through a structure.
 
-/// What a pin carries. Execution orders effects; the rest is data.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ValueType {
-    Execution,
-    Float,
-    Integer,
-    Boolean,
-    Text,
-    /// Data whose type is not known, because the declaration that gives it one
-    /// is missing. It takes no new connection and converts to no data type.
-    Unknown,
-}
+use super::SymbolId;
 
-impl ValueType {
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Execution => "exec",
-            Self::Float => "f32",
-            Self::Integer => "i64",
-            Self::Boolean => "bool",
-            Self::Text => "String",
-            Self::Unknown => "unknown",
-        }
-    }
-
-    /// The data type of this pin. Execution is not data, and an unknown type
-    /// is not one of them.
-    pub const fn data(self) -> Option<DataType> {
-        match self {
-            Self::Execution | Self::Unknown => None,
-            Self::Float => Some(DataType::Float),
-            Self::Integer => Some(DataType::Integer),
-            Self::Boolean => Some(DataType::Boolean),
-            Self::Text => Some(DataType::Text),
-        }
-    }
-}
-
-/// The type of a variable, parameter, result or literal.
+/// The type of a variable, parameter, result, field or literal.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd)]
 pub enum DataType {
     Float,
@@ -46,22 +15,87 @@ pub enum DataType {
     Integer,
     Boolean,
     Text,
+    /// A value of a declared structure.
+    Struct(SymbolId),
+    /// One of the cases of a declared enumeration.
+    Enum(SymbolId),
+    /// A reference to an instance of a declared or imported class.
+    Object(SymbolId),
+    List(Element),
+    Set(Key),
+    Map(Key, Element),
 }
 
-impl DataType {
-    pub const ALL: [Self; 4] = [Self::Float, Self::Integer, Self::Boolean, Self::Text];
+/// What a list holds, or a map stores under its keys.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd)]
+pub enum Element {
+    Float,
+    #[default]
+    Integer,
+    Boolean,
+    Text,
+    Struct(SymbolId),
+    Enum(SymbolId),
+    Object(SymbolId),
+}
 
-    pub const fn value(self) -> ValueType {
+/// What a set holds or a map is keyed by: a type with a total equality and a
+/// total order, so stored contents have one canonical form. Floats are not.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd)]
+pub enum Key {
+    Integer,
+    Boolean,
+    #[default]
+    Text,
+    Enum(SymbolId),
+}
+
+impl Element {
+    pub const fn ty(self) -> DataType {
         match self {
-            Self::Float => ValueType::Float,
-            Self::Integer => ValueType::Integer,
-            Self::Boolean => ValueType::Boolean,
-            Self::Text => ValueType::Text,
+            Self::Float => DataType::Float,
+            Self::Integer => DataType::Integer,
+            Self::Boolean => DataType::Boolean,
+            Self::Text => DataType::Text,
+            Self::Struct(id) => DataType::Struct(id),
+            Self::Enum(id) => DataType::Enum(id),
+            Self::Object(id) => DataType::Object(id),
         }
     }
 
-    pub const fn label(self) -> &'static str {
-        self.value().label()
+    /// The element form of `ty`. Collections are not elements.
+    pub const fn of(ty: DataType) -> Option<Self> {
+        match ty {
+            DataType::Float => Some(Self::Float),
+            DataType::Integer => Some(Self::Integer),
+            DataType::Boolean => Some(Self::Boolean),
+            DataType::Text => Some(Self::Text),
+            DataType::Struct(id) => Some(Self::Struct(id)),
+            DataType::Enum(id) => Some(Self::Enum(id)),
+            DataType::Object(id) => Some(Self::Object(id)),
+            DataType::List(_) | DataType::Set(_) | DataType::Map(..) => None,
+        }
+    }
+}
+
+impl Key {
+    pub const fn ty(self) -> DataType {
+        match self {
+            Self::Integer => DataType::Integer,
+            Self::Boolean => DataType::Boolean,
+            Self::Text => DataType::Text,
+            Self::Enum(id) => DataType::Enum(id),
+        }
+    }
+
+    pub const fn of(ty: DataType) -> Option<Self> {
+        match ty {
+            DataType::Integer => Some(Self::Integer),
+            DataType::Boolean => Some(Self::Boolean),
+            DataType::Text => Some(Self::Text),
+            DataType::Enum(id) => Some(Self::Enum(id)),
+            _ => None,
+        }
     }
 }
 
@@ -71,124 +105,111 @@ impl std::fmt::Display for DataType {
     }
 }
 
-/// A finite `f32`, compared and stored by its bits so that equal values
-/// serialize to equal bytes.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct Float(u32);
+impl DataType {
+    pub const PRIMITIVE: [Self; 4] = [Self::Float, Self::Integer, Self::Boolean, Self::Text];
 
-impl Float {
-    /// `None` for NaN and the infinities, which no document holds.
-    pub fn new(value: f32) -> Option<Self> {
-        value.is_finite().then_some(Self(value.to_bits()))
+    pub const fn value(self) -> ValueType {
+        ValueType::Data(self)
     }
 
-    pub const fn get(self) -> f32 {
-        f32::from_bits(self.0)
+    pub const fn is_primitive(self) -> bool {
+        matches!(
+            self,
+            Self::Float | Self::Integer | Self::Boolean | Self::Text
+        )
+    }
+
+    /// The name of the type family. A nominal type's own name belongs to its
+    /// declaration.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Float => "f32",
+            Self::Integer => "i64",
+            Self::Boolean => "bool",
+            Self::Text => "String",
+            Self::Struct(_) => "struct",
+            Self::Enum(_) => "enum",
+            Self::Object(_) => "object",
+            Self::List(_) => "list",
+            Self::Set(_) => "set",
+            Self::Map(..) => "map",
+        }
+    }
+
+    /// The declarations this type is made of: none, one, or for a map up to
+    /// two.
+    pub fn nominals(self) -> impl Iterator<Item = SymbolId> {
+        let (first, second) = match self {
+            Self::Float | Self::Integer | Self::Boolean | Self::Text => (None, None),
+            Self::Struct(id) | Self::Enum(id) | Self::Object(id) => (Some(id), None),
+            Self::List(element) => (element.ty().nominal(), None),
+            Self::Set(key) => (key.ty().nominal(), None),
+            Self::Map(key, element) => (key.ty().nominal(), element.ty().nominal()),
+        };
+        first.into_iter().chain(second)
+    }
+
+    const fn nominal(self) -> Option<SymbolId> {
+        match self {
+            Self::Struct(id) | Self::Enum(id) | Self::Object(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// The same type with every declaration identity replaced by `rename`.
+    pub fn renamed(self, rename: impl Fn(SymbolId) -> SymbolId) -> Self {
+        let element = |element: Element| match element {
+            Element::Struct(id) => Element::Struct(rename(id)),
+            Element::Enum(id) => Element::Enum(rename(id)),
+            Element::Object(id) => Element::Object(rename(id)),
+            other => other,
+        };
+        let key = |key: Key| match key {
+            Key::Enum(id) => Key::Enum(rename(id)),
+            other => other,
+        };
+        match self {
+            Self::Struct(id) => Self::Struct(rename(id)),
+            Self::Enum(id) => Self::Enum(rename(id)),
+            Self::Object(id) => Self::Object(rename(id)),
+            Self::List(of) => Self::List(element(of)),
+            Self::Set(of) => Self::Set(key(of)),
+            Self::Map(by, of) => Self::Map(key(by), element(of)),
+            other => other,
+        }
     }
 }
 
-/// Longest admitted text literal, in characters.
-pub const MAX_TEXT: usize = 4_096;
-
-/// A constant of one data type. It is authoring data, never evaluated here.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Literal {
-    Float(Float),
-    Integer(i64),
-    Boolean(bool),
-    Text(Box<str>),
-}
-
+/// What a pin carries. Execution orders effects; the rest is data.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum LiteralError {
-    Float,
-    Integer,
-    Boolean,
-    TextTooLong,
+pub enum ValueType {
+    Execution,
+    Data(DataType),
+    /// Data whose type is not known, because the declaration that gives it one
+    /// is missing. It takes no new connection and converts to no data type.
+    Unknown,
 }
 
-impl LiteralError {
-    pub const fn message(self) -> &'static str {
+impl ValueType {
+    pub const FLOAT: Self = Self::Data(DataType::Float);
+    pub const INTEGER: Self = Self::Data(DataType::Integer);
+    pub const BOOLEAN: Self = Self::Data(DataType::Boolean);
+    pub const TEXT: Self = Self::Data(DataType::Text);
+
+    pub const fn label(self) -> &'static str {
         match self {
-            Self::Float => "Enter a finite number, such as 1.5.",
-            Self::Integer => "Enter a whole number within the i64 range.",
-            Self::Boolean => "Enter true or false.",
-            Self::TextTooLong => "Text values are limited to 4096 characters.",
-        }
-    }
-}
-
-impl Literal {
-    pub fn default_of(ty: DataType) -> Self {
-        match ty {
-            DataType::Float => Self::Float(Float::default()),
-            DataType::Integer => Self::Integer(0),
-            DataType::Boolean => Self::Boolean(false),
-            DataType::Text => Self::Text(Box::default()),
+            Self::Execution => "exec",
+            Self::Data(ty) => ty.label(),
+            Self::Unknown => "unknown",
         }
     }
 
-    pub const fn data_type(&self) -> DataType {
+    /// The data type of this pin. Execution is not data, and an unknown type
+    /// is not one of them.
+    pub const fn data(self) -> Option<DataType> {
         match self {
-            Self::Float(_) => DataType::Float,
-            Self::Integer(_) => DataType::Integer,
-            Self::Boolean(_) => DataType::Boolean,
-            Self::Text(_) => DataType::Text,
+            Self::Execution | Self::Unknown => None,
+            Self::Data(ty) => Some(ty),
         }
-    }
-
-    /// Whether this value may be held by a document. A value can be built
-    /// directly, so every boundary that stores one asks here.
-    pub fn admit(&self) -> Result<(), LiteralError> {
-        match self {
-            Self::Text(text) => admit_text(text),
-            Self::Float(_) | Self::Integer(_) | Self::Boolean(_) => Ok(()),
-        }
-    }
-
-    /// Read a value of `ty` as typed at an editing boundary or stored in a
-    /// document. Text is taken verbatim; the other types ignore outer spaces.
-    pub fn parse(ty: DataType, text: &str) -> Result<Self, LiteralError> {
-        match ty {
-            DataType::Float => text
-                .trim()
-                .parse()
-                .ok()
-                .and_then(Float::new)
-                .map(Self::Float)
-                .ok_or(LiteralError::Float),
-            DataType::Integer => text
-                .trim()
-                .parse()
-                .map(Self::Integer)
-                .map_err(|_| LiteralError::Integer),
-            DataType::Boolean => text
-                .trim()
-                .parse()
-                .map(Self::Boolean)
-                .map_err(|_| LiteralError::Boolean),
-            DataType::Text => {
-                admit_text(text)?;
-                Ok(Self::Text(text.into()))
-            }
-        }
-    }
-
-    /// The text that [`Literal::parse`] reads back as this same value.
-    pub fn text(&self) -> String {
-        match self {
-            Self::Float(value) => value.get().to_string(),
-            Self::Integer(value) => value.to_string(),
-            Self::Boolean(value) => value.to_string(),
-            Self::Text(value) => String::from(&**value),
-        }
-    }
-}
-
-fn admit_text(text: &str) -> Result<(), LiteralError> {
-    if text.chars().count() <= MAX_TEXT {
-        Ok(())
-    } else {
-        Err(LiteralError::TextTooLong)
     }
 }

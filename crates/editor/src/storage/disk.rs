@@ -151,7 +151,7 @@ pub fn load(files: &impl Fs, path: &Path) -> Result<Loaded, StoreError> {
     }
     let base = Base::of(&bytes);
     let text = std::str::from_utf8(&bytes).map_err(|_| StoreError::NotText)?;
-    let document = decode(text).map_err(StoreError::Format)?;
+    let document = Box::new(decode(text).map_err(StoreError::Format)?);
     Ok(Loaded {
         path,
         base,

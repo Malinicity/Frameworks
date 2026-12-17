@@ -281,7 +281,7 @@ impl Session {
         let (change, selection) = match edit {
             Edit::Add(kind, position) => {
                 // Only the document can resolve a reference to a declaration.
-                if kind.symbol().is_some() {
+                if kind.is_resolved() {
                     return Err(GraphError::Unresolved);
                 }
                 let id = NodeId(self.graph.nodes.len());

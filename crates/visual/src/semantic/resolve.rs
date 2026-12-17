@@ -1,13 +1,19 @@
-//! Static resolution of the nodes that refer to declarations: what ports they
-//! present, and from which graphs they may be used.
+//! Static resolution of the nodes that refer to declarations and types: what
+//! ports they present, and from which graphs they may be used.
 
-use super::{Function, Port, Scope, Symbols};
+mod collections;
+
+use super::{Carries, Function, Port, Scope, Symbols, Tunnel};
 use crate::document::GraphId;
-use crate::graph::{Contract, GraphError, Kind, Pin, PinSpec, SymbolId, ValueType};
+use crate::graph::{Contract, DataType, GraphError, Kind, Pin, PinSpec, SymbolId, ValueType};
 use std::sync::Arc;
 
 fn execution(pin: Pin) -> PinSpec {
     PinSpec::named(pin, ValueType::Execution, pin.label())
+}
+
+fn data(pin: Pin, ty: DataType) -> PinSpec {
+    PinSpec::named(pin, ty.value(), pin.label())
 }
 
 fn pins(lead: Option<Pin>, ports: &[Port]) -> Vec<PinSpec> {
@@ -21,6 +27,17 @@ fn pins(lead: Option<Pin>, ports: &[Port]) -> Vec<PinSpec> {
     pins
 }
 
+fn tunnels(tunnels: &[Tunnel]) -> Vec<PinSpec> {
+    let pin = |tunnel: &Tunnel| {
+        let ty = match &tunnel.carries {
+            Carries::Execution => ValueType::Execution,
+            Carries::Data(value) => value.data_type().value(),
+        };
+        PinSpec::named(Pin::Port(tunnel.id), ty, &tunnel.name)
+    };
+    tunnels.iter().map(pin).collect()
+}
+
 fn title(verb: &str, name: &str) -> String {
     let mut title = String::from(verb);
     title.push_str(name);
@@ -28,9 +45,9 @@ fn title(verb: &str, name: &str) -> String {
 }
 
 impl Symbols {
-    /// The contract of a node of `kind`, or `None` if it refers to nothing
-    /// declared here. Kinds without a reference resolve to `None` as well:
-    /// their contract is the catalog's.
+    /// The contract of a node of `kind`, or `None` if it refers to something
+    /// not declared here. Catalog kinds resolve to `None` as well: their
+    /// contract is the catalog's.
     pub fn contract<'a>(
         &self,
         kind: Kind,
@@ -80,13 +97,130 @@ impl Symbols {
                     Vec::new(),
                 )
             }
-            _ => return None,
+            Kind::Emit(id) => {
+                let signal = self.signal(id)?;
+                Contract::resolved(
+                    &title("Emit ", &signal.name),
+                    pins(Some(Pin::Enter), &signal.parameters),
+                    Vec::from([execution(Pin::Next)]),
+                )
+            }
+            Kind::Handler(id) => {
+                let signal = self.signal(id)?;
+                Contract::resolved(
+                    &title("On ", &signal.name),
+                    Vec::new(),
+                    pins(Some(Pin::Next), &signal.parameters),
+                )
+            }
+            Kind::Expand(id) => {
+                let item = self.expansion(id)?;
+                Contract::resolved(
+                    graph_name(item.graph)?,
+                    tunnels(&item.inputs),
+                    tunnels(&item.outputs),
+                )
+            }
+            Kind::Inputs(id) => {
+                let item = self.expansion(id)?;
+                Contract::resolved("Inputs", Vec::new(), tunnels(&item.inputs))
+            }
+            Kind::Outputs(id) => {
+                let item = self.expansion(id)?;
+                Contract::resolved("Outputs", tunnels(&item.outputs), Vec::new())
+            }
+            other => return self.type_contract(other).map(Arc::new),
         };
         Some(Arc::new(contract))
     }
 
+    fn type_contract(&self, kind: Kind) -> Option<Contract> {
+        let contract = match kind {
+            Kind::Make(id) => {
+                let structure = self.structure(id)?;
+                Contract::resolved(
+                    &title("Make ", &structure.name),
+                    pins(None, &structure.fields),
+                    Vec::from([data(Pin::Value, DataType::Struct(id))]),
+                )
+            }
+            Kind::Break(id) => {
+                let structure = self.structure(id)?;
+                Contract::resolved(
+                    &title("Break ", &structure.name),
+                    Vec::from([data(Pin::Value, DataType::Struct(id))]),
+                    pins(None, &structure.fields),
+                )
+            }
+            Kind::Field(id) => {
+                let (structure, field) = self.field(id)?;
+                let mut name = title("Get ", &structure.name);
+                name.push('.');
+                name.push_str(&field.name);
+                let result = PinSpec::named(Pin::Result, field.ty().value(), &field.name);
+                Contract::resolved(
+                    &name,
+                    Vec::from([data(Pin::Value, DataType::Struct(structure.id))]),
+                    Vec::from([result]),
+                )
+            }
+            Kind::With(id) => {
+                let (structure, field) = self.field(id)?;
+                let mut name = title("With ", &structure.name);
+                name.push('.');
+                name.push_str(&field.name);
+                let whole = DataType::Struct(structure.id);
+                Contract::resolved(
+                    &name,
+                    Vec::from([
+                        data(Pin::Value, whole),
+                        PinSpec::named(Pin::Port(id), field.ty().value(), &field.name),
+                    ]),
+                    Vec::from([data(Pin::Result, whole)]),
+                )
+            }
+            Kind::Switch(id) => {
+                let enumeration = self.enumeration(id)?;
+                let cases = enumeration.cases.iter().map(|case| {
+                    PinSpec::named(Pin::Port(case.id), ValueType::Execution, &case.name)
+                });
+                Contract::resolved(
+                    &title("Switch on ", &enumeration.name),
+                    Vec::from([execution(Pin::Enter), data(Pin::Value, DataType::Enum(id))]),
+                    cases.collect(),
+                )
+            }
+            Kind::Equal(id) => {
+                let enumeration = self.enumeration(id)?;
+                let ty = DataType::Enum(id);
+                Contract::resolved(
+                    &title("Equal ", &enumeration.name),
+                    Vec::from([data(Pin::Left, ty), data(Pin::Right, ty)]),
+                    Vec::from([data(Pin::Result, DataType::Boolean)]),
+                )
+            }
+            Kind::Literal(ty) if !ty.is_primitive() && self.declares_type(ty) => {
+                let mut name = self.type_name(ty);
+                name.push_str(" literal");
+                Contract::resolved(&name, Vec::new(), Vec::from([data(Pin::Value, ty)]))
+            }
+            Kind::Collection(operation, ty) if operation.admits(ty) && self.declares_type(ty) => {
+                self.collection_contract(operation, ty)?
+            }
+            _ => return None,
+        };
+        Some(contract)
+    }
+
     /// Whether a node of `kind` may be placed in `graph`.
     pub fn visible(&self, kind: Kind, graph: GraphId) -> Result<(), GraphError> {
+        let member = |id: SymbolId| {
+            if self.accessible(id, graph) {
+                Ok(())
+            } else {
+                Err(GraphError::Inaccessible)
+            }
+        };
         let body = |id: SymbolId| {
             let function = self.function(id).ok_or(GraphError::Unresolved)?;
             if function.graph == graph {
@@ -95,16 +229,60 @@ impl Symbols {
                 Err(GraphError::OutOfScope)
             }
         };
+        let declared = |found: bool| {
+            if found {
+                Ok(())
+            } else {
+                Err(GraphError::Unresolved)
+            }
+        };
         match kind {
-            Kind::Get(id) | Kind::Set(id) => match self.variable(id) {
-                None => Err(GraphError::Unresolved),
-                Some(variable) => match variable.scope {
+            Kind::Get(id) | Kind::Set(id) => {
+                let variable = self.variable(id).ok_or(GraphError::Unresolved)?;
+                match variable.scope {
                     Scope::Member => Ok(()),
-                    Scope::Local(owner) => body(owner),
-                },
-            },
-            Kind::Call(id) => self.function(id).map(drop).ok_or(GraphError::Unresolved),
+                    Scope::Class(_) => member(id),
+                    Scope::Local(owner) => {
+                        let function = self.function(owner).ok_or(GraphError::Unresolved)?;
+                        if function.graph == self.home(graph) {
+                            Ok(())
+                        } else {
+                            Err(GraphError::OutOfScope)
+                        }
+                    }
+                }
+            }
+            Kind::Call(id) => {
+                declared(self.function(id).is_some())?;
+                member(id)
+            }
+            Kind::Emit(id) | Kind::Handler(id) => {
+                declared(self.signal(id).is_some())?;
+                member(id)
+            }
             Kind::Entry(id) | Kind::Return(id) => body(id),
+            Kind::Inputs(id) | Kind::Outputs(id) => {
+                let item = self.expansion(id).ok_or(GraphError::Unresolved)?;
+                if item.graph == graph {
+                    Ok(())
+                } else {
+                    Err(GraphError::OutOfScope)
+                }
+            }
+            Kind::Expand(id) => {
+                let item = self.expansion(id).ok_or(GraphError::Unresolved)?;
+                match item.parent {
+                    Some(parent) if parent != graph => Err(GraphError::OutOfScope),
+                    _ => Ok(()),
+                }
+            }
+            Kind::Make(id) | Kind::Break(id) => declared(self.structure(id).is_some()),
+            Kind::Field(id) | Kind::With(id) => declared(self.field(id).is_some()),
+            Kind::Switch(id) | Kind::Equal(id) => declared(self.enumeration(id).is_some()),
+            Kind::Literal(ty) => declared(self.declares_type(ty)),
+            Kind::Collection(operation, ty) => {
+                declared(operation.admits(ty) && self.declares_type(ty))
+            }
             _ => Ok(()),
         }
     }
