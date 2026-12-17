@@ -4,14 +4,17 @@ mod dock;
 mod explorer;
 mod findings;
 mod inspector;
+mod offer;
+mod search;
 
 use explorer::document_row;
 
+use crate::access::button;
 use crate::studio::files::{Action, GraphCommand};
 use crate::studio::symbols::Group;
 use crate::studio::{Message, RightTab, Studio};
 use crate::{icons::Icon, theme};
-use iced::widget::{button, column, container, row, scrollable, space, text, text_input};
+use iced::widget::{column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 use visual::graph::Kind;
 
@@ -154,6 +157,7 @@ impl Studio {
                 )
                 .padding([5, 6])
                 .width(Fill)
+                .name(group.label())
                 .style(theme::flat)
                 .on_press(Message::ToggleGroup(group)),
             ];
@@ -176,11 +180,14 @@ impl Studio {
         let search = container(
             row![
                 Icon::Search.view(theme::colors().muted),
-                text_input("Search symbols…", &self.search)
-                    .id(crate::studio::keys::SEARCH_ID)
-                    .on_input(Message::Search)
-                    .padding([6, 0])
-                    .size(12),
+                crate::access::field(
+                    "Search symbols",
+                    text_input("Search symbols…", &self.search)
+                        .id(crate::studio::keys::SEARCH_ID)
+                        .on_input(Message::Search)
+                        .padding([6, 0])
+                        .size(12)
+                ),
                 text("Ctrl+K").size(10).color(theme::colors().muted),
             ]
             .spacing(6)
@@ -193,7 +200,7 @@ impl Studio {
                     Icon::Layers.view(theme::colors().text),
                     text("Project: Arhalies").size(13),
                     space::horizontal(),
-                    flat("···", None, false),
+                    flat("···", None, false).name("Project actions"),
                 ]
                 .spacing(8)
                 .align_y(iced::alignment::Vertical::Center)
@@ -207,23 +214,25 @@ impl Studio {
             line(),
             container(
                 row![
-                    icon_action(Icon::Gear, "", None, false, false),
+                    icon_action(Icon::Gear, "", None, false, false).name("Project settings"),
                     icon_action(
                         Icon::Plus,
                         "",
                         Some(Message::File(Action::Graph(GraphCommand::New))),
                         false,
                         false
-                    ),
+                    )
+                    .name("New graph"),
                     icon_action(
                         Icon::Layers,
                         "",
                         Some(Message::Right(RightTab::Palette)),
                         false,
                         false
-                    ),
+                    )
+                    .name("Open the palette"),
                     space::horizontal(),
-                    flat("‹", Some(Message::Explorer), false),
+                    flat("‹", Some(Message::Explorer), false).name("Hide the explorer"),
                 ]
                 .spacing(5)
             )

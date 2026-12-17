@@ -140,6 +140,15 @@ impl NodeTemplate {
         }
     }
 
+    /// The same node data as `kind`, presenting `contract` if it is resolved.
+    pub(crate) fn rebound(&self, kind: Kind, contract: Option<Arc<Contract>>) -> Self {
+        Self {
+            kind,
+            resolved: contract,
+            ..self.clone()
+        }
+    }
+
     /// The ports the node will present.
     pub(crate) fn contract(&self) -> &Contract {
         match &self.resolved {
@@ -165,7 +174,8 @@ pub struct Node {
     pub(super) appearance: super::Revision,
     pub(super) position: Position,
     pub(super) properties: Properties,
-    pub(super) literal: Option<Literal>,
+    /// Held apart: only literal nodes have one, and every node would pay for its size.
+    pub(super) literal: Option<Box<Literal>>,
     pub(super) resolved: Option<Arc<Contract>>,
     pub(super) slots: Slots,
 }
@@ -189,7 +199,7 @@ impl Node {
             appearance,
             position,
             properties: template.properties,
-            literal: template.literal,
+            literal: template.literal.map(Box::new),
             resolved: template.resolved,
             slots: Slots::reserved(slots::widest(template.kind))?,
         })
@@ -244,8 +254,8 @@ impl Node {
     }
 
     /// The constant of a literal node.
-    pub const fn literal(&self) -> Option<&Literal> {
-        self.literal.as_ref()
+    pub fn literal(&self) -> Option<&Literal> {
+        self.literal.as_deref()
     }
 
     pub const fn appearance_revision(&self) -> super::Revision {
@@ -258,7 +268,7 @@ impl Node {
             title: self.title.clone(),
             position: self.position,
             properties: self.properties,
-            literal: self.literal.clone(),
+            literal: self.literal().cloned(),
             resolved: self.resolved.clone(),
         }
     }

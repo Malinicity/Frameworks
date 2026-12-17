@@ -7,7 +7,7 @@ use crate::document::NamedGraph;
 use crate::graph::{
     Counters, GraphData, GraphError, Kind, NodeRecord, Position, Properties, SymbolId,
 };
-use crate::semantic::Function;
+use crate::semantic::{Function, Purity};
 
 impl Authoring {
     pub(super) fn create_function(&self) -> Result<Draft, StructureError> {
@@ -66,6 +66,22 @@ impl Authoring {
             .ok_or(StructureError::MissingSymbol)?;
         function.inputs = inputs;
         function.outputs = outputs;
+        draft.outcome.symbol = Some(id);
+        Ok(draft)
+    }
+}
+
+impl Authoring {
+    pub(super) fn set_purity(&self, id: SymbolId, purity: Purity) -> Result<Draft, StructureError> {
+        let mut draft = self.draft();
+        let mut functions = draft.symbols.functions.iter_mut();
+        let function = functions
+            .find(|function| function.id == id)
+            .ok_or(StructureError::MissingSymbol)?;
+        if function.purity == purity {
+            return Err(GraphError::NoChange.into());
+        }
+        function.purity = purity;
         draft.outcome.symbol = Some(id);
         Ok(draft)
     }

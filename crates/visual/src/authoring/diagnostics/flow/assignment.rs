@@ -1,19 +1,22 @@
-//! Definite assignment of one local variable over the body of its function,
-//! including the graphs collapsed out of that body.
+//! Definite assignment of one variable that has no default, over the graphs
+//! that can read it: for a local, the body of its function and what is
+//! collapsed out of it; for a private member, every graph of the document.
 //!
 //! The lattice has two values, "written on every path so far" and "not", and
 //! a value only ever weakens. Each execution input is therefore revisited at
-//! most once after it was first reached, and a collapsed graph is summarized
-//! once per pair of tunnels, so the work is bounded by the size of the body.
+//! most once after it was first reached, and a graph that is gone through is
+//! summarized once per pair of tunnels, so the work is bounded by the size of
+//! what is analyzed. A call is not looked into: what a function writes does
+//! not count for its caller.
 
 use super::passage::Passages;
 use crate::authoring::Authoring;
 use crate::document::GraphId;
 use crate::graph::{Endpoint, Graph, Kind, Node, NodeId, Pin, SymbolId, ValueType};
-use crate::semantic::Access;
+use crate::semantic::{Access, Scope};
 use std::collections::BTreeMap;
 
-/// Whether the local is written on arrival at each execution input reached.
+/// Whether the variable is written on arrival at each execution input reached.
 type Arrivals = BTreeMap<At, bool>;
 
 /// An execution pin of a node, as an ordered key.
@@ -21,27 +24,31 @@ type At = (NodeId, Pin);
 
 pub(super) struct Assignment<'a> {
     authoring: &'a Authoring,
-    local: SymbolId,
-    /// Whether every path through a collapsed graph, from one way in to one
-    /// way out, writes the local.
+    variable: SymbolId,
+    member: bool,
+    /// Whether every path through a graph that is gone through, from one way
+    /// in to one way out, writes the variable.
     summaries: BTreeMap<(GraphId, Pin, Pin), bool>,
     graphs: BTreeMap<GraphId, Arrivals>,
     passages: Passages<'a>,
 }
 
 impl<'a> Assignment<'a> {
-    pub fn of(authoring: &'a Authoring, local: SymbolId) -> Self {
+    pub fn of(authoring: &'a Authoring, variable: SymbolId) -> Self {
+        let declared = authoring.symbols.variable(variable);
         Self {
             authoring,
-            local,
+            variable,
+            member: declared.is_some_and(|found| !matches!(found.scope, Scope::Local(_))),
             passages: Passages::of(authoring),
             summaries: BTreeMap::new(),
             graphs: BTreeMap::new(),
         }
     }
 
-    /// Whether the local is written on every path that arrives at `node` of
-    /// `graph`. A node that execution does not reach has nothing to answer for.
+    /// Whether the variable is written on every path that arrives at `node`
+    /// of `graph`. A node that execution does not reach has nothing to answer
+    /// for.
     pub fn before(&mut self, graph: GraphId, node: NodeId) -> bool {
         let depth = self.authoring.symbols.macros.len();
         self.ensure(graph, depth);
@@ -66,13 +73,22 @@ impl<'a> Assignment<'a> {
             .and_then(|item| Some((item.id, item.parent?)));
         let mut seeds = Vec::new();
         match parent {
-            // The body of the function: nothing is written when it is entered.
+            // Nothing is written when a body is entered. A member is also read
+            // by the handlers of a free graph and inside a reusable macro,
+            // which start with nothing written either; a local is in scope in
+            // neither.
             None => {
-                let Some(function) = symbols.function_of(graph) else {
-                    return;
+                let start = match (symbols.function_of(graph), symbols.macro_of(graph)) {
+                    (Some(function), _) => Some(Kind::Entry(function.id)),
+                    (None, Some(body)) if self.member => Some(Kind::Inputs(body.id)),
+                    (None, None) if self.member => None,
+                    _ => return,
                 };
-                let entry = Kind::Entry(function.id);
-                for node in content.nodes().filter(|node| node.kind() == entry) {
+                let roots = content.nodes().filter(|node| match start {
+                    Some(kind) => node.kind() == kind,
+                    None => execution(node.inputs()).next().is_none(),
+                });
+                for node in roots {
                     let exits = execution(node.outputs());
                     seeds.extend(exits.map(|pin| ((node.id(), pin), false)));
                 }
@@ -129,7 +145,7 @@ impl<'a> Assignment<'a> {
             for exit in exits.filter(|pin| ways.as_ref().is_none_or(|w| w.contains(pin))) {
                 let after = state
                     || match node.kind() {
-                        Kind::Set(target) => target == self.local && self.stores(node),
+                        Kind::Set(target) => target == self.variable && self.stores(node),
                         Kind::Expand(used) => self.writes(used, input.pin, exit, depth),
                         _ => false,
                     };
@@ -139,21 +155,22 @@ impl<'a> Assignment<'a> {
         arrivals
     }
 
-    /// Whether `node`, a Set of the local, leaves a value in it.
+    /// Whether `node`, a Set of the variable, leaves a value in it.
     fn stores(&self, node: &Node) -> bool {
-        let declared = self.authoring.symbols.variable(self.local);
+        let declared = self.authoring.symbols.variable(self.variable);
         let writable = declared.is_some_and(|local| local.access != Access::ReadOnly);
         writable && node.incoming_from(Pin::Value).is_some()
     }
 
     /// Whether going through a use of `used`, in by `way_in` and out by
-    /// `way_out`, writes the local. Only a collapsed graph can: a reusable
-    /// macro does not see the locals of the function that uses it.
+    /// `way_out`, writes the variable. Both a collapsed graph and a reusable
+    /// macro can write a member; only a collapsed graph sees a local.
     fn writes(&mut self, used: SymbolId, way_in: Pin, way_out: Pin, depth: usize) -> bool {
         let Some(item) = self.authoring.symbols.expansion(used) else {
             return false;
         };
-        let (Some(_), Some(left)) = (item.parent, depth.checked_sub(1)) else {
+        let seen = self.member || item.parent.is_some();
+        let (true, Some(left)) = (seen, depth.checked_sub(1)) else {
             return false;
         };
         let key = (item.graph, way_in, way_out);
@@ -178,7 +195,7 @@ impl<'a> Assignment<'a> {
 }
 
 /// The variables whose value a node of `kind` hands to its consumer: what a
-/// Get reads, and what a collapsed graph without execution reads to produce
+/// Get reads, and what a macro or collapsed graph without execution reads to produce
 /// its outputs, however deep.
 pub(super) fn variables_read(authoring: &Authoring, kind: Kind) -> Vec<SymbolId> {
     let mut read = Vec::new();
@@ -195,7 +212,7 @@ pub(super) fn variables_read(authoring: &Authoring, kind: Kind) -> Vec<SymbolId>
         };
         seen.push(used);
         let item = authoring.symbols.expansion(used);
-        let Some(item) = item.filter(|item| item.parent.is_some()) else {
+        let Some(item) = item else {
             continue;
         };
         let Some(session) = authoring.session(item.graph) else {

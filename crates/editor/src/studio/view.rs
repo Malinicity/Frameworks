@@ -6,9 +6,10 @@ mod zoom;
 use super::files::FileCommand;
 use super::menu::Command;
 use super::{Menu, Message, Studio};
+use crate::access::button;
 use crate::graph::{CameraAction, GraphView};
 use crate::{icons::Icon, theme};
-use iced::widget::{button, column, container, mouse_area, row, space, text};
+use iced::widget::{column, container, mouse_area, row, space, text};
 use iced::{Element, Fill};
 
 const TITLE_HEIGHT: u32 = 39;
@@ -21,17 +22,14 @@ pub(super) fn flat<'a>(
     label: &'a str,
     message: Option<Message>,
     active: bool,
-) -> iced::widget::Button<'a, Message> {
+) -> crate::access::Button<'a> {
     button(text(label).size(13))
         .padding([5, 8])
         .style(if active { theme::selected } else { theme::flat })
         .on_press_maybe(message)
 }
 
-pub(super) fn action<'a>(
-    label: &'a str,
-    message: Option<Message>,
-) -> iced::widget::Button<'a, Message> {
+pub(super) fn action<'a>(label: &'a str, message: Option<Message>) -> crate::access::Button<'a> {
     button(text(label).size(13))
         .padding([5, 8])
         .style(theme::control)
@@ -44,7 +42,7 @@ pub(super) fn icon_action(
     message: Option<Message>,
     active: bool,
     bordered: bool,
-) -> iced::widget::Button<'static, Message> {
+) -> crate::access::Button<'static> {
     let color = if message.is_none() {
         theme::colors().muted.scale_alpha(0.45)
     } else if active {
@@ -58,13 +56,14 @@ pub(super) fn icon_action(
     if !label.is_empty() {
         content = content.push(text(label).size(13));
     }
-    let style: fn(&iced::Theme, button::Status) -> button::Style = if active {
-        theme::selected
-    } else if bordered {
-        theme::control
-    } else {
-        theme::flat
-    };
+    let style: fn(&iced::Theme, iced::widget::button::Status) -> iced::widget::button::Style =
+        if active {
+            theme::selected
+        } else if bordered {
+            theme::control
+        } else {
+            theme::flat
+        };
     button(content)
         .padding([5, 8])
         .style(style)
@@ -95,8 +94,13 @@ fn dismiss_area<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
 }
 
 impl Studio {
-    fn zoom_button(&self) -> iced::widget::Button<'_, Message> {
+    fn popup_open(&self) -> bool {
+        self.menu.is_some() || self.context.is_some() || self.offer.is_some()
+    }
+
+    fn zoom_button(&self) -> crate::access::Button<'_> {
         button(zoom::Readout(&self.zoom))
+            .name("Reset zoom")
             .padding([4, 5])
             .style(theme::flat)
             .on_press(Message::Camera(CameraAction::Reset))
@@ -110,14 +114,16 @@ impl Studio {
                 Command::File(FileCommand::New).message(self),
                 false,
                 true
-            ),
+            )
+            .name("New document"),
             icon_action(
                 Icon::Folder,
                 "",
                 Command::File(FileCommand::Open).message(self),
                 false,
                 true
-            ),
+            )
+            .name("Open document"),
             icon_action(
                 Icon::Save,
                 "Save",
@@ -127,8 +133,8 @@ impl Studio {
             ),
             text("Ctrl+S").size(11).color(theme::colors().muted),
             separator(),
-            icon_action(Icon::Undo, "", Command::Undo.message(self), false, false),
-            icon_action(Icon::Redo, "", Command::Redo.message(self), false, false),
+            icon_action(Icon::Undo, "", Command::Undo.message(self), false, false).name("Undo"),
+            icon_action(Icon::Redo, "", Command::Redo.message(self), false, false).name("Redo"),
             separator(),
             icon_action(
                 Icon::Check,
@@ -138,7 +144,7 @@ impl Studio {
                 true
             ),
             text("Build:").size(12).color(theme::colors().muted),
-            action("Debug  ▾", None).width(108),
+            action("Debug  ▾", None).name("Build profile").width(108),
             icon_action(Icon::Play, "Run", None, false, true),
             icon_action(Icon::Stop, "Stop", None, false, true),
             space::horizontal(),
@@ -148,7 +154,8 @@ impl Studio {
                 Command::Palette.message(self),
                 false,
                 false
-            ),
+            )
+            .name("Node palette"),
             separator(),
             text("●").color(theme::colors().red).size(11),
             text("Godot 4.8 (Disconnected)").size(12),
@@ -203,8 +210,8 @@ impl Studio {
     fn central(&self) -> Element<'_, Message> {
         let tabs = self.tab_strip();
         let crumbs = row![
-            flat("‹", None, false),
-            flat("›", None, false),
+            flat("‹", None, false).name("Back"),
+            flat("›", None, false).name("Forward"),
             text("Arhalies  /  Character  /")
                 .size(12)
                 .color(theme::colors().muted),
@@ -216,22 +223,25 @@ impl Studio {
                 Command::Focus.message(self),
                 !self.explorer && !self.inspector,
                 false
-            ),
+            )
+            .name("Focus on the graph"),
             icon_action(
                 Icon::Frame,
                 "",
                 Command::Camera(CameraAction::FrameAll).message(self),
                 false,
                 false
-            ),
-            icon_action(Icon::Grid, "", Some(Message::Snap), self.snap, false),
+            )
+            .name("Frame all nodes"),
+            icon_action(Icon::Grid, "", Some(Message::Snap), self.snap, false).name("Snap to grid"),
             icon_action(
                 Icon::Minus,
                 "",
                 Command::Camera(CameraAction::ZoomOut).message(self),
                 false,
                 false
-            ),
+            )
+            .name("Zoom out"),
             self.zoom_button(),
             icon_action(
                 Icon::Plus,
@@ -239,7 +249,8 @@ impl Studio {
                 Command::Camera(CameraAction::ZoomIn).message(self),
                 false,
                 false
-            ),
+            )
+            .name("Zoom in"),
         ]
         .spacing(3)
         .align_y(iced::alignment::Vertical::Center);
@@ -253,7 +264,7 @@ impl Studio {
             selected_frame: self.selected_frame,
             camera: self.camera,
             minimap: self.minimap,
-            popup_open: self.context.is_some() || self.menu.is_some(),
+            popup_open: self.popup_open(),
         }
         .into();
         let mut central = column![
@@ -315,7 +326,7 @@ impl Studio {
             Some(menu) => self.menu_panel(menu),
             None => match self.context {
                 Some(request) => self.context_panel(request, TITLE_HEIGHT as f32),
-                None => space::horizontal().height(0).into(),
+                None => self.offer_panel(TITLE_HEIGHT as f32),
             },
         };
         let footer = row![
@@ -328,10 +339,12 @@ impl Studio {
             self.document_state(),
             text("Rev").size(11),
             text(self.workspace.revision()).size(11),
-            text(self.status)
-                .size(11)
-                .color(theme::colors().muted)
-                .width(Fill),
+            crate::access::status(
+                text(self.status)
+                    .size(11)
+                    .color(theme::colors().muted)
+                    .width(Fill)
+            ),
             row![
                 text(self.selection.len() + usize::from(self.selected_frame.is_some())).size(11),
                 text(" selected").size(11)
@@ -352,7 +365,7 @@ impl Studio {
         ]
         .width(Fill)
         .height(Fill);
-        let popup_open = self.menu.is_some() || self.context.is_some();
+        let popup_open = self.popup_open();
         let backdrop: Element<'_, Message> = if popup_open {
             dismiss_area(space::horizontal().height(Fill).into())
         } else {

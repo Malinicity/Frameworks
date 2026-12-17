@@ -58,7 +58,8 @@ impl Studio {
         )]
         .align_y(iced::alignment::Vertical::Center);
         if active || unfolded {
-            let toggle = flat("⋯", Some(Message::GraphMenu(Some(tab))), unfolded);
+            let toggle =
+                flat("⋯", Some(Message::GraphMenu(Some(tab))), unfolded).name("Graph actions");
             line = line.push(toggle);
         }
         let area = mouse_area(line).on_right_press(Message::GraphMenu(Some(tab)));

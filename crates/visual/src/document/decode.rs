@@ -1,5 +1,6 @@
 //! Bounded single-pass parsing into a detached candidate.
 
+mod interfaces;
 mod lines;
 mod symbols;
 
@@ -8,9 +9,9 @@ pub(in crate::document) use lines::Line;
 use super::names::{KINDS, TARGETS, kind, pin, value};
 use super::values::read_body;
 use super::{
-    CATALOG_VERSION, DocumentData, DocumentId, EXTENDED_SCHEMA, FormatError, GraphId,
+    CATALOG_VERSION, Dialect, DocumentData, DocumentId, FormatError, GraphId,
     IMPLIED_COUNTER_SCHEMA, MAX_BYTES, MAX_EDGES, MAX_GRAPHS, MAX_NODES, NamedGraph, Problem,
-    SCHEMA_VERSION, SEMANTIC_SCHEMA, same_name, valid_graph_name,
+    SCHEMA_VERSION, same_name, valid_graph_name,
 };
 use crate::graph::{
     Counters, EdgeRecord, FrameRecord, FrameRect, GraphData, ImportError, Kind, NodeRecord, Pin,
@@ -25,8 +26,7 @@ pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
     }
     let mut lines = Lines::over(text);
     let schema = header(&mut lines)?;
-    let semantic = schema >= SEMANTIC_SCHEMA;
-    let extended = schema >= EXTENDED_SCHEMA;
+    let dialect = Dialect(schema);
     let mut line = lines.required()?;
     line.keyword("document")?;
     let id = line.word()?;
@@ -40,7 +40,7 @@ pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
     } else {
         Some(graph_counter(&mut lines)?)
     };
-    let next_symbol = if semantic {
+    let next_symbol = if dialect.semantic() {
         symbols::counter(&mut lines)?
     } else {
         0
@@ -52,15 +52,15 @@ pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
         match line.word()? {
             word @ ("variable" | "function" | "struct" | "enum" | "signal" | "class" | "import"
             | "macro")
-                if semantic && graphs.is_empty() =>
+                if dialect.semantic() && graphs.is_empty() =>
             {
-                symbols::declaration(word, line, &mut lines, &mut declared, extended)?;
+                symbols::declaration(word, line, &mut lines, &mut declared, dialect)?;
             }
             "graph" => {
                 if graphs.len() == MAX_GRAPHS {
                     return Err(line.fail(Problem::TooManyGraphs));
                 }
-                let graph = graph(line, &mut lines, schema)?;
+                let graph = graph(line, &mut lines, dialect)?;
                 for other in &graphs {
                     if other.id == graph.id {
                         return Err(FormatError::new(lines.number(), Problem::DuplicateGraph));
@@ -157,7 +157,7 @@ fn header(lines: &mut Lines<'_>) -> Result<u32, FormatError> {
 fn graph(
     mut head: Line<'_>,
     lines: &mut Lines<'_>,
-    schema: u32,
+    dialect: Dialect,
 ) -> Result<NamedGraph, FormatError> {
     let id = GraphId::new(head.parse()?);
     let name = head.text()?;
@@ -176,13 +176,13 @@ fn graph(
         match line.word()? {
             "node" if !layout && data.edges.is_empty() => {
                 admit(&line, data.nodes.len(), MAX_NODES)?;
-                let node = node(&mut line, schema)?;
+                let node = node(&mut line, dialect)?;
                 reserve(&mut data.nodes, line.number())?;
                 data.nodes.push(node);
             }
             "edge" if !layout => {
                 admit(&line, data.edges.len(), MAX_EDGES)?;
-                let edge = edge(&mut line, schema >= SEMANTIC_SCHEMA)?;
+                let edge = edge(&mut line, dialect.semantic())?;
                 reserve(&mut data.edges, line.number())?;
                 data.edges.push(edge);
             }
@@ -243,12 +243,11 @@ fn counters(lines: &mut Lines<'_>) -> Result<Counters, FormatError> {
     Ok(counters)
 }
 
-fn node(line: &mut Line<'_>, schema: u32) -> Result<NodeRecord, FormatError> {
+fn node(line: &mut Line<'_>, dialect: Dialect) -> Result<NodeRecord, FormatError> {
     let id = line.parse()?;
     let word = line.word()?;
-    let extended = schema >= EXTENDED_SCHEMA;
-    let named = if schema >= SEMANTIC_SCHEMA {
-        kind(word, extended)
+    let named = if dialect.semantic() {
+        kind(word, dialect)
     } else {
         value(&KINDS, word)
     };
@@ -274,7 +273,7 @@ fn node(line: &mut Line<'_>, schema: u32) -> Result<NodeRecord, FormatError> {
                 let Kind::Literal(ty) = kind else {
                     return Err(line.fail(Problem::Malformed));
                 };
-                literal = Some(read_body(line, ty, extended)?);
+                literal = Some(read_body(line, ty, dialect)?);
             }
             _ => return Err(line.fail(Problem::Malformed)),
         }

@@ -2,10 +2,14 @@
 //!
 //! A type is a small copyable handle. Nominal types carry the identity of the
 //! declaration that defines them, so two structures with the same fields stay
-//! different types. A collection is parameterized one level deep; a collection
-//! of collections is expressed through a structure.
+//! different types. A list holds, and a map stores, values of any type, other
+//! collections included, up to [`MAX_COLLECTIONS`] collections inside one
+//! another.
 
 use super::SymbolId;
+
+/// Most collections one type holds inside one another, counting itself.
+pub const MAX_COLLECTIONS: usize = 4;
 
 /// The type of a variable, parameter, result, field or literal.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd)]
@@ -37,6 +41,8 @@ pub enum Element {
     Struct(SymbolId),
     Enum(SymbolId),
     Object(SymbolId),
+    /// Another collection.
+    Nested(Nested),
 }
 
 /// What a set holds or a map is keyed by: a type with a total equality and a
@@ -50,6 +56,136 @@ pub enum Key {
     Enum(SymbolId),
 }
 
+/// A collection held by another one. It is kept flat, so that a type stays a
+/// copyable handle: the lists and maps from the outside in, then what the
+/// innermost of them holds. [`Element::of`] is the only way to make one.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub struct Nested {
+    around: [Option<Around>; MAX_COLLECTIONS - 1],
+    innermost: Innermost,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+enum Around {
+    List,
+    Map(Key),
+}
+
+/// Where a nested type ends: a single value, or a set, which holds only keys.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+enum Innermost {
+    Float,
+    Integer,
+    Boolean,
+    Text,
+    Struct(SymbolId),
+    Enum(SymbolId),
+    Object(SymbolId),
+    Set(Key),
+}
+
+impl Nested {
+    const fn ty(self) -> DataType {
+        let [outer, second, third] = self.around;
+        match outer {
+            Some(Around::List) => DataType::List(self.held(second, third)),
+            Some(Around::Map(by)) => DataType::Map(by, self.held(second, third)),
+            None => self.innermost.ty(),
+        }
+    }
+
+    /// What the outermost list or map holds, given the layers below it.
+    const fn held(self, second: Option<Around>, third: Option<Around>) -> Element {
+        match (second, self.innermost) {
+            (None, Innermost::Float) => Element::Float,
+            (None, Innermost::Integer) => Element::Integer,
+            (None, Innermost::Boolean) => Element::Boolean,
+            (None, Innermost::Text) => Element::Text,
+            (None, Innermost::Struct(id)) => Element::Struct(id),
+            (None, Innermost::Enum(id)) => Element::Enum(id),
+            (None, Innermost::Object(id)) => Element::Object(id),
+            _ => Element::Nested(Self {
+                around: [second, third, None],
+                innermost: self.innermost,
+            }),
+        }
+    }
+
+    /// `ty` as something another collection can hold. `None` for a type that
+    /// is not a collection, or that already holds as many as fit.
+    const fn of(ty: DataType) -> Option<Self> {
+        let (outer, held) = match ty {
+            DataType::List(of) => (Around::List, of),
+            DataType::Map(by, of) => (Around::Map(by), of),
+            DataType::Set(by) => {
+                return Some(Self {
+                    around: [None; MAX_COLLECTIONS - 1],
+                    innermost: Innermost::Set(by),
+                });
+            }
+            _ => return None,
+        };
+        let innermost = match held {
+            Element::Float => Innermost::Float,
+            Element::Integer => Innermost::Integer,
+            Element::Boolean => Innermost::Boolean,
+            Element::Text => Innermost::Text,
+            Element::Struct(id) => Innermost::Struct(id),
+            Element::Enum(id) => Innermost::Enum(id),
+            Element::Object(id) => Innermost::Object(id),
+            Element::Nested(inner) => return inner.inside(outer),
+        };
+        Some(Self {
+            around: [Some(outer), None, None],
+            innermost,
+        })
+    }
+
+    /// This collection inside one more list or map, if that still leaves room
+    /// for the collection that will hold the result.
+    const fn inside(self, outer: Around) -> Option<Self> {
+        let [first, second, last] = self.around;
+        let ends_in_a_set = matches!(self.innermost, Innermost::Set(_));
+        if last.is_some() || (second.is_some() && ends_in_a_set) {
+            return None;
+        }
+        Some(Self {
+            around: [Some(outer), first, second],
+            innermost: self.innermost,
+        })
+    }
+
+    fn renamed(self, rename: &impl Fn(SymbolId) -> SymbolId) -> Self {
+        let around = self.around.map(|layer| match layer {
+            Some(Around::Map(by)) => Some(Around::Map(by.renamed(rename))),
+            other => other,
+        });
+        let innermost = match self.innermost {
+            Innermost::Struct(id) => Innermost::Struct(rename(id)),
+            Innermost::Enum(id) => Innermost::Enum(rename(id)),
+            Innermost::Object(id) => Innermost::Object(rename(id)),
+            Innermost::Set(by) => Innermost::Set(by.renamed(rename)),
+            other => other,
+        };
+        Self { around, innermost }
+    }
+}
+
+impl Innermost {
+    const fn ty(self) -> DataType {
+        match self {
+            Self::Float => DataType::Float,
+            Self::Integer => DataType::Integer,
+            Self::Boolean => DataType::Boolean,
+            Self::Text => DataType::Text,
+            Self::Struct(id) => DataType::Struct(id),
+            Self::Enum(id) => DataType::Enum(id),
+            Self::Object(id) => DataType::Object(id),
+            Self::Set(by) => DataType::Set(by),
+        }
+    }
+}
+
 impl Element {
     pub const fn ty(self) -> DataType {
         match self {
@@ -60,10 +196,12 @@ impl Element {
             Self::Struct(id) => DataType::Struct(id),
             Self::Enum(id) => DataType::Enum(id),
             Self::Object(id) => DataType::Object(id),
+            Self::Nested(collection) => collection.ty(),
         }
     }
 
-    /// The element form of `ty`. Collections are not elements.
+    /// The element form of `ty`. A collection that already holds as many
+    /// collections as a type may has none.
     pub const fn of(ty: DataType) -> Option<Self> {
         match ty {
             DataType::Float => Some(Self::Float),
@@ -73,7 +211,20 @@ impl Element {
             DataType::Struct(id) => Some(Self::Struct(id)),
             DataType::Enum(id) => Some(Self::Enum(id)),
             DataType::Object(id) => Some(Self::Object(id)),
-            DataType::List(_) | DataType::Set(_) | DataType::Map(..) => None,
+            DataType::List(_) | DataType::Set(_) | DataType::Map(..) => match Nested::of(ty) {
+                Some(collection) => Some(Self::Nested(collection)),
+                None => None,
+            },
+        }
+    }
+
+    pub(crate) fn renamed(self, rename: &impl Fn(SymbolId) -> SymbolId) -> Self {
+        match self {
+            Self::Struct(id) => Self::Struct(rename(id)),
+            Self::Enum(id) => Self::Enum(rename(id)),
+            Self::Object(id) => Self::Object(rename(id)),
+            Self::Nested(collection) => Self::Nested(collection.renamed(rename)),
+            other => other,
         }
     }
 }
@@ -95,6 +246,13 @@ impl Key {
             DataType::Text => Some(Self::Text),
             DataType::Enum(id) => Some(Self::Enum(id)),
             _ => None,
+        }
+    }
+
+    pub(crate) fn renamed(self, rename: &impl Fn(SymbolId) -> SymbolId) -> Self {
+        match self {
+            Self::Enum(id) => Self::Enum(rename(id)),
+            other => other,
         }
     }
 }
@@ -119,6 +277,14 @@ impl DataType {
         )
     }
 
+    /// Whether this is a collection that holds collections.
+    pub const fn nests(self) -> bool {
+        matches!(
+            self,
+            Self::List(Element::Nested(_)) | Self::Map(_, Element::Nested(_))
+        )
+    }
+
     /// The name of the type family. A nominal type's own name belongs to its
     /// declaration.
     pub const fn label(self) -> &'static str {
@@ -136,17 +302,27 @@ impl DataType {
         }
     }
 
-    /// The declarations this type is made of: none, one, or for a map up to
-    /// two.
+    /// The declarations this type is made of, from the outside in: the keys
+    /// of its maps, then what the innermost collection holds.
     pub fn nominals(self) -> impl Iterator<Item = SymbolId> {
-        let (first, second) = match self {
-            Self::Float | Self::Integer | Self::Boolean | Self::Text => (None, None),
-            Self::Struct(id) | Self::Enum(id) | Self::Object(id) => (Some(id), None),
-            Self::List(element) => (element.ty().nominal(), None),
-            Self::Set(key) => (key.ty().nominal(), None),
-            Self::Map(key, element) => (key.ty().nominal(), element.ty().nominal()),
-        };
-        first.into_iter().chain(second)
+        let mut found = [None; MAX_COLLECTIONS + 1];
+        let mut slots = found.iter_mut();
+        let mut rest = Some(self);
+        while let Some(ty) = rest {
+            let (named, held) = match ty {
+                Self::List(of) => (None, Some(of.ty())),
+                Self::Set(by) => (by.ty().nominal(), None),
+                Self::Map(by, of) => (by.ty().nominal(), Some(of.ty())),
+                single => (single.nominal(), None),
+            };
+            if let Some(id) = named
+                && let Some(slot) = slots.next()
+            {
+                *slot = Some(id);
+            }
+            rest = held;
+        }
+        found.into_iter().flatten()
     }
 
     const fn nominal(self) -> Option<SymbolId> {
@@ -158,23 +334,13 @@ impl DataType {
 
     /// The same type with every declaration identity replaced by `rename`.
     pub fn renamed(self, rename: impl Fn(SymbolId) -> SymbolId) -> Self {
-        let element = |element: Element| match element {
-            Element::Struct(id) => Element::Struct(rename(id)),
-            Element::Enum(id) => Element::Enum(rename(id)),
-            Element::Object(id) => Element::Object(rename(id)),
-            other => other,
-        };
-        let key = |key: Key| match key {
-            Key::Enum(id) => Key::Enum(rename(id)),
-            other => other,
-        };
         match self {
             Self::Struct(id) => Self::Struct(rename(id)),
             Self::Enum(id) => Self::Enum(rename(id)),
             Self::Object(id) => Self::Object(rename(id)),
-            Self::List(of) => Self::List(element(of)),
-            Self::Set(of) => Self::Set(key(of)),
-            Self::Map(by, of) => Self::Map(key(by), element(of)),
+            Self::List(of) => Self::List(of.renamed(&rename)),
+            Self::Set(by) => Self::Set(by.renamed(&rename)),
+            Self::Map(by, of) => Self::Map(by.renamed(&rename), of.renamed(&rename)),
             other => other,
         }
     }

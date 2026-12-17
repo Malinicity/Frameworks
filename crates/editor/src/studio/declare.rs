@@ -21,7 +21,7 @@ use visual::document::{DocumentId, GraphId};
 use visual::graph::{
     DataType, Edit, Endpoint, GraphError, Kind, Literal, NodeId, Position, SymbolId,
 };
-use visual::semantic::{Access, Visibility};
+use visual::semantic::{Access, Purity, Visibility};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NewSymbol {
@@ -61,6 +61,8 @@ pub enum Act {
     /// Give the inspected reference variable a null default.
     Null,
     Access(Access),
+    /// Declare whether the inspected function is called for its results alone.
+    Purity(Purity),
     Delete(SymbolId),
     Duplicate(SymbolId),
     Place(Kind),
@@ -87,6 +89,8 @@ pub enum Act {
     Replace,
     /// Refer to a public class that another open document declares.
     Import(DocumentId, SymbolId),
+    /// Take the members of an imported class as that class offers them now.
+    TakeMembers(SymbolId),
 }
 
 impl Studio {
@@ -111,6 +115,11 @@ impl Studio {
                 }
             }
             Act::Null => self.commit_null(),
+            Act::Purity(purity) => {
+                if let Some(id) = self.declarations.selected() {
+                    self.refactor(&Refactor::SetPurity { id, purity }, "Purity changed");
+                }
+            }
             Act::Access(access) => {
                 if let Some(id) = self.declarations.selected() {
                     self.refactor(&Refactor::SetAccess { id, access }, "Access changed");
@@ -135,6 +144,7 @@ impl Studio {
             }
             Act::Definition => self.go_to_definition(),
             Act::Import(document, class) => self.import_class(document, class),
+            Act::TakeMembers(id) => self.take_members(id),
             Act::Goto(graph, node) => return self.go_to(graph, node),
             Act::Promote(endpoint, output) => self.promote(endpoint, output),
             Act::NodeValue(value) => self.declarations.node_value = value,
@@ -289,6 +299,7 @@ impl Studio {
         let symbol = self.declarations.selected();
         let tab = self.workspace.active.with_graph(graph);
         let moved = tab != self.workspace.active;
+        self.leave(tab);
         self.workspace.open(tab);
         if self.workspace.active != tab {
             self.status = "That graph is no longer in the document";

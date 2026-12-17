@@ -9,7 +9,7 @@ use iced::Element;
 use iced::widget::{column, container};
 use visual::authoring::Authoring;
 use visual::graph::{DataType, Element as Item, Key, Kind, Operation, SymbolId};
-use visual::semantic::{Scope, Symbols, Variable};
+use visual::semantic::{Scope, Shape, Symbols, Variable};
 
 impl Studio {
     fn authoring(&self) -> Option<&Authoring> {
@@ -174,7 +174,7 @@ impl Studio {
         items.into()
     }
 
-    fn declared_kinds(&self, authoring: &Authoring) -> Vec<(String, Kind)> {
+    pub(in crate::studio) fn declared_kinds(&self, authoring: &Authoring) -> Vec<(String, Kind)> {
         let symbols = authoring.symbols();
         let mut kinds = Vec::new();
         for variable in self.visible_variables() {
@@ -208,6 +208,25 @@ impl Studio {
             kinds.push((labelled("Emit ", &signal.name), Kind::Emit(signal.id)));
             kinds.push((labelled("On ", &signal.name), Kind::Handler(signal.id)));
         }
+        for import in &symbols.imports {
+            for member in &import.members {
+                let mut path = labelled(&import.name, ".");
+                path.push_str(&member.name);
+                let id = member.id;
+                let (first, second) = match member.shape {
+                    Shape::Variable { .. } => {
+                        (("Get ", Kind::Get(id)), Some(("Set ", Kind::Set(id))))
+                    }
+                    Shape::Function { .. } => (("Call ", Kind::Call(id)), None),
+                    Shape::Signal { .. } => {
+                        (("Emit ", Kind::Emit(id)), Some(("On ", Kind::Handler(id))))
+                    }
+                };
+                for (verb, kind) in std::iter::once(first).chain(second) {
+                    kinds.push((labelled(verb, &path), kind));
+                }
+            }
+        }
         for item in &symbols.macros {
             if let Some(name) = authoring.name(item.graph) {
                 kinds.push((labelled("Use ", name), Kind::Expand(item.id)));
@@ -237,11 +256,46 @@ fn collection_types(symbols: &Symbols) -> Vec<DataType> {
         DataType::Map(Key::Text, Item::Integer),
     ]);
     for value in symbols.each_default() {
-        let ty = value.data_type();
-        let collection = matches!(ty, DataType::List(_) | DataType::Set(_) | DataType::Map(..));
-        if collection && !types.contains(&ty) {
-            types.push(ty);
+        // A collection of collections brings the ones inside it, which are
+        // what its operations hand over.
+        let mut held = Some(value.data_type());
+        while let Some(ty) = held {
+            held = match ty {
+                DataType::List(of) | DataType::Map(_, of) => Some(of.ty()),
+                DataType::Set(_) => None,
+                _ => break,
+            };
+            if !types.contains(&ty) {
+                types.push(ty);
+            }
         }
     }
     types
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DataType, Item, Key, Scope, SymbolId, Symbols, Variable, collection_types};
+    use visual::graph::Literal;
+    use visual::semantic::{Access, Visibility};
+
+    #[test]
+    fn the_collections_inside_a_used_collection_are_offered_too()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let words = DataType::List(Item::Text);
+        let index = DataType::Map(Key::Text, Item::of(words).ok_or("too deep")?);
+        let mut symbols = Symbols::default();
+        symbols.variables.push(Variable {
+            id: SymbolId::new(0),
+            name: "index".into(),
+            default: Literal::default_of(index),
+            access: Access::default(),
+            scope: Scope::Member,
+            visibility: Visibility::Public,
+        });
+        let types = collection_types(&symbols);
+        assert!(types.contains(&index));
+        assert!(types.contains(&words));
+        Ok(())
+    }
 }

@@ -1,0 +1,67 @@
+editor process 16688, started at 100% and kept running through every change
+Windows at 100%
+  PASS the running window received dpi 96
+  PASS client area is 1648x928
+  PASS published File button is 48 px wide
+  PASS mouse click opens the File menu (seen after 1603 ms, cursor 342,49)
+  PASS mouse click closes the File menu (seen after 1621 ms, cursor 342,49)
+  PASS the wire was removed
+  PASS mouse drag between the two pins connects the wire
+Windows at 150%
+  PASS the running window received dpi 144
+  PASS client area is 2472x1392
+  PASS published File button is 72 px wide
+  PASS mouse click opens the File menu (seen after 1590 ms, cursor 462,73)
+  PASS mouse click closes the File menu (seen after 1593 ms, cursor 462,73)
+  PASS the wire was removed
+  PASS mouse drag between the two pins connects the wire
+Windows at 125%
+  PASS the running window received dpi 120
+  PASS client area is 2060x1160
+  PASS published File button is 60 px wide
+  PASS mouse click opens the File menu (seen after 1589 ms, cursor 401,60.5)
+  PASS mouse click closes the File menu (seen after 1571 ms, cursor 401,60.5)
+  PASS the wire was removed
+  PASS mouse drag between the two pins connects the wire
+Windows at 100%
+  PASS the running window received dpi 96
+  PASS client area is 1648x928
+  PASS published File button is 48 px wide
+  PASS mouse click opens the File menu (seen after 1575 ms, cursor 342,49)
+  PASS mouse click closes the File menu (seen after 1602 ms, cursor 342,49)
+  PASS the wire was removed
+  PASS mouse drag between the two pins connects the wire
+Windows at 125%
+  PASS the running window received dpi 120
+  PASS client area is 2060x1160
+  PASS published File button is 60 px wide
+  PASS mouse click opens the File menu (seen after 1602 ms, cursor 401,60.5)
+  PASS mouse click closes the File menu (seen after 1592 ms, cursor 401,60.5)
+  PASS the wire was removed
+  PASS mouse drag between the two pins connects the wire
+Windows at 100%
+  PASS the running window received dpi 96
+  PASS client area is 1648x928
+  PASS published File button is 48 px wide
+  PASS mouse click opens the File menu (seen after 1592 ms, cursor 342,49)
+  PASS mouse click closes the File menu (seen after 1590 ms, cursor 342,49)
+  PASS the wire was removed
+  PASS mouse drag between the two pins connects the wire
+Windows at 150%
+  PASS the running window received dpi 144
+  PASS client area is 2472x1392
+  PASS published File button is 72 px wide
+  PASS mouse click opens the File menu (seen after 1596 ms, cursor 462,73)
+  PASS mouse click closes the File menu (seen after 1591 ms, cursor 462,73)
+  PASS the wire was removed
+  PASS mouse drag between the two pins connects the wire
+Windows at 100%
+  PASS the running window received dpi 96
+  PASS client area is 1648x928
+  PASS published File button is 48 px wide
+  PASS mouse click opens the File menu (seen after 1601 ms, cursor 342,49)
+  PASS mouse click closes the File menu (seen after 1591 ms, cursor 342,49)
+  PASS the wire was removed
+  PASS mouse drag between the two pins connects the wire
+editor process 16688 stopped
+restored: display 0: scale 100% (recommended 100%, range 100-225%)

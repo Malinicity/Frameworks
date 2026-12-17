@@ -12,14 +12,15 @@ pub(super) fn name_form(form: &NameForm) -> Element<'_, Message> {
         NameTarget::New { .. } => ("New graph", "Create"),
         NameTarget::Rename(_) => ("Rename graph", "Rename"),
     };
-    let mut body = column![
+    let mut body = column![crate::access::field(
+        "Graph name",
         text_input("Graph name", form.name())
             .id(GRAPH_FIELD_ID)
             .size(13)
             .padding(8)
             .on_input(|value| file(Action::Name(value)))
             .on_submit(file(Action::Submit))
-    ]
+    )]
     .spacing(12);
     if let Some(error) = form.error() {
         body = body.push(text(error).size(12).color(theme::colors().red));

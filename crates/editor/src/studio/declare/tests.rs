@@ -372,7 +372,9 @@ fn placed(node: &visual::graph::Node) -> (NodeId, iced::Rectangle) {
     (node.id(), crate::graph::node_bounds(node))
 }
 
+mod interfaces;
 mod nominal;
+mod purity;
 
 /// A member that refers to an instance of a class and has no value yet.
 fn reference(studio: &mut Studio) -> Result<(SymbolId, SymbolId), GraphError> {

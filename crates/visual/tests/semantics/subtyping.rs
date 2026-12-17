@@ -106,7 +106,7 @@ fn structurally_equal_declarations_stay_different_types() -> Outcome {
 }
 
 #[test]
-fn an_imported_class_is_not_related_to_a_local_one() -> Outcome {
+fn an_imported_class_is_related_to_a_local_one_only_as_its_declared_base() -> Outcome {
     let mut c = classes()?;
     // The imported identity has the same number as the local base.
     let imported = c.fixture.declare(&Refactor::Import {
@@ -115,11 +115,14 @@ fn an_imported_class_is_not_related_to_a_local_one() -> Outcome {
         name: "Elsewhere".into(),
     })?;
     assert!(!c.connects(DataType::Object(imported), DataType::Object(c.base))?);
+    assert!(!c.connects(DataType::Object(c.other), DataType::Object(imported))?);
     c.fixture.plan_commit(&Refactor::Reparent {
         class: c.other,
         base: Some(imported),
     })?;
-    assert!(!c.connects(DataType::Object(c.other), DataType::Object(imported))?);
+    assert!(c.connects(DataType::Object(c.other), DataType::Object(imported))?);
+    assert!(!c.connects(DataType::Object(imported), DataType::Object(c.other))?);
+    assert!(!c.connects(DataType::Object(c.other), DataType::Object(c.base))?);
     Ok(())
 }
 

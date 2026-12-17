@@ -1,5 +1,6 @@
 //! Stable textual names of catalog values. Display labels may change; these do not.
 
+use super::Dialect;
 use super::values::{read_type, write_type};
 use crate::graph::{DataType, Kind, Operation, Pin, SymbolId, Target};
 
@@ -49,6 +50,8 @@ const EXTENDED: [(Referring, &str); 11] = [
 ];
 
 const MERGE: &str = "merge";
+const RELAY: &str = "reroute-";
+const EXECUTION: &str = "exec";
 const LITERAL: &str = "literal:";
 
 const OPERATIONS: [(Operation, &str); 10] = [
@@ -71,23 +74,29 @@ fn referring(table: &[(Referring, &str)], word: &str) -> Option<Kind> {
     })
 }
 
-/// The kind a record names. `extended` admits the kinds schema 4 introduced.
-pub(super) fn kind(word: &str, extended: bool) -> Option<Kind> {
+/// The kind a record names, as far as the dialect of its document reaches.
+pub(super) fn kind(word: &str, dialect: Dialect) -> Option<Kind> {
     let older = value(&KINDS, word)
         .or_else(|| value(&TYPED_KINDS, word))
         .or_else(|| referring(&REFERRING, word));
-    if older.is_some() || !extended {
+    if older.is_some() || !dialect.extended() {
         return older;
     }
     if word == MERGE {
         return Some(Kind::Merge);
     }
+    if let Some(ty) = word.strip_prefix(RELAY).filter(|_| dialect.interfaces()) {
+        if ty == EXECUTION {
+            return Some(Kind::Relay(None));
+        }
+        return Some(Kind::Relay(Some(read_type(ty, dialect)?)));
+    }
     if let Some(ty) = word.strip_prefix(LITERAL) {
-        let ty = read_type(ty).filter(|ty| !ty.is_primitive())?;
+        let ty = read_type(ty, dialect).filter(|ty| !ty.is_primitive())?;
         return Some(Kind::Literal(ty));
     }
     let collection = OPERATIONS.iter().find_map(|(operation, prefix)| {
-        let ty = read_type(word.strip_prefix(prefix)?)?;
+        let ty = read_type(word.strip_prefix(prefix)?, dialect)?;
         operation
             .admits(ty)
             .then_some(Kind::Collection(*operation, ty))
@@ -103,6 +112,13 @@ pub(super) fn write_kind(kind: Kind, out: &mut String) -> bool {
     }
     match kind {
         Kind::Merge => out.push_str(MERGE),
+        Kind::Relay(ty) => {
+            out.push_str(RELAY);
+            match ty {
+                Some(ty) => write_type(ty, out),
+                None => out.push_str(EXECUTION),
+            }
+        }
         Kind::Literal(ty) => {
             out.push_str(LITERAL);
             write_type(ty, out);

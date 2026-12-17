@@ -14,8 +14,10 @@ mod functions;
 mod graphs;
 mod history;
 mod imports;
+mod interfaces;
 mod macros;
 mod merging;
+mod paste;
 mod plan;
 mod references;
 mod removal;
@@ -27,6 +29,7 @@ pub use editing::Editing;
 pub use error::{SelectionError, StructureError};
 pub use history::{HISTORY_STEPS, STRUCTURE_STEPS};
 pub use imports::{ImportedClass, Member, MemberKind};
+pub use interfaces::Interface;
 pub use plan::{CaseDraft, Extraction, Impact, Outcome, Plan, PortDraft, Refactor, TunnelDraft};
 pub use references::{Reference, Role};
 
@@ -314,6 +317,13 @@ impl Authoring {
                 return Err(GraphError::Unresolved);
             }
             self.admit_kind(kind, graph)?;
+        }
+        if fragment.kinds().any(|kind| self.owns_body(kind)) {
+            let pasted = self.paste_with_bodies(graph, fragment, position);
+            return pasted.map_err(|error| match error {
+                StructureError::Graph(error) => error,
+                _ => GraphError::Unresolved,
+            });
         }
         let mut current = fragment.clone();
         let symbols = &self.symbols;

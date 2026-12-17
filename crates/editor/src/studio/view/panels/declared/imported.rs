@@ -1,6 +1,8 @@
 //! The Inspector for a class that another document declares.
 
-use super::{labelled, muted, section};
+use super::{act, labelled, muted, section};
+use crate::studio::declare::Act;
+use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use iced::Element;
 use iced::widget::{column, text};
@@ -28,10 +30,12 @@ impl Studio {
         authoring: &'a Authoring,
         id: SymbolId,
     ) -> Option<Element<'a, Message>> {
-        let resolved = authoring.imported_class(id, |document| {
+        let open = |document| {
             let mut open = self.workspace.documents().iter();
             Some(open.find(|other| other.id() == document)?.authoring())
-        })?;
+        };
+        let resolved = authoring.imported_class(id, open)?;
+        let import = authoring.symbols().import(id)?;
         let mut form = column![section("⌄  Imported class"), self.name_field()];
         match resolved {
             ImportedClass::Unavailable => {
@@ -60,7 +64,21 @@ impl Studio {
                         "It inherits from a document that is not open, so more members may exist.",
                     ));
                 }
+                let offered = authoring.interface_of(id, open);
+                if offered.is_some_and(|offered| !offered.matches(import)) {
+                    let label = if import.members.is_empty() {
+                        "Use these members"
+                    } else {
+                        "Update members"
+                    };
+                    form = form.push(action(label, Some(act(Act::TakeMembers(id)))));
+                }
             }
+        }
+        for name in &import.withheld {
+            let mut note = String::from(&**name);
+            note.push_str(" cannot be used here: it has a type only its own document declares.");
+            form = form.push(text(note).size(12));
         }
         Some(self.finish(form, id))
     }

@@ -16,14 +16,15 @@ pub use decode::decode;
 pub use encode::encode;
 
 use crate::graph::{GraphData, ImportError, Kind, Literal, MAX_EDGES, Pin, SymbolId};
-use crate::semantic::{Scope, Symbols, Visibility};
+use crate::semantic::{Purity, Scope, Symbols, Visibility};
 
 /// Newest schema this build reads. Schema 2 adds the graph identity counter,
 /// schema 3 adds declarations and typed literals, schema 4 adds nominal types,
-/// collections, signals, classes and macros, and schema 5 admits execution
-/// paths that join at one input. Content is written in the
-/// oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 5;
+/// collections, signals, classes and macros, schema 5 admits execution paths
+/// that join at one input, and schema 6 admits collections inside collections.
+/// Content is written in the oldest schema that can hold it.
+pub const SCHEMA_VERSION: u32 = 6;
+const NESTED_SCHEMA: u32 = 6;
 const JOINED_SCHEMA: u32 = 5;
 const EXTENDED_SCHEMA: u32 = 4;
 const SEMANTIC_SCHEMA: u32 = 3;
@@ -36,6 +37,34 @@ pub const MAX_GRAPHS: usize = 64;
 pub const MAX_NODES: usize = 16_384;
 // A frame line lists its members, so it bounds the longest admitted line.
 const MAX_LINE: usize = 256 * 1024;
+
+/// What a document of one schema is allowed to say when it is read.
+#[derive(Clone, Copy, Debug)]
+struct Dialect(u32);
+
+impl Dialect {
+    const fn semantic(self) -> bool {
+        self.0 >= SEMANTIC_SCHEMA
+    }
+
+    const fn extended(self) -> bool {
+        self.0 >= EXTENDED_SCHEMA
+    }
+
+    /// Whether imports carry the members taken of their classes.
+    const fn interfaces(self) -> bool {
+        self.0 >= NESTED_SCHEMA
+    }
+
+    /// How many collections one type of this schema holds inside one another.
+    const fn collections(self) -> usize {
+        if self.0 >= NESTED_SCHEMA {
+            crate::graph::MAX_COLLECTIONS
+        } else {
+            1
+        }
+    }
+}
 
 /// Persistent identity of a document, independent of its path and sessions.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -100,7 +129,13 @@ impl DocumentData {
 
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if self.joins_paths() {
+        if self.nests_collections()
+            || self.takes_members()
+            || self.declares_purity()
+            || self.routes_by_type()
+        {
+            NESTED_SCHEMA
+        } else if self.joins_paths() {
             JOINED_SCHEMA
         } else if self.is_extended() {
             EXTENDED_SCHEMA
@@ -111,6 +146,41 @@ impl DocumentData {
         } else {
             COUNTER_SCHEMA
         }
+    }
+
+    fn declares_purity(&self) -> bool {
+        let mut functions = self.symbols.functions.iter();
+        functions.any(|function| function.purity != Purity::Impure)
+    }
+
+    fn routes_by_type(&self) -> bool {
+        self.graphs.iter().any(|graph| {
+            let mut nodes = graph.data.nodes.iter();
+            nodes.any(|node| matches!(node.kind, Kind::Relay(_)))
+        })
+    }
+
+    /// Whether an import holds anything taken of its class.
+    fn takes_members(&self) -> bool {
+        let mut imports = self.symbols.imports.iter();
+        imports.any(|item| {
+            !(item.lineage.is_empty() && item.members.is_empty() && item.withheld.is_empty())
+        })
+    }
+
+    /// Whether a type or a value anywhere in the document holds a collection
+    /// inside a collection.
+    fn nests_collections(&self) -> bool {
+        let typed = |kind: Kind| match kind {
+            Kind::Literal(ty) | Kind::Collection(_, ty) | Kind::Relay(Some(ty)) => ty.nests(),
+            _ => false,
+        };
+        self.symbols.each_default().any(Literal::nests)
+            || self.graphs.iter().any(|graph| {
+                graph.data.nodes.iter().any(|node| {
+                    typed(node.kind) || node.literal.as_ref().is_some_and(Literal::nests)
+                })
+            })
     }
 
     /// Whether several connections arrive at one input. Only an execution
@@ -143,7 +213,7 @@ impl DocumentData {
         });
         let older = |kind: Kind| match kind {
             Kind::Literal(ty) => ty.is_primitive(),
-            Kind::Merge => false,
+            Kind::Merge | Kind::Relay(_) => false,
             Kind::Get(_) | Kind::Set(_) | Kind::Call(_) | Kind::Entry(_) | Kind::Return(_) => true,
             other => !other.is_resolved(),
         };

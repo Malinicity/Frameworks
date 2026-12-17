@@ -149,9 +149,14 @@ pub(super) fn preview(
                 Some(theme::colors().accent),
             );
         }
-        Some(Gesture::Link {
-            endpoint, output, ..
-        }) => {
+        Some(
+            Gesture::Transfer {
+                endpoint, output, ..
+            }
+            | Gesture::Link {
+                endpoint, output, ..
+            },
+        ) => {
             if let Some(node) = view.graph.node(endpoint.node)
                 && let Some(index) = (if output {
                     node.outputs()

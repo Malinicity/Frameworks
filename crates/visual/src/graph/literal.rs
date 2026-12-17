@@ -176,22 +176,16 @@ impl Literal {
                 }
             }
             Self::List { of, items } => Self::List {
-                of: element(of.ty().renamed(rename), *of),
+                of: of.renamed(rename),
                 items: inner(items),
             },
             Self::Set { of, items } => Self::Set {
-                of: match Key::of(of.ty().renamed(rename)) {
-                    Some(key) => key,
-                    None => *of,
-                },
+                of: of.renamed(rename),
                 items: inner(items),
             },
             Self::Map { key, of, entries } => Self::Map {
-                key: match Key::of(key.ty().renamed(rename)) {
-                    Some(renamed) => renamed,
-                    None => *key,
-                },
-                of: element(of.ty().renamed(rename), *of),
+                key: key.renamed(rename),
+                of: of.renamed(rename),
                 entries: entries
                     .iter()
                     .map(|(at, held)| (at.renamed(rename), held.renamed(rename)))
@@ -213,6 +207,18 @@ impl Literal {
             Self::List { of, .. } => DataType::List(*of),
             Self::Set { of, .. } => DataType::Set(*of),
             Self::Map { key, of, .. } => DataType::Map(*key, *of),
+        }
+    }
+
+    /// Whether this value, or anything inside it, is a collection that holds
+    /// collections.
+    pub(crate) fn nests(&self) -> bool {
+        let here = self.data_type().nests();
+        match self {
+            Self::Record { fields, .. } => fields.iter().any(|(_, held)| held.nests()),
+            Self::List { items, .. } => here || items.iter().any(Self::nests),
+            Self::Map { entries, .. } => here || entries.iter().any(|(_, held)| held.nests()),
+            _ => here,
         }
     }
 
@@ -340,13 +346,6 @@ impl Literal {
             Self::Text(value) => String::from(&**value),
             _ => String::new(),
         }
-    }
-}
-
-fn element(renamed: DataType, held: Element) -> Element {
-    match Element::of(renamed) {
-        Some(element) => element,
-        None => held,
     }
 }
 

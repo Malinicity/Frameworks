@@ -6,8 +6,10 @@ pub mod document;
 pub mod graph;
 pub mod semantic;
 
-/// Minimal typed emission contract for a native-boundary experiment.
-/// No graph language or runtime evaluator is implied.
+/// Probe of the boundary with Godot: the checks in `cargo xtask verify` load,
+/// run and step through the one GDScript function emitted from this literal.
+/// It is not a compiler backend and nothing compiles graphs through it; the
+/// AOT compiler emits Rust only (canon 1.1).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct IntegerLiteral(i64);
 

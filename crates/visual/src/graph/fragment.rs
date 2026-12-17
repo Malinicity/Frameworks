@@ -1,4 +1,4 @@
-use super::{Graph, GraphError, NodeId, NodeTemplate, Pin, Position};
+use super::{FrameRect, Graph, GraphError, NodeId, NodeTemplate, Pin, Position};
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct InternalLink {
@@ -8,11 +8,21 @@ pub(super) struct InternalLink {
     pub input: Pin,
 }
 
+/// A comment frame all of whose members were captured.
+#[derive(Clone, Debug)]
+pub(super) struct Captured {
+    pub title: Box<str>,
+    pub rect: FrameRect,
+    /// Positions of the members among the captured nodes.
+    pub members: Vec<usize>,
+}
+
 /// Detached induced subgraph. Only capture from an admitted graph can construct it.
 #[derive(Clone, Debug)]
 pub struct Fragment {
     pub(super) nodes: Vec<NodeTemplate>,
     pub(super) links: Vec<InternalLink>,
+    pub(super) frames: Vec<Captured>,
     origin: Position,
 }
 
@@ -27,6 +37,32 @@ pub(super) fn validate_selection(graph: &Graph, ids: &[NodeId]) -> Result<(), Gr
         graph.node(*id).ok_or(GraphError::MissingNode)?;
     }
     Ok(())
+}
+
+/// Comment frames a rewrite adds around nodes it inserts.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct FramePaste {
+    pub(super) frames: Vec<Captured>,
+}
+
+impl FramePaste {
+    /// The frames of `fragment` as they lie when it is pasted at `position`.
+    pub(crate) fn of(fragment: &Fragment, position: Position) -> Result<Self, GraphError> {
+        let dx = i64::from(position.x()) - i64::from(fragment.origin.x());
+        let dy = i64::from(position.y()) - i64::from(fragment.origin.y());
+        let mut frames = fragment.frames.clone();
+        for frame in &mut frames {
+            let held = frame.rect.position();
+            let x = i32::try_from(i64::from(held.x()) + dx).map_err(|_| GraphError::Exhausted)?;
+            let y = i32::try_from(i64::from(held.y()) + dy).map_err(|_| GraphError::Exhausted)?;
+            frame.rect = frame.rect.at(Position::new(x, y))?;
+        }
+        Ok(Self { frames })
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.frames.is_empty()
+    }
 }
 
 impl Fragment {
@@ -63,11 +99,51 @@ impl Fragment {
                 input: link.to.pin,
             });
         }
+        let frames = graph.frames().filter_map(|frame| {
+            let members: Option<Vec<usize>> = frame
+                .members
+                .iter()
+                .map(|member| ids.binary_search(member).ok())
+                .collect();
+            Some(Captured {
+                title: frame.title.clone(),
+                rect: frame.rect,
+                members: members.filter(|members| !members.is_empty())?,
+            })
+        });
+        let frames = frames.collect();
         Ok(Self {
             nodes,
             links,
+            frames,
             origin: Position::new(x, y),
         })
+    }
+
+    /// The captured nodes as they lie when pasted at `position`.
+    pub(crate) fn placed(&self, position: Position) -> Result<Vec<NodeTemplate>, GraphError> {
+        let moved = |value: i32, to: i32, from: i32| {
+            let at = i64::from(value) + i64::from(to) - i64::from(from);
+            i32::try_from(at).map_err(|_| GraphError::Exhausted)
+        };
+        let place = |node: &NodeTemplate| {
+            let held = node.position();
+            let at = Position::new(
+                moved(held.x(), position.x(), self.origin.x())?,
+                moved(held.y(), position.y(), self.origin.y())?,
+            );
+            Ok(NodeTemplate {
+                position: at,
+                ..node.clone()
+            })
+        };
+        self.nodes.iter().map(place).collect()
+    }
+
+    /// The captured connections, between positions among the captured nodes.
+    pub(crate) fn internal(&self) -> impl Iterator<Item = (usize, Pin, usize, Pin)> + '_ {
+        let links = self.links.iter();
+        links.map(|link| (link.from, link.output, link.to, link.input))
     }
 
     /// The kind of every captured node.

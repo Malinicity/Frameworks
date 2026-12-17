@@ -29,7 +29,15 @@ impl Symbols {
 
     /// Whether `class` is `ancestor` or inherits from it.
     pub fn inherits(&self, class: SymbolId, ancestor: SymbolId) -> bool {
-        self.lineage(class).any(|step| step == ancestor)
+        let mut current = Some(class);
+        for _ in 0..=self.classes.len() + self.imports.len() {
+            match current {
+                Some(found) if found == ancestor => return true,
+                Some(found) => current = self.superclass(found),
+                None => return false,
+            }
+        }
+        false
     }
 
     /// The graph whose scope code in `graph` belongs to. A collapsed graph
@@ -62,8 +70,11 @@ impl Symbols {
         if let Some(function) = self.function(id) {
             return Some((function.owner?, function.visibility));
         }
-        let signal = self.signal(id)?;
-        Some((signal.owner?, signal.visibility))
+        if let Some(signal) = self.signal(id) {
+            return Some((signal.owner?, signal.visibility));
+        }
+        let (import, member) = self.taken(id)?;
+        Some((import.id, member.visibility))
     }
 
     /// Whether code in `graph` may use the declaration `id`, as far as class

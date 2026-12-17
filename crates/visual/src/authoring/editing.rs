@@ -8,7 +8,8 @@ use super::Authoring;
 use super::history::Step;
 use crate::document::GraphId;
 use crate::graph::{
-    Edit, FrameId, FrameRect, GraphError, MembershipEdit, NodeId, Position, Revision, Session,
+    Edit, FrameId, FrameRect, GraphError, Kind, MembershipEdit, NodeId, NodeTemplate, Position,
+    Revision, Rewire, Session,
 };
 
 /// The right to perform one operation on one graph of a document.
@@ -25,6 +26,22 @@ impl Authoring {
             authoring: self,
             graph,
         }
+    }
+
+    /// A new node of `kind` as it would be placed in `graph`.
+    pub(crate) fn template(
+        &self,
+        graph: GraphId,
+        kind: Kind,
+        position: Position,
+    ) -> Result<NodeTemplate, GraphError> {
+        self.admit_kind(kind, graph)?;
+        if !kind.is_resolved() {
+            return Ok(NodeTemplate::new(kind, position));
+        }
+        let resolved = self.symbols.contract(kind, |id| self.name(id));
+        let contract = resolved.ok_or(GraphError::Unresolved)?;
+        Ok(NodeTemplate::resolved(kind, position, contract))
     }
 
     /// Run one session operation and, if it recorded anything, make it the
@@ -77,6 +94,10 @@ impl Authoring {
                 let session = self.session(graph).ok_or(GraphError::StaleRevision)?;
                 let node = session.graph().node(id).ok_or(GraphError::MissingNode)?;
                 self.admit_kind(node.kind(), graph)?;
+                // A copy of the node alone would share the body it owns.
+                if self.owns_body(node.kind()) {
+                    return Err(GraphError::OutOfScope);
+                }
                 Ok(Edit::Duplicate(id))
             }
             other => Ok(other),
@@ -89,6 +110,23 @@ impl Editing<'_> {
         let edit = self.authoring.admit_edit(self.graph, edit)?;
         self.authoring
             .record_edit(self.graph, |session| session.apply(expected, edit))
+    }
+
+    /// Place a node of `place`, if one is given, and change connections with
+    /// it as one step.
+    pub fn rewire(
+        self,
+        expected: Revision,
+        place: Option<(Kind, Position)>,
+        rewire: &Rewire,
+    ) -> Result<Option<NodeId>, GraphError> {
+        let template = match place {
+            Some((kind, position)) => Some(self.authoring.template(self.graph, kind, position)?),
+            None => None,
+        };
+        self.authoring.record_edit(self.graph, |session| {
+            session.rewire(expected, template, rewire)
+        })
     }
 
     pub fn move_nodes(

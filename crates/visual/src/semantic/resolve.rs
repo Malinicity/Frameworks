@@ -53,6 +53,9 @@ impl Symbols {
         kind: Kind,
         graph_name: impl Fn(GraphId) -> Option<&'a str>,
     ) -> Option<Arc<Contract>> {
+        if let Some(contract) = self.taken_contract(kind) {
+            return Some(Arc::new(contract));
+        }
         let named = |function: &Function| graph_name(function.graph);
         let contract = match kind {
             Kind::Get(id) => {
@@ -75,10 +78,11 @@ impl Symbols {
             }
             Kind::Call(id) => {
                 let function = self.function(id)?;
+                let (enter, next) = function.purity.call_pins();
                 Contract::resolved(
                     &title("Call ", named(function)?),
-                    pins(Some(Pin::Enter), &function.inputs),
-                    pins(Some(Pin::Next), &function.outputs),
+                    pins(enter, &function.inputs),
+                    pins(next, &function.outputs),
                 )
             }
             Kind::Entry(id) => {
@@ -204,6 +208,13 @@ impl Symbols {
                 name.push_str(" literal");
                 Contract::resolved(&name, Vec::new(), Vec::from([data(Pin::Value, ty)]))
             }
+            Kind::Relay(Some(ty)) if !ty.is_primitive() && self.declares_type(ty) => {
+                Contract::resolved(
+                    "Reroute",
+                    Vec::from([data(Pin::In, ty)]),
+                    Vec::from([data(Pin::Out, ty)]),
+                )
+            }
             Kind::Collection(operation, ty) if operation.admits(ty) && self.declares_type(ty) => {
                 self.collection_contract(operation, ty)?
             }
@@ -238,7 +249,10 @@ impl Symbols {
         };
         match kind {
             Kind::Get(id) | Kind::Set(id) => {
-                let variable = self.variable(id).ok_or(GraphError::Unresolved)?;
+                let Some(variable) = self.variable(id) else {
+                    declared(self.variable_type(id).is_some())?;
+                    return member(id);
+                };
                 match variable.scope {
                     Scope::Member => Ok(()),
                     Scope::Class(_) => member(id),
@@ -253,11 +267,11 @@ impl Symbols {
                 }
             }
             Kind::Call(id) => {
-                declared(self.function(id).is_some())?;
+                declared(self.function(id).is_some() || self.takes(kind))?;
                 member(id)
             }
             Kind::Emit(id) | Kind::Handler(id) => {
-                declared(self.signal(id).is_some())?;
+                declared(self.signal(id).is_some() || self.takes(kind))?;
                 member(id)
             }
             Kind::Entry(id) | Kind::Return(id) => body(id),
@@ -279,7 +293,7 @@ impl Symbols {
             Kind::Make(id) | Kind::Break(id) => declared(self.structure(id).is_some()),
             Kind::Field(id) | Kind::With(id) => declared(self.field(id).is_some()),
             Kind::Switch(id) | Kind::Equal(id) => declared(self.enumeration(id).is_some()),
-            Kind::Literal(ty) => declared(self.declares_type(ty)),
+            Kind::Literal(ty) | Kind::Relay(Some(ty)) => declared(self.declares_type(ty)),
             Kind::Collection(operation, ty) => {
                 declared(operation.admits(ty) && self.declares_type(ty))
             }

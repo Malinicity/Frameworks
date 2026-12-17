@@ -5,6 +5,7 @@ mod graphs;
 mod merge;
 
 use super::{action, line};
+use crate::access::button;
 use crate::storage::{self, Expect, draft};
 use crate::studio::files::{
     Action, After, Browser, Choice, Control, Dialog, NAME_ID, Purpose, Recovery,
@@ -12,7 +13,7 @@ use crate::studio::files::{
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{
-    Column, button, center, column, container, opaque, row, scrollable, space, text, text_input,
+    Column, center, column, container, opaque, row, scrollable, space, text, text_input,
 };
 use iced::{Element, Fill, Theme};
 
@@ -44,7 +45,7 @@ impl Buttons {
         self,
         label: &str,
         control: Control,
-        style: fn(&Theme, button::Status) -> button::Style,
+        style: fn(&Theme, iced::widget::button::Status) -> iced::widget::button::Style,
     ) -> Element<'_, Message> {
         let ringed = self.0 == Some(control);
         button(text(label).size(13))
@@ -68,15 +69,18 @@ impl Buttons {
 
 fn card<'a>(title: &'a str, body: Column<'a, Message>) -> Element<'a, Message> {
     let content = column![text(title).size(15), line(), body].spacing(12);
-    opaque(
-        center(
-            container(content)
-                .padding(16)
-                .max_width(WIDTH)
-                .style(theme::popup),
-        )
-        .padding(12)
-        .style(theme::scrim),
+    crate::access::dialog(
+        title,
+        opaque(
+            center(
+                container(content)
+                    .padding(16)
+                    .max_width(WIDTH)
+                    .style(theme::popup),
+            )
+            .padding(12)
+            .style(theme::scrim),
+        ),
     )
 }
 
@@ -265,11 +269,14 @@ fn browse(browser: &Browser) -> Element<'_, Message> {
     }
     let mut body = column![
         row![
-            text_input("Folder", browser.location())
-                .size(12)
-                .padding(7)
-                .on_input(|value| file(Action::Location(value)))
-                .on_submit(file(Action::Go)),
+            crate::access::field(
+                "Folder",
+                text_input("Folder", browser.location())
+                    .size(12)
+                    .padding(7)
+                    .on_input(|value| file(Action::Location(value)))
+                    .on_submit(file(Action::Go))
+            ),
             secondary("Go", idle.then(|| file(Action::Go))),
         ]
         .spacing(8),
@@ -277,12 +284,15 @@ fn browse(browser: &Browser) -> Element<'_, Message> {
             .height(LIST_HEIGHT)
             .padding(4)
             .style(|_| theme::surface(theme::colors().dock)),
-        text_input("File name", browser.name())
-            .id(NAME_ID)
-            .size(13)
-            .padding(8)
-            .on_input(|value| file(Action::Name(value)))
-            .on_submit(file(Action::Submit)),
+        crate::access::field(
+            "File name",
+            text_input("File name", browser.name())
+                .id(NAME_ID)
+                .size(13)
+                .padding(8)
+                .on_input(|value| file(Action::Name(value)))
+                .on_submit(file(Action::Submit))
+        ),
     ]
     .spacing(10);
     let (more, unreadable) = browser.omitted();

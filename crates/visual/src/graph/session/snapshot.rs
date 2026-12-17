@@ -179,7 +179,7 @@ impl Session {
             title: node.title.clone(),
             position: node.position(),
             properties: node.properties(),
-            literal: node.literal.clone(),
+            literal: node.literal().cloned(),
         }));
         data.edges.extend(graph.edges().map(|link| EdgeRecord {
             id: link.id.number(),
@@ -270,7 +270,7 @@ impl Session {
                 appearance: Revision::default(),
                 position: record.position,
                 properties: record.properties,
-                literal: record.literal.clone(),
+                literal: record.literal.clone().map(Box::new),
                 resolved: if record.kind.is_resolved() {
                     resolve(record.kind)
                 } else {

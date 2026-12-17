@@ -1,5 +1,5 @@
 use super::{Change, GraphError, Revision, Session, valid_title};
-use crate::graph::fragment::validate_selection;
+use crate::graph::fragment::{FramePaste, validate_selection};
 use crate::graph::{CommentFrame, FrameId, FrameRect, MembershipEdit, NodeId, Position};
 
 impl Session {
@@ -166,5 +166,59 @@ impl Session {
             },
             revision,
         )
+    }
+}
+
+impl Session {
+    /// The changes that add `frames` around the nodes `ids`, which are the
+    /// captured nodes in capture order as they are inserted.
+    pub(super) fn pasted_frames(
+        &self,
+        frames: &FramePaste,
+        ids: &[NodeId],
+        revision: Revision,
+    ) -> Result<Vec<Change>, GraphError> {
+        let first = self.graph.frames.len();
+        if first + frames.frames.len() > self.node_limit {
+            return Err(GraphError::Capacity);
+        }
+        let mut changes = Vec::new();
+        for (index, captured) in frames.frames.iter().enumerate() {
+            let members = captured.members.iter();
+            let members = members.map(|member| ids.get(*member).copied());
+            let members: Option<Vec<NodeId>> = members.collect();
+            let id = FrameId(first + index);
+            changes.push(Change::FramePresence {
+                id,
+                alternate: Some(CommentFrame {
+                    id,
+                    title: captured.title.clone(),
+                    rect: captured.rect,
+                    members: members.ok_or(GraphError::MissingNode)?,
+                    appearance: revision,
+                }),
+            });
+        }
+        Ok(changes)
+    }
+
+    /// Record `change` and the frames that come with it as one history entry.
+    pub(super) fn record_with_frames(
+        &mut self,
+        change: Change,
+        frames: Vec<Change>,
+        revision: Revision,
+    ) -> Result<(), GraphError> {
+        if frames.is_empty() {
+            return self.record(change, revision);
+        }
+        let slots = self.graph.frames.len() + frames.len();
+        self.graph.frames.resize_with(slots, || None);
+        let mut steps = Vec::from([change]);
+        steps.extend(frames);
+        for step in &mut steps {
+            step.toggle(&mut self.graph, revision)?;
+        }
+        self.push(Change::Batch { steps, done: true }, revision)
     }
 }

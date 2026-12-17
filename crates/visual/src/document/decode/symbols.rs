@@ -2,14 +2,14 @@
 
 use super::super::names::canonical;
 use super::super::values::read_typed;
-use super::super::{FormatError, Problem};
+use super::super::{Dialect, FormatError, Problem};
 use super::lines::{Line, Lines};
-use super::{admit, reserve};
-use crate::document::{DocumentId, GraphId};
+use super::{admit, interfaces, reserve};
+use crate::document::GraphId;
 use crate::graph::SymbolId;
 use crate::semantic::{
     Access, Carries, Case, Class, Enumeration, Function, Import, MAX_CASES, MAX_PORTS, MAX_SYMBOLS,
-    Macro, Port, Scope, Signal, Structure, Symbols, Tunnel, Variable, Visibility,
+    Macro, Port, Purity, Scope, Signal, Structure, Symbols, Tunnel, Variable, Visibility,
 };
 
 pub(super) fn counter(lines: &mut Lines<'_>) -> Result<u32, FormatError> {
@@ -36,18 +36,18 @@ pub(super) fn declaration(
     head: Line<'_>,
     lines: &mut Lines<'_>,
     symbols: &mut Symbols,
-    extended: bool,
+    dialect: Dialect,
 ) -> Result<(), FormatError> {
     admit(&head, symbols.len(), MAX_SYMBOLS)?;
     match word {
-        "variable" => variable(head, symbols, extended),
-        "function" => function(head, lines, symbols, extended),
-        "struct" if extended => structure(head, lines, symbols),
-        "enum" if extended => enumeration(head, lines, symbols),
-        "signal" if extended => signal(head, lines, symbols),
-        "class" if extended => class(head, symbols),
-        "import" if extended => import(head, symbols),
-        "macro" if extended => expansion(head, lines, symbols),
+        "variable" => variable(head, symbols, dialect),
+        "function" => function(head, lines, symbols, dialect),
+        "struct" if dialect.extended() => structure(head, lines, symbols, dialect),
+        "enum" if dialect.extended() => enumeration(head, lines, symbols),
+        "signal" if dialect.extended() => signal(head, lines, symbols, dialect),
+        "class" if dialect.extended() => class(head, symbols),
+        "import" if dialect.extended() => import(head, lines, symbols, dialect),
+        "macro" if dialect.extended() => expansion(head, lines, symbols, dialect),
         _ => Err(head.fail(Problem::UnknownRecord)),
     }
 }
@@ -60,12 +60,16 @@ fn visibility(word: &str) -> Option<Visibility> {
     }
 }
 
-fn variable(mut line: Line<'_>, symbols: &mut Symbols, extended: bool) -> Result<(), FormatError> {
+fn variable(
+    mut line: Line<'_>,
+    symbols: &mut Symbols,
+    dialect: Dialect,
+) -> Result<(), FormatError> {
     let id = identity(&mut line)?;
     let place = line.word()?;
     let scope = if let Some(owner) = place.strip_prefix("local=") {
         Scope::Local(reference(&line, owner)?)
-    } else if let Some(owner) = place.strip_prefix("class=").filter(|_| extended) {
+    } else if let Some(owner) = place.strip_prefix("class=").filter(|_| dialect.extended()) {
         Scope::Class(reference(&line, owner)?)
     } else if place == "member" {
         Scope::Member
@@ -78,11 +82,11 @@ fn variable(mut line: Line<'_>, symbols: &mut Symbols, extended: bool) -> Result
         _ => return Err(line.fail(Problem::Malformed)),
     };
     let mut seen = Visibility::Public;
-    if extended && !line.at_text() {
+    if dialect.extended() && !line.at_text() {
         seen = visibility(line.word()?).ok_or(line.fail(Problem::Malformed))?;
     }
     let name = line.text()?.into_boxed_str();
-    let default = read_typed(&mut line, extended)?;
+    let default = read_typed(&mut line, dialect)?;
     line.finish()?;
     reserve(&mut symbols.variables, line.number())?;
     symbols.variables.push(Variable {
@@ -97,10 +101,10 @@ fn variable(mut line: Line<'_>, symbols: &mut Symbols, extended: bool) -> Result
 }
 
 /// A named, typed port record: `<id> "name" <type> <value>`.
-fn port(mut line: Line<'_>, extended: bool) -> Result<Port, FormatError> {
+fn port(mut line: Line<'_>, dialect: Dialect) -> Result<Port, FormatError> {
     let id = identity(&mut line)?;
     let name = line.text()?.into_boxed_str();
-    let default = read_typed(&mut line, extended)?;
+    let default = read_typed(&mut line, dialect)?;
     line.finish()?;
     Ok(Port { id, name, default })
 }
@@ -109,7 +113,7 @@ fn function(
     mut head: Line<'_>,
     lines: &mut Lines<'_>,
     symbols: &mut Symbols,
-    extended: bool,
+    dialect: Dialect,
 ) -> Result<(), FormatError> {
     let id = identity(&mut head)?;
     let mut function = Function::new(id, GraphId::new(head.assignment("graph=")?));
@@ -117,12 +121,14 @@ fn function(
         let word = head.word()?;
         if let Some(owner) = word.strip_prefix("owner=") {
             function.owner = Some(reference(&head, owner)?);
+        } else if word == "pure" && dialect.interfaces() {
+            function.purity = Purity::Pure;
         } else if let Some(target) = word.strip_prefix("overrides=") {
             function.overrides = Some(reference(&head, target)?);
         } else {
             function.visibility = visibility(word).ok_or(head.fail(Problem::Malformed))?;
         }
-        if !extended {
+        if !dialect.extended() {
             return Err(head.fail(Problem::Malformed));
         }
     }
@@ -142,7 +148,7 @@ fn function(
         };
         admit(&line, ports.len(), MAX_PORTS)?;
         reserve(ports, line.number())?;
-        ports.push(port(line, extended)?);
+        ports.push(port(line, dialect)?);
     }
 }
 
@@ -150,6 +156,7 @@ fn structure(
     mut head: Line<'_>,
     lines: &mut Lines<'_>,
     symbols: &mut Symbols,
+    dialect: Dialect,
 ) -> Result<(), FormatError> {
     let mut structure = Structure {
         id: identity(&mut head)?,
@@ -163,7 +170,7 @@ fn structure(
             "field" => {
                 admit(&line, structure.fields.len(), MAX_PORTS)?;
                 reserve(&mut structure.fields, line.number())?;
-                structure.fields.push(port(line, true)?);
+                structure.fields.push(port(line, dialect)?);
             }
             "end" => {
                 line.keyword("struct")?;
@@ -221,6 +228,7 @@ fn signal(
     mut head: Line<'_>,
     lines: &mut Lines<'_>,
     symbols: &mut Symbols,
+    dialect: Dialect,
 ) -> Result<(), FormatError> {
     let mut signal = Signal {
         id: identity(&mut head)?,
@@ -242,7 +250,7 @@ fn signal(
             "input" => {
                 admit(&line, signal.parameters.len(), MAX_PORTS)?;
                 reserve(&mut signal.parameters, line.number())?;
-                signal.parameters.push(port(line, true)?);
+                signal.parameters.push(port(line, dialect)?);
             }
             "end" => {
                 line.keyword("signal")?;
@@ -270,26 +278,37 @@ fn class(mut line: Line<'_>, symbols: &mut Symbols) -> Result<(), FormatError> {
     Ok(())
 }
 
-fn import(mut line: Line<'_>, symbols: &mut Symbols) -> Result<(), FormatError> {
+fn import(
+    mut line: Line<'_>,
+    lines: &mut Lines<'_>,
+    symbols: &mut Symbols,
+    dialect: Dialect,
+) -> Result<(), FormatError> {
     let id = identity(&mut line)?;
     let name = line.text()?.into_boxed_str();
-    let document = line.word()?.strip_prefix("document=");
-    let document = document.filter(|digits| digits.len() == 32);
-    let document = document.and_then(|digits| u128::from_str_radix(digits, 16).ok());
-    let document = DocumentId::new(document.ok_or(line.fail(Problem::Malformed))?);
-    let symbol = SymbolId::new(line.assignment("symbol=")?);
-    line.finish()?;
-    reserve(&mut symbols.imports, line.number())?;
-    symbols.imports.push(Import {
+    let of = interfaces::origin(&mut line)?;
+    let mut import = Import {
         id,
         name,
-        document,
-        symbol,
-    });
+        document: of.document,
+        symbol: of.symbol,
+        lineage: Vec::new(),
+        members: Vec::new(),
+        withheld: Vec::new(),
+    };
+    if !line.is_done() {
+        if line.word()? != "taken" || !dialect.interfaces() {
+            return Err(line.fail(Problem::Malformed));
+        }
+        line.finish()?;
+        interfaces::interface(&mut import, lines, dialect)?;
+    }
+    reserve(&mut symbols.imports, line.number())?;
+    symbols.imports.push(import);
     Ok(())
 }
 
-fn tunnel(mut line: Line<'_>) -> Result<Tunnel, FormatError> {
+fn tunnel(mut line: Line<'_>, dialect: Dialect) -> Result<Tunnel, FormatError> {
     let id = identity(&mut line)?;
     let name = line.text()?.into_boxed_str();
     let mut ahead = line.clone();
@@ -297,7 +316,7 @@ fn tunnel(mut line: Line<'_>) -> Result<Tunnel, FormatError> {
         line = ahead;
         Carries::Execution
     } else {
-        Carries::Data(read_typed(&mut line, true)?)
+        Carries::Data(read_typed(&mut line, dialect)?)
     };
     line.finish()?;
     Ok(Tunnel { id, name, carries })
@@ -307,6 +326,7 @@ fn expansion(
     mut head: Line<'_>,
     lines: &mut Lines<'_>,
     symbols: &mut Symbols,
+    dialect: Dialect,
 ) -> Result<(), FormatError> {
     let mut item = Macro {
         id: identity(&mut head)?,
@@ -335,6 +355,6 @@ fn expansion(
         };
         admit(&line, tunnels.len(), MAX_PORTS)?;
         reserve(tunnels, line.number())?;
-        tunnels.push(tunnel(line)?);
+        tunnels.push(tunnel(line, dialect)?);
     }
 }

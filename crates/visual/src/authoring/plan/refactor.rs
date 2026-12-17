@@ -134,6 +134,16 @@ pub enum Refactor {
         function: SymbolId,
         target: Option<SymbolId>,
     },
+    /// Take the members of an imported class as that class offers them now.
+    UpdateImport {
+        id: SymbolId,
+        interface: crate::authoring::Interface,
+    },
+    /// Declare whether a function is called for its results alone.
+    SetPurity {
+        id: SymbolId,
+        purity: crate::semantic::Purity,
+    },
     Import {
         document: DocumentId,
         symbol: SymbolId,

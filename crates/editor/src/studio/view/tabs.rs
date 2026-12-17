@@ -1,9 +1,10 @@
 //! Open graph tabs and the saved state of their documents.
 
 use super::{Icon, flat, icon_action};
+use crate::access::button;
 use crate::studio::{GraphTab, Message, Studio};
 use crate::theme;
-use iced::widget::{button, row, scrollable, space, text};
+use iced::widget::{row, scrollable, space, text};
 use iced::{Element, Fill};
 
 impl Studio {
@@ -14,7 +15,9 @@ impl Studio {
         for tab in self.workspace.tabs() {
             tabs = tabs.push(self.tab(*tab, several));
         }
-        let add: Element<'_, Message> = icon_action(Icon::Plus, "", None, false, false).into();
+        let add: Element<'_, Message> = icon_action(Icon::Plus, "", None, false, false)
+            .name("New tab")
+            .into();
         tabs = tabs.push(add);
         row![
             scrollable(tabs)
@@ -54,7 +57,7 @@ impl Studio {
                 .padding([5, 8])
                 .style(if active { theme::selected } else { theme::flat })
                 .on_press(Message::OpenGraph(tab)),
-            flat("×", Some(Message::CloseGraph(tab)), false),
+            flat("×", Some(Message::CloseGraph(tab)), false).name("Close tab"),
         ]
         .into()
     }

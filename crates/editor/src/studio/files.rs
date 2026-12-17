@@ -12,8 +12,10 @@ mod graphs;
 mod merge;
 mod recent;
 mod recovery;
+mod report;
 mod revert;
 mod save;
+mod set;
 mod submit;
 #[cfg(test)]
 mod tests;
@@ -29,6 +31,7 @@ pub use recent::{RecentChoice, RecentList};
 pub use recovery::{Choice, Recovery};
 pub use revert::Question;
 pub use save::Receipt;
+pub use set::SetReceipt;
 
 use super::{Message, Studio};
 use crate::storage::{self, Expect, Loaded, StoreError};
@@ -75,6 +78,9 @@ pub enum Action {
     Listed(u64, Result<Listing, StoreError>),
     Loaded(u64, Result<Loaded, StoreError>),
     Saved(Receipt),
+    SavedSet(SetReceipt),
+    /// What became of sets that an earlier run left unfinished.
+    Journals(Vec<crate::storage::journal::Recovered>),
     Verified(verify::Check),
     Draft(recovery::Event),
     Graph(GraphCommand),
@@ -152,6 +158,8 @@ pub struct Files {
     /// Identity of the last background operation or chooser issued.
     operations: u64,
     saving: Vec<save::Flight>,
+    /// Where the intent of a multi-document save is recorded.
+    journals: Option<PathBuf>,
     /// Documents whose changes the user chose to drop during a pending exit.
     discarded: Vec<u64>,
     /// The dialog button the keyboard has reached, if any.
@@ -194,6 +202,9 @@ impl Files {
             dialog: None,
             operations: 0,
             saving: Vec::new(),
+            journals: drafts
+                .as_deref()
+                .map(|folder| folder.with_file_name("journals")),
             discarded: Vec::new(),
             focused: None,
             exiting: false,
@@ -314,6 +325,11 @@ impl Studio {
             Action::Recovery(choice) => self.recovery_choice(choice),
             Action::Loaded(generation, result) => self.finish_open(generation, result),
             Action::Saved(receipt) => self.finish_save(receipt),
+            Action::SavedSet(receipt) => self.finish_set(receipt),
+            Action::Journals(outcomes) => {
+                self.report_sets(outcomes);
+                Task::none()
+            }
             Action::Verified(check) => self.finish_verification(check),
             Action::Draft(event) => self.draft_event(event),
             Action::Recent(event) => self.recent_event(event),

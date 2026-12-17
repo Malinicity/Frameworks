@@ -2,6 +2,7 @@
 
 use super::{A, C, Entry, GC, Submenu};
 use crate::graph::{Arrangement, CameraAction};
+use crate::studio::Reach;
 
 pub(super) fn subentries(menu: Submenu) -> &'static [Entry] {
     match menu {
@@ -70,6 +71,16 @@ pub(super) fn subentries(menu: Submenu) -> &'static [Entry] {
                 "Disconnect All Selected Pins",
                 "",
                 Some(C::DisconnectSelected),
+            ),
+        ],
+        Submenu::Select => &[
+            A("All", "Ctrl+A", Some(C::SelectAll)),
+            A("Invert", "", Some(C::SelectLinked(Reach::Invert))),
+            A("Add Upstream", "", Some(C::SelectLinked(Reach::Upstream))),
+            A(
+                "Add Downstream",
+                "",
+                Some(C::SelectLinked(Reach::Downstream)),
             ),
         ],
         Submenu::Zoom => &[

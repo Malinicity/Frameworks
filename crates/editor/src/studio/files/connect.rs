@@ -69,7 +69,7 @@ impl Studio {
             return Task::none();
         };
         if extend {
-            self.toggle_selection(id);
+            self.select_nodes(&[id], super::super::Combine::Toggle);
         } else {
             self.select(Some(id));
         }

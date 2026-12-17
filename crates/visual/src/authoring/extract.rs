@@ -121,10 +121,13 @@ impl Authoring {
         let id = draft.allocate()?;
         draft.outcome.symbol = Some(id);
         if into == Extraction::Function {
-            let inputs = data_ports(draft, &cut.inputs)?;
-            let outputs = data_ports(draft, &cut.outputs)?;
             let owner = draft.symbols.context(from);
             let free = self.free_symbol_name("function");
+            // Parameters and results share one namespace with what the body sees.
+            let mut taken = draft.symbols.names_visible(owner, &|id| self.name(id))?;
+            taken.push(free.clone());
+            let inputs = data_ports(draft, &cut.inputs, &mut taken)?;
+            let outputs = data_ports(draft, &cut.outputs, &mut taken)?;
             let name = match owner.and_then(|class| draft.symbols.class(class)) {
                 Some(class) => {
                     let mut qualified = String::from(&*class.name);
@@ -199,8 +202,9 @@ fn admit_kinds(
     Ok(())
 }
 
-/// Port names taken from the pins that cross, made unique in order.
-fn names_for(crossings: &[Crossing]) -> Vec<Box<str>> {
+/// Port names taken from the pins that cross, made unique in order against
+/// `taken`, which gains each one.
+fn names_for(crossings: &[Crossing], taken: &mut Vec<Box<str>>) -> Vec<Box<str>> {
     let mut names: Vec<Box<str>> = Vec::new();
     for crossing in crossings {
         let base: String = crossing
@@ -217,23 +221,28 @@ fn names_for(crossings: &[Crossing]) -> Vec<Box<str>> {
         };
         let stem = name.len();
         let mut number: u32 = 2;
-        while names
+        while taken
             .iter()
-            .any(|taken| crate::document::same_name(taken, &name))
+            .any(|other| crate::document::same_name(other, &name))
         {
             name.truncate(stem);
             name.push('_');
             name.push_str(&number.to_string());
             number = number.saturating_add(1);
         }
+        taken.push(name.as_str().into());
         names.push(name.into());
     }
     names
 }
 
-fn data_ports(draft: &mut Draft, crossings: &[Crossing]) -> Result<Vec<Port>, StructureError> {
+fn data_ports(
+    draft: &mut Draft,
+    crossings: &[Crossing],
+    taken: &mut Vec<Box<str>>,
+) -> Result<Vec<Port>, StructureError> {
     let mut ports = Vec::new();
-    for (crossing, name) in crossings.iter().zip(names_for(crossings)) {
+    for (crossing, name) in crossings.iter().zip(names_for(crossings, taken)) {
         if let ValueType::Data(ty) = crossing.ty {
             ports.push(Port {
                 id: draft.allocate()?,
@@ -247,7 +256,7 @@ fn data_ports(draft: &mut Draft, crossings: &[Crossing]) -> Result<Vec<Port>, St
 
 fn tunnels_for(draft: &mut Draft, crossings: &[Crossing]) -> Result<Vec<Tunnel>, StructureError> {
     let mut tunnels = Vec::new();
-    for (crossing, name) in crossings.iter().zip(names_for(crossings)) {
+    for (crossing, name) in crossings.iter().zip(names_for(crossings, &mut Vec::new())) {
         let carries = match crossing.ty {
             ValueType::Data(ty) => Carries::Data(Literal::default_of(ty)),
             _ => Carries::Execution,

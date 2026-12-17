@@ -3,6 +3,25 @@ use crate::graph::node_bounds;
 use iced::Rectangle;
 use visual::graph::{FrameId, GraphError, Node, NodeId, Revision};
 
+/// How a set of nodes is folded into the selection.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Combine {
+    Replace,
+    Add,
+    Toggle,
+    Remove,
+}
+
+/// A selection derived from the one there is.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Reach {
+    Invert,
+    /// Add everything that feeds or leads to the selection.
+    Upstream,
+    /// Add everything the selection feeds or leads to.
+    Downstream,
+}
+
 impl Studio {
     pub(super) fn selected(&self) -> Option<NodeId> {
         match self.selection.as_slice() {
@@ -71,17 +90,34 @@ impl Studio {
         }
     }
 
-    pub(super) fn toggle_selection(&mut self, id: NodeId) {
+    /// Fold `nodes` into the selection the way `combine` says.
+    pub(super) fn select_nodes(&mut self, nodes: &[NodeId], combine: Combine) {
         self.selected_frame = None;
-        if self.session().graph().node(id).is_none() {
-            return;
+        if combine == Combine::Replace {
+            self.selection.clear();
         }
-        match self.selection.binary_search(&id) {
-            Ok(index) => {
-                self.selection.remove(index);
+        let prior = self.selection.len();
+        let graph = self.workspace.session().graph();
+        for id in nodes.iter().filter(|id| graph.node(**id).is_some()) {
+            // Only what was selected before this call is searched; what it
+            // adds stays unsorted behind `prior` until the end.
+            let held = self.selection.get(..prior);
+            let held = held.is_some_and(|ids| ids.binary_search(id).is_ok());
+            if !held && combine != Combine::Remove {
+                self.selection.push(*id);
             }
-            Err(index) => self.selection.insert(index, id),
         }
+        if matches!(combine, Combine::Toggle | Combine::Remove) {
+            let mut named = Vec::from(nodes);
+            named.sort_unstable();
+            let mut index = 0;
+            self.selection.retain(|id| {
+                let was = index < prior;
+                index += 1;
+                !was || named.binary_search(id).is_err()
+            });
+        }
+        self.selection.sort_unstable();
         self.refresh_selection();
     }
 
@@ -93,23 +129,40 @@ impl Studio {
         self.refresh_selection();
     }
 
-    pub(super) fn select_area(&mut self, area: Rectangle, additive: bool) {
-        self.selected_frame = None;
-        if !additive {
-            self.selection.clear();
+    pub(super) fn select_area(&mut self, area: Rectangle, combine: Combine) {
+        let graph = self.workspace.session().graph();
+        let inside = graph
+            .nodes()
+            .filter(|node| node_bounds(node).intersects(&area));
+        let inside: Vec<NodeId> = inside.map(Node::id).collect();
+        self.select_nodes(&inside, combine);
+    }
+
+    pub(super) fn select_linked(&mut self, reach: Reach) {
+        let graph = self.workspace.session().graph();
+        if reach == Reach::Invert {
+            let all: Vec<NodeId> = graph.nodes().map(Node::id).collect();
+            self.select_nodes(&all, Combine::Toggle);
+            return;
         }
-        let prior = self.selection.len();
-        for node in self.workspace.session().graph().nodes() {
-            if node_bounds(node).intersects(&area)
-                && self
-                    .selection
-                    .get(..prior)
-                    .is_some_and(|ids| ids.binary_search(&node.id()).is_err())
-            {
-                self.selection.push(node.id());
+        // Each pass admits what the previous one led to; a node is admitted once.
+        let mut reached = self.selection.clone();
+        let mut next = 0;
+        while let Some(id) = reached.get(next).copied() {
+            next += 1;
+            for link in graph.edges() {
+                let (near, far) = match reach {
+                    Reach::Upstream => (link.to.node, link.from.node),
+                    Reach::Downstream | Reach::Invert => (link.from.node, link.to.node),
+                };
+                if near == id && !reached.contains(&far) {
+                    reached.push(far);
+                }
             }
         }
-        self.selection.sort_unstable();
-        self.refresh_selection();
+        self.select_nodes(&reached, Combine::Add);
     }
 }
+
+#[cfg(test)]
+mod tests;

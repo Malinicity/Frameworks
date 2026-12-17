@@ -65,7 +65,7 @@ pub(super) fn request(
     }
 }
 
-fn hit_wire(graph: &Graph, point: Point, radius: f32) -> Option<Link> {
+pub(super) fn hit_wire(graph: &Graph, point: Point, radius: f32) -> Option<Link> {
     // Closest curve wins; equal distances use reverse painter order.
     graph
         .edges()

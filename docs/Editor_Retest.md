@@ -928,3 +928,251 @@ Initial revision: `548ab6b`, clean tree. Scope: two residual findings and one st
 Each was reproduced by a failing test on the unchanged code. One further test, that a second way out is open once its way in is also taken, passed before and after and guards against over-pruning. The comparative research already recorded for macro boundaries and merge review was reused. No interface changed, so no native session was run.
 
 Final gates on the definitive tree, all with exit code 0: `cargo fmt --all -- --check`, `cargo xtask visual` (233 editor tests and 343 `visual` tests, none failed or ignored), `cargo lint` and `cargo build --locked -p editor`.
+
+## Semantic core closure and compiler semantics decisions (2026-12-17)
+
+Initial revision: `694bfc8`. Baseline on the unchanged tree, all exit 0: `cargo fmt --all -- --check`, `cargo lint`, `cargo xtask visual` (233 editor and 343 `visual` tests), `cargo build --locked -p editor`.
+
+Scope: remove GDScript as a compiler target from the canon, record the eight open semantic decisions in `docs/Compiler_Semantics_ADR.md`, and close what the roadmap assigns to the semantic core and visual authoring delivery. No compiler work.
+
+### Findings of the audit (before any change)
+
+| Id | Requirement | State found |
+|---|---|---|
+| A01 | Nested collections | Absent: `DataType` parameterizes one level (`Element`, `Key`); the type picker offers one level |
+| A02 | Members of imported classes as nodes | Absent: `Authoring::imported_class` feeds an Inspector listing and FW0017/FW0024 only |
+| A03 | Subtyping through imported classes | Absent: `Symbols::nominals` records bases declared in the same document only, so a class is not assignable to its imported base |
+| A04 | Definite assignment of members | Absent: every member without a whole default is FW0026, whatever assigns it, and no read of a member is analyzed |
+| A05 | Multi-document transactions (canon 12.2.1, 12.5, 12.6) | Absent: no operation writes two documents and there is no journal |
+| A06 | Declared purity of a function (canon 12.1) | Absent: every call takes execution pins |
+| A07 | Preservation of unknown records (canon 12.5) | Absent: a record or node kind this version does not know refuses the whole file |
+| A08 | UX-W04 occupied input | Connecting onto a fed data input or a wired execution output replaces the previous connection with no preview and no notice (`session/links.rs`) |
+| A09 | UX-C02, UX-W06 | Releasing a wire on empty canvas does nothing |
+| A10 | UX-W05 | An i64 output on an f32 input is refused with a message; `To f32` exists and is not offered |
+| A11 | UX-W11, UX-W12 | No reroute or node insertion on a wire; `Reroute` is f32 only and its menu entry is disabled |
+| A12 | UX-W07, UX-W08 | No transfer of the connections of a pin and no Alt+click break |
+| A13 | UX-W17, UX-W18 | No pin or wire hover |
+| A14 | UX-N01, UX-N02 | Shift and Ctrl behave identically on click and on marquee |
+| A15 | UX-N07 | No double-click to a definition and no back/forward |
+| A16 | UX-N08 | No search over the content of the open documents; Ctrl+Shift+F is bound to New Function |
+| A17 | UX-N12 | No invert, upstream or downstream selection |
+| A18 | UX-E03, UX-E12 | No delete-and-reconnect; a copied selection does not carry its comment frames |
+| A19 | DPI (canon 9.6, 20.2) | Only emulated scale factors so far |
+| A20 | Screen reader (canon 9.7) | Never measured; the absence of an accessibility tree is inferred from the dependency |
+
+Rows of chapter 9 that depend on a later delivery are not findings here: asset and scene drag (UX-C08), creation shortcuts for nodes the catalog does not have yet (part of UX-C06), watches in the pin menu (part of UX-W09), wildcard and generic pins (UX-W16) and GDScript symbol navigation (part of UX-R08).
+
+### Canon and decision record
+
+- Canon 5.3 → 5.4. The open "AOT output reconciliation" mandate is replaced by the owner decision (one backend: native Rust), and every clause that made GDScript a compiler output or left the scope open was rewritten: 2 (Orchestrator table), 3 (LOC-450, NO-RUNTIME-VM, warnings), 4.1, 5.2, 5.2.1, 5.3, 5.5, 11.1–11.2, 12.3, 12.3.1, 12.3.2, 13.1 steps 8–9, 13.1.1, 13.1.2, 13.2, 17.1, 18.6, 20.1, 20.4, 21 (four deliveries), 22, 23, 24. GDScript remains where it is interoperation, the GAS_Engine source of the port, or a caller.
+- `editor-design.md`, `visual-editor-audit.md`, `native-boundary.md` and the doc comment of the GDScript emission probe in `crates/visual/src/lib.rs` no longer state or leave open a GDScript target. The probe and its tests are unchanged.
+- `docs/Compiler_Semantics_ADR.md` created with the eight decisions, each with references checked against the Rust Reference, Godot source at `4.8-stable`, Orchestrator at the pinned revision, Unreal documentation and C2Rust source. All its links resolved on 2026-12-17. GDCC was located (beta, no semantics document) and Patina Engine was located (no signal-order or semantics contract published); nothing was taken from either.
+
+Next action: A01 nested collections and A04 member assignment, tests first.
+
+### Closures
+
+**A01 — nested collections.** A list holds and a map stores other collections, up to four inside one another (`graph/value.rs`). Schema 6 is written only when a type or a value nests; older schemas refuse the nested type words, and the depth of the schema bounds how far a type word is followed. The type picker offers one more list or map around the selected collection, and the Palette offers the operations of the collections inside a used one. Lint found that the wider type grew every node and history entry (`large_enum_variant`); the literal of a stored node is now boxed instead of allowing the lint. Tests: `tests/semantics/nesting.rs` (12), `declared/types.rs` (4), `declared/lists.rs` (1).
+
+**A04 — definite assignment of members.** A private member may start without a whole default; every reached read not preceded by a write on all paths is `FW0028`, through collapsed graphs and reusable macros, with handler roots and macro bodies starting unwritten. A call is not looked into. A protected or public member still needs a default (`FW0026`), since code outside the document can read it. Same analysis as locals (`flow/assignment.rs`), not a second one. Tests: `tests/semantics/members.rs` (13).
+
+**A21 — found while closing A04.** Extracting a function around a Set of a member was refused with "That name is already declared where it would be visible." Cause confirmed: the parameter took its name from the pin, which is the member's name, and names were made unique only among inputs or among outputs, separately. Reference: Unreal derives a unique pin name close to the requested one (`UEdGraphNode::CreateUniquePinName`). Fix: parameters and results are made unique together against the names visible from the body (`authoring/extract.rs`, `Symbols::names_visible`). Test: `macros::an_extracted_parameter_is_not_named_after_the_member_it_feeds`, seen failing with that message first.
+
+**A02 — members of imported classes as nodes.** An import holds the interface taken of its class: each usable member with an identity of its own here, the identity it has where it is declared, its visibility and its typed shape, plus the class's ancestors (`semantic/interface.rs`, schema 6). Get, Set, Call, Emit and Handler resolve against it, so a document opens and is analyzed without the other one. Taking and retaking is one explicit plan (`Refactor::UpdateImport`): a rename at the source keeps nodes and connections, a type change or a removed member states what it removes before it is confirmed, and undo returns it. An open source that no longer matches is `FW0029`. A member whose type only its own document declares (a structure or enumeration, or a class this document does not import) is not taken and is listed by name. The Inspector of the import offers "Use these members" / "Update members"; the Palette lists `Get Stats.health`. Reference: Unreal's `FMemberReference` keeps the member's GUID, name and parent class, the GUID being what survives a rename (public API documentation; `MemberReference.cpp` was not inspected). Tests: `tests/semantics/interfaces.rs` (19), `studio/declare/tests/interfaces.rs` (4).
+
+**A03 — subtyping through imported classes.** The relation used for connections and for protected access is one function, `Symbols::superclass`: a class's declared base, and for an import the nearest of its recorded ancestors that the document also imports. `subtyping::an_imported_class_is_not_related_to_a_local_one` asserted the old limitation (a class was not accepted where its own imported base was expected); it is replaced by `an_imported_class_is_related_to_a_local_one_only_as_its_declared_base`, which keeps the numeric-coincidence guard.
+
+**A05 — multi-document transactions.** The operation that writes several documents today is Save All; it published them one after another, so a failure or a stop part way left new and old files side by side with nothing recording it. It is now one set (`editor/src/storage/journal.rs`, `studio/files/set.rs`): every content is staged and verified and every destination is held and compared before the first replace; the intent (paths, preimage and result fingerprints) is published as a checksummed journal under an OS file lock; then the files are replaced. A refusal changes no file. A stop after the first replace is finished at the next start, unless a destination has been changed since, which is reported once and left alone with the unpublished content kept. No physical atomicity is claimed. References: Unreal saves dirty packages one by one behind a single prompt and Orchestrator saves each script resource separately; neither offers a recoverable set, so the contract comes from canon 12.2.1/12.5. Tests: `storage/tests/journal.rs` (11, against a real folder with injected failures), `studio/files/tests/sets.rs` (6).
+
+**A06 — declared purity.** `Function::purity` is declared (`Refactor::SetPurity`, "Pure" in the function's Inspector, schema 6). A call to a pure function presents data pins only; changing it states the execution connections it removes. A write outside the function's locals, an emitted signal, a catalog action, or a call to an impure function inside it is `FW0030`, through collapsed graphs and reusable macros. An override must keep the purity, and a taken function keeps the purity of its source. Reference: Unreal's `FUNC_BlueprintPure` removes the execution pins from the call node. Tests: `tests/semantics/purity.rs` (14), `studio/declare/tests/purity.rs` (1).
+
+**A07 — unknown records.** Not a defect on inspection. A record this version does not know refuses the file at its line, the file is not written, and replacing it from Save As needs an explicit confirmation that Enter does not give. Preservation is by refusal; there is no partial load that could drop the record. Characterized in `studio/files/tests/unknown.rs` (3).
+
+References for A08–A18, read on 2026-12-17: Unreal [Connecting nodes](https://dev.epicgames.com/documentation/en-us/unreal-engine/connecting-nodes-in-unreal-engine) (Alt+click breaks a pin, Ctrl+drag moves its connections, a wire released on empty space opens a menu filtered by the pin, compatible types get a conversion node, hovering a pin emphasizes its wires, reroute nodes) and [Blueprint Editor cheat sheet](https://dev.epicgames.com/documentation/en-us/unreal-engine/blueprint-editor-cheat-sheet-in-unreal-engine) (Ctrl+Shift+F searches all Blueprints, Ctrl+F the open one, PageDown/PageUp enter and leave a child graph; no back/forward shortcut was found there); Orchestrator `92d7275`, `src/editor/graph/graph_panel.cpp` (`_connection_to_empty` 120; duplication remaps comment attachments to the new node ids, 880; moved frames keep only the attachments that moved with them, 984). Insertion of a reroute by double-click on a wire comes from an Epic community article, not from official documentation. Nothing was copied.
+
+**A08 — occupied input.** While a wire is dragged over a pin that is already fed, the connection that would go is traced in red with "Replaces this connection", computed by the same rule that performs the replacement (`Graph::replaced_by`). Tests: `tests/semantics/rewiring.rs`, `graph/gesture/tests/hover.rs`.
+
+**A09 — wire released on empty canvas.** Opens the nodes that accept the dragged pin, filtered by `Authoring::fits`; choosing one places and connects it as one history entry. Dismissing changes nothing. Tests: `studio/wires/tests.rs`, `graph/gesture/tests/wiring.rs`.
+
+**A10 — conversion offer.** A refused connection for which an explicit conversion exists offers that conversion; accepting places it and makes both connections in one step. No conversion is inserted silently. Tests: same two files.
+
+**A11 — reroute and insertion on a wire.** Reroute nodes are typed, including execution (`Kind::Relay`, schema 6). "Add Reroute" and "Insert Node…" are in the wire menu; double-click on a wire adds a reroute. Each is one history entry through `Session::rewire`, which rolls back as a whole if any part is refused. Tests: same files.
+
+**A12 — pin transfer and break.** Alt+click on a pin removes its connections; Ctrl+drag moves them to another pin, all or none. Tests: `graph/gesture/tests/selection.rs`, `studio/wires/tests.rs`.
+
+**A13 — hover.** A pin under the pointer shows its name and type and traces its connections; a wire shows what it joins. Tests: `graph/gesture/tests/hover.rs` (3).
+
+**A14 — selection modifiers.** Click: Shift adds, Ctrl toggles. Marquee: Shift adds, Ctrl removes, Ctrl+Shift toggles. Tests: `graph/gesture/tests/selection.rs`, `studio/selection/tests.rs`.
+
+**A15 — definition and back/forward.** Double-click on a node goes to its definition. Alt+Left and Alt+Right (also in Refactor) walk the graphs that were left, with the selection each had; the canvas keeps zoom and position per graph and restores them. A graph that no longer exists is passed over. Deviation kept: PageDown/PageUp already cycle the nodes of a graph from the keyboard here, so entering is F12 or double-click and leaving is Alt+Left. Tests: `studio/navigate/tests.rs`, `graph/gesture/camera.rs` (2).
+
+**A16 — search in all graphs.** Ctrl+Shift+F opens the Search page of the dock and searches node titles, categories, pin names and comment titles of every graph of every open document; a result opens its graph, selects the node and frames it. A result from an older revision refreshes the list instead of selecting. New Function moved to Ctrl+Shift+U. Files that are not open are not searched: the editor has no project index. Tests: `studio/navigate/tests.rs`.
+
+**A17 — invert, upstream, downstream.** Edit → Select. Tests: `studio/selection/tests.rs`.
+
+**A18 — delete and reconnect; frames in a copy.** "Delete and Reconnect…" bridges the neighbours of a node where one unambiguous bridge exists and asks otherwise. A comment frame whose members are all in a copied selection is pasted with them, around the new nodes, in the same history entry; a partly copied frame stays behind. Tests: `tests/semantics/rewiring.rs`, `tests/semantics/clipboard.rs`.
+
+**A22 — found while closing A18.** A pasted or duplicated collapsed node referred to the same body as the original (`Expand(SymbolId(0))` on both), so editing the copy edited the original. A collapsed graph belongs to one node. The paste now copies the body with new identities in the same plan (`authoring/paste.rs`); calls to functions and uses of reusable macros keep referring to their definition. Test: `clipboard::a_pasted_collapsed_node_has_a_body_of_its_own`, seen failing with that value first.
+
+State after these: 311 editor tests and 287 semantics tests pass, `cargo lint` passes.
+
+### Native verification of A08–A18 (2026-12-17)
+
+Debug build of this tree, Vulkan, 5120x1440, isolated `FRAMEWORKS_STATE`, the sample document, real pointer and keyboard input.
+
+| Check | Result | Evidence in `artifacts/retest/` |
+|---|---|---|
+| Drag an f32 output over a fed input | Old connection traced in red, "Replaces this connection" | `canvas-replacement-preview.jpg` |
+| Release that wire on empty canvas | Filtered list opens; "Add (Pure)" is placed connected; one Ctrl+Z removes it | `canvas-wire-released-offer.jpg`, `canvas-wire-released-connected.jpg` |
+| Double-click an execution wire | Typed execution Reroute inserted | `canvas-reroute-by-double-click.jpg` |
+| Ctrl+Shift+F, "health" | Nodes of two graphs and one comment title listed | `canvas-search-all-graphs.jpg` |
+| Take the result in Initialization | That graph opens with the node selected and framed | `canvas-search-result-opened.jpg` |
+| Alt+Left | Event Graph returns at the 79% it was left at, Get Health still selected | `canvas-back-with-zoom-and-selection.jpg` |
+| Select all, copy, paste | Seven nodes and their comment frame pasted; one Ctrl+Z removes all | `canvas-paste-with-comment-frame.jpg` |
+| Alt+click a fed pin | Its connection is removed; Ctrl+Z restores it | `canvas-alt-click-breaks-pin.jpg` |
+| Delete and Reconnect on Set Health | Offers "Connect On Damage Received → Branch"; accepting does both; one Ctrl+Z restores | `canvas-delete-and-reconnect-offer.jpg`, `canvas-delete-and-reconnect-result.jpg` |
+
+Not exercised natively, covered by automated tests only: Ctrl+drag transfer of a pin's connections, the conversion offer, modifier marquees.
+
+### External blockers, measured
+
+**A19 — DPI. Closed for runtime scale changes.** The only display of this machine is at 100%, so the scale was changed the way Windows changes it: `dpi-probe.ps1` sends `WM_DPICHANGED` to the running, unmodified debug editor. winit 0.30.13 takes it through its production handler, the client area goes 1648x928 → 2060x1160 → 2472x1392 (and 1280x661 → 2560x1322 at 200%), and Iced lays out and renders at the new factor. No system setting was changed. Real pointer input afterwards:
+
+| Scale | Observed | Evidence |
+|---|---|---|
+| 125% | Node selection, pin hover and label, wire drag with replacement preview, connection | `dpi-125-*.jpg` |
+| 150% | The same, plus a checkbox at the right edge of the Inspector | `dpi-150-*.jpg` |
+| 200% (`dpi_navigation`, canon 20.3) | Wheel zoom, node drag, middle-button pan (400 px of pointer, 400 px of content), minimap navigation, tab switch and return to the same view | `dpi-200-*.jpg` |
+
+Not covered by this run: starting the process on a display already configured above 100% (covered later, see "Startup on a scaled display"), and moving the window between two physical displays, which needs a second display.
+
+**A20 — screen reader.** Measured with Windows UI Automation against the running editor (`accessibility-probe.ps1`): the editor window is a Win32 element with an empty name and **0 descendants**. No menu, button, field or node is exposed, so Narrator and other UIA clients have nothing to announce. `Cargo.lock` contains no `accesskit` package: Iced 0.14 as pinned publishes no accessibility tree. BLOCKED. To close it: an Iced release with AccessKit integration or an owner-authorized change of toolkit or dependency; this intervention may change neither. Keyboard operation is implemented and is not affected. The canon requirement 9.7 is not declared met.
+
+The sources of the pinned crates (`iced` 0.14.0, `iced_core` 0.14.0, `iced_widget` 0.14.2, `iced_winit` 0.14.1, `winit` 0.30.13) contain no occurrence of `accesskit`, `WM_GETOBJECT` or `UiaReturnRawElementProvider`: there is no path to enable. Upstream tracks the work in iced-rs/iced#552. Alternatives considered: a vendored fork with AccessKit (`plushie-iced`) replaces the toolkit; a hand-written UIA provider adds dependencies, `unsafe` window subclassing and a second description of the whole interface. Both need an owner decision.
+
+### Defects found while verifying DPI (2026-12-17)
+
+- **A23, labels missing after the canvas grows.** Reproduced at 100%: zoom until nodes reach under the bottom dock, collapse the dock; pin labels stay missing and a title stays cut in half (`canvas-clipped-labels-before.jpg`). Cause: `iced_wgpu` 0.14.0 prepares cached text against the layer clip and prepares it again only for a new version or transformation (`text.rs:143-145`), not for a new clip. Fix: `graph/paint/clip.rs` invalidates the nodes and frames that the previous clip cut. Test `a_clip_change_repaints_only_what_the_previous_clip_cut`, seen failing first; native result in `canvas-clipped-labels-after.jpg`.
+- **A24, the per-graph view was not restored in the application.** Switching tabs goes through `shown`, which requests Frame All, and that request overwrote the view just restored; the existing tests exercised `arrive` alone. A restored view now outranks the automatic fit, and Frame All on the same graph still fits. Test `the_fit_requested_for_a_graph_coming_forward_leaves_its_kept_view_alone`, seen failing first.
+- **A25, a string copy per painted frame.** The hover and replacement labels added in this intervention copied their text into a `String` on every frame, against HOT-PATH-ZERO-ALLOC. They are shaped once and painted by reference. Verified natively; no allocation count of the renderer path is claimed.
+
+### Integral review (2026-12-17)
+
+- Found and fixed: `Edit::Duplicate` on a collapsed node reached the same defect as A22 through the single-node API. Refused with `OutOfScope`; the fragment path is the one that copies a body. Test `clipboard::a_single_node_duplication_cannot_give_a_collapsed_graph_a_second_node`, seen failing with `Ok(Some(NodeId(2)))` first.
+- Found and fixed: the staging of pasted comment frames had been written twice, once per paste path. It is one function (`session/frame.rs`), and an offset that does not fit is now an error on both.
+- Cost of hover, the one new piece of work on pointer movement: release build, 8,192 nodes and 4,096 links, 300 moves over empty canvas (full scan), p50 0.41 ms, p95 0.44 ms, max 0.53 ms. Temporary test, removed. No frame-rate comparison was run; no improvement is claimed.
+- Scope: no manifest, lockfile or CI file changed; no new crate; no HIR, IR, CFG, lowering, code generation, scheduler or runtime. The AOT compiler was not started. No production file exceeds 450 lines.
+- `editor-design.md` and `README.md` updated to the closed state.
+
+### Final gates (2026-12-17)
+
+Run on the final tree. No code changed after them.
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all -- --check` | PASS |
+| `cargo lint` | `FRAMEWORKS_LINT_PASS` |
+| `cargo xtask visual` | `FRAMEWORKS_VISUAL_VERIFY_PASS` (Godot, GUI and export NOT_RUN) |
+| `cargo build --locked -p editor` | PASS |
+| `cargo test --locked -p visual` | 424 passed, 0 failed |
+| `cargo test --locked -p editor` | 313 passed, 0 failed |
+
+Next action: none inside this scope. A20 stays open for the external reason recorded above, and A19 keeps the two hardware cases it names. No commit was made.
+
+## Screen reader support (A20 reopened, 2026-12-17)
+
+The owner authorized two dependencies, `accesskit` 0.25.2 and `accesskit_windows` 0.35.3 (Windows only), and asked for a feasibility test followed by the implementation. A20 above is kept as the record of the state before this work.
+
+**Feasibility.** Iced 0.14 allows creating the window hidden and running a callback with its native handle, which is what `accesskit_windows::SubclassingAdapter` requires. A minimal build exposed three menu items and opened the File menu from a UI Automation `Invoke` (`accessibility-spike-menu-opened.jpg`). No fork of Iced, no toolkit change and no `unsafe` in the editor.
+
+**References (canon 2.5).** Unreal UMG declares accessible behavior and text per widget and feeds it to the platform screen reader (public documentation, "Supporting Screen Readers in Unreal Engine", experimental there; source not inspected). Godot 4.5 `GraphNode`, the control Orchestrator builds on, makes slots focusable and connectable without a pointer when a screen reader is active (`slots_focus_mode`, class reference). Adopted: per-control declared role and name, and pins that are activatable controls. Original here: the tree is derived by an Iced widget operation over the live interface, so there is no second description of the layout.
+
+**Implementation.** `crates/editor/src/access/` (declared controls, tree walk, Windows adapter, bridge), `crates/editor/src/graph/semantics.rs` (nodes, pins, connections), `crates/editor/src/studio/assist.rs` (requests carried out as ordinary messages). Nothing is walked or published until a client asks for the tree. Dialogs are modal in the tree: what is behind them is not published.
+
+**Defect found during native verification and fixed.** `Studio::update` dismisses menus on any message it does not list, so publishing the tree closed the menu a client had just opened. Assistive messages are now routed before the dismissal logic. Regression test `publishing_the_tree_leaves_an_open_menu_open`, seen failing first.
+
+**Native evidence**, running editor driven only through Windows UI Automation (`accessibility-drive.ps1`):
+
+| Task | Result |
+|---|---|
+| Read menus, toolbar, explorer, tabs, Inspector, dock and status bar with names and disabled states | PASS |
+| Open and close a menu | PASS |
+| Remove the connection into `Set Health` / Value | PASS |
+| Connect `Subtract (Pure)` / Result to `Set Health` / Value by activating both pins | PASS |
+| Toggle the Enabled checkbox | PASS |
+| Search the palette, create a `Print` node, connect it, undo the connection | PASS (`accessibility-node-created-by-automation.jpg`) |
+| Move keyboard focus to a named text field and type | PASS |
+| Save through the modal dialog, controls behind it absent from the tree | PASS (document written to a scratch folder) |
+| Quit through File, Exit with a client attached | PASS, exit code 0 |
+
+Without a client, checked with mouse and keyboard on the same build: File menu, checkbox, Target picker, palette search and insertion, unsaved-changes dialog on close, Discard and clean exit (code 0).
+
+**Gates** on the final code:
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check` | PASS |
+| `cargo lint` | FRAMEWORKS_LINT_PASS (native tests NOT_RUN) |
+| `cargo xtask visual` | FRAMEWORKS_VISUAL_VERIFY_PASS (Godot, GUI and export NOT_RUN) |
+| `cargo build --locked -p editor` | PASS |
+| `cargo test --locked -p editor` | 330 passed, 0 failed (17 new) |
+| `cargo test --locked -p visual` | 424 passed, 0 failed |
+
+**Not claimed.** Nobody listened to the editor with Narrator or NVDA; the evidence is the UI Automation tree and its patterns, which is the interface those readers consume. Buttons are not stops of the Tab order. Text fields are typed into; `ValuePattern.SetValue` is not implemented. Virtualized dock lists expose the rows currently built. Only Windows has an adapter.
+
+Next action: owner listens to it with Narrator (Ctrl+Win+Enter). No commit was made.
+
+### Second review of the accessibility work (2026-12-17)
+
+Two defects found and fixed after the section above was written.
+
+- **Stale display scale.** Scale changes are followed only once a client is attached, and activation did not read the current scale. Reproduced natively with a temporary build that delayed activation: after `dpi-probe.ps1 144` the File button was published 48 px wide instead of 72. Fixed by reading `window::scale_factor` on activation; the same build and steps then published 72 px (Refactor 111 px). The temporary delay was removed. A first run without the delay had passed, because a system client attaches as soon as the window is shown, and is not evidence.
+- **Silent attach failure (NO-SILENT-FAILURE).** A window handle that could not be obtained left the editor without a provider and without a message. It is now reported in the status bar. Regression test `a_provider_that_cannot_be_attached_is_reported`, seen failing first.
+
+Gates rerun on the final code: fmt check PASS, `cargo lint` PASS, `cargo xtask visual` PASS, `cargo build --locked -p editor` PASS, editor tests 331 passed, `visual` tests 424 passed, none failed. The same binary was then driven through UI Automation: disconnect, reconnect, menu open and close, save through the modal dialog, File > Exit with exit code 0.
+
+### Startup on a scaled display (2026-12-17)
+
+Run with the owner's authorization. The Windows display scale of the only display (5120x1440, RTX 4080 SUPER) was set from 100% to 150%, the editor was started as a new process, and the scale was set back to 100% and read back afterwards. No code was changed for this run.
+
+| Check | Result |
+|---|---|
+| Window DPI at startup | 144 |
+| Client area | 2472x1392 physical px, which is 1648x928 logical at 150% |
+| Published bounds on the first client connection | File button 72 px wide (48 at 100%) |
+| Mouse click on File, twice | menu opens, then closes |
+| Mouse click on the Subtract header, then on Set Health | each becomes the only selected node |
+| Mouse drag from Subtract Result to Set Health Value, after removing that wire | the wire is connected |
+
+Input was real cursor movement and button events; results were read back through UI Automation. Evidence: `artifacts/retest/dpi-150-startup.jpg`, `dpi-150-startup-menu.jpg`, `dpi-150-startup-wire.jpg`.
+
+Still not covered: moving the window between two physical displays with different scales.
+
+## Closing verifications for semantic authoring (2026-12-17)
+
+Requested by the owner: run the four verifications that were still open. Host: Windows 11, one display (Samsung Odyssey G95NC, 5120x1440), RTX 4080 SUPER, Vulkan.
+
+### Defect found by these runs: menus closed by themselves
+
+- **Reproduced.** In the live scale test, a click on File intermittently did nothing. It then reproduced at a fixed 100% scale: after any edit, an open menu closed about a second later without input.
+- **Cause, confirmed with a temporary message trace.** `Studio::handle` closes menus, the context menu and the connection offer on every message outside a short allow list. The recovery-draft debounce delivers `File(Draft(Due))` 1.5 s after an edit; the trace shows `Menu(File)` at 555671 ms and `Draft(Due(0))` at 556566 ms closing it. It was unrelated to DPI.
+- **Fix.** `studio/files/report.rs` classifies results that background work delivers on its own schedule (draft due, written, removed; recent list loaded, stored). They no longer close anything.
+- **Evidence.** Regression tests `background_reports_leave_an_open_menu_open`, `background_reports_leave_a_context_menu_open` and `a_failed_report_is_still_said`, each seen failing first. Natively, a menu opened right after an edit stayed open for the 6 s observed, and the scale test below then passed every step.
+
+### Results
+
+| Item | Result | Method | Evidence |
+|---|---|---|---|
+| T314 system key autorepeat across layouts | PASS, 30/30 checks | Real editor under US, Latin American, German QWERTZ, French AZERTY and Russian layouts, loaded for the run and unloaded after it. Held `C` adds one comment, held `Ctrl+Z` undoes once, held Right arrow repeats. Keys injected as scan codes; repeats are repeated key-down events. Run again on the final binary. | `artifacts/retest/keyboard-layouts-autorepeat.txt` |
+| Display scale changes on a running editor | PASS, 56/56 checks | Windows display scale changed while one editor process stayed open: 100, 150, 125, 100, 125, 100, 150, 100%. After each: window DPI, client size, published bounds, real click to open and close File, real wire drag between two pins. Scale restored to 100%. | `artifacts/retest/dpi-live-scale-changes.txt` |
+| Two physical displays with different scales | NOT_RUN | Only one display is connected. The run above exercises the same per-window DPI change, but it is not a two-display test. | |
+| T294 event-to-screen latency and GPU counters | PASS against the 50 ms p95 budget | Release build. Time from the injected event until a watched pixel changes in a capture of the composited desktop. Excludes panel scanout and pixel response; one screen read costs about 4.2 ms, which bounds the resolution. Selection by mouse press, n=240: p50 14.7, p95 15.4, p99 18.3, max 19.3 ms. Node nudge by key press, n=140: p50 9.1, p95 15.1, p99 16.6, max 21.2 ms. No timeouts. Whole-GPU counters during the run: utilization 8% average, 9% max, 1527-1539 MiB, 16 W average. The NVIDIA-bundled PresentMon exited with code 1 and no output, elevated or not, and was not used. | `artifacts/retest/input-to-screen-latency.csv`, `input-to-screen-gpu.csv` |
+| T302 evaluation with Narrator or NVDA | WAIVED by the owner | A first run with Narrator read the title bar, menu bar, toolbar (including disabled states) and the explorer by name and role, and opened the File menu through Narrator. The owner then asked to stop and declared this check irrelevant. No claim is made about the rest. | |
+
+### Gates on the final code
+
+`cargo fmt --all -- --check` PASS, `cargo lint` PASS, `cargo xtask visual` PASS, `cargo build --locked -p editor` PASS. Editor tests 335 passed, `visual` tests 424 passed, none failed. No production file over 450 lines.
+
+### State
+
+Semantic authoring and the editor are closed with two recorded reservations: the Narrator/NVDA evaluation, waived by the owner, and the two-display test, which needs a second display. The AOT compiler has not been started.

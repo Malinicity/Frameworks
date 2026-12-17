@@ -8,6 +8,10 @@ publish.workspace = true
 [dependencies]
 iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "canvas", "advanced", "thread-pool"] }
 visual.workspace = true
+accesskit = "=0.25.2"
+
+[target.'cfg(windows)'.dependencies]
+accesskit_windows = "=0.35.3"
 
 [lints]
 workspace = true

@@ -95,6 +95,9 @@ pub enum Kind {
     Boolean,
     Delay,
     Reroute,
+    /// Routes a connection of one type without changing it. `None` routes
+    /// execution.
+    Relay(Option<DataType>),
     Function,
     Macro,
     Literal(DataType),
@@ -195,7 +198,9 @@ impl Kind {
             | Self::Expand(id)
             | Self::Inputs(id)
             | Self::Outputs(id) => Some(id),
-            Self::Literal(ty) | Self::Collection(_, ty) => ty.nominals().next(),
+            Self::Literal(ty) | Self::Collection(_, ty) | Self::Relay(Some(ty)) => {
+                ty.nominals().next()
+            }
             _ => None,
         }
     }
@@ -203,7 +208,7 @@ impl Kind {
     /// Every declaration this kind names, directly or through a type.
     pub fn mentions(self) -> impl Iterator<Item = SymbolId> {
         let (direct, ty) = match self {
-            Self::Literal(ty) | Self::Collection(_, ty) => (None, Some(ty)),
+            Self::Literal(ty) | Self::Collection(_, ty) | Self::Relay(Some(ty)) => (None, Some(ty)),
             other => (other.symbol(), None),
         };
         direct
@@ -215,7 +220,7 @@ impl Kind {
     /// the catalog.
     pub fn is_resolved(self) -> bool {
         match self {
-            Self::Literal(ty) => !ty.is_primitive(),
+            Self::Literal(ty) | Self::Relay(Some(ty)) => !ty.is_primitive(),
             Self::Collection(..) => true,
             other => other.symbol().is_some(),
         }
@@ -241,6 +246,7 @@ impl Kind {
             Self::Inputs(id) => Self::Inputs(rename(id)),
             Self::Outputs(id) => Self::Outputs(rename(id)),
             Self::Literal(ty) => Self::Literal(ty.renamed(rename)),
+            Self::Relay(Some(ty)) => Self::Relay(Some(ty.renamed(rename))),
             Self::Collection(operation, ty) => Self::Collection(operation, ty.renamed(rename)),
             other => other,
         }
@@ -280,7 +286,7 @@ impl Kind {
             Self::Branch | Self::Merge => "Flow",
             Self::Print => "Debug",
             Self::Delay => "Async",
-            Self::Reroute => "Layout",
+            Self::Reroute | Self::Relay(_) => "Layout",
             Self::Macro | Self::Expand(_) | Self::Inputs(_) | Self::Outputs(_) => "Macro",
             Self::Get(_) | Self::Set(_) => "Variable",
             Self::Call(_) | Self::Entry(_) | Self::Return(_) => "Function",
@@ -306,7 +312,7 @@ impl Kind {
             Self::Multiply => "Multiplies A by B.",
             Self::Boolean => "Provides a Boolean literal.",
             Self::Delay => "Continues execution after the given seconds.",
-            Self::Reroute => "Routes a connection without changing its value.",
+            Self::Reroute | Self::Relay(_) => "Routes a connection without changing its value.",
             Self::Function => "Sample function node. It is not a call to a declared function.",
             Self::Macro => "Sample macro node. It is not a use of a declared macro.",
             Self::Literal(_) => "A constant value of the shown type.",

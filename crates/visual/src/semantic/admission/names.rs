@@ -128,6 +128,22 @@ impl<'x> Index<'x> {
 }
 
 impl Symbols {
+    /// The names a parameter or result of a new function cannot take: what
+    /// the document declares and, for a method, what its class shows it.
+    pub(crate) fn names_visible<'x, 'a: 'x>(
+        &'x self,
+        owner: Option<SymbolId>,
+        graph_name: &impl Fn(GraphId) -> Option<&'a str>,
+    ) -> Result<Vec<Box<str>>, SymbolError> {
+        let index = Index::of(self, graph_name)?;
+        let mut names: Vec<Box<str>> = index.document.iter().map(|name| Box::from(*name)).collect();
+        if let Some(class) = owner {
+            let members = index.visible_in(self, class);
+            names.extend(members.map(|(name, _)| Box::from(name)));
+        }
+        Ok(names)
+    }
+
     pub(super) fn admit_names<'x, 'a: 'x>(
         &'x self,
         graph_name: &impl Fn(GraphId) -> Option<&'a str>,

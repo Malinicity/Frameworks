@@ -7,7 +7,9 @@ use super::{
     MAX_NODES, NamedGraph, Problem, SEMANTIC_SCHEMA, valid_graph_name,
 };
 use crate::graph::{ImportError, Literal};
-use crate::semantic::{Access, Carries, Port, Scope, Symbols, Visibility};
+use crate::semantic::{
+    Access, Carries, Import, Origin, Port, Purity, Scope, Shape, Symbols, TakenPort, Visibility,
+};
 
 pub fn encode(document: &DocumentData) -> Result<String, FormatError> {
     admit(document)?;
@@ -139,6 +141,81 @@ impl Writer {
         }
     }
 
+    fn origin(&mut self, origin: Origin) -> &mut Self {
+        self.word(" document=").identity(origin.document.number());
+        self.word(" symbol=").number(origin.symbol.number())
+    }
+
+    /// Ends the record of `import`, with what was taken of its class.
+    fn interface(&mut self, import: &Import) {
+        if import.lineage.is_empty() && import.members.is_empty() && import.withheld.is_empty() {
+            self.line();
+            return;
+        }
+        self.word(" taken").line();
+        for origin in &import.lineage {
+            self.word("ancestor").origin(*origin).line();
+        }
+        for name in &import.withheld {
+            self.word("withheld ").text(name).line();
+        }
+        for member in &import.members {
+            let word = match member.shape {
+                Shape::Variable { .. } => "variable",
+                Shape::Function { .. } => "function",
+                Shape::Signal { .. } => "signal",
+            };
+            self.word(word).word(" ").number(member.id.number());
+            self.origin(member.origin);
+            if let Shape::Variable { access, .. } = member.shape {
+                self.word(match access {
+                    Access::ReadWrite => " mutable",
+                    Access::ReadOnly => " readonly",
+                });
+            }
+            self.visibility(member.visibility);
+            if let Shape::Function { purity, .. } = member.shape {
+                self.purity(purity);
+            }
+            self.word(" ").text(&member.name);
+            match &member.shape {
+                Shape::Variable { default, .. } => {
+                    self.typed(default).line();
+                    continue;
+                }
+                Shape::Function {
+                    inputs, outputs, ..
+                } => {
+                    self.line();
+                    self.taken_ports("input ", inputs);
+                    self.taken_ports("output ", outputs);
+                }
+                Shape::Signal { parameters } => {
+                    self.line();
+                    self.taken_ports("input ", parameters);
+                }
+            }
+            self.word("end ").word(word).line();
+        }
+        self.word("end import").line();
+    }
+
+    fn taken_ports(&mut self, word: &str, ports: &[TakenPort]) {
+        for taken in ports {
+            self.word(word).number(taken.origin.number());
+            self.word(" ").number(taken.port.id.number());
+            self.word(" ").text(&taken.port.name);
+            self.typed(&taken.port.default).line();
+        }
+    }
+
+    fn purity(&mut self, purity: Purity) -> &mut Self {
+        match purity {
+            Purity::Impure => self,
+            Purity::Pure => self.word(" pure"),
+        }
+    }
+
     fn symbols(&mut self, symbols: &Symbols) {
         for variable in &symbols.variables {
             self.word("variable ").number(variable.id.number());
@@ -161,6 +238,7 @@ impl Writer {
                 self.word(" owner=").number(owner.number());
             }
             self.visibility(function.visibility);
+            self.purity(function.purity);
             if let Some(target) = function.overrides {
                 self.word(" overrides=").number(target.number());
             }
@@ -207,8 +285,11 @@ impl Writer {
         for import in &symbols.imports {
             self.word("import ").number(import.id.number());
             self.word(" ").text(&import.name);
-            self.word(" document=").identity(import.document.number());
-            self.word(" symbol=").number(import.symbol.number()).line();
+            self.origin(Origin {
+                document: import.document,
+                symbol: import.symbol,
+            });
+            self.interface(import);
         }
         for item in &symbols.macros {
             self.word("macro ").number(item.id.number());

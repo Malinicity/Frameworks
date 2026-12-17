@@ -1,14 +1,18 @@
 mod camera;
+mod hover;
+mod wires;
+use wires::over_minimap;
 
 pub(super) use super::coordinates::{drag_position, marquee};
 use super::frames::{FrameDrag, drag_frame, hit_frame};
 use super::geometry::{Minimap, NodeHit, body_below, hit_node};
 use super::{GraphView, context};
-use crate::studio::Message;
+use crate::studio::{Combine, Message};
 use iced::advanced::Shell;
-use iced::advanced::widget::operation::Focusable;
 use iced::{Event, Point, Rectangle, Vector, keyboard, mouse};
-use visual::graph::{Edit, Endpoint, FrameId, FrameRect, GraphError, NodeId, Position, Revision};
+use visual::graph::{
+    DisconnectScope, Edit, Endpoint, FrameId, FrameRect, NodeId, Position, Revision,
+};
 
 #[derive(Clone, Copy)]
 pub enum Gesture {
@@ -28,7 +32,13 @@ pub enum Gesture {
     Marquee {
         start: Point,
         revision: Revision,
-        additive: bool,
+        combine: Combine,
+    },
+    /// A drag from a pin that moves the connections it has.
+    Transfer {
+        endpoint: Endpoint,
+        output: bool,
+        revision: Revision,
     },
     Link {
         endpoint: Endpoint,
@@ -47,8 +57,12 @@ pub struct Interaction {
     pub offset: Vector,
     pub active: Option<Gesture>,
     seen: Option<u64>,
+    views: camera::Views,
     modifiers: keyboard::Modifiers,
     focused: bool,
+    /// The last press, which decides whether the next one is a double click.
+    click: Option<iced::advanced::mouse::Click>,
+    pub(super) hover: Option<hover::Hover>,
 }
 
 impl Default for Interaction {
@@ -58,21 +72,12 @@ impl Default for Interaction {
             offset: Vector::new(24.0, 44.0),
             active: None,
             seen: None,
+            views: camera::Views::default(),
             modifiers: keyboard::Modifiers::default(),
             focused: false,
+            click: None,
+            hover: None,
         }
-    }
-}
-
-impl Focusable for Interaction {
-    fn is_focused(&self) -> bool {
-        self.focused
-    }
-    fn focus(&mut self) {
-        self.focused = true;
-    }
-    fn unfocus(&mut self) {
-        self.focused = false;
     }
 }
 
@@ -165,25 +170,53 @@ impl Interaction {
                     shell.request_redraw();
                     return;
                 }
+                if wires::doubled(self, view, point, cursor, radius, shell) {
+                    return;
+                }
                 let hit = hit_node(view.graph, point, radius);
                 if let Some(NodeHit::Pin(endpoint, output)) = hit {
-                    self.active = Some(Gesture::Link {
-                        endpoint,
-                        output,
-                        revision: view.revision,
-                    });
+                    if self.modifiers.alt() {
+                        let scope = if output {
+                            DisconnectScope::Output(endpoint)
+                        } else {
+                            DisconnectScope::Input(endpoint)
+                        };
+                        let edit = Edit::DisconnectAll(scope);
+                        shell.publish(Message::Commit(view.tab, view.revision, edit));
+                    } else {
+                        let (revision, moving) = (view.revision, self.modifiers.control());
+                        self.active = Some(if moving {
+                            Gesture::Transfer {
+                                endpoint,
+                                output,
+                                revision,
+                            }
+                        } else {
+                            Gesture::Link {
+                                endpoint,
+                                output,
+                                revision,
+                            }
+                        });
+                    }
                 } else {
-                    let additive = self.modifiers.control() || self.modifiers.shift();
+                    let (shift, control) = (self.modifiers.shift(), self.modifiers.control());
                     if let Some(NodeHit::Body(node)) = hit {
                         if self.modifiers.alt() {
                             // Reaches nodes that others cover completely.
                             let next = body_below(view.graph, point, view.selected);
                             shell.publish(Message::Select(next));
-                        } else if additive {
-                            shell.publish(Message::ToggleSelection(
+                        } else if shift || control {
+                            let combine = if control {
+                                Combine::Toggle
+                            } else {
+                                Combine::Add
+                            };
+                            shell.publish(Message::SelectNode(
                                 view.tab,
                                 view.revision,
                                 node.id(),
+                                combine,
                             ));
                         } else {
                             if view.selected.binary_search(&node.id()).is_err() {
@@ -209,7 +242,12 @@ impl Interaction {
                         self.active = Some(Gesture::Marquee {
                             start: point,
                             revision: view.revision,
-                            additive,
+                            combine: match (shift, control) {
+                                (false, false) => Combine::Replace,
+                                (true, false) => Combine::Add,
+                                (false, true) => Combine::Remove,
+                                (true, true) => Combine::Toggle,
+                            },
                         });
                     }
                 }
@@ -228,6 +266,9 @@ impl Interaction {
                     start,
                     origin: self.offset,
                 });
+            }
+            Event::Mouse(mouse::Event::CursorMoved { .. }) if self.active.is_none() => {
+                return hover::track(self, view, point, radius, shell);
             }
             Event::Mouse(mouse::Event::CursorMoved { .. }) if self.active.is_some() => {
                 if let Some(Gesture::Pan { start, origin, .. }) = self.active
@@ -288,16 +329,16 @@ impl Interaction {
                         Gesture::Marquee {
                             start,
                             revision,
-                            additive,
+                            combine,
                         } => {
                             if (point.x - start.x).abs() + (point.y - start.y).abs() > 2.0 {
                                 shell.publish(Message::SelectArea(
                                     view.tab,
                                     revision,
                                     marquee(start, point),
-                                    additive,
+                                    combine,
                                 ));
-                            } else if !additive {
+                            } else if combine == Combine::Replace {
                                 shell.publish(Message::Select(None));
                             }
                             None
@@ -306,24 +347,32 @@ impl Interaction {
                             endpoint,
                             output,
                             revision,
-                        } => match hit_node(view.graph, point, radius)
-                            .filter(|_| !over_minimap(view, bounds, cursor))
-                        {
-                            Some(NodeHit::Pin(other, _)) if other == endpoint => None,
-                            Some(NodeHit::Pin(other, direction)) if direction != output => {
-                                let (from, to) = if output {
-                                    (endpoint, other)
-                                } else {
-                                    (other, endpoint)
-                                };
-                                Some((revision, Edit::Connect(from, to)))
-                            }
-                            Some(NodeHit::Pin(_, _)) => {
-                                shell.publish(Message::Reject(GraphError::InvalidPin));
-                                None
-                            }
-                            _ => None,
-                        },
+                        } => {
+                            let drop = wires::Drop {
+                                endpoint,
+                                output,
+                                revision,
+                                point,
+                                radius,
+                            };
+                            drop.connect(view, bounds, cursor, shell);
+                            None
+                        }
+                        Gesture::Transfer {
+                            endpoint,
+                            output,
+                            revision,
+                        } => {
+                            let drop = wires::Drop {
+                                endpoint,
+                                output,
+                                revision,
+                                point,
+                                radius,
+                            };
+                            drop.transfer(view, shell);
+                            None
+                        }
                         Gesture::Pan { .. } => None,
                     };
                     if let Some((revision, edit)) = command {
@@ -383,14 +432,6 @@ impl Interaction {
         shell.capture_event();
         shell.request_redraw();
     }
-}
-
-/// The minimap is painted above the graph and owns the pixels it covers.
-fn over_minimap(view: &GraphView<'_>, bounds: Rectangle, cursor: mouse::Cursor) -> bool {
-    view.minimap
-        && Minimap::new(view.graph, bounds)
-            .zip(cursor.position())
-            .is_some_and(|(map, pointer)| map.rect.contains(pointer))
 }
 
 #[cfg(test)]

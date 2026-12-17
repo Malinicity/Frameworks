@@ -1,6 +1,6 @@
 //! The types an author can choose for a variable, port or field, by name.
 
-use visual::graph::{DataType, Element, Key};
+use visual::graph::{DataType, Element, Key, Literal};
 use visual::semantic::Symbols;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -22,8 +22,10 @@ pub(super) fn option(symbols: &Symbols, ty: DataType) -> TypeOption {
     }
 }
 
-/// Single values first, then lists, sets and maps of them.
-pub(super) fn options(symbols: &Symbols) -> Vec<TypeOption> {
+/// Single values first, then lists, sets and maps of them. Collections of
+/// collections follow: the ones the document uses, the selected type, and one
+/// more list or map around the selected collection while that still fits.
+pub(super) fn options(symbols: &Symbols, current: DataType) -> Vec<TypeOption> {
     let structures = symbols.structures.iter().map(|s| DataType::Struct(s.id));
     let enumerations = symbols.enumerations.iter().map(|e| DataType::Enum(e.id));
     let classes = symbols.classes.iter().map(|c| DataType::Object(c.id));
@@ -43,6 +45,20 @@ pub(super) fn options(symbols: &Symbols) -> Vec<TypeOption> {
     for key in [Key::Text, Key::Integer] {
         all.extend(elements.clone().map(|of| DataType::Map(key, of)));
     }
+    let collection = Element::of(current).filter(|of| matches!(of, Element::Nested(_)));
+    let around = collection.into_iter().flat_map(|of| {
+        [
+            DataType::List(of),
+            DataType::Map(Key::Text, of),
+            DataType::Map(Key::Integer, of),
+        ]
+    });
+    let used = symbols.each_default().map(Literal::data_type);
+    for ty in used.chain([current]).chain(around) {
+        if ty.nests() && !all.contains(&ty) {
+            all.push(ty);
+        }
+    }
     all.into_iter().map(|ty| option(symbols, ty)).collect()
 }
 
@@ -56,7 +72,70 @@ pub(super) const fn hint(ty: DataType) -> &'static str {
         DataType::Struct(_) => "{ field: value }",
         DataType::Enum(_) => "Case name, or empty",
         DataType::Object(_) => "null, or empty",
+        DataType::List(Element::Nested(_)) => "[[...], [...]]",
         DataType::List(_) | DataType::Set(_) => "[a, b, c]",
+        DataType::Map(_, Element::Nested(_)) => "[key: [...]]",
         DataType::Map(..) => "[key: value]",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DataType, Element, Key, Literal, options};
+    use std::error::Error;
+    use visual::graph::SymbolId;
+    use visual::semantic::{Access, Scope, Symbols, Variable, Visibility};
+
+    type Outcome = Result<(), Box<dyn Error>>;
+
+    fn list(of: DataType) -> Result<DataType, Box<dyn Error>> {
+        Ok(DataType::List(Element::of(of).ok_or("too deep")?))
+    }
+
+    fn offered(symbols: &Symbols, current: DataType) -> Vec<DataType> {
+        let options = options(symbols, current);
+        options.into_iter().map(|option| option.ty).collect()
+    }
+
+    #[test]
+    fn a_collection_can_be_wrapped_in_one_more_list_or_map() -> Outcome {
+        let row = DataType::List(Element::Integer);
+        let of = Element::of(row).ok_or("too deep")?;
+        let types = offered(&Symbols::default(), row);
+        assert!(types.contains(&DataType::List(of)));
+        assert!(types.contains(&DataType::Map(Key::Text, of)));
+        assert!(types.contains(&DataType::Map(Key::Integer, of)));
+        Ok(())
+    }
+
+    #[test]
+    fn a_single_value_is_offered_no_nested_type() {
+        let types = offered(&Symbols::default(), DataType::Integer);
+        assert!(!types.iter().any(|ty| ty.nests()));
+    }
+
+    #[test]
+    fn the_selected_type_is_among_the_options_and_nothing_deeper_than_fits() -> Outcome {
+        let deepest = list(list(list(list(DataType::Integer)?)?)?)?;
+        let types = offered(&Symbols::default(), deepest);
+        assert_eq!(types.iter().filter(|ty| **ty == deepest).count(), 1);
+        assert_eq!(types.iter().filter(|ty| ty.nests()).count(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn a_nested_type_the_document_uses_is_offered_to_the_rest_of_it() -> Outcome {
+        let grid = list(list(DataType::Text)?)?;
+        let mut symbols = Symbols::default();
+        symbols.variables.push(Variable {
+            id: SymbolId::new(0),
+            name: "grid".into(),
+            default: Literal::default_of(grid),
+            access: Access::default(),
+            scope: Scope::Member,
+            visibility: Visibility::Public,
+        });
+        assert!(offered(&symbols, DataType::Boolean).contains(&grid));
+        Ok(())
     }
 }

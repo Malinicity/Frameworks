@@ -1,4 +1,6 @@
+use super::declare::NewSymbol;
 use super::files::{FileCommand, GraphCommand};
+use super::navigate::Go;
 use super::{Command, Message};
 use crate::graph::{CameraAction, Direction};
 use iced::{Event, event, keyboard, window};
@@ -21,6 +23,14 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
         return None;
     };
     if modifiers.alt() {
+        let travel = match key.as_ref() {
+            keyboard::Key::Named(Named::ArrowLeft) => Some(Go::Back),
+            keyboard::Key::Named(Named::ArrowRight) => Some(Go::Forward),
+            _ => None,
+        };
+        if let Some(go) = travel.filter(|_| !modifiers.command() && !modifiers.shift()) {
+            return (!*repeat).then_some(Command::Go(go));
+        }
         let save_as = modifiers.command()
             && !modifiers.shift()
             && !*repeat
@@ -57,13 +67,14 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
             Some('y') => Some(Command::Redo),
             Some('c') => Some(Command::Copy),
             Some('x') => Some(Command::Cut),
-            Some('e') if modifiers.shift() => Some(Command::NewVariable),
+            Some('e') if modifiers.shift() => Some(Command::Declare(NewSymbol::Member)),
             Some('v') => Some(Command::Paste(None)),
             Some('d') if modifiers.shift() => Some(Command::Graph(GraphCommand::Duplicate(None))),
             Some('d') => Some(Command::Duplicate),
             Some('r') if modifiers.shift() => Some(Command::Graph(GraphCommand::Rename(None))),
             Some('a') => Some(Command::SelectAll),
-            Some('f') if modifiers.shift() => Some(Command::NewFunction),
+            Some('f') if modifiers.shift() => Some(Command::Go(Go::FindAll)),
+            Some('u') if modifiers.shift() => Some(Command::Declare(NewSymbol::Function)),
             Some('f' | 'k') => Some(Command::Find),
             Some('w') => Some(Command::CloseTab),
             Some('l') => Some(Command::ConnectPins),
@@ -144,8 +155,8 @@ pub(super) fn unhandled(
             | Command::Graph(_)
             | Command::CycleGraph(_)
             | Command::ConnectPins
-            | Command::NewVariable
-            | Command::NewFunction
+            | Command::Declare(_)
+            | Command::Go(_)
             | Command::Definition
             | Command::MenuBar),
         ) = shortcut(key_event)
@@ -216,11 +227,11 @@ mod tests {
         let chord = Modifiers::COMMAND | Modifiers::SHIFT;
         assert!(matches!(
             outside("e", Code::KeyE, chord),
-            Some(Message::Shortcut(Command::NewVariable))
+            Some(Message::Shortcut(Command::Declare(NewSymbol::Member)))
         ));
         assert!(matches!(
-            outside("f", Code::KeyF, chord),
-            Some(Message::Shortcut(Command::NewFunction))
+            outside("u", Code::KeyU, chord),
+            Some(Message::Shortcut(Command::Declare(NewSymbol::Function)))
         ));
         let definition = press(
             Key::Named(Named::F12),

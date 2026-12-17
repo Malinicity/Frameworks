@@ -1,13 +1,18 @@
+mod assist;
 mod commands;
 mod declare;
 mod files;
 mod frames;
 mod keys;
 mod menu;
+pub use selection::{Combine, Reach};
+pub use wires::{Place, WireAct};
+mod navigate;
 mod selection;
 mod symbols;
 mod update;
 mod view;
+mod wires;
 mod workspace;
 
 pub use keys::shortcut;
@@ -124,13 +129,16 @@ pub enum Message {
     Minimap,
     Focus,
     Select(Option<NodeId>),
-    ToggleSelection(GraphTab, Revision, NodeId),
+    SelectNode(GraphTab, Revision, NodeId, Combine),
     SelectAll,
-    SelectArea(GraphTab, Revision, iced::Rectangle, bool),
+    SelectLinked(Reach),
+    SelectArea(GraphTab, Revision, iced::Rectangle, Combine),
     MoveGroup(GraphTab, Revision, NodeId, Position),
     DisconnectSelection,
     Arrange(crate::graph::Arrangement),
     Commit(GraphTab, Revision, Edit),
+    Wire(WireAct),
+    Nav(navigate::Nav),
     Add(Kind),
     Delete,
     Duplicate,
@@ -145,6 +153,7 @@ pub enum Message {
     Validate,
     About,
     Contrast,
+    Access(crate::access::Signal),
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -163,6 +172,7 @@ pub enum DockTab {
     Source,
     Debugger,
     Output,
+    Search,
 }
 
 pub enum App {
@@ -186,9 +196,10 @@ impl App {
                 studio.files = files::Files::new(folder, drafts);
                 let recent = studio.load_recent();
                 let scan = studio.scan_drafts(false);
+                let sets = studio.recover_sets();
                 (
                     Self::Ready(Box::new(studio)),
-                    iced::Task::batch([recent, scan]),
+                    iced::Task::batch([recent, scan, sets]),
                 )
             }
             Err(error) => (Self::Failed(error), iced::Task::none()),
@@ -198,10 +209,19 @@ impl App {
     pub fn update(&mut self, message: Message) -> iced::Task<Message> {
         match self {
             Self::Ready(studio) => {
+                let walk = match message {
+                    Message::Access(_) => iced::Task::none(),
+                    _ => studio.bridge.refresh(),
+                };
                 let task = studio.update(message);
-                iced::Task::batch([task, studio.watch_drafts()])
+                iced::Task::batch([task, studio.watch_drafts(), walk])
             }
-            Self::Failed(_) => iced::Task::none(),
+            Self::Failed(_) => match message {
+                Message::Access(crate::access::Signal::Opened(id)) => {
+                    crate::access::open(id, Message::Access)
+                }
+                _ => iced::Task::none(),
+            },
         }
     }
 
@@ -209,10 +229,18 @@ impl App {
         match self {
             Self::Ready(_) => iced::Subscription::batch([
                 iced::event::listen_with(keys::unhandled),
+                iced::window::open_events()
+                    .map(|id| Message::Access(crate::access::Signal::Opened(id))),
+                if crate::access::active() {
+                    iced::event::listen_with(crate::access::stirred)
+                } else {
+                    iced::Subscription::none()
+                },
                 iced::window::close_requests()
                     .map(|_| Message::File(files::Action::Command(files::FileCommand::Exit))),
             ]),
-            Self::Failed(_) => iced::Subscription::none(),
+            Self::Failed(_) => iced::window::open_events()
+                .map(|id| Message::Access(crate::access::Signal::Opened(id))),
         }
     }
 
@@ -227,6 +255,7 @@ impl App {
 }
 
 pub struct Studio {
+    bridge: crate::access::Bridge,
     workspace: Workspace,
     files: files::Files,
     collapsed: u8,
@@ -237,6 +266,8 @@ pub struct Studio {
     selected_frame: Option<visual::graph::FrameId>,
     menu: Option<Menu>,
     context: Option<crate::graph::ContextRequest>,
+    offer: Option<wires::Offer>,
+    travel: navigate::Travel,
     /// Copied nodes and the document they were copied from.
     clipboard: Option<(visual::document::DocumentId, Fragment)>,
     paste_offset: i32,
@@ -280,6 +311,7 @@ impl Studio {
             .map_err(|_| GraphError::Capacity)?;
         selection.extend(selected.map(visual::graph::Node::id));
         Ok(Self {
+            bridge: crate::access::Bridge::default(),
             workspace,
             files: files::Files::new(None, None),
             collapsed: 0,
@@ -290,6 +322,8 @@ impl Studio {
             selected_frame: None,
             menu: None,
             context: None,
+            offer: None,
+            travel: navigate::Travel::default(),
             clipboard: None,
             paste_offset: commands::PASTE_STEP,
             preferences: None,

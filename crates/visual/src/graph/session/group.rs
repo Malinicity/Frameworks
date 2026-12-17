@@ -1,5 +1,5 @@
 use super::{Change, GraphError, Revision, Session};
-use crate::graph::fragment::validate_selection;
+use crate::graph::fragment::{FramePaste, validate_selection};
 use crate::graph::slots::{Held, Slot};
 use crate::graph::{EdgeId, Endpoint, Fragment, MAX_EDGES, Node, NodeId, Position, ValueType};
 
@@ -157,17 +157,17 @@ impl Session {
                 return Err(GraphError::Contended);
             }
         }
+        let frames = FramePaste::of(fragment, position)?;
+        let frames = self.pasted_frames(&frames, &ids, revision)?;
         // All fallible admission and resource preparation precede publication.
         self.graph.nodes.resize_with(end, || None);
         self.visited.resize(end, false);
-        self.record(
-            Change::GroupPresence {
-                nodes,
-                outgoing: Vec::new(),
-                literals: Vec::new(),
-            },
-            revision,
-        )?;
+        let change = Change::GroupPresence {
+            nodes,
+            outgoing: Vec::new(),
+            literals: Vec::new(),
+        };
+        self.record_with_frames(change, frames, revision)?;
         self.next_edge = next_edge;
         Ok(ids)
     }

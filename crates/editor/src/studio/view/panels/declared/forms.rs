@@ -9,7 +9,7 @@ use iced::Element;
 use iced::widget::{checkbox, column, pick_list, row, text_input};
 use visual::authoring::Authoring;
 use visual::graph::{DataType, Kind, SymbolId};
-use visual::semantic::{Access, Class, Function, Scope, Symbols, Variable, Visibility};
+use visual::semantic::{Access, Class, Function, Purity, Scope, Symbols, Variable, Visibility};
 
 /// A declaration offered in a pick list, or the absence of one.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -33,9 +33,15 @@ fn chooser<'a>(
     let selected = choices.iter().find(|choice| choice.id == current).cloned();
     field(
         name,
-        pick_list(choices, selected, move |choice| act(choose(choice.id)))
-            .text_size(12)
-            .width(190),
+        crate::access::choice(
+            name,
+            choices.clone(),
+            selected.clone(),
+            move |choice: Choice| act(choose(choice.id)),
+            pick_list(choices, selected, move |choice| act(choose(choice.id)))
+                .text_size(12)
+                .width(190),
+        ),
     )
 }
 
@@ -68,11 +74,17 @@ fn membership<'a>(
     if owner.is_some() {
         rows = rows.push(field(
             "Visibility",
-            pick_list(Visibility::ALL, Some(visibility), |choice| {
-                act(Act::Visibility(choice))
-            })
-            .text_size(12)
-            .width(190),
+            crate::access::choice(
+                "Visibility",
+                Visibility::ALL.to_vec(),
+                Some(visibility),
+                |choice| act(Act::Visibility(choice)),
+                pick_list(Visibility::ALL, Some(visibility), |choice| {
+                    act(Act::Visibility(choice))
+                })
+                .text_size(12)
+                .width(190),
+            ),
         ));
     }
     rows.into()
@@ -262,6 +274,24 @@ impl Studio {
             self.name_field(),
             muted("Press Enter to apply the name. Calls follow it."),
             membership(symbols, function.owner, function.visibility),
+            crate::access::check(
+                "",
+                function.purity == Purity::Pure,
+                Some(act(Act::Purity(if function.purity == Purity::Pure {
+                    Purity::Impure
+                } else {
+                    Purity::Pure
+                }))),
+                checkbox(function.purity == Purity::Pure)
+                    .label("Pure: called for its result, without execution pins")
+                    .on_toggle(|pure| act(Act::Purity(if pure {
+                        Purity::Pure
+                    } else {
+                        Purity::Impure
+                    })))
+                    .size(14)
+                    .text_size(12)
+            ),
             row![
                 action("Open body", Some(act(Act::OpenBody(id)))),
                 action("Add call", Some(act(Act::Place(Kind::Call(id))))),
@@ -312,17 +342,23 @@ impl Studio {
         let symbols = authoring.symbols();
         let ty = variable.ty();
         let default: Element<'a, Message> = match &variable.default {
-            visual::graph::Literal::Boolean(value) => checkbox(*value)
-                .on_toggle(|flag| act(Act::Flag(flag)))
-                .size(14)
-                .into(),
-            _ => text_input(types::hint(ty), &self.declarations.value)
-                .on_input(|value| act(Act::Value(value)))
-                .on_submit(act(Act::CommitValue))
-                .padding([6, 8])
-                .size(12)
-                .width(190)
-                .into(),
+            visual::graph::Literal::Boolean(value) => crate::access::check(
+                "Default value",
+                *value,
+                Some(act(Act::Flag(!*value))),
+                checkbox(*value)
+                    .on_toggle(|flag| act(Act::Flag(flag)))
+                    .size(14),
+            ),
+            _ => crate::access::field(
+                "Default value",
+                text_input(types::hint(ty), &self.declarations.value)
+                    .on_input(|value| act(Act::Value(value)))
+                    .on_submit(act(Act::CommitValue))
+                    .padding([6, 8])
+                    .size(12)
+                    .width(190),
+            ),
         };
         let place: Element<'a, Message> = match variable.scope {
             Scope::Local(function) => {
@@ -339,13 +375,19 @@ impl Studio {
             place,
             field(
                 "Type",
-                pick_list(
-                    types::options(symbols),
+                crate::access::choice(
+                    "Type",
+                    types::options(symbols, ty),
                     Some(types::option(symbols, ty)),
-                    |choice| act(Act::Retype(choice.ty))
+                    |choice| act(Act::Retype(choice.ty)),
+                    pick_list(
+                        types::options(symbols, ty),
+                        Some(types::option(symbols, ty)),
+                        |choice| act(Act::Retype(choice.ty))
+                    )
+                    .text_size(12)
+                    .width(190)
                 )
-                .text_size(12)
-                .width(190)
             ),
             field("Default", default),
         ];
@@ -360,11 +402,17 @@ impl Studio {
         let rest: [Element<'a, Message>; 4] = [
             field(
                 "Access",
-                pick_list(Access::ALL, Some(variable.access), |access| {
-                    act(Act::Access(access))
-                })
-                .text_size(12)
-                .width(190),
+                crate::access::choice(
+                    "Access",
+                    Access::ALL.to_vec(),
+                    Some(variable.access),
+                    |access| act(Act::Access(access)),
+                    pick_list(Access::ALL, Some(variable.access), |access| {
+                        act(Act::Access(access))
+                    })
+                    .text_size(12)
+                    .width(190),
+                ),
             ),
             muted("Press Enter to apply a name or a default value."),
             section("⌄  Use in the open graph"),

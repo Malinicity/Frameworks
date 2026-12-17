@@ -126,6 +126,8 @@ impl Authoring {
                 symbol,
                 name,
             } => self.import_class(*document, *symbol, name)?,
+            Refactor::SetPurity { id, purity } => self.set_purity(*id, *purity)?,
+            Refactor::UpdateImport { id, interface } => self.update_import(*id, interface)?,
             Refactor::Extract { graph, nodes, into } => self.extract(*graph, nodes, *into)?,
             Refactor::ExpandNode { graph, node } => self.expand_node(*graph, *node)?,
             Refactor::Split {

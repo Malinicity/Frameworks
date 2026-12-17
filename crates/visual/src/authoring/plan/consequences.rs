@@ -49,7 +49,10 @@ impl Authoring {
 
     /// Admit the drafted declarations and add what they imply for every graph
     /// that stays.
-    pub(super) fn consequences(&self, mut draft: Draft) -> Result<Plan, StructureError> {
+    pub(in crate::authoring) fn consequences(
+        &self,
+        mut draft: Draft,
+    ) -> Result<Plan, StructureError> {
         let mut impact = draft.impact;
         if !draft.adopted {
             impact.values += conform_defaults(&mut draft.symbols);

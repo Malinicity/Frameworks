@@ -2,7 +2,9 @@
 
 Date: 2026-12-15. Frameworks baseline: [b305479](https://github.com/Malinicity/Frameworks/commit/b305479e7533fb3409f4ce1efcb06334cf5be923); [CI 49597883949](https://github.com/Malinicity/Frameworks/actions/runs/49597883949) passed on Windows x86_64, Godot 4.8 API/runtime and Rust 1.100.1, including breakpoint and four independent exports. GUI NOT_RUN. This is a source-based forensic investigation and proposed design, not interactive UX certification, an implementation of the editor, a benchmark result, or a claim of parity. Canon chapters 8–14 and 20 remain normative. No upstream code, icons, stylesheets or assets are incorporated.
 
-**Owner update (2026-12-15):** Iced 0.14.0 selected; Rust-first game authoring and dark-only premium workspace. Prior GraphEdit recommendation superseded. Source findings and issue-derived cases remain unchanged. See [editor design](editor-design.md) and canon 1.1 for output-scope reconciliation.
+**Owner update (2026-12-15):** Iced 0.14.0 selected; Rust-first game authoring and dark-only premium workspace. Prior GraphEdit recommendation superseded. Source findings and issue-derived cases remain unchanged. See [editor design](editor-design.md).
+
+**Owner update (2026-12-17):** the AOT compiler emits native Rust only (canon 1.1). The GDScript emission, exports and breakpoint cited as evidence here belong to the native boundary experiments; the statements below that prescribe compiler work have been brought to that decision.
 
 ## 1. Frozen references and evidence quality
 
@@ -28,7 +30,7 @@ Source review is targeted: inspected concrete editor/schema/compiler paths, Orch
 | [SGraphPin.cpp](https://github.com/UnrealEngine/UnrealEngine/blob/3eff67728f3af055923319b71972e86b39cc77bd/Engine/Source/Editor/GraphEditor/Private/SGraphPin.cpp#L426) (~1,682 lines), drag 624, release/transaction 647–659, schema call 853 | Pin interaction, default widgets and transactional link creation | Pin views are projections; delegate admission to typed schema. User gets feedback before mutation. |
 | [EdGraphSchema_K2.cpp](https://github.com/UnrealEngine/UnrealEngine/blob/3eff67728f3af055923319b71972e86b39cc77bd/Engine/Source/Editor/BlueprintGraph/Private/EdGraphSchema_K2.cpp#L2175) (~8,258 lines), compatibility 4083, conversion 2885, reroute 7633 | Connection rejection, cardinality replacement, promotion, conversion, orphan pins and type compatibility | One pure connection planner for UI/CLI/MCP. Explicit outcomes: reject, connect, replace, specialize/promote, insert converter. Converter plus edges atomic. |
 | [BlueprintEditor.cpp](https://github.com/UnrealEngine/UnrealEngine/blob/3eff67728f3af055923319b71972e86b39cc77bd/Engine/Source/Editor/Kismet/Private/BlueprintEditor.cpp#L4005) (~11,207 lines), undo/redo 4005–4016, context menu 4137, compile 4293, jump 4751, promote 4877, split/recombine 5075–5110 | Workspace orchestration, commands, editor history, selection, compile and refactoring | Shared application use cases; no 11k-line coordinator, no mutation from view widgets. Selection and search are not semantic history. |
-| [KismetCompiler.cpp](https://github.com/UnrealEngine/UnrealEngine/blob/3eff67728f3af055923319b71972e86b39cc77bd/Engine/Source/Editor/KismetCompiler/Private/KismetCompiler.cpp#L2711) (~6,057 lines), class members 1237, precompile 2223, statement/breakpoint mapping 2730–2757, expansion 3831, validation 4590, class/function compilation 4750/4957 | Staged compilation, expansion, validation, statement lowering and debug provenance | Preserve node/pin origin through lowering. Frameworks backend emits GDScript, not Kismet bytecode; no equivalent of its VM is needed. |
+| [KismetCompiler.cpp](https://github.com/UnrealEngine/UnrealEngine/blob/3eff67728f3af055923319b71972e86b39cc77bd/Engine/Source/Editor/KismetCompiler/Private/KismetCompiler.cpp#L2711) (~6,057 lines), class members 1237, precompile 2223, statement/breakpoint mapping 2730–2757, expansion 3831, validation 4590, class/function compilation 4750/4957 | Staged compilation, expansion, validation, statement lowering and debug provenance | Preserve node/pin origin through lowering. The Frameworks backend emits Rust source for Cargo and rustc, not Kismet bytecode; no equivalent of its VM is needed. |
 
 This architecture, rather than visual imitation, is the reference. Blueprint's editor is a programming environment: graph, class/members, details, context-sensitive action discovery, compiler diagnostics, debugging, search, assets and navigation. Its engine types and runtime semantics do not transfer verbatim to Godot. See [UI reference](https://dev.epicgames.com/documentation/en-us/unreal-engine/user-interface-reference-for-the-blueprints-visual-scripting-editor-in-unreal-engine), [graph interaction](https://dev.epicgames.com/documentation/en-us/unreal-engine/graph-editor-for-the-blueprints-visual-scripting-editor-in-unreal-engine), [shortcuts](https://dev.epicgames.com/documentation/en-us/unreal-engine/blueprint-editor-cheat-sheet-in-unreal-engine), [foundations](https://dev.epicgames.com/documentation/en-us/unreal-engine/blueprint-foundations), [compiler](https://dev.epicgames.com/documentation/en-us/unreal-engine/compiler-overview-for-blueprints-visual-scripting-in-unreal-engine), [debugging](https://dev.epicgames.com/documentation/en-us/unreal-engine/blueprint-debugging-example-in-unreal-engine). The updated UE EULA does not alter the canon's prohibition on copying Epic code/assets.
 
@@ -46,7 +48,7 @@ All line references in this section refer to the pinned development revision, no
 | [graph_pin.cpp:216](https://github.com/CraterCrash/godot-orchestrator/blob/311b31080523172f09e7e12b0a2957a994cfe9a0/src/editor/graph/graph_pin.cpp#L216), typed pin controls and tooltips | Use native text/number/enum/resource controls with semantic editing and validation; no generic variant field for all pins. |
 | [graph_panel.cpp:2292–2490](https://github.com/CraterCrash/godot-orchestrator/blob/311b31080523172f09e7e12b0a2957a994cfe9a0/src/editor/graph/graph_panel.cpp#L2292), [graph_connection_line_style.cpp](https://github.com/CraterCrash/godot-orchestrator/blob/311b31080523172f09e7e12b0a2957a994cfe9a0/src/editor/graph/graph_connection_line_style.cpp): shared wire lane planning and custom shape | Maintain stable edge identity, readable parallel wires, selection and picking in screen coordinates. Do not globally reroute on pointer motion; avoid changing semantics through layout. |
 | [script_debugger_plugin.cpp:42–120](https://github.com/CraterCrash/godot-orchestrator/blob/311b31080523172f09e7e12b0a2957a994cfe9a0/src/editor/debugger/script_debugger_plugin.cpp#L42): editor sessions, breakpoint set/continue/step, line offset | Key debug state by session/run/build/instance; line convention at adapter; stale mapping visible. Frameworks already proved native breakpoint at generated.gd:4, not full debugger. |
-| [script_vm.cpp:543](https://github.com/CraterCrash/godot-orchestrator/blob/311b31080523172f09e7e12b0a2957a994cfe9a0/src/script/script_vm.cpp#L543): OScript call frame, opcode dispatch, native profiling; 4,092 lines | Do not port custom runtime, bytecode, parser or script language. Use Godot's existing GDScript compiler/runtime. Compare output with equivalent handwritten GDScript. |
+| [script_vm.cpp:543](https://github.com/CraterCrash/godot-orchestrator/blob/311b31080523172f09e7e12b0a2957a994cfe9a0/src/script/script_vm.cpp#L543): OScript call frame, opcode dispatch, native profiling; 4,092 lines | Do not port custom runtime, bytecode, parser or script language. Compile to native code with Cargo and rustc. Compare output with equivalent handwritten Rust. |
 
 Additional size context: graph_panel.cpp 4,451 lines, graph_clipboard.cpp 1,096, graph_pin.cpp 571. These files combine responsibilities that Frameworks will separate by ownership, not by arbitrary fragmentation. The 450-line cap applies to our production code only.
 
@@ -64,7 +66,7 @@ Status retrieved 2026-12-15. These are upstream reports and proposed Frameworks 
 | [1934](https://github.com/CraterCrash/godot-orchestrator/issues/1934) nested frame | Open | Move child between nested frames; deepest explicit membership, cycle refusal, no double translation. |
 | [1931](https://github.com/CraterCrash/godot-orchestrator/issues/1931) high-contrast dark theme | Open | Comment readable on default high-contrast dark theme at every supported scale, not requiring manual recolor. |
 | [1932](https://github.com/CraterCrash/godot-orchestrator/issues/1932) snap | Open | Reopen tab/project, preserve personal grid preference without semantic dirty state. |
-| [1900](https://github.com/CraterCrash/godot-orchestrator/issues/1900) VM cost | Open | Compare calls, casts, allocations and instance creation against handwritten GDScript, avoid custom VM. |
+| [1900](https://github.com/CraterCrash/godot-orchestrator/issues/1900) VM cost | Open | Compare calls, casts, allocations and instance creation of compiled graphs against handwritten Rust, avoid custom VM. |
 | [1713](https://github.com/CraterCrash/godot-orchestrator/issues/1713) reroute shape | Open | Insert reroute on straight wire without geometry drift or semantic change. |
 
 ## 4. Revised rendering and UI decision
@@ -95,7 +97,7 @@ flowchart TD
     S --> V[View projection and diagnostics]
     V --> U
     S --> C[AOT compiler]
-    C --> G[Approved AOT output and source map]
+    C --> G[Native GDExtension and source map]
     G --> R[Godot runtime and debugger]
     R --> V
 ```
@@ -106,7 +108,7 @@ Minimum model follows canon 12.1: GraphDocument, GraphId, NodeId, PinId, EdgeId,
 
 Connection planner contract: direction, graph context, same-node constraints, output and input cardinality, assignability, symbol scope, conversion policy, cycles and control/data rules. Distinguish legal control loops from invalid unresolvable data cycles. Multiple outputs and fan-out do not imply simultaneous execution. Explicit evaluation, side effects and conversion. On release revalidate identity/revision; replacement or converter insertion and rewiring publish one transaction. Esc/capture loss cancels. Keyboard uses same planner, not a separate edit implementation.
 
-AOT constraints: Rust-native AOT is recommended for Rust-first workflows; the previous GDScript-only output scope remains unresolved (canon 1.1). Blueprint no-exec is not automatically referentially pure; preserve demand evaluation and mutable state reads. Macro expansion keeps hygienic identity and provenance. GDScript differs in generics, interfaces, value/reference/collection semantics, latent actions, visibility and overloads. Resolve statically or use explicit typed adapters with behavioral tests; unsupported cases block compilation, never emit Variant as a silent universal substitute. Async uses native await with cancellation/owner guards and defined terminal outcomes; no custom per-frame graph VM. Deterministic source, source maps with node/pin/expansion origin and debug run/build identity. No automatic reverse parsing of arbitrary edited generated scripts. See canon 12–13 for language contracts.
+AOT constraints: the only backend is Rust source built by Cargo and rustc into a GDExtension (canon 1.1). Blueprint no-exec is not automatically referentially pure; preserve demand evaluation and mutable state reads. Macro expansion keeps hygienic identity and provenance. Rust and Godot differ from Blueprint, and from each other, in generics, interfaces, value/reference/collection semantics, latent actions, visibility and overloads. Resolve statically or use explicit typed adapters with behavioral tests; unsupported cases block compilation, never emit Variant as a silent universal substitute. Waits lower to compiled continuations with cancellation/owner guards and defined terminal outcomes; no custom per-frame graph VM. Deterministic source, source maps with node/pin/expansion origin and debug run/build identity. No automatic reverse parsing of edited generated code. See canon 12–13 for language contracts and [the compiler semantics decision record](Compiler_Semantics_ADR.md).
 
 Persistence candidates: deterministic line-oriented declarative text with schema and canonical stable ordering (e.g. a constrained TOML-style document), or purpose-built text records; Godot resources may be integration references, not domain authority. Evaluate with actual fixture roundtrip, Unicode/path escaping, unknown descriptor preservation, version migration, deterministic merge/diff, external edit conflict and interrupted atomic save. Do not choose a parser or format until evidence and approval; no runtime JSON configuration, no copied OScript format. Do not serialize ephemeral UI state into shared semantic content.
 
@@ -153,7 +155,7 @@ States: S = source-supported reference behavior, D = proposed Frameworks design 
 | Refactor / UE Editor | Rename by symbol ID, find references across documents, move/replace with preview, conflict refusal | S/D |
 | Details/inspector / UE Editor | Multi-selection common/mixed fields, validation, reset defaults, undo, inherited/readonly states | S/D |
 | Compile / UE Lang | Separate structural and semantic diagnostics, navigate to node/pin, artifact tied to revision; no corrupted publication | S/D; E integer emission |
-| Runtime / UE Lang | Typed GDScript executes independently, manual/native interop and no hidden editor load | S/D; E basic exports |
+| Runtime / UE Lang | Compiled classes execute in the exported game, interop with handwritten Rust and GDScript, no hidden editor load | S/D; E basic exports of the boundary probe |
 | Debugger / UE Debug | Breakpoints, step in/over/out, pause, call stack, locals/watch, instance selection and source mapping | S/D; E one real breakpoint |
 | Runtime visualization / UE Debug | Executed edges, values and timing, bounded traces, no overhead when instrumentation disabled | S/D |
 | Diff/merge / UE Editor | Stable IDs, semantic/layout diff, change preview, conflicts, recovery and unknown descriptor preservation | S/D |
@@ -168,7 +170,7 @@ Concrete UE docs for [nodes/collapse](https://dev.epicgames.com/documentation/en
 1. Atomic edit/refactor with preflight and explicit impact, undo and guaranteed cancellation, rather than merely visually similar graphs.
 2. Explainable context actions, type mismatch and conversion reasons, diagnostic navigation to exact pin, stale result rejection.
 3. Smooth large-document interaction, consistent keymap, focus/IME behavior, readable themes and accessible workflow.
-4. Deterministic Git-friendly authoring, semantic diff and generated GDScript, no additional runtime DLL for general graphs independent of native APIs.
+4. Deterministic Git-friendly authoring, semantic diff and deterministic generated Rust compiled into the game's native library.
 5. Explicit run/compile identity and debugger provenance, native integration where required.
 
 These are acceptance hypotheses, not assertions that Frameworks already exceeds either reference.
@@ -192,7 +194,7 @@ Budgets from canon 20.3, unchanged:
 | Warm context search | p95 first result <=100 ms, cancelable cold indexing |
 | Small edit | p95 <=50 ms, large edit progress/cancellation |
 | Memory | No improper retained sessions; no sustained growth after teardown |
-| Generated runtime | Equivalent handwritten GDScript, median <=+5%, p95 <=+10%; defined paired workload |
+| Generated runtime | Equivalent handwritten Rust in the same build profile, median <=+5%, p95 <=+10%; defined paired workload |
 
 Acceptance decision: Iced selected. Validate, profile deficiencies and improve within Iced. GPU optimization only for measured render bottlenecks. Document blockers rather than silently change toolkit.
 
@@ -200,7 +202,7 @@ Acceptance decision: Iced selected. Validate, profile deficiencies and improve w
 
 - On actual workstation, open UE 5.9.0 and record exact installed build/changelist/plugin set. Perform source-backed gesture corpus and capture real evidence. Inspect compatible Orchestrator 2.6 build with same tasks; do not install its 2.5 artifact in Godot 4.8 as evidence.
 - Expand catalog/specialized editor inventory from actual reference, including scope distinctions and exact Godot outcomes. Keep one inventory and reference links rather than generating a requirements platform.
-- Validate Iced workspace/canvas and Godot integration with actual performance, accessibility and lifecycle evidence. Approve persisted format, design, keymap and first editing vertical. Resolve Rust-native versus prior GDScript-only output scope before compiler work.
+- Validate Iced workspace/canvas and Godot integration with actual performance, accessibility and lifecycle evidence. Approve persisted format, design, keymap and first editing vertical.
 - Record current basic GUI surface on actual Godot editor. Existing automated baseline is green, not interactive acceptance. No unsupported claim of full phase closure or parity.
 - No new crates, dependencies, GPU backend, code import, additional CI jobs, or production editor code added by this source audit. After approval, first usable edit vertical is create/connect/move/delete/undo/feedback with one real model and projection, not an isolated UI mockup or full compiler.
 
