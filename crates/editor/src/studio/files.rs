@@ -82,6 +82,7 @@ pub enum Action {
     RecentChoice(RecentChoice),
     Reverted(revert::Request),
     MergeRead(merge::Request),
+    MergeCheck(merge::Recheck),
     MergeSide(usize),
     MergeShow(usize),
     OfferConnections,
@@ -319,6 +320,7 @@ impl Studio {
             Action::RecentChoice(choice) => self.recent_choice(choice),
             Action::Reverted(request) => self.finish_revert(request),
             Action::MergeRead(request) => self.finish_merge_read(request),
+            Action::MergeCheck(recheck) => self.finish_merge_check(recheck),
             Action::MergeSide(index) => self.choose_merge_side(index),
             Action::MergeShow(index) => self.show_merge_subject(index),
             Action::OfferConnections => self.offer_connections(),
@@ -411,7 +413,9 @@ impl Studio {
     }
 
     fn cancel_dialog(&mut self) {
-        self.files.dialog = None;
+        if let Some(Dialog::Merge(_)) = self.files.dialog.take() {
+            self.status = "Merge cancelled";
+        }
         // Cancelling any step of an exit cancels the exit as a whole.
         self.files.discarded.clear();
         self.files.exiting = false;

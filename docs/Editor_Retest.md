@@ -5,16 +5,16 @@
 ## Baseline and environment
 
 - Original audit: [Editor_Audit.md](Editor_Audit.md), original evidence preserved in [artifacts/audit](../artifacts/audit).
-- Pre-Codex correction: c2b6dc016c194c766d420b0c175b3a581da21eaf.
-- Published Codex work: e191bc6e32029e5c281c09407dc77cfcf057822b.
+- Earlier correction: c2b6dc016c194c766d420b0c175b3a581da21eaf.
+- Published work: e52c5de7058f8f929620921eec90a18828b867d4.
 - Windows x64 MSVC, Rust 1.100.1, Godot 4.8 stable Steam, Iced 0.14.0, RTX 4080 SUPER. Native Vul­kan replay used the original backend.
 - [Initial gate receipt](../artifacts/retest/initial.txt) records 30 tests and strict lint PASS on c2b6dc0.
-- Owner subsequently ran cargo fmt --all -- --check, cargo xtask visual, cargo lint and cargo build --locked -p editor on e191bc6. All succeeded; 14 editor tests and 22 visual tests (36 total), zero failures. Godot executable detection succeeded. Native Godot tests, GUI and export were not run by those gates.
+- Owner subsequently ran cargo fmt --all -- --check, cargo xtask visual, cargo lint and cargo build --locked -p editor on e52c5de. All succeeded; 14 editor tests and 22 visual tests (36 total), zero failures. Godot executable detection succeeded. Native Godot tests, GUI and export were not run by those gates.
 - The subsequent graph picking, stack selection and dock changes are an amended candidate, not covered by that receipt. No compiler or Windows GPU is available to the remote editor of these changes.
 
 ## Recovered native evidence
 
-Source: [actions.txt](../artifacts/retest/actions.txt), individual run logs and captures in the same directory. The final entry records run 13 exit=0. Codex reported 100 explorer cycles and 100 zoom sequences; captures cycle100 and zoom100 are present. Replay runs 1,2,3,6,7,8,10,11,12,13 ended with exit=0. Stress A, A2, B and C also recorded clean exits. Exact scenario coverage and image interpretation still require review; process exit alone does not establish functional acceptance.
+Source: [actions.txt](../artifacts/retest/actions.txt), individual run logs and captures in the same directory. The final entry records run 13 exit=0. The earlier session reported 100 explorer cycles and 100 zoom sequences; captures cycle100 and zoom100 are present. Replay runs 1,2,3,6,7,8,10,11,12,13 ended with exit=0. Stress A, A2, B and C also recorded clean exits. Exact scenario coverage and image interpretation still require review; process exit alone does not establish functional acceptance.
 
 | Sample | Private bytes after settle | Dedicated GPU bytes after settle |
 |---|---:|---:|
@@ -27,12 +27,12 @@ A/A2 comparison is specific to the coincident-node scenario; it is not a univers
 
 ## Findings and remaining acceptance
 
-| ID | Evidence on e191bc6 and predecessor native runs | Final candidate status |
+| ID | Evidence on e52c5de and predecessor native runs | Final candidate status |
 |---|---|---|
 | R01 | 100 explorer cycles reported; normal exits | FIXED_UNVERIFIED on amended tree; replay panel toggles and camera/history |
 | R02 | 100 zoom sequences reported; normal exits | FIXED_UNVERIFIED on amended tree; replay zoom and inspect both readouts |
 | R03 | A2/B/C stress sessions at 10k reported; clean exits, substantial A/A2 memory reduction | FIXED_UNVERIFIED on amended tree; verify graph counts, connected/distributed stress and budgets |
-| Q01 | Owner strict gates PASS, 36 tests, e191bc6 | NOT_RUN on amended tree |
+| Q01 | Owner strict gates PASS, 36 tests, e52c5de | NOT_RUN on amended tree |
 | F01 | Owner tests cover all node kinds and frame move/resize/delete | Native confirmation pending |
 | U01 | Scroll and row virtualization implemented; owner window-range test PASS | Dock identity/reset/column-width changes require native retest |
 | U02 | Error reset and both title-field recovery tests PASS | Native invalid-name and document-switch retest pending |
@@ -52,7 +52,7 @@ Run Rustfmt, scoped visual verification, workspace lint and locked editor build,
 
 ## Closing stabilization session (2026-12-16)
 
-Base revision: `ce2e983` plus the owner's existing local changes. Same host and pinned stack as above (Vulkan, RTX 4080 SUPER, Iced 0.14.0). No dependency, renderer, backend or CI change; no commit or push.
+Base revision: `e91dd5a` plus the owner's existing local changes. Same host and pinned stack as above (Vulkan, RTX 4080 SUPER, Iced 0.14.0). No dependency, renderer, backend or CI change; no commit or push.
 
 ### Baseline on the local tree, before any change
 
@@ -177,7 +177,7 @@ The owner authorized short additional checks to close the session.
 
 ## Renderer correctness, document persistence and editor delivery (2026-12-16)
 
-Base `9b780316ab9bbe2a73fc462b09301156d3071b41`, clean working tree apart from the untracked `.claude/` and one accidental file that predates the work. Same host and backend as the previous session (Windows 11, RTX 4080 SUPER, Vulkan, Rust 1.100.1). New evidence lives in `artifacts/retest/delivery/`.
+Base `fad02f70e703be09e0c7a4fd5d56bcc6bfb17b5d`, clean working tree apart from the untracked local tool settings and one accidental file that predates the work. Same host and backend as the previous session (Windows 11, RTX 4080 SUPER, Vulkan, Rust 1.100.1). New evidence lives in `artifacts/retest/delivery/`.
 
 ### Impact matrix
 
@@ -350,7 +350,7 @@ Final gates on this tree: see `artifacts/retest/delivery/final-gates.txt`. Next 
 
 ## Persistence consolidation and document management (2026-12-16)
 
-Base `5ea24cda37bb5630997dd7913d760a0441e5abf6`, clean tree apart from untracked local files that predate the work. Scope and short-test policy come from the owner's `Frameworks_Implementation_02.md`: no 100-cycle loops, no three 10k runs and no T320 requirement in this batch. New evidence lives in `artifacts/retest/documents/`.
+Base `36f407fdccd0daf948d10a8a17418ef58f9781b1`, clean tree apart from untracked local files that predate the work. Scope and short-test policy come from the owner's `Frameworks_Implementation_02.md`: no 100-cycle loops, no three 10k runs and no T320 requirement in this batch. New evidence lives in `artifacts/retest/documents/`.
 
 Clarification of earlier evidence: the figure of 97 editor tests in the delivery section above was an intermediate count. The final count for that delivery was 105 editor tests (`artifacts/retest/delivery/final-gates.txt`).
 
@@ -453,7 +453,7 @@ No dependency, canon, renderer or CI change. No commit or push.
 
 ## Residual hardening and semantic core (2026-12-16)
 
-Initial revision: `f7ec7fa`, clean tree, gates green (172 editor + 55 visual tests). Work is uncommitted.
+Initial revision: `fb76609`, clean tree, gates green (172 editor + 55 visual tests). Work is uncommitted.
 
 Owner ratification received during the intervention: Frameworks is Rust-first and AOT. The semantic core is typed data, static resolution, signatures and diagnostics for a future compiler. No VM, bytecode, graph interpreter or runtime node traversal; Orchestrator is a reference for authoring only.
 
@@ -508,7 +508,7 @@ One short session on the debug build, unmaximized window, scratch working folder
 
 ### Open
 
-- **Inspector controls at the right edge of a maximized window on an ultrawide display (about 5120 px wide) did not answer clicks:** the Target pick list, the variable Type pick list and a node checkbox. The same controls work in an unmaximized window. Cause not confirmed. A missing-redraw hypothesis for `pick_list` was tested, disproved and fully reverted. It was not compared against a build of `f7ec7fa`, so it is not established whether this work introduced it. Next action: log the cursor position and the Inspector layout bounds on a press in that window state.
+- **Inspector controls at the right edge of a maximized window on an ultrawide display (about 5120 px wide) did not answer clicks:** the Target pick list, the variable Type pick list and a node checkbox. The same controls work in an unmaximized window. Cause not confirmed. A missing-redraw hypothesis for `pick_list` was tested, disproved and fully reverted. It was not compared against a build of `fb76609`, so it is not established whether this work introduced it. Next action: log the cursor position and the Inspector layout bounds on a press in that window state.
 - A node placed by Add return can overlap the existing Entry node and has to be dragged clear. Cosmetic; not changed.
 
 ### Final gates
@@ -530,7 +530,7 @@ Next action: owner review and publication. The open items are listed under "Open
 
 ## Semantic integrity repair (2026-12-16)
 
-Base: `e914c45`, clean apart from the untracked `.claude/` and one pre-existing accidental file, neither touched. Scope: findings C01–C11 of `Frameworks_Implementation_04.md`; no new features. Baseline before the work: 204 editor tests and 84 visual tests, 0 failed.
+Base: `e23199c`, clean apart from the untracked local tool settings and one pre-existing accidental file, neither touched. Scope: findings C01–C11 of `Frameworks_Implementation_04.md`; no new features. Baseline before the work: 204 editor tests and 84 visual tests, 0 failed.
 
 Failing runs on the unmodified code are kept in `artifacts/retest/semantic-repair/reproduction-before.txt`.
 
@@ -618,13 +618,13 @@ Run on the final tree, after the focus fix and the native verification. No code 
 
 The canvas focus fix has native evidence only; there is no automated test for it.
 
-Base `e914c452f961ce3eb86e5bdcb692fb8110dcaffd`. The work is uncommitted in the working tree; `Cargo.toml`, `Cargo.lock` and the canon are unchanged; no production file exceeds 450 lines; `.claude/` and the stray `ive editor audit…` file were not touched.
+Base `e23199cf4173783fe889d2ac3ed8b20defbe1ab5`. The work is uncommitted in the working tree; `Cargo.toml`, `Cargo.lock` and the canon are unchanged; no production file exceeds 450 lines; Local tool settings and the stray `ive editor audit…` file were not touched.
 
 Next action: the owner reviews and commits. No roadmap work was started. This closes C01–C11 only; it does not declare the semantic phase or Blueprint parity complete.
 
 ## Residual connection defects (2026-12-16)
 
-Base `c5f0641`. Scope: three defects left by the semantic integrity repair, and the missing regression test for its canvas focus fix. No native run, benchmark or ultrawide diagnosis was repeated. The contracts are the ones of C04 and C07, so the Orchestrator and Unreal research recorded above was reused.
+Base `3b98387`. Scope: three defects left by the semantic integrity repair, and the missing regression test for its canvas focus fix. No native run, benchmark or ultrawide diagnosis was repeated. The contracts are the ones of C04 and C07, so the Orchestrator and Unreal research recorded above was reused.
 
 The tests in `crates/visual/tests/connections.rs` were run before any production change: 6 failed, 3 passed (the removed-parameter paste, already refused, and two preservation controls). Output in `artifacts/retest/semantic-residual/reproduction-before.txt`.
 
@@ -649,7 +649,7 @@ Uncommitted in the working tree. `Cargo.toml`, `Cargo.lock` and the canon are un
 
 ## Low-level paste of a missing declaration (2026-12-16)
 
-Base `8292d2c`. `Authoring::paste` already refused a fragment that refers to a missing declaration, but `Session::paste_fragment` called directly still pasted Execution links to or from one, because their stored `Enter`/`Next` pins pass the type rule.
+Base `4622016`. `Authoring::paste` already refused a fragment that refers to a missing declaration, but `Session::paste_fragment` called directly still pasted Execution links to or from one, because their stored `Enter`/`Next` pins pass the type rule.
 
 Reproduced first in both directions (`artifacts/retest/semantic-residual/reproduction-low-level-paste.txt`). Fix: the existing per-link admission in `graph/session/group.rs` also refuses an end for which `Node::is_missing()` holds, with `GraphError::Unresolved`, before anything is recorded.
 
@@ -659,7 +659,7 @@ Gates: `cargo fmt --all -- --check` PASS; `cargo xtask visual` PASS, 339 tests p
 
 ## Advanced semantic authoring (started 2026-12-16)
 
-Mandate: `Frameworks_Implementation_05.md`. Base `fe3b8e3` (HEAD, clean except the owner's untracked `.claude/` and the stray `ive editor audit…` file, both untouched). Baseline 339 tests (212 editor, 127 visual).
+Mandate: `Frameworks_Implementation_05.md`. Base `47ef656` (HEAD, clean except the owner's untracked Local tool settings and the stray `ive editor audit…` file, both untouched). Baseline 339 tests (212 editor, 127 visual).
 
 Decisions taken before implementation:
 
@@ -749,7 +749,7 @@ Every editor process started for these checks, including the later ones for 16-1
 | D2. Semantic diff and three-way merge | IMPLEMENTED_VERIFIED for one document |
 | D3. Editor integration | IMPLEMENTED_VERIFIED for the paths listed above |
 | D4. Input description for the future AOT compiler | IMPLEMENTED_VERIFIED as documentation (`editor-design.md`); no compiler work |
-| Release timing of resolution and refactor | Measured against `fe3b8e3` under the same conditions: rename at 1,024 declarations 69.7 ms (base 70.5), signature reorder over 512 calls 328 µs (base 324), opening and resolving 512 calls 680 µs (base 687); no regression. Diagnostics over 512 calls 49 µs (base 1.3) with the new flow analysis (`measurements.txt`) |
+| Release timing of resolution and refactor | Measured against `47ef656` under the same conditions: rename at 1,024 declarations 69.7 ms (base 70.5), signature reorder over 512 calls 328 µs (base 324), opening and resolving 512 calls 680 µs (base 687); no regression. Diagnostics over 512 calls 49 µs (base 1.3) with the new flow analysis (`measurements.txt`) |
 | 10,000-node run, explorer/zoom cycles, T320 | NOT_RUN by mandate |
 | Screen reader, physical DPI, Godot, export | NOT_RUN |
 
@@ -767,3 +767,99 @@ Next action: owner review. No commit or push was made.
 ### Final gates (2026-12-17, definitive tree)
 
 `cargo fmt --all -- --check` PASS; `cargo xtask visual` PASS; `cargo lint` PASS; `cargo build --locked -p editor` PASS. 431 tests: 226 editor, 205 visual, 0 failing.
+
+## Semantic integrity repair (mandate 06)
+
+Base `65f2207`, clean tree at the start except one untracked file that predates the work. One agent, no commit or push.
+
+Each defect is reproduced by a test against the previous code before it is corrected. Rows are added as each family closes.
+
+| Id | Reproduced | Cause | Correction | Evidence | Status |
+|---|---|---|---|---|---|
+| F01 | 4 of 4 tests failed: a second predecessor displaced the first, and a stored join was refused as an occupied input | A connection was owned by the input it reached, so every input held one | A connection is owned by the data input or by the execution output (`graph/slots.rs`). `Edit::Unlink` removes one connection, `DisconnectScope::Input` all of them. Collapse groups exits by destination and Expand reconnects every predecessor | `tests/semantics/joins.rs`, `tests/limits.rs`, `tests/alloc.rs` | FIXED_VERIFIED, including the native session below; merge is under F07 |
+| F03 | 5 of 7 tests failed: two producers for one input, two destinations for one output, two forms of data cycle, and a connection to a deleted node were admitted | `admits` compared pin types one proposal at a time | A rewrite is admitted as its resulting write set, against the contracts the drafted declarations give (`graph/session/rewrite/admission.rs`) | `graph/session/rewrite/tests.rs` | FIXED_VERIFIED |
+| F02 | 6 of 10 tests failed: a derived reference was refused by its base, a reparent stated no impact, and a connection over a deleted class was admitted | Compatibility was type equality, with no declarations in reach | One rule over a table derived from the declarations (`graph/nominals.rs`), used by connection, paste, rewrites, restore and consequence planning. Collections stay invariant; an imported base proves nothing | `tests/semantics/subtyping.rs` | FIXED_VERIFIED, including the native session below |
+| F04 | 2 tests failed: a body wider than half the coordinate space overflowed an `i32` subtraction, and a use near the edge was expanded onto saturated positions | `to.saturating_add(value - from)` | The translation is computed in `i64` and refused when it is not representable, as paste already does | `tests/semantics/expansion.rs` | FIXED_VERIFIED |
+| F05 | 4 of 6 tests failed: a step that inserted two graphs could not be undone, and an edit addressed to a replaced graph was accepted by its replacement | The preflight checked indices in forward order while undo moves in reverse; a session built under a reused graph identity started at revision 0 | The preflight simulates the exact order with graph identities, and a session that takes a place is renewed past the one that held it | `tests/semantics/travel.rs` | FIXED_VERIFIED |
+| F06 | 11 of 12 tests failed: invalid candidates were reported as exhausted capacity or accepted, and a valid one had nodes deleted as a silent consequence | Adoption did not run document admission and went through the consequence planner of a refactor | A merged document is admitted by the same function that admits a write, keeps its specific error, and derives no consequences | `tests/semantics/adoption.rs` | FIXED_VERIFIED |
+| F07 | 5 of 6 tests failed: a predecessor added outside replaced the one already there, one output sent to two places raised no conflict, a move against a deletion was a conflict about the position only, and what a deletion took with it was never named; a file rewritten during the review was merged anyway | Connections were compared by the input they reach; pruning was silent; the file was read once | Execution is compared by the output it leaves, `Proposal::consequences` names what pruning removes, the review asks again while showing it, and confirming re-reads the file | `tests/semantics/consequences.rs`, `studio/files/tests/merging.rs` | FIXED_VERIFIED, including the native session below |
+| F08 | 5 of 7 tests failed: each of the five counters, at its limit, produced a proposal instead of a refusal | Identity shifts saturated | Counters are shifted with checked addition and the merge is refused with its own error | `tests/semantics/rebasing.rs` | FIXED_VERIFIED |
+| F09 | 5 tests failed: an event inside a function made its Return look reached, was not reported itself, a body without Entry said nothing about its Return, a path that ended inside a collapsed graph was silent, and so was a reached Switch with no cases | Every root-shaped node started reachability, analysis stopped when there was none, open ends were only looked for in the function graph itself, and a node without execution outputs had no end to look at | Execution of a body starts at its Entry or Inputs, other roots are FW0025, collapsed graphs inherit the obligation to return, and a reached terminal that is not a Return is FW0011 | `tests/semantics/paths.rs` | FIXED_VERIFIED, including the native session below |
+| F10 | 8 tests failed: a read inside a collapsed graph was never checked, a write inside one produced a false FW0014 after the use, a Set with no value and a Set of a read-only local both counted as writes, and a read through a collapsed graph holding only data escaped | Locals were analysed only in the function graph, a use was a step that writes nothing, any Set was a write, and only a Get in the same graph was a read | State enters a collapsed graph from its uses and leaves through a summary per pair of tunnels; only a Set that stores a value writes; a data-only collapsed graph reads what feeds its outputs (`diagnostics/flow/assignment.rs`) | `tests/semantics/assignment.rs` | FIXED_VERIFIED, including the native session below |
+| F11 | 7 tests failed: a member, call argument, field, tunnel, structure value and read literal without any value produced no finding | Only locals were checked for a missing value; `Absent` elsewhere was silent | `semantic/completeness.rs` says when a value is whole and FW0026 reports it per role; `Null` is a value, `Absent` stays editable and survives saving | `tests/semantics/absence.rs` | FIXED_VERIFIED |
+| F12 | 7 tests failed: a `Delay` collapsed or put in a macro could be extracted into a function, a wait inside a function body was not reported, and an import whose base chain could not be resolved produced no finding; `editor-design.md` stated that no node suspends | The extraction rule looked only at the selected nodes themselves; `complete: false` had no reader | One `suspends` rule follows macros and collapsed graphs, used by extraction and by FW0027; an incomplete import is FW0017; the design document states the guarantees with accepted and refused examples, the effect classes, the open decisions with alternatives and tests, and the pending items | `tests/semantics/suspension.rs`, `tests/semantics/imports.rs`, `docs/editor-design.md` | FIXED_VERIFIED, including the native session below |
+
+One existing assertion changed with F01: `tests/graph.rs::execution_replacement_and_capacity` asserted that connecting to an input removed its other predecessor. It now asserts that the predecessor stays. With F10, the fixtures of the existing join tests in `tests/semantics/analysis.rs` connect a value to their Set nodes; their assertions are unchanged.
+
+Format: the schema number does not change. A file that contains several predecessors of one execution input is refused by builds older than this work, which treated that as an occupied input.
+
+One defect was found by the native session and fixed in the same intervention: after a merge review was cancelled, the status bar went on asking to confirm it. `studio/files.rs::cancel_dialog` now reports the cancellation; the assertion is in `cancelling_after_the_losses_were_shown_changes_nothing` and failed before the change.
+
+### References applied and their limits
+
+Taken from the comparative research in the mandate (Orchestrator at `92d72754989e5367a470b29718b46c2d6ed12033`, Unreal public documentation). No upstream code or execution mechanism was copied, and no further upstream reading was needed.
+
+| Ids | Reference | What was applied | Where this differs or stops |
+|---|---|---|---|
+| F01, F03 | O1–O4, U1 | Execution and data have different cardinality; a connection replaces only the slot it occupies | Several predecessors of one execution input are kept as separate cables, without an explicit merge node |
+| F02 | O1, U2 | Compatibility is directional and follows inheritance | Only lineage declared in the same document; collections are invariant; imported bases prove nothing |
+| F04, F08 | O8, U6 | Identity is independent of name and position and is remapped consistently | Checked arithmetic with refusal at the limits; no upstream claim is made about theirs |
+| F05, F06 | U4 | One change is one transaction, undone as a whole | Implemented on the existing history and admission; no new transaction system |
+| F07 | O9, U5 | Differences are shown per subject before they are applied | Three-way comparison of this document model; no visual side-by-side diff |
+| F09, F10 | O5, U3, U7 | Return and collapsed-graph boundaries are part of the function's flow | Static and structural only; termination is not proved |
+| F11 | O7 | A configured value is distinguished from a generated or missing one | `Absent`, `Null` and default are three states of one typed literal |
+| F12 | O6, U8 | Latent steps are restricted by context | Purity of a called function is not a declared property yet |
+
+### Short measurements
+
+`65f2207` against this tree. Same machine, Release, same test source and fixture on both, run from two scratch copies outside the repository. Median of 9 samples; the pair of runs was repeated in the opposite order, and both values are given.
+
+| Operation | Fixture | `65f2207` | This tree |
+|---|---|---|---|
+| Connect an execution cable and undo it (F01) | Two Print nodes, 5,000 per sample | 77 ns, 77 ns | 76 ns, 77 ns |
+| Rename, undo, redo, undo (F03, F05) | A member read by 200 nodes, 300 per sample | 144 µs, 145 µs | 145 µs, 149 µs |
+| Diagnostics, joins (F09, F10) | 24 branch–join diamonds with a local, 1,000 per sample | 18.8 µs, 19.2 µs | 35.0 µs, 31.3 µs |
+| Diagnostics, joins and collapses (F09, F10) | Same body with 12 diamonds collapsed | 31.9 µs, 31.5 µs | 48.8 µs, 48.5 µs |
+
+Connection and history cost did not change. Diagnostics cost about 12–17 µs more on this body: they now follow locals through collapsed graphs and check missing values, and they report one finding the base did not. Several predecessors of one input cannot be built on `65f2207`, so that path has no comparison; its warmed edits make 0 allocations (`tests/alloc.rs`). The earlier 70 ms rename observation with 1,024 declarations is kept as it was and was not re-measured.
+
+### Native session
+
+Windows, debug build of this tree, temporary documents and `FRAMEWORKS_STATE` in a scratch directory. DPI and resolution untouched. Evidence in `artifacts/retest/semantic-integrity/`.
+
+| Flow | Observed | Evidence |
+|---|---|---|
+| Open a document with a join | Two cables into one execution input, both drawn | `join-two-cables.jpg` |
+| Select one cable and disconnect it, Ctrl+Z, Ctrl+Y | Only that cable is removed; undo restores it and the document returns to Saved; redo removes it again | observed |
+| Clear the base of a class whose instance feeds a base-typed input | "Connections removed: 1" is stated before applying; after applying the cable is gone; Ctrl+Z restores it | `inheritance-impact.jpg` |
+| Unassigned local read inside a collapsed graph | FW0014 is listed against the collapsed graph and opens the node inside it | `collapsed-local-diagnostic.jpg` |
+| Add a third predecessor locally, delete the target node in the file, merge and take the file's side | The review names the local cable under "Also removed, because it belongs to something this merge deletes"; Apply asks again as "Remove these and merge" | `merge-consequences.jpg` |
+| Cancel the merge | Document, its three cables and the file on disk unchanged; status reads "Merge cancelled" | `merge-cancelled.jpg` |
+| Save, close the window, start again, open the file | All three predecessors are there | `join-reopened.jpg` |
+| Remove the parameter of a function whose call has an argument connected, Apply | "Connections removed: 1" is stated before applying; after applying the call has no such input; Ctrl+Z restores the parameter and the cable and the document returns to Saved | `signature-impact.jpg` |
+| Function with results whose path ends inside a collapsed graph | FW0011 is listed against the collapsed graph and opens it with the Print selected, whose output is the open end | `collapsed-path-diagnostic.jpg` |
+| Await Timer in a function body | FW0027 is listed against the function and opens it with the Await Timer selected | `waiting-function-diagnostic.jpg` |
+| Member `empty` of class type with no value, member `nobody` set to `null`, call argument with no value (F11) | Two FW0026: one opens the call, and deleting `empty` removes the other until Ctrl+Z. `nobody` produces none | `absent-and-null.jpg` |
+| Extract to Function on a collapsed graph that holds an Await Timer (F12) | Refused: "The selection handles a signal or awaits, which a function body cannot do." The document stays Saved at revision 0 | `waiting-extraction-refused.jpg` |
+| Apply the parameter removal, save, close, start a new process with empty state, open the file | The call has no `amount` input and the cable is gone; the execution cable is kept | `signature-reopened.jpg` |
+| Add a third predecessor locally, delete the target node in the file, take the file's side, "Remove these and merge", save, close, start a new process with empty state, open the file | The target node and all three cables into it are gone; the other six nodes and four connections are as saved | `merge-applied-reopened.jpg` |
+| Close | Every run closed from the window button and exited with code 0 | — |
+
+### Final gates
+
+Run on the definitive tree, all with exit code 0:
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all -- --check` | PASS |
+| `cargo xtask visual` | PASS: 230 editor tests and 313 `visual` tests, none failed or ignored |
+| `cargo lint` | PASS |
+| `cargo build --locked -p editor` | PASS |
+
+### Left for later
+
+- The Inspector has no control that sets the default of a class-typed variable to `null`. FW0026 is correct for such a member, but it cannot be cleared from the editor yet. Adding the control is a feature and was outside this scope.
+- A FW0026 finding on a member declaration has no node, so clicking it does not move the selection to the variable.
+- The open compiler questions and the remaining authoring limits are listed in `docs/editor-design.md`, "Semantic input for the AOT compiler".
+
+Next action: owner review and commit. Nothing was committed or pushed.

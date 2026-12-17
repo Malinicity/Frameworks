@@ -151,6 +151,12 @@ impl DocumentData {
                 .any(|graph| graph.data.nodes.iter().any(|node| typed(node.kind)))
     }
 
+    /// Whether this document could be written and read back. Incomplete
+    /// programs are admitted; nothing is changed to make one fit.
+    pub(crate) fn admit(&self) -> Result<(), Problem> {
+        encode::admit(self).map_err(|error| error.problem)
+    }
+
     /// The invariants of the graph list itself: at least one graph, no more
     /// than a document holds, unique identities below the counter and unique
     /// valid names. Writing and materializing both ask here.

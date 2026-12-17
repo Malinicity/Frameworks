@@ -20,6 +20,9 @@ pub(in crate::authoring) struct Draft {
     /// What the refactor already knows it takes away.
     pub impact: Impact,
     pub outcome: Outcome,
+    /// The draft is a whole document that was already admitted. Its graphs and
+    /// declarations are taken as they are, with no consequences derived.
+    pub adopted: bool,
 }
 
 impl Draft {
@@ -66,6 +69,7 @@ impl Authoring {
             rewrites: Vec::new(),
             impact: Impact::default(),
             outcome: Outcome::default(),
+            adopted: false,
         }
     }
 }

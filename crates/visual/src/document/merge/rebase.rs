@@ -5,7 +5,7 @@
 //! arrive with the same number. They are different things, and merging must
 //! not mistake one for the other.
 
-use super::{DocumentData, GraphId};
+use super::{DocumentData, GraphId, MergeError};
 use crate::graph::{Literal, Pin, SymbolId};
 use crate::semantic::Carries;
 
@@ -13,7 +13,9 @@ pub(super) fn rebased(
     base: &DocumentData,
     local: &DocumentData,
     external: &DocumentData,
-) -> DocumentData {
+) -> Result<DocumentData, MergeError> {
+    // Every identity is below the counter it was drawn from, so once the
+    // shifted counters fit, so does every shifted identity.
     let symbol_shift = local.next_symbol.saturating_sub(base.next_symbol);
     let graph_shift = local.next_graph.saturating_sub(base.next_graph);
     let symbol = |id: SymbolId| {
@@ -31,8 +33,10 @@ pub(super) fn rebased(
         }
     };
     let mut result = external.clone();
-    result.next_symbol = external.next_symbol.saturating_add(symbol_shift);
-    result.next_graph = external.next_graph.saturating_add(graph_shift);
+    let next_symbol = external.next_symbol.checked_add(symbol_shift);
+    result.next_symbol = next_symbol.ok_or(MergeError::Exhausted)?;
+    let next_graph = external.next_graph.checked_add(graph_shift);
+    result.next_graph = next_graph.ok_or(MergeError::Exhausted)?;
     declarations(&mut result, &symbol, &graph);
     for named in &mut result.graphs {
         let original = base.graphs.iter().find(|known| known.id == named.id);
@@ -59,6 +63,18 @@ pub(super) fn rebased(
             other => other,
         };
         let data = &mut named.data;
+        if let Some((_, nodes, edges, frames)) = shifts {
+            let counters = &mut data.counters;
+            let shifted = (
+                counters.nodes.checked_add(nodes),
+                counters.edges.checked_add(edges),
+                counters.frames.checked_add(frames),
+            );
+            let (Some(nodes), Some(edges), Some(frames)) = shifted else {
+                return Err(MergeError::Exhausted);
+            };
+            (counters.nodes, counters.edges, counters.frames) = (nodes, edges, frames);
+        }
         for node in &mut data.nodes {
             node.id = node_id(node.id);
             node.kind = node.kind.renamed(symbol);
@@ -83,13 +99,8 @@ pub(super) fn rebased(
                 *member = node_id(*member);
             }
         }
-        if let Some((_, nodes, edges, frames)) = shifts {
-            data.counters.nodes = data.counters.nodes.saturating_add(nodes);
-            data.counters.edges = data.counters.edges.saturating_add(edges);
-            data.counters.frames = data.counters.frames.saturating_add(frames);
-        }
     }
-    result
+    Ok(result)
 }
 
 fn declarations(

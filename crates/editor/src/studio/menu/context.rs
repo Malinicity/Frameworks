@@ -100,7 +100,7 @@ impl Studio {
             }
             ContextTarget::Input(endpoint) | ContextTarget::Output(endpoint) => {
                 let command = match request.target {
-                    ContextTarget::Input(_) => C::Disconnect(endpoint),
+                    ContextTarget::Input(_) => C::DisconnectAll(DisconnectScope::Input(endpoint)),
                     _ => C::DisconnectAll(DisconnectScope::Output(endpoint)),
                 };
                 entries = [
@@ -126,7 +126,7 @@ impl Studio {
             }
             ContextTarget::Wire(link) => {
                 entries = [
-                    A("Disconnect Wire", "", Some(C::Disconnect(link.to))),
+                    A("Disconnect Wire", "", Some(C::Unlink(link.from, link.to))),
                     A("Find References", "", Some(C::Dock(DockTab::References))),
                     A(
                         "Frame Target",

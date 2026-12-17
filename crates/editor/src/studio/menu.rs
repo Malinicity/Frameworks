@@ -43,7 +43,7 @@ pub enum Command {
     Cut,
     Paste(Option<Position>),
     AddHere(Position),
-    Disconnect(Endpoint),
+    Unlink(Endpoint, Endpoint),
     DisconnectAll(DisconnectScope),
     DisconnectSelected,
     SelectAll,
@@ -103,15 +103,15 @@ impl Command {
                 .is_some()
                 .then_some(Message::Paste(position)),
             Self::AddHere(position) => Some(Message::AddHere(position)),
-            Self::Disconnect(endpoint) => studio
+            Self::Unlink(from, to) => studio
                 .session()
                 .graph()
                 .edges()
-                .any(|link| link.to == endpoint)
+                .any(|link| link.from == from && link.to == to)
                 .then_some(Message::Commit(
                     studio.workspace.active,
                     studio.session().revision(),
-                    Edit::Disconnect(endpoint),
+                    Edit::Unlink(from, to),
                 )),
             Self::DisconnectAll(scope) => studio
                 .session()

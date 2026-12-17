@@ -70,6 +70,8 @@ pub enum StructureError {
     InvalidImport,
     Selection(SelectionError),
     Merge(crate::document::MergeError),
+    /// A document offered in place of this one could not be opened.
+    Candidate(crate::document::Problem),
     Graph(GraphError),
     Symbol(SymbolError),
 }
@@ -93,6 +95,7 @@ impl StructureError {
             Self::InvalidImport => "That class is declared here or is already imported.",
             Self::Selection(error) => error.message(),
             Self::Merge(error) => error.message(),
+            Self::Candidate(problem) => problem.message(),
             Self::Graph(error) => error.message(),
             Self::Symbol(error) => error.message(),
         }

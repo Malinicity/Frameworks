@@ -48,8 +48,8 @@ pub fn encode(document: &DocumentData) -> Result<String, FormatError> {
     Ok(out.0)
 }
 
-/// Refuse to write what the decoder would refuse to read.
-fn admit(document: &DocumentData) -> Result<(), FormatError> {
+/// Refuse to write, or to adopt, what the decoder would refuse to read.
+pub(super) fn admit(document: &DocumentData) -> Result<(), FormatError> {
     let graphs = &document.graphs;
     document.admit_graphs().map_err(|error| {
         whole(match error {
@@ -73,7 +73,8 @@ fn admit(document: &DocumentData) -> Result<(), FormatError> {
             let graph = graphs.iter().find(|graph| graph.id == id);
             graph.map(|graph| &*graph.name)
         };
-        data.admit_with(|kind| document.symbols.contract(kind, name_of))
+        let nominals = document.symbols.nominals();
+        data.admit_with(|kind| document.symbols.contract(kind, name_of), &nominals)
             .map_err(|error| whole(Problem::Import(error)))?;
     }
     document.admit_declarations().map_err(whole)

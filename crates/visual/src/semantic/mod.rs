@@ -7,6 +7,7 @@
 
 mod admission;
 mod classes;
+mod completeness;
 mod notation;
 mod resolve;
 mod types;

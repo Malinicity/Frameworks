@@ -1,7 +1,6 @@
 use super::{Change, GraphError, Revision, Session};
-use crate::graph::document::carried;
 use crate::graph::fragment::validate_selection;
-use crate::graph::node::Incoming;
+use crate::graph::slots::{Held, Slot};
 use crate::graph::{EdgeId, Endpoint, Fragment, MAX_EDGES, Node, NodeId, Position, ValueType};
 
 impl Session {
@@ -40,8 +39,9 @@ impl Session {
             .try_reserve_exact(ids.len())
             .map_err(|_| GraphError::Capacity)?;
         nodes.extend(ids.iter().map(|id| (*id, None)));
-        let outgoing = self.slots_where(|link| {
-            ids.binary_search(&link.from.node).is_ok() && ids.binary_search(&link.to.node).is_err()
+        let gone = |id: NodeId| ids.binary_search(&id).is_ok();
+        let outgoing = self.slots_where(|slot, link| {
+            !gone(slot.node) && (gone(link.from.node) || gone(link.to.node))
         })?;
         self.record(
             Change::GroupPresence {
@@ -60,7 +60,7 @@ impl Session {
     ) -> Result<(), GraphError> {
         let revision = self.admit_edit(expected)?;
         validate_selection(&self.graph, ids)?;
-        let slots = self.slots_where(|link| {
+        let slots = self.slots_where(|_, link| {
             ids.binary_search(&link.from.node).is_ok() || ids.binary_search(&link.to.node).is_ok()
         })?;
         if slots.is_empty() {
@@ -119,7 +119,14 @@ impl Session {
         // cardinality. Its contracts may have changed since the capture, so each
         // link is admitted again. Remap identities exactly once.
         for link in &fragment.links {
-            let from = *ids.get(link.from).ok_or(GraphError::MissingNode)?;
+            let from = Endpoint {
+                node: *ids.get(link.from).ok_or(GraphError::MissingNode)?,
+                pin: link.output,
+            };
+            let to = Endpoint {
+                node: *ids.get(link.to).ok_or(GraphError::MissingNode)?,
+                pin: link.input,
+            };
             let at = |index: usize| {
                 let (_, node) = nodes.get(index)?;
                 node.as_ref()
@@ -132,23 +139,23 @@ impl Session {
             let input = target
                 .input_type(link.input)
                 .ok_or(GraphError::InvalidPin)?;
-            if source.is_missing()
-                || target.is_missing()
-                || carried(output, input)? == ValueType::Unknown
-            {
+            let ty = self.graph.nominals.offered(output, input)?;
+            if source.is_missing() || target.is_missing() || ty == ValueType::Unknown {
                 return Err(GraphError::Unresolved);
             }
-            let (_, target) = nodes.get_mut(link.to).ok_or(GraphError::MissingNode)?;
-            let target = target.as_mut().ok_or(GraphError::MissingNode)?;
+            let (slot, far) = Slot::of(from, to, ty);
+            let owner = nodes.get_mut(slot.node.0 - start);
+            let (_, owner) = owner.ok_or(GraphError::MissingNode)?;
+            let owner = owner.as_mut().ok_or(GraphError::MissingNode)?;
             next_edge = next_edge.checked_add(1).ok_or(GraphError::Exhausted)?;
-            let mut incoming = Some(Incoming {
+            let mut held = Some(Held {
                 id: EdgeId(next_edge),
-                source: Endpoint {
-                    node: from,
-                    pin: link.output,
-                },
+                far,
             });
-            target.incoming.swap(link.input, &mut incoming);
+            owner.slots.swap(slot.side, slot.pin, &mut held);
+            if held.is_some() {
+                return Err(GraphError::Contended);
+            }
         }
         // All fallible admission and resource preparation precede publication.
         self.graph.nodes.resize_with(end, || None);

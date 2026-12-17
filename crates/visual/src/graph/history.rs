@@ -1,13 +1,13 @@
-use super::node::Incoming;
+use super::slots::{Held, Slot};
 use super::{
-    CommentFrame, Endpoint, FrameId, FrameRect, Graph, GraphError, Literal, Node, NodeId, Position,
+    CommentFrame, FrameId, FrameRect, Graph, GraphError, Literal, Node, NodeId, Position,
     Properties, Revision,
 };
 
 #[derive(Debug)]
 pub(super) struct SlotChange {
-    pub endpoint: Endpoint,
-    pub alternate: Option<Incoming>,
+    pub slot: Slot,
+    pub alternate: Option<Held>,
 }
 
 #[derive(Debug)]
@@ -54,10 +54,7 @@ pub(super) enum Change {
         alternate: Option<Literal>,
     },
     Disconnect(Vec<SlotChange>),
-    Links {
-        primary: SlotChange,
-        displaced: Option<SlotChange>,
-    },
+    Link(SlotChange),
 }
 
 impl Change {
@@ -126,27 +123,14 @@ impl Change {
             Self::Disconnect(slots) => {
                 for change in slots.iter() {
                     graph
-                        .node(change.endpoint.node)
+                        .node(change.slot.node)
                         .ok_or(GraphError::MissingNode)?;
                 }
                 for change in slots {
-                    graph.swap_incoming(change.endpoint, &mut change.alternate)?;
+                    graph.swap_slot(change.slot, &mut change.alternate)?;
                 }
             }
-            Self::Links { primary, displaced } => {
-                graph
-                    .node(primary.endpoint.node)
-                    .ok_or(GraphError::MissingNode)?;
-                if let Some(change) = displaced.as_ref() {
-                    graph
-                        .node(change.endpoint.node)
-                        .ok_or(GraphError::MissingNode)?;
-                }
-                graph.swap_incoming(primary.endpoint, &mut primary.alternate)?;
-                if let Some(change) = displaced {
-                    graph.swap_incoming(change.endpoint, &mut change.alternate)?;
-                }
-            }
+            Self::Link(change) => graph.swap_slot(change.slot, &mut change.alternate)?,
         }
         Ok(())
     }
@@ -164,14 +148,14 @@ fn toggle_presence(
     for change in outgoing.iter() {
         graph
             .nodes
-            .get(change.endpoint.node.0)
+            .get(change.slot.node.0)
             .ok_or(GraphError::MissingNode)?;
     }
     for (id, alternate) in nodes {
         graph.swap_node(*id, alternate)?;
     }
     for change in outgoing {
-        graph.swap_incoming(change.endpoint, &mut change.alternate)?;
+        graph.swap_slot(change.slot, &mut change.alternate)?;
     }
     Ok(())
 }

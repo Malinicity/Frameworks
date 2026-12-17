@@ -2,13 +2,16 @@
 //! addressed by identity, and put back together.
 //!
 //! Where a node stands is a separate subject from what the node is, so moving
-//! it and renaming it are independent. A connection is addressed by the input
-//! it arrives at, so two different sources for one input are the same subject.
+//! it and renaming it are independent. A connection is addressed by the pin
+//! that owns it: data by the input it arrives at, so two producers for one
+//! input are the same subject, and execution by the output it leaves, so two
+//! destinations for one output are and two predecessors of one input are not.
 
+use super::MergeError;
 use crate::document::{DocumentData, GraphId, NamedGraph};
 use crate::graph::{
-    Counters, EdgeRecord, FrameRecord, GraphData, Kind, Literal, NodeRecord, Pin, Position,
-    Properties, SymbolId,
+    Contract, Counters, EdgeRecord, FrameRecord, GraphData, Kind, Literal, NodeRecord, Pin,
+    Position, Properties, SymbolId, ValueType,
 };
 use crate::semantic::{
     Class, Enumeration, Function, Import, Macro, Signal, Structure, Symbols, Variable,
@@ -24,6 +27,8 @@ pub enum Subject {
     Layout(GraphId, usize),
     /// The connection arriving at one input of one node.
     Input(GraphId, usize, Pin),
+    /// The connection leaving one execution output of one node.
+    Output(GraphId, usize, Pin),
     Frame(GraphId, usize),
 }
 
@@ -35,6 +40,7 @@ impl Subject {
             | Self::Node(graph, _)
             | Self::Layout(graph, _)
             | Self::Input(graph, _, _)
+            | Self::Output(graph, _, _)
             | Self::Frame(graph, _) => Some(graph),
         }
     }
@@ -64,10 +70,45 @@ pub(super) enum Value {
     },
     Layout(Position),
     Input(usize, Pin),
+    Output(usize, Pin),
     Frame(FrameRecord),
 }
 
 pub(super) type Parts = BTreeMap<Subject, Value>;
+
+/// Whether `edge` of `graph` is a step of execution.
+fn is_execution(data: &DocumentData, graph: &GraphData, edge: &EdgeRecord) -> bool {
+    let name_of = |id: GraphId| {
+        let found = data.graphs.iter().find(|named| named.id == id);
+        found.map(|named| &*named.name)
+    };
+    let typed = |(node, pin): (usize, Pin), output: bool| {
+        let index = graph.nodes.binary_search_by_key(&node, |record| record.id);
+        let kind = graph.nodes.get(index.ok()?)?.kind;
+        let of = |contract: &Contract| {
+            let spec = if output {
+                contract.output(pin)
+            } else {
+                contract.input(pin)
+            };
+            spec.map(|spec| spec.ty)
+        };
+        if kind.is_resolved() {
+            of(&*data.symbols.contract(kind, name_of)?)
+        } else {
+            of(kind.contract())
+        }
+    };
+    match typed(edge.from, true).or_else(|| typed(edge.to, false)) {
+        // A missing declaration leaves only the shape as evidence: several
+        // connections into one input can only be execution.
+        Some(ValueType::Unknown) | None => {
+            let arriving = graph.edges.iter().filter(|other| other.to == edge.to);
+            arriving.count() > 1
+        }
+        Some(ty) => ty == ValueType::Execution,
+    }
+}
 
 pub(super) fn take_apart(data: &DocumentData) -> Parts {
     let mut parts = Parts::new();
@@ -114,8 +155,14 @@ pub(super) fn take_apart(data: &DocumentData) -> Parts {
             parts.insert(Subject::Layout(graph, node.id), layout);
         }
         for edge in &named.data.edges {
-            let at = Subject::Input(graph, edge.to.0, edge.to.1);
-            parts.insert(at, Value::Input(edge.from.0, edge.from.1));
+            let ((source, output), (target, input)) = (edge.from, edge.to);
+            if is_execution(data, &named.data, edge) {
+                let at = Subject::Output(graph, source, output);
+                parts.insert(at, Value::Output(target, input));
+            } else {
+                let at = Subject::Input(graph, target, input);
+                parts.insert(at, Value::Input(source, output));
+            }
         }
         for frame in &named.data.frames {
             let value = Value::Frame(frame.clone());
@@ -123,6 +170,19 @@ pub(super) fn take_apart(data: &DocumentData) -> Parts {
         }
     }
     parts
+}
+
+/// The output and the input a connection subject joins.
+pub(super) fn ends(subject: Subject, value: &Value) -> Option<((usize, Pin), (usize, Pin))> {
+    match (subject, value) {
+        (Subject::Input(_, target, input), Value::Input(source, output)) => {
+            Some(((*source, *output), (target, input)))
+        }
+        (Subject::Output(_, source, output), Value::Output(target, input)) => {
+            Some(((source, output), (*target, *input)))
+        }
+        _ => None,
+    }
 }
 
 fn declare(symbols: &mut Symbols, declared: &Declared) {
@@ -144,7 +204,7 @@ pub(super) fn put_together(
     parts: &Parts,
     local: &DocumentData,
     external: &DocumentData,
-) -> DocumentData {
+) -> Result<DocumentData, MergeError> {
     let mut merged = DocumentData {
         id: local.id,
         next_graph: local.next_graph.max(external.next_graph),
@@ -172,10 +232,10 @@ pub(super) fn put_together(
         merged.graphs.push(NamedGraph {
             id: source.id,
             name: name.clone(),
-            data: graph_data(parts, source.id, local, external),
+            data: graph_data(parts, source.id, local, external)?,
         });
     }
-    merged
+    Ok(merged)
 }
 
 fn graph_data(
@@ -183,7 +243,7 @@ fn graph_data(
     graph: GraphId,
     local: &DocumentData,
     external: &DocumentData,
-) -> GraphData {
+) -> Result<GraphData, MergeError> {
     let find = |data: &DocumentData| {
         let found = data.graphs.iter().find(|named| named.id == graph);
         found.map(|named| named.data.clone())
@@ -230,8 +290,13 @@ fn graph_data(
                     literal: literal.clone(),
                 });
             }
-            (Subject::Input(at, node, pin), Value::Input(source, output)) if *at == graph => {
-                let (from, to) = ((*source, *output), (*node, *pin));
+            (
+                Subject::Input(at, ..) | Subject::Output(at, ..),
+                Value::Input(..) | Value::Output(..),
+            ) if *at == graph => {
+                let Some((from, to)) = ends(*subject, value) else {
+                    continue;
+                };
                 let same = |edge: &&EdgeRecord| edge.from == from && edge.to == to;
                 let kept = own.iter().chain(&other);
                 let kept = kept.flat_map(|data| &data.edges).find(same);
@@ -249,7 +314,8 @@ fn graph_data(
         }
     }
     for (from, to) in unnumbered {
-        data.counters.edges += 1;
+        let next = data.counters.edges.checked_add(1);
+        data.counters.edges = next.ok_or(MergeError::Exhausted)?;
         data.edges.push(EdgeRecord {
             id: data.counters.edges,
             from,
@@ -263,5 +329,5 @@ fn graph_data(
             .members
             .retain(|member| nodes.iter().any(|node| node.id == *member));
     }
-    data
+    Ok(data)
 }

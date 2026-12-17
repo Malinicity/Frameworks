@@ -3,11 +3,12 @@ mod document;
 mod fragment;
 mod frame;
 mod history;
-mod incoming;
 mod kind;
 mod literal;
 mod node;
+mod nominals;
 mod session;
+mod slots;
 mod value;
 
 pub use contract::{Contract, MAX_PORTS, Pin, PinSpec, SymbolId};
@@ -17,6 +18,7 @@ pub use frame::{CommentFrame, FrameId, FrameRect, MembershipEdit};
 pub use kind::{Kind, Operation};
 pub use literal::{Float, Literal, LiteralError, MAX_DEPTH, MAX_TEXT, MAX_VALUES, key_order};
 pub use node::{EdgeId, Endpoint, Node, NodeId, NodeTemplate, Position, Properties, Target};
+pub(crate) use nominals::Nominals;
 pub use session::{
     Counters, DisconnectScope, EdgeRecord, Edit, FrameRecord, GraphData, GraphError, ImportError,
     NodeRecord, Revision, Session,

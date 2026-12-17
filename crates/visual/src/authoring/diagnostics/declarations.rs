@@ -70,6 +70,11 @@ impl Authoring {
                     variable.id,
                 );
             }
+            // A local may start without a value; where it is read is checked.
+            let local = matches!(variable.scope, Scope::Local(_));
+            if !local && !symbols.is_complete(&variable.default) {
+                report(Code::MissingValue, first, variable.id);
+            }
         }
         for structure in &symbols.structures {
             for field in &structure.fields {
@@ -98,9 +103,12 @@ impl Authoring {
         }
         for import in &symbols.imports {
             match self.imported_class(import.id, open) {
-                Some(ImportedClass::Unavailable) => {
-                    report(Code::UnavailableImport, first, import.id);
-                }
+                Some(
+                    ImportedClass::Unavailable
+                    | ImportedClass::Resolved {
+                        complete: false, ..
+                    },
+                ) => report(Code::UnavailableImport, first, import.id),
                 Some(ImportedClass::Missing) => report(Code::MissingImport, first, import.id),
                 Some(ImportedClass::Resolved { .. }) | None => {}
             }
@@ -164,4 +172,29 @@ fn unconnected(
         pin: Some(pin),
         symbol: Some(symbol),
     }
+}
+
+/// Whether a node of `kind` waits: it is a step that does, or a use of a macro
+/// or collapsed graph that holds one, however deep.
+pub(in crate::authoring) fn suspends(document: &Authoring, kind: Kind) -> bool {
+    let Kind::Expand(used) = kind else {
+        return kind == Kind::Delay;
+    };
+    let mut seen = Vec::from([used]);
+    let mut next = 0;
+    while let Some(current) = seen.get(next).copied() {
+        next += 1;
+        let body = document.symbols.expansion(current);
+        let Some(session) = body.and_then(|item| document.session(item.graph)) else {
+            continue;
+        };
+        for node in session.graph().nodes() {
+            match node.kind() {
+                Kind::Delay => return true,
+                Kind::Expand(inner) if !seen.contains(&inner) => seen.push(inner),
+                _ => {}
+            }
+        }
+    }
+    false
 }

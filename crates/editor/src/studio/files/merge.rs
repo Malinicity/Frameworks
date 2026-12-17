@@ -24,6 +24,15 @@ pub struct Request {
     result: Result<Loaded, StoreError>,
 }
 
+/// An accepted review, waiting to hear that the file is still the one
+/// reviewed.
+#[derive(Clone, Debug)]
+pub struct Recheck {
+    operation: u64,
+    found: Result<Base, StoreError>,
+    review: Review,
+}
+
 /// One subject both sides changed, and the side the user has chosen for it.
 #[derive(Clone, Debug)]
 pub struct Clash {
@@ -46,9 +55,32 @@ pub struct Review {
     /// Where each conflict and then each incoming change is in this document,
     /// or nothing for what only the file has.
     places: Vec<Option<Subject>>,
+    local: Arc<DocumentData>,
+    /// What the chosen sides would remove without either side having
+    /// deleted it.
+    pub losses: Vec<String>,
+    /// Whether the user has confirmed once with those losses on screen.
+    pub acknowledged: bool,
 }
 
 impl Review {
+    fn sides(&self) -> Vec<Side> {
+        self.clashes.iter().map(|clash| clash.side).collect()
+    }
+
+    /// Work out what the sides chosen now take with them. A new answer has not
+    /// been acknowledged.
+    fn weigh(&mut self) {
+        self.acknowledged = false;
+        self.losses.clear();
+        let Ok(lost) = self.proposal.consequences(&self.sides()) else {
+            return;
+        };
+        let sides = [self.proposal.external(), &*self.local];
+        let named = lost.into_iter().map(|subject| describe(sides, subject));
+        self.losses.extend(named);
+    }
+
     pub fn path(&self) -> &std::path::Path {
         &self.path
     }
@@ -95,7 +127,10 @@ fn holds(data: &DocumentData, subject: Subject) -> bool {
     match subject {
         Subject::Declaration(id) => declared_name(data, id).is_some(),
         Subject::Graph(id) | Subject::Frame(id, _) => graph(id).is_some(),
-        Subject::Node(id, node) | Subject::Layout(id, node) | Subject::Input(id, node, _) => {
+        Subject::Node(id, node)
+        | Subject::Layout(id, node)
+        | Subject::Input(id, node, _)
+        | Subject::Output(id, node, _) => {
             let nodes = graph(id).map(|graph| graph.data.nodes.iter());
             nodes.is_some_and(|mut nodes| nodes.any(|held| held.id == node))
         }
@@ -128,6 +163,7 @@ fn describe(sides: [&DocumentData; 2], subject: Subject) -> String {
         Subject::Node(id, node) => ("Node ", id, node),
         Subject::Layout(id, node) => ("Position of node ", id, node),
         Subject::Input(id, node, _) => ("Connection into node ", id, node),
+        Subject::Output(id, node, _) => ("Connection out of node ", id, node),
         Subject::Frame(id, frame) => ("Frame ", id, frame),
     };
     let (what, id, index) = part;
@@ -248,7 +284,7 @@ impl Studio {
             })
             .collect();
         self.status = "Review the changes from the file";
-        self.files.dialog = Some(Dialog::Merge(Review {
+        let mut review = Review {
             key: request.key,
             version: request.version,
             base: loaded.base,
@@ -257,7 +293,12 @@ impl Studio {
             incoming,
             clashes,
             places,
-        }));
+            local: Arc::new(local),
+            losses: Vec::new(),
+            acknowledged: false,
+        };
+        review.weigh();
+        self.files.dialog = Some(Dialog::Merge(review));
         Task::none()
     }
 
@@ -270,6 +311,7 @@ impl Studio {
                 Side::Local => Side::External,
                 Side::External => Side::Local,
             };
+            review.weigh();
         }
         Task::none()
     }
@@ -291,7 +333,8 @@ impl Studio {
             }
             Subject::Node(graph, index)
             | Subject::Layout(graph, index)
-            | Subject::Input(graph, index, _) => {
+            | Subject::Input(graph, index, _)
+            | Subject::Output(graph, index, _) => {
                 let node = self.workspace.document().and_then(|document| {
                     let session = document.authoring().session(graph)?;
                     let mut nodes = session.graph().nodes();
@@ -306,16 +349,61 @@ impl Studio {
         shown
     }
 
-    pub(super) fn confirm_merge(&mut self, review: Review) -> Task<Message> {
+    /// Accept the open review. What it removes beyond the deletions either
+    /// side made is confirmed separately, and the file is read once more:
+    /// only the version that was reviewed is merged.
+    pub(super) fn confirm_merge(&mut self, mut review: Review) -> Task<Message> {
+        if !review.losses.is_empty() && !review.acknowledged {
+            review.acknowledged = true;
+            self.files.dialog = Some(Dialog::Merge(review));
+            self.status = "Check what this merge also removes, then confirm";
+            return Task::none();
+        }
+        let Some(operation) = self.files.next_operation() else {
+            self.status = GraphError::Exhausted.message();
+            return Task::none();
+        };
+        self.files.merging = Some(operation);
+        self.status = "Checking the file…";
+        let mut recheck = Recheck {
+            operation,
+            found: Err(StoreError::Interrupted),
+            review,
+        };
+        self.background(Action::MergeCheck(recheck.clone()), move || {
+            let loaded = storage::load(&Disk, &recheck.review.path);
+            recheck.found = loaded.map(|loaded| loaded.base);
+            Action::MergeCheck(recheck)
+        })
+    }
+
+    pub(super) fn finish_merge_check(&mut self, recheck: Recheck) -> Task<Message> {
+        if self.files.merging != Some(recheck.operation) {
+            return Task::none();
+        }
+        self.files.merging = None;
+        let review = recheck.review;
+        match recheck.found {
+            Ok(base) if base == review.base => {}
+            Ok(_) => {
+                return self.refuse_merge(
+                    "The file changed again while you were reviewing it. Merge again to see what it holds now.",
+                    &review.path,
+                );
+            }
+            Err(error) => return self.refuse_merge(error.message(), &review.path),
+        }
         let Some(document) = self.workspace.get(review.key) else {
             return Task::none();
         };
-        if !document.is_at(&review.version) || self.files.is_saving(review.key) {
+        if self.files.dialog.is_some()
+            || !document.is_at(&review.version)
+            || self.files.is_saving(review.key)
+        {
             self.status = "The document changed, so nothing was merged";
             return Task::none();
         }
-        let sides: Vec<Side> = review.clashes.iter().map(|clash| clash.side).collect();
-        let merged = match review.proposal.resolve(&sides) {
+        let merged = match review.proposal.resolve(&review.sides()) {
             Ok(data) => data,
             Err(error) => return self.refuse_merge(error.message(), &review.path),
         };

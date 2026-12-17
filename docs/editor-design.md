@@ -147,7 +147,7 @@ Remediation candidate: remove redundant opaque conversion (Q01); clamp frame siz
 
 ## Native remediation continuation
 
-Owner-provided verification of e191bc6e32029e5c281c09407dc77cfcf057822b: Rustfmt, scoped visual gate, all 36 tests, workspace Clippy with warnings denied and locked editor build PASS; native Godot tests and export NOT_RUN. See [Editor_Retest.md](Editor_Retest.md) for recovered Codex evidence and the current acceptance ledger.
+Owner-provided verification of e52c5de7058f8f929620921eec90a18828b867d4: Rustfmt, scoped visual gate, all 36 tests, workspace Clippy with warnings denied and locked editor build PASS; native Godot tests and export NOT_RUN. See [Editor_Retest.md](Editor_Retest.md) for recovered evidence and the current acceptance ledger.
 
 The follow-up fixes a presentation/input mismatch rather than changing domain semantics. Node and pin targeting now resolves a single reverse-painter-order hit; within that node the closest pin wins. Context wire targeting chooses the closest sampled curve with stable reverse EdgeId tie-breaking. Coincident draw-order groups retain their suppressed member identities for selection outlines; the graph, selection, transaction history and editable identities are not deduplicated. The dock's scroll callback carries the current dock and graph identity, and a context switch resets both widget scroll and the virtual window. Reference columns share available width. These changes retain the preceding cache and viewport optimizations.
 
@@ -252,7 +252,7 @@ Frameworks is Rust-first and compiles ahead of time (NO-RUNTIME-VM, ratified by 
 - **Refactoring is planned, then committed.** A change produces a `Plan` bound to the open instance of the document and its current stamp, with its `Impact` (what it would remove, including the body and locals of a deleted function). The instance identity is not stored: the same file opened again is another instance. A plan with no impact applies at once. A destructive plan is shown first, has no default confirm key, and cancelling it changes nothing. A committed plan is one history step across all affected graphs, and a plan made against older content is refused.
 - **All or nothing.** A commit prepares every affected graph before it changes the first one, and undo and redo admit every graph of a step before moving any. A refusal leaves content, revisions and both directions of history unchanged.
 - **Budgets are admitted before publication.** A graph holds at most 32,768 connections. A document records at most 16,384 undoable steps, of which at most 4,096 change graphs or declarations, and each graph session keeps its own history limit. Editing, pasting, promotion, reading and writing ask the same rules; a refused operation consumes nothing and names the limit. Text values hold at most 4,096 characters wherever they are stored.
-- **Incomplete is valid.** Missing connections, a missing Return or a reference to a deleted declaration can be saved. Pins of a node whose declaration is missing have the type `unknown`: their stored connections are kept and drawn, and no new connection is admitted to them. Diagnostics `FW0001`–`FW0009` are computed from the document and never stored; recursion is a warning and the rest are errors. Structurally invalid content (duplicate identities, counters below a stored identity, type-mismatched links) rejects the file.
+- **Incomplete is valid.** Missing connections, a missing Return or a reference to a deleted declaration can be saved. Pins of a node whose declaration is missing have the type `unknown`: their stored connections are kept and drawn, and no new connection is admitted to them. Diagnostics are computed from the document and never stored; of the first nine, `FW0001`–`FW0009`, recursion is a warning and the rest are errors. Structurally invalid content (duplicate identities, counters below a stored identity, type-mismatched links) rejects the file.
 - **References** are computed from the document on demand and keyed by its stamp. There is no persisted index.
 
 ### Persistence
@@ -305,12 +305,15 @@ Status: accepted 2026-12-17. Extends the semantic declarations ADR; everything t
 
 - **Types.** `DataType` adds `Struct(id)`, `Enum(id)`, `Object(id)`, `List(element)`, `Set(key)` and `Map(key, element)`. Types are nominal: two structures with the same fields are different types. Collections are homogeneous and do not nest directly; a structure can carry a collection field. Keys are `i64`, `bool`, `String` or an enumeration. A structure cannot contain itself by value.
 - **Values.** Typed literals are canonical: record fields by identity, set items and map keys sorted and unique. Nesting is bounded at 8 levels and 4,096 values.
-- **Classes.** Single inheritance, acyclic. A document is the implicit owner of declarations that name no class, so existing documents need no migration. Members have public, protected or private visibility, checked against the graph that uses them. An override names the inherited function by identity and must keep its signature. A class of another document is referenced through an explicit `import` record. It is resolved by both identities against the documents the caller supplies (the editor supplies the open ones) into the public and protected members of the class and of its bases; nothing is loaded or resolved by path. An import whose document is not supplied is FW0017, and one whose document no longer declares the class is FW0024.
+- **Classes.** Single inheritance, acyclic. A document is the implicit owner of declarations that name no class, so existing documents need no migration. Members have public, protected or private visibility, checked against the graph that uses them. An override names the inherited function by identity and must keep its signature. A class of another document is referenced through an explicit `import` record. It is resolved by both identities against the documents the caller supplies (the editor supplies the open ones) into the public and protected members of the class and of its bases; nothing is loaded or resolved by path. An import whose document is not supplied, or whose class inherits from one that cannot be resolved, is FW0017, and one whose document no longer declares the class is FW0024. Imported members are listed; they cannot be placed as nodes.
 - **Signals.** A signal is a typed declaration with parameters. Emit and Handler nodes derive their pins from it.
 - **Macros.** A macro owns a body graph and declares input and output tunnels that carry execution or data. A collapsed graph is the same thing with a parent graph. Macros cannot use themselves, directly or through another macro. They are not functions: they have no frame, no return and no runtime identity.
 - **Refactors.** Create, rename, edit ports/fields/cases/tunnels, move between owners, reparent, override, duplicate, delete, extract (collapse, function, macro), expand, split, recombine and replace are variants of the one `Refactor` plan. They share preview, impact, atomic commit and single-step undo.
-- **Analysis.** Diagnostics `FW0010`–`FW0024` add reachability, fall-through, unavailable values, unassigned locals, loops without exit, missing types, imports, overrides, visibility and macro findings. They are computed over authored graphs; no graph is executed.
-- **Merging.** `document::merge` compares base, local and external content by declaration, graph, node, position, input connection and frame. Changes on one side merge; a subject changed differently on both sides, or deleted on one and used on the other, is a conflict the user decides. The result is admitted like any document and applied as one refactor. The editor keeps the content a document and its file last had in common; an applied merge lets the next Save replace the file it read, and undoing the merge withdraws that.
+- **Connections.** A data input has at most one source and an execution output leads to at most one input, so a connection is owned by its input (data) or by its output (execution). An execution input may have several predecessors: each cable is selected, removed and undone on its own. Connecting, pasting, refactoring, reading and merging apply the same rule.
+- **Subtyping.** One compatibility rule, derived from the declarations of the document, admits a connection wherever it is made or read back: a reference to a class satisfies a reference to one of its bases *declared in the same document*. Nothing else converts implicitly. Collections are invariant (`list<Player>` is not a `list<Actor>`), and the lineage of an imported class is not known to the importing document, so an imported reference matches only itself.
+- **Analysis.** Diagnostics `FW0010`–`FW0027` add reachability, fall-through, unavailable values, unassigned locals, loops without exit, missing types, imports, overrides, visibility, macro findings, roots that execution does not start at (`FW0025`), missing values (`FW0026`) and steps that wait inside a function (`FW0027`). They are computed over authored graphs; no graph is executed.
+- **Three separate questions.** *Integrity* decides whether content can exist as a document at all: identities, counters, limits, pin existence, types of stored connections and connection ownership. A violation refuses the file, the edit or the merge candidate as a whole. *Diagnostics* describe an admitted document that is unfinished or suspect; it can still be edited and saved. *Compilability* is a future question for the compiler. The absence of error diagnostics is necessary for it and not sufficient: nothing here certifies that a document compiles, and an unavailable import (`FW0017`) or a connected placeholder (`FW0020`) in particular never authorizes a compiler to guess what the missing part does.
+- **Merging.** `document::merge` compares base, local and external content by declaration, graph, node, position, data input, execution output and frame. Changes on one side merge; a subject changed differently on both sides, or deleted on one and used on the other, is a conflict the user decides. Content that the decisions would remove without being asked about, because it belongs to something they delete, is listed before the merge is applied, and the file is read again at confirmation. The candidate passes the same admission as a file that is opened and is applied as one refactor. The editor keeps the content a document and its file last had in common; an applied merge lets the next Save replace the file it read, and undoing the merge withdraws that.
 
 ### Persistence
 
@@ -341,19 +344,54 @@ Type words are `struct=<id>`, `enum=<id>`, `object=<id>`, `list:<type>`, `set:<t
 
 ### Semantic input for the AOT compiler
 
-What a future compiler may assume about an admitted document without diagnostics of error severity. Nothing here is implemented as execution.
+What the authoring model guarantees to a future compiler about an admitted document without diagnostics of error severity, and what it does not. Nothing here is implemented as execution, and the absence of error diagnostics does not show that every node has a lowering.
 
-- **Argument order** is declaration order of ports. **Evaluation** of data inputs is left to right in that order, after the node is reached by execution; pure nodes are evaluated on demand by their consumers and have no effects, so a compiler may share or repeat them.
-- **Short-circuit** is not implied by any data node. Conditional evaluation exists only through execution nodes (Branch, Switch).
-- **Joins.** An execution input may have several predecessors. A value is available at a node only if its producer dominates the use (`FW0013`); there are no implicit phi values.
-- **Initialization.** Members start from their declared default. Locals must be assigned on every path before they are read (`FW0014`).
-- **Returns.** A function body that declares results reaches a Return on every path (`FW0011`); all Returns carry the full result list.
-- **Numeric behavior** (`i64` overflow, division by zero, float-to-integer casts) is not defined by the document model and is **backend-dependent** until the compiler ADR fixes it. There are no implicit conversions.
-- **Nominality.** Structure, enumeration and class compatibility is by identity; class references accept subclasses.
-- **Collections** have value semantics in authored data. Set and map literals are canonical; iteration order of runtime collections is **backend-dependent**.
-- **Scopes.** Locals are visible in their function body and the collapsed graphs inside it. **Macros** are expanded before lowering, once per use, with tunnels replaced by the connections of the use.
-- **Latency and effects.** No node in this catalog suspends. Effects happen only on nodes with execution pins; emitting a signal is an effect whose handler order is **backend-dependent**.
-- **Visibility and override** are resolved statically by identity. Whether dispatch of an overridden function is static or a vtable is a backend decision; it must not introduce a graph interpreter.
+Guaranteed, each with a test that shows the accepted and the refused or reported case (all under `crates/visual/tests/semantics/`):
+
+| Guarantee | Accepted | Refused or reported | Tests |
+| --- | --- | --- | --- |
+| **Cardinality.** One source per data input, one destination per execution output, any number of predecessors per execution input | Two branches into one Print | Two producers for one data input; one output sent to two inputs | `joins.rs` |
+| **Subtyping.** A class reference satisfies a reference to a base declared in the same document; collections are invariant | `Player` into an `Actor` input | `Actor` into a `Player` input; `list<Player>` into `list<Actor>`; lineage through an import | `subtyping.rs` |
+| **Imports.** A class of another document resolves to the list of its public and protected members. Imported members cannot be placed as nodes: calling or reading them is not supported | Listing `health` of an imported class | An import that is not supplied, or whose base chain cannot be resolved (`FW0017`); one that no longer exists (`FW0024`) | `imports.rs` |
+| **Returns.** In a function with results, every path that execution can take from its Entry ends at a Return with the full result list | A diamond where both sides return | An open execution output, also inside a collapsed graph, and a reached Switch with no cases (`FW0011`); no Return at all (`FW0008`); an event inside the body (`FW0025`) | `analysis.rs`, `paths.rs` |
+| **Definite assignment.** A local without a default has been written on every path that reaches a read of it, through collapsed graphs | Written before a collapsed read; written inside and read after | Written on one side of a branch, only inside a loop that may not run, by a Set with no value, or to a read-only local (`FW0014`) | `analysis.rs`, `assignment.rs` |
+| **Values.** `Absent`, a null class reference and a default are distinct and survive saving. A structure value is whole when every field is, by its value or the field's default | A member defaulting to `null`; an omitted argument whose default is whole | A member without a value, an unconnected argument without a default, a read literal without a value (`FW0026`) | `absence.rs` |
+| **Waiting.** A function runs to completion | A collapsed Print extracted into a function | Await Timer in a body or reached through a macro (`FW0027`), and extracting one into a function, also when collapsed | `suspension.rs` |
+
+Termination is **not** proved. A loop with an exit may still run forever; only a cycle with no exit is reported (`FW0015`).
+
+Already determined, and not open to a backend: there are no implicit conversions; declarations are resolved by identity; argument order is declaration order; there are no implicit phi values (`FW0013`); macros are expanded before lowering, once per use; visibility and overrides are resolved statically, and no choice of dispatch may introduce a graph interpreter.
+
+Current policy on `null`: every class-typed value may hold `null`; there is no non-null reference type. `null` therefore satisfies `FW0026`, and what happens when one is dereferenced is open (question 6).
+
+`FW0017` and `FW0020` describe authoring state. Neither authorizes compilation: a future compilation admission must refuse a required dependency that is not resolved and a reached node that has no lowering.
+
+What a node may do when it is lowered. Having no execution pins does not by itself make a node pure:
+
+| Class | Nodes | A compiler may |
+| --- | --- | --- |
+| Pure | literals, constants, arithmetic, comparison, Make, Break, field reads, `With`, collection queries | evaluate on demand for each consumer, share or repeat |
+| State read | `Get` of a variable, Get Health | evaluate for a consumer, but not cache, move or share across an effect that may write the state |
+| Ordered effect | `Set`, `Emit`, Print, `Call` (no call is known to be pure) and the other catalog nodes with execution pins | run exactly where execution reaches it, in order |
+| Latency | Await Timer (`Kind::Delay`, family "Async") | suspend and continue later; this is an authoring contract, no scheduler exists |
+| Placeholder | untyped Function and Macro nodes | nothing: they have no semantics |
+
+For example, in `Get score -> Add` followed by `Set score` and a second consumer of the same Get, the two consumers may observe different values, so a compiler may not evaluate the Get once for both.
+
+Open questions for the owner, to be decided in the compiler ADR before any code is generated. The document model takes no position on them, and each decision needs the stated test:
+
+| | Question | Alternatives | Decided when a test shows |
+| --- | --- | --- | --- |
+| 1 | `i64` overflow | trap; wrap; saturate | the result of `i64::MAX + 1` is the same in debug and release |
+| 2 | Division and remainder by zero | trap; a diagnostic plus a defined value; IEEE for floats only | `1 / 0` and `1.0 / 0.0` each have one stated outcome |
+| 3 | NaN and float-to-integer casts | saturating cast as in Rust `as`; checked cast with an execution output for failure | NaN and `1e40` cast to `i64` as stated |
+| 4 | Short-circuit | none, as today; dedicated And/Or nodes that short-circuit | a right operand that reads state is or is not evaluated, as stated |
+| 5 | Signal delivery | synchronous in registration order; queued to the end of the frame | two handlers that append to one list leave it in the stated order |
+| 6 | References, `null`, recursion | checked access; non-null types; recursion allowed, bounded or refused | a call through `null` and an unbounded self-call each have the stated outcome |
+| 7 | Effects while waiting | others may interleave; the graph instance is locked; cancellation on destruction | a variable written by another event during a wait is or is not seen after it |
+| 8 | Values, aliases and iteration | copy on assignment; shared references; ordered or unordered maps | mutating a copied list does or does not change the original; map iteration order is as stated |
+
+Pending, outside the current authoring model or not addressed yet: nested collections; imported members as placeable nodes; subtyping through imported classes; purity of a called function as a declared property; definite assignment for members; an editor control that sets a class-typed default to `null`; transactions over several documents; preserving unknown records opaquely; the historical backend; DPI and screen-reader verification; Godot integration and export; and every obligation of the canon that belongs to the compiler or GAS_Core. No parity with Unreal Blueprint is claimed.
 
 ## Working with documents
 

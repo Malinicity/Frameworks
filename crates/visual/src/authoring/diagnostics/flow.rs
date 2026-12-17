@@ -6,12 +6,14 @@
 //! which loops cannot be left, and whether a value or a local variable is
 //! available where it is read. Nothing is executed.
 
+mod assignment;
 mod dominance;
 
 use super::{Code, Diagnostic};
 use crate::authoring::Authoring;
 use crate::document::GraphId;
 use crate::graph::{Graph, Kind, Literal, Node, Pin, SymbolId, ValueType};
+use assignment::{Assignment, variables_read};
 use dominance::Dominators;
 
 /// The execution structure of a graph, over dense node indices.
@@ -24,11 +26,15 @@ struct Flow<'a> {
     /// Whether the node takes part in execution at all.
     runs: Vec<bool>,
     roots: Vec<usize>,
+    /// Nodes shaped like a root that execution of this graph does not start at.
+    misplaced: Vec<usize>,
     reached: Vec<bool>,
 }
 
 impl<'a> Flow<'a> {
-    fn of(graph: &'a Graph) -> Self {
+    /// The flow of `graph`, where `starts` tells which roots execution
+    /// begins at.
+    fn of(graph: &'a Graph, starts: impl Fn(Kind) -> bool) -> Self {
         let nodes: Vec<&Node> = graph.nodes().collect();
         let index = |id| nodes.binary_search_by_key(&id, |node| node.id()).ok();
         let mut exits: Vec<Vec<(Pin, Option<usize>)>> = nodes
@@ -68,13 +74,11 @@ impl<'a> Flow<'a> {
             .zip(&exits)
             .map(|(entered, exits)| *entered || !exits.is_empty())
             .collect();
-        let roots = entered
-            .iter()
-            .zip(&exits)
-            .enumerate()
-            .filter(|(_, (entered, exits))| !**entered && !exits.is_empty())
+        let shaped = entered.iter().zip(&exits).enumerate();
+        let shaped = shaped.filter(|(_, (entered, exits))| !**entered && !exits.is_empty());
+        let (roots, misplaced): (Vec<usize>, Vec<usize>) = shaped
             .map(|(index, _)| index)
-            .collect();
+            .partition(|index| nodes.get(*index).is_some_and(|node| starts(node.kind())));
         let mut flow = Self {
             reached: vec![false; nodes.len()],
             nodes,
@@ -82,6 +86,7 @@ impl<'a> Flow<'a> {
             reads,
             runs,
             roots,
+            misplaced,
         };
         flow.reach();
         flow
@@ -167,47 +172,35 @@ impl<'a> Flow<'a> {
         }
         found
     }
-
-    /// For each node, whether `local` has been written on every path that
-    /// arrives at it.
-    fn assigned(&self, local: SymbolId) -> Vec<bool> {
-        let mut before = vec![true; self.nodes.len()];
-        let mut pending = Vec::new();
-        for root in &self.roots {
-            if let Some(state) = before.get_mut(*root) {
-                *state = false;
-            }
-            pending.push(*root);
-        }
-        let mut visited = vec![false; self.nodes.len()];
-        while let Some(node) = pending.pop() {
-            if let Some(seen) = visited.get_mut(node) {
-                *seen = true;
-            }
-            let writes = self.kind(node) == Some(Kind::Set(local));
-            let after = writes || before.get(node).copied() == Some(true);
-            for target in self.targets(node) {
-                let fresh = visited.get(target).copied() == Some(false);
-                let Some(state) = before.get_mut(target) else {
-                    continue;
-                };
-                let weakened = *state && !after;
-                if weakened {
-                    *state = false;
-                }
-                if weakened || fresh {
-                    pending.push(target);
-                }
-            }
-        }
-        before
-    }
 }
 
 impl Authoring {
+    /// Whether reaching a node of `kind` that has no execution outputs ends a
+    /// function without returning. A Return does return, and the end of a
+    /// collapsed graph, or a use of one, is judged by what it holds.
+    fn strands(&self, kind: Kind) -> bool {
+        match kind {
+            Kind::Return(_) | Kind::Outputs(_) => false,
+            Kind::Expand(used) => {
+                let item = self.symbols.expansion(used);
+                item.is_none_or(|item| item.parent.is_none())
+            }
+            _ => true,
+        }
+    }
+
     pub(super) fn check_flow(&self, id: GraphId, graph: &Graph, found: &mut Vec<Diagnostic>) {
-        let flow = Flow::of(graph);
-        if flow.roots.is_empty() {
+        let owner = self.symbols.function_of(id).map(|function| function.id);
+        let boundary = self.symbols.macro_of(id).map(|item| item.id);
+        let flow = Flow::of(graph, |kind| match (owner, boundary) {
+            (Some(function), _) => kind == Kind::Entry(function),
+            (None, Some(body)) => kind == Kind::Inputs(body),
+            (None, None) => true,
+        });
+        // Reachability is a claim about a body: in a free graph a node may be
+        // waiting for an event that has not been placed yet.
+        let body = owner.is_some() || boundary.is_some();
+        if flow.roots.is_empty() && !body {
             return;
         }
         let mut report = |code, node: usize, pin: Option<Pin>| {
@@ -221,15 +214,20 @@ impl Authoring {
                 });
             }
         };
+        for node in &flow.misplaced {
+            report(Code::MisplacedRoot, *node, None);
+        }
         let home = self.symbols.home(id);
         let function = self.symbols.function_of(home);
-        // Reachability is a claim about a body: in a free graph a node may be
-        // waiting for an event that has not been placed yet. A body without
-        // any Return is reported once, by FW0008, not at every open end.
-        let body = function.is_some() || self.symbols.macro_of(id).is_some();
-        let returns = self.symbols.function_of(id).is_some_and(|declared| {
+        // A collapsed graph is part of the body it was collapsed in, so a path
+        // that ends inside it ends the function. A body without any Return is
+        // reported once, by FW0008, not at every open end.
+        let returns = function.is_some_and(|declared| {
             let exit = Kind::Return(declared.id);
-            !declared.outputs.is_empty() && flow.nodes.iter().any(|n| n.kind() == exit)
+            let holds = self
+                .session(home)
+                .is_some_and(|session| session.graph().nodes().any(|node| node.kind() == exit));
+            !declared.outputs.is_empty() && holds
         });
         for (node, exits) in flow.exits.iter().enumerate() {
             if flow.runs.get(node).copied() != Some(true) {
@@ -246,6 +244,9 @@ impl Authoring {
                 continue;
             }
             if returns {
+                if exits.is_empty() && flow.kind(node).is_some_and(|kind| self.strands(kind)) {
+                    report(Code::FallThrough, node, None);
+                }
                 for (pin, target) in exits {
                     if target.is_none() {
                         report(Code::FallThrough, node, Some(*pin));
@@ -257,14 +258,14 @@ impl Authoring {
             report(Code::EndlessLoop, node, None);
         }
         let dominators = Dominators::of(&flow);
-        let locals: Vec<(SymbolId, Vec<bool>)> = match function {
-            Some(function) if function.graph == id => self
+        let mut locals: Vec<(SymbolId, Assignment<'_>)> = match function {
+            Some(function) => self
                 .symbols
                 .locals(function.id)
                 .filter(|local| matches!(local.default, Literal::Absent(_)))
-                .map(|local| (local.id, flow.assigned(local.id)))
+                .map(|local| (local.id, Assignment::of(self, local.id)))
                 .collect(),
-            _ => Vec::new(),
+            None => Vec::new(),
         };
         for node in 0..flow.nodes.len() {
             if !flow.is_reached(node) {
@@ -275,12 +276,15 @@ impl Authoring {
                 if produced && !dominators.strictly(source, node) {
                     report(Code::UnavailableValue, node, Some(pin));
                 }
-                let Some(Kind::Get(read)) = flow.kind(source) else {
+                let (Some(reader), Some(kind)) = (flow.nodes.get(node), flow.kind(source)) else {
                     continue;
                 };
-                let state = locals.iter().find(|(local, _)| *local == read);
-                if state.is_some_and(|(_, before)| before.get(node).copied() == Some(false)) {
-                    report(Code::UnassignedLocal, node, Some(pin));
+                for read in variables_read(self, kind) {
+                    let state = locals.iter_mut().find(|(local, _)| *local == read);
+                    if state.is_some_and(|(_, state)| !state.before(id, reader.id())) {
+                        report(Code::UnassignedLocal, node, Some(pin));
+                        break;
+                    }
                 }
             }
         }

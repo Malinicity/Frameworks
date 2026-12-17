@@ -5,7 +5,7 @@
 use super::{Draft, Impact, Plan};
 use crate::authoring::{Authoring, Slot, StructureError};
 use crate::document::{GraphId, same_name, valid_graph_name};
-use crate::graph::{Literal, Node, NodeId, Rewrite, SymbolId, ValueType};
+use crate::graph::{Literal, Node, NodeId, Nominals, Rewrite, SymbolId, ValueType};
 use crate::semantic::{Carries, Symbols};
 use std::sync::Arc;
 
@@ -51,7 +51,9 @@ impl Authoring {
     /// that stays.
     pub(super) fn consequences(&self, mut draft: Draft) -> Result<Plan, StructureError> {
         let mut impact = draft.impact;
-        impact.values += conform_defaults(&mut draft.symbols);
+        if !draft.adopted {
+            impact.values += conform_defaults(&mut draft.symbols);
+        }
         let orphaned = |value: &Literal| {
             let ty = value.data_type();
             self.symbols.declares_type(ty) && !draft.symbols.declares_type(ty)
@@ -70,9 +72,10 @@ impl Authoring {
                 impact.locals += self.symbols.locals(removed.id).count();
             }
         }
+        let nominals = draft.symbols.nominals();
         let mut rewrites = std::mem::take(&mut draft.rewrites);
         for slot in &self.slots {
-            if draft.remove.contains(&slot.id) {
+            if draft.adopted || draft.remove.contains(&slot.id) {
                 continue;
             }
             let position = rewrites.iter().position(|(graph, _)| *graph == slot.id);
@@ -80,7 +83,7 @@ impl Authoring {
                 Some(index) => std::mem::take(&mut rewrites.swap_remove(index).1),
                 None => Rewrite::default(),
             };
-            self.extend_rewrite(slot, &draft, &mut rewrite, &mut impact);
+            self.extend_rewrite(slot, (&draft, &nominals), &mut rewrite, &mut impact);
             if !rewrite.is_empty() {
                 rewrites.push((slot.id, rewrite));
             }
@@ -99,7 +102,7 @@ impl Authoring {
     fn extend_rewrite(
         &self,
         slot: &Slot,
-        draft: &Draft,
+        (draft, nominals): (&Draft, &Nominals),
         rewrite: &mut Rewrite,
         impact: &mut Impact,
     ) {
@@ -136,7 +139,7 @@ impl Authoring {
         let gone = |id: NodeId| rewrite.delete.binary_search(&id).is_ok();
         let mut disconnect = Vec::new();
         for link in graph.edges() {
-            if rewrite.disconnect.contains(&link.to) {
+            if rewrite.disconnect.contains(&(link.from, link.to)) {
                 impact.links += 1;
                 continue;
             }
@@ -168,8 +171,11 @@ impl Authoring {
             {
                 continue;
             }
-            if output.is_none() || output != input {
-                disconnect.push(link.to);
+            let fits = output
+                .zip(input)
+                .map(|(from, to)| nominals.carried(from, to));
+            if !matches!(fits, Some(Ok(_))) {
+                disconnect.push((link.from, link.to));
                 impact.links += 1;
             }
         }

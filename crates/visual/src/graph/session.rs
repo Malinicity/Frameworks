@@ -28,6 +28,8 @@ impl Revision {
 pub enum DisconnectScope {
     Node(NodeId),
     Output(Endpoint),
+    /// Every connection that arrives at one input.
+    Input(Endpoint),
 }
 
 impl DisconnectScope {
@@ -35,6 +37,7 @@ impl DisconnectScope {
         match self {
             Self::Node(id) => link.from.node == id || link.to.node == id,
             Self::Output(endpoint) => link.from == endpoint,
+            Self::Input(endpoint) => link.to == endpoint,
         }
     }
 }
@@ -50,6 +53,9 @@ pub enum Edit {
     Duplicate(NodeId),
     Paste(NodeTemplate, Position),
     Connect(Endpoint, Endpoint),
+    /// Remove the connection from the first endpoint to the second.
+    Unlink(Endpoint, Endpoint),
+    /// Remove what arrives at an input, when that is a single connection.
     Disconnect(Endpoint),
     DisconnectAll(DisconnectScope),
 }
@@ -120,6 +126,19 @@ impl Session {
     /// an earlier revision of this session is refused.
     pub fn renew(&mut self) -> Result<(), GraphError> {
         self.revision = self.next_revision(self.revision)?;
+        Ok(())
+    }
+
+    /// As [`Session::renew`], to a revision later than `other` as well, with
+    /// every node presented anew. For a session that takes the place of another
+    /// under the same graph identity.
+    pub(crate) fn renew_past(&mut self, other: Revision) -> Result<(), GraphError> {
+        let newest = self.revision.0.max(other.0);
+        let next = Revision(newest.checked_add(1).ok_or(GraphError::Exhausted)?);
+        self.revision = next;
+        for node in self.graph.nodes.iter_mut().flatten() {
+            node.appearance = next;
+        }
         Ok(())
     }
 
@@ -229,52 +248,15 @@ impl Session {
         })
     }
 
-    fn slots_where(
-        &self,
-        predicate: impl Fn(&super::Link) -> bool,
-    ) -> Result<Vec<SlotChange>, GraphError> {
-        let mut slots = Vec::new();
-        slots
-            .try_reserve_exact(self.graph.edges().filter(&predicate).count())
-            .map_err(|_| GraphError::Capacity)?;
-        slots.extend(self.graph.edges().filter(predicate).map(|link| SlotChange {
-            endpoint: link.to,
-            alternate: None,
-        }));
-        Ok(slots)
-    }
-
     fn delete(&self, id: NodeId) -> Result<Change, GraphError> {
         self.graph.node(id).ok_or(GraphError::MissingNode)?;
-        let outgoing = self.slots_where(|link| link.from.node == id && link.to.node != id)?;
+        let outgoing = self.slots_where(|slot, link| {
+            slot.node != id && (link.from.node == id || link.to.node == id)
+        })?;
         Ok(Change::Presence {
             node: (id, None),
             outgoing,
         })
-    }
-
-    fn disconnect_all(
-        &self,
-        scope: DisconnectScope,
-    ) -> Result<(Change, Option<NodeId>), GraphError> {
-        let id = match scope {
-            DisconnectScope::Node(id) => id,
-            DisconnectScope::Output(endpoint) => {
-                let node = self
-                    .graph
-                    .node(endpoint.node)
-                    .ok_or(GraphError::MissingNode)?;
-                node.output_type(endpoint.pin)
-                    .ok_or(GraphError::InvalidPin)?;
-                endpoint.node
-            }
-        };
-        self.graph.node(id).ok_or(GraphError::MissingNode)?;
-        let slots = self.slots_where(|link| scope.contains(link))?;
-        if slots.is_empty() {
-            return Err(GraphError::NoChange);
-        }
-        Ok((Change::Disconnect(slots), Some(id)))
     }
 
     fn prepare(&mut self, edit: Edit) -> Result<(Change, Option<NodeId>), GraphError> {
@@ -342,21 +324,8 @@ impl Session {
             Edit::Delete(id) => (self.delete(id)?, None),
             Edit::Connect(from, to) => (self.connect(from, to)?, Some(to.node)),
             Edit::DisconnectAll(scope) => return self.disconnect_all(scope),
-            Edit::Disconnect(endpoint) => {
-                if self.graph.incoming(endpoint)?.is_none() {
-                    return Err(GraphError::NoChange);
-                }
-                (
-                    Change::Links {
-                        primary: SlotChange {
-                            endpoint,
-                            alternate: None,
-                        },
-                        displaced: None,
-                    },
-                    Some(endpoint.node),
-                )
-            }
+            Edit::Unlink(from, to) => (self.unlink(from, to)?, Some(to.node)),
+            Edit::Disconnect(endpoint) => (self.disconnect(endpoint)?, Some(endpoint.node)),
         };
         Ok((change, selection))
     }

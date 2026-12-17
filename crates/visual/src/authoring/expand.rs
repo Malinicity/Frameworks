@@ -44,10 +44,13 @@ impl Authoring {
         for record in &moved {
             let kind = record.kind.renamed(rename);
             draft.symbols.visible(kind, graph)?;
-            let offset = |value: i32, from: i32, to: i32| to.saturating_add(value - from);
+            let offset = |value: i32, from: i32, to: i32| {
+                let moved = i64::from(to) + i64::from(value) - i64::from(from);
+                i32::try_from(moved).map_err(|_| GraphError::Exhausted)
+            };
             let position = Position::new(
-                offset(record.position.x(), origin.x(), at.x()),
-                offset(record.position.y(), origin.y(), at.y()),
+                offset(record.position.x(), origin.x(), at.x())?,
+                offset(record.position.y(), origin.y(), at.y())?,
             );
             let mut template = NodeTemplate::recorded(record, kind, position);
             if kind.is_resolved() {
@@ -157,12 +160,13 @@ impl Inlining<'_> {
                         node: self.usage,
                         pin: tunnel,
                     };
-                    let source = outside.iter().find(|link| link.to == arriving);
+                    // Every path that entered the use enters what the tunnel led to.
+                    let before = connect.len();
                     let target = Wire::Inserted(to, pin(edge.to.1));
-                    match source {
-                        Some(link) => connect.push((Wire::Existing(link.from), target)),
-                        None if execution => {}
-                        None => return Err(refused(SelectionError::OpenTunnel)),
+                    let sources = outside.iter().filter(|link| link.to == arriving);
+                    connect.extend(sources.map(|link| (Wire::Existing(link.from), target)));
+                    if connect.len() == before && !execution {
+                        return Err(refused(SelectionError::OpenTunnel));
                     }
                     entered.push(tunnel);
                 }

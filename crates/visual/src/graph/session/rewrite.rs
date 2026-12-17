@@ -1,9 +1,14 @@
 //! One recorded change that combines node and link edits, for operations a
 //! document performs on behalf of a declaration.
 
+mod admission;
+
 use super::{Change, GraphError, Revision, Session, SlotChange};
-use crate::graph::node::Incoming;
-use crate::graph::{EdgeId, Endpoint, Literal, MAX_EDGES, Node, NodeId, NodeTemplate, Pin};
+use crate::graph::slots::Held;
+use crate::graph::{
+    Contract, EdgeId, Endpoint, Kind, Literal, Node, NodeId, NodeTemplate, Nominals, Pin,
+};
+use std::sync::Arc;
 
 /// One end of a connection a rewrite creates.
 #[derive(Clone, Copy, Debug)]
@@ -16,8 +21,8 @@ pub(crate) enum Wire {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Rewrite {
     pub delete: Vec<NodeId>,
-    /// Inputs of surviving nodes whose connection is removed.
-    pub disconnect: Vec<Endpoint>,
+    /// Connections that are removed, each named by its output and its input.
+    pub disconnect: Vec<(Endpoint, Endpoint)>,
     pub insert: Vec<NodeTemplate>,
     pub connect: Vec<(Wire, Wire)>,
     /// Replacement values for surviving literal nodes.
@@ -36,13 +41,6 @@ pub(crate) struct Staged {
 }
 
 impl Rewrite {
-    /// Whether the connection arriving at `to` from `from` goes away.
-    fn removes(&self, from: NodeId, to: Endpoint) -> bool {
-        self.delete.contains(&from)
-            || self.delete.contains(&to.node)
-            || self.disconnect.contains(&to)
-    }
-
     pub fn is_empty(&self) -> bool {
         self.delete.is_empty()
             && self.disconnect.is_empty()
@@ -53,96 +51,30 @@ impl Rewrite {
 }
 
 impl Session {
-    /// Whether [`Session::rewrite`] would find room and valid targets for
-    /// `rewrite`. Changes nothing, so a document can ask every session first.
+    /// [`Session::stage_with`] for a rewrite that changes no declaration.
+    #[cfg(test)]
     pub(crate) fn admits(&self, rewrite: &Rewrite) -> Result<(), GraphError> {
-        self.admit_edit(self.revision)?;
-        for id in &rewrite.delete {
-            self.graph.node(*id).ok_or(GraphError::MissingNode)?;
-        }
-        for endpoint in &rewrite.disconnect {
-            self.graph
-                .node(endpoint.node)
-                .ok_or(GraphError::MissingNode)?;
-        }
-        for (id, value) in &rewrite.literals {
-            let node = self.graph.node(*id).ok_or(GraphError::MissingNode)?;
-            let held = node.literal().ok_or(GraphError::InvalidLiteral)?;
-            if held.data_type() != value.data_type() || value.admit().is_err() {
-                return Err(GraphError::InvalidLiteral);
-            }
-        }
-        let total = self.graph.nodes.len().checked_add(rewrite.insert.len());
-        if total.is_none_or(|total| total > self.node_limit) {
-            return Err(GraphError::Capacity);
-        }
-        if !rewrite.connect.is_empty() {
-            let edges = self.graph.edges();
-            let removed = edges
-                .filter(|link| rewrite.removes(link.from.node, link.to))
-                .count();
-            if self.graph.link_count() - removed + rewrite.connect.len() > MAX_EDGES {
-                return Err(GraphError::TooManyConnections);
-            }
-        }
-        let links = u64::try_from(rewrite.connect.len()).map_err(|_| GraphError::Exhausted)?;
-        self.next_edge
-            .checked_add(links)
-            .ok_or(GraphError::Exhausted)?;
-        for (from, to) in &rewrite.connect {
-            let output = self.wire_output(rewrite, *from)?;
-            let input = match *to {
-                Wire::Existing(endpoint) => self
-                    .graph
-                    .node(endpoint.node)
-                    .and_then(|node| node.input_type(endpoint.pin)),
-                Wire::Inserted(index, pin) => rewrite
-                    .insert
-                    .get(index)
-                    .and_then(|template| template.contract().input(pin))
-                    .map(|spec| spec.ty),
-            };
-            if output != input.ok_or(GraphError::InvalidPin)? {
-                return Err(GraphError::IncompatibleType);
-            }
-        }
-        Ok(())
+        let nominals = Arc::clone(&self.graph.nominals);
+        self.stage_with(rewrite.clone(), |_| None, &nominals)
+            .map(drop)
     }
 
-    fn wire_output(
-        &self,
-        rewrite: &Rewrite,
-        wire: Wire,
-    ) -> Result<crate::graph::ValueType, GraphError> {
-        let found = match wire {
-            Wire::Existing(endpoint) => self
-                .graph
-                .node(endpoint.node)
-                .and_then(|node| node.output_type(endpoint.pin)),
-            Wire::Inserted(index, pin) => rewrite
-                .insert
-                .get(index)
-                .and_then(|template| template.contract().output(pin))
-                .map(|spec| spec.ty),
-        };
-        found.ok_or(GraphError::InvalidPin)
-    }
-
-    /// Prepare `rewrite` as one history entry. The graph, its history and its
+    /// Prepare `rewrite` as one history entry, admitted as the graph it leaves
+    /// behind. `declared` gives the contract a kind will present when the
+    /// declarations change with the rewrite. The graph, its history and its
     /// counters are untouched until the result is published.
-    pub(crate) fn stage(&self, rewrite: Rewrite) -> Result<Staged, GraphError> {
+    pub(crate) fn stage_with(
+        &self,
+        mut rewrite: Rewrite,
+        declared: impl Fn(Kind) -> Option<Arc<Contract>>,
+        nominals: &Nominals,
+    ) -> Result<Staged, GraphError> {
         let revision = self.admit_edit(self.revision)?;
-        self.admits(&rewrite)?;
+        rewrite.delete.sort_unstable();
+        rewrite.delete.dedup();
+        let writes = admission::writes(self, &rewrite, &declared, nominals)?;
         let start = self.graph.nodes.len();
-        let resolve = |wire: Wire| match wire {
-            Wire::Existing(endpoint) => endpoint,
-            Wire::Inserted(index, pin) => Endpoint {
-                node: NodeId(start + index),
-                pin,
-            },
-        };
         let mut nodes: Vec<(NodeId, Option<Node>)> = Vec::new();
-        let mut outgoing: Vec<SlotChange> = Vec::new();
         let mut inserted = Vec::new();
         for (index, template) in rewrite.insert.into_iter().enumerate() {
             let id = NodeId(start + index);
@@ -151,42 +83,28 @@ impl Session {
             nodes.push((id, Some(node)));
             inserted.push(id);
         }
+        let mut outgoing: Vec<SlotChange> = Vec::new();
         let mut next_edge = self.next_edge;
-        for (from, to) in rewrite.connect {
-            next_edge += 1;
-            let mut link = Some(Incoming {
+        for (slot, far) in writes.added {
+            next_edge = next_edge.checked_add(1).ok_or(GraphError::Exhausted)?;
+            let mut held = Some(Held {
                 id: EdgeId(next_edge),
-                source: resolve(from),
+                far,
             });
-            match to {
-                Wire::Inserted(index, pin) => {
-                    let node = nodes
-                        .get_mut(index)
-                        .and_then(|(_, node)| node.as_mut())
-                        .ok_or(GraphError::MissingNode)?;
-                    node.incoming.swap(pin, &mut link);
+            match slot.node.0.checked_sub(start) {
+                Some(index) => {
+                    let node = nodes.get_mut(index).and_then(|(_, node)| node.as_mut());
+                    let node = node.ok_or(GraphError::MissingNode)?;
+                    node.slots.swap(slot.side, slot.pin, &mut held);
                 }
-                Wire::Existing(endpoint) => outgoing.push(SlotChange {
-                    endpoint,
-                    alternate: link,
+                None => outgoing.push(SlotChange {
+                    slot,
+                    alternate: held,
                 }),
             }
         }
-        let gone = |id: NodeId| rewrite.delete.contains(&id);
-        // A connection made to an existing input already replaces whatever
-        // arrived there; clearing that input as well would undo it.
-        let replaced: Vec<Endpoint> = outgoing.iter().map(|change| change.endpoint).collect();
-        let mut cleared: Vec<Endpoint> = rewrite.disconnect;
-        for link in self.graph.edges() {
-            if gone(link.from.node) {
-                cleared.push(link.to);
-            }
-        }
-        cleared.retain(|endpoint| !gone(endpoint.node) && !replaced.contains(endpoint));
-        cleared.sort_unstable_by_key(|endpoint| endpoint.node);
-        cleared.dedup();
-        outgoing.extend(cleared.into_iter().map(|endpoint| SlotChange {
-            endpoint,
+        outgoing.extend(writes.cleared.into_iter().map(|slot| SlotChange {
+            slot,
             alternate: None,
         }));
         nodes.extend(rewrite.delete.iter().map(|id| (*id, None)));
@@ -225,8 +143,10 @@ impl Session {
     /// without a revision left to show the change keeps what it had.
     pub(crate) fn refresh(
         &mut self,
-        resolve: impl Fn(crate::graph::Kind) -> Option<std::sync::Arc<crate::graph::Contract>>,
+        resolve: impl Fn(Kind) -> Option<Arc<Contract>>,
+        nominals: &Arc<Nominals>,
     ) -> bool {
+        self.graph.nominals = Arc::clone(nominals);
         let Ok(revision) = self.next_revision(self.revision) else {
             return false;
         };
@@ -254,3 +174,6 @@ impl Session {
         changed
     }
 }
+
+#[cfg(test)]
+mod tests;

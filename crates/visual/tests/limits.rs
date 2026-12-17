@@ -1,4 +1,7 @@
-use visual::graph::{Edit, FrameRect, GraphError, Kind, Position, Properties, Session, Target};
+use visual::graph::{
+    Counters, EdgeRecord, Edit, Endpoint, FrameRect, GraphData, GraphError, ImportError, Kind,
+    MAX_EDGES, NodeRecord, Pin, Position, Properties, Session, Target,
+};
 
 #[test]
 fn every_kind_admits_every_node_edit_and_replays_history() -> Result<(), GraphError> {
@@ -146,5 +149,59 @@ fn stale_identities_and_rejections_consume_nothing() -> Result<(), GraphError> {
         .apply(revision, Edit::Add(Kind::Health, Position::new(0, 0)))?
         .ok_or(GraphError::MissingNode)?;
     assert_eq!(next.number(), gone.number() + 1);
+    Ok(())
+}
+
+#[test]
+fn predecessors_of_one_input_share_the_connection_budget() -> Result<(), ImportError> {
+    let sources = MAX_EDGES + 1;
+    let join = sources;
+    let spare = join + 1;
+    let record = |id| NodeRecord {
+        id,
+        kind: Kind::Death,
+        title: None,
+        position: Position::new(0, 0),
+        properties: Properties::default(),
+        literal: None,
+    };
+    let edge = |(from, id): (usize, u64)| EdgeRecord {
+        id,
+        from: (from, Pin::Next),
+        to: (join, Pin::Enter),
+    };
+    let data = GraphData {
+        counters: Counters {
+            nodes: spare + 1,
+            edges: u64::try_from(MAX_EDGES).map_err(|_| GraphError::Exhausted)?,
+            frames: 0,
+        },
+        nodes: (0..=spare).map(record).collect(),
+        edges: (0..MAX_EDGES).zip(1..).map(edge).collect(),
+        frames: Vec::new(),
+    };
+    let mut session = Session::restore(&data, spare + 1, 8)?;
+    let before = session.snapshot()?;
+    let find = |session: &Session, number: usize| {
+        let mut nodes = session.graph().nodes();
+        let found = nodes.find(|node| node.id().number() == number);
+        found.map(|node| node.id()).ok_or(GraphError::MissingNode)
+    };
+    let at = |node, pin| Endpoint { node, pin };
+    let input = at(find(&session, join)?, Pin::Enter);
+    let one_more = at(find(&session, MAX_EDGES)?, Pin::Next);
+    let refused = session.apply(session.revision(), Edit::Connect(one_more, input));
+    assert_eq!(refused, Err(GraphError::TooManyConnections));
+    assert!(session.snapshot()? == before);
+    assert!(!session.can_undo());
+    // Sending a connected output elsewhere adds nothing to the count.
+    let held = at(find(&session, 0)?, Pin::Next);
+    let elsewhere = at(find(&session, spare)?, Pin::Enter);
+    session.apply(session.revision(), Edit::Connect(held, elsewhere))?;
+    assert_eq!(session.graph().link_count(), MAX_EDGES);
+    assert_eq!(session.graph().sources(input).count(), MAX_EDGES - 1);
+    session.undo(session.revision())?;
+    // The identity the retarget spent stays spent; the connections are back.
+    assert!(session.snapshot()?.edges == before.edges);
     Ok(())
 }

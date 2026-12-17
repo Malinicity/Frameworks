@@ -7,6 +7,7 @@
 
 mod cut;
 
+use super::diagnostics::suspends;
 use super::plan::{Draft, Extraction};
 use super::{Authoring, SelectionError, StructureError};
 use crate::document::{GraphId, NamedGraph};
@@ -51,7 +52,7 @@ impl Authoring {
             .iter()
             .filter(|record| cut.holds(record.id))
             .collect();
-        admit_kinds(&records, into)?;
+        admit_kinds(self, &records, into)?;
         if into == Extraction::Function {
             cut.admit_call()?;
         }
@@ -175,13 +176,20 @@ impl Authoring {
     }
 }
 
-fn admit_kinds(records: &[&NodeRecord], into: Extraction) -> Result<(), StructureError> {
+fn admit_kinds(
+    document: &Authoring,
+    records: &[&NodeRecord],
+    into: Extraction,
+) -> Result<(), StructureError> {
     for record in records {
+        if into == Extraction::Function && suspends(document, record.kind) {
+            return Err(refused(SelectionError::Effects));
+        }
         match record.kind {
             Kind::Entry(_) | Kind::Return(_) | Kind::Inputs(_) | Kind::Outputs(_) => {
                 return Err(refused(SelectionError::Boundary));
             }
-            Kind::Handler(_) | Kind::Delay if into == Extraction::Function => {
+            Kind::Handler(_) if into == Extraction::Function => {
                 return Err(refused(SelectionError::Effects));
             }
             Kind::Handler(_) => return Err(refused(SelectionError::Boundary)),

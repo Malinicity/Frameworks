@@ -14,6 +14,8 @@ pub enum GraphError {
     InvalidLiteral,
     SelfConnection,
     DataCycle,
+    SeveralConnections,
+    Contended,
     InvalidTitle,
     InvalidSelection,
     NoChange,
@@ -42,6 +44,10 @@ impl GraphError {
             Self::InvalidLiteral => "That value does not match the node's type.",
             Self::SelfConnection => "Connect pins on different nodes.",
             Self::DataCycle => "Data dependencies cannot form a cycle.",
+            Self::SeveralConnections => {
+                "Several connections arrive here. Break one of them, or break all."
+            }
+            Self::Contended => "Two connections claim the same pin.",
             Self::InvalidTitle => "Enter a title of 1–80 characters.",
             Self::InvalidSelection => "Selection must contain unique ordered node identities.",
             Self::NoChange => "No document change.",

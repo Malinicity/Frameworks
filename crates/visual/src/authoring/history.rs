@@ -11,7 +11,7 @@ mod tests;
 
 use super::{Authoring, Slot};
 use crate::document::GraphId;
-use crate::graph::GraphError;
+use crate::graph::{GraphError, Revision};
 use crate::semantic::Symbols;
 
 /// Steps one document can undo. Room for all of them is reserved up front, so
@@ -25,10 +25,16 @@ pub(super) enum Change {
     /// The slot is held here while it is not part of the document.
     Presence {
         index: usize,
+        graph: GraphId,
         absent: Option<Box<Slot>>,
     },
     /// Holds whichever of the two names is not in use.
     Name { graph: GraphId, other: Box<str> },
+}
+
+/// The changes of a transaction in the order a move makes them.
+fn ordered(count: usize, backwards: bool) -> impl Iterator<Item = usize> {
+    (0..count).map(move |at| if backwards { count - 1 - at } else { at })
 }
 
 pub(super) struct Transaction {
@@ -153,7 +159,27 @@ impl Authoring {
         Ok(touched)
     }
 
-    /// Whether every part of `transaction` can move. Changes nothing.
+    /// The newest revision any session of `graph` has reached, whether it is
+    /// part of the document or held by the history.
+    pub(super) fn latest_revision(&self, graph: GraphId) -> Option<Revision> {
+        let held = self.history.iter().filter_map(|step| match step {
+            Step::Transaction(transaction) => Some(&transaction.changes),
+            Step::Graph(_) => None,
+        });
+        let absent = held.flatten().filter_map(|change| match change {
+            Change::Presence {
+                absent: Some(slot), ..
+            } => Some(&**slot),
+            _ => None,
+        });
+        let sessions = self.slots.iter().chain(absent);
+        let same = sessions.filter(|slot| slot.id == graph);
+        same.map(|slot| slot.session.revision())
+            .max_by_key(|revision| revision.number())
+    }
+
+    /// Whether every part of `transaction` can move, in the order
+    /// [`Authoring::travel`] moves it. Changes nothing.
     fn admits_travel(&self, transaction: &Transaction, backwards: bool) -> Result<(), GraphError> {
         for graph in &transaction.sessions {
             let session = self.session(*graph).ok_or(GraphError::StaleRevision)?;
@@ -165,26 +191,42 @@ impl Authoring {
                 slot.session.admits_travel(1, None)?;
             }
         }
-        let mut present = self.slots.len();
-        for change in &transaction.changes {
-            match change {
+        let mut present = Vec::new();
+        present
+            .try_reserve_exact(self.slots.len() + transaction.changes.len())
+            .map_err(|_| GraphError::Capacity)?;
+        present.extend(self.slots.iter().map(|slot| slot.id));
+        for at in ordered(transaction.changes.len(), backwards) {
+            match transaction
+                .changes
+                .get(at)
+                .ok_or(GraphError::StaleRevision)?
+            {
                 Change::Presence {
-                    absent: Some(slot), ..
+                    index,
+                    graph,
+                    absent: Some(slot),
                 } => {
+                    if slot.id != *graph || present.contains(graph) || *index > present.len() {
+                        return Err(GraphError::StaleRevision);
+                    }
                     slot.session.admits_travel(2, None)?;
-                    present += 1;
+                    present.insert(*index, *graph);
                 }
                 Change::Presence {
                     index,
+                    graph,
                     absent: None,
                 } => {
-                    if *index >= present {
+                    if present.get(*index) != Some(graph) {
                         return Err(GraphError::StaleRevision);
                     }
-                    present -= 1;
+                    present.remove(*index);
                 }
                 Change::Name { graph, .. } => {
-                    self.name(*graph).ok_or(GraphError::StaleRevision)?;
+                    if !present.contains(graph) {
+                        return Err(GraphError::StaleRevision);
+                    }
                 }
             }
         }
@@ -222,43 +264,40 @@ impl Authoring {
                 absent: Some(slot), ..
             } = change
             {
-                // Messages addressed to the graph as it was before it left
-                // must not reach it once it is back.
-                slot.session.renew()?;
+                // Messages addressed to the graph as it was before it left, or
+                // to the one that held its place, must not reach it.
+                match slots.iter().find(|present| present.id == slot.id) {
+                    Some(leaving) => slot.session.renew_past(leaving.session.revision())?,
+                    None => slot.session.renew()?,
+                }
             }
         }
         for graph in &transaction.sessions {
-            if let Some(slot) = slots.iter_mut().find(|slot| slot.id == *graph) {
-                let revision = slot.session.revision();
-                if backwards {
-                    slot.session.undo(revision)?;
-                } else {
-                    slot.session.redo(revision)?;
-                }
+            let slot = slots.iter_mut().find(|slot| slot.id == *graph);
+            let session = &mut slot.ok_or(GraphError::StaleRevision)?.session;
+            let revision = session.revision();
+            if backwards {
+                session.undo(revision)?;
+            } else {
+                session.redo(revision)?;
             }
         }
         let mut touched = transaction.sessions.first().copied();
         let count = transaction.changes.len();
-        for position in 0..count {
-            let at = if backwards {
-                count - 1 - position
-            } else {
-                position
-            };
-            let Some(change) = transaction.changes.get_mut(at) else {
-                continue;
-            };
+        for at in ordered(count, backwards) {
+            let change = transaction.changes.get_mut(at);
+            let change = change.ok_or(GraphError::StaleRevision)?;
             match change {
                 Change::Name { graph, other } => {
-                    if let Some(slot) = slots.iter_mut().find(|slot| slot.id == *graph) {
-                        std::mem::swap(&mut slot.name, other);
-                        touched = Some(*graph);
-                    }
+                    let slot = slots.iter_mut().find(|slot| slot.id == *graph);
+                    let slot = slot.ok_or(GraphError::StaleRevision)?;
+                    std::mem::swap(&mut slot.name, other);
+                    touched = Some(*graph);
                 }
-                Change::Presence { index, absent } => match absent.take() {
+                Change::Presence { index, absent, .. } => match absent.take() {
                     Some(slot) => {
                         touched = Some(slot.id);
-                        slots.insert((*index).min(slots.len()), *slot);
+                        slots.insert(*index, *slot);
                     }
                     None if *index < slots.len() => {
                         let slot = slots.remove(*index);

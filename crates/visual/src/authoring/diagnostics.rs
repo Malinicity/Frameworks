@@ -5,13 +5,13 @@
 
 use super::Authoring;
 use crate::document::{DocumentId, GraphId};
-use crate::graph::{GraphError, Kind, Node, NodeId, Pin, SymbolId, ValueType};
+use crate::graph::{Endpoint, Graph, GraphError, Kind, Node, NodeId, Pin, SymbolId, ValueType};
 use crate::semantic::Access;
 
 mod declarations;
 mod flow;
 
-pub(super) use declarations::expands;
+pub(super) use declarations::{expands, suspends};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Severity {
@@ -54,6 +54,9 @@ pub enum Code {
     RecursiveMacro,
     UnconnectedTunnel,
     MissingOutputs,
+    MisplacedRoot,
+    MissingValue,
+    SuspendingFunction,
 }
 
 impl Code {
@@ -93,6 +96,9 @@ impl Code {
             Self::RecursiveMacro => "FW0021",
             Self::UnconnectedTunnel => "FW0022",
             Self::MissingOutputs => "FW0023",
+            Self::MisplacedRoot => "FW0025",
+            Self::MissingValue => "FW0026",
+            Self::SuspendingFunction => "FW0027",
         }
     }
 
@@ -135,9 +141,18 @@ impl Code {
             Self::LegacyPlaceholder => {
                 "This placeholder is not a call. Replace it with a declared function or macro."
             }
+            Self::MissingValue => {
+                "This has no value yet. Give it a default, or connect the value it needs."
+            }
+            Self::SuspendingFunction => {
+                "A function runs to completion, and this step waits. Move it to an event graph."
+            }
             Self::RecursiveMacro => "This macro contains a use of itself and cannot be expanded.",
             Self::UnconnectedTunnel => "Connect a value to this output of the macro.",
             Self::MissingOutputs => "The macro declares outputs but has no Outputs node.",
+            Self::MisplacedRoot => {
+                "Execution does not start here. A function starts at its Entry and a macro at its Inputs."
+            }
         }
     }
 }
@@ -177,7 +192,8 @@ impl Authoring {
             };
             let mut entered = false;
             for node in session.graph().nodes() {
-                self.check_node(graph, node, &calls, &mut entered, &mut found);
+                let content = session.graph();
+                self.check_node((graph, content), node, &calls, &mut entered, &mut found);
             }
             self.check_flow(graph, session.graph(), &mut found);
         }
@@ -211,7 +227,7 @@ impl Authoring {
 
     fn check_node(
         &self,
-        graph: GraphId,
+        (graph, content): (GraphId, &Graph),
         node: &Node,
         calls: &Calls,
         entered: &mut bool,
@@ -232,10 +248,25 @@ impl Authoring {
             // An unconnected placeholder is inert; a connected one stands where
             // the author expects something to happen.
             let mut inputs = node.inputs().iter();
-            if inputs.any(|spec| node.incoming_from(spec.pin).is_some()) {
+            let fed = |pin| {
+                content.is_fed(Endpoint {
+                    node: node.id(),
+                    pin,
+                })
+            };
+            if inputs.any(|spec| fed(spec.pin)) {
                 report(Code::LegacyPlaceholder, None);
             }
             return;
+        }
+        if self.waits_in_a_function(graph, kind) {
+            report(Code::SuspendingFunction, None);
+        }
+        if let Some(value) = node.literal()
+            && !self.symbols.is_complete(value)
+            && content.edges().any(|link| link.from.node == node.id())
+        {
+            report(Code::MissingValue, None);
         }
         if !kind.is_resolved() {
             return;
@@ -246,6 +277,17 @@ impl Authoring {
             Err(GraphError::Inaccessible) => return report(Code::InaccessibleMember, None),
             Err(_) if kind.symbol().is_none() => return report(Code::MissingType, None),
             Err(_) => return report(Code::MissingDeclaration, None),
+        }
+        for spec in node.inputs() {
+            let supplied = self.symbols.input_default(kind, spec.pin);
+            let missing = supplied.is_some_and(|value| !self.symbols.is_complete(value));
+            let input = Endpoint {
+                node: node.id(),
+                pin: spec.pin,
+            };
+            if missing && !content.is_fed(input) {
+                report(Code::MissingValue, Some(spec.pin));
+            }
         }
         match kind {
             Kind::Set(id) => {
@@ -278,6 +320,21 @@ impl Authoring {
             }
             _ => {}
         }
+    }
+
+    /// Whether `kind`, placed in `graph`, makes a function wait. What a
+    /// collapsed graph holds is reported inside it, so only the step itself
+    /// and uses of reusable macros are.
+    fn waits_in_a_function(&self, graph: GraphId, kind: Kind) -> bool {
+        let collapsed = match kind {
+            Kind::Expand(used) => {
+                let item = self.symbols.expansion(used);
+                item.is_some_and(|item| item.parent.is_some())
+            }
+            _ => false,
+        };
+        let home = self.symbols.home(graph);
+        !collapsed && self.symbols.function_of(home).is_some() && declarations::suspends(self, kind)
     }
 
     fn calls(&self) -> Calls {
