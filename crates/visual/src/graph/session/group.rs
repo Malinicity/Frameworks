@@ -1,7 +1,8 @@
 use super::{Change, GraphError, Revision, Session};
+use crate::graph::document::carried;
 use crate::graph::fragment::validate_selection;
 use crate::graph::node::Incoming;
-use crate::graph::{EdgeId, Endpoint, Fragment, MAX_EDGES, Node, NodeId, Position};
+use crate::graph::{EdgeId, Endpoint, Fragment, MAX_EDGES, Node, NodeId, Position, ValueType};
 
 impl Session {
     pub fn move_nodes(
@@ -107,15 +108,26 @@ impl Session {
             ));
             ids.push(id);
         }
-        // A captured induced subgraph preserves the original admitted pin contracts,
-        // data acyclicity and execution cardinality. Remap identities exactly once.
+        // A captured induced subgraph preserves data acyclicity and execution
+        // cardinality. Its contracts may have changed since the capture, so each
+        // link is admitted again. Remap identities exactly once.
         for link in &fragment.links {
             let from = *ids.get(link.from).ok_or(GraphError::MissingNode)?;
+            let at = |index: usize| {
+                let (_, node) = nodes.get(index)?;
+                node.as_ref()
+            };
+            let source = at(link.from).ok_or(GraphError::MissingNode)?;
+            let output = source
+                .output_type(link.output)
+                .ok_or(GraphError::InvalidPin)?;
+            let input = at(link.to).ok_or(GraphError::MissingNode)?;
+            let input = input.input_type(link.input).ok_or(GraphError::InvalidPin)?;
+            if carried(output, input)? == ValueType::Unknown {
+                return Err(GraphError::Unresolved);
+            }
             let (_, target) = nodes.get_mut(link.to).ok_or(GraphError::MissingNode)?;
             let target = target.as_mut().ok_or(GraphError::MissingNode)?;
-            target
-                .input_type(link.input)
-                .ok_or(GraphError::InvalidPin)?;
             next_edge = next_edge.checked_add(1).ok_or(GraphError::Exhausted)?;
             let mut incoming = Some(Incoming {
                 id: EdgeId(next_edge),

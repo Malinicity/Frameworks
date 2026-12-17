@@ -186,6 +186,24 @@ fn a_change_that_cuts_connections_waits_for_a_decision() -> Outcome {
     Ok(())
 }
 
+/// Committing the plan has no task of its own, so the one unit of work the
+/// confirmation returns is the operation that focuses the canvas again.
+#[test]
+fn confirming_the_decision_gives_the_focus_back() -> Outcome {
+    let mut fixture = called()?;
+    let studio = &mut fixture.studio;
+    retype_parameter(studio, fixture.function);
+    let waiting = studio.update(Message::File(Action::Default));
+    assert!(matches!(studio.files.dialog, Some(Dialog::Impact { .. })));
+    assert_eq!(waiting.units(), 0);
+
+    let confirmed = studio.update(Message::File(Action::Confirm));
+    assert!(studio.files.dialog.is_none());
+    assert_eq!(links(studio), 0);
+    assert_eq!(confirmed.units(), 1);
+    Ok(())
+}
+
 #[test]
 fn nothing_behind_the_decision_can_change_the_document() -> Outcome {
     let mut fixture = called()?;

@@ -255,9 +255,11 @@ impl Authoring {
                 Some(contract) => contract.input(link.to.pin).map(|spec| spec.ty),
                 None => to.input_type(link.to.pin),
             };
-            // A missing declaration leaves no evidence against its connections.
-            let unknown = Some(ValueType::Unknown);
-            if output == unknown || input == unknown {
+            // A missing declaration leaves no evidence against the type of
+            // its connections. A port that is gone removes them regardless.
+            if let (Some(output), Some(input)) = (output, input)
+                && (output == ValueType::Unknown || input == ValueType::Unknown)
+            {
                 continue;
             }
             if output.is_none() || output != input {

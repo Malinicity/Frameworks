@@ -92,9 +92,25 @@ impl Graph {
         })
     }
 
-    /// The type a connection from `from` to `to` would carry. This is the one
-    /// compatibility rule: types match exactly, and conversions are nodes.
+    /// The type a new connection from `from` to `to` would carry. Nothing new
+    /// is connected to or from a node whose declaration is missing.
     pub fn connection_type(&self, from: Endpoint, to: Endpoint) -> Result<ValueType, GraphError> {
+        let missing = |id: NodeId| self.node(id).is_some_and(Node::is_missing);
+        match self.stored_type(from, to) {
+            Err(
+                error @ (GraphError::MissingNode
+                | GraphError::InvalidPin
+                | GraphError::SelfConnection),
+            ) => Err(error),
+            _ if missing(from.node) || missing(to.node) => Err(GraphError::Unresolved),
+            other => other,
+        }
+    }
+
+    /// The type a connection already stored in a document carries. It admits
+    /// what [`Graph::connection_type`] admits, and also keeps the connections
+    /// of a node whose declaration is missing.
+    pub fn stored_type(&self, from: Endpoint, to: Endpoint) -> Result<ValueType, GraphError> {
         let source = self.node(from.node).ok_or(GraphError::MissingNode)?;
         let target = self.node(to.node).ok_or(GraphError::MissingNode)?;
         let output = source.output_type(from.pin).ok_or(GraphError::InvalidPin)?;
@@ -102,32 +118,7 @@ impl Graph {
         if from.node == to.node {
             return Err(GraphError::SelfConnection);
         }
-        if output == ValueType::Unknown || input == ValueType::Unknown {
-            return Err(GraphError::Unresolved);
-        }
-        match (output, input) {
-            _ if output == input => Ok(output),
-            (ValueType::Integer, ValueType::Float) => Err(GraphError::NeedsConversion),
-            _ => Err(GraphError::IncompatibleType),
-        }
-    }
-
-    /// The type a connection already stored in a document carries. It admits
-    /// what [`Graph::connection_type`] admits, and also keeps a data
-    /// connection to or from a pin whose type is unknown.
-    pub fn stored_type(&self, from: Endpoint, to: Endpoint) -> Result<ValueType, GraphError> {
-        match self.connection_type(from, to) {
-            Err(GraphError::Unresolved) => {
-                let source = self.node(from.node).and_then(|n| n.output_type(from.pin));
-                let target = self.node(to.node).and_then(|n| n.input_type(to.pin));
-                if source == Some(ValueType::Execution) || target == Some(ValueType::Execution) {
-                    Err(GraphError::IncompatibleType)
-                } else {
-                    Ok(ValueType::Unknown)
-                }
-            }
-            other => other,
-        }
+        carried(output, input)
     }
 
     pub(super) fn incoming(&self, endpoint: Endpoint) -> Result<Option<Incoming>, GraphError> {
@@ -150,5 +141,17 @@ impl Graph {
         let leaving = usize::from(other.is_some());
         self.links = self.links - leaving + arriving;
         Ok(())
+    }
+}
+
+/// The one compatibility rule: types match exactly, and conversions are nodes.
+/// A data pin of unknown type gives no evidence against another data pin.
+pub(super) fn carried(output: ValueType, input: ValueType) -> Result<ValueType, GraphError> {
+    let execution = output == ValueType::Execution || input == ValueType::Execution;
+    match (output, input) {
+        (ValueType::Unknown, _) | (_, ValueType::Unknown) if !execution => Ok(ValueType::Unknown),
+        _ if output == input => Ok(output),
+        (ValueType::Integer, ValueType::Float) => Err(GraphError::NeedsConversion),
+        _ => Err(GraphError::IncompatibleType),
     }
 }

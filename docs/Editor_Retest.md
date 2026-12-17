@@ -621,3 +621,28 @@ The canvas focus fix has native evidence only; there is no automated test for it
 Base `e914c452f961ce3eb86e5bdcb692fb8110dcaffd`. The work is uncommitted in the working tree; `Cargo.toml`, `Cargo.lock` and the canon are unchanged; no production file exceeds 450 lines; `.claude/` and the stray `ive editor audit…` file were not touched.
 
 Next action: the owner reviews and commits. No roadmap work was started. This closes C01–C11 only; it does not declare the semantic phase or Blueprint parity complete.
+
+## Residual connection defects (2026-12-16)
+
+Base `c5f0641`. Scope: three defects left by the semantic integrity repair, and the missing regression test for its canvas focus fix. No native run, benchmark or ultrawide diagnosis was repeated. The contracts are the ones of C04 and C07, so the Orchestrator and Unreal research recorded above was reused.
+
+The tests in `crates/visual/tests/connections.rs` were run before any production change: 6 failed, 3 passed (the removed-parameter paste, already refused, and two preservation controls). Output in `artifacts/retest/semantic-residual/reproduction-before.txt`.
+
+| Defect | Reproduced as | Cause | Fix | Tests |
+|---|---|---|---|---|
+| Pasted links were not revalidated | A copy taken before a parameter was retyped, or a result removed, pasted with its old link | `paste_fragment` only checked that the input pin existed, after contracts had been refreshed | Each internal link needs both ports and passes the shared compatibility rule before anything is recorded | `a_copied_connection_into_a_retyped_parameter_is_not_pasted`, `a_copied_connection_from_a_removed_result_is_not_pasted`, `a_copied_connection_into_a_removed_parameter_is_not_pasted` (also: content, stamp and redo unchanged) |
+| A link to an Unknown port survived the removal of its other port | Removing a parameter fed by a missing Get, or a result feeding a missing Set, planned 0 removed links | `rewrite_of` skipped the link as soon as either end was Unknown, before looking for a missing port | Unknown only excuses a link whose two ports exist | `removing_a_parameter_removes_what_a_missing_declaration_fed_it`, `removing_a_result_removes_what_it_fed_a_missing_declaration` (counter, reopen, Undo, Redo), control `a_connection_from_a_missing_declaration_stays_while_its_port_does` |
+| New Execution links to or from a missing declaration were admitted | `Connect` returned `Ok` in both directions | `connection_type` recognised a missing declaration only by Unknown pin types, and its stored `Enter`/`Next` are Execution | The derived contract records that its declaration is missing; `connection_type` refuses such nodes and `stored_type` keeps admitting their stored links | `no_execution_connection_is_made_into_a_missing_declaration`, `no_execution_connection_is_made_from_a_missing_declaration`, control `stored_execution_connections_of_a_missing_declaration_are_kept` |
+
+Focus regression: `studio::declare::tests::confirming_the_decision_gives_the_focus_back`. It fails with the fix in `studio/update.rs` removed and passes with it. Iced does not expose the operation inside a `Task`, so the test asserts that confirming returns exactly one unit of work where the commit itself has none; it does not read the target widget id.
+
+### Gates
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all` / `cargo fmt --all -- --check` | PASS |
+| `cargo xtask visual` | `FRAMEWORKS_VISUAL_VERIFY_PASS`, 337 tests passed, 0 failed, 0 ignored (Godot, GUI and export NOT_RUN) |
+| `cargo lint` | `FRAMEWORKS_LINT_PASS` |
+| `cargo build --locked -p editor` | PASS |
+
+Uncommitted in the working tree. `Cargo.toml`, `Cargo.lock` and the canon are unchanged. Next action: the owner reviews and commits.
