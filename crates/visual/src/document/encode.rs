@@ -3,7 +3,7 @@
 use super::names::{TARGETS, TYPES, name, write_kind, write_pin};
 use super::{
     CATALOG_VERSION, DocumentData, FormatError, IMPLIED_COUNTER_SCHEMA, MAX_BYTES, MAX_EDGES,
-    MAX_GRAPHS, MAX_NODES, NamedGraph, Problem, SEMANTIC_SCHEMA, same_name, valid_graph_name,
+    MAX_NODES, NamedGraph, Problem, SEMANTIC_SCHEMA, valid_graph_name,
 };
 use crate::graph::{DataType, ImportError, Literal};
 use crate::semantic::{Access, Port, Scope, Symbols};
@@ -50,27 +50,17 @@ pub fn encode(document: &DocumentData) -> Result<String, FormatError> {
 /// Refuse to write what the decoder would refuse to read.
 fn admit(document: &DocumentData) -> Result<(), FormatError> {
     let graphs = &document.graphs;
-    if graphs.is_empty() {
-        return Err(whole(Problem::EmptyDocument));
-    }
-    if graphs.len() > MAX_GRAPHS {
-        return Err(whole(Problem::TooManyGraphs));
-    }
-    for (index, graph) in graphs.iter().enumerate() {
-        if !valid_graph_name(&graph.name) {
-            return Err(whole(Problem::InvalidName));
-        }
-        for other in graphs.iter().take(index) {
-            if other.id == graph.id {
-                return Err(whole(Problem::DuplicateGraph));
-            }
-            if same_name(&other.name, &graph.name) {
-                return Err(whole(Problem::NameTaken));
-            }
-        }
-        if graph.id.number() >= document.next_graph {
-            return Err(whole(Problem::GraphCounter));
-        }
+    document.admit_graphs().map_err(|error| {
+        whole(match error {
+            ImportError::EmptyDocument => Problem::EmptyDocument,
+            ImportError::TooManyGraphs => Problem::TooManyGraphs,
+            ImportError::DuplicateGraph => Problem::DuplicateGraph,
+            ImportError::GraphCounter => Problem::GraphCounter,
+            ImportError::GraphName => name_problem(graphs),
+            other => Problem::Import(other),
+        })
+    })?;
+    for graph in graphs {
         let data = &graph.data;
         if data.nodes.len() > MAX_NODES
             || data.edges.len() > MAX_EDGES
@@ -86,6 +76,14 @@ fn admit(document: &DocumentData) -> Result<(), FormatError> {
             .map_err(|error| whole(Problem::Import(error)))?;
     }
     document.admit_declarations().map_err(whole)
+}
+
+fn name_problem(graphs: &[NamedGraph]) -> Problem {
+    if graphs.iter().all(|graph| valid_graph_name(&graph.name)) {
+        Problem::NameTaken
+    } else {
+        Problem::InvalidName
+    }
 }
 
 const fn whole(problem: Problem) -> FormatError {

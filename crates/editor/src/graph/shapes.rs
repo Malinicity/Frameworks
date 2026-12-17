@@ -20,6 +20,7 @@ pub(super) fn tint(ty: ValueType) -> Color {
         ValueType::Integer => theme::colors().green,
         ValueType::Boolean => theme::colors().red,
         ValueType::Text => theme::colors().accent,
+        ValueType::Unknown => theme::colors().muted,
     }
 }
 

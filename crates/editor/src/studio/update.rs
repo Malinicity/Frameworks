@@ -15,11 +15,16 @@ impl Studio {
 
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
         let asked = self.files.dialog.is_some();
+        let deciding = matches!(self.files.dialog, Some(Dialog::Impact { .. }));
         let task = self.handle(message);
         self.follow_declarations();
         if !asked && matches!(self.files.dialog, Some(Dialog::Impact { .. })) {
             // A field behind the decision would otherwise capture Enter.
             return Task::batch([task, operation::focus(super::files::NO_FIELD_ID)]);
+        }
+        if deciding && self.files.dialog.is_none() {
+            // Undo is a canvas shortcut, and the decision took the focus.
+            return Task::batch([task, operation::focus(crate::graph::CANVAS_ID)]);
         }
         task
     }
@@ -272,7 +277,7 @@ impl Studio {
             Message::Add(kind) => {
                 let position = match self.add_position.take() {
                     Some(position) => position,
-                    None => self.next_position(),
+                    None => self.next_position(kind),
                 };
                 self.place(kind, position);
             }
@@ -309,8 +314,11 @@ impl Studio {
             Message::Explorer => self.explorer = !self.explorer,
             Message::Diagnostics => self.diagnostics = !self.diagnostics,
             Message::Validate => {
-                self.status =
-                    "Structural links valid by admission · language compilation unavailable";
+                self.status = if self.declarations.findings().is_empty() {
+                    "No findings in variables and functions · compilation is not available yet"
+                } else {
+                    "This document has findings, listed in Diagnostics · compilation is not available yet"
+                };
             }
             Message::About => {
                 self.status = "Frameworks · Rust / Iced 0.14.0 · Godot 4.8 target";

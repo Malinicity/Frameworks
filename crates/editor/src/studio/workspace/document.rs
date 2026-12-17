@@ -7,7 +7,7 @@
 use super::GraphTab;
 use crate::storage::{self, Base};
 use std::path::{Path, PathBuf};
-use visual::authoring::{Authoring, Outcome, Plan, Refactor, StructureError, Version};
+use visual::authoring::{Authoring, Editing, Outcome, Plan, Refactor, StructureError, Version};
 use visual::document::{DocumentData, DocumentId, GraphId};
 use visual::graph::{Fragment, GraphError, ImportError, Kind, NodeId, Position, Revision, Session};
 
@@ -17,6 +17,15 @@ use visual::graph::{Fragment, GraphError, ImportError, Kind, NodeId, Position, R
 pub struct Unverified {
     pub version: Version,
     pub binding: Binding,
+    /// Which publication of its document this is. The same bytes can be
+    /// published to the same file twice; a read-back answers for one of them.
+    ticket: u64,
+}
+
+impl Unverified {
+    pub const fn ticket(&self) -> u64 {
+        self.ticket
+    }
 }
 
 /// The file a document is saved to and the content last seen there.
@@ -34,6 +43,8 @@ pub struct Document {
     /// The content as the last confirmed publication wrote it.
     saved: Version,
     unverified: Option<Unverified>,
+    /// Publications of this document that could not be read back so far.
+    held: u64,
     /// The revision each graph had when it first appeared in this document.
     baselines: Vec<(GraphId, Revision)>,
     /// Content that exists only in memory or in a recovery draft.
@@ -47,9 +58,13 @@ impl Document {
         name: String,
         graphs: impl IntoIterator<Item = (Box<str>, Session)>,
         sample: bool,
-    ) -> Self {
+    ) -> Result<Self, GraphError> {
         let authoring = Authoring::new(storage::new_identity(), graphs);
-        Self::around(key, name, None, authoring, sample)
+        let authoring = authoring.map_err(|error| match error {
+            StructureError::Graph(error) => error,
+            _ => GraphError::Capacity,
+        })?;
+        Ok(Self::around(key, name, None, authoring, sample))
     }
 
     fn around(
@@ -66,6 +81,7 @@ impl Document {
             saved: authoring.version(),
             authoring,
             unverified: None,
+            held: 0,
             baselines: Vec::new(),
             unwritten: false,
             sample,
@@ -81,12 +97,7 @@ impl Document {
             visual::authoring::NODE_RESERVE,
             visual::authoring::HISTORY_RESERVE,
         )?;
-        Ok(Self::assemble(
-            key,
-            name,
-            [("Event Graph".into(), session)],
-            false,
-        ))
+        Self::assemble(key, name, [("Event Graph".into(), session)], false)
     }
 
     pub(super) fn restore(
@@ -131,8 +142,13 @@ impl Document {
         self.unverified.as_ref()
     }
 
-    pub fn hold_unverified(&mut self, publication: Unverified) {
-        self.unverified = Some(publication);
+    pub fn hold_unverified(&mut self, version: Version, binding: Binding) {
+        self.held = self.held.wrapping_add(1);
+        self.unverified = Some(Unverified {
+            version,
+            binding,
+            ticket: self.held,
+        });
     }
 
     pub fn version(&self) -> Version {
@@ -247,12 +263,8 @@ impl Document {
         self.authoring.can_redo()
     }
 
-    pub(super) fn edit<T>(
-        &mut self,
-        graph: GraphId,
-        run: impl FnOnce(&mut Session) -> Result<T, GraphError>,
-    ) -> Result<T, GraphError> {
-        self.authoring.edit(graph, run)
+    pub(super) fn edit(&mut self, graph: GraphId) -> Editing<'_> {
+        self.authoring.edit(graph)
     }
 
     pub(super) fn place(

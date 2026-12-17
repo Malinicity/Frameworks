@@ -1,19 +1,38 @@
 //! The connections arriving at one node, keyed by the input they reach.
 //!
 //! Keying by pin keeps a link attached to its port when a signature reorders
-//! its parameters. Two links fit inline, which covers every catalog node, so
-//! connecting and undoing there allocates nothing.
+//! its parameters. Two links fit inline, which covers every catalog node. A
+//! node whose signature can be wider owns room for all of it from the moment
+//! it is created, so connecting, replacing and replaying history never grow it.
 
-use super::Pin;
 use super::node::Incoming;
+use super::{GraphError, Pin};
+
+const INLINE: usize = 2;
 
 #[derive(Debug, Default, Eq, PartialEq)]
 pub(super) struct Incomings {
-    inline: [Option<(Pin, Incoming)>; 2],
+    inline: [Option<(Pin, Incoming)>; INLINE],
     spill: Vec<(Pin, Incoming)>,
 }
 
 impl Incomings {
+    /// Room for a connection on each of `inputs` pins at once.
+    pub fn reserved(inputs: usize) -> Result<Self, GraphError> {
+        let mut spill = Vec::new();
+        spill
+            .try_reserve_exact(inputs.saturating_sub(INLINE))
+            .map_err(|_| GraphError::Capacity)?;
+        Ok(Self {
+            inline: [None; INLINE],
+            spill,
+        })
+    }
+
+    pub fn len(&self) -> usize {
+        self.inline.iter().flatten().count() + self.spill.len()
+    }
+
     pub fn get(&self, pin: Pin) -> Option<Incoming> {
         self.iter()
             .find(|(candidate, _)| *candidate == pin)

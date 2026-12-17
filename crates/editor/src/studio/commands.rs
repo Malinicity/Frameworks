@@ -17,7 +17,8 @@ impl Studio {
             let revision = self.session().revision();
             if let Err(error) = self
                 .workspace
-                .edit(|session| session.delete_nodes(revision, &self.selection))
+                .edit()
+                .and_then(|editing| editing.delete_nodes(revision, &self.selection))
             {
                 self.status = error.message();
                 return;
@@ -103,7 +104,8 @@ impl Studio {
         let revision = self.session().revision();
         match self
             .workspace
-            .edit(|session| session.delete_nodes(revision, &self.selection))
+            .edit()
+            .and_then(|editing| editing.delete_nodes(revision, &self.selection))
         {
             Ok(()) => {
                 self.select(None);
@@ -117,7 +119,8 @@ impl Studio {
         let revision = self.session().revision();
         self.status = match self
             .workspace
-            .edit(|session| session.disconnect_nodes(revision, &self.selection))
+            .edit()
+            .and_then(|editing| editing.disconnect_nodes(revision, &self.selection))
         {
             Ok(()) => "Selection disconnected",
             Err(error) => error.message(),
@@ -128,7 +131,8 @@ impl Studio {
         let revision = self.session().revision();
         self.status = match result.and_then(|moves| {
             self.workspace
-                .edit(|session| session.move_nodes(revision, moves))
+                .edit()
+                .and_then(|editing| editing.move_nodes(revision, moves))
         }) {
             Ok(()) => "Selection moved",
             Err(error) => error.message(),

@@ -1,6 +1,9 @@
 use super::node::Incoming;
 use super::{CommentFrame, EdgeId, Endpoint, FrameId, GraphError, Node, NodeId, ValueType};
 
+/// Connections one graph holds at most. Editing, reading and writing share it.
+pub const MAX_EDGES: usize = 32_768;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Link {
     pub id: EdgeId,
@@ -12,9 +15,31 @@ pub struct Link {
 pub struct Graph {
     pub(super) nodes: Vec<Option<Node>>,
     pub(super) frames: Vec<Option<CommentFrame>>,
+    /// Connections held by the nodes present, maintained by every exchange.
+    links: usize,
 }
 
 impl Graph {
+    /// How many connections the graph holds, without walking it.
+    pub const fn link_count(&self) -> usize {
+        self.links
+    }
+
+    /// Exchange what one identity slot holds, with the connections that
+    /// arrive at it.
+    pub(super) fn swap_node(
+        &mut self,
+        id: NodeId,
+        other: &mut Option<Node>,
+    ) -> Result<(), GraphError> {
+        let stored = self.nodes.get_mut(id.0).ok_or(GraphError::MissingNode)?;
+        let held = |node: &Option<Node>| node.as_ref().map_or(0, |node| node.incoming.len());
+        let (leaving, arriving) = (held(stored), held(other));
+        std::mem::swap(stored, other);
+        self.links = self.links - leaving + arriving;
+        Ok(())
+    }
+
     pub fn frames(&self) -> impl DoubleEndedIterator<Item = &CommentFrame> {
         self.frames.iter().filter_map(Option::as_ref)
     }
@@ -77,10 +102,31 @@ impl Graph {
         if from.node == to.node {
             return Err(GraphError::SelfConnection);
         }
+        if output == ValueType::Unknown || input == ValueType::Unknown {
+            return Err(GraphError::Unresolved);
+        }
         match (output, input) {
             _ if output == input => Ok(output),
             (ValueType::Integer, ValueType::Float) => Err(GraphError::NeedsConversion),
             _ => Err(GraphError::IncompatibleType),
+        }
+    }
+
+    /// The type a connection already stored in a document carries. It admits
+    /// what [`Graph::connection_type`] admits, and also keeps a data
+    /// connection to or from a pin whose type is unknown.
+    pub fn stored_type(&self, from: Endpoint, to: Endpoint) -> Result<ValueType, GraphError> {
+        match self.connection_type(from, to) {
+            Err(GraphError::Unresolved) => {
+                let source = self.node(from.node).and_then(|n| n.output_type(from.pin));
+                let target = self.node(to.node).and_then(|n| n.input_type(to.pin));
+                if source == Some(ValueType::Execution) || target == Some(ValueType::Execution) {
+                    Err(GraphError::IncompatibleType)
+                } else {
+                    Ok(ValueType::Unknown)
+                }
+            }
+            other => other,
         }
     }
 
@@ -98,8 +144,11 @@ impl Graph {
         endpoint: Endpoint,
         other: &mut Option<Incoming>,
     ) -> Result<(), GraphError> {
+        let arriving = usize::from(other.is_some());
         let node = self.node_mut(endpoint.node)?;
         node.incoming.swap(endpoint.pin, other);
+        let leaving = usize::from(other.is_some());
+        self.links = self.links - leaving + arriving;
         Ok(())
     }
 }

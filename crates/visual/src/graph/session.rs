@@ -6,7 +6,7 @@ mod rewrite;
 mod snapshot;
 mod unresolved;
 
-pub(crate) use rewrite::{Rewrite, Wire};
+pub(crate) use rewrite::{Rewrite, Staged, Wire};
 
 pub use error::GraphError;
 
@@ -131,6 +131,35 @@ impl Session {
         self.revision
     }
 
+    /// Whether this session can take `steps` more revisions and, if a
+    /// direction is given, move one entry of its history that way. Changes
+    /// nothing, so a document can ask every graph a step touches first.
+    pub(crate) fn admits_travel(
+        &self,
+        steps: u64,
+        backwards: Option<bool>,
+    ) -> Result<(), GraphError> {
+        self.revision
+            .0
+            .checked_add(steps)
+            .ok_or(GraphError::Exhausted)?;
+        match backwards {
+            Some(true) if !self.can_undo() => Err(GraphError::NoChange),
+            Some(false) if !self.can_redo() => Err(GraphError::NoChange),
+            _ => Ok(()),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn exhaust_revisions(&mut self) {
+        self.revision = Revision(u64::MAX);
+    }
+
+    /// Whether the next recorded operation would not fit in the history.
+    pub(crate) const fn history_is_full(&self) -> bool {
+        self.cursor == self.history_limit
+    }
+
     pub const fn can_undo(&self) -> bool {
         self.cursor > 0
     }
@@ -175,6 +204,10 @@ impl Session {
         if self.cursor == self.history_limit {
             return Err(GraphError::Capacity);
         }
+        // Checked here so that recording an admitted edit cannot run out.
+        self.next_token
+            .checked_add(1)
+            .ok_or(GraphError::Exhausted)?;
         Ok(revision)
     }
 
@@ -187,13 +220,11 @@ impl Session {
             return Err(GraphError::Capacity);
         }
         let id = NodeId(self.graph.nodes.len());
+        let node = Node::from_template(id, template, position, self.revision)?;
         self.graph.nodes.push(None);
         self.visited.push(false);
         Ok(Change::Presence {
-            node: (
-                id,
-                Some(Node::from_template(id, template, position, self.revision)),
-            ),
+            node: (id, Some(node)),
             outgoing: Vec::new(),
         })
     }
@@ -299,7 +330,7 @@ impl Session {
             Edit::Literal(id, value) => {
                 let node = self.graph.node(id).ok_or(GraphError::MissingNode)?;
                 let held = node.literal().ok_or(GraphError::InvalidLiteral)?;
-                if held.data_type() != value.data_type() {
+                if held.data_type() != value.data_type() || value.admit().is_err() {
                     return Err(GraphError::InvalidLiteral);
                 }
                 if *held == value {

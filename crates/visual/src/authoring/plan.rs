@@ -6,11 +6,13 @@
 
 use super::history::Change;
 use super::{Authoring, HISTORY_RESERVE, NODE_RESERVE, Slot, StructureError};
-use crate::document::{DocumentId, GraphId, MAX_GRAPHS, NamedGraph};
+use crate::document::{GraphId, MAX_GRAPHS, NamedGraph};
 use crate::graph::{
-    DataType, Endpoint, GraphError, Literal, Node, NodeId, Rewrite, Session, SymbolId,
+    DataType, Endpoint, GraphError, Literal, Node, NodeId, Rewrite, Session, Staged, SymbolId,
+    ValueType,
 };
 use crate::semantic::{Access, Scope, Symbols};
+use std::sync::Arc;
 
 /// A parameter or result as an editor proposes it. `id` names the port it
 /// continues; `None` declares a new one.
@@ -66,9 +68,15 @@ pub enum Refactor {
 /// What committing a plan takes away.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Impact {
+    /// Nodes removed from graphs that stay.
     pub nodes: usize,
+    /// Connections removed from graphs that stay.
     pub links: usize,
     pub graphs: usize,
+    /// Nodes that leave with a removed function body.
+    pub body_nodes: usize,
+    /// Local variables that leave with a removed function.
+    pub locals: usize,
 }
 
 impl Impact {
@@ -87,7 +95,8 @@ pub struct Outcome {
 
 #[derive(Clone, Debug)]
 pub struct Plan {
-    document: DocumentId,
+    /// The opening of the document this was prepared against, and its stamp.
+    instance: Arc<()>,
     stamp: u64,
     impact: Impact,
     draft: Draft,
@@ -182,9 +191,13 @@ impl Authoring {
             graphs: usize::from(draft.remove.is_some()),
             ..Impact::default()
         };
+        if let Some(removed) = draft.remove.and_then(|body| self.symbols.function_of(body)) {
+            impact.locals = self.symbols.locals(removed.id).count();
+        }
         let mut rewrites = Vec::new();
         for slot in &self.slots {
             if draft.remove == Some(slot.id) {
+                impact.body_nodes = slot.session.graph().nodes().count();
                 continue;
             }
             let rewrite = self.rewrite_of(slot, &draft, &mut impact);
@@ -194,7 +207,7 @@ impl Authoring {
         }
         draft.rewrites.append(&mut rewrites);
         Ok(Plan {
-            document: self.id,
+            instance: Arc::clone(&self.instance),
             stamp: self.stamp,
             impact,
             draft,
@@ -242,6 +255,11 @@ impl Authoring {
                 Some(contract) => contract.input(link.to.pin).map(|spec| spec.ty),
                 None => to.input_type(link.to.pin),
             };
+            // A missing declaration leaves no evidence against its connections.
+            let unknown = Some(ValueType::Unknown);
+            if output == unknown || input == unknown {
+                continue;
+            }
             if output.is_none() || output != input {
                 rewrite.disconnect.push(link.to);
                 impact.links += 1;
@@ -253,7 +271,7 @@ impl Authoring {
 
     /// Apply a plan as one history step. Nothing changes if it is refused.
     pub fn commit(&mut self, plan: Plan) -> Result<Outcome, StructureError> {
-        if plan.document != self.id || plan.stamp != self.stamp {
+        if !Arc::ptr_eq(&plan.instance, &self.instance) || plan.stamp != self.stamp {
             return Err(GraphError::StaleRevision.into());
         }
         let Draft {
@@ -264,10 +282,6 @@ impl Authoring {
             rewrites,
             mut outcome,
         } = plan.draft;
-        for (graph, rewrite) in &rewrites {
-            let session = self.session(*graph).ok_or(GraphError::StaleRevision)?;
-            session.admits(rewrite)?;
-        }
         if remove.is_some() && self.slots.len() == 1 && insert.is_none() {
             return Err(StructureError::LastGraph);
         }
@@ -279,6 +293,16 @@ impl Authoring {
             Some(graph) => Some(self.index(graph)?),
             None => None,
         };
+        let next_graph = match &inserted {
+            Some((_, slot)) => {
+                let spent = slot.id.number().checked_add(1);
+                self.next_graph.max(spent.ok_or(GraphError::Exhausted)?)
+            }
+            None => self.next_graph,
+        };
+        for slot in &self.slots {
+            slot.session.admits_travel(2, None)?;
+        }
         let after = self.prepare_step()?;
         self.slots
             .try_reserve(1)
@@ -287,19 +311,23 @@ impl Authoring {
         sessions
             .try_reserve_exact(rewrites.len())
             .map_err(|_| GraphError::Capacity)?;
+        // Every graph is prepared before the first one changes.
+        let mut staged: Vec<Staged> = Vec::new();
+        staged
+            .try_reserve_exact(rewrites.len())
+            .map_err(|_| GraphError::Capacity)?;
         for (graph, rewrite) in rewrites {
-            let session = &mut self.slot_mut(graph)?.session;
-            match session.rewrite(session.revision(), rewrite) {
-                Ok(nodes) => {
-                    if outcome.node.is_none() {
-                        outcome.node = nodes.first().copied();
-                    }
-                    sessions.push(graph);
-                }
-                Err(error) => {
-                    self.roll_back(&sessions);
-                    return Err(error.into());
-                }
+            let session = self.session(graph).ok_or(GraphError::StaleRevision)?;
+            if session.history_is_full() {
+                return Err(GraphError::HistoryFull.into());
+            }
+            staged.push(session.stage(rewrite)?);
+            sessions.push(graph);
+        }
+        for (graph, prepared) in sessions.iter().zip(staged) {
+            let nodes = self.slot_mut(*graph)?.session.publish(prepared)?;
+            if outcome.node.is_none() {
+                outcome.node = nodes.first().copied();
             }
         }
         let mut changes = Vec::new();
@@ -309,7 +337,7 @@ impl Authoring {
         }
         if let Some((index, slot)) = inserted {
             let index = index.min(self.slots.len());
-            self.next_graph = self.next_graph.max(slot.id.number().saturating_add(1));
+            self.next_graph = next_graph;
             self.slots.insert(index, slot);
             changes.push(Change::Presence {
                 index,
@@ -344,16 +372,5 @@ impl Authoring {
             name: named.name,
             session,
         })
-    }
-
-    fn roll_back(&mut self, sessions: &[GraphId]) {
-        for graph in sessions {
-            if let Ok(slot) = self.slot_mut(*graph) {
-                let revision = slot.session.revision();
-                if slot.session.undo(revision).is_ok() {
-                    slot.session.discard_redo();
-                }
-            }
-        }
     }
 }

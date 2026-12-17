@@ -4,8 +4,8 @@ use super::{GraphError, Revision, Session, unresolved, valid_title};
 use crate::graph::incoming::Incomings;
 use crate::graph::node::Incoming;
 use crate::graph::{
-    CommentFrame, Contract, DataType, EdgeId, Endpoint, FrameId, FrameRect, Kind, Literal, Node,
-    NodeId, Pin, Position, Properties, ValueType,
+    CommentFrame, Contract, DataType, EdgeId, Endpoint, FrameId, FrameRect, Kind, Literal,
+    MAX_EDGES, Node, NodeId, Pin, Position, Properties, ValueType,
 };
 use std::sync::Arc;
 
@@ -61,6 +61,11 @@ pub enum ImportError {
     MissingMember,
     OccupiedInput,
     ExecutionFanOut,
+    EmptyDocument,
+    TooManyGraphs,
+    DuplicateGraph,
+    GraphName,
+    GraphCounter,
     Declarations(crate::semantic::SymbolError),
     Graph(GraphError),
 }
@@ -75,6 +80,11 @@ impl ImportError {
             Self::MissingMember => "A comment frame refers to a node that is not stored.",
             Self::OccupiedInput => "Two connections target the same input.",
             Self::ExecutionFanOut => "An execution output has more than one connection.",
+            Self::EmptyDocument => "The document contains no graphs.",
+            Self::TooManyGraphs => "The document contains more than 64 graphs.",
+            Self::DuplicateGraph => "Two graphs share one identity.",
+            Self::GraphName => "Graph names must be valid and different from each other.",
+            Self::GraphCounter => "The graph identity counter is missing or too low.",
             Self::Declarations(error) => error.message(),
             Self::Graph(error) => error.message(),
         }
@@ -187,7 +197,7 @@ impl Session {
         resolve: impl Fn(Kind) -> Option<Arc<Contract>>,
     ) -> Result<Self, ImportError> {
         let counters = data.counters;
-        if counters.nodes > nodes || counters.frames > nodes {
+        if counters.nodes > nodes || counters.frames > nodes || data.edges.len() > MAX_EDGES {
             return Err(ImportError::Capacity);
         }
         ascending(data.nodes.iter().map(|node| node.id))?;
@@ -217,7 +227,8 @@ impl Session {
                 Kind::Literal(ty) => Some(ty),
                 _ => None,
             };
-            if literal != expected {
+            let oversized = record.literal.as_ref().is_some_and(|l| l.admit().is_err());
+            if literal != expected || oversized {
                 return Err(ImportError::Graph(GraphError::InvalidLiteral));
             }
             let slot = session
@@ -237,7 +248,7 @@ impl Session {
                     Some(_) => resolve(record.kind),
                     None => None,
                 },
-                incoming: Incomings::default(),
+                incoming: Incomings::reserved(crate::graph::node::widest_inputs(record.kind))?,
             });
         }
         unresolved::attach(&mut session.graph, &data.edges);
@@ -262,7 +273,7 @@ impl Session {
             };
             let source = self.graph.node(from.node).ok_or(ImportError::MissingNode)?;
             self.graph.node(to.node).ok_or(ImportError::MissingNode)?;
-            if self.graph.connection_type(from, to)? == ValueType::Execution {
+            if self.graph.stored_type(from, to)? == ValueType::Execution {
                 let output = source
                     .outputs()
                     .iter()

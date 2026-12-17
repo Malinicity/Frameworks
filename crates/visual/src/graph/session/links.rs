@@ -2,7 +2,7 @@
 
 use super::{Change, GraphError, Session, SlotChange};
 use crate::graph::node::Incoming;
-use crate::graph::{EdgeId, Endpoint, NodeId, ValueType};
+use crate::graph::{EdgeId, Endpoint, MAX_EDGES, NodeId, ValueType};
 
 impl Session {
     fn data_cycle(&mut self, from: NodeId, to: NodeId) -> Result<bool, GraphError> {
@@ -60,6 +60,11 @@ impl Session {
         } else {
             None
         };
+        // Replacing what an input holds, or moving an execution wire, adds nothing.
+        let adds = self.graph.incoming(to)?.is_none() && displaced.is_none();
+        if adds && self.graph.link_count() >= MAX_EDGES {
+            return Err(GraphError::TooManyConnections);
+        }
         let next = self.next_edge.checked_add(1).ok_or(GraphError::Exhausted)?;
         self.next_edge = next;
         Ok(Change::Links {

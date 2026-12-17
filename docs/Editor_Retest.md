@@ -527,3 +527,97 @@ The gates found two defects, both fixed before the run above: formatting left `d
 After the gates, the final binary was launched once more: it opened `Semantic.fwdoc`, rendered the moved signature editor and exited with code 0.
 
 Next action: owner review and publication. The open items are listed under "Open".
+
+## Semantic integrity repair (2026-12-16)
+
+Base: `e914c45`, clean apart from the untracked `.claude/` and one pre-existing accidental file, neither touched. Scope: findings C01–C11 of `Frameworks_Implementation_04.md`; no new features. Baseline before the work: 204 editor tests and 84 visual tests, 0 failed.
+
+Failing runs on the unmodified code are kept in `artifacts/retest/semantic-repair/reproduction-before.txt`.
+
+### Findings
+
+| Id | State | Evidence before | Cause | Correction | Regression tests |
+|---|---|---|---|---|---|
+| C01 | FIXED_VERIFIED | 8 allocations while connecting the inputs of a call with 32 parameters | `Incomings` kept two slots inline and grew its spill on first use, inside a published edit | Room for the widest contract a kind can present is reserved when the node is built or restored (`graph/incoming.rs`, `graph/node.rs`, `graph/session/snapshot.rs`) | `integrity::every_input_of_the_widest_call_is_edited_without_allocating`, `integrity::reordered_restored_and_pasted_calls_keep_their_room`, `integrity::incompatible_retyping_of_a_port_removes_only_its_connection` |
+| C02 | FIXED_VERIFIED | A document with two graphs of one identity was restored; the edge limit existed only in the codec | No live connection budget; graph-list invariants lived only in the encoder | `MAX_EDGES` belongs to `graph`, with a maintained counter checked by connect, paste, rewrite (promotion) and restore. `DocumentData::admit_graphs` serves both the encoder and `Authoring::restore`; `Authoring::new` validates names and count | `admission::the_connection_budget_stops_at_exactly_its_limit`, `admission::a_paste_that_would_cross_the_budget_is_refused_whole`, `admission::a_promotion_that_needs_one_more_connection_is_refused_whole`, `admission::stored_content_beyond_the_budget_is_neither_opened_nor_written`, `integrity::a_document_with_two_graphs_of_one_identity_is_not_restored` |
+| C03 | FIXED_VERIFIED | A plan prepared by one `Authoring` committed on another restored from the same bytes. In the editor, a read-back started for one unconfirmed save marked a later one as saved | A plan was bound to persistent identity plus a counter; a verification was matched by path and content hash | A plan holds the unserialized instance identity of its `Authoring` (`Arc`, compared by address). Each held publication has a ticket and a check answers only for its own (`studio/files/verify.rs`). Other deferred canvas and dialog messages already carry the per-open document key | `integrity::a_plan_belongs_to_the_authoring_that_prepared_it`, `integrity::a_plan_does_not_survive_undo_redo_or_its_own_use`, `integrity::a_plan_does_not_reach_the_document_reopened_in_its_place`, `unverified::a_check_of_an_earlier_publication_does_not_settle_a_later_one` |
+| C04 | FIXED_VERIFIED | `next_graph = u32::MAX` admitted a new function body; the impact of deleting a function reported none of its body | Graph rewrites were applied one by one and rolled back through public undo; travel renewed and moved sessions before its last check; the graph counter saturated | Every affected graph is staged before the first is published (`graph/session/rewrite.rs`, `authoring/plan.rs`); undo and redo admit every participant before moving one (`authoring/history.rs`); the counter is checked. Impact reports body nodes and locals and the dialog shows them | `integrity::a_refused_change_across_graphs_leaves_the_redo_branch_usable`, `integrity::a_change_across_graphs_is_undone_and_redone_in_every_graph`, `integrity::an_exhausted_graph_counter_refuses_a_function_body`, `integrity::deleting_a_function_counts_what_its_body_takes_with_it`, `history::tests::a_composite_step_that_cannot_finish_does_not_start`, `history::tests::a_commit_that_cannot_refresh_every_graph_is_refused_whole` |
+| C05 | FIXED_VERIFIED | A temporary test recorded two session operations as one document step, and one Undo left half of it applied | `Authoring::edit` handed out `&mut Session` to a closure | Removed. `Authoring::edit(graph)` returns `Editing`, consumed by exactly one typed operation; pasted and duplicated nodes are checked for visibility and take their contract from the document (`authoring/editing.rs`) | Enforced by the type; `integrity::a_node_from_another_document_is_not_admitted_by_its_contract`, `integrity::a_copy_taken_before_reopening_is_pasted_after_it`, existing history tests |
+| C06 | FIXED_VERIFIED | A 4,097-character text built as data was accepted outside the text field parser | The length rule was part of parsing, not of the value | `Literal::admit` is asked by node edits, node construction, restore, variable defaults and port defaults | `integrity::text_beyond_the_limit_is_refused_when_built_directly`, `admission::text_is_limited_in_characters_at_every_boundary`, `admission::a_port_default_is_admitted_like_any_other_value`, `admission::numeric_extremes_and_negative_zero_round_trip_exactly`, `admission::a_value_of_another_type_is_refused_without_a_trace` |
+| C07 | FIXED_VERIFIED | A new float connection into a node whose declaration is missing was accepted | A missing contract was reconstructed by assuming `f32` for its pins | `ValueType::Unknown`: stored connections are kept and drawn, new ones are refused, refactors do not count unknown as incompatible. No schema change | `integrity::an_unresolved_reference_takes_no_new_connection`, `admission::a_missing_declaration_*` (3), `admission::an_unrelated_refactor_leaves_unresolved_connections_alone`, `geometry::declared::a_connection_to_a_missing_declaration_still_has_a_projection` |
+| C08 | FIXED_VERIFIED | 4,200 renames were recorded without any limit or refusal | The document history had no budget | 16,384 steps reserved when the document is opened, of which at most 4,096 may change graphs or declarations. A full history refuses before altering anything and says so; Undo makes room; a new branch frees what the abandoned one held. Measured retention of one rename: 1.9 kB at 16 variables, 9.4 kB at 128, 70 kB at 1,024 (`measurements.txt`) | `integrity::declaration_history_is_bounded_by_an_explicit_refusal`, `integrity::undoing_makes_room_in_a_full_declaration_history`, `integrity::a_new_branch_releases_the_graph_the_abandoned_one_held` |
+| C09 | RISK_DISPROVED | Reproduced with automation clicks on the unmodified binary, maximized at 5120x1440 | An always-on-top window of the automation host, excluded from its own screenshots, covered x 4572–5108, y 20–748 and received the pointer. The same clicks posted to the editor window opened the Target list, selected a value and toggled the Enabled checkbox at x=5101 (`c09-diagnosis.txt`) | None; no editor, Iced or winit defect | Native check, below |
+| C10 | FIXED_VERIFIED | A Return added to a new body covered its Entry | Placement without a chosen position was `(100, 50 + 12 * nodes)` and ignored node bounds | Bounded search for a clear place using real node bounds and the pins of the node to be added (`graph/geometry/placement.rs`). Chosen positions and existing nodes are untouched | `declare::tests::a_return_added_to_a_body_covers_neither_the_entry_nor_another_return`, `geometry::placement::tests::*` (3) |
+| C11 | FIXED_VERIFIED | Once C07 was in place, painting a stored connection to an unknown pin failed with `Unresolved` (caught by the new test before any build was shipped). Graph > Validate answered "Structural links valid by admission" whatever the diagnostics said | Wires were typed with the rule for new connections; the status text was unconditional | Wires are typed with `Graph::stored_type`; Validate distinguishes a document with findings and never claims compilation | `geometry::declared::a_tall_call_projects_every_pin_by_identity_before_and_after_reordering` (anchors, hit testing, wire ends, invalidation, extent, minimap, reopen), `geometry::declared::a_connection_to_a_missing_declaration_still_has_a_projection` |
+
+### References
+
+- Orchestrator `92d7275`, `src/orchestration/orchestration.cpp`: `remove_variable` and `remove_function` delete the referencing nodes, `remove_node` unlinks their pins, and `_fix_orphans` drops connections whose node is gone on load. The file has no connection budget and no undo handling. Taken: removal and its connections are one decision. Not taken: discarding stored connections on load; Frameworks keeps them and reports the missing declaration.
+- Unreal Engine public API reference for `UEdGraphPin::bOrphanedPin` (4.26): a pin whose definition went away is kept while it is linked or holds a non-default value. Applied to missing declarations in C07. Engine source was not inspected.
+- Rust std `Vec` guarantees: `push` does not reallocate while reported capacity is sufficient, and `try_reserve_exact` reports allocation failure. Basis for reserving pin slots and history room before anything is published (C01, C08).
+- winit/Iced pointer events for C09: see `c09-diagnosis.txt`; no platform code was changed.
+
+### Short measurements
+
+`artifacts/retest/semantic-repair/measurements.txt`, release build, one run, corrected code only, no before/after claim: restoring 1,026 nodes with 32,767 connections 3.2 ms; the 32,768th connection 5–9 µs with 0 allocations; reordering 32 parameters across 1,025 calls 46 ms to plan and 1.5 ms to commit; its undo 1.5 ms. Planning a rename with 1,024 variables took 72 ms; recorded as an observation, not changed here.
+
+### Found during native verification
+
+After confirming the "Apply this change?" dialog, Ctrl+Z did nothing until the canvas was clicked, although the status bar offered it. The dialog takes focus off the canvas so that Enter cannot reach a field behind it, and nothing gave the focus back. Fixed in `studio/update.rs`: closing that decision focuses the canvas. Verified on the rebuilt binary: delete a function with a body and a local, confirm, press Ctrl+Z with no click in between; all of it returned.
+
+### Native verification
+
+Debug build of this tree, Vulkan, 5120x1440 at 100%, isolated folder and `FRAMEWORKS_STATE`, a throwaway document.
+
+| Check | Result |
+|---|---|
+| Open a document whose Get refers to a missing declaration | Node shows `unknown`, its connection is drawn, FW0001 listed, Validate reports findings (`c07-missing-declaration.jpg`) |
+| Add return in a new function body | Placed clear of the Entry (`c10-return-placement.jpg`) |
+| Delete a function with two body nodes and one local | Dialog lists 1 graph, 2 nodes inside, 1 local; one Ctrl+Z restores them (`c04-function-deletion-impact.jpg`) |
+| Maximized: variable Type list at x≈5012 | Opens, `bool` selected (`c09-maximized-type-list.jpg`) |
+| Maximized: Default checkbox at x≈5102 | Toggles (`c09-maximized-checkbox-x5102.jpg`) |
+| Maximized: Name field | Takes focus, rename applied with Enter |
+| Dark High Contrast, maximized | Type list opens |
+| Restored, then maximized again | Lists answer in both states |
+| Shortened window, node Inspector overflowing | Scrolls to Metadata (`c09-inspector-scrolled-high-contrast.jpg`) |
+
+Method for the right edge: the automation host keeps an invisible topmost window over x 4572–5108, y 20–748, so those clicks were posted to the editor's window handle at the same screen coordinates.
+
+### Final gates (2026-12-16)
+
+Run on the final tree, after the focus fix and the native verification. No code changed after them.
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all` / `cargo fmt --all -- --check` | PASS |
+| `cargo xtask visual` | `FRAMEWORKS_VISUAL_VERIFY_PASS` (Godot, GUI and export NOT_RUN) |
+| `cargo lint` | `FRAMEWORKS_LINT_PASS` |
+| `cargo build --locked -p editor` | PASS |
+
+327 tests passed, 0 failed, 0 ignored (288 at the base):
+
+| Target | Passed |
+|---|---|
+| editor unit tests | 211 |
+| visual unit tests | 2 |
+| visual `admission` | 12 |
+| visual `alloc` | 1 |
+| visual `authoring` | 19 |
+| visual `clipboard` | 4 |
+| visual `declarations` | 6 |
+| visual `document` | 11 |
+| visual `emission` | 2 |
+| visual `frame` | 4 |
+| visual `graph` | 5 |
+| visual `group` | 4 |
+| visual `integrity` | 18 |
+| visual `limits` | 5 |
+| visual `planning` | 12 |
+| visual `properties` | 2 |
+| visual `schema` | 9 |
+
+The canvas focus fix has native evidence only; there is no automated test for it.
+
+Base `e914c452f961ce3eb86e5bdcb692fb8110dcaffd`. The work is uncommitted in the working tree; `Cargo.toml`, `Cargo.lock` and the canon are unchanged; no production file exceeds 450 lines; `.claude/` and the stray `ive editor audit…` file were not touched.
+
+Next action: the owner reviews and commits. No roadmap work was started. This closes C01–C11 only; it does not declare the semantic phase or Blueprint parity complete.

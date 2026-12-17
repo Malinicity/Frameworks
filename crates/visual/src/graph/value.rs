@@ -8,6 +8,9 @@ pub enum ValueType {
     Integer,
     Boolean,
     Text,
+    /// Data whose type is not known, because the declaration that gives it one
+    /// is missing. It takes no new connection and converts to no data type.
+    Unknown,
 }
 
 impl ValueType {
@@ -18,13 +21,15 @@ impl ValueType {
             Self::Integer => "i64",
             Self::Boolean => "bool",
             Self::Text => "String",
+            Self::Unknown => "unknown",
         }
     }
 
-    /// The data type of this pin. Execution is not data.
+    /// The data type of this pin. Execution is not data, and an unknown type
+    /// is not one of them.
     pub const fn data(self) -> Option<DataType> {
         match self {
-            Self::Execution => None,
+            Self::Execution | Self::Unknown => None,
             Self::Float => Some(DataType::Float),
             Self::Integer => Some(DataType::Integer),
             Self::Boolean => Some(DataType::Boolean),
@@ -132,6 +137,15 @@ impl Literal {
         }
     }
 
+    /// Whether this value may be held by a document. A value can be built
+    /// directly, so every boundary that stores one asks here.
+    pub fn admit(&self) -> Result<(), LiteralError> {
+        match self {
+            Self::Text(text) => admit_text(text),
+            Self::Float(_) | Self::Integer(_) | Self::Boolean(_) => Ok(()),
+        }
+    }
+
     /// Read a value of `ty` as typed at an editing boundary or stored in a
     /// document. Text is taken verbatim; the other types ignore outer spaces.
     pub fn parse(ty: DataType, text: &str) -> Result<Self, LiteralError> {
@@ -153,8 +167,10 @@ impl Literal {
                 .parse()
                 .map(Self::Boolean)
                 .map_err(|_| LiteralError::Boolean),
-            DataType::Text if text.chars().count() <= MAX_TEXT => Ok(Self::Text(text.into())),
-            DataType::Text => Err(LiteralError::TextTooLong),
+            DataType::Text => {
+                admit_text(text)?;
+                Ok(Self::Text(text.into()))
+            }
         }
     }
 
@@ -166,5 +182,13 @@ impl Literal {
             Self::Boolean(value) => value.to_string(),
             Self::Text(value) => String::from(&**value),
         }
+    }
+}
+
+fn admit_text(text: &str) -> Result<(), LiteralError> {
+    if text.chars().count() <= MAX_TEXT {
+        Ok(())
+    } else {
+        Err(LiteralError::TextTooLong)
     }
 }

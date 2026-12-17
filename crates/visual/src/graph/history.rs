@@ -154,8 +154,7 @@ fn toggle_presence(
             .ok_or(GraphError::MissingNode)?;
     }
     for (id, alternate) in nodes {
-        let stored = graph.nodes.get_mut(id.0).ok_or(GraphError::MissingNode)?;
-        std::mem::swap(stored, alternate);
+        graph.swap_node(*id, alternate)?;
     }
     for change in outgoing {
         graph.swap_incoming(change.endpoint, &mut change.alternate)?;

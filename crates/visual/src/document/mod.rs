@@ -9,7 +9,7 @@ mod names;
 pub use decode::decode;
 pub use encode::encode;
 
-use crate::graph::{GraphData, ImportError, Kind, Pin, SymbolId};
+use crate::graph::{GraphData, ImportError, Kind, MAX_EDGES, Pin, SymbolId};
 use crate::semantic::Symbols;
 
 /// Newest schema this build reads. Schema 2 adds the graph identity counter and
@@ -26,7 +26,6 @@ pub const MAX_GRAPHS: usize = 64;
 pub const MAX_NODES: usize = 16_384;
 // A frame line lists its members, so it bounds the longest admitted line.
 const MAX_LINE: usize = 256 * 1024;
-const MAX_EDGES: usize = MAX_NODES * 2;
 
 /// Persistent identity of a document, independent of its path and sessions.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -108,6 +107,35 @@ impl DocumentData {
                 .graphs
                 .iter()
                 .any(|graph| graph.data.nodes.iter().any(|node| typed(node.kind)))
+    }
+
+    /// The invariants of the graph list itself: at least one graph, no more
+    /// than a document holds, unique identities below the counter and unique
+    /// valid names. Writing and materializing both ask here.
+    pub(crate) fn admit_graphs(&self) -> Result<(), ImportError> {
+        if self.graphs.is_empty() {
+            return Err(ImportError::EmptyDocument);
+        }
+        if self.graphs.len() > MAX_GRAPHS {
+            return Err(ImportError::TooManyGraphs);
+        }
+        for (index, graph) in self.graphs.iter().enumerate() {
+            if !valid_graph_name(&graph.name) {
+                return Err(ImportError::GraphName);
+            }
+            for other in self.graphs.iter().take(index) {
+                if other.id == graph.id {
+                    return Err(ImportError::DuplicateGraph);
+                }
+                if same_name(&other.name, &graph.name) {
+                    return Err(ImportError::GraphName);
+                }
+            }
+            if graph.id.number() >= self.next_graph {
+                return Err(ImportError::GraphCounter);
+            }
+        }
+        Ok(())
     }
 
     /// The invariants that span declarations and graphs. A reference to a

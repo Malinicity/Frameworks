@@ -32,7 +32,7 @@ impl WireShape {
             .iter()
             .position(|spec| spec.pin == link.to.pin)
             .ok_or(GraphError::InvalidPin)?;
-        let ty = graph.connection_type(link.from, link.to)?;
+        let ty = graph.stored_type(link.from, link.to)?;
         Ok((
             Self {
                 from: anchor(source, origin(source), true, output),

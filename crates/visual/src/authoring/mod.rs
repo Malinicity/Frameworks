@@ -5,6 +5,7 @@
 //! editor and headless tests change a document through these same commands.
 
 mod diagnostics;
+mod editing;
 mod error;
 mod functions;
 mod graphs;
@@ -14,16 +15,19 @@ mod references;
 mod variables;
 
 pub use diagnostics::{Code, Diagnostic, Severity};
+pub use editing::Editing;
 pub use error::StructureError;
+pub use history::{HISTORY_STEPS, STRUCTURE_STEPS};
 pub use plan::{Impact, Outcome, Plan, PortDraft, Refactor};
 pub use references::{Reference, Role};
 
-use crate::document::{DocumentData, DocumentId, GraphId, NamedGraph};
+use crate::document::{DocumentData, DocumentId, GraphId, MAX_GRAPHS, NamedGraph};
 use crate::graph::{
     Counters, Fragment, GraphError, ImportError, Kind, NodeId, NodeTemplate, Position, Session,
 };
 use crate::semantic::Symbols;
 use history::Step;
+use std::sync::Arc;
 
 /// Node slots reserved for each graph session.
 pub const NODE_RESERVE: usize = crate::document::MAX_NODES;
@@ -67,6 +71,11 @@ struct Slot {
 
 pub struct Authoring {
     id: DocumentId,
+    /// Which opening of the document this is. Two values restored from the
+    /// same bytes share every persistent identity and counter, and differ
+    /// only here. It is never stored, and whatever holds a clone keeps the
+    /// address from being reused.
+    instance: Arc<()>,
     slots: Vec<Slot>,
     symbols: Symbols,
     /// The next graph identity. It only grows, so identities are never reused.
@@ -84,31 +93,47 @@ pub struct Authoring {
 }
 
 impl Authoring {
-    pub fn new(id: DocumentId, graphs: impl IntoIterator<Item = (Box<str>, Session)>) -> Self {
-        let mut next_graph: u32 = 0;
-        let slots = graphs
-            .into_iter()
-            .map(|(name, session)| {
-                let id = GraphId::new(next_graph);
-                next_graph = next_graph.saturating_add(1);
-                Slot { id, name, session }
-            })
-            .collect();
-        Self {
+    /// A document over `graphs`, identified in order. It may start without
+    /// any; it cannot be written until it has one.
+    pub fn new(
+        id: DocumentId,
+        graphs: impl IntoIterator<Item = (Box<str>, Session)>,
+    ) -> Result<Self, StructureError> {
+        let mut authoring = Self::empty(id)?;
+        for (name, session) in graphs {
+            authoring.admit_name(&name, None)?;
+            if authoring.slots.len() == MAX_GRAPHS {
+                return Err(StructureError::TooManyGraphs);
+            }
+            let id = GraphId::new(authoring.next_graph);
+            authoring.next_graph += 1;
+            authoring.slots.push(Slot { id, name, session });
+        }
+        Ok(authoring)
+    }
+
+    fn empty(id: DocumentId) -> Result<Self, GraphError> {
+        let mut history = Vec::new();
+        history
+            .try_reserve_exact(HISTORY_STEPS)
+            .map_err(|_| GraphError::Capacity)?;
+        Ok(Self {
             id,
-            slots,
+            instance: Arc::new(()),
+            slots: Vec::new(),
             symbols: Symbols::default(),
-            next_graph,
+            next_graph: 0,
             next_symbol: 0,
             structure: 0,
             next_token: 0,
             stamp: 0,
-            history: Vec::new(),
+            history,
             cursor: 0,
-        }
+        })
     }
 
     pub fn restore(data: &DocumentData) -> Result<Self, ImportError> {
+        data.admit_graphs()?;
         let name_of = |id: GraphId| {
             let graph = data.graphs.iter().find(|graph| graph.id == id);
             graph.map(|graph| &*graph.name)
@@ -132,16 +157,11 @@ impl Authoring {
             });
         }
         Ok(Self {
-            id: data.id,
             slots,
             symbols: data.symbols.clone(),
             next_graph: data.next_graph,
             next_symbol: data.next_symbol,
-            structure: 0,
-            next_token: 0,
-            stamp: 0,
-            history: Vec::new(),
-            cursor: 0,
+            ..Self::empty(data.id)?
         })
     }
 
@@ -241,27 +261,6 @@ impl Authoring {
         })
     }
 
-    /// Run one edit against a graph and remember it if it was recorded.
-    pub fn edit<T>(
-        &mut self,
-        graph: GraphId,
-        run: impl FnOnce(&mut Session) -> Result<T, GraphError>,
-    ) -> Result<T, GraphError> {
-        self.history
-            .try_reserve(1)
-            .map_err(|_| GraphError::Capacity)?;
-        let session = &mut self.slot_mut(graph)?.session;
-        let before = session.content();
-        let result = run(session);
-        if session.content() != before {
-            self.branch();
-            self.history.push(Step::Graph(graph));
-            self.cursor += 1;
-            self.stamp += 1;
-        }
-        result
-    }
-
     /// Add a node of any kind to `graph`, resolving a reference to a
     /// declaration and refusing one that is not visible from there.
     pub fn place(
@@ -282,7 +281,7 @@ impl Authoring {
             }
             None => None,
         };
-        self.edit(graph, |session| {
+        self.record_edit(graph, |session| {
             let edit = match template {
                 Some(template) => crate::graph::Edit::Paste(template, position),
                 None => crate::graph::Edit::Add(kind, position),
@@ -309,7 +308,7 @@ impl Authoring {
         let mut current = fragment.clone();
         let symbols = &self.symbols;
         current.resolve(|kind| symbols.contract(kind, |id| self.name(id)));
-        self.edit(graph, |session| {
+        self.record_edit(graph, |session| {
             session.paste_fragment(session.revision(), &current, position)
         })
     }

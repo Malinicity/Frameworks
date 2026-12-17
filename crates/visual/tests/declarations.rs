@@ -61,7 +61,7 @@ fn text(authoring: &Authoring) -> Result<String, Failure> {
 
 /// Every construct schema 3 adds, in one document.
 fn authored() -> Result<Authoring, Failure> {
-    let mut authoring = Authoring::new(DocumentId::new(0xab), []);
+    let mut authoring = Authoring::new(DocumentId::new(0xab), [])?;
     authoring.create_graph("Event Graph")?;
     let score = run(
         &mut authoring,
@@ -109,7 +109,12 @@ fn authored() -> Result<Authoring, Failure> {
     place(&mut authoring, body, Kind::Return(function))?;
     let literal = place(&mut authoring, MAIN, Kind::Literal(DataType::Integer))?;
     let edit = Edit::Literal(literal, Literal::Integer(9_000_000_000));
-    authoring.edit(MAIN, |session| session.apply(session.revision(), edit))?;
+    let revision = authoring
+        .session(MAIN)
+        .map_or(visual::graph::Revision::default(), |session| {
+            session.revision()
+        });
+    authoring.edit(MAIN).apply(revision, edit)?;
     let call = place(&mut authoring, MAIN, Kind::Call(function))?;
     let delta = authoring
         .symbols()
@@ -126,7 +131,12 @@ fn authored() -> Result<Authoring, Failure> {
             pin: Pin::Port(delta),
         },
     );
-    authoring.edit(MAIN, |session| session.apply(session.revision(), link))?;
+    let revision = authoring
+        .session(MAIN)
+        .map_or(visual::graph::Revision::default(), |session| {
+            session.revision()
+        });
+    authoring.edit(MAIN).apply(revision, link)?;
     place(&mut authoring, MAIN, Kind::Get(score))?;
     Ok(authoring)
 }
@@ -147,7 +157,7 @@ fn declarations_survive_saving_and_reopening() -> Outcome {
 
 #[test]
 fn content_without_declarations_keeps_its_older_schema() -> Outcome {
-    let mut authoring = Authoring::new(DocumentId::new(1), []);
+    let mut authoring = Authoring::new(DocumentId::new(1), [])?;
     authoring.create_graph("Event Graph")?;
     place(&mut authoring, MAIN, Kind::Health)?;
     assert!(text(&authoring)?.starts_with("frameworks-document 1\n"));
@@ -161,7 +171,7 @@ fn content_without_declarations_keeps_its_older_schema() -> Outcome {
 
 #[test]
 fn older_schemas_do_not_admit_newer_records() -> Outcome {
-    let mut authoring = Authoring::new(DocumentId::new(1), []);
+    let mut authoring = Authoring::new(DocumentId::new(1), [])?;
     authoring.create_graph("Event Graph")?;
     place(&mut authoring, MAIN, Kind::Health)?;
     let plain = text(&authoring)?;

@@ -1,11 +1,25 @@
 //! One history per document. A graph edit stays a delta in its session and the
 //! history remembers which graph recorded it; a change of structure or of
 //! declarations carries its own deltas and may span several graphs.
+//!
+//! Every step is admitted in full before it alters anything: a refused commit,
+//! undo or redo leaves content, revisions and both directions of history as
+//! they were.
+
+#[cfg(test)]
+mod tests;
 
 use super::{Authoring, Slot};
 use crate::document::GraphId;
 use crate::graph::GraphError;
 use crate::semantic::Symbols;
+
+/// Steps one document can undo. Room for all of them is reserved up front, so
+/// recording an edit never grows the history.
+pub const HISTORY_STEPS: usize = 16_384;
+/// Of those, the steps that change graphs or declarations. Each may hold a
+/// whole symbol table or a deleted graph, so they have a budget of their own.
+pub const STRUCTURE_STEPS: usize = 4_096;
 
 pub(super) enum Change {
     /// The slot is held here while it is not part of the document.
@@ -60,11 +74,25 @@ impl Authoring {
         }
     }
 
-    /// Everything that can fail about recording a transaction.
-    pub(super) fn prepare_step(&mut self) -> Result<u64, GraphError> {
+    /// Whether one more step of any kind fits after the cursor.
+    pub(super) fn admit_step(&mut self) -> Result<(), GraphError> {
+        if self.cursor >= HISTORY_STEPS {
+            return Err(GraphError::HistoryFull);
+        }
         self.history
             .try_reserve(1)
-            .map_err(|_| GraphError::Capacity)?;
+            .map_err(|_| GraphError::Capacity)
+    }
+
+    /// Everything that can fail about recording a transaction.
+    pub(super) fn prepare_step(&mut self) -> Result<u64, GraphError> {
+        self.admit_step()?;
+        let kept = self.history.iter().take(self.cursor);
+        let structural = kept.filter(|step| matches!(step, Step::Transaction(_)));
+        if structural.count() >= STRUCTURE_STEPS {
+            return Err(GraphError::HistoryFull);
+        }
+        self.stamp.checked_add(1).ok_or(GraphError::Exhausted)?;
         self.next_token.checked_add(1).ok_or(GraphError::Exhausted)
     }
 
@@ -94,20 +122,68 @@ impl Authoring {
     /// changed and present, if there is one.
     pub fn undo(&mut self) -> Result<Option<GraphId>, GraphError> {
         let index = self.cursor.checked_sub(1).ok_or(GraphError::NoChange)?;
+        let stamp = self.stamp.checked_add(1).ok_or(GraphError::Exhausted)?;
         let touched = self.travel(index, true)?;
         self.cursor = index;
-        self.stamp += 1;
+        self.stamp = stamp;
         Ok(touched)
     }
 
     pub fn redo(&mut self) -> Result<Option<GraphId>, GraphError> {
+        let stamp = self.stamp.checked_add(1).ok_or(GraphError::Exhausted)?;
         let touched = self.travel(self.cursor, false)?;
         self.cursor += 1;
-        self.stamp += 1;
+        self.stamp = stamp;
         Ok(touched)
     }
 
+    /// Whether every part of `transaction` can move. Changes nothing.
+    fn admits_travel(&self, transaction: &Transaction, backwards: bool) -> Result<(), GraphError> {
+        for graph in &transaction.sessions {
+            let session = self.session(*graph).ok_or(GraphError::StaleRevision)?;
+            // One revision for the entry and one for the contracts it changes.
+            session.admits_travel(2, Some(backwards))?;
+        }
+        for slot in &self.slots {
+            if !transaction.sessions.contains(&slot.id) {
+                slot.session.admits_travel(1, None)?;
+            }
+        }
+        let mut present = self.slots.len();
+        for change in &transaction.changes {
+            match change {
+                Change::Presence {
+                    absent: Some(slot), ..
+                } => {
+                    slot.session.admits_travel(2, None)?;
+                    present += 1;
+                }
+                Change::Presence {
+                    index,
+                    absent: None,
+                } => {
+                    if *index >= present {
+                        return Err(GraphError::StaleRevision);
+                    }
+                    present -= 1;
+                }
+                Change::Name { graph, .. } => {
+                    self.name(*graph).ok_or(GraphError::StaleRevision)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn travel(&mut self, index: usize, backwards: bool) -> Result<Option<GraphId>, GraphError> {
+        let step = self.history.get(index).ok_or(GraphError::NoChange)?;
+        if let Step::Transaction(transaction) = step {
+            self.admits_travel(transaction, backwards)?;
+            let room = transaction.changes.len();
+            self.slots
+                .try_reserve(room)
+                .map_err(|_| GraphError::Capacity)?;
+        }
         let slots = &mut self.slots;
         let step = self.history.get_mut(index).ok_or(GraphError::NoChange)?;
         let transaction = match step {
@@ -125,19 +201,10 @@ impl Authoring {
             }
             Step::Transaction(transaction) => transaction,
         };
-        // Refuse before anything moves if a participating graph is absent.
-        for graph in &transaction.sessions {
-            if !slots.iter().any(|slot| slot.id == *graph) {
-                return Err(GraphError::StaleRevision);
-            }
-        }
-        slots
-            .try_reserve(transaction.changes.len())
-            .map_err(|_| GraphError::Capacity)?;
-        for slot in transaction.changes.iter_mut() {
+        for change in transaction.changes.iter_mut() {
             if let Change::Presence {
                 absent: Some(slot), ..
-            } = slot
+            } = change
             {
                 // Messages addressed to the graph as it was before it left
                 // must not reach it once it is back.

@@ -16,6 +16,8 @@ pub enum GraphError {
     InvalidSelection,
     NoChange,
     Capacity,
+    TooManyConnections,
+    HistoryFull,
     Exhausted,
 }
 
@@ -40,6 +42,10 @@ impl GraphError {
             Self::InvalidSelection => "Selection must contain unique ordered node identities.",
             Self::NoChange => "No document change.",
             Self::Capacity => "Reserved edit capacity exhausted.",
+            Self::TooManyConnections => "A graph holds at most 32768 connections.",
+            Self::HistoryFull => {
+                "The undo history is full. Undo a step, or save and reopen the document to continue."
+            }
             Self::Exhausted => "Document identity or revision limit reached.",
         }
     }
