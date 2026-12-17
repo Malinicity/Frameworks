@@ -646,3 +646,13 @@ Focus regression: `studio::declare::tests::confirming_the_decision_gives_the_foc
 | `cargo build --locked -p editor` | PASS |
 
 Uncommitted in the working tree. `Cargo.toml`, `Cargo.lock` and the canon are unchanged. Next action: the owner reviews and commits.
+
+## Low-level paste of a missing declaration (2026-12-16)
+
+Base `8292d2c`. `Authoring::paste` already refused a fragment that refers to a missing declaration, but `Session::paste_fragment` called directly still pasted Execution links to or from one, because their stored `Enter`/`Next` pins pass the type rule.
+
+Reproduced first in both directions (`artifacts/retest/semantic-residual/reproduction-low-level-paste.txt`). Fix: the existing per-link admission in `graph/session/group.rs` also refuses an end for which `Node::is_missing()` holds, with `GraphError::Unresolved`, before anything is recorded.
+
+Tests: `a_session_pastes_no_execution_connection_into_a_missing_declaration` and `a_session_pastes_no_execution_connection_from_a_missing_declaration`. Each also asserts atomicity: same snapshot (identity counters included), same revision, nothing to undo and the waiting redo intact.
+
+Gates: `cargo fmt --all -- --check` PASS; `cargo xtask visual` PASS, 339 tests passed, 0 failed (Godot, GUI and export NOT_RUN); `cargo lint` PASS; `cargo build --locked -p editor` PASS. Uncommitted; next action: the owner reviews and commits.

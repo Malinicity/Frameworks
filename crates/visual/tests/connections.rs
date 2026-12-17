@@ -5,7 +5,7 @@ use visual::authoring::{Authoring, PortDraft, Refactor, StructureError};
 use visual::document::{DocumentData, DocumentId, GraphId};
 use visual::graph::{
     Counters, DataType, EdgeRecord, Edit, Endpoint, Fragment, GraphError, Kind, Literal, NodeId,
-    NodeRecord, Pin, Position, Properties, SymbolId,
+    NodeRecord, Pin, Position, Properties, Session, SymbolId,
 };
 
 type Outcome = Result<(), StructureError>;
@@ -363,4 +363,42 @@ fn stored_execution_connections_of_a_missing_declaration_are_kept() -> Outcome {
     let reopened = Authoring::restore(&saved).map_err(|_| StructureError::MissingSymbol)?;
     assert_eq!(reopened.snapshot()?, saved);
     Ok(())
+}
+
+/// Paste two connected nodes of the stored chain straight into a session, with
+/// a redo waiting, and require that the refusal changes nothing.
+fn low_level_paste_is_refused(pair: [usize; 2]) -> Outcome {
+    let (authoring, ids) = around_a_missing_call()?;
+    let stored = authoring.session(MAIN).ok_or(GraphError::StaleRevision)?;
+    let Ok(mut session) = Session::restore(&stored.snapshot()?, 16, 16) else {
+        return Err(StructureError::MissingSymbol);
+    };
+    let [first, second] = pair.map(|index| ids.get(index).copied());
+    let pair = [
+        first.ok_or(GraphError::MissingNode)?,
+        second.ok_or(GraphError::MissingNode)?,
+    ];
+    let fragment = Fragment::capture(session.graph(), &pair)?;
+    let moved = Edit::Move(pair[0], Position::new(7, 7));
+    session.apply(session.revision(), moved)?;
+    session.undo(session.revision())?;
+    let data = session.snapshot()?;
+    let revision = session.revision();
+    let pasted = session.paste_fragment(revision, &fragment, ORIGIN);
+    assert_eq!(pasted, Err(GraphError::Unresolved));
+    assert_eq!(session.snapshot()?, data);
+    assert_eq!(session.revision(), revision);
+    assert!(!session.can_undo());
+    assert!(session.can_redo());
+    Ok(())
+}
+
+#[test]
+fn a_session_pastes_no_execution_connection_into_a_missing_declaration() -> Outcome {
+    low_level_paste_is_refused([0, 1])
+}
+
+#[test]
+fn a_session_pastes_no_execution_connection_from_a_missing_declaration() -> Outcome {
+    low_level_paste_is_refused([1, 2])
 }
