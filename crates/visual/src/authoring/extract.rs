@@ -95,13 +95,13 @@ impl Authoring {
         for (crossing, (outside, _)) in cut.inputs.iter().zip(&boundary.inputs) {
             for source in &crossing.outside {
                 let to = Wire::Inserted(0, *outside);
-                rewrite.connect.push((Wire::Existing(*source), to));
+                rewrite.moved.push((Wire::Existing(*source), to));
             }
         }
         for (crossing, (_, outside)) in cut.outputs.iter().zip(&boundary.outputs) {
             for target in &crossing.outside {
                 let from = Wire::Inserted(0, *outside);
-                rewrite.connect.push((from, Wire::Existing(*target)));
+                rewrite.moved.push((from, Wire::Existing(*target)));
             }
         }
         draft.outcome.graph = Some(body);

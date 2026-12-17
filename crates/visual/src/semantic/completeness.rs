@@ -6,7 +6,8 @@
 //! when each field is, by its own value or by its default.
 
 use super::{Carries, Symbols};
-use crate::graph::{Kind, Literal, Pin};
+use crate::graph::{Kind, Literal, Pin, SymbolId};
+use std::collections::BTreeMap;
 
 impl Symbols {
     /// Whether `value` is a whole value under these declarations. A value of
@@ -15,26 +16,44 @@ impl Symbols {
     pub fn is_complete(&self, value: &Literal) -> bool {
         // Structures cannot contain themselves by value, so this many levels
         // reach the end of any admitted value.
-        self.complete_within(value, self.structures.len() + crate::graph::MAX_DEPTH)
+        let depth = self.structures.len() + crate::graph::MAX_DEPTH;
+        self.complete_within(value, depth, &mut BTreeMap::new())
     }
 
-    fn complete_within(&self, value: &Literal, depth: usize) -> bool {
+    /// `defaults` remembers, per field, whether its default is whole: a
+    /// structure can be reached by exponentially many paths.
+    fn complete_within(
+        &self,
+        value: &Literal,
+        depth: usize,
+        defaults: &mut BTreeMap<SymbolId, bool>,
+    ) -> bool {
         let Some(left) = depth.checked_sub(1) else {
             return false;
         };
-        let whole = |held: &Literal| self.complete_within(held, left);
         match value {
             Literal::Absent(_) => false,
             Literal::Record { of, fields } => self.structure(*of).is_none_or(|owner| {
                 owner.fields.iter().all(|field| {
                     let given = fields.iter().find(|(id, _)| *id == field.id);
-                    whole(given.map_or(&field.default, |(_, held)| held))
+                    if let Some((_, held)) = given {
+                        return self.complete_within(held, left, defaults);
+                    }
+                    if let Some(known) = defaults.get(&field.id) {
+                        return *known;
+                    }
+                    let whole = self.complete_within(&field.default, left, defaults);
+                    defaults.insert(field.id, whole);
+                    whole
                 })
             }),
-            Literal::List { items, .. } | Literal::Set { items, .. } => items.iter().all(whole),
-            Literal::Map { entries, .. } => {
-                entries.iter().all(|(key, held)| whole(key) && whole(held))
-            }
+            Literal::List { items, .. } | Literal::Set { items, .. } => items
+                .iter()
+                .all(|held| self.complete_within(held, left, defaults)),
+            Literal::Map { entries, .. } => entries.iter().all(|(key, held)| {
+                self.complete_within(key, left, defaults)
+                    && self.complete_within(held, left, defaults)
+            }),
             _ => true,
         }
     }

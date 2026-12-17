@@ -3,8 +3,8 @@
 
 use crate::support::{Fixture, Made, Outcome};
 use visual::authoring::Authoring;
-use visual::document::{DocumentData, MergeError, Proposal, Reason, Side, Subject};
-use visual::graph::{Edit, GraphError, Kind, NodeId, Pin, Position};
+use visual::document::{DocumentData, Loss, MergeError, Proposal, Reason, Side, Subject};
+use visual::graph::{Edit, FrameRect, GraphError, Kind, NodeId, Pin, Position};
 
 /// Two event roots and a node both can lead to; only the first leads there.
 struct Start {
@@ -153,7 +153,9 @@ fn keeping_a_deletion_names_the_connection_it_takes_with_it() -> Outcome {
     let [only] = lost.as_slice() else {
         return Err("expected the incoming connection to be named".into());
     };
-    assert!(matches!(only, Subject::Output(_, id, Pin::Next) if *id == s.second.number()));
+    assert!(
+        matches!(only, Loss::Content(Subject::Output(_, id, Pin::Next)) if *id == s.second.number())
+    );
     let kept = proposal
         .consequences(&[Side::External])
         .map_err(MergeError::message)?;
@@ -178,7 +180,7 @@ fn keeping_the_deletion_of_a_graph_names_what_was_added_to_it() -> Outcome {
     let proposal = proposal(&base, &local, &external)?;
     let sides = Vec::from_iter(proposal.conflicts().iter().map(|_| Side::Local));
     let lost = proposal.consequences(&sides).map_err(MergeError::message)?;
-    assert_eq!(lost, [Subject::Node(graph, 0)]);
+    assert_eq!(lost, [Loss::Content(Subject::Node(graph, 0))]);
     Ok(())
 }
 
@@ -189,5 +191,35 @@ fn a_merge_that_only_takes_changes_has_no_consequences() -> Outcome {
     let proposal = proposal(&s.base, &s.base, &external)?;
     let lost = proposal.consequences(&[]).map_err(MergeError::message)?;
     assert!(lost.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_frame_that_stays_names_the_node_it_stops_grouping() -> Outcome {
+    let s = start()?;
+    let local = version(&s.base, |f| {
+        let session = f.authoring.session(f.main).ok_or("no graph")?;
+        let revision = session.revision();
+        let rect = FrameRect::new(Position::new(0, 0), 400, 300).map_err(GraphError::message)?;
+        let graph = f.authoring.edit(f.main);
+        let framed = graph.add_frame(revision, "Endings", rect, &[s.second, s.join]);
+        framed.map_err(GraphError::message)?;
+        Ok(())
+    })?;
+    let external = edited(&s.base, Edit::Delete(s.second))?;
+    let proposal = proposal(&s.base, &local, &external)?;
+    assert!(proposal.conflicts().is_empty());
+    let lost = proposal.consequences(&[]).map_err(MergeError::message)?;
+    let [Loss::Membership { frame, node, .. }] = lost.as_slice() else {
+        return Err("expected the membership to be named".into());
+    };
+    assert_eq!(*node, s.second.number());
+    let merged = proposal.resolve(&[]).map_err(MergeError::message)?;
+    let graph = merged.graphs.first().ok_or("no graph")?;
+    let kept = graph.data.frames.iter().find(|held| held.id == *frame);
+    assert_eq!(
+        kept.map(|held| held.members.as_slice()),
+        Some([s.join.number()].as_slice())
+    );
     Ok(())
 }

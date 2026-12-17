@@ -91,6 +91,20 @@ pub struct Conflict {
     pub reason: Reason,
 }
 
+/// Something a merge takes away without either side having deleted it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Loss {
+    /// Content that belonged to something the merge removes.
+    Content(Subject),
+    /// A node that a frame which stays no longer groups, because the merge
+    /// removes the node.
+    Membership {
+        graph: GraphId,
+        frame: usize,
+        node: usize,
+    },
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MergeError {
     /// The versions are not of the same document.
@@ -239,16 +253,16 @@ impl Proposal {
     }
 
     /// What the decisions would take away without either side having deleted
-    /// it: content that belonged to something the merge removes.
-    pub fn consequences(&self, decisions: &[Side]) -> Result<Vec<Subject>, MergeError> {
+    /// it.
+    pub fn consequences(&self, decisions: &[Side]) -> Result<Vec<Loss>, MergeError> {
         let mut merged = self.combined(decisions)?;
         let chosen: Vec<Subject> = merged.keys().copied().collect();
-        prune(&mut merged);
+        let detached = prune(&mut merged);
         // A position goes with its node and is not a loss of its own.
         let lost = chosen.into_iter().filter(|subject| {
             !merged.contains_key(subject) && !matches!(subject, Subject::Layout(..))
         });
-        Ok(lost.collect())
+        Ok(lost.map(Loss::Content).chain(detached).collect())
     }
 
     /// The merged document, given a side for each conflict in the order of
@@ -313,8 +327,9 @@ fn requirements(subject: Subject, parts: &Parts) -> Vec<Subject> {
     needs
 }
 
-/// Drop what the decisions left without the thing it belongs to.
-fn prune(parts: &mut Parts) {
+/// Drop what the decisions left without the thing it belongs to, and return
+/// the memberships that ended with it.
+fn prune(parts: &mut Parts) -> Vec<Loss> {
     let present: BTreeSet<Subject> = parts.keys().copied().collect();
     let has_node = |graph: GraphId, node: usize| present.contains(&Subject::Node(graph, node));
     parts.retain(|subject, value| match (subject, &*value) {
@@ -328,4 +343,22 @@ fn prune(parts: &mut Parts) {
         }
         _ => true,
     });
+    let mut detached = Vec::new();
+    for (subject, value) in parts.iter_mut() {
+        let (Subject::Frame(graph, frame), Value::Frame(record)) = (*subject, value) else {
+            continue;
+        };
+        record.members.retain(|node| {
+            let stays = has_node(graph, *node);
+            if !stays {
+                detached.push(Loss::Membership {
+                    graph,
+                    frame,
+                    node: *node,
+                });
+            }
+            stays
+        });
+    }
+    detached
 }

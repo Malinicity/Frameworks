@@ -12,7 +12,7 @@ use iced::Task;
 use std::path::PathBuf;
 use std::sync::Arc;
 use visual::authoring::{Refactor, StructureError};
-use visual::document::{DocumentData, GraphId, Proposal, Side, Subject};
+use visual::document::{DocumentData, GraphId, Loss, Proposal, Side, Subject};
 use visual::graph::{GraphError, SymbolId};
 
 #[derive(Clone, Debug)]
@@ -33,7 +33,7 @@ pub struct Recheck {
     review: Review,
 }
 
-/// One subject both sides changed, and the side the user has chosen for it.
+/// One         let named = lost.into_iter().map(|loss| describe_loss(sides, loss)); both sides changed, and the side the user has chosen for it.
 #[derive(Clone, Debug)]
 pub struct Clash {
     pub subject: String,
@@ -77,7 +77,7 @@ impl Review {
             return;
         };
         let sides = [self.proposal.external(), &*self.local];
-        let named = lost.into_iter().map(|subject| describe(sides, subject));
+        let named = lost.into_iter().map(|loss| describe_loss(sides, loss));
         self.losses.extend(named);
     }
 
@@ -133,6 +133,18 @@ fn holds(data: &DocumentData, subject: Subject) -> bool {
         | Subject::Output(id, node, _) => {
             let nodes = graph(id).map(|graph| graph.data.nodes.iter());
             nodes.is_some_and(|mut nodes| nodes.any(|held| held.id == node))
+        }
+    }
+}
+
+fn describe_loss(sides: [&DocumentData; 2], loss: Loss) -> String {
+    match loss {
+        Loss::Content(subject) => describe(sides, subject),
+        Loss::Membership { graph, frame, node } => {
+            let mut text = describe(sides, Subject::Frame(graph, frame));
+            text.push_str(" no longer groups node ");
+            text.push_str(&node.saturating_add(1).to_string());
+            text
         }
     }
 }

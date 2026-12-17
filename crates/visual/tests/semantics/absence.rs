@@ -221,3 +221,33 @@ fn a_case_given_to_the_enumeration_makes_a_default_possible() -> Outcome {
     assert_eq!(missing(&fixture), []);
     Ok(())
 }
+
+/// Structures where each holds the one before it twice, so the innermost
+/// default is reached by two to the power of `levels` paths.
+fn doubled(fixture: &mut Fixture, levels: usize, innermost: Literal) -> Made<Literal> {
+    let mut inner = innermost;
+    for _ in 0..levels {
+        let id = fixture.declare(&Refactor::CreateStructure)?;
+        fixture.plan_commit(&Refactor::SetFields {
+            id,
+            fields: Vec::from([field("a", inner.clone()), field("b", inner)]),
+        })?;
+        inner = Literal::Record {
+            of: id,
+            fields: Box::default(),
+        };
+    }
+    Ok(inner)
+}
+
+#[test]
+fn a_structure_reached_by_many_paths_is_examined_once() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let outer = doubled(&mut fixture, 48, Literal::Integer(0))?;
+    assert!(fixture.authoring.symbols().is_complete(&outer));
+    let mut fixture = Fixture::new()?;
+    let kind = unset(&mut fixture)?;
+    let outer = doubled(&mut fixture, 48, Literal::Absent(DataType::Enum(kind)))?;
+    assert!(!fixture.authoring.symbols().is_complete(&outer));
+    Ok(())
+}

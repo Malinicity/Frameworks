@@ -184,6 +184,7 @@ impl Authoring {
             if let Some(revision) = self.latest_revision(named.id) {
                 slot.session.renew_past(revision)?;
             }
+            slot.session.raise_counters(self.assigned(named.id))?;
             inserted.push((*index, slot));
         }
         for slot in &self.slots {

@@ -2,10 +2,10 @@
 //! part of the body has been collapsed.
 
 use crate::analysis::{Body, body};
-use crate::support::{Made, Outcome};
+use crate::support::{Fixture, Made, Outcome, field};
 use visual::authoring::{CaseDraft, Code, Extraction, Refactor};
 use visual::document::GraphId;
-use visual::graph::{DataType, Kind, NodeId, Pin, SymbolId};
+use visual::graph::{DataType, Kind, Literal, NodeId, Pin, SymbolId};
 use visual::semantic::{Access, Scope};
 
 /// A body with a local that has no default, and a switch that reads it.
@@ -243,5 +243,69 @@ fn a_write_inside_a_loop_body_that_may_not_run_does_not_assign() -> Outcome {
     b.wire((write, Pin::Next), (join, Pin::Right))?;
     b.wire((branch, Pin::False), (r.switch, Pin::Enter))?;
     assert_eq!(r.unassigned(), [r.body.graph]);
+    Ok(())
+}
+
+/// A function with a local of a structure that has one field without a
+/// default, whose body passes the local to a member. With `assigned`, the body
+/// writes the local from that member first.
+fn reads_a_partial_structure(assigned: bool) -> Made<(Fixture, NodeId)> {
+    let mut fixture = Fixture::new()?;
+    let kind = fixture.declare(&Refactor::CreateEnumeration)?;
+    let structure = fixture.declare(&Refactor::CreateStructure)?;
+    fixture.plan_commit(&Refactor::SetFields {
+        id: structure,
+        fields: Vec::from([
+            field("amount", Literal::Integer(10)),
+            field("kind", Literal::Absent(DataType::Enum(kind))),
+        ]),
+    })?;
+    let ty = DataType::Struct(structure);
+    let member = fixture.declare(&Refactor::CreateVariable {
+        scope: Scope::Member,
+        ty,
+    })?;
+    let made = fixture.plan_commit(&Refactor::CreateFunction)?;
+    let (function, body) = made.symbol.zip(made.graph).ok_or("no function")?;
+    let local = fixture.declare(&Refactor::CreateVariable {
+        scope: Scope::Local(function),
+        ty,
+    })?;
+    let session = fixture.authoring.session(body).ok_or("no body")?;
+    let entry = session.graph().nodes().next().ok_or("no entry")?.id();
+    let read = fixture.place_in(body, Kind::Get(local), 100)?;
+    let use_it = fixture.place_in(body, Kind::Set(member), 400)?;
+    fixture.connect_in(body, (read, Pin::Value), (use_it, Pin::Value))?;
+    if assigned {
+        let source = fixture.place_in(body, Kind::Get(member), 100)?;
+        let write = fixture.place_in(body, Kind::Set(local), 200)?;
+        fixture.connect_in(body, (source, Pin::Value), (write, Pin::Value))?;
+        fixture.connect_in(body, (entry, Pin::Next), (write, Pin::Enter))?;
+        fixture.connect_in(body, (write, Pin::Next), (use_it, Pin::Enter))?;
+    } else {
+        fixture.connect_in(body, (entry, Pin::Next), (use_it, Pin::Enter))?;
+    }
+    Ok((fixture, use_it))
+}
+
+fn unassigned(fixture: &Fixture) -> Vec<Option<NodeId>> {
+    let found = fixture.authoring.diagnostics();
+    let same = found
+        .iter()
+        .filter(|finding| finding.code == Code::UnassignedLocal);
+    same.map(|finding| finding.node).collect()
+}
+
+#[test]
+fn a_local_whose_default_misses_a_field_is_unassigned_until_written() -> Outcome {
+    let (fixture, reader) = reads_a_partial_structure(false)?;
+    assert_eq!(unassigned(&fixture), [Some(reader)]);
+    Ok(())
+}
+
+#[test]
+fn a_local_whose_default_misses_a_field_is_assigned_by_a_write() -> Outcome {
+    let (fixture, _) = reads_a_partial_structure(true)?;
+    assert_eq!(unassigned(&fixture), []);
     Ok(())
 }
