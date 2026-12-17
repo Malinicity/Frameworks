@@ -8,12 +8,14 @@
 //! point leaves a journal from which the set is finished, or from which a
 //! later change by someone else is recognized and left alone.
 
+mod recover;
+
+pub use recover::recover;
+
 use super::disk::{self, Fs, Held, classify, staging_path};
-use super::{Base, Disk, Expect, StoreError, nonce};
+use super::{Base, Expect, StoreError, nonce};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
-use visual::document::MAX_BYTES;
-
 const HEADER: &str = "frameworks-journal 1";
 const CHECKSUM: &str = "checksum ";
 const EXTENSION: &str = "fwjournal";
@@ -61,6 +63,15 @@ pub enum Recovered {
     Deferred { path: PathBuf, error: StoreError },
     /// The journal itself could not be understood. Nothing was replaced.
     Unreadable(PathBuf),
+    /// The journal asks for a replacement this editor never performs: of a
+    /// file that is not a document, or from a file that is not the staging
+    /// file of its document. Nothing was replaced.
+    Foreign(PathBuf),
+    /// The folder of journals, or an entry of it, could not be read, so there
+    /// may be saves that were not looked at.
+    Unlisted { folder: PathBuf, error: StoreError },
+    /// More journals were found than one scan looks at. They stay for the next.
+    Remaining { folder: PathBuf, count: usize },
 }
 
 struct Entry {
@@ -328,99 +339,4 @@ pub fn publish(files: &impl Fs, journals: &Path, changes: &[Change]) -> SetResul
     drop(held);
     claim.finish(files);
     SetResult::Committed(published)
-}
-
-enum State {
-    Published,
-    Pending(Held),
-    Conflicting,
-}
-
-fn state(files: &impl Fs, entry: &Entry) -> Result<State, StoreError> {
-    let held = match files.hold(&entry.path) {
-        Ok(held) => held,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(State::Conflicting);
-        }
-        Err(error) => return Err(classify(&error)),
-    };
-    let current = Base::of(&held.bytes);
-    if current == entry.after {
-        return Ok(State::Published);
-    }
-    let staged = files.read(&entry.staged, MAX_BYTES);
-    let intact = staged.is_ok_and(|bytes| Base::of(&bytes) == entry.after);
-    Ok(if current == entry.before && intact {
-        State::Pending(held)
-    } else {
-        State::Conflicting
-    })
-}
-
-fn finish_set(files: &impl Fs, claim: Claim, entries: &[Entry]) -> Recovered {
-    let deferred = |entry: &Entry, error| Recovered::Deferred {
-        path: entry.path.clone(),
-        error,
-    };
-    let mut pending = Vec::new();
-    for entry in entries {
-        match state(files, entry) {
-            Ok(State::Published) => discard(files, std::slice::from_ref(entry)),
-            Ok(State::Pending(held)) => pending.push((entry, held)),
-            Ok(State::Conflicting) => {
-                let kept = entries.iter().map(|entry| entry.staged.clone());
-                let kept = kept.filter(|staged| staged.exists()).collect();
-                let path = entry.path.clone();
-                return match claim.retire() {
-                    Ok(()) => Recovered::Conflicted { path, kept },
-                    Err(error) => deferred(entry, error),
-                };
-            }
-            Err(error) => return deferred(entry, error),
-        }
-    }
-    for (entry, held) in &pending {
-        if let Err(error) = files.replace(&entry.staged, &entry.path) {
-            return deferred(entry, classify(&error));
-        }
-        debug_assert_eq!(Base::of(&held.bytes), entry.before);
-    }
-    claim.finish(files);
-    Recovered::Completed(entries.iter().map(|entry| entry.path.clone()).collect())
-}
-
-/// Finish, or report, every set that an earlier run left unfinished in `journals`.
-pub fn recover(files: &impl Fs, journals: &Path) -> Vec<Recovered> {
-    let Ok(listing) = fs::read_dir(journals) else {
-        return Vec::new();
-    };
-    let found = listing.filter_map(|entry| Some(entry.ok()?.path()));
-    let found = found.filter(|path| path.extension().is_some_and(|value| value == EXTENSION));
-    let mut outcomes = Vec::new();
-    for journal in found.take(MAX_ENTRIES) {
-        let claim = match Claim::of(&journal) {
-            Ok(Some(claim)) => claim,
-            Ok(None) => continue,
-            Err(error) => {
-                outcomes.push(Recovered::Deferred {
-                    path: journal,
-                    error,
-                });
-                continue;
-            }
-        };
-        let bytes = Disk.read(&journal, MAX_JOURNAL_BYTES);
-        let outcome = match bytes.ok().as_deref().and_then(parse) {
-            Some(entries) => finish_set(files, claim, &entries),
-            None => match claim.retire() {
-                Ok(()) => Recovered::Unreadable(journal),
-                Err(error) => Recovered::Deferred {
-                    path: journal,
-                    error,
-                },
-            },
-        };
-        outcomes.push(outcome);
-    }
-    outcomes
 }

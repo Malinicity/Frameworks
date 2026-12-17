@@ -46,6 +46,8 @@ pub enum Pin {
     Key,
     Found,
     Item,
+    /// The object whose member a node uses.
+    Target,
     /// A parameter or result of a declared function.
     Port(SymbolId),
 }
@@ -72,6 +74,7 @@ impl Pin {
             Self::Key => "Key",
             Self::Found => "Found",
             Self::Item => "Item",
+            Self::Target => "Target",
             Self::Port(_) => "Port",
         }
     }

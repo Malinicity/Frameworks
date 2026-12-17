@@ -307,22 +307,16 @@ impl Studio {
                 Some(act(Act::Create(NewSymbol::Local(id))))
             ),
         ];
-        if let Some(class) = function.owner {
+        if function.owner.is_some() {
             let mut targets = Vec::from([Choice {
                 id: None,
                 label: String::from("Nothing"),
             }]);
-            for candidate in &symbols.functions {
-                let inherited = candidate
-                    .owner
-                    .is_some_and(|other| other != class && symbols.inherits(class, other));
-                if inherited && let Some(name) = authoring.name(candidate.graph) {
-                    targets.push(Choice {
-                        id: Some(candidate.id),
-                        label: String::from(name),
-                    });
-                }
-            }
+            let offered = authoring.override_targets(id).into_iter();
+            targets.extend(offered.map(|(id, label)| Choice {
+                id: Some(id),
+                label,
+            }));
             form = form.push(chooser(
                 "Overrides",
                 targets,

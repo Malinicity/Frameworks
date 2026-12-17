@@ -6,36 +6,49 @@ use super::{Authoring, StructureError};
 use crate::document::DocumentId;
 use crate::graph::{GraphError, SymbolId};
 use crate::semantic::{
-    Class, Function, Import, Scope, SymbolError, Symbols, Visibility, unqualified, valid_identifier,
+    Class, Function, Import, Port, Scope, Shape, SymbolError, Symbols, TakenPort, Visibility,
+    unqualified, valid_identifier,
 };
 
-/// Whether two functions take and return the same types in the same order.
-pub(super) fn same_signature(first: &Function, second: &Function) -> bool {
-    let inputs = |function: &Function| function.inputs.len();
-    let outputs = |function: &Function| function.outputs.len();
-    first.purity == second.purity
-        && inputs(first) == inputs(second)
-        && outputs(first) == outputs(second)
-        && first
-            .inputs
-            .iter()
-            .chain(&first.outputs)
-            .map(|port| port.ty())
-            .eq(second
-                .inputs
-                .iter()
-                .chain(&second.outputs)
-                .map(|port| port.ty()))
-}
-
 impl Symbols {
-    /// Whether `target` is a function `function` may replace: inherited from a
-    /// strict ancestor of its class, and not private.
-    pub(super) fn may_override(&self, function: &Function, target: &Function) -> bool {
-        let (Some(class), Some(owner)) = (function.owner, target.owner) else {
+    /// Whether `target` is a function `function` may replace: declared here or
+    /// taken from an imported class, inherited from a strict ancestor of its
+    /// class, and not private.
+    pub(super) fn may_override(&self, function: &Function, target: SymbolId) -> bool {
+        let inherited = || {
+            self.purity(target)?;
+            let class = function.owner?;
+            let (owner, visibility) = self.membership(target)?;
+            Some(class != owner && self.inherits(class, owner) && visibility != Visibility::Private)
+        };
+        inherited() == Some(true)
+    }
+
+    /// Whether `function` takes and returns the same types in the same order
+    /// as `target`, a function declared here or taken, and is as pure.
+    pub(super) fn same_signature(&self, function: &Function, target: SymbolId) -> bool {
+        let own = || function.inputs.iter().map(Port::ty);
+        let results = || function.outputs.iter().map(Port::ty);
+        if let Some(local) = self.function(target) {
+            return function.purity == local.purity
+                && own().eq(local.inputs.iter().map(Port::ty))
+                && results().eq(local.outputs.iter().map(Port::ty));
+        }
+        let Some((_, member)) = self.taken(target) else {
             return false;
         };
-        class != owner && self.inherits(class, owner) && target.visibility != Visibility::Private
+        let Shape::Function {
+            purity,
+            inputs,
+            outputs,
+        } = &member.shape
+        else {
+            return false;
+        };
+        let ty = |taken: &TakenPort| taken.port.ty();
+        function.purity == *purity
+            && own().eq(inputs.iter().map(ty))
+            && results().eq(outputs.iter().map(ty))
     }
 }
 
@@ -163,15 +176,17 @@ impl Authoring {
             return Err(GraphError::NoChange.into());
         }
         if let Some(target) = target {
-            let target = symbols
-                .function(target)
-                .ok_or(StructureError::MissingSymbol)?;
-            let names = self.name(current.graph).zip(self.name(target.graph));
-            let same_name =
-                names.is_some_and(|(own, inherited)| unqualified(own) == unqualified(inherited));
+            let inherited = match symbols.function(target) {
+                Some(local) => self.name(local.graph).map(unqualified),
+                None => {
+                    let taken = symbols.taken(target);
+                    Some(&*taken.ok_or(StructureError::MissingSymbol)?.1.name)
+                }
+            };
+            let own = self.name(current.graph).map(unqualified);
             if !symbols.may_override(current, target)
-                || !same_name
-                || !same_signature(current, target)
+                || own != inherited
+                || !symbols.same_signature(current, target)
             {
                 return Err(StructureError::IncompatibleOverride);
             }
@@ -223,10 +238,8 @@ pub(super) fn release_overrides(symbols: &mut Symbols) -> usize {
         .functions
         .iter()
         .filter(|function| {
-            function.overrides.is_some_and(|target| {
-                let found = symbols.function(target);
-                found.is_none_or(|target| !symbols.may_override(function, target))
-            })
+            let target = function.overrides;
+            target.is_some_and(|target| !symbols.may_override(function, target))
         })
         .map(|function| function.id)
         .collect();
@@ -236,4 +249,30 @@ pub(super) fn release_overrides(symbols: &mut Symbols) -> usize {
         }
     }
     stale.len()
+}
+
+impl Authoring {
+    /// The functions that `function` could be declared to override, each with
+    /// the name it is offered under.
+    pub fn override_targets(&self, function: SymbolId) -> Vec<(SymbolId, String)> {
+        let symbols = &self.symbols;
+        let Some(function) = symbols.function(function) else {
+            return Vec::new();
+        };
+        let local = symbols.functions.iter().filter_map(|candidate| {
+            Some((candidate.id, String::from(self.name(candidate.graph)?)))
+        });
+        let taken = symbols.imports.iter().flat_map(|import| {
+            import.members.iter().map(|member| {
+                let mut name = String::from(&*import.name);
+                name.push('.');
+                name.push_str(&member.name);
+                (member.id, name)
+            })
+        });
+        let offered = local.chain(taken);
+        offered
+            .filter(|(id, _)| symbols.may_override(function, *id))
+            .collect()
+    }
 }

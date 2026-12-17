@@ -10,6 +10,7 @@ mod classes;
 mod completeness;
 mod interface;
 mod notation;
+mod receivers;
 mod resolve;
 mod types;
 mod values;

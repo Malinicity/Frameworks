@@ -167,6 +167,7 @@ pub struct Files {
     /// An exit is waiting for draft work to finish.
     exiting: bool,
     drafts: recovery::Drafts,
+    notices: set::Notices,
     recents: recent::Recents,
     /// The revert read whose result is still wanted.
     reverting: Option<u64>,
@@ -208,6 +209,7 @@ impl Files {
             discarded: Vec::new(),
             focused: None,
             exiting: false,
+            notices: set::Notices::default(),
             recents: recent::Recents::new(drafts.as_deref()),
             reverting: None,
             merging: None,
@@ -261,6 +263,7 @@ impl Studio {
     pub(super) fn file_action(&mut self, action: Action) -> Task<Message> {
         let before = self.files.dialog.as_ref().map(std::mem::discriminant);
         let task = self.dispatch(action);
+        self.files.next_notice();
         let opened = self.files.dialog.as_ref().is_some_and(|dialog| {
             !matches!(dialog, Dialog::Browse(_) | Dialog::GraphName(_))
                 && Some(std::mem::discriminant(dialog)) != before

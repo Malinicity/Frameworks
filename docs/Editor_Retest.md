@@ -1176,3 +1176,61 @@ Requested by the owner: run the four verifications that were still open. Host: W
 ### State
 
 Semantic authoring and the editor are closed with two recorded reservations: the Narrator/NVDA evaluation, waived by the owner, and the two-display test, which needs a second display. The AOT compiler has not been started.
+
+## Pre-AOT semantic review (2026-12-17)
+
+Initial revision: `33c653a`, in sync with `origin/main`. Requested by the owner: fifteen findings from an external review, numbered A01–A15 in that review (unrelated to the earlier A-numbering in this file). Constraint unchanged: the AOT compiler is not started.
+
+| Finding | Claim | State at the start, checked against the code |
+|---|---|---|
+| A01 | The record allows an allocation per pending continuation | Confirmed in the ADR text, decision 7 |
+| A02 | Member nodes name a declaration and no instance | Confirmed: `Get`, `Set`, `Call`, `Emit` of a class member have no receiver pin, imported or local |
+| A03 | Imported functions cannot be overridden | Confirmed: override admission looks the target up with `Symbols::function`, which only holds local declarations |
+| A04 | Deferred finiteness checks lose the first failing operation | Confirmed in the ADR text, decision 3 |
+| A05 | Constant faults against short circuit | Confirmed in the ADR text, decisions 1, 2 and 4 |
+| A06 | Editor docs allow repeating pure nodes, the ADR does not | Confirmed: `editor-design.md` says "share or repeat" |
+| A07–A10 | Native assumptions about depth, signals, destruction and waits | Unverified; to be measured on Godot 4.8 |
+| A11 | Indirect recursion | Confirmed: the call graph is built from the nodes of each function's own body graph only |
+| A12 | Journal folder read failure reads as "nothing to recover" | Confirmed: `journal::recover` returns an empty list on any `read_dir` error |
+| A13 | Omitted journals are not reported | Confirmed: `take(64)` and `entry.ok()` drop silently; only the first of several notices is shown |
+| A14 | Recovery trusts stored paths | Confirmed: any path pair with matching FNV fingerprints is renamed |
+| A15 | AccessKit missing from `THIRD_PARTY.md` | Confirmed |
+
+Order of work: A12–A14, A11, A03, A02, native measurements A07–A10, then the ADR and docs with that evidence, A15, gates.
+
+### Product scope stated by the owner
+
+Frameworks is for making games with Rust and programming them in Rust through the GDExtension, not for programming games in GDScript. GDScript appears in the measurements below only as foreign code that can call in, and the one measurement that justifies a design rule (stack depth) was repeated with Rust alone. The ADR now states this under its definitions.
+
+### Results
+
+| Finding | Result | Where |
+|---|---|---|
+| A01 | Decision 7 now requires typed slots of fixed capacity per wait, reused under a new generation; a full wait faults at the node. `Delay` is advanced by the owner's own processing step. Measured: 80 000 waits armed and resumed in slots made 0 Rust allocations and 0 bytes of Godot static memory; 10 000 `SceneTreeTimer`s held 3.7 MB and their connections 9 MB | ADR decision 7, `results.txt` |
+| A02 | New `Target` input (`FW0031` when no instance can be named), `Get`/`Set`/`Call`/`Emit` of local and imported members, schema 7 only when a connection reaches it. 14 new tests; five existing assertions on pin lists were updated to include the new pin | `semantic/receivers.rs`, `tests/semantics/receivers.rs` |
+| A03 | Overrides identify the replaced function by qualified identity, local or imported; 9 new tests | `authoring/classes.rs`, `tests/semantics/overrides.rs` |
+| A04 | ADR decision 3: every operation that can produce a non-finite value is checked before the next fallible operation or effect; merging checks needs proof that fault, node and observable order are unchanged; two acceptance tests added | ADR decision 3 |
+| A05 | ADR decision 4 rule 6: compile error when the always-faulting constant operation is evaluated on every arrival at a reachable impure node, warning plus runtime fault when a non-constant `And`/`Or`/`Select` operand guards it, nothing when constants alone prove it is never evaluated. Decisions 1, 2 and 3 now point to it | ADR decision 4 |
+| A06 | `editor-design.md` now says "once per arrival, shared across arrivals only if it cannot fault and reads no state"; ADR decision 4 has the five-property table (declared pure, reads state, total, fallible, reusable) | `editor-design.md`, ADR decision 4 |
+| A07 | Reproduced. The counter of 1024 alone does not protect the stack: Rust → `Object::call` → Rust with 6 KiB of locals per level ended in `STATUS_STACK_OVERFLOW` (0xC00000FD) in debug and release. With a 1 MiB free-stack check the same method answered with a controlled fault at level 611 (debug) and 840 (release). Per level without locals: 96 B direct, 5.7 KiB through `Object::call`, 6.3 KiB through a signal handler (debug). ADR decision 6 now requires the margin check and the acceptance test | `results.txt` |
+| A08 | Measured: listeners run in connection order, a reconnected one moves to the end; a listener disconnected during emission still runs in that emission, one connected during it does not; arrays are shared by reference, so a listener's append was seen by the next listener and the emitter; a read-only array stops it. ADR decision 5 now requires read-only emission at every nesting level. A receiver freed mid-emission is skipped, by GDScript or Rust | ADR decision 5 |
+| A09 | Measured: in this editor build Godot refuses `Object.free()` of an emitter during emission ("locked"), but `Gd::free()` through gdext goes ahead, reports the error and keeps calling the remaining listeners with the freed emitter. Godot's source shows the lock exists only with `DEBUG_ENABLED`. ADR decision 6 now says: owner checked by instance id after anything that can run other code, activation ends silently if gone, compiled code defers its own frees | ADR decision 6 |
+| A10 | Measured with real Godot: waits due at one step resume in creation order; time scale 2 halves the frames needed (60 → 31); a disabled owner, a paused tree and an owner out of the tree all stop the slot and resume it afterwards; a `SceneTreeTimer` made to respect pause still fired while the owner was disabled; the owner freed during a wait leaves nothing to resume. No scheduler is involved | ADR decision 7 |
+| A11 | Recursion is found through calls, expanded macros, collapsed graphs, imports and overrides; 6 new tests | `diagnostics/calls.rs`, `tests/semantics/recursion.rs` |
+| A12–A14 | A missing folder is empty, any other listing error is reported; unreadable entries and the excess over 64 are reported; entries are admitted only when the destination is already resolved and the staging file is its own, and both byte sets decode as documents; every notice is shown in turn. 11 new tests plus 2 UI tests | `journal/recover.rs`, `storage/tests/recovery.rs`, `files/set.rs` |
+| A15 | `accesskit` 0.25.2, `accesskit_consumer` 0.39.3, `accesskit_windows` 0.35.3 and the crates they added, with licences and the Chromium BSD-3-Clause notice that binary distribution must reproduce | `THIRD_PARTY.md` |
+
+Evidence: `artifacts/retest/native-assumptions/` (`results.txt` and the probe, a throwaway GDExtension kept as `probe.*.txt`, outside the workspace). Godot 4.8.stable.steam, headless, editor binary.
+
+### Limits of this evidence
+
+- Godot release behavior was not run: no export template is installed on this host. The `DEBUG_ENABLED` difference is from the Godot 4.8 source, not from an exported build.
+- The probe is a hand-written Rust implementation of the slot idea, not compiler output. It shows what the engine permits and what it costs, not that a future compiler gets it right.
+- The stack check was measured on the main thread with 8 MiB. Other threads have other reserves; the check reads the actual limits.
+- The "whole" A04/A05 rules are decisions with acceptance tests to be delivered with the compiler; nothing enforces them yet, and nothing in the editor changes for A04, A05 and A06 beyond FW0031.
+
+### Verification
+
+`cargo fmt --all -- --check` exit 0; `cargo lint` `FRAMEWORKS_LINT_PASS`; `cargo xtask visual` `FRAMEWORKS_VISUAL_VERIFY_PASS`; `cargo build --locked -p editor` exit 0; `cargo test --locked --workspace`: 800 passed, 0 failed. `cargo xtask visual` caught a test file of 477 lines; it was split (`tests/recovery.rs`). Native Godot tests of the workspace, GUI and export NOT_RUN. No dependency, renderer or backend change; no commit.
+
+Next action: owner review. The AOT compiler remains not started.

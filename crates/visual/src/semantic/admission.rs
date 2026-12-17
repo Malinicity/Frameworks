@@ -156,7 +156,7 @@ impl Symbols {
         for function in &self.functions {
             owned(function.owner)?;
             if let Some(target) = function.overrides
-                && (target == function.id || self.function(target).is_none())
+                && (target == function.id || self.purity(target).is_none())
             {
                 return Err(SymbolError::MissingOverridden);
             }

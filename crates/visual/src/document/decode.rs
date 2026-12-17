@@ -182,7 +182,7 @@ fn graph(
             }
             "edge" if !layout => {
                 admit(&line, data.edges.len(), MAX_EDGES)?;
-                let edge = edge(&mut line, dialect.semantic())?;
+                let edge = edge(&mut line, dialect)?;
                 reserve(&mut data.edges, line.number())?;
                 data.edges.push(edge);
             }
@@ -291,23 +291,27 @@ fn node(line: &mut Line<'_>, dialect: Dialect) -> Result<NodeRecord, FormatError
     })
 }
 
-fn edge(line: &mut Line<'_>, semantic: bool) -> Result<EdgeRecord, FormatError> {
+fn edge(line: &mut Line<'_>, dialect: Dialect) -> Result<EdgeRecord, FormatError> {
     let id = line.parse()?;
-    let from = endpoint(line, semantic)?;
+    let from = endpoint(line, dialect)?;
     line.keyword("->")?;
-    let to = endpoint(line, semantic)?;
+    let to = endpoint(line, dialect)?;
     line.finish()?;
     Ok(EdgeRecord { id, from, to })
 }
 
-fn endpoint(line: &mut Line<'_>, semantic: bool) -> Result<(usize, Pin), FormatError> {
+fn endpoint(line: &mut Line<'_>, dialect: Dialect) -> Result<(usize, Pin), FormatError> {
     let (node, pin) = line
         .word()?
         .split_once('.')
         .ok_or(line.fail(Problem::Malformed))?;
     let node = node.parse().map_err(|_| line.fail(Problem::Malformed))?;
     let pin = self::pin(pin)
-        .filter(|pin| semantic || !matches!(pin, Pin::Port(_)))
+        .filter(|pin| match pin {
+            Pin::Port(_) => dialect.semantic(),
+            Pin::Target => dialect.addresses(),
+            _ => true,
+        })
         .ok_or(line.fail(Problem::UnknownName))?;
     Ok((node, pin))
 }

@@ -8,8 +8,11 @@ use crate::document::{DocumentId, GraphId};
 use crate::graph::{Endpoint, Graph, GraphError, Kind, Node, NodeId, Pin, SymbolId, ValueType};
 use crate::semantic::{Access, Purity};
 
+mod calls;
 mod declarations;
 mod flow;
+
+use calls::Calls;
 
 pub(super) use declarations::{expands, suspends};
 
@@ -60,6 +63,7 @@ pub enum Code {
     SuspendingFunction,
     StaleImport,
     EffectInPure,
+    MissingTarget,
 }
 
 impl Code {
@@ -93,6 +97,7 @@ impl Code {
             Self::UnassignedMember => "FW0028",
             Self::StaleImport => "FW0029",
             Self::EffectInPure => "FW0030",
+            Self::MissingTarget => "FW0031",
             Self::EndlessLoop => "FW0015",
             Self::MissingType => "FW0016",
             Self::UnavailableImport => "FW0017",
@@ -142,6 +147,9 @@ impl Code {
             Self::EffectInPure => {
                 "This function is declared pure, so it cannot change anything outside its own locals."
             }
+            Self::MissingTarget => {
+                "This member belongs to an instance of its class, and the code here does not run as one. Connect the object it belongs to; a handler belongs in a function of the class."
+            }
             Self::EndlessLoop => "Execution that reaches this node can never leave the loop.",
             Self::MissingType => "This declaration or node uses a type that is no longer declared.",
             Self::UnavailableImport => {
@@ -183,9 +191,6 @@ pub struct Diagnostic {
     pub symbol: Option<SymbolId>,
 }
 
-/// Which function's body calls which function.
-type Calls = Vec<(SymbolId, SymbolId)>;
-
 impl Authoring {
     /// Every finding in the document on its own, with no other document
     /// available to resolve its imports.
@@ -196,10 +201,10 @@ impl Authoring {
     /// Every finding in the document, in graph order and then node order.
     /// Imports are resolved against the documents `open` can supply.
     pub fn diagnostics_with<'a>(
-        &self,
+        &'a self,
         open: impl Fn(DocumentId) -> Option<&'a Authoring>,
     ) -> Vec<Diagnostic> {
-        let calls = self.calls();
+        let calls = Calls::of(self, &open);
         let mut found = Vec::new();
         for (graph, _) in self.graphs() {
             self.check_body(graph, &mut found);
@@ -297,6 +302,14 @@ impl Authoring {
             Err(_) if kind.symbol().is_none() => return report(Code::MissingType, None),
             Err(_) => return report(Code::MissingDeclaration, None),
         }
+        let symbols = &self.symbols;
+        if let Some(class) = symbols.instance_of(kind)
+            && !symbols.runs_as(class, graph)
+            && node.incoming_from(Pin::Target).is_none()
+        {
+            let handles = matches!(kind, Kind::Handler(_));
+            report(Code::MissingTarget, (!handles).then_some(Pin::Target));
+        }
         for spec in node.inputs() {
             let supplied = self.symbols.input_default(kind, spec.pin);
             let missing = supplied.is_some_and(|value| !self.symbols.is_complete(value));
@@ -330,11 +343,8 @@ impl Authoring {
                 }
                 *entered = true;
             }
-            Kind::Call(target) => {
-                let caller = self.symbols.function_of(graph);
-                if caller.is_some_and(|caller| reaches(calls, target, caller.id)) {
-                    report(Code::RecursiveCall, None);
-                }
+            Kind::Call(_) | Kind::Expand(_) if calls.closes(self, graph, kind) => {
+                report(Code::RecursiveCall, None);
             }
             _ => {}
         }
@@ -369,36 +379,4 @@ impl Authoring {
         let home = self.symbols.home(graph);
         !collapsed && self.symbols.function_of(home).is_some() && declarations::suspends(self, kind)
     }
-
-    fn calls(&self) -> Calls {
-        let mut calls = Vec::new();
-        for function in &self.symbols.functions {
-            let Some(session) = self.session(function.graph) else {
-                continue;
-            };
-            for node in session.graph().nodes() {
-                if let Kind::Call(target) = node.kind() {
-                    calls.push((function.id, target));
-                }
-            }
-        }
-        calls
-    }
-}
-
-fn reaches(calls: &Calls, from: SymbolId, to: SymbolId) -> bool {
-    let mut seen = Vec::from([from]);
-    let mut next = 0;
-    while let Some(current) = seen.get(next).copied() {
-        if current == to {
-            return true;
-        }
-        next += 1;
-        for (caller, callee) in calls {
-            if *caller == current && !seen.contains(callee) {
-                seen.push(*callee);
-            }
-        }
-    }
-    false
 }

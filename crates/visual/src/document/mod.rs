@@ -23,7 +23,8 @@ use crate::semantic::{Purity, Scope, Symbols, Visibility};
 /// collections, signals, classes and macros, schema 5 admits execution paths
 /// that join at one input, and schema 6 admits collections inside collections.
 /// Content is written in the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 6;
+pub const SCHEMA_VERSION: u32 = 7;
+const ADDRESSED_SCHEMA: u32 = 7;
 const NESTED_SCHEMA: u32 = 6;
 const JOINED_SCHEMA: u32 = 5;
 const EXTENDED_SCHEMA: u32 = 4;
@@ -49,6 +50,11 @@ impl Dialect {
 
     const fn extended(self) -> bool {
         self.0 >= EXTENDED_SCHEMA
+    }
+
+    /// Whether nodes can be given the object whose member they use.
+    const fn addresses(self) -> bool {
+        self.0 >= ADDRESSED_SCHEMA
     }
 
     /// Whether imports carry the members taken of their classes.
@@ -129,7 +135,9 @@ impl DocumentData {
 
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if self.nests_collections()
+        if self.addresses_instances() {
+            ADDRESSED_SCHEMA
+        } else if self.nests_collections()
             || self.takes_members()
             || self.declares_purity()
             || self.routes_by_type()
@@ -146,6 +154,14 @@ impl DocumentData {
         } else {
             COUNTER_SCHEMA
         }
+    }
+
+    /// Whether a node is given the object whose member it uses.
+    fn addresses_instances(&self) -> bool {
+        self.graphs.iter().any(|graph| {
+            let mut edges = graph.data.edges.iter();
+            edges.any(|edge| edge.to.1 == Pin::Target)
+        })
     }
 
     fn declares_purity(&self) -> bool {
