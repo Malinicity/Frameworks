@@ -11,7 +11,7 @@ mod tests;
 
 use super::{Authoring, Slot};
 use crate::document::GraphId;
-use crate::graph::{GraphError, Revision};
+use crate::graph::{Counters, GraphError, Revision, Session};
 use crate::semantic::Symbols;
 
 /// Steps one document can undo. Room for all of them is reserved up front, so
@@ -159,9 +159,9 @@ impl Authoring {
         Ok(touched)
     }
 
-    /// The newest revision any session of `graph` has reached, whether it is
-    /// part of the document or held by the history.
-    pub(super) fn latest_revision(&self, graph: GraphId) -> Option<Revision> {
+    /// Every session of `graph`, whether it is part of the document or held
+    /// by the history.
+    fn sessions_of(&self, graph: GraphId) -> impl Iterator<Item = &Session> {
         let held = self.history.iter().filter_map(|step| match step {
             Step::Transaction(transaction) => Some(&transaction.changes),
             Step::Graph(_) => None,
@@ -172,10 +172,26 @@ impl Authoring {
             } => Some(&**slot),
             _ => None,
         });
-        let sessions = self.slots.iter().chain(absent);
-        let same = sessions.filter(|slot| slot.id == graph);
-        same.map(|slot| slot.session.revision())
-            .max_by_key(|revision| revision.number())
+        let slots = self.slots.iter().chain(absent);
+        let same = slots.filter(move |slot| slot.id == graph);
+        same.map(|slot| &slot.session)
+    }
+
+    /// The newest revision any session of `graph` has reached.
+    pub(super) fn latest_revision(&self, graph: GraphId) -> Option<Revision> {
+        let revisions = self.sessions_of(graph).map(Session::revision);
+        revisions.max_by_key(|revision| revision.number())
+    }
+
+    /// The identities any session of `graph` has assigned.
+    pub(super) fn assigned(&self, graph: GraphId) -> Counters {
+        let mut highest = Counters::default();
+        for counters in self.sessions_of(graph).map(Session::counters) {
+            highest.nodes = highest.nodes.max(counters.nodes);
+            highest.edges = highest.edges.max(counters.edges);
+            highest.frames = highest.frames.max(counters.frames);
+        }
+        highest
     }
 
     /// Whether every part of `transaction` can move, in the order
@@ -267,7 +283,10 @@ impl Authoring {
                 // Messages addressed to the graph as it was before it left, or
                 // to the one that held its place, must not reach it.
                 match slots.iter().find(|present| present.id == slot.id) {
-                    Some(leaving) => slot.session.renew_past(leaving.session.revision())?,
+                    Some(leaving) => {
+                        slot.session.raise_counters(leaving.session.counters())?;
+                        slot.session.renew_past(leaving.session.revision())?;
+                    }
                     None => slot.session.renew()?,
                 }
             }

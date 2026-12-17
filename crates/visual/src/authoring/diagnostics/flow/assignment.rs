@@ -220,12 +220,12 @@ pub(super) fn variables_read(authoring: &Authoring, kind: Kind) -> Vec<SymbolId>
     read
 }
 
-fn execution(pins: &[crate::graph::PinSpec]) -> impl Iterator<Item = Pin> + '_ {
+pub(super) fn execution(pins: &[crate::graph::PinSpec]) -> impl Iterator<Item = Pin> + '_ {
     let steps = pins.iter().filter(|spec| spec.ty == ValueType::Execution);
     steps.map(|spec| spec.pin)
 }
 
-fn boundary(content: &Graph, kind: Kind) -> Option<NodeId> {
+pub(super) fn boundary(content: &Graph, kind: Kind) -> Option<NodeId> {
     let mut nodes = content.nodes();
     nodes.find(|node| node.kind() == kind).map(|node| node.id())
 }

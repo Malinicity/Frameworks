@@ -243,7 +243,7 @@ impl Authoring {
         let rewrite = draft.rewrite(graph)?;
         rewrite.delete.push(id);
         rewrite.insert.push(template);
-        rewrite.connect = connect;
+        rewrite.moved = connect;
         draft.outcome.graph = Some(graph);
         Ok(draft)
     }

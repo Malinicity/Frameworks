@@ -3,6 +3,7 @@
 use super::{Act, NewSymbol, PortEdit};
 use crate::studio::files::{Action, Dialog, GraphCommand};
 use crate::studio::{DockTab, Message, Studio};
+use visual::authoring::Code;
 use visual::graph::{DataType, Edit, Endpoint, GraphError, Kind, Literal, NodeId, Pin, SymbolId};
 use visual::semantic::Access;
 
@@ -372,3 +373,56 @@ fn placed(node: &visual::graph::Node) -> (NodeId, iced::Rectangle) {
 }
 
 mod nominal;
+
+/// A member that refers to an instance of a class and has no value yet.
+fn reference(studio: &mut Studio) -> Result<(SymbolId, SymbolId), GraphError> {
+    act(studio, Act::Create(NewSymbol::Class));
+    let class = selected(studio)?;
+    act(studio, Act::Create(NewSymbol::Member));
+    let member = selected(studio)?;
+    act(studio, Act::Retype(DataType::Object(class)));
+    Ok((class, member))
+}
+
+fn default_of(studio: &Studio, id: SymbolId) -> Option<Literal> {
+    let symbols = studio.workspace.document()?.authoring().symbols();
+    Some(symbols.variable(id)?.default.clone())
+}
+
+#[test]
+fn a_reference_can_be_given_null_as_its_default() -> Outcome {
+    let mut studio = studio()?;
+    let (class, member) = reference(&mut studio)?;
+    assert_eq!(
+        default_of(&studio, member),
+        Some(Literal::Absent(DataType::Object(class)))
+    );
+    act(&mut studio, Act::Null);
+    assert_eq!(default_of(&studio, member), Some(Literal::Null(class)));
+    assert!(studio.declarations.error.is_none());
+    Ok(())
+}
+
+#[test]
+fn null_is_not_offered_to_a_variable_that_is_not_a_reference() -> Outcome {
+    let mut studio = studio()?;
+    act(&mut studio, Act::Create(NewSymbol::Member));
+    let member = selected(&studio)?;
+    let before = default_of(&studio, member);
+    act(&mut studio, Act::Null);
+    assert_eq!(default_of(&studio, member), before);
+    Ok(())
+}
+
+#[test]
+fn a_member_without_a_value_leads_to_its_declaration() -> Outcome {
+    let mut studio = studio()?;
+    let (class, member) = reference(&mut studio)?;
+    act(&mut studio, Act::Select(class));
+    let findings = studio.declarations.findings();
+    let missing = findings.iter().find(|f| f.code == Code::MissingValue);
+    let target = missing.map(|finding| studio.finding_target(finding));
+    act(&mut studio, target.ok_or(GraphError::Unresolved)?);
+    assert_eq!(selected(&studio)?, member);
+    Ok(())
+}

@@ -138,6 +138,30 @@ impl Session {
         }
     }
 
+    /// Raise the allocation high-water marks to at least `floor`, so a session
+    /// that takes the place of another never assigns its identities again.
+    pub(crate) fn raise_counters(&mut self, floor: Counters) -> Result<(), GraphError> {
+        if floor.nodes.max(floor.frames) > self.node_limit {
+            return Err(GraphError::Capacity);
+        }
+        let graph = &mut self.graph;
+        if floor.nodes > graph.nodes.len() {
+            let room = floor.nodes - graph.nodes.len();
+            let reserved = graph.nodes.try_reserve(room);
+            reserved.map_err(|_| GraphError::Capacity)?;
+            graph.nodes.resize_with(floor.nodes, || None);
+            self.visited.resize(floor.nodes, false);
+        }
+        if floor.frames > graph.frames.len() {
+            let room = floor.frames - graph.frames.len();
+            let reserved = graph.frames.try_reserve(room);
+            reserved.map_err(|_| GraphError::Capacity)?;
+            graph.frames.resize_with(floor.frames, || None);
+        }
+        self.next_edge = self.next_edge.max(floor.edges);
+        Ok(())
+    }
+
     /// Copy the persistable content. History, revisions and members that only
     /// history can restore are not part of it.
     pub fn snapshot(&self) -> Result<GraphData, GraphError> {

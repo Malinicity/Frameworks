@@ -863,3 +863,55 @@ Run on the definitive tree, all with exit code 0:
 - The open compiler questions and the remaining authoring limits are listed in `docs/editor-design.md`, "Semantic input for the AOT compiler".
 
 Next action: owner review and commit. Nothing was committed or pushed.
+
+## Residual findings after the semantic integrity work
+
+Initial revision: `f0ced12`, clean tree. Scope: findings S01–S07 of a later audit, the two editor gaps left open above, and the schema number for joined execution paths. No compiler decision was taken.
+
+### Defects, causes and corrections
+
+Each one was reproduced by a test that failed on the unchanged code, unless stated otherwise.
+
+| Id | Reproduced | Cause | Correction | Tests |
+|---|---|---|---|---|
+| S01 | After a merge deleted a variable, its Get node still presented the old `i64` pin and accepted the old contract until the file was reopened | Adoption rebuilt only the graphs whose stored content differed; a graph whose nodes merely lost their declaration kept its live contracts | A graph is also rebuilt when a node's declaration starts or stops resolving, through the same restoration a reopened file uses | `adoption.rs` |
+| S02 | Adopting an older snapshot, and undoing or redoing that adoption, assigned node and connection identities that had already been used | The document counters kept their maximum, but the replacing sessions started from the counters of the candidate | Incoming sessions are raised to the highest counters held for that graph, on commit and on history travel | `identities.rs` |
+| S03 | Promote created a new connection carrying a structure that had been deleted | Rewrite admission checked every connection with the rule for stored ones | A rewrite separates connections it makes (`offered`) from connections it relocates (`carried`); collapse, expand and replace keep what was stored | `dangling.rs` |
+| S04 | A local of a structure with a field that has no value was read unassigned without FW0014 | The analysis selected locals by a top-level `Absent` | It selects them with the existing `Symbols::is_complete` | `assignment.rs` |
+| S05 | One completeness check took 80 µs with 14 structures that each hold the previous one twice and 20 ms with 22 (Release), doubling per structure | The depth limit bounds depth, and a default was re-examined once per path | Field defaults are memoized for the duration of one check: 2–7 µs at every one of those sizes | `absence.rs` |
+| S06 | A local frame over two nodes, one of them deleted in the file, merged with an empty list of consequences | Frame members were dropped while the result was assembled, after consequences had been computed | Memberships end in the same pruning step that computes consequences and are reported as `Loss::Membership` | `consequences.rs` |
+| S07 | A function returning through a reusable macro produced no FW0011 when a path inside the macro was open, when the macro led nowhere, when the unused way in was fine but the used one was not, and through a nested macro | A use was assumed to continue at its declared execution outputs | Each pair of macro and way in is followed once through the body; FW0011 is reported at the use, at the way in that is taken | `passage.rs` |
+| Schema | A document with two predecessors of one execution input was written as schema 4 | The schema number did not look at cardinality | Such content is schema 5; schema 4 files that already contain joins still open. The existing newer-schema test now uses 6 | `persistence.rs`, `document.rs` |
+| Editor | A class-typed member could be given `null` only by typing the word; FW0026 on a member led to a graph | No control; findings without a node targeted their graph | "Set to null" in the variable Inspector; a finding about a variable selects its declaration | `studio/declare/tests.rs` |
+
+This supersedes the two editor items under "Left for later" above and the statement that the schema number does not change.
+
+### References
+
+The contracts are the ones researched for the previous section (execution and data cardinality, identity, transactions, merge review, Return and macro boundaries, absent and null values) at the same pinned revisions. That research was reused; no upstream code was read again or copied.
+
+### Native session
+
+Windows, debug build of this tree, one temporary document and `FRAMEWORKS_STATE` in a scratch directory. DPI and resolution untouched. Evidence in `artifacts/retest/residual/`.
+
+| Flow | Observed | Evidence |
+|---|---|---|
+| Open a document with a class-typed member without a value and a function that returns through a macro with an open branch; click FW0026 | The member is selected in the Explorer and opens in the Inspector, with "Set to null" enabled | `finding-to-declaration.jpg` |
+| Press "Set to null" | The default reads `null`, FW0026 leaves the list and the control is disabled | `null-default.jpg` |
+| Click FW0011 | The function opens with the macro use selected | `macro-open-path.jpg` |
+| Close from the window button, discard | Exited with code 0 | — |
+
+The frame membership line in the merge review was verified by tests and was not exercised natively.
+
+### Final gates
+
+Run on the definitive tree, all with exit code 0:
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all -- --check` | PASS |
+| `cargo xtask visual` | PASS: 233 editor tests and 337 `visual` tests, none failed or ignored |
+| `cargo lint` | PASS |
+| `cargo build --locked -p editor` | PASS |
+
+Next action: owner review and commit. Nothing was committed or pushed.

@@ -9,7 +9,7 @@ mod names;
 mod values;
 
 pub use merge::{
-    Conflict, Difference, Edited, MergeError, Proposal, Reason, Side, Subject, differences,
+    Conflict, Difference, Edited, Loss, MergeError, Proposal, Reason, Side, Subject, differences,
 };
 
 pub use decode::decode;
@@ -19,10 +19,12 @@ use crate::graph::{GraphData, ImportError, Kind, Literal, MAX_EDGES, Pin, Symbol
 use crate::semantic::{Scope, Symbols, Visibility};
 
 /// Newest schema this build reads. Schema 2 adds the graph identity counter,
-/// schema 3 adds declarations and typed literals, and schema 4 adds nominal
-/// types, collections, signals, classes and macros. Content is written in the
+/// schema 3 adds declarations and typed literals, schema 4 adds nominal types,
+/// collections, signals, classes and macros, and schema 5 admits execution
+/// paths that join at one input. Content is written in the
 /// oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 4;
+pub const SCHEMA_VERSION: u32 = 5;
+const JOINED_SCHEMA: u32 = 5;
 const EXTENDED_SCHEMA: u32 = 4;
 const SEMANTIC_SCHEMA: u32 = 3;
 const COUNTER_SCHEMA: u32 = 2;
@@ -98,7 +100,9 @@ impl DocumentData {
 
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if self.is_extended() {
+        if self.joins_paths() {
+            JOINED_SCHEMA
+        } else if self.is_extended() {
             EXTENDED_SCHEMA
         } else if self.is_semantic() {
             SEMANTIC_SCHEMA
@@ -107,6 +111,18 @@ impl DocumentData {
         } else {
             COUNTER_SCHEMA
         }
+    }
+
+    /// Whether several connections arrive at one input. Only an execution
+    /// input admits that.
+    fn joins_paths(&self) -> bool {
+        self.graphs.iter().any(|graph| {
+            let edges = graph.data.edges.iter();
+            let mut arrivals: Vec<_> = edges.map(|edge| edge.to).collect();
+            arrivals.sort_unstable();
+            let mut pairs = arrivals.windows(2);
+            pairs.any(|pair| matches!(pair, [first, second] if first == second))
+        })
     }
 
     fn is_extended(&self) -> bool {

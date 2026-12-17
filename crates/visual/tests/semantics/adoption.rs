@@ -1,11 +1,11 @@
 //! A merged document is admitted whole before it replaces anything.
 
 use crate::support::{Fixture, Made, Outcome};
-use visual::authoring::Refactor;
+use visual::authoring::{Authoring, Refactor};
 use visual::document::{DocumentData, GraphId};
 use visual::graph::{
-    DataType, EdgeRecord, FrameRecord, FrameRect, Kind, Literal, NodeRecord, Pin, Position,
-    Properties,
+    DataType, EdgeRecord, Edit, FrameRecord, FrameRect, GraphError, Kind, Literal, NodeId,
+    NodeRecord, Pin, Position, Properties, SymbolId,
 };
 use visual::semantic::Scope;
 
@@ -218,4 +218,76 @@ fn a_declaration_the_merge_removed_leaves_its_nodes_in_place() -> Outcome {
     assert_eq!(fixture.snapshot()?.graphs, graphs);
     assert_eq!(fixture.reopened()?.graphs, graphs);
     Ok(())
+}
+
+/// Every node of the open document presents what it presents after the
+/// document is written and opened again.
+fn presents_what_reopening_presents(fixture: &Fixture) -> Outcome {
+    let reopened = Authoring::restore(&fixture.reopened()?);
+    let reopened = reopened.map_err(|error| error.message())?;
+    for (graph, _) in fixture.authoring.graphs() {
+        let live = fixture.authoring.session(graph).ok_or("no live graph")?;
+        let stored = reopened.session(graph).ok_or("no stored graph")?;
+        let live: Vec<_> = live.graph().nodes().map(|node| node.contract()).collect();
+        let stored: Vec<_> = stored.graph().nodes().map(|node| node.contract()).collect();
+        assert_eq!(live, stored);
+    }
+    Ok(())
+}
+
+/// Two integer members, one read into a write of the other.
+fn read_into_write() -> Made<(Fixture, SymbolId, NodeId, NodeId)> {
+    let mut fixture = Fixture::new()?;
+    let member = Refactor::CreateVariable {
+        scope: Scope::Member,
+        ty: DataType::Integer,
+    };
+    let lost = fixture.declare(&member)?;
+    let kept = fixture.declare(&member)?;
+    let get = fixture.place(Kind::Get(lost))?;
+    let set = fixture.place(Kind::Set(kept))?;
+    fixture.connect((get, Pin::Value), (set, Pin::Value))?;
+    Ok((fixture, lost, get, set))
+}
+
+fn without(fixture: &Fixture, variable: SymbolId) -> Made<DocumentData> {
+    let mut merged = fixture.snapshot()?;
+    merged.symbols.variables.retain(|item| item.id != variable);
+    Ok(merged)
+}
+
+#[test]
+fn a_node_that_lost_its_declaration_presents_what_reopening_presents() -> Outcome {
+    let (mut fixture, lost, _, _) = read_into_write()?;
+    let merged = without(&fixture, lost)?;
+    fixture.plan_commit(&Refactor::Adopt(Box::new(merged)))?;
+    presents_what_reopening_presents(&fixture)?;
+    fixture.undo()?;
+    presents_what_reopening_presents(&fixture)?;
+    fixture.redo()?;
+    presents_what_reopening_presents(&fixture)
+}
+
+#[test]
+fn a_node_that_lost_its_declaration_offers_no_connection() -> Outcome {
+    let (mut fixture, lost, get, set) = read_into_write()?;
+    let merged = without(&fixture, lost)?;
+    fixture.plan_commit(&Refactor::Adopt(Box::new(merged)))?;
+    let held = fixture.endpoint(set, Pin::Value);
+    fixture
+        .edit(Edit::Disconnect(held))
+        .map_err(GraphError::message)?;
+    let again = Edit::Connect(fixture.endpoint(get, Pin::Value), held);
+    assert_eq!(fixture.edit(again), Err(GraphError::Unresolved));
+    Ok(())
+}
+
+#[test]
+fn a_declaration_that_returns_by_merge_resolves_its_nodes_again() -> Outcome {
+    let (mut fixture, lost, _, _) = read_into_write()?;
+    let whole = fixture.snapshot()?;
+    let merged = without(&fixture, lost)?;
+    fixture.plan_commit(&Refactor::Adopt(Box::new(merged)))?;
+    fixture.plan_commit(&Refactor::Adopt(Box::new(whole)))?;
+    presents_what_reopening_presents(&fixture)
 }

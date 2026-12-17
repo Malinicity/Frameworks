@@ -58,7 +58,7 @@ pub(super) fn review(review: &Review, buttons: Buttons) -> Element<'_, Message> 
     }
     if !review.losses.is_empty() {
         list = list.push(
-            text("Also removed, because it belongs to something this merge deletes")
+            text("Also lost, because of what this merge deletes")
                 .size(12)
                 .color(theme::colors().red),
         );

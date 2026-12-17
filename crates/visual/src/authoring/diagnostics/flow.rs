@@ -8,13 +8,15 @@
 
 mod assignment;
 mod dominance;
+mod passage;
 
 use super::{Code, Diagnostic};
 use crate::authoring::Authoring;
 use crate::document::GraphId;
-use crate::graph::{Graph, Kind, Literal, Node, Pin, SymbolId, ValueType};
+use crate::graph::{Graph, Kind, Node, Pin, SymbolId, ValueType};
 use assignment::{Assignment, variables_read};
 use dominance::Dominators;
+use passage::Passages;
 
 /// The execution structure of a graph, over dense node indices.
 struct Flow<'a> {
@@ -112,6 +114,24 @@ impl<'a> Flow<'a> {
 
     fn is_reached(&self, node: usize) -> bool {
         self.reached.get(node).copied() == Some(true)
+    }
+
+    /// The execution inputs that execution arrives at, each once.
+    fn entered(&self, graph: &Graph) -> Vec<(usize, Pin)> {
+        let index = |id| self.nodes.binary_search_by_key(&id, |node| node.id()).ok();
+        let mut entered = Vec::new();
+        for link in graph.edges() {
+            let (Some(from), Some(to)) = (index(link.from.node), index(link.to.node)) else {
+                continue;
+            };
+            let mut exits = self.exits.get(from).into_iter().flatten();
+            let steps = exits.any(|(pin, _)| *pin == link.from.pin);
+            let arrival = (to, link.to.pin);
+            if steps && self.is_reached(from) && !entered.contains(&arrival) {
+                entered.push(arrival);
+            }
+        }
+        entered
     }
 
     fn kind(&self, node: usize) -> Option<Kind> {
@@ -254,6 +274,17 @@ impl Authoring {
                 }
             }
         }
+        if returns {
+            // A use without ways out is reported above, as a whole.
+            let mut passages = Passages::of(self);
+            for (node, way_in) in flow.entered(graph) {
+                let leaves = flow.exits.get(node).is_some_and(|exits| !exits.is_empty());
+                let kind = flow.kind(node).filter(|_| leaves);
+                if kind.is_some_and(|kind| passages.strands(kind, way_in)) {
+                    report(Code::FallThrough, node, Some(way_in));
+                }
+            }
+        }
         for node in flow.stuck() {
             report(Code::EndlessLoop, node, None);
         }
@@ -262,7 +293,7 @@ impl Authoring {
             Some(function) => self
                 .symbols
                 .locals(function.id)
-                .filter(|local| matches!(local.default, Literal::Absent(_)))
+                .filter(|local| !self.symbols.is_complete(&local.default))
                 .map(|local| (local.id, Assignment::of(self, local.id)))
                 .collect(),
             None => Vec::new(),

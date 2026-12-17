@@ -124,7 +124,7 @@ impl Code {
                 "This reads the result of a step that has not run on every path leading here."
             }
             Self::UnassignedLocal => {
-                "This local variable has no default and is not assigned on every path leading here."
+                "This local variable does not start with a whole value and is not assigned on every path leading here."
             }
             Self::EndlessLoop => "Execution that reaches this node can never leave the loop.",
             Self::MissingType => "This declaration or node uses a type that is no longer declared.",

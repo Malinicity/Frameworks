@@ -38,7 +38,7 @@ impl Studio {
                 Severity::Error => theme::colors().red,
                 Severity::Warning => theme::colors().accent,
             };
-            let target = Message::Declare(Act::Goto(finding.graph, finding.node));
+            let target = Message::Declare(self.finding_target(finding));
             entries = entries.push(
                 row![
                     text(finding.code.id()).size(11).color(color).width(52),

@@ -16,7 +16,7 @@ use super::files::Dialog;
 use super::{DockTab, Message, RightTab, Studio};
 use crate::graph::CameraAction;
 use iced::Task;
-use visual::authoring::{Extraction, Refactor, StructureError};
+use visual::authoring::{Diagnostic, Extraction, Refactor, StructureError};
 use visual::document::{DocumentId, GraphId};
 use visual::graph::{
     DataType, Edit, Endpoint, GraphError, Kind, Literal, NodeId, Position, SymbolId,
@@ -58,6 +58,8 @@ pub enum Act {
     Value(String),
     CommitValue,
     Flag(bool),
+    /// Give the inspected reference variable a null default.
+    Null,
     Access(Access),
     Delete(SymbolId),
     Duplicate(SymbolId),
@@ -108,6 +110,7 @@ impl Studio {
                     self.refactor(&Refactor::SetDefault { id, value }, "Default changed");
                 }
             }
+            Act::Null => self.commit_null(),
             Act::Access(access) => {
                 if let Some(id) = self.declarations.selected() {
                     self.refactor(&Refactor::SetAccess { id, access }, "Access changed");
@@ -238,6 +241,35 @@ impl Studio {
                 self.refactor(&Refactor::SetDefault { id, value }, "Default changed");
             }
             Err(error) => self.refuse(error.message()),
+        }
+    }
+
+    fn commit_null(&mut self) {
+        let Some(document) = self.workspace.document() else {
+            return;
+        };
+        let Some(id) = self.declarations.selected() else {
+            return;
+        };
+        let symbols = document.authoring().symbols();
+        let Some(DataType::Object(class)) = symbols.variable(id).map(|item| item.ty()) else {
+            return;
+        };
+        let value = Literal::Null(class);
+        self.refactor(&Refactor::SetDefault { id, value }, "Default changed");
+    }
+
+    /// Where a finding leads: the node it is about, the declaration of the
+    /// variable it is about, or else its graph.
+    pub(super) fn finding_target(&self, finding: &Diagnostic) -> Act {
+        let symbols = self.workspace.document().map(|d| d.authoring().symbols());
+        let variable = finding
+            .symbol
+            .zip(symbols)
+            .and_then(|(id, symbols)| symbols.variable(id));
+        match variable {
+            Some(variable) if finding.node.is_none() => Act::Select(variable.id),
+            _ => Act::Goto(finding.graph, finding.node),
         }
     }
 

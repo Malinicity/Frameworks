@@ -323,11 +323,5 @@ fn graph_data(
         });
     }
     data.edges.sort_unstable_by_key(|edge| edge.id);
-    let nodes = &data.nodes;
-    for frame in &mut data.frames {
-        frame
-            .members
-            .retain(|member| nodes.iter().any(|node| node.id == *member));
-    }
     Ok(data)
 }

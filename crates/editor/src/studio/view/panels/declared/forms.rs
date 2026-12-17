@@ -348,13 +348,23 @@ impl Studio {
                 .width(190)
             ),
             field("Default", default),
+        ];
+        let null: Option<Element<'a, Message>> = match ty {
+            visual::graph::DataType::Object(class) => {
+                let offered = variable.default != visual::graph::Literal::Null(class);
+                let press = offered.then(|| act(Act::Null));
+                Some(field("", action("Set to null", press)))
+            }
+            _ => None,
+        };
+        let rest: [Element<'a, Message>; 4] = [
             field(
                 "Access",
-                pick_list(Access::ALL, Some(variable.access), |access| act(
-                    Act::Access(access)
-                ))
+                pick_list(Access::ALL, Some(variable.access), |access| {
+                    act(Act::Access(access))
+                })
                 .text_size(12)
-                .width(190)
+                .width(190),
             ),
             muted("Press Enter to apply a name or a default value."),
             section("⌄  Use in the open graph"),
@@ -362,8 +372,9 @@ impl Studio {
                 action("Add Get", Some(act(Act::Place(Kind::Get(variable.id))))),
                 action("Add Set", Some(act(Act::Place(Kind::Set(variable.id))))),
             ]
-            .spacing(6),
+            .spacing(6)
+            .into(),
         ];
-        self.finish(form, variable.id)
+        self.finish(form.extend(null).extend(rest), variable.id)
     }
 }

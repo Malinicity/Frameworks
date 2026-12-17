@@ -118,7 +118,9 @@ impl<F: Fn(Kind) -> Option<Arc<Contract>>> View<'_, F> {
 
     fn additions(&self) -> Result<Vec<(Slot, Endpoint)>, GraphError> {
         let mut added: Vec<(Slot, Endpoint)> = Vec::new();
-        for (from, to) in &self.rewrite.connect {
+        let made = self.rewrite.connect.iter().map(|wires| (wires, false));
+        let moved = self.rewrite.moved.iter().map(|wires| (wires, true));
+        for ((from, to), stored) in made.chain(moved) {
             let (from, source) = self.end(*from)?;
             let (to, target) = self.end(*to)?;
             let output = source.output(from.pin).ok_or(GraphError::InvalidPin)?.ty;
@@ -126,7 +128,11 @@ impl<F: Fn(Kind) -> Option<Arc<Contract>>> View<'_, F> {
             if from.node == to.node {
                 return Err(GraphError::SelfConnection);
             }
-            let ty = self.nominals.carried(output, input)?;
+            let ty = if stored {
+                self.nominals.carried(output, input)?
+            } else {
+                self.nominals.offered(output, input)?
+            };
             if ty == ValueType::Unknown {
                 return Err(GraphError::Unresolved);
             }

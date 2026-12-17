@@ -24,7 +24,11 @@ pub(crate) struct Rewrite {
     /// Connections that are removed, each named by its output and its input.
     pub disconnect: Vec<(Endpoint, Endpoint)>,
     pub insert: Vec<NodeTemplate>,
+    /// Connections that are being made: every type they name must be declared.
     pub connect: Vec<(Wire, Wire)>,
+    /// Connections the document already holds, re-created between the nodes
+    /// that take over their ends. They keep a type that is no longer declared.
+    pub moved: Vec<(Wire, Wire)>,
     /// Replacement values for surviving literal nodes.
     pub literals: Vec<(NodeId, Literal)>,
 }
@@ -46,6 +50,7 @@ impl Rewrite {
             && self.disconnect.is_empty()
             && self.insert.is_empty()
             && self.connect.is_empty()
+            && self.moved.is_empty()
             && self.literals.is_empty()
     }
 }
