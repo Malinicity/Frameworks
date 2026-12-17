@@ -46,12 +46,12 @@ impl Studio {
     }
 
     fn remove_document(&mut self, key: u64) -> Task<Message> {
-        let removal = self.drop_draft(key);
+        // The draft is retired only once the document has actually left.
         match self.workspace.remove(key) {
-            Ok(()) => Task::batch([removal, self.shown("Document closed")]),
+            Ok(()) => Task::batch([self.drop_draft(key), self.shown("Document closed")]),
             Err(error) => {
                 self.status = error.message();
-                removal
+                Task::none()
             }
         }
     }
@@ -122,7 +122,7 @@ impl Studio {
 
     /// Continue an exit that was waiting for a draft write to land.
     pub(super) fn resume_exit(&mut self) -> Task<Message> {
-        if self.files.exiting && !self.files.drafts.is_writing() {
+        if self.files.exiting && !self.files.drafts.is_busy() {
             self.files.exiting = false;
             return self.continue_exit();
         }
@@ -153,7 +153,7 @@ impl Studio {
                 self.status = "Wait for the save to finish before exiting";
                 Task::none()
             }
-            None if self.files.drafts.is_writing() => {
+            None if self.files.drafts.is_busy() => {
                 // A worker could otherwise recreate a draft after it is removed.
                 self.files.exiting = true;
                 self.status = "Finishing recovery data before exiting";

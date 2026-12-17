@@ -44,12 +44,10 @@ impl Studio {
             }
             FrameAction::Membership(edit) => {
                 let revision = self.session().revision();
-                self.status = match self.workspace.session_mut().edit_frame_members(
-                    revision,
-                    id,
-                    edit,
-                    &self.selection,
-                ) {
+                self.status = match self
+                    .workspace
+                    .edit(|session| session.edit_frame_members(revision, id, edit, &self.selection))
+                {
                     Ok(()) => "Comment frame membership updated",
                     Err(error) => error.message(),
                 };
@@ -63,12 +61,9 @@ impl Studio {
         let revision = self.session().revision();
         let result =
             new_frame_rect(self.session().graph(), &self.selection, position).and_then(|rect| {
-                self.workspace.session_mut().add_frame(
-                    revision,
-                    "New comment",
-                    rect,
-                    &self.selection,
-                )
+                self.workspace.edit(|session| {
+                    session.add_frame(revision, "New comment", rect, &self.selection)
+                })
             });
         match result {
             Ok(id) => {
@@ -85,8 +80,7 @@ impl Studio {
         let revision = self.session().revision();
         self.status = match self
             .workspace
-            .session_mut()
-            .layout_frame(revision, id, rect)
+            .edit(|session| session.layout_frame(revision, id, rect))
         {
             Ok(()) => "Comment frame updated",
             Err(error) => error.message(),
@@ -95,7 +89,10 @@ impl Studio {
 
     pub(super) fn delete_frame(&mut self, id: FrameId) {
         let revision = self.session().revision();
-        match self.workspace.session_mut().delete_frame(revision, id) {
+        match self
+            .workspace
+            .edit(|session| session.delete_frame(revision, id))
+        {
             Ok(()) => {
                 self.select(None);
                 self.status = "Comment frame deleted";
@@ -108,8 +105,7 @@ impl Studio {
         let revision = self.session().revision();
         let result = self
             .workspace
-            .session_mut()
-            .rename_frame(revision, id, &self.name);
+            .edit(|session| session.rename_frame(revision, id, &self.name));
         self.status = match result {
             Ok(()) => "Comment frame renamed",
             Err(error) => error.message(),

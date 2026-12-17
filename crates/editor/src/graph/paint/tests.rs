@@ -262,5 +262,5 @@ fn a_frame_covering_a_title_starts_a_new_layer() -> Result<(), GraphError> {
 
 #[test]
 fn covering_bodies_are_opaque() {
-    assert_eq!(theme::NODE.a, 1.0);
+    assert_eq!(theme::colors().node.a, 1.0);
 }

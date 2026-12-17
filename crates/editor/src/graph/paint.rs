@@ -44,6 +44,7 @@ pub struct Scene {
     group: Group,
     revision: Option<Revision>,
     tab: Option<GraphTab>,
+    contrast: crate::theme::Contrast,
     frames: BTreeMap<FrameId, FramePaint>,
     nodes: BTreeMap<NodeId, NodePaint>,
     wires: BTreeMap<EdgeId, WirePaint>,
@@ -59,6 +60,7 @@ impl Default for Scene {
             group: Group::unique(),
             revision: None,
             tab: None,
+            contrast: crate::theme::contrast(),
             frames: BTreeMap::new(),
             nodes: BTreeMap::new(),
             wires: BTreeMap::new(),
@@ -70,7 +72,9 @@ impl Scene {
     /// Reconcile the projection. Camera changes never reach the work below:
     /// caches and order follow the revision, the plan also follows selection.
     fn sync(&mut self, view: &GraphView<'_>) -> Result<(), GraphError> {
-        if self.tab != Some(view.tab) {
+        let contrast = crate::theme::contrast();
+        if self.tab != Some(view.tab) || self.contrast != contrast {
+            self.contrast = contrast;
             self.frames.clear();
             self.nodes.clear();
             self.wires.clear();
@@ -277,8 +281,13 @@ impl Scene {
     fn draw_frame_selection(&self, view: &GraphView<'_>, renderer: &mut Renderer) {
         if let Some(frame) = view.selected_frame.and_then(|id| view.graph.frame(id)) {
             let rect = frame_bounds(frame.rect());
-            quad(renderer, rect, Color::TRANSPARENT, Some(theme::ACCENT));
-            quad(renderer, handle(rect), theme::ACCENT, None);
+            quad(
+                renderer,
+                rect,
+                Color::TRANSPARENT,
+                Some(theme::colors().accent),
+            );
+            quad(renderer, handle(rect), theme::colors().accent, None);
         }
     }
 
@@ -341,7 +350,7 @@ impl Scene {
                     renderer,
                     node_bounds(node),
                     Color::TRANSPARENT,
-                    Some(theme::ACCENT),
+                    Some(theme::colors().accent),
                 );
             }
         }

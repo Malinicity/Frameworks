@@ -5,10 +5,10 @@ mod sample;
 #[cfg(test)]
 mod tests;
 
-pub use document::{Binding, Document};
+pub use document::{Binding, Document, StructureError, Version};
 
 use visual::document::GraphId;
-use visual::graph::{GraphError, Session};
+use visual::graph::{GraphError, Revision, Session};
 
 pub(super) const NODE_RESERVE: usize = visual::document::MAX_NODES;
 const HISTORY_RESERVE: usize = 4_096;
@@ -50,15 +50,15 @@ impl Workspace {
             next_key: 0,
             untitled: 0,
         };
-        let key = workspace.allocate();
+        let key = workspace.allocate()?;
         workspace.insert(sample::document(key)?);
         Ok(workspace)
     }
 
-    fn allocate(&mut self) -> u64 {
+    fn allocate(&mut self) -> Result<u64, GraphError> {
         let key = self.next_key;
-        self.next_key = self.next_key.saturating_add(1);
-        key
+        self.next_key = key.checked_add(1).ok_or(GraphError::Exhausted)?;
+        Ok(key)
     }
 
     pub(super) fn insert(&mut self, document: Document) {
@@ -73,14 +73,14 @@ impl Workspace {
     pub fn create(&mut self) -> Result<(), GraphError> {
         self.admit_document()?;
         self.untitled = self.untitled.saturating_add(1);
-        let key = self.allocate();
+        let key = self.allocate()?;
         self.insert(Document::untitled(key, self.untitled)?);
         Ok(())
     }
 
     pub fn create_sample(&mut self) -> Result<(), GraphError> {
         self.admit_document()?;
-        let key = self.allocate();
+        let key = self.allocate()?;
         self.insert(sample::document(key)?);
         Ok(())
     }
@@ -94,9 +94,45 @@ impl Workspace {
     ) -> Result<u64, visual::graph::ImportError> {
         self.admit_document()?;
         let document = Document::restore(self.next_key, data, name, binding)?;
-        let key = self.allocate();
+        let key = self.allocate().map_err(visual::graph::ImportError::Graph)?;
         self.insert(document);
         Ok(key)
+    }
+
+    /// Put freshly read content in the place of an open document, under a new
+    /// key. Tabs of graphs that still exist stay. Nothing changes on error.
+    pub fn replace(
+        &mut self,
+        key: u64,
+        data: &visual::document::DocumentData,
+        binding: Binding,
+    ) -> Result<(), visual::graph::ImportError> {
+        let index = self
+            .documents
+            .iter()
+            .position(|document| document.key() == key)
+            .ok_or(GraphError::StaleRevision)?;
+        let name = match binding.path.file_stem() {
+            Some(stem) => stem.to_string_lossy().into_owned(),
+            None => String::new(),
+        };
+        let fresh = Document::restore(self.next_key, data, name, Some(binding))?;
+        let new = self.allocate()?;
+        for tab in &mut self.tabs {
+            if tab.document == key {
+                tab.document = new;
+            }
+        }
+        if self.active.document == key {
+            self.active.document = new;
+        }
+        let slot = self
+            .documents
+            .get_mut(index)
+            .ok_or(GraphError::StaleRevision)?;
+        *slot = fresh;
+        self.settle_tabs(new);
+        Ok(())
     }
 
     fn admit_document(&self) -> Result<(), GraphError> {
@@ -157,17 +193,110 @@ impl Workspace {
         }
     }
 
-    pub fn session_mut(&mut self) -> &mut Session {
+    /// Apply one edit to the active graph. Without an active graph nothing runs.
+    pub fn edit<T>(
+        &mut self,
+        run: impl FnOnce(&mut Session) -> Result<T, GraphError>,
+    ) -> Result<T, GraphError> {
         let tab = self.active;
-        match self
-            .documents
-            .iter_mut()
-            .find(|document| document.key() == tab.document)
-            .and_then(|document| document.session_mut(tab.graph))
-        {
-            Some(session) => session,
-            None => &mut self.fallback,
+        let document = self.get_mut(tab.document);
+        document
+            .ok_or(GraphError::StaleRevision)?
+            .edit(tab.graph, run)
+    }
+
+    /// Undo the newest step of the active document and show the graph it changed.
+    /// Returns whether a different graph came forward.
+    pub fn undo(&mut self, expected: Revision) -> Result<bool, GraphError> {
+        self.travel(expected, Document::undo)
+    }
+
+    pub fn redo(&mut self, expected: Revision) -> Result<bool, GraphError> {
+        self.travel(expected, Document::redo)
+    }
+
+    fn travel(
+        &mut self,
+        expected: Revision,
+        step: fn(&mut Document) -> Result<Option<GraphId>, GraphError>,
+    ) -> Result<bool, GraphError> {
+        if self.session().revision() != expected {
+            return Err(GraphError::StaleRevision);
         }
+        let before = self.active;
+        let document = self.get_mut(before.document);
+        let touched = step(document.ok_or(GraphError::StaleRevision)?)?;
+        self.settle_tabs(before.document);
+        if let Some(graph) = touched {
+            self.open(GraphTab {
+                document: before.document,
+                graph,
+            });
+        }
+        Ok(self.active != before)
+    }
+
+    /// Drop tabs of graphs that left a document and keep it reachable.
+    fn settle_tabs(&mut self, key: u64) {
+        let Some(document) = self.documents.iter().find(|document| document.key() == key) else {
+            return;
+        };
+        self.tabs
+            .retain(|tab| tab.document != key || document.session(tab.graph).is_some());
+        let shown = self.tabs.iter().copied().find(|tab| tab.document == key);
+        let fallback = shown.or_else(|| document.first_tab());
+        let Some(tab) = fallback else {
+            return;
+        };
+        if !self.tabs.contains(&tab) {
+            self.tabs.push(tab);
+        }
+        if self.active.document == key && document.session(self.active.graph).is_none() {
+            self.active = tab;
+        }
+    }
+
+    pub fn create_graph(&mut self, key: u64, name: &str) -> Result<(), StructureError> {
+        let document = self.get_mut(key).ok_or(GraphError::StaleRevision)?;
+        let graph = document.create_graph(name)?;
+        self.open(GraphTab {
+            document: key,
+            graph,
+        });
+        Ok(())
+    }
+
+    pub fn duplicate_graph(&mut self, tab: GraphTab) -> Result<(), StructureError> {
+        let document = self
+            .get_mut(tab.document)
+            .ok_or(GraphError::StaleRevision)?;
+        let graph = document.duplicate_graph(tab.graph)?;
+        self.open(GraphTab { graph, ..tab });
+        Ok(())
+    }
+
+    pub fn rename_graph(&mut self, tab: GraphTab, name: &str) -> Result<(), StructureError> {
+        let document = self
+            .get_mut(tab.document)
+            .ok_or(GraphError::StaleRevision)?;
+        document.rename_graph(tab.graph, name)
+    }
+
+    pub fn delete_graph(&mut self, tab: GraphTab) -> Result<(), StructureError> {
+        let document = self
+            .get_mut(tab.document)
+            .ok_or(GraphError::StaleRevision)?;
+        document.delete_graph(tab.graph)?;
+        self.settle_tabs(tab.document);
+        Ok(())
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.document().is_some_and(Document::can_undo)
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.document().is_some_and(Document::can_redo)
     }
 
     pub fn label(&self, tab: GraphTab) -> &str {

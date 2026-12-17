@@ -2,10 +2,14 @@
 
 mod disk;
 pub mod draft;
+pub mod preferences;
+pub mod recent;
 #[cfg(test)]
 pub(crate) mod tests;
 
-pub use disk::{Disk, Fs, load, publish};
+#[cfg(test)]
+pub use disk::Warning;
+pub use disk::{Disk, Failed, Fs, Published, admit_format, load, observe, publish, same_file};
 
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
@@ -37,9 +41,11 @@ impl Base {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Expect {
     Absent,
+    /// The content the user saw or last wrote, and nothing else.
     Matches(Base),
-    /// An explicit user decision to replace whatever is there.
-    Any,
+    /// A file whose name belongs to this process, such as its recovery draft.
+    /// Never used for a document.
+    Owned,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -56,6 +62,14 @@ pub enum StoreError {
     Unverified,
     InvalidPath,
     Damaged,
+    /// The destination resolves elsewhere than when it was authorized.
+    Moved,
+    /// The volume cannot give a file a name without risking another file.
+    Unsupported,
+    /// The worker ended without reporting whether it finished.
+    Interrupted,
+    /// Replacing this file would move it to a format older editors cannot read.
+    OlderFormat,
     Format(FormatError),
 }
 
@@ -76,6 +90,14 @@ impl StoreError {
             }
             Self::InvalidPath => "Enter a valid file name.",
             Self::Damaged => "The recovery draft is damaged.",
+            Self::Moved => "That location now leads somewhere else. Choose it again.",
+            Self::Unsupported => {
+                "This drive cannot create a new file safely. Save to an NTFS or ReFS drive."
+            }
+            Self::Interrupted => {
+                "The file operation stopped without reporting a result. Check the file and retry."
+            }
+            Self::OlderFormat => "Saving would update the file to a newer format.",
             Self::Format(error) => error.problem.message(),
         }
     }

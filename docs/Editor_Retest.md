@@ -347,3 +347,106 @@ PARTIAL because the missing part is roadmap work: T033, T034, T071, T075, T083, 
 No work was started on the compiler or GAS_Core. No dependency changes, no CI, no commit, no push.
 
 Final gates on this tree: see `artifacts/retest/delivery/final-gates.txt`. Next concrete action: owner review and commit.
+
+## Persistence consolidation and document management (2026-12-16)
+
+Base `5ea24cda37bb5630997dd7913d760a0441e5abf6`, clean tree apart from untracked local files that predate the work. Scope and short-test policy come from the owner's `Frameworks_Implementation_02.md`: no 100-cycle loops, no three 10k runs and no T320 requirement in this batch. New evidence lives in `artifacts/retest/documents/`.
+
+Clarification of earlier evidence: the figure of 97 editor tests in the delivery section above was an intermediate count. The final count for that delivery was 105 editor tests (`artifacts/retest/delivery/final-gates.txt`).
+
+References for this batch:
+
+- Orchestrator at `92d72754989e5367a470b29718b46c2d6ed12033`, `orchestration.cpp:801-872`: graph creation and rename validate presence and name uniqueness, the event graph cannot be removed, and removal frees nodes without an inverse. Applied: single owner and uniqueness checks. Not applied: identity by name, identifier-only names, removal without undo.
+- Unreal: the public `FBlueprintEditorUtils::RenameGraph` page exposes no behavioral description from this host and the pinned source is inaccessible. No parity of implementation is claimed.
+- Win32 `MoveFileExW`: without `MOVEFILE_REPLACE_EXISTING` an existing name is not replaced; `std::fs::rename` always replaces, so it is never used to create a destination.
+- Probed on the reference host with safe std APIs: a handle opened with share mode `READ|DELETE` denies other writers (error 32) while `std::fs::rename` over that file still succeeds; a handle opened with share mode 0 also denies opening a hard link to the same file; `std::fs::hard_link` onto an existing name fails with error 183. These are the primitives used for guarded replacement and alias detection.
+
+### Block A — persistence hardening
+
+| Finding | Cause | Correction | Evidence |
+|---|---|---|---|
+| S01 | `publish_new` claimed the destination with an empty file when a hard link failed; cleanup failure after a successful link was reported as a failed save | No placeholder path exists. A volume that refuses hard links gets `StoreError::Unsupported`. `publish` returns `Ok(Published { warning })` once the destination holds the new bytes and `Err(Failed { staging_left })` otherwise; staging is removed only if this call created it | `storage::tests::publication::*` |
+| S02 | One lost worker produced a global `Interrupted` that cleared every save and draft | Each background unit names its own lost result; saves carry a checked operation identity and a receipt settles only its own flight | `files::tests::operations::a_lost_save_worker_settles_only_its_own_save`, `a_receipt_from_an_operation_already_settled_is_ignored`, `a_lost_listing_is_reported_in_its_own_chooser` |
+| S03 | A removal was queued without marking the track busy, so a later write could land first and then be deleted | One operation in flight per draft (`Idle/Waiting/Writing/Removing`); exit waits for removals and claims | `files::tests::drafts::a_removal_requested_earlier_cannot_delete_a_newer_draft` |
+| S04 | Confirmation and conflict overwrote with `Expect::Any`; validation and rename were not tied; aliases were compared by path text | A decision authorizes the observed content only and re-asks if it changed; replacement holds a handle that denies writers from validation through rename; the resolved destination is re-checked before commit; in-process destinations are reserved; hard links are detected by a share-mode probe | `no_writer_fits_between_validation_and_replacement`, `overwriting_replaces_only_the_version_that_was_shown`, `a_replace_confirmation_does_not_cover_later_content`, `hard_links_are_the_same_file_and_copies_are_not`, `two_documents_cannot_take_the_same_new_file_at_once` |
+| S05 | A recovered document was opened first and its draft transferred second | The draft is claimed by rename and compared with the offered content before anything opens; a failed admission gives it back without clobbering | `only_one_of_two_claimants_gets_an_abandoned_draft`, `a_draft_that_changed_since_it_was_offered_is_not_claimed`, `a_draft_taken_by_another_editor_is_not_opened_twice`, `discard_spares_a_draft_that_changed_after_it_was_listed` |
+| S06 | Draft change detection used a rotated XOR of tokens and receipts zipped slots by position | `workspace::Version`: structure token plus `(GraphId, content token)` pairs, compared exactly and without allocation | existing receipt tests plus structure tests in block B |
+| S07 | ADR stated a 4 KiB line limit; draft header pushed a maximal document past the read limit | ADR corrected; draft read and write share one bound of 32 MiB + 128 KiB | ADR, `draft::MAX_DRAFT_BYTES` |
+| S08 | Listing truncated before sorting and hid entry errors; scan stopped silently at 64 drafts; device names with superscript digits and padded names were accepted or silently trimmed | Sort, then bound, and state what is omitted or unreadable in the dialog; names are used as typed or refused | `names_windows_would_not_keep_are_refused_as_typed`, `a_scan_states_how_many_drafts_it_left_out` |
+| S09 | `encode` accepted DTOs the decoder refuses | Writer admission shares the reader's limits and name rule | `visual/tests/schema.rs` |
+| S10 | Mutable fallback session without an active graph; saturating document keys; draft retired before the close was admitted | Edits go through `Workspace::edit` and are refused without an active graph; checked keys; draft retired only after removal succeeds | editor test suite |
+
+Multi-graph memory admission: a restored graph reserves its session capacity with `try_reserve`, the document is bounded by 64 graphs, and a failed reservation refuses the open without changing the workspace.
+
+Status: implemented; focused tests pass (editor 127, visual 55). Final gates run once at the end of the batch. Next: block B.
+
+### Block B1/B2 — graph identity, one history, graph management
+
+- Format: `DocumentData.next_graph` is the identity counter. A document whose counter equals `max(GraphId) + 1` is still written as schema 1, byte for byte as before; schema 2 adds one line, `graphs next=N`, and is written only when an identity above the remaining graphs has been used. Overwriting a schema 1 file with schema 2 asks first and keeps a verified `<name>.v1.bak`.
+- History: each open document owns one ordered history. A node edit stays a delta in its `Session` and the history records which graph made it; create, rename, duplicate and delete are history steps themselves (a deleted graph lives in its step). Ctrl+Z always undoes the newest step of the active document and brings the affected graph forward. A new edit discards the document's undone steps. A restored graph advances its revision, so messages captured before its deletion are refused.
+- UI: Graph ▸ Graphs (New Ctrl+Shift+N, Rename Ctrl+Shift+R, Duplicate Ctrl+Shift+D, Delete Ctrl+Shift+Del), the Explorer footer `+`, and per-row actions from `⋯` or a right click. `New Document` keeps Ctrl+N and no longer shares a label with graph creation. Deleting a graph with content asks first; Enter alone does not confirm; the last graph cannot be deleted.
+- Tests: `workspace::tests::structure::*` (11), `files::tests::graphs::*` (8), `visual/tests/schema.rs` (5).
+
+Status: implemented, focused tests pass (editor 146). Native check pending. Next: Open Recent and Revert to Saved.
+
+### Block B3/B4 — Open Recent, Revert to Saved
+
+- Open Recent: `recent.txt` (versioned, newest first, 12 entries) in the existing state folder, read and written on workers. Only a document that was admitted or saved is noted; aliases collapse through the same-file probe. Availability is checked off the UI thread; a missing file stays listed as not found until the user removes it. Opening goes through the chooser's own admission, so a failure appears in the chooser. An unreadable list is reported in the status bar and the editor starts.
+- Revert to Saved: enabled for bound documents. The file is read first; the question names the document and path and says when another program changed the file. Confirming reads again: if the content is no longer the one asked about, it asks again. Only then the document is replaced under a new key (old receipts and gestures cannot match it), its draft is retired and its history starts empty. A missing, damaged or different-identity file leaves content, dirty state, history and draft as they were. The file is never written.
+- Tests: `files::tests::documents::*` (15). Editor suite: 161 passed.
+
+Status: implemented, focused tests pass. Native check pending. Next: block C.
+
+### Block C — Explorer, high contrast, keyboard
+
+- Explorer: graphs stay grouped under their document by key; the heading shows `Modified` next to the dot and the file path on hover; search filters rows without touching identities. Closing a tab remains distinct from deleting a graph. Project and compile commands remain explicitly disabled.
+- Dark High Contrast: typed `theme::Contrast` with two value sets for the same tokens in `theme.rs`, toggled from View and persisted in `preferences.txt` in the state folder. Paint caches are invalidated on change. `theme::tests::*` asserts ≥ 7:1 for text and muted text on every surface and ≥ 3:1 for borders, selection border and wire colors. Selection keeps a border (2 px in this mode).
+- Keyboard: Ctrl+M opens the menu bar (arrows, Enter, Escape); PageDown/PageUp select nodes (Shift adds); Ctrl+L lists the valid pin pairs of two selected nodes and connects the chosen one through the ordinary revision-checked commit; Ctrl+PageDown/PageUp walk the graphs of the document. Destructive dialogs have no Enter default.
+- Defect found only natively: F10 was the first binding for the menu bar. Windows answers F10 with a modal loop for its system menu, which blocked redraws and swallowed the following keys. Rebound to Ctrl+M and re-verified.
+- Shortcut documentation discrepancy resolved in `editor-design.md` (Save All Ctrl+Shift+S, Save As Ctrl+Alt+S).
+
+### Native verification (Vulkan, isolated folder and `FRAMEWORKS_STATE`)
+
+Evidence in `artifacts/retest/documents/` (`actions.txt` has the timed log; the first `graphs-*` runs in it are the two attempts that exposed the F10 defect, the last one is the valid run).
+
+| Flow | Evidence | Result |
+|---|---|---|
+| Create a named graph from the keyboard | `graphs-01`, `graphs-02` | PASS |
+| Delete a graph with content: asks, Enter alone does nothing, Tab+Enter deletes | `graphs-03`, `graphs-04`, `graphs-06` | PASS |
+| Schema 1 → 2: question, backup, then format 2 on disk | `graphs-07`, `graphs-08`, header lines in `actions.txt` | PASS |
+| Duplicate, menu bar by keyboard, Revert to Saved | `graphs-09` … `graphs-12` | PASS |
+| Open Recent | `graphs-13` | PASS |
+| Dark High Contrast, 1648×928 and 1280×720, kept after restart | `contrast-01`, `contrast-02`, `contrast-04`, `restart-01` | PASS |
+| Connect two nodes without dragging | `keyboard-01`, `keyboard-02` (the pointer only selected the first node) | PASS |
+
+I/O latency: `artifacts/retest/documents/io-latency.txt`, no material change against the previous measurement.
+
+### Affected audit rows
+
+| Row | Before | Now |
+|---|---|---|
+| T033 New Graph… | NOT_IMPLEMENTED | Split into `New Document` (Ctrl+N) and `Graph ▸ Graphs ▸ New Graph…` (Ctrl+Shift+N); both implemented |
+| T034 Open Graph / Project… | NOT_IMPLEMENTED | `Open Document…` implemented; project opening is out of scope |
+| T035 Open Recent… | NOT_IMPLEMENTED | PASS |
+| T039 Revert to Saved… | NOT_IMPLEMENTED | PASS |
+| T116 Dark High Contrast | NOT_IMPLEMENTED | PASS |
+| T140 Connect Pins… | NOT_IMPLEMENTED | PASS (two selected nodes) |
+| T283 Disk recovery | NOT_IMPLEMENTED | Implemented, hardened in block A |
+| T285 Full keyboard menu traversal | NOT_IMPLEMENTED | PASS for enabled entries and submenus |
+| T055 / T128 Keyboard Shortcuts… | NOT_IMPLEMENTED | Unchanged; no shortcuts window was in scope |
+
+### Blocks and limits
+
+- Screen reader support: Iced 0.14 publishes no accessibility tree. Unblocking needs upstream support or an owner decision on dependencies.
+- System DPI was not changed on this machine, so no new OS-scaling evidence was produced.
+- Explorer rows themselves are not a Tab stop; their actions are reachable through the shortcuts and Graph ▸ Graphs.
+
+### Final gates (after the last code change)
+
+- `cargo fmt --all -- --check` — PASS
+- `cargo xtask visual` — `FRAMEWORKS_VISUAL_VERIFY_PASS`
+- `cargo lint` — `FRAMEWORKS_LINT_PASS`
+- `cargo build --locked -p editor` — PASS
+- Editor tests: 172 passed, 0 failed.
+
+No dependency, canon, renderer or CI change. No commit or push.

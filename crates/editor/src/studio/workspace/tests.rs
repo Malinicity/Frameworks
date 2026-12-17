@@ -1,15 +1,14 @@
+mod structure;
+
 use super::*;
 use crate::storage::Base;
 use visual::graph::{Edit, Kind, Position};
 
 fn edit(workspace: &mut Workspace) -> Result<(), GraphError> {
-    let session = workspace.session_mut();
-    session
-        .apply(
-            session.revision(),
-            Edit::Add(Kind::Health, Position::new(0, 0)),
-        )
-        .map(|_| ())
+    workspace.edit(|session| {
+        let edit = Edit::Add(Kind::Health, Position::new(0, 0));
+        session.apply(session.revision(), edit).map(|_| ())
+    })
 }
 
 fn binding(name: &str) -> Binding {
@@ -43,10 +42,10 @@ fn dirty_follows_content_through_undo_and_redo() -> Result<(), GraphError> {
     edit(&mut workspace)?;
     assert!(dirty(&workspace));
     let revision = workspace.session().revision();
-    workspace.session_mut().undo(revision)?;
+    workspace.undo(revision)?;
     assert!(!dirty(&workspace));
     let revision = workspace.session().revision();
-    workspace.session_mut().redo(revision)?;
+    workspace.redo(revision)?;
     assert!(dirty(&workspace));
     Ok(())
 }
@@ -55,17 +54,17 @@ fn dirty_follows_content_through_undo_and_redo() -> Result<(), GraphError> {
 fn a_receipt_cleans_only_the_snapshot_that_was_written() -> Result<(), GraphError> {
     let mut workspace = Workspace::new()?;
     edit(&mut workspace)?;
-    let tokens = workspace
+    let version = workspace
         .get(0)
-        .map(Document::tokens)
+        .map(Document::version)
         .ok_or(GraphError::Exhausted)?;
     edit(&mut workspace)?;
     let document = workspace.get_mut(0).ok_or(GraphError::Exhausted)?;
-    document.written(&tokens, binding("late.fwdoc"));
+    document.written(&version, binding("late.fwdoc"));
     assert!(document.is_dirty());
     assert_eq!(document.name(), "late");
     let revision = workspace.session().revision();
-    workspace.session_mut().undo(revision)?;
+    workspace.undo(revision)?;
     assert!(!workspace.document().is_some_and(Document::is_dirty));
     Ok(())
 }

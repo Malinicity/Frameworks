@@ -21,7 +21,7 @@ use visual::graph::{Graph, NodeId, Revision};
 
 pub const CANVAS_ID: Id = Id::new("frameworks-graph-canvas");
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Direction {
     Left,
     Right,
@@ -174,7 +174,7 @@ fn projection_failure(renderer: &mut Renderer, clip: Rectangle, error: visual::g
             wrapping: text::Wrapping::Word,
         },
         clip.position(),
-        crate::theme::RED,
+        crate::theme::colors().red,
         clip,
     );
 }

@@ -1,23 +1,35 @@
 //! Document use cases: open, save, close and their interaction state.
 //!
 //! Filesystem work runs off the interaction path and returns as an `Action`.
+//! Every unit of work names the result it yields if its worker is lost, so a
+//! failure settles that operation and no other.
 
 mod browse;
 mod close;
+mod connect;
 mod focus;
+mod graphs;
+mod recent;
 mod recovery;
+mod revert;
+mod save;
 mod submit;
 #[cfg(test)]
 mod tests;
 
-pub use browse::{Browser, Entry, Purpose};
+pub use browse::{Browser, Entry, Listing, Purpose};
 pub use close::After;
+pub use connect::Offers;
 pub use focus::Control;
+pub use graphs::{FIELD_ID as GRAPH_FIELD_ID, GraphCommand, NameForm, NameTarget};
+pub use recent::{RecentChoice, RecentList};
 pub use recovery::{Choice, Recovery};
+pub use revert::Question;
+pub use save::Receipt;
 
 use super::{Message, Studio};
-use crate::storage::{self, Base, Disk, Expect, Loaded, StoreError};
-use crate::studio::workspace::Binding;
+use crate::storage::{self, Expect, Loaded, StoreError};
+use crate::studio::workspace::GraphTab;
 use iced::Task;
 use std::path::PathBuf;
 
@@ -35,16 +47,9 @@ pub enum FileCommand {
     SaveAll,
     Close,
     Recover,
+    Recent,
+    Revert,
     Exit,
-}
-
-#[derive(Clone, Debug)]
-pub struct Receipt {
-    key: u64,
-    tokens: Vec<u64>,
-    path: PathBuf,
-    after: After,
-    result: Result<Base, StoreError>,
 }
 
 #[derive(Clone, Debug)]
@@ -63,23 +68,28 @@ pub enum Action {
     SaveCopy,
     Discard,
     Recovery(Choice),
-    Listed(u64, Result<Vec<Entry>, StoreError>),
+    Listed(u64, Result<Listing, StoreError>),
     Loaded(u64, Result<Loaded, StoreError>),
     Saved(Receipt),
     Draft(recovery::Event),
-    /// A background worker ended without producing its result.
-    Interrupted,
+    Graph(GraphCommand),
+    Recent(recent::Event),
+    RecentChoice(RecentChoice),
+    Reverted(revert::Request),
+    OfferConnections,
+    Connect(usize),
 }
 
 #[derive(Clone, Debug)]
 pub enum Dialog {
     Browse(Browser),
-    /// Saving needs an explicit decision before it touches this path.
+    /// Saving needs an explicit decision before it touches this path. The
+    /// decision covers the content in `expect` and nothing newer.
     Confirm {
         key: u64,
         after: After,
         path: PathBuf,
-        replace: bool,
+        expect: Expect,
         outside: bool,
     },
     Unsaved {
@@ -89,8 +99,24 @@ pub enum Dialog {
     Conflict {
         key: u64,
         after: After,
+        path: PathBuf,
+        observed: Expect,
+    },
+    /// Replacing this schema 1 file needs consent; a copy of it is kept first.
+    Upgrade {
+        key: u64,
+        after: After,
+        path: PathBuf,
+        expect: Expect,
     },
     Recovery(Recovery),
+    GraphName(NameForm),
+    Recent(RecentList),
+    Revert(Question),
+    Connect(Offers),
+    DeleteGraph {
+        tab: GraphTab,
+    },
     Notice {
         title: &'static str,
         message: &'static str,
@@ -103,24 +129,30 @@ pub struct Files {
     /// Folder that saves without an extra confirmation.
     root: Option<PathBuf>,
     folder: PathBuf,
-    generation: u64,
-    /// Documents with a publication in flight.
-    saving: Vec<u64>,
+    /// Identity of the last background operation or chooser issued.
+    operations: u64,
+    saving: Vec<save::Flight>,
     /// Documents whose changes the user chose to drop during a pending exit.
     discarded: Vec<u64>,
     /// The dialog button the keyboard has reached, if any.
     focused: Option<Control>,
-    /// An exit is waiting for draft writes to finish.
+    /// An exit is waiting for draft work to finish.
     exiting: bool,
     drafts: recovery::Drafts,
+    recents: recent::Recents,
+    /// The revert read whose result is still wanted.
+    reverting: Option<u64>,
     /// Background work waits here in tests, so a test decides when and in
-    /// which order it runs.
+    /// which order it runs, or that its worker is lost.
     #[cfg(test)]
     pending: std::collections::VecDeque<Work>,
 }
 
 #[cfg(test)]
-type Work = Box<dyn FnOnce() -> Action + Send>;
+struct Work {
+    lost: Action,
+    run: Box<dyn FnOnce() -> Action + Send>,
+}
 
 impl Files {
     pub(super) fn new(folder: Option<PathBuf>, drafts: Option<PathBuf>) -> Self {
@@ -133,11 +165,13 @@ impl Files {
             },
             root,
             dialog: None,
-            generation: 0,
+            operations: 0,
             saving: Vec::new(),
             discarded: Vec::new(),
             focused: None,
             exiting: false,
+            recents: recent::Recents::new(drafts.as_deref()),
+            reverting: None,
             drafts: recovery::Drafts::new(drafts),
             #[cfg(test)]
             pending: std::collections::VecDeque::new(),
@@ -145,19 +179,30 @@ impl Files {
     }
 
     pub(super) fn is_saving(&self, key: u64) -> bool {
-        self.saving.contains(&key)
+        self.saving.iter().any(|flight| flight.key() == key)
+    }
+
+    /// An identity no earlier operation had. `None` once they are exhausted.
+    fn next_operation(&mut self) -> Option<u64> {
+        self.operations = self.operations.checked_add(1)?;
+        Some(self.operations)
     }
 }
 
 impl Studio {
     /// Run filesystem work away from the interface and route its result back.
+    /// `lost` is delivered instead if no worker can report.
     pub(super) fn background(
         &mut self,
+        lost: Action,
         work: impl FnOnce() -> Action + Send + 'static,
     ) -> Task<Message> {
         #[cfg(test)]
         {
-            self.files.pending.push_back(Box::new(work));
+            self.files.pending.push_back(Work {
+                lost,
+                run: Box::new(work),
+            });
             Task::none()
         }
         #[cfg(not(test))]
@@ -165,11 +210,11 @@ impl Studio {
             let (send, receive) = iced::futures::channel::oneshot::channel();
             let spawned = std::thread::Builder::new().spawn(move || drop(send.send(work())));
             match spawned {
-                Ok(_worker) => Task::perform(receive, |result| match result {
+                Ok(_worker) => Task::perform(receive, move |result| match result {
                     Ok(action) => Message::File(action),
-                    Err(_cancelled) => Message::File(Action::Interrupted),
+                    Err(_cancelled) => Message::File(lost.clone()),
                 }),
-                Err(_unspawned) => Task::done(Message::File(Action::Interrupted)),
+                Err(_unspawned) => Task::done(Message::File(lost)),
             }
         }
     }
@@ -178,7 +223,8 @@ impl Studio {
         let before = self.files.dialog.as_ref().map(std::mem::discriminant);
         let task = self.dispatch(action);
         let opened = self.files.dialog.as_ref().is_some_and(|dialog| {
-            !matches!(dialog, Dialog::Browse(_)) && Some(std::mem::discriminant(dialog)) != before
+            !matches!(dialog, Dialog::Browse(_) | Dialog::GraphName(_))
+                && Some(std::mem::discriminant(dialog)) != before
         });
         if opened {
             // A field behind the decision would otherwise capture Enter.
@@ -190,7 +236,9 @@ impl Studio {
     fn dispatch(&mut self, action: Action) -> Task<Message> {
         // Focus belongs to the dialog as it was shown; any decision ends it.
         let focused = match action {
-            Action::Draft(_) | Action::Listed(..) => None,
+            Action::Draft(_) | Action::Listed(..) | Action::Recent(recent::Event::Stored(_)) => {
+                None
+            }
             _ => self.files.focused.take(),
         };
         if let (Action::Default, Some(control)) = (&action, focused) {
@@ -202,16 +250,19 @@ impl Studio {
                 self.cancel_dialog();
                 Task::none()
             }
-            Action::Location(_) | Action::Go | Action::Choose(_) | Action::Name(_) => {
-                self.browse_action(action)
-            }
+            Action::Location(_) | Action::Go | Action::Choose(_) => self.browse_action(action),
+            Action::Name(_) => self.type_name(action),
+            Action::Graph(command) => self.graph_command(command),
             Action::Listed(generation, result) => {
                 if let Some(Dialog::Browse(browser)) = &mut self.files.dialog {
                     browser.listed(generation, result);
                 }
                 Task::none()
             }
-            Action::Submit => self.submit_dialog(),
+            Action::Submit => match self.files.dialog {
+                Some(Dialog::GraphName(_)) => self.submit_graph_name(),
+                _ => self.submit_dialog(),
+            },
             Action::Confirm => self.confirm_dialog(),
             Action::Default => match self.files.dialog {
                 Some(Dialog::Unsaved { .. }) => self.confirm_dialog(),
@@ -222,7 +273,9 @@ impl Studio {
                 _ => Task::none(),
             },
             Action::SaveCopy => match self.files.dialog {
-                Some(Dialog::Conflict { key, after }) => self.browse(Purpose::Save { key, after }),
+                Some(Dialog::Conflict { key, after, .. }) => {
+                    self.browse(Purpose::Save { key, after })
+                }
                 _ => Task::none(),
             },
             Action::Discard => self.discard_changes(),
@@ -230,12 +283,11 @@ impl Studio {
             Action::Loaded(generation, result) => self.finish_open(generation, result),
             Action::Saved(receipt) => self.finish_save(receipt),
             Action::Draft(event) => self.draft_event(event),
-            Action::Interrupted => {
-                self.files.saving.clear();
-                self.files.drafts.interrupted();
-                self.status = StoreError::Io.message();
-                Task::none()
-            }
+            Action::Recent(event) => self.recent_event(event),
+            Action::RecentChoice(choice) => self.recent_choice(choice),
+            Action::Reverted(request) => self.finish_revert(request),
+            Action::OfferConnections => self.offer_connections(),
+            Action::Connect(index) => self.connect_offer(index),
         }
     }
 
@@ -268,6 +320,8 @@ impl Studio {
             FileCommand::SaveAll => self.save_all(),
             FileCommand::Close => self.close_document(active),
             FileCommand::Recover => self.scan_drafts(true),
+            FileCommand::Recent => self.show_recent(),
+            FileCommand::Revert => self.request_revert(),
             FileCommand::Exit => self.request_exit(),
         }
     }
@@ -283,123 +337,30 @@ impl Studio {
         self.reset_dock_scroll()
     }
 
-    pub(super) fn save(&mut self, key: u64, after: After) -> Task<Message> {
-        if self.files.is_saving(key) {
-            self.status = "A save of this document is already in progress";
-            return Task::none();
-        }
-        match self
-            .workspace
-            .get(key)
-            .and_then(|document| document.binding().cloned())
-        {
-            Some(Binding { path, base }) => self.publish(key, after, path, Expect::Matches(base)),
-            None => self.browse(Purpose::Save { key, after }),
-        }
-    }
-
-    pub(super) fn publish(
-        &mut self,
-        key: u64,
-        after: After,
-        path: PathBuf,
-        expect: Expect,
-    ) -> Task<Message> {
-        let Some(document) = self.workspace.get(key) else {
-            return Task::none();
-        };
-        if self.files.is_saving(key) {
-            self.status = "A save of this document is already in progress";
-            return Task::none();
-        }
-        let data = match document.snapshot() {
-            Ok(data) => data,
-            Err(error) => {
-                self.status = error.message();
-                return Task::none();
-            }
-        };
-        let tokens = document.tokens();
-        self.files.saving.push(key);
-        self.status = "Saving…";
-        self.background(move || {
-            let result = visual::document::encode(&data)
-                .map_err(StoreError::Format)
-                .and_then(|text| storage::publish(&Disk, &path, text.as_bytes(), expect));
-            Action::Saved(Receipt {
-                key,
-                tokens,
-                path,
-                after,
-                result,
-            })
-        })
-    }
-
-    fn finish_save(&mut self, receipt: Receipt) -> Task<Message> {
-        self.files.saving.retain(|key| *key != receipt.key);
-        let Receipt {
-            key,
-            tokens,
-            path,
-            after,
-            result,
-        } = receipt;
-        match result {
-            Ok(base) => {
-                let Some(document) = self.workspace.get_mut(key) else {
-                    return Task::none();
-                };
-                document.written(&tokens, Binding { path, base });
-                let dirty = document.is_dirty();
-                self.status = if dirty {
-                    "Saved · newer edits are not saved yet"
-                } else {
-                    "Saved"
-                };
-                Task::batch([self.settle_draft(key), self.after_save(key, after)])
-            }
-            Err(StoreError::Changed) => {
-                self.files.dialog = Some(Dialog::Conflict { key, after });
-                self.status = StoreError::Changed.message();
-                Task::none()
-            }
-            Err(error) => {
-                self.files.discarded.clear();
-                self.status = error.message();
-                self.files.dialog = Some(Dialog::Notice {
-                    title: "The document was not saved",
-                    message: error.message(),
-                    path: storage::display(&path),
-                });
-                Task::none()
-            }
-        }
-    }
-
     fn confirm_dialog(&mut self) -> Task<Message> {
         match self.files.dialog.take() {
             Some(Dialog::Confirm {
                 key,
                 after,
                 path,
-                replace,
+                expect,
                 ..
-            }) => {
-                let expect = if replace { Expect::Any } else { Expect::Absent };
-                self.publish(key, after, path, expect)
-            }
-            Some(Dialog::Conflict { key, after }) => {
-                match self
-                    .workspace
-                    .get(key)
-                    .and_then(|document| document.path().map(PathBuf::from))
-                {
-                    Some(path) => self.publish(key, after, path, Expect::Any),
-                    None => Task::none(),
-                }
-            }
+            }) => self.publish(key, after, path, expect),
+            Some(Dialog::Conflict {
+                key,
+                after,
+                path,
+                observed,
+            }) => self.publish(key, after, path, observed),
             Some(Dialog::Unsaved { key, after }) => self.save(key, after),
+            Some(Dialog::Upgrade {
+                key,
+                after,
+                path,
+                expect,
+            }) => self.publish_with(key, after, path, expect, true),
+            Some(Dialog::DeleteGraph { tab }) => self.delete_graph(tab),
+            Some(Dialog::Revert(question)) => self.confirm_revert(&question),
             other => {
                 self.files.dialog = other;
                 Task::none()

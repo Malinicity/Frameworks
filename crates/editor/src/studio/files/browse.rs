@@ -7,12 +7,14 @@ use iced::Task;
 use iced::widget::operation;
 use std::path::{Path, PathBuf};
 
+/// Entries shown for one folder. A file beyond them opens by typing its name.
 const MAX_ENTRIES: usize = 2_000;
 const RESERVED: &[char] = &['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
 /// Stems that Windows resolves to devices, whatever extension follows them.
 const DEVICES: &[&str] = &[
     "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
-    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+    "com9", "com¹", "com²", "com³", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8",
+    "lpt9", "lpt¹", "lpt²", "lpt³",
 ];
 
 /// Whether the filesystem would create a file with exactly this name.
@@ -23,7 +25,9 @@ fn creatable(name: &str) -> bool {
     };
     !name.is_empty()
         && !name.contains(RESERVED)
-        && !name.ends_with('.')
+        && !name.contains(char::is_control)
+        && !name.ends_with(['.', ' '])
+        && !name.starts_with(' ')
         && !DEVICES
             .iter()
             .any(|device| stem.trim_end().eq_ignore_ascii_case(device))
@@ -48,6 +52,8 @@ pub struct Browser {
     location: String,
     name: String,
     entries: Vec<Entry>,
+    more: usize,
+    unreadable: usize,
     generation: u64,
     busy: bool,
     error: Option<&'static str>,
@@ -98,24 +104,44 @@ impl Browser {
         self.generation
     }
 
-    pub(super) fn listed(&mut self, generation: u64, result: Result<Vec<Entry>, StoreError>) {
+    pub const fn omitted(&self) -> (usize, usize) {
+        (self.more, self.unreadable)
+    }
+
+    pub(super) fn listed(&mut self, generation: u64, result: Result<Listing, StoreError>) {
         if generation != self.generation {
             return;
         }
         match result {
-            Ok(entries) => self.entries = entries,
+            Ok(listing) => {
+                self.entries = listing.entries;
+                self.more = listing.more;
+                self.unreadable = listing.unreadable;
+            }
             Err(error) => {
                 self.entries.clear();
+                self.more = 0;
+                self.unreadable = 0;
                 self.fail(error.message(), None);
             }
         }
     }
 
+    /// Fill the form with a known file.
+    pub(super) fn preset(&mut self, path: &Path) {
+        if let (Some(folder), Some(name)) = (path.parent(), path.file_name()) {
+            self.folder = folder.to_path_buf();
+            self.location = storage::display(folder);
+            self.name = name.to_string_lossy().into_owned();
+        }
+    }
+
     /// The path named by the form. Saving adds the document extension.
     pub(super) fn target(&self) -> Result<PathBuf, StoreError> {
-        let name = self.name.trim();
+        // The name is used exactly as typed; an unusable one is refused.
+        let name = self.name.as_str();
         let saving = matches!(self.purpose, Purpose::Save { .. });
-        if name.is_empty() || (saving && !creatable(name)) {
+        if name.trim().is_empty() || (saving && !creatable(name)) {
             return Err(StoreError::InvalidPath);
         }
         let path = self.folder.join(name);
@@ -132,15 +158,28 @@ impl Browser {
     }
 }
 
-fn list(folder: &Path) -> Result<Vec<Entry>, StoreError> {
+/// One folder as the chooser shows it, with what it had to leave out.
+#[derive(Clone, Debug, Default)]
+pub struct Listing {
+    entries: Vec<Entry>,
+    /// Folders and documents beyond the display limit.
+    more: usize,
+    /// Entries the operating system refused to describe.
+    unreadable: usize,
+}
+
+fn list(folder: &Path) -> Result<Listing, StoreError> {
     let read = std::fs::read_dir(folder).map_err(|error| match error.kind() {
         std::io::ErrorKind::NotFound => StoreError::NotFound,
         std::io::ErrorKind::PermissionDenied => StoreError::Denied,
         _ => StoreError::Io,
     })?;
-    let mut entries = Vec::new();
+    let mut listing = Listing::default();
     for item in read {
-        let Ok(item) = item else { continue };
+        let Ok(item) = item else {
+            listing.unreadable += 1;
+            continue;
+        };
         let path = item.path();
         let is_folder = path.is_dir();
         let document = path
@@ -148,17 +187,20 @@ fn list(folder: &Path) -> Result<Vec<Entry>, StoreError> {
             .is_some_and(|value| value.eq_ignore_ascii_case(EXTENSION));
         let name = item.file_name().to_string_lossy().into_owned();
         if (is_folder && !name.starts_with('.')) || (!is_folder && document) {
-            entries.push(Entry {
+            listing.entries.push(Entry {
                 folder: is_folder,
                 name,
             });
-            if entries.len() == MAX_ENTRIES {
-                break;
-            }
         }
     }
-    entries.sort_by(|a, b| b.folder.cmp(&a.folder).then_with(|| a.name.cmp(&b.name)));
-    Ok(entries)
+    // Sorted before it is bounded, so what is shown does not depend on the
+    // order in which the filesystem enumerates.
+    listing
+        .entries
+        .sort_by(|a, b| b.folder.cmp(&a.folder).then_with(|| a.name.cmp(&b.name)));
+    listing.more = listing.entries.len().saturating_sub(MAX_ENTRIES);
+    listing.entries.truncate(MAX_ENTRIES);
+    Ok(listing)
 }
 
 impl Studio {
@@ -184,21 +226,28 @@ impl Studio {
                 }
             }
         };
-        self.files.generation = self.files.generation.wrapping_add(1);
+        let Some(generation) = self.files.next_operation() else {
+            self.status = visual::graph::GraphError::Exhausted.message();
+            return Task::none();
+        };
         self.files.dialog = Some(Dialog::Browse(Browser {
             purpose,
             location: storage::display(&folder),
             folder: folder.clone(),
             name,
             entries: Vec::new(),
-            generation: self.files.generation,
+            more: 0,
+            unreadable: 0,
+            generation,
             busy: false,
             error: None,
             line: None,
         }));
-        let generation = self.files.generation;
         Task::batch([
-            self.background(move || Action::Listed(generation, list(&folder))),
+            self.background(
+                Action::Listed(generation, Err(StoreError::Interrupted)),
+                move || Action::Listed(generation, list(&folder)),
+            ),
             operation::focus(NAME_ID),
         ])
     }
@@ -233,13 +282,21 @@ impl Studio {
             Action::Go => PathBuf::from(browser.location.trim()),
             _ => return Task::none(),
         };
-        self.files.generation = self.files.generation.wrapping_add(1);
-        browser.generation = self.files.generation;
+        let Some(generation) = self.files.operations.checked_add(1) else {
+            browser.fail(visual::graph::GraphError::Exhausted.message(), None);
+            return Task::none();
+        };
+        self.files.operations = generation;
+        browser.generation = generation;
         browser.location = storage::display(&folder);
         browser.folder = folder.clone();
         browser.entries.clear();
+        browser.more = 0;
+        browser.unreadable = 0;
         browser.error = None;
-        let generation = browser.generation;
-        self.background(move || Action::Listed(generation, list(&folder)))
+        self.background(
+            Action::Listed(generation, Err(StoreError::Interrupted)),
+            move || Action::Listed(generation, list(&folder)),
+        )
     }
 }

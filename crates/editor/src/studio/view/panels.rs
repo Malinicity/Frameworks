@@ -1,7 +1,11 @@
 use super::{flat, icon_action, line};
 mod dock;
+mod explorer;
 mod inspector;
 
+use explorer::document_row;
+
+use crate::studio::files::{Action, GraphCommand};
 use crate::studio::symbols::{Group, Symbol};
 use crate::studio::{Message, RightTab, Studio};
 use crate::{icons::Icon, theme};
@@ -29,7 +33,7 @@ pub(super) fn section(title: &str) -> Element<'_, Message> {
 
 pub(super) fn property<'a>(name: &'a str, value: &'a str) -> Element<'a, Message> {
     row![
-        text(name).size(12).color(theme::MUTED),
+        text(name).size(12).color(theme::colors().muted),
         space::horizontal(),
         text(value).size(12),
     ]
@@ -95,10 +99,10 @@ fn catalog_item(
 ) -> Element<'static, Message> {
     button(
         row![
-            Icon::Graph.view(theme::ACCENT),
+            Icon::Graph.view(theme::colors().accent),
             text(label).size(12),
             space::horizontal(),
-            text(category).size(11).color(theme::MUTED),
+            text(category).size(11).color(theme::colors().muted),
         ]
         .spacing(7)
         .align_y(iced::alignment::Vertical::Center),
@@ -159,7 +163,7 @@ impl Studio {
                 button(
                     row![
                         text(if expanded { "⌄" } else { "›" }).size(13),
-                        glyph(group).view(theme::MUTED),
+                        glyph(group).view(theme::colors().muted),
                         text(group.label()).size(12),
                         self.group_count(group),
                         space::horizontal(),
@@ -178,19 +182,7 @@ impl Studio {
                         entries = entries.push(document_row(document));
                         for (tab, name) in document.graphs() {
                             if contains_ascii(name, &self.search) {
-                                entries = entries.push(
-                                    container(tree_item(
-                                        name,
-                                        glyph(group),
-                                        theme::ACCENT,
-                                        Message::OpenGraph(tab),
-                                        tab == self.workspace.active,
-                                    ))
-                                    .padding(iced::Padding {
-                                        left: 34.0,
-                                        ..Default::default()
-                                    }),
-                                );
+                                entries = entries.push(self.graph_row(tab, name));
                             }
                         }
                     }
@@ -202,9 +194,9 @@ impl Studio {
                                     label,
                                     glyph(group),
                                     if group == Group::Variables {
-                                        theme::GREEN
+                                        theme::colors().green
                                     } else {
-                                        theme::ACCENT
+                                        theme::colors().accent
                                     },
                                     Message::InspectSymbol(Symbol { group, index }),
                                     false,
@@ -222,13 +214,13 @@ impl Studio {
         }
         let search = container(
             row![
-                Icon::Search.view(theme::MUTED),
+                Icon::Search.view(theme::colors().muted),
                 text_input("Search symbols…", &self.search)
                     .id(crate::studio::keys::SEARCH_ID)
                     .on_input(Message::Search)
                     .padding([6, 0])
                     .size(12),
-                text("Ctrl+K").size(10).color(theme::MUTED),
+                text("Ctrl+K").size(10).color(theme::colors().muted),
             ]
             .spacing(6)
             .align_y(iced::alignment::Vertical::Center),
@@ -237,7 +229,7 @@ impl Studio {
         container(column![
             container(
                 row![
-                    Icon::Layers.view(theme::TEXT),
+                    Icon::Layers.view(theme::colors().text),
                     text("Project: Arhalies").size(13),
                     space::horizontal(),
                     flat("···", None, false),
@@ -255,7 +247,13 @@ impl Studio {
             container(
                 row![
                     icon_action(Icon::Gear, "", None, false, false),
-                    icon_action(Icon::Plus, "", None, false, false),
+                    icon_action(
+                        Icon::Plus,
+                        "",
+                        Some(Message::File(Action::Graph(GraphCommand::New))),
+                        false,
+                        false
+                    ),
                     icon_action(
                         Icon::Layers,
                         "",
@@ -272,22 +270,7 @@ impl Studio {
         ])
         .width(LEFT_WIDTH)
         .height(Fill)
-        .style(|_| theme::surface(theme::PANEL))
+        .style(|_| theme::surface(theme::colors().panel))
         .into()
     }
-}
-
-/// Explorer heading of one open document: name and unsaved marker.
-fn document_row(document: &crate::studio::workspace::Document) -> Element<'_, Message> {
-    let mut content = row![text(document.name()).size(11).color(theme::MUTED)].spacing(6);
-    if document.is_dirty() {
-        content = content.push(text("●").size(9).color(theme::ACCENT));
-    }
-    container(content)
-        .padding(iced::Padding {
-            left: 20.0,
-            top: 3.0,
-            ..Default::default()
-        })
-        .into()
 }

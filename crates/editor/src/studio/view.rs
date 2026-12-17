@@ -46,11 +46,11 @@ pub(super) fn icon_action(
     bordered: bool,
 ) -> iced::widget::Button<'static, Message> {
     let color = if message.is_none() {
-        theme::MUTED.scale_alpha(0.45)
+        theme::colors().muted.scale_alpha(0.45)
     } else if active {
-        theme::ACCENT
+        theme::colors().accent
     } else {
-        theme::TEXT
+        theme::colors().text
     };
     let mut content = row![icon.view(color)]
         .spacing(7)
@@ -125,7 +125,7 @@ impl Studio {
                 false,
                 true
             ),
-            text("Ctrl+S").size(11).color(theme::MUTED),
+            text("Ctrl+S").size(11).color(theme::colors().muted),
             separator(),
             icon_action(Icon::Undo, "", Command::Undo.message(self), false, false),
             icon_action(Icon::Redo, "", Command::Redo.message(self), false, false),
@@ -137,7 +137,7 @@ impl Studio {
                 false,
                 true
             ),
-            text("Build:").size(12).color(theme::MUTED),
+            text("Build:").size(12).color(theme::colors().muted),
             action("Debug  ▾", None).width(108),
             icon_action(Icon::Play, "Run", None, false, true),
             icon_action(Icon::Stop, "Stop", None, false, true),
@@ -150,7 +150,7 @@ impl Studio {
                 false
             ),
             separator(),
-            text("●").color(theme::RED).size(11),
+            text("●").color(theme::colors().red).size(11),
             text("Godot 4.8 (Disconnected)").size(12),
         ]
         .spacing(6)
@@ -160,7 +160,7 @@ impl Studio {
             .height(TOOLBAR_HEIGHT - 1)
             .align_y(iced::alignment::Vertical::Center)
             .width(Fill)
-            .style(|_| theme::surface(theme::SHELL))
+            .style(|_| theme::surface(theme::colors().shell))
             .into()
     }
 
@@ -168,9 +168,9 @@ impl Studio {
         let mut bar = row![
             container(
                 row![
-                    Icon::Cube.view(theme::ACCENT),
+                    Icon::Cube.view(theme::colors().accent),
                     text("Frameworks").size(15),
-                    text("| Arhalies").size(12).color(theme::MUTED),
+                    text("| Arhalies").size(12).color(theme::colors().muted),
                 ]
                 .spacing(7)
                 .align_y(iced::alignment::Vertical::Center)
@@ -190,13 +190,13 @@ impl Studio {
         }
         bar = bar
             .push(space::horizontal())
-            .push(text("NATIVE EDITOR").size(10).color(theme::ACCENT));
+            .push(text("NATIVE EDITOR").size(10).color(theme::colors().accent));
         container(bar)
             .padding([0, 10])
             .height(TITLE_HEIGHT - 1)
             .width(Fill)
             .align_y(iced::alignment::Vertical::Center)
-            .style(|_| theme::surface(theme::TITLE))
+            .style(|_| theme::surface(theme::colors().title))
             .into()
     }
 
@@ -207,7 +207,7 @@ impl Studio {
             flat("›", None, false),
             text("Arhalies  /  Character  /")
                 .size(12)
-                .color(theme::MUTED),
+                .color(theme::colors().muted),
             text(self.workspace.label(self.workspace.active)).size(12),
             space::horizontal(),
             icon_action(
@@ -261,13 +261,13 @@ impl Studio {
                 .padding([0, 6])
                 .height(TAB_HEIGHT - 1)
                 .align_y(iced::alignment::Vertical::Center)
-                .style(|_| theme::surface(theme::TAB)),
+                .style(|_| theme::surface(theme::colors().tab)),
             line(),
             container(crumbs)
                 .padding([0, 6])
                 .height(CRUMB_HEIGHT - 1)
                 .align_y(iced::alignment::Vertical::Center)
-                .style(|_| theme::surface(theme::DOCK)),
+                .style(|_| theme::surface(theme::colors().dock)),
             line(),
             graph,
         ]
@@ -278,7 +278,7 @@ impl Studio {
                 .push(
                     container(space::horizontal())
                         .height(5)
-                        .style(|_| theme::surface(theme::SPLIT)),
+                        .style(|_| theme::surface(theme::colors().split)),
                 )
                 .push(self.bottom());
         }
@@ -292,7 +292,7 @@ impl Studio {
                 self.project(),
                 container(space::vertical())
                     .width(5)
-                    .style(|_| theme::surface(theme::SPLIT))
+                    .style(|_| theme::surface(theme::colors().split))
             ]
             .height(Fill)
             .into()
@@ -319,16 +319,19 @@ impl Studio {
             },
         };
         let footer = row![
-            text("●").size(10).color(theme::RED),
+            text("●").size(10).color(theme::colors().red),
             text("Project: Arhalies").size(11),
             text("Profile: Debug").size(11),
-            text("│").size(11).color(theme::MUTED),
+            text("│").size(11).color(theme::colors().muted),
             text("Target: Godot 4.8").size(11),
-            text("Not built").size(11).color(theme::MUTED),
+            text("Not built").size(11).color(theme::colors().muted),
             self.document_state(),
             text("Rev").size(11),
             text(self.workspace.revision()).size(11),
-            text(self.status).size(11).color(theme::MUTED).width(Fill),
+            text(self.status)
+                .size(11)
+                .color(theme::colors().muted)
+                .width(Fill),
             row![
                 text(self.selection.len() + usize::from(self.selected_frame.is_some())).size(11),
                 text(" selected").size(11)
@@ -345,7 +348,7 @@ impl Studio {
                 .padding([0, 10])
                 .height(FOOT_HEIGHT - 1)
                 .align_y(iced::alignment::Vertical::Center)
-                .style(|_| theme::surface(theme::TITLE)),
+                .style(|_| theme::surface(theme::colors().title)),
         ]
         .width(Fill)
         .height(Fill);

@@ -2,8 +2,9 @@
 
 use super::names::{KINDS, PINS, TARGETS, value};
 use super::{
-    CATALOG_VERSION, DocumentData, DocumentId, FormatError, GraphId, MAX_BYTES, MAX_EDGES,
-    MAX_GRAPHS, MAX_LINE, MAX_NODES, NamedGraph, Problem, SCHEMA_VERSION,
+    CATALOG_VERSION, DocumentData, DocumentId, FormatError, GraphId, IMPLIED_COUNTER_SCHEMA,
+    MAX_BYTES, MAX_EDGES, MAX_GRAPHS, MAX_LINE, MAX_NODES, NamedGraph, Problem, SCHEMA_VERSION,
+    valid_graph_name,
 };
 use crate::graph::{
     Counters, EdgeRecord, FrameRecord, FrameRect, GraphData, ImportError, NodeRecord, Pin,
@@ -18,7 +19,7 @@ pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
         rest: text.split('\n'),
         number: 0,
     };
-    header(&mut lines)?;
+    let schema = header(&mut lines)?;
     let mut line = lines.required()?;
     line.keyword("document")?;
     let id = line.word()?;
@@ -27,6 +28,11 @@ pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
     }
     let id = u128::from_str_radix(id, 16).map_err(|_| line.fail(Problem::Malformed))?;
     line.finish()?;
+    let counter = if schema == SCHEMA_VERSION {
+        Some(graph_counter(&mut lines)?)
+    } else {
+        None
+    };
     let mut graphs: Vec<NamedGraph> = Vec::new();
     loop {
         let mut line = lines.required()?;
@@ -58,13 +64,39 @@ pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
             return Err(line.fail(Problem::TrailingContent));
         }
     }
+    let id = DocumentId::new(id);
+    let highest = graphs.iter().map(|graph| graph.id.number()).max();
+    let next_graph = match counter {
+        Some(next) => next,
+        None => highest
+            .and_then(|highest| highest.checked_add(1))
+            .ok_or(FormatError::new(lines.number, Problem::GraphCounter))?,
+    };
+    if highest.is_some_and(|highest| highest >= next_graph) {
+        return Err(FormatError::new(lines.number, Problem::GraphCounter));
+    }
     Ok(DocumentData {
-        id: DocumentId::new(id),
+        id,
+        next_graph,
         graphs,
     })
 }
 
-fn header(lines: &mut Lines<'_>) -> Result<(), FormatError> {
+fn graph_counter(lines: &mut Lines<'_>) -> Result<u32, FormatError> {
+    let mut line = lines.required()?;
+    let next = match line.word()? {
+        "graphs" => line
+            .word()?
+            .strip_prefix("next=")
+            .and_then(|n| n.parse().ok()),
+        _ => None,
+    };
+    let next = next.ok_or(line.fail(Problem::GraphCounter))?;
+    line.finish()?;
+    Ok(next)
+}
+
+fn header(lines: &mut Lines<'_>) -> Result<u32, FormatError> {
     let foreign = FormatError::new(1, Problem::NotADocument);
     let mut line = lines.next()?.ok_or(foreign)?;
     if line.word().map_err(|_| foreign)? != "frameworks-document" {
@@ -74,7 +106,7 @@ fn header(lines: &mut Lines<'_>) -> Result<(), FormatError> {
     if schema > SCHEMA_VERSION {
         return Err(line.fail(Problem::NewerSchema));
     }
-    if schema != SCHEMA_VERSION {
+    if schema != SCHEMA_VERSION && schema != IMPLIED_COUNTER_SCHEMA {
         return Err(foreign);
     }
     line.finish()?;
@@ -88,13 +120,14 @@ fn header(lines: &mut Lines<'_>) -> Result<(), FormatError> {
     if catalog != CATALOG_VERSION {
         return Err(line.fail(Problem::Malformed));
     }
-    line.finish()
+    line.finish()?;
+    Ok(schema)
 }
 
 fn graph(mut head: Line<'_>, lines: &mut Lines<'_>) -> Result<NamedGraph, FormatError> {
     let id = GraphId::new(head.number()?);
     let name = head.text()?;
-    if name.trim() != name || name.is_empty() || name.chars().count() > 80 {
+    if !valid_graph_name(&name) {
         return Err(head.fail(Problem::InvalidName));
     }
     head.finish()?;

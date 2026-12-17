@@ -1,3 +1,5 @@
+mod publication;
+
 use super::draft::{self, Draft, Origin};
 use super::*;
 use std::fs;
@@ -54,14 +56,14 @@ impl std::fmt::Display for Failure {
 impl std::error::Error for Failure {}
 
 fn document(name: &str) -> DocumentData {
-    DocumentData {
-        id: DocumentId::new(42),
-        graphs: Vec::from([NamedGraph {
+    DocumentData::new(
+        DocumentId::new(42),
+        Vec::from([NamedGraph {
             id: GraphId::new(0),
             name: name.into(),
             data: GraphData::default(),
         }]),
-    }
+    )
 }
 
 fn text(name: &str) -> Result<String, Failure> {
@@ -69,171 +71,9 @@ fn text(name: &str) -> Result<String, Failure> {
 }
 
 fn create(path: &Path, name: &str) -> Result<Base, Failure> {
-    publish(&Disk, path, text(name)?.as_bytes(), Expect::Absent).map_err(Failure)
-}
-
-#[test]
-fn publishes_loads_and_replaces_without_leftovers() -> Outcome {
-    let scratch = Scratch::new()?;
-    let path = scratch.file("Daño 漢字.fwdoc");
-    let base = create(&path, "First")?;
-    let loaded = load(&Disk, &path).map_err(Failure)?;
-    assert_eq!(loaded.base, base);
-    assert_eq!(loaded.document, document("First"));
-    let next = text("Second")?;
-    let replaced =
-        publish(&Disk, &path, next.as_bytes(), Expect::Matches(base)).map_err(Failure)?;
-    assert_eq!(replaced, Base::of(next.as_bytes()));
-    assert_eq!(fs::read_to_string(&path)?, next);
-    assert_eq!(scratch.entries()?, 1);
-    Ok(())
-}
-
-#[test]
-fn a_new_file_never_replaces_an_existing_one() -> Outcome {
-    let scratch = Scratch::new()?;
-    let path = scratch.file("taken.fwdoc");
-    fs::write(&path, "someone else's file")?;
-    let result = publish(&Disk, &path, b"mine", Expect::Absent);
-    assert_eq!(result, Err(StoreError::Exists));
-    assert_eq!(fs::read_to_string(&path)?, "someone else's file");
-    assert_eq!(scratch.entries()?, 1);
-    Ok(())
-}
-
-#[test]
-fn an_external_change_or_removal_is_a_conflict() -> Outcome {
-    let scratch = Scratch::new()?;
-    let path = scratch.file("shared.fwdoc");
-    let base = create(&path, "First")?;
-    let external = text("Other")?;
-    fs::write(&path, &external)?;
-    let mine = text("Mine")?;
-    let result = publish(&Disk, &path, mine.as_bytes(), Expect::Matches(base));
-    assert_eq!(result, Err(StoreError::Changed));
-    assert_eq!(fs::read_to_string(&path)?, external);
-    fs::remove_file(&path)?;
-    let result = publish(&Disk, &path, mine.as_bytes(), Expect::Matches(base));
-    assert_eq!(result, Err(StoreError::Changed));
-    assert_eq!(scratch.entries()?, 0);
-    Ok(())
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Fault {
-    DiskFullWhileWriting,
-    SyncFails,
-    CorruptStaging,
-    ReplaceFails,
-}
-
-/// The real disk with one step made to fail.
-struct Faulty(Fault);
-
-impl Fs for Faulty {
-    fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
-        let bytes = Disk.read(path)?;
-        let staged = path.extension().is_some_and(|value| value == "tmp");
-        if self.0 == Fault::CorruptStaging && staged {
-            return Ok(Vec::from(b"torn"));
-        }
-        Ok(bytes)
-    }
-    fn stage(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
-        match self.0 {
-            Fault::DiskFullWhileWriting => {
-                Disk.stage(
-                    path,
-                    bytes.get(..bytes.len() / 2).map_or(bytes, |part| part),
-                )?;
-                Err(io::ErrorKind::StorageFull.into())
-            }
-            Fault::SyncFails => {
-                Disk.stage(path, bytes)?;
-                Err(io::Error::other("sync"))
-            }
-            _ => Disk.stage(path, bytes),
-        }
-    }
-    fn publish_new(&self, staged: &Path, destination: &Path) -> io::Result<()> {
-        Disk.publish_new(staged, destination)
-    }
-    fn publish_over(&self, staged: &Path, destination: &Path) -> io::Result<()> {
-        if self.0 == Fault::ReplaceFails {
-            return Err(io::ErrorKind::PermissionDenied.into());
-        }
-        Disk.publish_over(staged, destination)
-    }
-    fn remove(&self, path: &Path) -> io::Result<()> {
-        Disk.remove(path)
-    }
-}
-
-#[test]
-fn every_failing_step_keeps_the_original_and_cleans_staging() -> Outcome {
-    let cases = [
-        (Fault::DiskFullWhileWriting, StoreError::DiskFull),
-        (Fault::SyncFails, StoreError::Io),
-        (Fault::CorruptStaging, StoreError::Unverified),
-        (Fault::ReplaceFails, StoreError::Denied),
-    ];
-    for (fault, expected) in cases {
-        let scratch = Scratch::new()?;
-        let path = scratch.file("kept.fwdoc");
-        let base = create(&path, "Original")?;
-        let next = text("Replacement")?;
-        let result = publish(
-            &Faulty(fault),
-            &path,
-            next.as_bytes(),
-            Expect::Matches(base),
-        );
-        assert_eq!(result, Err(expected));
-        assert_eq!(fs::read_to_string(&path)?, text("Original")?);
-        assert_eq!(scratch.entries()?, 1);
-    }
-    Ok(())
-}
-
-#[cfg(windows)]
-#[test]
-fn a_destination_locked_by_windows_is_reported_and_kept() -> Outcome {
-    use std::os::windows::fs::OpenOptionsExt as _;
-    let scratch = Scratch::new()?;
-    let path = scratch.file("locked.fwdoc");
-    create(&path, "Original")?;
-    let lock = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(0)
-        .open(&path)?;
-    let next = text("Replacement")?;
-    let result = publish(&Disk, &path, next.as_bytes(), Expect::Any);
-    assert!(matches!(result, Err(StoreError::Busy | StoreError::Denied)));
-    assert!(matches!(load(&Disk, &path), Err(StoreError::Busy)));
-    drop(lock);
-    assert_eq!(fs::read_to_string(&path)?, text("Original")?);
-    assert_eq!(scratch.entries()?, 1);
-    Ok(())
-}
-
-#[cfg(windows)]
-#[test]
-fn a_read_only_destination_is_reported_and_kept() -> Outcome {
-    let scratch = Scratch::new()?;
-    let path = scratch.file("protected.fwdoc");
-    let base = create(&path, "Original")?;
-    let mut permissions = fs::metadata(&path)?.permissions();
-    permissions.set_readonly(true);
-    fs::set_permissions(&path, permissions.clone())?;
-    let next = text("Replacement")?;
-    let result = publish(&Disk, &path, next.as_bytes(), Expect::Matches(base));
-    let kept = fs::read_to_string(&path)?;
-    #[expect(clippy::permissions_set_readonly_false)]
-    permissions.set_readonly(false);
-    fs::set_permissions(&path, permissions)?;
-    assert_eq!(result, Err(StoreError::Denied));
-    assert_eq!(kept, text("Original")?);
-    Ok(())
+    publish(&Disk, path, text(name)?.as_bytes(), Expect::Absent)
+        .map(|published| published.base)
+        .map_err(|failed| Failure(failed.error))
 }
 
 #[test]
@@ -307,19 +147,13 @@ fn long_paths_roundtrip() -> Outcome {
 fn drafts_roundtrip_repeatedly_and_detect_damage() -> Outcome {
     let scratch = Scratch::new()?;
     let folder = scratch.file("recovery");
-    assert!(draft::scan(&folder).map_err(Failure)?.is_empty());
+    assert!(draft::scan(&folder).map_err(Failure)?.found.is_empty());
     let file = folder.join(draft::file_name(1, DocumentId::new(42), 7));
-    let saved = Draft {
-        origin: Some(Origin {
-            path: scratch.file("source.fwdoc"),
-            base: Base::of(b"previous"),
-        }),
-        document: document("Unsaved"),
-    };
+    let saved = unsaved("Unsaved", &scratch);
     draft::write(&file, &saved).map_err(Failure)?;
     draft::write(&file, &saved).map_err(Failure)?;
     for _ in 0..2 {
-        let found = draft::scan(&folder).map_err(Failure)?;
+        let found = draft::scan(&folder).map_err(Failure)?.found;
         assert_eq!(found.len(), 1);
         assert_eq!(
             found.first().map(|entry| entry.draft.clone()),
@@ -337,6 +171,81 @@ fn drafts_roundtrip_repeatedly_and_detect_damage() -> Outcome {
     assert_eq!(draft::read(&file), Err(StoreError::Damaged));
     draft::remove(&file).map_err(Failure)?;
     draft::remove(&file).map_err(Failure)?;
-    assert!(draft::scan(&folder).map_err(Failure)?.is_empty());
+    assert!(draft::scan(&folder).map_err(Failure)?.found.is_empty());
+    Ok(())
+}
+
+fn unsaved(name: &str, scratch: &Scratch) -> Draft {
+    Draft {
+        origin: Some(Origin {
+            path: scratch.file("source.fwdoc"),
+            base: Base::of(b"previous"),
+        }),
+        document: document(name),
+    }
+}
+
+fn offered(scratch: &Scratch) -> Result<draft::Found, Box<dyn std::error::Error>> {
+    let folder = scratch.file("recovery");
+    let file = folder.join(draft::file_name(1, DocumentId::new(42), 7));
+    draft::write(&file, &unsaved("Offered", scratch)).map_err(Failure)?;
+    let mut found = draft::scan(&folder).map_err(Failure)?.found;
+    Ok(found.pop().ok_or(Failure(StoreError::NotFound))?)
+}
+
+#[test]
+fn only_one_of_two_claimants_gets_an_abandoned_draft() -> Outcome {
+    let scratch = Scratch::new()?;
+    let found = offered(&scratch)?;
+    let first = scratch.file("recovery").join("2-42-1.fwdraft");
+    let second = scratch.file("recovery").join("3-42-1.fwdraft");
+    assert_eq!(draft::claim(&found, &first), Ok(()));
+    assert_eq!(draft::claim(&found, &second), Err(StoreError::NotFound));
+    assert!(first.exists() && !second.exists() && !found.file.exists());
+    Ok(())
+}
+
+#[test]
+fn a_draft_that_changed_since_it_was_offered_is_not_claimed() -> Outcome {
+    let scratch = Scratch::new()?;
+    let found = offered(&scratch)?;
+    let newer = unsaved("Newer", &scratch);
+    draft::write(&found.file, &newer).map_err(Failure)?;
+    let mine = scratch.file("recovery").join("2-42-1.fwdraft");
+    assert_eq!(draft::claim(&found, &mine), Err(StoreError::Changed));
+    assert!(!mine.exists());
+    assert_eq!(draft::read(&found.file), Ok(newer));
+    Ok(())
+}
+
+#[test]
+fn a_returned_claim_never_replaces_a_newer_file() -> Outcome {
+    let scratch = Scratch::new()?;
+    let found = offered(&scratch)?;
+    let mine = scratch.file("recovery").join("2-42-1.fwdraft");
+    draft::claim(&found, &mine).map_err(Failure)?;
+    fs::write(&found.file, "newcomer")?;
+    assert_eq!(
+        draft::give_back(&mine, &found.file),
+        Err(StoreError::Exists)
+    );
+    assert_eq!(fs::read_to_string(&found.file)?, "newcomer");
+    assert!(mine.exists());
+    Ok(())
+}
+
+#[test]
+fn a_scan_states_how_many_drafts_it_left_out() -> Outcome {
+    let scratch = Scratch::new()?;
+    let folder = scratch.file("recovery");
+    fs::create_dir(&folder)?;
+    for session in 0..67 {
+        fs::write(
+            folder.join(draft::file_name(1, DocumentId::new(42), session)),
+            "damaged",
+        )?;
+    }
+    let scan = draft::scan(&folder).map_err(Failure)?;
+    assert_eq!((scan.found.len(), scan.more, scan.unreadable), (64, 3, 0));
     Ok(())
 }

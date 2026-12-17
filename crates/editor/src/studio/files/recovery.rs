@@ -1,11 +1,15 @@
-//! Debounced recovery drafts for dirty documents and their restoration.
+//! Debounced recovery drafts for dirty documents.
+//!
+//! Each tracked draft has at most one operation in flight. Writes and
+//! removals of a file are therefore ordered: a removal requested earlier can
+//! never delete a draft written later.
 
 use super::{Action, Dialog};
 use crate::storage::{self, StoreError, draft};
-use crate::studio::workspace::Document;
+use crate::studio::workspace::{Document, Version};
 use crate::studio::{Message, Studio};
 use iced::Task;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 mod restore;
@@ -15,18 +19,27 @@ const DEBOUNCE: Duration = Duration::from_millis(1_500);
 #[cfg(test)]
 const DEBOUNCE: Duration = Duration::ZERO;
 
-/// Draft bookkeeping for one open document.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum State {
+    Idle,
+    /// The debounce timer is running.
+    Waiting,
+    /// A worker may be creating or replacing the file.
+    Writing,
+    /// A worker may be removing the file.
+    Removing,
+}
+
+/// The draft of one open document.
 struct Track {
     key: u64,
     file: PathBuf,
-    stamp: u64,
+    /// The document state this track last reacted to.
+    seen: Version,
     /// Content changed after the last snapshot taken for a draft.
     due: bool,
-    /// A timer or a write is in flight.
-    busy: bool,
-    /// A worker may be creating the file right now.
-    writing: bool,
-    /// The document is gone; the file is removed once its write has landed.
+    state: State,
+    /// The document is gone; the file is removed and the track dropped.
     retired: bool,
 }
 
@@ -37,6 +50,8 @@ pub(super) struct Drafts {
     /// Held from the first draft until exit, so other editors leave ours alone.
     ownership: Option<draft::Ownership>,
     tracks: Vec<Track>,
+    /// Claims of abandoned drafts whose workers have not reported yet.
+    claims: usize,
     /// Exit has removed this process's drafts; nothing may create more.
     closed: bool,
 }
@@ -48,19 +63,18 @@ impl Drafts {
             run: storage::nonce(),
             ownership: None,
             tracks: Vec::new(),
+            claims: 0,
             closed: false,
         }
     }
 
-    pub(super) fn interrupted(&mut self) {
-        for track in &mut self.tracks {
-            track.busy = false;
-            track.writing = false;
-        }
-    }
-
-    pub(super) fn is_writing(&self) -> bool {
-        self.tracks.iter().any(|track| track.writing)
+    /// Whether a worker may still create, move or remove a draft file.
+    pub(super) fn is_busy(&self) -> bool {
+        self.claims > 0
+            || self
+                .tracks
+                .iter()
+                .any(|track| matches!(track.state, State::Writing | State::Removing))
     }
 
     fn own(&mut self) -> Result<(), StoreError> {
@@ -73,26 +87,28 @@ impl Drafts {
     fn track(&mut self, key: u64) -> Option<&mut Track> {
         self.tracks.iter_mut().find(|track| track.key == key)
     }
-
-    fn owns(&self, file: &Path) -> bool {
-        self.tracks.iter().any(|track| track.file == file)
-    }
 }
 
 #[derive(Clone, Debug)]
 pub enum Event {
     Due(u64),
     Written(u64, Result<(), StoreError>),
-    Removed(Result<(), StoreError>),
+    Removed(u64, Result<(), StoreError>),
     Found {
         asked: bool,
-        result: Result<Vec<draft::Found>, StoreError>,
+        result: Result<draft::Scan, StoreError>,
     },
-    /// `bind` is true while the file the draft diverged from is unchanged.
-    Checked {
+    /// An abandoned draft was moved to `file`, or could not be. `bind` is true
+    /// while the file the draft diverged from is unchanged.
+    Claimed {
         found: draft::Found,
+        file: PathBuf,
         bind: bool,
+        result: Result<(), StoreError>,
     },
+    Discarded(Result<(), StoreError>),
+    /// A claim that could not be opened went back to its former name, or not.
+    Returned(Result<(), StoreError>),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -107,6 +123,7 @@ pub enum Choice {
 pub struct Recovery {
     found: Vec<draft::Found>,
     armed: Option<usize>,
+    more: usize,
 }
 
 impl Recovery {
@@ -117,11 +134,16 @@ impl Recovery {
     pub const fn armed(&self) -> Option<usize> {
         self.armed
     }
+
+    /// Drafts on disk beyond the ones listed here.
+    pub const fn more(&self) -> usize {
+        self.more
+    }
 }
 
 impl Studio {
-    /// Called after every update. Compares content stamps only; a snapshot is
-    /// taken once the debounce interval has passed for a dirty document.
+    /// Called after every update. Compares document versions without
+    /// allocating; a snapshot is taken only once the debounce has passed.
     pub(in crate::studio) fn watch_drafts(&mut self) -> Task<Message> {
         if self.files.drafts.folder.is_none() || self.files.drafts.closed {
             return Task::none();
@@ -130,18 +152,21 @@ impl Studio {
         let mut settle = Vec::new();
         let mut refused = None;
         for document in self.workspace.documents() {
-            let (key, stamp, dirty) = (document.key(), document.stamp(), document.is_dirty());
+            let (key, dirty) = (document.key(), document.is_dirty());
             let drafts = &mut self.files.drafts;
             match drafts.tracks.iter_mut().find(|track| track.key == key) {
-                Some(track) if track.stamp == stamp => {}
+                Some(track) if document.is_at(&track.seen) => {}
                 Some(track) => {
-                    track.stamp = stamp;
+                    document.record(&mut track.seen);
                     track.due = dirty;
-                    if !dirty {
-                        settle.push(key);
-                    } else if !track.busy {
-                        track.busy = true;
-                        wake.push(key);
+                    // An operation in flight re-evaluates the track when it lands.
+                    match (dirty, track.state) {
+                        (true, State::Idle) => {
+                            track.state = State::Waiting;
+                            wake.push(key);
+                        }
+                        (false, State::Idle) => settle.push(key),
+                        _ => {}
                     }
                 }
                 None if dirty => {
@@ -156,10 +181,9 @@ impl Studio {
                     drafts.tracks.push(Track {
                         key,
                         file,
-                        stamp,
+                        seen: document.version(),
                         due: true,
-                        busy: true,
-                        writing: false,
+                        state: State::Waiting,
                         retired: false,
                     });
                     wake.push(key);
@@ -181,9 +205,22 @@ impl Studio {
     }
 
     fn arm(&mut self, key: u64) -> Task<Message> {
-        self.background(move || {
+        let due = Action::Draft(Event::Due(key));
+        self.background(due.clone(), move || {
             std::thread::sleep(DEBOUNCE);
-            Action::Draft(Event::Due(key))
+            due
+        })
+    }
+
+    fn remove_draft_file(&mut self, key: u64) -> Task<Message> {
+        let Some(track) = self.files.drafts.track(key) else {
+            return Task::none();
+        };
+        track.state = State::Removing;
+        let file = track.file.clone();
+        let lost = Action::Draft(Event::Removed(key, Err(StoreError::Interrupted)));
+        self.background(lost, move || {
+            Action::Draft(Event::Removed(key, draft::remove(&file)))
         })
     }
 
@@ -196,28 +233,22 @@ impl Studio {
             return Task::none();
         };
         track.due = false;
-        if track.busy {
-            // The timer or write in flight removes the file when it lands.
-            return Task::none();
+        match track.state {
+            State::Idle => self.remove_draft_file(key),
+            _ => Task::none(),
         }
-        let file = track.file.clone();
-        self.background(move || Action::Draft(Event::Removed(draft::remove(&file))))
     }
 
+    /// Retire the draft of a document that has left the workspace.
     pub(super) fn drop_draft(&mut self, key: u64) -> Task<Message> {
-        let drafts = &mut self.files.drafts;
-        let Some(index) = drafts.tracks.iter().position(|track| track.key == key) else {
+        let Some(track) = self.files.drafts.track(key) else {
             return Task::none();
         };
-        if let Some(track) = drafts.tracks.get_mut(index)
-            && track.writing
-        {
-            // Removing now could run before the worker creates the file.
-            track.retired = true;
-            return Task::none();
+        track.retired = true;
+        match track.state {
+            State::Idle | State::Waiting => self.remove_draft_file(key),
+            State::Writing | State::Removing => Task::none(),
         }
-        let track = drafts.tracks.remove(index);
-        self.background(move || Action::Draft(Event::Removed(draft::remove(&track.file))))
     }
 
     /// Every remaining draft belongs to a document that is clean or was
@@ -247,7 +278,11 @@ impl Studio {
             }
             return Task::none();
         };
-        self.background(move || {
+        let lost = Action::Draft(Event::Found {
+            asked,
+            result: Err(StoreError::Interrupted),
+        });
+        self.background(lost, move || {
             Action::Draft(Event::Found {
                 asked,
                 result: draft::scan(&folder),
@@ -256,73 +291,97 @@ impl Studio {
     }
 
     pub(super) fn draft_event(&mut self, event: Event) -> Task<Message> {
-        match event {
+        let next = match event {
             Event::Due(key) => self.write_draft(key),
             Event::Written(key, result) => {
                 if let Err(error) = result {
                     self.status = error.message();
                 }
-                let dirty = self.workspace.get(key).map(Document::is_dirty);
-                let Some(track) = self.files.drafts.track(key) else {
-                    return Task::none();
-                };
-                track.busy = false;
-                track.writing = false;
-                if track.retired {
-                    let removal = self.drop_draft(key);
-                    return Task::batch([removal, self.resume_exit()]);
-                }
-                let resume = self.resume_exit();
-                let Some(track) = self.files.drafts.track(key) else {
-                    return resume;
-                };
-                let next = match dirty {
-                    Some(true) if track.due => {
-                        track.busy = true;
-                        self.arm(key)
-                    }
-                    Some(true) => Task::none(),
-                    Some(false) => self.settle_draft(key),
-                    None => self.drop_draft(key),
-                };
-                Task::batch([next, resume])
+                self.draft_landed(key, false)
             }
-            Event::Removed(result) => {
+            Event::Removed(key, result) => {
                 if let Err(error) = result {
                     self.status = error.message();
                 }
-                Task::none()
+                self.draft_landed(key, true)
             }
             Event::Found { asked, result } => {
-                match result {
-                    Ok(mut found) => {
-                        found.retain(|entry| !self.files.drafts.owns(&entry.file));
-                        if found.is_empty() {
-                            if asked {
-                                self.status = "There are no documents to recover";
-                            }
-                        } else if self.files.dialog.is_none() {
-                            self.files.dialog =
-                                Some(Dialog::Recovery(Recovery { found, armed: None }));
-                        }
-                    }
-                    Err(error) => self.status = error.message(),
-                }
+                self.offer_drafts(asked, result);
                 Task::none()
             }
-            Event::Checked { found, bind } => self.adopt_draft(found, bind),
+            Event::Claimed {
+                found,
+                file,
+                bind,
+                result,
+            } => self.adopt_draft(found, file, bind, result),
+            Event::Discarded(result) => {
+                self.discarded_draft(result);
+                Task::none()
+            }
+            Event::Returned(result) => {
+                self.returned_draft(result);
+                Task::none()
+            }
+        };
+        Task::batch([next, self.resume_exit()])
+    }
+
+    fn offer_drafts(&mut self, asked: bool, result: Result<draft::Scan, StoreError>) {
+        match result {
+            Ok(scan) => {
+                if scan.unreadable > 0 {
+                    self.status = "Some entries in the recovery folder could not be read";
+                }
+                if scan.found.is_empty() {
+                    if asked && scan.unreadable == 0 {
+                        self.status = "There are no documents to recover";
+                    }
+                } else if self.files.dialog.is_none() {
+                    self.files.dialog = Some(Dialog::Recovery(Recovery {
+                        found: scan.found,
+                        armed: None,
+                        more: scan.more,
+                    }));
+                }
+            }
+            Err(error) => self.status = error.message(),
+        }
+    }
+
+    /// Decide what a track needs now that its write or removal has reported.
+    fn draft_landed(&mut self, key: u64, removed: bool) -> Task<Message> {
+        let dirty = self.workspace.get(key).map(Document::is_dirty);
+        let Some(track) = self.files.drafts.track(key) else {
+            return Task::none();
+        };
+        track.state = State::Idle;
+        let gone = track.retired || dirty.is_none();
+        match dirty {
+            _ if gone && removed => {
+                self.files.drafts.tracks.retain(|track| track.key != key);
+                Task::none()
+            }
+            _ if gone => self.remove_draft_file(key),
+            Some(true) if track.due || removed => {
+                track.state = State::Waiting;
+                self.arm(key)
+            }
+            Some(false) if !removed => self.settle_draft(key),
+            _ => Task::none(),
         }
     }
 
     fn write_draft(&mut self, key: u64) -> Task<Message> {
+        match self.files.drafts.track(key) {
+            Some(track) if track.state == State::Waiting => track.state = State::Idle,
+            _ => return Task::none(),
+        }
         let document = self
             .workspace
             .get(key)
             .filter(|document| document.is_dirty());
         let Some(document) = document else {
-            if let Some(track) = self.files.drafts.track(key) {
-                track.busy = false;
-            }
             return self.settle_draft(key);
         };
         let origin = document.binding().map(|binding| draft::Origin {
@@ -336,15 +395,15 @@ impl Studio {
         track.due = false;
         match snapshot {
             Ok(document) => {
-                track.writing = true;
+                track.state = State::Writing;
                 let file = track.file.clone();
                 let draft = draft::Draft { origin, document };
-                self.background(move || {
+                let lost = Action::Draft(Event::Written(key, Err(StoreError::Interrupted)));
+                self.background(lost, move || {
                     Action::Draft(Event::Written(key, draft::write(&file, &draft)))
                 })
             }
             Err(error) => {
-                track.busy = false;
                 self.status = error.message();
                 Task::none()
             }

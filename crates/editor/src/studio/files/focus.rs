@@ -1,6 +1,6 @@
 //! Keyboard traversal of the buttons of a modal decision.
 
-use super::{Action, Choice, Dialog, Files};
+use super::{Action, Choice, Dialog, Files, RecentChoice};
 
 /// A dialog button that the keyboard can reach and activate.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -10,6 +10,8 @@ pub enum Control {
     Confirm,
     SaveCopy,
     Recovery(Choice),
+    Recent(RecentChoice),
+    Connect(usize),
 }
 
 impl Control {
@@ -20,6 +22,8 @@ impl Control {
             Self::Confirm => Action::Confirm,
             Self::SaveCopy => Action::SaveCopy,
             Self::Recovery(choice) => Action::Recovery(choice),
+            Self::Recent(choice) => Action::RecentChoice(choice),
+            Self::Connect(index) => Action::Connect(index),
         }
     }
 }
@@ -29,8 +33,11 @@ impl Dialog {
     /// take the ordinary widget focus and submit with Enter.
     fn controls(&self) -> Vec<Control> {
         match self {
-            Self::Browse(_) => Vec::new(),
-            Self::Confirm { .. } => Vec::from([Control::Cancel, Control::Confirm]),
+            Self::Browse(_) | Self::GraphName(_) => Vec::new(),
+            Self::Confirm { .. }
+            | Self::DeleteGraph { .. }
+            | Self::Upgrade { .. }
+            | Self::Revert(_) => Vec::from([Control::Cancel, Control::Confirm]),
             Self::Unsaved { .. } => {
                 Vec::from([Control::Discard, Control::Cancel, Control::Confirm])
             }
@@ -38,6 +45,28 @@ impl Dialog {
                 Vec::from([Control::Confirm, Control::Cancel, Control::SaveCopy])
             }
             Self::Notice { .. } => Vec::from([Control::Cancel]),
+            Self::Recent(list) => {
+                let mut controls = Vec::new();
+                for (index, item) in list.items().iter().enumerate() {
+                    if item.available {
+                        controls.push(Control::Recent(RecentChoice::Open(index)));
+                    }
+                    controls.push(Control::Recent(RecentChoice::Remove(index)));
+                }
+                if !list.items().is_empty() {
+                    controls.push(Control::Recent(RecentChoice::Clear));
+                }
+                controls.push(Control::Cancel);
+                controls
+            }
+            Self::Connect(list) => {
+                let mut controls = Vec::new();
+                for index in 0..list.offers().len() {
+                    controls.push(Control::Connect(index));
+                }
+                controls.push(Control::Cancel);
+                controls
+            }
             Self::Recovery(recovery) => {
                 let mut controls = Vec::new();
                 for (index, found) in recovery.found().iter().enumerate() {

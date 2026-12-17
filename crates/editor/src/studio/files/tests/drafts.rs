@@ -159,7 +159,7 @@ fn drafts_of_a_running_editor_are_not_offered_to_another() -> Outcome {
     );
     drop(second.scan_drafts(false));
     while let Some(work) = second.files.pending.pop_front() {
-        drop(second.update(Message::File(work())));
+        drop(second.update(Message::File((work.run)())));
     }
     assert!(second.files.dialog.is_none());
     Ok(())
@@ -203,5 +203,72 @@ fn a_scan_clears_the_lock_of_an_editor_that_is_gone() -> Outcome {
     drop(editor.studio.scan_drafts(false));
     editor.settle();
     assert_eq!(locks(&editor), 0);
+    Ok(())
+}
+
+#[test]
+fn a_removal_requested_earlier_cannot_delete_a_newer_draft() -> Outcome {
+    let mut editor = Editor::new()?;
+    editor.command(F::New);
+    editor.add();
+    editor.autosave();
+    assert_eq!(editor.drafts(), 1);
+    // The document becomes clean, so a removal is queued, and dirty again
+    // before that removal has run. Workers then finish newest first.
+    editor.send(Message::Undo);
+    editor.send(Message::Redo);
+    editor.step_newest();
+    editor.step_newest();
+    editor.settle();
+    assert!(editor.dirty());
+    assert_eq!(editor.drafts(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_draft_taken_by_another_editor_is_not_opened_twice() -> Outcome {
+    let mut editor = Editor::over(crashed_with_changes()?)?;
+    drop(editor.studio.scan_drafts(false));
+    editor.settle();
+    let folder = editor.scratch.file("recovery");
+    for entry in fs::read_dir(&folder)? {
+        let file = entry?.path();
+        if file.extension().is_some_and(|value| value == "fwdraft") {
+            fs::rename(&file, folder.join("taken.elsewhere"))?;
+        }
+    }
+    let open = editor.documents();
+    editor.act(Action::Recovery(Choice::Recover(0)));
+    editor.settle();
+    assert_eq!(editor.documents(), open);
+    assert_eq!(
+        editor.studio.status,
+        "Another editor already took that recovery draft"
+    );
+    Ok(())
+}
+
+#[test]
+fn discard_spares_a_draft_that_changed_after_it_was_listed() -> Outcome {
+    let mut editor = Editor::over(crashed_with_changes()?)?;
+    drop(editor.studio.scan_drafts(false));
+    editor.settle();
+    let folder = editor.scratch.file("recovery");
+    let mut listed = None;
+    for entry in fs::read_dir(&folder)? {
+        let file = entry?.path();
+        if file.extension().is_some_and(|value| value == "fwdraft") {
+            listed = Some(file);
+        }
+    }
+    let file = listed.ok_or(Failure("no draft was listed"))?;
+    fs::write(&file, "written by someone after the list was drawn")?;
+    editor.act(Action::Recovery(Choice::Discard(0)));
+    editor.act(Action::Recovery(Choice::Discard(0)));
+    editor.settle();
+    assert_eq!(
+        fs::read_to_string(&file)?,
+        "written by someone after the list was drawn"
+    );
     Ok(())
 }

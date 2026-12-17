@@ -3,9 +3,12 @@
 use super::{Base, Disk, Expect, Fs as _, StoreError, disk, publish};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
-use visual::document::{DocumentData, DocumentId, decode, encode};
+use visual::document::{DocumentData, DocumentId, MAX_BYTES, decode, encode};
 
 const HEADER: &str = "frameworks-draft 1";
+/// The header carries a path and three numbers in front of a whole document.
+/// Writing and reading admit the same size.
+const MAX_DRAFT_BYTES: usize = MAX_BYTES + 128 * 1024;
 const EXTENSION: &str = "fwdraft";
 const LOCK_EXTENSION: &str = "lock";
 /// Drafts inspected per scan; older leftovers stay on disk until handled.
@@ -77,11 +80,21 @@ pub fn write(file: &Path, draft: &Draft) -> Result<(), StoreError> {
     text.push_str(&body);
     let folder = file.parent().ok_or(StoreError::InvalidPath)?;
     std::fs::create_dir_all(folder).map_err(|error| disk::classify(&error))?;
-    publish(&Disk, file, text.as_bytes(), Expect::Any).map(|_| ())
+    if text.len() > MAX_DRAFT_BYTES {
+        return Err(StoreError::TooLarge);
+    }
+    publish(&Disk, file, text.as_bytes(), Expect::Owned)
+        .map(|_| ())
+        .map_err(|failed| failed.error)
 }
 
 pub fn read(file: &Path) -> Result<Draft, StoreError> {
-    let bytes = Disk.read(file).map_err(|error| disk::classify(&error))?;
+    let bytes = Disk
+        .read(file, MAX_DRAFT_BYTES)
+        .map_err(|error| disk::classify(&error))?;
+    if bytes.len() > MAX_DRAFT_BYTES {
+        return Err(StoreError::TooLarge);
+    }
     let text = std::str::from_utf8(&bytes).map_err(|_| StoreError::Damaged)?;
     let mut parts = text.splitn(6, '\n');
     let mut next = || parts.next().ok_or(StoreError::Damaged);
@@ -177,17 +190,32 @@ fn clear_stale_lock(folder: &Path, file: &Path) -> Result<(), StoreError> {
     }
 }
 
+/// What a recovery folder offers, including what could not be listed.
+#[derive(Clone, Debug, Default)]
+pub struct Scan {
+    pub found: Vec<Found>,
+    /// Abandoned drafts beyond the scan limit. They stay on disk.
+    pub more: usize,
+    /// Folder entries the operating system refused to describe.
+    pub unreadable: usize,
+}
+
 /// List the drafts in a folder that no running editor owns. A missing folder
 /// means there are none.
-pub fn scan(folder: &Path) -> Result<Vec<Found>, StoreError> {
+pub fn scan(folder: &Path) -> Result<Scan, StoreError> {
     let entries = match std::fs::read_dir(folder) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Scan::default()),
         Err(error) => return Err(disk::classify(&error)),
     };
-    let mut found = Vec::new();
+    let mut files = Vec::new();
+    let mut scan = Scan::default();
     for entry in entries {
-        let file = entry.map_err(|error| disk::classify(&error))?.path();
+        let Ok(entry) = entry else {
+            scan.unreadable += 1;
+            continue;
+        };
+        let file = entry.path();
         if file
             .extension()
             .is_some_and(|value| value == LOCK_EXTENSION)
@@ -196,27 +224,44 @@ pub fn scan(folder: &Path) -> Result<Vec<Found>, StoreError> {
             continue;
         }
         if file.extension().is_some_and(|value| value == EXTENSION) {
-            if let Some(owner) = owner_of(&file)
-                && is_running(folder, owner)?
-            {
-                continue;
-            }
-            found.push(Found {
-                draft: read(&file),
-                file,
-            });
-            if found.len() == MAX_SCANNED {
-                break;
+            match owner_of(&file) {
+                Some(owner) if is_running(folder, owner)? => {}
+                _ => files.push(file),
             }
         }
     }
-    found.sort_by(|a, b| a.file.cmp(&b.file));
-    Ok(found)
+    files.sort();
+    scan.more = files.len().saturating_sub(MAX_SCANNED);
+    files.truncate(MAX_SCANNED);
+    scan.found = files
+        .into_iter()
+        .map(|file| Found {
+            draft: read(&file),
+            file,
+        })
+        .collect();
+    Ok(scan)
 }
 
-/// Move a draft under a new owner's name.
-pub fn transfer(from: &Path, to: &Path) -> Result<(), StoreError> {
-    fs::rename(from, to).map_err(|error| disk::classify(&error))
+/// Take an abandoned draft for this process under the name `to`. The rename
+/// is the claim: of two editors racing for one draft only one still finds it.
+/// The claimed content must be the content that was offered.
+pub fn claim(found: &Found, to: &Path) -> Result<(), StoreError> {
+    if to.exists() {
+        return Err(StoreError::Exists);
+    }
+    fs::rename(&found.file, to).map_err(|error| disk::classify(&error))?;
+    if read(to) == found.draft {
+        return Ok(());
+    }
+    give_back(to, &found.file)?;
+    Err(StoreError::Changed)
+}
+
+/// Return a claimed draft to its former name without replacing anything.
+pub fn give_back(claimed: &Path, original: &Path) -> Result<(), StoreError> {
+    fs::hard_link(claimed, original).map_err(|error| disk::classify(&error))?;
+    remove(claimed)
 }
 
 /// Remove a draft. A draft that is already gone is a success.

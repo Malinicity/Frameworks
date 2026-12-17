@@ -165,10 +165,10 @@ fn document(session: &Session) -> Result<DocumentData, Failure> {
                 .map_err(graph)?,
         },
     ]);
-    Ok(DocumentData {
-        id: DocumentId::new(0x5e0c_2a9b_7d1f_43e8_a6b4_c3d2_e1f0_0917),
+    Ok(DocumentData::new(
+        DocumentId::new(0x5e0c_2a9b_7d1f_43e8_a6b4_c3d2_e1f0_0917),
         graphs,
-    })
+    ))
 }
 
 #[test]
@@ -379,7 +379,7 @@ fn every_truncation_is_rejected() -> Outcome {
 fn incompatible_and_unknown_content_is_rejected() -> Outcome {
     let cases = [
         (
-            altered("frameworks-document 1", "frameworks-document 2"),
+            altered("frameworks-document 1", "frameworks-document 3"),
             Problem::NewerSchema,
         ),
         (

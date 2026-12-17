@@ -12,7 +12,7 @@ const RIGHT_WIDTH: u32 = 310;
 
 fn field<'a>(name: &'a str, content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     row![
-        text(name).size(12).color(theme::MUTED),
+        text(name).size(12).color(theme::colors().muted),
         space::horizontal(),
         content.into()
     ]
@@ -23,17 +23,20 @@ fn field<'a>(name: &'a str, content: impl Into<Element<'a, Message>>) -> Element
 
 fn color(ty: ValueType) -> iced::Color {
     match ty {
-        ValueType::Execution => theme::TEXT,
-        ValueType::Float => theme::DATA,
-        ValueType::Boolean => theme::RED,
-        ValueType::Text => theme::ACCENT,
+        ValueType::Execution => theme::colors().text,
+        ValueType::Float => theme::colors().data,
+        ValueType::Boolean => theme::colors().red,
+        ValueType::Text => theme::colors().accent,
     }
 }
 
 impl Studio {
     fn name_feedback(&self) -> Element<'_, Message> {
         match self.name_error {
-            Some(error) => text(error.message()).size(12).color(theme::RED).into(),
+            Some(error) => text(error.message())
+                .size(12)
+                .color(theme::colors().red)
+                .into(),
             None => space::vertical().height(0).into(),
         }
     }
@@ -51,7 +54,7 @@ impl Studio {
                 field("Width", text(frame.rect().width()).size(12)),
                 field("Height", text(frame.rect().height()).size(12)),
                 field("Members", text(self.session().graph().frame_members(frame.id()).count()).size(12)),
-                text("Drag the header to move the frame and its members. Drag the lower right corner to resize.").size(12).color(theme::MUTED),
+                text("Drag the header to move the frame and its members. Drag the lower right corner to resize.").size(12).color(theme::colors().muted),
             ].spacing(10).into();
         }
         if self.selection.len() > 1 {
@@ -60,7 +63,7 @@ impl Studio {
                 field("Nodes", text(self.selection.len()).size(12)),
                 text("Group actions are available in Edit and Graph.")
                     .size(12)
-                    .color(theme::MUTED),
+                    .color(theme::colors().muted),
             ]
             .spacing(10)
             .into();
@@ -71,7 +74,7 @@ impl Studio {
                 text(symbol.label().map_or("Unknown symbol", |name| name)).size(14),
                 text("Sample project descriptor · native binding unavailable.")
                     .size(12)
-                    .color(theme::MUTED),
+                    .color(theme::colors().muted),
             ]
             .spacing(10)
             .into();
@@ -94,7 +97,7 @@ impl Studio {
                 field("Revision", text(self.workspace.revision()).size(12)),
                 text("Select a node to inspect its typed contract.")
                     .size(12)
-                    .color(theme::MUTED),
+                    .color(theme::colors().muted),
             ]
             .spacing(9)
             .into();
@@ -102,7 +105,7 @@ impl Studio {
         let props = node.properties();
         let mut fields = column![
             row![
-                container(Icon::Layers.view(theme::ACCENT))
+                container(Icon::Layers.view(theme::colors().accent))
                     .width(32)
                     .height(32)
                     .align_x(iced::alignment::Horizontal::Center)
@@ -112,11 +115,13 @@ impl Studio {
                     text(node.title())
                         .size(16)
                         .wrapping(text::Wrapping::WordOrGlyph),
-                    text(kind_label(node.kind())).size(11).color(theme::MUTED)
+                    text(kind_label(node.kind()))
+                        .size(11)
+                        .color(theme::colors().muted)
                 ]
                 .spacing(3)
                 .width(Fill),
-                text("↗").size(13).color(theme::MUTED),
+                text("↗").size(13).color(theme::colors().muted),
             ]
             .spacing(10)
             .align_y(iced::alignment::Vertical::Center),
@@ -156,9 +161,9 @@ impl Studio {
                 .any(|link| link.to.node == node.id() && link.to.pin == *pin);
             fields = fields.push(
                 row![
-                    text(pin.label()).size(12).color(theme::MUTED),
+                    text(pin.label()).size(12).color(theme::colors().muted),
                     space::horizontal(),
-                    container(text(ty.label()).size(10).color(theme::DATA))
+                    container(text(ty.label()).size(10).color(theme::colors().data))
                         .padding([2, 4])
                         .style(theme::panel),
                     space::horizontal(),
@@ -170,14 +175,14 @@ impl Studio {
                         "Default not editable"
                     })
                     .size(11)
-                    .color(theme::MUTED),
+                    .color(theme::colors().muted),
                 ]
                 .spacing(6)
                 .align_y(iced::alignment::Vertical::Center),
             );
         }
         if node.kind().inputs().is_empty() {
-            fields = fields.push(text("No inputs").size(12).color(theme::MUTED));
+            fields = fields.push(text("No inputs").size(12).color(theme::colors().muted));
         }
         fields = fields.push(section("⌄  Outputs"));
         for (pin, ty) in node.kind().outputs() {
@@ -212,16 +217,16 @@ impl Studio {
             .filter(|link| link.from.node == node.id() || link.to.node == node.id())
             .count();
         fields
-            .push(text(description).size(12).color(theme::MUTED))
+            .push(text(description).size(12).color(theme::colors().muted))
             .push(
                 text("Preview contract. Native lowering is not implemented.")
                     .size(11)
-                    .color(theme::MUTED),
+                    .color(theme::colors().muted),
             )
             .push(section("⌄  State"))
             .push(field(
                 "Validation",
-                text("Editable").size(12).color(theme::GREEN),
+                text("Editable").size(12).color(theme::colors().green),
             ))
             .push(field("References", text(references).size(12)))
             .push(field(
@@ -294,7 +299,7 @@ impl Studio {
         ])
         .width(RIGHT_WIDTH)
         .height(Fill)
-        .style(|_| theme::surface(theme::PANEL))
+        .style(|_| theme::surface(theme::colors().panel))
         .into()
     }
 }
