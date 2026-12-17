@@ -47,7 +47,7 @@ impl Drop for Scratch {
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 #[derive(Debug)]
-struct Failure(StoreError);
+pub(crate) struct Failure(StoreError);
 
 impl std::fmt::Display for Failure {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -68,7 +68,7 @@ fn document(name: &str) -> DocumentData {
     )
 }
 
-fn text(name: &str) -> Result<String, Failure> {
+pub(crate) fn text(name: &str) -> Result<String, Failure> {
     encode(&document(name)).map_err(|error| Failure(StoreError::Format(error)))
 }
 

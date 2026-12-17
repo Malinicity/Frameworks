@@ -7,7 +7,8 @@
 //! next to it.
 
 use super::{
-    Claim, EXTENSION, Entry, MAX_ENTRIES, MAX_JOURNAL_BYTES, Recovered, discard, origin, parse,
+    Claim, EXTENSION, Entry, MAX_ENTRIES, MAX_JOURNAL_BYTES, Parsed, Recovered, discard, origin,
+    parse,
 };
 use crate::storage::disk::{Fs, Held, classify, is_staging_of};
 use crate::storage::{Base, Disk, StoreError};
@@ -127,18 +128,31 @@ fn one(files: &impl Fs, journals: &Path, journal: PathBuf) -> Option<Recovered> 
             });
         }
     };
-    let bytes = Disk.read(&journal, MAX_JOURNAL_BYTES);
-    Some(match bytes.ok().as_deref().and_then(parse) {
+    let Ok(bytes) = Disk.read(&journal, MAX_JOURNAL_BYTES) else {
+        return Some(set_aside(
+            claim,
+            &journal,
+            Recovered::Unreadable(journal.clone()),
+        ));
+    };
+    Some(match parse(&bytes) {
         Some(parsed) if parsed.origin.is_some() && parsed.origin == origin::known(journals) => {
             finish_set(files, claim, &journal, &parsed.entries)
         }
-        Some(parsed) => {
-            let files = parsed.entries.into_iter().map(|entry| entry.path).collect();
-            claim.release();
-            Recovered::Unproven { journal, files }
-        }
+        Some(parsed) => ask(claim, journal, parsed, &bytes),
         None => set_aside(claim, &journal, Recovered::Unreadable(journal.clone())),
     })
+}
+
+/// Leave a record whole and unproven where it is, to be put to the user as
+/// the `bytes` it was read from, whose identity is what an allowance must name.
+fn ask(claim: Claim, journal: PathBuf, parsed: Parsed, bytes: &[u8]) -> Recovered {
+    claim.release();
+    Recovered::Unproven {
+        journal,
+        files: parsed.entries.into_iter().map(|entry| entry.path).collect(),
+        seal: Base::of(bytes),
+    }
 }
 
 /// Whether `journal` is a journal of the folder `journals`, and not a path
@@ -151,7 +165,12 @@ fn is_journal_of(journals: &Path, journal: &Path) -> bool {
 /// folder, because the user allowed it. Everything else that recovery asks of
 /// a record is asked here too: what is allowed is the authority of the record,
 /// not its structure or the state of the files.
-pub fn adopt(files: &impl Fs, journals: &Path, journal: &Path) -> Recovered {
+///
+/// The allowance is for the bytes the user was shown, whose identity is
+/// `seal`. The journal is read once, under its claim, and what is done is done
+/// from those bytes. If they are not the ones that were shown, nothing is done
+/// and the record is put to the user again as it is now.
+pub fn adopt(files: &impl Fs, journals: &Path, journal: &Path, seal: Base) -> Recovered {
     let deferred = |error| Recovered::Deferred {
         path: journal.to_path_buf(),
         error,
@@ -167,13 +186,17 @@ pub fn adopt(files: &impl Fs, journals: &Path, journal: &Path) -> Recovered {
         Ok(None) => return deferred(StoreError::Busy),
         Err(error) => return deferred(error),
     };
-    match Disk
-        .read(journal, MAX_JOURNAL_BYTES)
-        .ok()
-        .as_deref()
-        .and_then(parse)
-    {
-        Some(parsed) => finish_set(files, claim, journal, &parsed.entries),
+    let Ok(bytes) = Disk.read(journal, MAX_JOURNAL_BYTES) else {
+        return set_aside(claim, journal, Recovered::Unreadable(journal.to_path_buf()));
+    };
+    match parse(&bytes) {
+        Some(parsed) if Base::of(&bytes) == seal => {
+            match finish_set(files, claim, journal, &parsed.entries) {
+                Recovered::Completed(done) => Recovered::Adopted(done),
+                other => other,
+            }
+        }
+        Some(parsed) => ask(claim, journal.to_path_buf(), parsed, &bytes),
         None => set_aside(claim, journal, Recovered::Unreadable(journal.to_path_buf())),
     }
 }

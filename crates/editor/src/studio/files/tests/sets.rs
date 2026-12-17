@@ -279,8 +279,43 @@ fn allowing_it_finishes_the_set() -> Outcome {
     assert!(!strange.journal.exists());
     assert_eq!(
         strange.editor.studio.status,
-        "A save that was interrupted has been finished"
+        "An interrupted save was finished because you allowed it"
     );
+    Ok(())
+}
+
+#[test]
+fn a_record_that_changed_while_the_question_was_open_is_asked_again() -> Outcome {
+    let mut strange = strange()?;
+    let Some(Dialog::Unproven { seal: shown, .. }) = strange.editor.dialog() else {
+        return Err(Box::new(Failure("the user was not asked")));
+    };
+    let shown = *shown;
+    // The record is rewritten, as perfect as the first, to ask for something else.
+    let other = crate::storage::tests::text("SomethingElse")?;
+    let staged = strange.editor.scratch.file(".Player.fwdoc.7.tmp");
+    fs::write(&staged, &other)?;
+    crate::storage::tests::recovery::forge_as(
+        None,
+        strange
+            .journal
+            .parent()
+            .ok_or(Failure("the record has no folder"))?,
+        &strange.player,
+        &staged,
+        strange.before.as_bytes(),
+        other.as_bytes(),
+    )?;
+    strange.editor.act(Action::Confirm);
+    strange.editor.settle();
+    assert_eq!(fs::read_to_string(&strange.player)?, strange.before);
+    let Some(Dialog::Unproven { seal, .. }) = strange.editor.dialog() else {
+        return Err(Box::new(Failure("the new record was not put to the user")));
+    };
+    assert_ne!(*seal, shown);
+    strange.editor.act(Action::Confirm);
+    strange.editor.settle();
+    assert_eq!(fs::read_to_string(&strange.player)?, other);
     Ok(())
 }
 
