@@ -1,0 +1,325 @@
+//! Throwaway measurements of assumptions in docs/Compiler_Semantics_ADR.md.
+use godot::classes::{INode, Node};
+use godot::prelude::*;
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+struct Counting;
+static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        ALLOCATIONS.fetch_add(1, Relaxed);
+        unsafe { System.alloc(layout) }
+    }
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(ptr, layout) }
+    }
+}
+#[global_allocator]
+static GLOBAL: Counting = Counting;
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetCurrentThreadStackLimits(low: *mut usize, high: *mut usize);
+}
+
+fn limits() -> (usize, usize) {
+    let (mut low, mut high) = (0, 0);
+    unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
+    (low, high)
+}
+
+static TOP: AtomicUsize = AtomicUsize::new(0);
+static BOTTOM: AtomicUsize = AtomicUsize::new(usize::MAX);
+static DEEPEST: AtomicUsize = AtomicUsize::new(0);
+
+#[inline(never)]
+fn mark(depth: usize) {
+    let here = 0u8;
+    let at = std::hint::black_box(&here) as *const u8 as usize;
+    if depth == 1 {
+        TOP.store(at, Relaxed);
+        BOTTOM.store(at, Relaxed);
+        DEEPEST.store(1, Relaxed);
+    } else {
+        BOTTOM.fetch_min(at, Relaxed);
+        DEEPEST.fetch_max(depth, Relaxed);
+    }
+}
+
+const LIMIT: i64 = 1024;
+
+#[inline(never)]
+fn direct(depth: i64, max: i64) -> i64 {
+    mark(depth as usize);
+    if depth > LIMIT {
+        return -depth;
+    }
+    if depth == max {
+        return depth;
+    }
+    std::hint::black_box(direct(std::hint::black_box(depth + 1), max))
+}
+
+#[derive(Clone, Copy, Default)]
+struct Slot {
+    armed: bool,
+    remaining: f64,
+    sequence: u64,
+    generation: u32,
+}
+
+#[derive(GodotClass)]
+#[class(init, base=Node)]
+struct Probe {
+    slots: [Slot; 8],
+    next: u64,
+    log: [u64; 32],
+    logged: usize,
+    base: Base<Node>,
+}
+
+#[godot_api]
+impl INode for Probe {
+    fn process(&mut self, delta: f64) {
+        // Everything due at this step, in creation order, without allocating.
+        let limit = self.next;
+        for slot in &mut self.slots {
+            if slot.armed && slot.sequence < limit {
+                slot.remaining -= delta;
+            }
+        }
+        loop {
+            let mut pick: Option<usize> = None;
+            for (index, slot) in self.slots.iter().enumerate() {
+                if slot.armed
+                    && slot.sequence < limit
+                    && slot.remaining <= 0.0
+                    && pick.is_none_or(|p| self.slots[p].sequence > slot.sequence)
+                {
+                    pick = Some(index);
+                }
+            }
+            let Some(index) = pick else { break };
+            let slot = &mut self.slots[index];
+            slot.armed = false;
+            slot.generation = slot.generation.wrapping_add(1);
+            if self.logged < self.log.len() {
+                self.log[self.logged] = slot.sequence;
+                self.logged += 1;
+            }
+        }
+    }
+}
+
+#[godot_api]
+impl Probe {
+    #[signal]
+    fn tick(depth: i64, max: i64);
+
+    #[signal]
+    fn ping(values: Array<i64>);
+
+    /// Arm a wait in the first free slot; -1 when the capacity is used up.
+    #[func]
+    fn wait(&mut self, seconds: f64) -> i64 {
+        let Some(slot) = self.slots.iter_mut().find(|slot| !slot.armed) else {
+            return -1;
+        };
+        slot.armed = true;
+        slot.remaining = seconds;
+        slot.sequence = self.next;
+        self.next += 1;
+        slot.sequence as i64
+    }
+
+    #[func]
+    fn resumed(&self) -> PackedInt64Array {
+        self.log[..self.logged].iter().map(|s| *s as i64).collect()
+    }
+
+    /// Rust allocations made by `rounds` cycles of arming eight waits and resuming them.
+    #[func]
+    fn allocations_of_waits(&mut self, rounds: i64) -> i64 {
+        let before = ALLOCATIONS.load(Relaxed);
+        for _ in 0..rounds {
+            self.logged = 0;
+            for _ in 0..8 {
+                self.wait(0.0);
+            }
+            self.process(1.0);
+        }
+        (ALLOCATIONS.load(Relaxed) - before) as i64
+    }
+
+    #[func]
+    fn report(&self) -> VarDictionary {
+        let (low, high) = limits();
+        let deepest = DEEPEST.load(Relaxed);
+        let used = TOP.load(Relaxed) - BOTTOM.load(Relaxed);
+        let per = if deepest > 1 { used / (deepest - 1) } else { 0 };
+        let mut out = VarDictionary::new();
+        out.set("stack_reserved", (high - low) as i64);
+        out.set("stack_free_at_entry", (TOP.load(Relaxed) - low) as i64);
+        out.set("deepest", deepest as i64);
+        out.set("bytes_per_level", per as i64);
+        out
+    }
+
+    #[func]
+    fn direct_calls(&self, max: i64) -> i64 {
+        direct(1, max)
+    }
+
+    /// Rust -> Godot (`Object::call`) -> Rust, once per level.
+    #[func(gd_self)]
+    fn through_call(mut this: Gd<Self>, depth: i64, max: i64) -> i64 {
+        mark(depth as usize);
+        if depth > LIMIT {
+            return -depth;
+        }
+        if depth == max {
+            return depth;
+        }
+        let args = [(depth + 1).to_variant(), max.to_variant()];
+        this.call("through_call", &args).to()
+    }
+
+    /// Rust -> GDScript -> Rust, once per level. `script` has `bounce(probe, depth, max)`.
+    #[func(gd_self)]
+    fn through_script(this: Gd<Self>, mut script: Gd<RefCounted>, depth: i64, max: i64) -> i64 {
+        mark(depth as usize);
+        if depth > LIMIT {
+            return -depth;
+        }
+        if depth == max {
+            return depth;
+        }
+        let args = [this.to_variant(), (depth + 1).to_variant(), max.to_variant()];
+        script.call("bounce", &args).to()
+    }
+
+    /// As `through_script`, with 2 KiB of live locals per level, the size of a
+    /// modest event body. With `guarded`, the call is refused while 1 MiB of
+    /// the thread stack is still free.
+    #[func(gd_self)]
+    fn through_heavy(
+        this: Gd<Self>,
+        mut script: Gd<RefCounted>,
+        depth: i64,
+        max: i64,
+        guarded: bool,
+    ) -> i64 {
+        mark(depth as usize);
+        let mut locals = [depth as u8; 2048];
+        std::hint::black_box(&mut locals);
+        let free = (locals.as_ptr() as usize) - limits().0;
+        if depth > LIMIT || (guarded && free < 1024 * 1024) {
+            return -depth;
+        }
+        if depth == max {
+            return depth;
+        }
+        let args = [
+            this.to_variant(),
+            (depth + 1).to_variant(),
+            max.to_variant(),
+            guarded.to_variant(),
+        ];
+        let answer = script.call("heavy", &args).to();
+        std::hint::black_box(&locals);
+        answer
+    }
+
+    /// Rust -> Godot (`Object::call`) -> Rust with 6 KiB of live locals per
+    /// level. No script language takes part.
+    #[func(gd_self)]
+    fn through_heavy_call(mut this: Gd<Self>, depth: i64, max: i64, guarded: bool) -> i64 {
+        mark(depth as usize);
+        let mut locals = [depth as u8; 6144];
+        std::hint::black_box(&mut locals);
+        let free = (locals.as_ptr() as usize) - limits().0;
+        if depth > LIMIT || (guarded && free < 1024 * 1024) {
+            return -depth;
+        }
+        if depth == max {
+            return depth;
+        }
+        let args = [(depth + 1).to_variant(), max.to_variant(), guarded.to_variant()];
+        let answer = this.call("through_heavy_call", &args).to();
+        std::hint::black_box(&locals);
+        answer
+    }
+
+    /// A handler of `tick` that emits `tick` again.
+    #[func(gd_self)]
+    fn on_tick(mut this: Gd<Self>, depth: i64, max: i64) {
+        mark(depth as usize);
+        if depth > LIMIT || depth == max {
+            return;
+        }
+        this.emit_signal("tick", &[(depth + 1).to_variant(), max.to_variant()]);
+    }
+
+    #[func(gd_self)]
+    fn through_signal(mut this: Gd<Self>, max: i64) -> i64 {
+        let target = Callable::from_object_method(&this, "on_tick");
+        this.connect("tick", &target);
+        this.emit_signal("tick", &[1i64.to_variant(), max.to_variant()]);
+        this.disconnect("tick", &target);
+        DEEPEST.load(Relaxed) as i64
+    }
+
+    /// Emit `ping` with an array and say what the emitter sees afterwards.
+    #[func(gd_self)]
+    fn emit_ping(mut this: Gd<Self>, read_only: bool) -> VarDictionary {
+        let values: Array<i64> = array![1, 2];
+        let args = [values.to_variant()];
+        if read_only {
+            let any: VarArray = varray![1i64, 2i64];
+            any.to_variant().call("make_read_only", &[]);
+            this.emit_signal("ping", &[any.to_variant()]);
+            let mut out = VarDictionary::new();
+            out.set("after", any.len() as i64);
+            return out;
+        }
+        this.emit_signal("ping", &args);
+        let mut out = VarDictionary::new();
+        out.set("after", values.len() as i64);
+        out
+    }
+
+    /// Emit `ping` and report whether the emitter still exists when emission returns.
+    #[func(gd_self)]
+    fn emit_and_check(mut this: Gd<Self>) -> bool {
+        let id = this.instance_id();
+        let values: Array<i64> = array![1];
+        this.emit_signal("ping", &[values.to_variant()]);
+        Gd::<Object>::try_from_instance_id(id).is_ok()
+    }
+
+    /// Call into a script that may free this object; report whether it exists afterwards.
+    #[func(gd_self)]
+    fn call_and_check(this: Gd<Self>, mut script: Gd<RefCounted>) -> bool {
+        let id = this.instance_id();
+        script.call("destroy", &[this.to_variant()]);
+        Gd::<Object>::try_from_instance_id(id).is_ok()
+    }
+
+    /// A Rust receiver that frees another object the way gdext does, without
+    /// going through `Object::call`.
+    #[func]
+    fn free_direct(&self, victim: Gd<Node>) {
+        victim.free();
+    }
+
+    /// A Rust receiver that frees another object.
+    #[func]
+    fn free_other(&self, mut victim: Gd<Node>) {
+        victim.call("free", &[]);
+    }
+}
+
+struct Extension;
+#[gdextension]
+unsafe impl ExtensionLibrary for Extension {}

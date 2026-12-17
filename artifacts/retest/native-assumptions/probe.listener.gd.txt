@@ -1,0 +1,7 @@
+extends Node
+
+var log: Array
+var name_of := ""
+
+func hear(_values):
+	log.append(name_of)
