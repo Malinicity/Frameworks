@@ -209,7 +209,7 @@ Base `fad02f70e703be09e0c7a4fd5d56bcc6bfb17b5d`, clean working tree apart from t
 
 ### A. Performance, release A/B
 
-Same machine, Vulkan, 1648x928, 6 s unthrottled middle-button pan after `Home`. Both binaries carry the same temporary scene generator and frame probe (removed from the tree afterwards); the base binary is `9b780316` exported with `git archive`. Raw lines in `performance.txt`. Intervals are draw-to-draw cadence, not presented FPS.
+Same machine, Vulkan, 1648x928, 6 s unthrottled middle-button pan after `Home`. Both binaries carry the same temporary scene generator and frame probe (removed from the tree afterwards); the base binary is `fad02f70` exported with `git archive`. Raw lines in `performance.txt`. Intervals are draw-to-draw cadence, not presented FPS.
 
 | Scene | Base p50/p95/p99 ms | New p50/p95/p99 ms | Base/new private MB |
 |---|---|---|---|
@@ -325,7 +325,7 @@ Rows that changed:
 
 - NOT_IMPLEMENTED to PASS: T036 Save, T037 Save All (automated against real files), T038 Save As, T283 Disk recovery.
 - NOT_IMPLEMENTED to PARTIAL: T033 New Graph (new documents exist; adding a graph to an open document does not), T034 Open Graph / Project (documents open; projects do not exist).
-- NOT_RUN to PARTIAL: T301 DPI (emulated scale factors only); T320 parent binary comparison (the block A A/B ran against `9b780316`, but both binaries carried a temporary scene generator and frame probe and it predates blocks B and C, so it is not a clean comparison of this tree).
+- NOT_RUN to PARTIAL: T301 DPI (emulated scale factors only); T320 parent binary comparison (the block A A/B ran against `fad02f70`, but both binaries carried a temporary scene generator and frame probe and it predates blocks B and C, so it is not a clean comparison of this tree).
 
 Remaining NOT_RUN, by reason:
 
