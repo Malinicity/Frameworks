@@ -13,16 +13,21 @@ mod passage;
 use super::{Code, Diagnostic};
 use crate::authoring::Authoring;
 use crate::document::GraphId;
-use crate::graph::{Graph, Kind, Node, Pin, SymbolId, ValueType};
-use assignment::{Assignment, variables_read};
+use crate::graph::{Graph, Kind, Node, Pin, SymbolId};
+use assignment::{Assignment, execution, variables_read};
 use dominance::Dominators;
 use passage::Passages;
+use std::collections::BTreeSet;
+
+/// An execution input of a node, by the index of the node.
+type Arrival = (usize, Pin);
 
 /// The execution structure of a graph, over dense node indices.
 struct Flow<'a> {
     nodes: Vec<&'a Node>,
-    /// For each node, each execution output and where it leads.
-    exits: Vec<Vec<(Pin, Option<usize>)>>,
+    /// For each node, each execution output it can be left by and where that
+    /// output leads.
+    exits: Vec<Vec<(Pin, Option<Arrival>)>>,
     /// For each node, the nodes its data inputs read from.
     reads: Vec<Vec<(Pin, usize)>>,
     /// Whether the node takes part in execution at all.
@@ -31,20 +36,21 @@ struct Flow<'a> {
     /// Nodes shaped like a root that execution of this graph does not start at.
     misplaced: Vec<usize>,
     reached: Vec<bool>,
+    /// The execution inputs that execution arrives at, each once.
+    entered: Vec<Arrival>,
 }
 
 impl<'a> Flow<'a> {
     /// The flow of `graph`, where `starts` tells which roots execution
     /// begins at.
-    fn of(graph: &'a Graph, starts: impl Fn(Kind) -> bool) -> Self {
+    fn of(graph: &'a Graph, passages: &mut Passages<'_>, starts: impl Fn(Kind) -> bool) -> Self {
         let nodes: Vec<&Node> = graph.nodes().collect();
         let index = |id| nodes.binary_search_by_key(&id, |node| node.id()).ok();
-        let mut exits: Vec<Vec<(Pin, Option<usize>)>> = nodes
+        let mut exits: Vec<Vec<(Pin, Option<Arrival>)>> = nodes
             .iter()
             .map(|node| {
-                let outputs = node.contract().outputs().iter();
-                let steps = outputs.filter(|spec| spec.ty == ValueType::Execution);
-                steps.map(|spec| (spec.pin, None)).collect()
+                let steps = execution(node.contract().outputs());
+                steps.map(|pin| (pin, None)).collect()
             })
             .collect();
         let mut reads = vec![Vec::new(); nodes.len()];
@@ -56,7 +62,7 @@ impl<'a> Flow<'a> {
                 .get_mut(from)
                 .and_then(|list| list.iter_mut().find(|(pin, _)| *pin == link.from.pin));
             match exit {
-                Some((_, target)) => *target = Some(to),
+                Some((_, arrival)) => *arrival = Some((to, link.to.pin)),
                 None => {
                     if let Some(list) = reads.get_mut(to) {
                         list.push((link.to.pin, from));
@@ -64,25 +70,23 @@ impl<'a> Flow<'a> {
                 }
             }
         }
-        let entered: Vec<bool> = nodes
+        let receives: Vec<bool> = nodes
             .iter()
-            .map(|node| {
-                let inputs = node.contract().inputs();
-                inputs.iter().any(|spec| spec.ty == ValueType::Execution)
-            })
+            .map(|node| execution(node.contract().inputs()).next().is_some())
             .collect();
-        let runs = entered
+        let runs = receives
             .iter()
             .zip(&exits)
-            .map(|(entered, exits)| *entered || !exits.is_empty())
+            .map(|(receives, exits)| *receives || !exits.is_empty())
             .collect();
-        let shaped = entered.iter().zip(&exits).enumerate();
-        let shaped = shaped.filter(|(_, (entered, exits))| !**entered && !exits.is_empty());
+        let shaped = receives.iter().zip(&exits).enumerate();
+        let shaped = shaped.filter(|(_, (receives, exits))| !**receives && !exits.is_empty());
         let (roots, misplaced): (Vec<usize>, Vec<usize>) = shaped
             .map(|(index, _)| index)
             .partition(|index| nodes.get(*index).is_some_and(|node| starts(node.kind())));
         let mut flow = Self {
-            reached: vec![false; nodes.len()],
+            reached: Vec::new(),
+            entered: Vec::new(),
             nodes,
             exits,
             reads,
@@ -90,52 +94,67 @@ impl<'a> Flow<'a> {
             roots,
             misplaced,
         };
-        flow.reach();
+        flow.reach(passages);
         flow
     }
 
     fn targets(&self, node: usize) -> impl Iterator<Item = usize> {
         let exits = self.exits.get(node).into_iter().flatten();
-        exits.filter_map(|(_, target)| *target)
+        exits.filter_map(|(_, arrival)| arrival.map(|(target, _)| target))
     }
 
-    fn reach(&mut self) {
-        let mut pending = self.roots.clone();
+    /// Follow execution from the roots. A use of a graph is left only by the
+    /// ways out that the ways in taken lead to, so its other exits are dropped
+    /// and nothing downstream considers them.
+    fn reach(&mut self, passages: &mut Passages<'_>) {
         let mut reached = vec![false; self.nodes.len()];
-        while let Some(node) = pending.pop() {
-            match reached.get_mut(node) {
-                Some(seen) if !*seen => *seen = true,
-                _ => continue,
+        let mut open: Vec<Option<Vec<Pin>>> = vec![None; self.nodes.len()];
+        let mut entered = BTreeSet::new();
+        let roots = self.roots.iter().map(|root| (*root, None));
+        let mut pending: Vec<(usize, Option<Pin>)> = roots.collect();
+        while let Some((node, way_in)) = pending.pop() {
+            if way_in.is_some_and(|pin| !entered.insert((node, pin))) {
+                continue;
             }
-            pending.extend(self.targets(node));
+            let Some(seen) = reached.get_mut(node) else {
+                continue;
+            };
+            let first = !std::mem::replace(seen, true);
+            let kind = self.kind(node);
+            let ways = way_in.zip(kind);
+            let ways = ways.and_then(|(pin, kind)| passages.ways_out(kind, pin));
+            if ways.is_none() && !first {
+                continue;
+            }
+            if let (Some(ways), Some(slot)) = (&ways, open.get_mut(node)) {
+                slot.get_or_insert_default().extend(ways);
+            }
+            let exits = self.exits.get(node).into_iter().flatten();
+            let taken = exits.filter(|(pin, _)| ways.as_ref().is_none_or(|w| w.contains(pin)));
+            let arrivals = taken.filter_map(|(_, arrival)| *arrival);
+            pending.extend(arrivals.map(|(target, pin)| (target, Some(pin))));
+        }
+        for (exits, open) in self.exits.iter_mut().zip(&open) {
+            if let Some(open) = open {
+                exits.retain(|(pin, _)| open.contains(pin));
+            }
         }
         self.reached = reached;
+        self.entered = entered.into_iter().collect();
     }
 
     fn is_reached(&self, node: usize) -> bool {
         self.reached.get(node).copied() == Some(true)
     }
 
-    /// The execution inputs that execution arrives at, each once.
-    fn entered(&self, graph: &Graph) -> Vec<(usize, Pin)> {
-        let index = |id| self.nodes.binary_search_by_key(&id, |node| node.id()).ok();
-        let mut entered = Vec::new();
-        for link in graph.edges() {
-            let (Some(from), Some(to)) = (index(link.from.node), index(link.to.node)) else {
-                continue;
-            };
-            let mut exits = self.exits.get(from).into_iter().flatten();
-            let steps = exits.any(|(pin, _)| *pin == link.from.pin);
-            let arrival = (to, link.to.pin);
-            if steps && self.is_reached(from) && !entered.contains(&arrival) {
-                entered.push(arrival);
-            }
-        }
-        entered
-    }
-
     fn kind(&self, node: usize) -> Option<Kind> {
         self.nodes.get(node).map(|node| node.kind())
+    }
+
+    /// Whether `node` has execution outputs at all, reachable or not.
+    fn declares_exits(&self, node: usize) -> bool {
+        let node = self.nodes.get(node);
+        node.is_some_and(|node| execution(node.contract().outputs()).next().is_some())
     }
 
     /// The nodes reached from which no path ever ends.
@@ -212,7 +231,8 @@ impl Authoring {
     pub(super) fn check_flow(&self, id: GraphId, graph: &Graph, found: &mut Vec<Diagnostic>) {
         let owner = self.symbols.function_of(id).map(|function| function.id);
         let boundary = self.symbols.macro_of(id).map(|item| item.id);
-        let flow = Flow::of(graph, |kind| match (owner, boundary) {
+        let mut passages = Passages::of(self);
+        let flow = Flow::of(graph, &mut passages, |kind| match (owner, boundary) {
             (Some(function), _) => kind == Kind::Entry(function),
             (None, Some(body)) => kind == Kind::Inputs(body),
             (None, None) => true,
@@ -264,24 +284,23 @@ impl Authoring {
                 continue;
             }
             if returns {
-                if exits.is_empty() && flow.kind(node).is_some_and(|kind| self.strands(kind)) {
+                let kind = flow.kind(node).filter(|_| !flow.declares_exits(node));
+                if kind.is_some_and(|kind| self.strands(kind)) {
                     report(Code::FallThrough, node, None);
                 }
-                for (pin, target) in exits {
-                    if target.is_none() {
+                for (pin, arrival) in exits {
+                    if arrival.is_none() {
                         report(Code::FallThrough, node, Some(*pin));
                     }
                 }
             }
         }
         if returns {
-            // A use without ways out is reported above, as a whole.
-            let mut passages = Passages::of(self);
-            for (node, way_in) in flow.entered(graph) {
-                let leaves = flow.exits.get(node).is_some_and(|exits| !exits.is_empty());
-                let kind = flow.kind(node).filter(|_| leaves);
-                if kind.is_some_and(|kind| passages.strands(kind, way_in)) {
-                    report(Code::FallThrough, node, Some(way_in));
+            // A use that declares no ways out is reported above, as a whole.
+            for (node, way_in) in &flow.entered {
+                let kind = flow.kind(*node).filter(|_| flow.declares_exits(*node));
+                if kind.is_some_and(|kind| passages.strands(kind, *way_in)) {
+                    report(Code::FallThrough, *node, Some(*way_in));
                 }
             }
         }

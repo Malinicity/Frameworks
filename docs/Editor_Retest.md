@@ -915,3 +915,16 @@ Run on the definitive tree, all with exit code 0:
 | `cargo build --locked -p editor` | PASS |
 
 Next action: owner review and commit. Nothing was committed or pushed.
+
+## Macro continuations and graph deletion in a merge
+
+Initial revision: `548ab6b`, clean tree. Scope: two residual findings and one stale line in `docs/editor-design.md`, which listed the `null` default control as pending.
+
+| Id | Reproduced | Cause | Correction | Tests |
+|---|---|---|---|---|
+| T01 | A macro whose first way in leads only to its first way out, entered by the first way in: FW0011 at the second way out, directly and through a nested macro; what was connected to the second way out counted as reached; a local read after it was reported as unassigned (FW0014) | `Passages` computed the reachable ways out, but the outer flow and definite assignment still continued at every declared execution output of the use | Reachability follows ways in and asks `Passages` for the ways out, dropping the other exits before dominance, loops and fall-through are computed; definite assignment asks the same | `passage.rs` |
+| T02 | A graph deleted locally and given two connected nodes in the file: keeping the deletion listed both nodes and not the connection between them | `prune` judged the ends of a connection by the nodes present before anything was dropped, including nodes of a deleted graph | A node counts as present only while its graph is | `consequences.rs` |
+
+Each was reproduced by a failing test on the unchanged code. One further test, that a second way out is open once its way in is also taken, passed before and after and guards against over-pruning. The comparative research already recorded for macro boundaries and merge review was reused. No interface changed, so no native session was run.
+
+Final gates on the definitive tree, all with exit code 0: `cargo fmt --all -- --check`, `cargo xtask visual` (233 editor tests and 343 `visual` tests, none failed or ignored), `cargo lint` and `cargo build --locked -p editor`.

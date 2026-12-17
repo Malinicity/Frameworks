@@ -44,19 +44,29 @@ impl<'a> Passages<'a> {
             return false;
         }
         let depth = self.authoring.symbols.macros.len();
-        self.through(used, way_in, depth).strands
+        let passage = self.through(used, way_in, depth);
+        passage.is_some_and(|passage| passage.strands)
     }
 
-    fn through(&mut self, used: SymbolId, way_in: Pin, depth: usize) -> Passage {
-        if let Some(known) = self.known.get(&(used, way_in)) {
-            return known.clone();
-        }
-        // A macro that cannot be followed is reported as missing, not as open.
-        let Some(passage) = self.follow(used, way_in, depth) else {
-            return Passage::default();
+    /// The ways out that a node of `kind` can be left by after being entered
+    /// by `way_in`. `None` when it is not a use of a graph that can be
+    /// followed, and every declared way out has to be assumed.
+    pub fn ways_out(&mut self, kind: Kind, way_in: Pin) -> Option<Vec<Pin>> {
+        let Kind::Expand(used) = kind else {
+            return None;
         };
+        let depth = self.authoring.symbols.macros.len();
+        let passage = self.through(used, way_in, depth)?;
+        Some(passage.ways_out)
+    }
+
+    fn through(&mut self, used: SymbolId, way_in: Pin, depth: usize) -> Option<Passage> {
+        if let Some(known) = self.known.get(&(used, way_in)) {
+            return Some(known.clone());
+        }
+        let passage = self.follow(used, way_in, depth)?;
         self.known.insert((used, way_in), passage.clone());
-        passage
+        Some(passage)
     }
 
     fn follow(&mut self, used: SymbolId, way_in: Pin, depth: usize) -> Option<Passage> {
@@ -88,12 +98,19 @@ impl<'a> Passages<'a> {
                         passage.ways_out.push(input.pin);
                     }
                 }
-                Kind::Expand(inner) => {
-                    let inside = self.through(inner, input.pin, left);
-                    passage.strands |= inside.strands;
-                    let onward = inside.ways_out.iter();
-                    pending.extend(onward.map(|pin| (input.node, *pin)));
-                }
+                Kind::Expand(inner) => match self.through(inner, input.pin, left) {
+                    Some(inside) => {
+                        passage.strands |= inside.strands;
+                        let onward = inside.ways_out.into_iter();
+                        pending.extend(onward.map(|pin| (input.node, pin)));
+                    }
+                    // A macro that cannot be followed is reported as missing,
+                    // not as open.
+                    None => {
+                        let exits = execution(node.outputs());
+                        pending.extend(exits.map(|pin| (input.node, pin)));
+                    }
+                },
                 _ => {
                     let before = pending.len();
                     let exits = execution(node.outputs());
