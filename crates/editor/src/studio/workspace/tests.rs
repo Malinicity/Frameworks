@@ -5,10 +5,9 @@ use crate::storage::Base;
 use visual::graph::{Edit, Kind, Position};
 
 fn edit(workspace: &mut Workspace) -> Result<(), GraphError> {
-    workspace.edit(|session| {
-        let edit = Edit::Add(Kind::Health, Position::new(0, 0));
-        session.apply(session.revision(), edit).map(|_| ())
-    })
+    let revision = workspace.session().revision();
+    let edit = Edit::Add(Kind::Health, Position::new(0, 0));
+    workspace.edit()?.apply(revision, edit).map(|_| ())
 }
 
 fn binding(name: &str) -> Binding {
@@ -64,13 +63,14 @@ fn a_receipt_cleans_only_the_snapshot_that_was_written() -> Result<(), GraphErro
         .get(0)
         .map(Document::version)
         .ok_or(GraphError::Exhausted)?;
-    workspace.edit(|session| {
-        let first = session.graph().nodes().next();
-        let id = first.map(|node| node.id()).ok_or(GraphError::MissingNode)?;
-        session
-            .apply(session.revision(), Edit::Delete(id))
-            .map(|_| ())
-    })?;
+    let session = workspace.session();
+    let revision = session.revision();
+    let first = session.graph().nodes().next();
+    let id = first.map(|node| node.id()).ok_or(GraphError::MissingNode)?;
+    workspace
+        .edit()?
+        .apply(revision, Edit::Delete(id))
+        .map(|_| ())?;
     let document = workspace.get_mut(0).ok_or(GraphError::Exhausted)?;
     document.written(&version, binding("late.fwdoc"));
     assert!(document.is_dirty());

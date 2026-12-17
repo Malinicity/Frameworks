@@ -117,11 +117,10 @@ impl Editor {
         let id = id
             .map(|node| node.id())
             .ok_or(Failure("no node to remove"))?;
-        let edited = self.studio.workspace.edit(|session| {
-            session
-                .apply(session.revision(), Edit::Delete(id))
-                .map(drop)
-        });
+        let revision = self.studio.workspace.session().revision();
+        let editing = self.studio.workspace.edit();
+        let edited =
+            editing.and_then(|editing| editing.apply(revision, Edit::Delete(id)).map(drop));
         edited.map_err(|error| Box::new(Failure(error.message())) as Box<dyn Error>)
     }
 

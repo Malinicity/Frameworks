@@ -9,6 +9,9 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 /// Persistent identity of a declaration or of one of its ports.
+/// Parameters, and separately results, of one function.
+pub const MAX_PORTS: usize = 32;
+
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct SymbolId(u32);
 

@@ -3,7 +3,7 @@
 
 use super::{Change, GraphError, Revision, Session, SlotChange};
 use crate::graph::node::Incoming;
-use crate::graph::{EdgeId, Endpoint, Node, NodeId, NodeTemplate, Pin};
+use crate::graph::{EdgeId, Endpoint, MAX_EDGES, Node, NodeId, NodeTemplate, Pin};
 
 /// One end of a connection a rewrite creates.
 #[derive(Clone, Copy, Debug)]
@@ -22,7 +22,25 @@ pub(crate) struct Rewrite {
     pub connect: Vec<(Wire, Wire)>,
 }
 
+/// A rewrite with everything that can fail about it already done. Publishing
+/// it is the only thing left, so a document can prepare every graph a change
+/// touches before it alters the first one.
+pub(crate) struct Staged {
+    change: Change,
+    revision: Revision,
+    next_edge: u64,
+    end: usize,
+    inserted: Vec<NodeId>,
+}
+
 impl Rewrite {
+    /// Whether the connection arriving at `to` from `from` goes away.
+    fn removes(&self, from: NodeId, to: Endpoint) -> bool {
+        self.delete.contains(&from)
+            || self.delete.contains(&to.node)
+            || self.disconnect.contains(&to)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.delete.is_empty()
             && self.disconnect.is_empty()
@@ -47,6 +65,15 @@ impl Session {
         let total = self.graph.nodes.len().checked_add(rewrite.insert.len());
         if total.is_none_or(|total| total > self.node_limit) {
             return Err(GraphError::Capacity);
+        }
+        if !rewrite.connect.is_empty() {
+            let edges = self.graph.edges();
+            let removed = edges
+                .filter(|link| rewrite.removes(link.from.node, link.to))
+                .count();
+            if self.graph.link_count() - removed + rewrite.connect.len() > MAX_EDGES {
+                return Err(GraphError::TooManyConnections);
+            }
         }
         let links = u64::try_from(rewrite.connect.len()).map_err(|_| GraphError::Exhausted)?;
         self.next_edge
@@ -91,13 +118,10 @@ impl Session {
         found.ok_or(GraphError::InvalidPin)
     }
 
-    /// Apply `rewrite` as one history entry. Returns the inserted identities.
-    pub(crate) fn rewrite(
-        &mut self,
-        expected: Revision,
-        rewrite: Rewrite,
-    ) -> Result<Vec<NodeId>, GraphError> {
-        let revision = self.admit_edit(expected)?;
+    /// Prepare `rewrite` as one history entry. The graph, its history and its
+    /// counters are untouched until the result is published.
+    pub(crate) fn stage(&self, rewrite: Rewrite) -> Result<Staged, GraphError> {
+        let revision = self.admit_edit(self.revision)?;
         self.admits(&rewrite)?;
         let start = self.graph.nodes.len();
         let resolve = |wire: Wire| match wire {
@@ -113,10 +137,8 @@ impl Session {
         for (index, template) in rewrite.insert.into_iter().enumerate() {
             let id = NodeId(start + index);
             let position = template.position();
-            nodes.push((
-                id,
-                Some(Node::from_template(id, template, position, revision)),
-            ));
+            let node = Node::from_template(id, template, position, revision)?;
+            nodes.push((id, Some(node)));
             inserted.push(id);
         }
         let mut next_edge = self.next_edge;
@@ -155,20 +177,38 @@ impl Session {
             alternate: None,
         }));
         nodes.extend(rewrite.delete.iter().map(|id| (*id, None)));
-        let end = start + inserted.len();
-        self.graph.nodes.resize_with(end, || None);
-        self.visited.resize(end, false);
-        self.record(Change::GroupPresence { nodes, outgoing }, revision)?;
-        self.next_edge = next_edge;
-        Ok(inserted)
+        Ok(Staged {
+            change: Change::GroupPresence { nodes, outgoing },
+            revision,
+            next_edge,
+            end: start + inserted.len(),
+            inserted,
+        })
+    }
+
+    /// Record a staged rewrite. Returns the inserted identities.
+    pub(crate) fn publish(&mut self, staged: Staged) -> Result<Vec<NodeId>, GraphError> {
+        if staged.revision != self.next_revision(self.revision)? {
+            return Err(GraphError::StaleRevision);
+        }
+        // Room for every admitted slot was reserved when the session was built.
+        self.graph.nodes.resize_with(staged.end, || None);
+        self.visited.resize(staged.end, false);
+        self.record(staged.change, staged.revision)?;
+        self.next_edge = staged.next_edge;
+        Ok(staged.inserted)
     }
 
     /// Replace the derived contracts of nodes that refer to declarations.
-    /// Returns whether any node now presents itself differently.
+    /// Returns whether any node now presents itself differently. A session
+    /// without a revision left to show the change keeps what it had.
     pub(crate) fn refresh(
         &mut self,
         resolve: impl Fn(crate::graph::Kind) -> Option<std::sync::Arc<crate::graph::Contract>>,
     ) -> bool {
+        let Ok(revision) = self.next_revision(self.revision) else {
+            return false;
+        };
         let mut changed = false;
         for node in self.graph.nodes.iter_mut().flatten() {
             if node.kind.symbol().is_none() {
@@ -182,7 +222,7 @@ impl Session {
                 changed = true;
             }
         }
-        if changed && let Ok(revision) = self.next_revision(self.revision) {
+        if changed {
             self.revision = revision;
             for node in self.graph.nodes.iter_mut().flatten() {
                 if node.kind.symbol().is_some() {

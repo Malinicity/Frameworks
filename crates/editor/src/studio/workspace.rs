@@ -6,8 +6,8 @@ mod sample;
 #[cfg(test)]
 mod tests;
 
-pub use document::{Binding, Document, Unverified};
-pub use visual::authoring::{StructureError, Version};
+pub use document::{Binding, Document};
+pub use visual::authoring::{Editing, StructureError, Version};
 
 use visual::document::GraphId;
 use visual::graph::{GraphError, Revision, Session};
@@ -204,16 +204,11 @@ impl Workspace {
         }
     }
 
-    /// Apply one edit to the active graph. Without an active graph nothing runs.
-    pub fn edit<T>(
-        &mut self,
-        run: impl FnOnce(&mut Session) -> Result<T, GraphError>,
-    ) -> Result<T, GraphError> {
+    /// Begin one edit of the active graph.
+    pub fn edit(&mut self) -> Result<Editing<'_>, GraphError> {
         let tab = self.active;
         let document = self.get_mut(tab.document);
-        document
-            .ok_or(GraphError::StaleRevision)?
-            .edit(tab.graph, run)
+        Ok(document.ok_or(GraphError::StaleRevision)?.edit(tab.graph))
     }
 
     /// Undo the newest step of the active document and show the graph it changed.

@@ -14,8 +14,7 @@ use crate::graph::{DataType, Literal, SymbolId};
 
 /// Declarations admitted in one document, functions and variables together.
 pub const MAX_SYMBOLS: usize = 4_096;
-/// Parameters, and separately results, of one function.
-pub const MAX_PORTS: usize = 32;
+pub use crate::graph::MAX_PORTS;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Access {

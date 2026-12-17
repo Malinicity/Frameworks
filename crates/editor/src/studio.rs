@@ -328,7 +328,11 @@ impl Studio {
 
     fn commit(&mut self, revision: Revision, edit: Edit) {
         let rename = matches!(&edit, Edit::Rename(..));
-        match self.workspace.edit(|session| session.apply(revision, edit)) {
+        match self
+            .workspace
+            .edit()
+            .and_then(|editing| editing.apply(revision, edit))
+        {
             Ok(id) => {
                 self.select(id);
                 self.status = "Edit accepted · document modified";

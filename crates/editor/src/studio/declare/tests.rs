@@ -320,3 +320,35 @@ fn a_literal_is_edited_from_the_inspector_as_one_history_step() -> Outcome {
     assert_eq!(value(&studio), Some(Literal::Integer(0)));
     Ok(())
 }
+
+#[test]
+fn a_return_added_to_a_body_covers_neither_the_entry_nor_another_return() -> Outcome {
+    let mut studio = studio()?;
+    act(&mut studio, Act::Create(NewSymbol::Function));
+    let function = selected(&studio)?;
+    for _ in 0..12 {
+        act(&mut studio, Act::Port(true, PortEdit::Add));
+    }
+    act(&mut studio, Act::ApplySignature);
+    let mut before: Vec<_> = studio.session().graph().nodes().map(placed).collect();
+    assert_eq!(before.len(), 1, "a new body holds its entry");
+    for _ in 0..3 {
+        let id = add(&mut studio, Kind::Return(function))?;
+        let graph = studio.session().graph();
+        let node = graph.node(id).ok_or(GraphError::MissingNode)?;
+        let added = placed(node);
+        for (other, bounds) in &before {
+            assert!(!added.1.intersects(bounds), "{id:?} covers {other:?}");
+            let kept = graph.node(*other).map(placed);
+            assert_eq!(kept, Some((*other, *bounds)), "nothing else moved");
+        }
+        before.push(added);
+    }
+    send(&mut studio, Message::Undo);
+    assert_eq!(studio.session().graph().nodes().count(), 3);
+    Ok(())
+}
+
+fn placed(node: &visual::graph::Node) -> (NodeId, iced::Rectangle) {
+    (node.id(), crate::graph::node_bounds(node))
+}

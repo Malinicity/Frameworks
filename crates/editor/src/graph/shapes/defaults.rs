@@ -13,7 +13,7 @@ pub(super) fn text(ty: ValueType) -> Option<&'static str> {
         ValueType::Integer => Some("0"),
         ValueType::Boolean => Some("false"),
         ValueType::Text => Some("\"\""),
-        ValueType::Execution => None,
+        ValueType::Execution | ValueType::Unknown => None,
     }
 }
 

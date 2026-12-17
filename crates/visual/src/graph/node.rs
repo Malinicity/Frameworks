@@ -277,12 +277,29 @@ impl NodeTemplate {
         }
     }
 
+    /// The same node data presenting `contract`.
+    pub(crate) fn with_contract(self, contract: Arc<Contract>) -> Self {
+        Self {
+            resolved: Some(contract),
+            ..self
+        }
+    }
+
     pub const fn kind(&self) -> Kind {
         self.kind
     }
 
     pub const fn position(&self) -> Position {
         self.position
+    }
+}
+
+/// How many inputs a node of `kind` may ever present, whatever signature its
+/// declaration takes later.
+pub(super) const fn widest_inputs(kind: Kind) -> usize {
+    match kind {
+        Kind::Call(_) | Kind::Return(_) => super::MAX_PORTS + 1,
+        _ => 2,
     }
 }
 
@@ -305,8 +322,13 @@ impl Node {
         template: NodeTemplate,
         position: Position,
         appearance: super::Revision,
-    ) -> Self {
-        Self {
+    ) -> Result<Self, super::GraphError> {
+        if let Some(literal) = &template.literal {
+            literal
+                .admit()
+                .map_err(|_| super::GraphError::InvalidLiteral)?;
+        }
+        Ok(Self {
             id,
             kind: template.kind,
             title: template.title,
@@ -315,8 +337,8 @@ impl Node {
             properties: template.properties,
             literal: template.literal,
             resolved: template.resolved,
-            incoming: Incomings::default(),
-        }
+            incoming: Incomings::reserved(widest_inputs(template.kind))?,
+        })
     }
 
     pub const fn id(&self) -> NodeId {

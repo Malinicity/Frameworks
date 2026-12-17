@@ -9,20 +9,18 @@ use std::sync::Arc;
 const TITLE: &str = "Missing declaration";
 const PORT: &str = "?";
 
-fn assumed(pin: Pin) -> ValueType {
-    match pin {
+/// The execution pins are named by the catalog. Every other pin carried data
+/// of a type only the missing declaration knew, and no neighbour decides it.
+fn stored(pin: Pin) -> PinSpec {
+    let ty = match pin {
         Pin::Enter | Pin::Next => ValueType::Execution,
-        _ => ValueType::Float,
-    }
+        _ => ValueType::Unknown,
+    };
+    PinSpec::named(pin, ty, PORT)
 }
 
 /// Give every node without a resolved declaration the ports its edges need.
 pub(super) fn attach(graph: &mut Graph, edges: &[EdgeRecord]) {
-    let orphan = |graph: &Graph, id: usize| {
-        graph
-            .node(NodeId(id))
-            .is_some_and(|node| node.kind().symbol().is_some() && node.resolved.is_none())
-    };
     let orphans: Vec<usize> = graph
         .nodes()
         .filter(|node| node.kind().symbol().is_some() && node.resolved.is_none())
@@ -33,26 +31,10 @@ pub(super) fn attach(graph: &mut Graph, edges: &[EdgeRecord]) {
         let mut outputs: Vec<PinSpec> = Vec::new();
         for edge in edges {
             if edge.to.0 == *id && !inputs.iter().any(|spec| spec.pin == edge.to.1) {
-                let known = graph
-                    .node(NodeId(edge.from.0))
-                    .filter(|_| !orphan(graph, edge.from.0))
-                    .and_then(|node| node.output_type(edge.from.1));
-                let ty = match known {
-                    Some(ty) => ty,
-                    None => assumed(edge.to.1),
-                };
-                inputs.push(PinSpec::named(edge.to.1, ty, PORT));
+                inputs.push(stored(edge.to.1));
             }
             if edge.from.0 == *id && !outputs.iter().any(|spec| spec.pin == edge.from.1) {
-                let known = graph
-                    .node(NodeId(edge.to.0))
-                    .filter(|_| !orphan(graph, edge.to.0))
-                    .and_then(|node| node.input_type(edge.to.1));
-                let ty = match known {
-                    Some(ty) => ty,
-                    None => assumed(edge.from.1),
-                };
-                outputs.push(PinSpec::named(edge.from.1, ty, PORT));
+                outputs.push(stored(edge.from.1));
             }
         }
         if let Ok(node) = graph.node_mut(NodeId(*id)) {

@@ -1,7 +1,7 @@
 use super::{Change, GraphError, Revision, Session};
 use crate::graph::fragment::validate_selection;
 use crate::graph::node::Incoming;
-use crate::graph::{EdgeId, Endpoint, Fragment, Node, NodeId, Position};
+use crate::graph::{EdgeId, Endpoint, Fragment, MAX_EDGES, Node, NodeId, Position};
 
 impl Session {
     pub fn move_nodes(
@@ -75,6 +75,9 @@ impl Session {
         if end > self.node_limit {
             return Err(GraphError::Capacity);
         }
+        if self.graph.link_count() + fragment.links.len() > MAX_EDGES {
+            return Err(GraphError::TooManyConnections);
+        }
         let mut next_edge = self.next_edge;
         let mut nodes = Vec::new();
         let mut ids = Vec::new();
@@ -100,7 +103,7 @@ impl Session {
                     template.clone(),
                     position,
                     revision,
-                )),
+                )?),
             ));
             ids.push(id);
         }

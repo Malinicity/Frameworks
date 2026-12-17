@@ -243,8 +243,8 @@ fn a_connection_offer_does_not_apply_to_a_graph_that_changed() -> Outcome {
     editor.send(Message::SelectAll);
     editor.act(Action::OfferConnections);
     let revision = editor.studio.session().revision();
-    let result = editor.studio.workspace.edit(|session| {
-        session.apply(
+    let result = editor.studio.workspace.edit().and_then(|editing| {
+        editing.apply(
             revision,
             Edit::Add(Kind::Branch, visual::graph::Position::new(0, 0)),
         )

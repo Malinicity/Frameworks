@@ -209,3 +209,29 @@ fn a_lost_verification_keeps_the_publication_unconfirmed() -> Outcome {
     assert_eq!(editor.studio.status, StoreError::Interrupted.message());
     Ok(())
 }
+
+#[test]
+fn a_check_of_an_earlier_publication_does_not_settle_a_later_one() -> Outcome {
+    let mut editor = unconfirmed("Twice")?;
+    editor.act(Action::Confirm);
+    let work = editor.studio.files.pending.pop_front();
+    let earlier = (work.ok_or(Failure("no check was queued"))?.run)();
+    // The same bytes are published to the same file again, again unconfirmed.
+    let key = editor.studio.workspace.active.document();
+    let document = editor.studio.workspace.get(key);
+    let held = document.and_then(|document| document.unverified());
+    let held = held.cloned().ok_or(Failure("nothing is held"))?;
+    drop(
+        editor
+            .studio
+            .hold_unverified(key, held.version, held.binding),
+    );
+    editor.act(earlier);
+    assert!(editor.dirty(), "the later publication was never read back");
+    let document = editor.studio.workspace.get(key);
+    assert!(document.is_some_and(|document| document.unverified().is_some()));
+    editor.act(Action::Confirm);
+    editor.settle();
+    assert!(!editor.dirty(), "a check of its own settles it");
+    Ok(())
+}

@@ -1,6 +1,10 @@
 use iced::{Point, Rectangle, Size, Vector};
 use visual::graph::{Endpoint, Graph, Kind, Node, NodeId, PinSpec, ValueType};
 
+mod placement;
+
+pub use placement::{footprint, free_position};
+
 pub fn origin(node: &Node) -> Point {
     Point::new(node.position().x() as f32, node.position().y() as f32)
 }
@@ -320,3 +324,6 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod declared;

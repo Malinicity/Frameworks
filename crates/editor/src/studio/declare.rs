@@ -403,9 +403,17 @@ impl Studio {
     }
 
     /// Where a new node lands when nothing chose a position for it.
-    pub(super) fn next_position(&self) -> Position {
-        let offset = i32::try_from(self.session().graph().nodes().count());
-        let offset = offset.map_or(0, |count| count.saturating_mul(12));
-        Position::new(100, 50_i32.saturating_add(offset))
+    pub(super) fn next_position(&self, kind: Kind) -> Position {
+        let contract = self.workspace.document().and_then(|document| {
+            let authoring = document.authoring();
+            let symbols = authoring.symbols();
+            symbols.contract(kind, |graph| authoring.name(graph))
+        });
+        let contract = match &contract {
+            Some(contract) => &**contract,
+            None => kind.contract(),
+        };
+        let size = crate::graph::footprint(kind, contract);
+        crate::graph::free_position(self.session().graph(), Position::new(100, 50), size)
     }
 }

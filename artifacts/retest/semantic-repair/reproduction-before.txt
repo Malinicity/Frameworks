@@ -1,0 +1,132 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.39s
+     Running tests\integrity.rs (target\debug\build\visual/40621b0b8c40f1c8\out\integrity-40621b0b8c40f1c8.exe)
+
+running 8 tests
+test a_document_with_two_graphs_of_one_identity_is_not_restored ... FAILED
+test an_unresolved_reference_takes_no_new_connection ... FAILED
+test text_beyond_the_limit_is_refused_when_built_directly ... FAILED
+test deleting_a_function_counts_what_its_body_takes_with_it ... FAILED
+test an_exhausted_graph_counter_refuses_a_function_body ... FAILED
+test a_plan_belongs_to_the_authoring_that_prepared_it ... FAILED
+test every_input_of_the_widest_call_is_edited_without_allocating ... FAILED
+test declaration_history_is_bounded_by_an_explicit_refusal ... FAILED
+
+failures:
+
+---- a_document_with_two_graphs_of_one_identity_is_not_restored stdout ----
+
+thread 'a_document_with_two_graphs_of_one_identity_is_not_restored' (23524) panicked at crates\visual\tests\integrity.rs:156:5:
+assertion failed: Authoring::restore(&data).is_err()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- an_unresolved_reference_takes_no_new_connection stdout ----
+
+thread 'an_unresolved_reference_takes_no_new_connection' (22272) panicked at crates\visual\tests\integrity.rs:213:5:
+assertion `left == right` failed
+  left: Err(InvalidPin)
+ right: Err(Unresolved)
+
+---- text_beyond_the_limit_is_refused_when_built_directly stdout ----
+
+thread 'text_beyond_the_limit_is_refused_when_built_directly' (11124) panicked at crates\visual\tests\integrity.rs:168:5:
+assertion `left == right` failed
+  left: Ok(())
+ right: Err(InvalidLiteral)
+
+---- deleting_a_function_counts_what_its_body_takes_with_it stdout ----
+
+thread 'deleting_a_function_counts_what_its_body_takes_with_it' (22520) panicked at crates\visual\tests\integrity.rs:223:5:
+assertion `left == right` failed
+  left: 0
+ right: 1
+
+---- an_exhausted_graph_counter_refuses_a_function_body stdout ----
+
+thread 'an_exhausted_graph_counter_refuses_a_function_body' (11548) panicked at crates\visual\tests\integrity.rs:140:5:
+assertion `left == right` failed
+  left: None
+ right: Some(Graph(Exhausted))
+
+---- a_plan_belongs_to_the_authoring_that_prepared_it stdout ----
+
+thread 'a_plan_belongs_to_the_authoring_that_prepared_it' (25524) panicked at crates\visual\tests\integrity.rs:124:5:
+assertion `left == right` failed
+  left: None
+ right: Some(Graph(StaleRevision))
+
+---- every_input_of_the_widest_call_is_edited_without_allocating stdout ----
+
+thread 'every_input_of_the_widest_call_is_edited_without_allocating' (15020) panicked at crates\visual\tests\integrity.rs:105:5:
+assertion `left == right` failed
+  left: 8
+ right: 0
+
+---- declaration_history_is_bounded_by_an_explicit_refusal stdout ----
+
+thread 'declaration_history_is_bounded_by_an_explicit_refusal' (24184) panicked at crates\visual\tests\integrity.rs:241:5:
+no budget stopped 4200 steps
+
+
+failures:
+    a_document_with_two_graphs_of_one_identity_is_not_restored
+    a_plan_belongs_to_the_authoring_that_prepared_it
+    an_exhausted_graph_counter_refuses_a_function_body
+    an_unresolved_reference_takes_no_new_connection
+    declaration_history_is_bounded_by_an_explicit_refusal
+    deleting_a_function_counts_what_its_body_takes_with_it
+    every_input_of_the_widest_call_is_edited_without_allocating
+    text_beyond_the_limit_is_refused_when_built_directly
+
+test result: FAILED. 0 passed; 8 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p visual --test integrity`
+---- an_unresolved_reference_takes_no_new_connection stdout ----
+
+thread 'an_unresolved_reference_takes_no_new_connection' (22532) panicked at crates\visual\tests\integrity.rs:219:5:
+assertion `left == right` failed
+  left: Ok(())
+ right: Err(Unresolved)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+---- one_history_step_holds_one_operation stdout ----
+
+thread 'one_history_step_holds_one_operation' (20488) panicked at crates\visual\tests\integrity.rs:262:5:
+assertion `left == right` failed: one undo left half of the step applied
+  left: Some(Position { x: 1, y: 1 })
+ right: Some(Position { x: 0, y: 0 })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+
+
+===== C03, editor: check of an earlier publication settles a later one (before fix) =====
+test studio::files::tests::unverified::a_confirmed_save_with_a_leftover_staging_file_is_saved ... ok
+test studio::files::tests::unverified::undoing_an_addition_leaves_the_raised_counter_unsaved ... ok
+test studio::files::tests::unverified::a_receipt_taken_before_a_counter_moved_does_not_cover_it ... ok
+test studio::files::tests::unverified::a_close_waiting_for_an_unconfirmed_save_does_not_continue ... ok
+test studio::files::tests::unverified::creating_and_undoing_a_graph_raises_the_persisted_graph_counter ... ok
+test studio::files::tests::unverified::redo_to_the_saved_content_is_clean_and_a_new_branch_is_not ... ok
+test studio::files::tests::unverified::a_lost_verification_keeps_the_publication_unconfirmed ... ok
+test studio::files::tests::unverified::an_unconfirmed_save_keeps_the_document_dirty_with_its_history_and_draft ... ok
+test studio::files::tests::unverified::a_check_of_an_earlier_publication_does_not_settle_a_later_one ... FAILED
+test studio::files::tests::unverified::a_later_confirmation_settles_the_save_and_its_draft ... ok
+test studio::files::tests::unverified::content_that_replaced_an_unconfirmed_save_is_a_conflict ... ok
+test studio::files::tests::unverified::saving_again_asks_about_the_unconfirmed_file_first ... ok
+---- studio::files::tests::unverified::a_check_of_an_earlier_publication_does_not_settle_a_later_one stdout ----
+thread 'studio::files::tests::unverified::a_check_of_an_earlier_publication_does_not_settle_a_later_one' (12548) panicked at crates\editor\src\studio\files\tests\unverified.rs:230:5:
+the later publication was never read back
+    studio::files::tests::unverified::a_check_of_an_earlier_publication_does_not_settle_a_later_one
+test result: FAILED. 11 passed; 1 failed; 0 ignored; 0 measured; 193 filtered out; finished in 0.04s
+error: test failed, to rerun pass `-p editor --bin editor`
+
+
+===== C10, editor: a Return added without a chosen position (before fix) =====
+test studio::declare::tests::a_return_added_to_a_body_covers_neither_the_entry_nor_another_return ... FAILED
+---- studio::declare::tests::a_return_added_to_a_body_covers_neither_the_entry_nor_another_return stdout ----
+thread 'studio::declare::tests::a_return_added_to_a_body_covers_neither_the_entry_nor_another_return' (22032) panicked at crates\editor\src\studio\declare\tests.rs:341:13:
+NodeId(1) covers NodeId(0)
+    studio::declare::tests::a_return_added_to_a_body_covers_neither_the_entry_nor_another_return
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 205 filtered out; finished in 0.00s
+error: test failed, to rerun pass `-p editor --bin editor`

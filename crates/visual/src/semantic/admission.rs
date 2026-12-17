@@ -18,6 +18,7 @@ pub enum SymbolError {
     MissingFunction,
     TooManySymbols,
     TooManyPorts,
+    InvalidDefault,
 }
 
 impl SymbolError {
@@ -38,6 +39,7 @@ impl SymbolError {
             Self::MissingFunction => "A local variable belongs to a function that is not declared.",
             Self::TooManySymbols => "The document exceeds 4096 declarations.",
             Self::TooManyPorts => "A function takes at most 32 parameters and 32 results.",
+            Self::InvalidDefault => "Text values are limited to 4096 characters.",
         }
     }
 }
@@ -97,6 +99,10 @@ impl Symbols {
             if !valid_identifier(&variable.name) {
                 return Err(SymbolError::InvalidName);
             }
+            variable
+                .default
+                .admit()
+                .map_err(|_| SymbolError::InvalidDefault)?;
             match variable.scope {
                 Scope::Member => declare(&mut document, &variable.name)?,
                 Scope::Local(owner) => {
@@ -109,6 +115,9 @@ impl Symbols {
             let mut scope = Vec::new();
             let ports = function.inputs.iter().chain(&function.outputs);
             for port in ports.clone() {
+                port.default
+                    .admit()
+                    .map_err(|_| SymbolError::InvalidDefault)?;
                 identities.push(port.id);
             }
             let names = ports

@@ -21,7 +21,7 @@ pub(super) fn document(key: u64) -> Result<Document, GraphError> {
     add(&mut death, Kind::Death, 100, 100)?;
     death.clear_history();
 
-    Ok(Document::assemble(
+    Document::assemble(
         key,
         String::from("PlayerHealth"),
         [
@@ -30,7 +30,7 @@ pub(super) fn document(key: u64) -> Result<Document, GraphError> {
             ("Death Flow".into(), death),
         ],
         true,
-    ))
+    )
 }
 
 fn add(session: &mut Session, kind: Kind, x: i32, y: i32) -> Result<NodeId, GraphError> {

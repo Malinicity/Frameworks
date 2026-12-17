@@ -6,13 +6,14 @@
 
 use super::{Action, After, Dialog};
 use crate::storage::{self, Disk, Expect, StoreError};
-use crate::studio::workspace::{Binding, Unverified, Version};
+use crate::studio::workspace::{Binding, Version};
 use crate::studio::{Message, Studio};
 use iced::Task;
 
 #[derive(Clone, Debug)]
 pub struct Check {
     key: u64,
+    ticket: u64,
     binding: Binding,
     result: Result<Expect, StoreError>,
 }
@@ -27,7 +28,7 @@ impl Studio {
         let Some(document) = self.workspace.get_mut(key) else {
             return Task::none();
         };
-        document.hold_unverified(Unverified { version, binding });
+        document.hold_unverified(version, binding);
         // An exit waiting on this save is over; it must be asked for again.
         self.files.discarded.clear();
         self.files.exiting = false;
@@ -42,17 +43,18 @@ impl Studio {
             self.status = "A save of this document is already in progress";
             return Task::none();
         }
-        let Some(binding) = self
+        let Some((ticket, binding)) = self
             .workspace
             .get(key)
             .and_then(|document| document.unverified())
-            .map(|publication| publication.binding.clone())
+            .map(|publication| (publication.ticket(), publication.binding.clone()))
         else {
             return Task::none();
         };
         self.status = "Checking the file…";
         let mut check = Check {
             key,
+            ticket,
             binding,
             result: Err(StoreError::Interrupted),
         };
@@ -65,6 +67,7 @@ impl Studio {
     pub(super) fn finish_verification(&mut self, check: Check) -> Task<Message> {
         let Check {
             key,
+            ticket,
             binding,
             result,
         } = check;
@@ -74,7 +77,7 @@ impl Studio {
         // A later publication has replaced or settled the one that was checked.
         let Some(version) = document
             .unverified()
-            .filter(|publication| publication.binding == binding)
+            .filter(|publication| publication.ticket() == ticket)
             .map(|publication| publication.version.clone())
         else {
             return Task::none();

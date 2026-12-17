@@ -1,0 +1,158 @@
+//! The one way to change the content of a graph that belongs to a document.
+//!
+//! [`Editing`] is consumed by the operation it performs, so a history step of
+//! the document is always exactly one recorded operation, and the graph's
+//! session is never handed out.
+
+use super::Authoring;
+use super::history::Step;
+use crate::document::GraphId;
+use crate::graph::{
+    Edit, FrameId, FrameRect, GraphError, MembershipEdit, NodeId, Position, Revision, Session,
+};
+
+/// The right to perform one operation on one graph of a document.
+#[must_use = "an edit does nothing until one operation is performed with it"]
+pub struct Editing<'a> {
+    authoring: &'a mut Authoring,
+    graph: GraphId,
+}
+
+impl Authoring {
+    /// Begin one edit of `graph`.
+    pub fn edit(&mut self, graph: GraphId) -> Editing<'_> {
+        Editing {
+            authoring: self,
+            graph,
+        }
+    }
+
+    /// Run one session operation and, if it recorded anything, make it the
+    /// newest step of the document.
+    pub(super) fn record_edit<T>(
+        &mut self,
+        graph: GraphId,
+        run: impl FnOnce(&mut Session) -> Result<T, GraphError>,
+    ) -> Result<T, GraphError> {
+        self.admit_step()?;
+        let session = &mut self.slot_mut(graph)?.session;
+        let before = session.content();
+        let full = session.history_is_full();
+        // A session reports a full history as spent capacity; the document
+        // says which capacity, because the person editing can act on it.
+        let result = run(session).map_err(|error| match error {
+            GraphError::Capacity if full => GraphError::HistoryFull,
+            other => other,
+        });
+        if session.content() != before {
+            self.branch();
+            self.history.push(Step::Graph(graph));
+            self.cursor += 1;
+            self.stamp += 1;
+        }
+        result
+    }
+
+    /// An edit as the document admits it. A node that refers to a declaration
+    /// must be visible where it lands, and takes its contract from here
+    /// whatever contract it arrived with.
+    fn admit_edit(&self, graph: GraphId, edit: Edit) -> Result<Edit, GraphError> {
+        match edit {
+            Edit::Paste(template, position) => {
+                let kind = template.kind();
+                self.symbols.visible(kind, graph)?;
+                let template = match self.symbols.contract(kind, |id| self.name(id)) {
+                    Some(contract) => template.with_contract(contract),
+                    None => template,
+                };
+                Ok(Edit::Paste(template, position))
+            }
+            Edit::Duplicate(id) => {
+                let session = self.session(graph).ok_or(GraphError::StaleRevision)?;
+                let node = session.graph().node(id).ok_or(GraphError::MissingNode)?;
+                self.symbols.visible(node.kind(), graph)?;
+                Ok(Edit::Duplicate(id))
+            }
+            other => Ok(other),
+        }
+    }
+}
+
+impl Editing<'_> {
+    pub fn apply(self, expected: Revision, edit: Edit) -> Result<Option<NodeId>, GraphError> {
+        let edit = self.authoring.admit_edit(self.graph, edit)?;
+        self.authoring
+            .record_edit(self.graph, |session| session.apply(expected, edit))
+    }
+
+    pub fn move_nodes(
+        self,
+        expected: Revision,
+        moves: Vec<(NodeId, Position)>,
+    ) -> Result<(), GraphError> {
+        self.authoring
+            .record_edit(self.graph, |session| session.move_nodes(expected, moves))
+    }
+
+    pub fn delete_nodes(self, expected: Revision, ids: &[NodeId]) -> Result<(), GraphError> {
+        self.authoring
+            .record_edit(self.graph, |session| session.delete_nodes(expected, ids))
+    }
+
+    pub fn disconnect_nodes(self, expected: Revision, ids: &[NodeId]) -> Result<(), GraphError> {
+        self.authoring.record_edit(self.graph, |session| {
+            session.disconnect_nodes(expected, ids)
+        })
+    }
+
+    pub fn add_frame(
+        self,
+        expected: Revision,
+        title: &str,
+        rect: FrameRect,
+        members: &[NodeId],
+    ) -> Result<FrameId, GraphError> {
+        self.authoring.record_edit(self.graph, |session| {
+            session.add_frame(expected, title, rect, members)
+        })
+    }
+
+    pub fn delete_frame(self, expected: Revision, id: FrameId) -> Result<(), GraphError> {
+        self.authoring
+            .record_edit(self.graph, |session| session.delete_frame(expected, id))
+    }
+
+    pub fn rename_frame(
+        self,
+        expected: Revision,
+        id: FrameId,
+        title: &str,
+    ) -> Result<(), GraphError> {
+        self.authoring.record_edit(self.graph, |session| {
+            session.rename_frame(expected, id, title)
+        })
+    }
+
+    pub fn edit_frame_members(
+        self,
+        expected: Revision,
+        id: FrameId,
+        edit: MembershipEdit,
+        selection: &[NodeId],
+    ) -> Result<(), GraphError> {
+        self.authoring.record_edit(self.graph, |session| {
+            session.edit_frame_members(expected, id, edit, selection)
+        })
+    }
+
+    pub fn layout_frame(
+        self,
+        expected: Revision,
+        id: FrameId,
+        rect: FrameRect,
+    ) -> Result<(), GraphError> {
+        self.authoring.record_edit(self.graph, |session| {
+            session.layout_frame(expected, id, rect)
+        })
+    }
+}

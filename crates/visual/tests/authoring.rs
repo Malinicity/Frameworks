@@ -16,7 +16,7 @@ const ORIGIN: Position = Position::new(0, 0);
 const MAIN: GraphId = GraphId::new(0);
 
 fn document() -> Result<Authoring, StructureError> {
-    let mut authoring = Authoring::new(DocumentId::new(1), []);
+    let mut authoring = Authoring::new(DocumentId::new(1), [])?;
     authoring.create_graph("Event Graph")?;
     Ok(authoring)
 }
@@ -77,7 +77,12 @@ fn connect(
             pin: to.1,
         },
     );
-    authoring.edit(graph, |session| session.apply(session.revision(), edit))?;
+    let revision = authoring
+        .session(graph)
+        .map_or(visual::graph::Revision::default(), |session| {
+            session.revision()
+        });
+    authoring.edit(graph).apply(revision, edit)?;
     Ok(())
 }
 

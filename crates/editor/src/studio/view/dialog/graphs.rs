@@ -83,6 +83,8 @@ pub(super) fn impact(
     let mut removed = column![].spacing(4);
     for (count, what) in [
         (impact.graphs, "Function graphs removed"),
+        (impact.body_nodes, "Nodes inside the function"),
+        (impact.locals, "Local variables removed"),
         (impact.nodes, "Nodes removed from other places"),
         (impact.links, "Connections removed"),
     ] {
