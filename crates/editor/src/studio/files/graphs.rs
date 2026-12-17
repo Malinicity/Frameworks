@@ -146,6 +146,19 @@ impl Studio {
         let Some(document) = self.workspace.get(tab.document()) else {
             return Task::none();
         };
+        let owner = document.authoring().symbols().function_of(tab.graph());
+        if let Some(function) = owner {
+            // A body leaves with its function and every call to it.
+            let refactor = visual::authoring::Refactor::DeleteFunction(function.id);
+            match document.plan(&refactor) {
+                Ok(plan) => self.files.ask(Dialog::Impact {
+                    key: tab.document(),
+                    plan: Box::new(plan),
+                }),
+                Err(error) => self.status = error.message(),
+            }
+            return iced::widget::operation::focus(super::NO_FIELD_ID);
+        }
         if document.graphs().nth(1).is_none() {
             self.status = StructureError::LastGraph.message();
             return Task::none();

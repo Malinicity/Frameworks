@@ -172,7 +172,7 @@ impl Warning {
     pub const fn message(self) -> &'static str {
         match self {
             Self::StagingLeft => "Saved · a temporary file could not be removed from the folder",
-            Self::Unconfirmed => "Saved · the file changed or became unreadable right afterwards",
+            Self::Unconfirmed => "Not confirmed · the file could not be read back as written",
         }
     }
 }
@@ -291,8 +291,8 @@ fn commit(
 }
 
 /// Clear `bytes` of schema `schema` to replace a file that still holds `base`.
-/// A file in schema 1 is only replaced by a newer schema once the user has
-/// allowed it, and then a verified copy of it is kept next to it first.
+/// A file is only replaced by content in a newer schema than its own once the
+/// user has allowed it, and then a verified copy of it is kept next to it first.
 pub fn admit_format(
     files: &impl Fs,
     path: &Path,
@@ -310,23 +310,25 @@ pub fn admit_format(
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(classify(&error)),
     };
-    let older = std::str::from_utf8(&current)
-        .ok()
-        .and_then(|text| text.lines().next())
-        .is_some_and(|header| header == OLDER_HEADER);
-    match (older, allowed) {
-        (false, _) => Ok(()),
-        (true, false) => Err(StoreError::OlderFormat),
-        (true, true) => backup(files, path, &current),
+    match declared_schema(&current).filter(|found| *found < schema) {
+        None => Ok(()),
+        Some(_) if !allowed => Err(StoreError::OlderFormat),
+        Some(older) => backup(files, path, &current, older),
     }
 }
 
-const OLDER_HEADER: &str = "frameworks-document 1";
+/// The schema a document's first line declares, if it declares one.
+fn declared_schema(bytes: &[u8]) -> Option<u32> {
+    let header = std::str::from_utf8(bytes).ok()?.lines().next()?;
+    header.strip_prefix("frameworks-document ")?.parse().ok()
+}
+
 const BACKUPS: u8 = 99;
 
-fn backup(files: &impl Fs, path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+fn backup(files: &impl Fs, path: &Path, bytes: &[u8], schema: u32) -> Result<(), StoreError> {
     for number in 1..=BACKUPS {
-        let mut extension = String::from("v1");
+        let mut extension = String::from("v");
+        extension.push_str(&schema.to_string());
         if number > 1 {
             extension.push('-');
             extension.push_str(&number.to_string());
@@ -361,28 +363,4 @@ pub fn observe(files: &impl Fs, path: &Path) -> Result<Expect, StoreError> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Expect::Absent),
         Err(error) => Err(classify(&error)),
     }
-}
-
-/// Whether two resolved paths name one file, including through hard links.
-/// A missing file is only the same as an identical path.
-pub fn same_file(first: &Path, second: &Path) -> bool {
-    first == second || aliased(first, second)
-}
-
-#[cfg(windows)]
-fn aliased(first: &Path, second: &Path) -> bool {
-    use std::os::windows::fs::OpenOptionsExt as _;
-    let Ok(exclusive) = OpenOptions::new().read(true).share_mode(0).open(first) else {
-        return false;
-    };
-    let blocked =
-        File::open(second).is_err_and(|error| error.raw_os_error() == Some(SHARING_VIOLATION));
-    drop(exclusive);
-    // Without the exclusive handle it must open, or some other program held it.
-    blocked && File::open(second).is_ok()
-}
-
-#[cfg(not(windows))]
-fn aliased(_first: &Path, _second: &Path) -> bool {
-    false
 }

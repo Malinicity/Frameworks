@@ -1,0 +1,34 @@
+frameworks-document 3
+catalog core 1
+document 96d8577ff5f3b572d2d48f142ce858d5
+graphs next=2
+symbols next=8
+variable 0 member mutable "Score" i64 0
+variable 1 member mutable "Enabled" bool false
+variable 5 local=2 mutable "local" i64 0
+variable 6 member mutable "delta_2" i64 0
+function 2 graph=1
+input 7 "bonus" i64 0
+input 3 "amount" i64 0
+output 4 "total" i64 0
+end function
+graph 0 "Event Graph"
+counters nodes=2 edges=1 frames=0
+node 0 call=2 character
+node 1 get=6 character
+edge 1 1.value -> 0.p3
+layout
+place 0 100 50
+place 1 -130 50
+end graph
+graph 1 "AddScore"
+counters nodes=2 edges=2 frames=0
+node 0 entry=2 character
+node 1 return=2 character
+edge 1 0.next -> 1.enter
+edge 2 0.p3 -> 1.p4
+layout
+place 0 80 120
+place 1 320 60
+end graph
+end document

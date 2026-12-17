@@ -9,11 +9,15 @@ mod names;
 pub use decode::decode;
 pub use encode::encode;
 
-use crate::graph::{GraphData, ImportError};
+use crate::graph::{GraphData, ImportError, Kind, Pin, SymbolId};
+use crate::semantic::Symbols;
 
-/// Newest schema this build reads. Schema 2 adds the graph identity counter;
-/// a document whose counter follows from its graphs is still written as 1.
-pub const SCHEMA_VERSION: u32 = 2;
+/// Newest schema this build reads. Schema 2 adds the graph identity counter and
+/// schema 3 adds declarations and typed literals. Content is written in the
+/// oldest schema that can hold it.
+pub const SCHEMA_VERSION: u32 = 3;
+const SEMANTIC_SCHEMA: u32 = 3;
+const COUNTER_SCHEMA: u32 = 2;
 const IMPLIED_COUNTER_SCHEMA: u32 = 1;
 pub const CATALOG_VERSION: u32 = 1;
 pub const MAX_BYTES: usize = 32 * 1024 * 1024;
@@ -64,6 +68,9 @@ pub struct DocumentData {
     pub id: DocumentId,
     /// The next graph identity to assign. Deleted identities stay below it.
     pub next_graph: u32,
+    /// The next identity for a declaration or a port.
+    pub next_symbol: u32,
+    pub symbols: Symbols,
     pub graphs: Vec<NamedGraph>,
 }
 
@@ -76,17 +83,65 @@ impl DocumentData {
         Self {
             id,
             next_graph,
+            next_symbol: 0,
+            symbols: Symbols::default(),
             graphs,
         }
     }
 
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if implied_counter(&self.graphs) == Some(self.next_graph) {
+        if self.is_semantic() {
+            SEMANTIC_SCHEMA
+        } else if implied_counter(&self.graphs) == Some(self.next_graph) {
             IMPLIED_COUNTER_SCHEMA
         } else {
-            SCHEMA_VERSION
+            COUNTER_SCHEMA
         }
+    }
+
+    fn is_semantic(&self) -> bool {
+        let typed = |kind: Kind| !Kind::ALL.contains(&kind);
+        self.next_symbol > 0
+            || !self.symbols.is_empty()
+            || self
+                .graphs
+                .iter()
+                .any(|graph| graph.data.nodes.iter().any(|node| typed(node.kind)))
+    }
+
+    /// The invariants that span declarations and graphs. A reference to a
+    /// declaration that is gone is admitted and diagnosed, but its identity
+    /// must already be spent so that no later declaration can capture it.
+    fn admit_declarations(&self) -> Result<(), Problem> {
+        let name_of = |id: GraphId| {
+            let graph = self.graphs.iter().find(|graph| graph.id == id);
+            graph.map(|graph| &*graph.name)
+        };
+        self.symbols
+            .admit(name_of, self.next_symbol)
+            .map_err(|error| Problem::Import(ImportError::Declarations(error)))?;
+        let spent = |id: SymbolId| id.number() < self.next_symbol;
+        let port = |pin: Pin| match pin {
+            Pin::Port(id) => spent(id),
+            _ => true,
+        };
+        for graph in &self.graphs {
+            let nodes = graph.data.nodes.iter();
+            let kinds = nodes
+                .map(|node| node.kind.symbol())
+                .all(|id| id.is_none_or(spent));
+            let pins = graph
+                .data
+                .edges
+                .iter()
+                .all(|edge| port(edge.from.1) && port(edge.to.1));
+            if !kinds || !pins {
+                let low = crate::semantic::SymbolError::CounterTooLow;
+                return Err(Problem::Import(ImportError::Declarations(low)));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -98,9 +153,19 @@ fn implied_counter(graphs: &[NamedGraph]) -> Option<u32> {
     }
 }
 
-/// A graph name as the format admits it: trimmed, 1–80 characters.
+/// A name as the format admits it for graphs: trimmed, 1–80 characters.
 pub fn valid_graph_name(name: &str) -> bool {
     name.trim() == name && !name.is_empty() && name.chars().count() <= 80
+}
+
+/// Whether two names collide. Names are compared character by character in
+/// lowercase, without any other normalization, so two that read alike on a
+/// tab or in a list cannot coexist. Allocates nothing.
+pub fn same_name(first: &str, second: &str) -> bool {
+    first
+        .chars()
+        .flat_map(char::to_lowercase)
+        .eq(second.chars().flat_map(char::to_lowercase))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -117,6 +182,7 @@ pub enum Problem {
     InvalidName,
     TooManyGraphs,
     DuplicateGraph,
+    NameTaken,
     /// The graph counter does not exceed every graph identity.
     GraphCounter,
     EmptyDocument,
@@ -145,6 +211,7 @@ impl Problem {
             Self::InvalidName => "A graph name must contain 1–80 characters.",
             Self::TooManyGraphs => "The document contains more than 64 graphs.",
             Self::DuplicateGraph => "Two graphs share one identity.",
+            Self::NameTaken => "Two graphs have the same name, ignoring case.",
             Self::GraphCounter => "The graph identity counter is missing or too low.",
             Self::EmptyDocument => "The document contains no graphs.",
             Self::MisplacedLayout => "Every node needs exactly one placement, in identity order.",

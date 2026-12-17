@@ -1,25 +1,28 @@
 //! Bounded single-pass parsing into a detached candidate.
 
-use super::names::{KINDS, PINS, TARGETS, value};
+mod lines;
+mod symbols;
+
+use super::names::{KINDS, TARGETS, kind, pin, value};
 use super::{
     CATALOG_VERSION, DocumentData, DocumentId, FormatError, GraphId, IMPLIED_COUNTER_SCHEMA,
-    MAX_BYTES, MAX_EDGES, MAX_GRAPHS, MAX_LINE, MAX_NODES, NamedGraph, Problem, SCHEMA_VERSION,
-    valid_graph_name,
+    MAX_BYTES, MAX_EDGES, MAX_GRAPHS, MAX_NODES, NamedGraph, Problem, SCHEMA_VERSION,
+    SEMANTIC_SCHEMA, same_name, valid_graph_name,
 };
 use crate::graph::{
-    Counters, EdgeRecord, FrameRecord, FrameRect, GraphData, ImportError, NodeRecord, Pin,
+    Counters, EdgeRecord, FrameRecord, FrameRect, GraphData, ImportError, Kind, NodeRecord, Pin,
     Position, Properties,
 };
+use crate::semantic::Symbols;
+use lines::{Line, Lines};
 
 pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
     if text.len() > MAX_BYTES {
         return Err(FormatError::new(0, Problem::TooLarge));
     }
-    let mut lines = Lines {
-        rest: text.split('\n'),
-        number: 0,
-    };
+    let mut lines = Lines::over(text);
     let schema = header(&mut lines)?;
+    let semantic = schema >= SEMANTIC_SCHEMA;
     let mut line = lines.required()?;
     line.keyword("document")?;
     let id = line.word()?;
@@ -28,24 +31,41 @@ pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
     }
     let id = u128::from_str_radix(id, 16).map_err(|_| line.fail(Problem::Malformed))?;
     line.finish()?;
-    let counter = if schema == SCHEMA_VERSION {
-        Some(graph_counter(&mut lines)?)
-    } else {
+    let counter = if schema == IMPLIED_COUNTER_SCHEMA {
         None
+    } else {
+        Some(graph_counter(&mut lines)?)
     };
+    let next_symbol = if semantic {
+        symbols::counter(&mut lines)?
+    } else {
+        0
+    };
+    let mut declared = Symbols::default();
     let mut graphs: Vec<NamedGraph> = Vec::new();
     loop {
         let mut line = lines.required()?;
         match line.word()? {
+            "variable" if semantic && graphs.is_empty() => {
+                symbols::variable(line, &lines, &mut declared)?;
+            }
+            "function" if semantic && graphs.is_empty() => {
+                symbols::function(line, &mut lines, &mut declared)?;
+            }
             "graph" => {
                 if graphs.len() == MAX_GRAPHS {
                     return Err(line.fail(Problem::TooManyGraphs));
                 }
-                let graph = graph(line, &mut lines)?;
-                if graphs.iter().any(|other| other.id == graph.id) {
-                    return Err(FormatError::new(lines.number, Problem::DuplicateGraph));
+                let graph = graph(line, &mut lines, semantic)?;
+                for other in &graphs {
+                    if other.id == graph.id {
+                        return Err(FormatError::new(lines.number(), Problem::DuplicateGraph));
+                    }
+                    if same_name(&other.name, &graph.name) {
+                        return Err(FormatError::new(lines.number(), Problem::NameTaken));
+                    }
                 }
-                reserve(&mut graphs, lines.number)?;
+                reserve(&mut graphs, lines.number())?;
                 graphs.push(graph);
             }
             "end" => {
@@ -57,10 +77,10 @@ pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
         }
     }
     if graphs.is_empty() {
-        return Err(FormatError::new(lines.number, Problem::EmptyDocument));
+        return Err(FormatError::new(lines.number(), Problem::EmptyDocument));
     }
     while let Some(line) = lines.next()? {
-        if !line.rest.trim().is_empty() {
+        if !line.rest().trim().is_empty() {
             return Err(line.fail(Problem::TrailingContent));
         }
     }
@@ -70,16 +90,22 @@ pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
         Some(next) => next,
         None => highest
             .and_then(|highest| highest.checked_add(1))
-            .ok_or(FormatError::new(lines.number, Problem::GraphCounter))?,
+            .ok_or(FormatError::new(lines.number(), Problem::GraphCounter))?,
     };
     if highest.is_some_and(|highest| highest >= next_graph) {
-        return Err(FormatError::new(lines.number, Problem::GraphCounter));
+        return Err(FormatError::new(lines.number(), Problem::GraphCounter));
     }
-    Ok(DocumentData {
+    let document = DocumentData {
         id,
         next_graph,
+        next_symbol,
+        symbols: declared,
         graphs,
-    })
+    };
+    document
+        .admit_declarations()
+        .map_err(|problem| FormatError::new(0, problem))?;
+    Ok(document)
 }
 
 fn graph_counter(lines: &mut Lines<'_>) -> Result<u32, FormatError> {
@@ -102,18 +128,18 @@ fn header(lines: &mut Lines<'_>) -> Result<u32, FormatError> {
     if line.word().map_err(|_| foreign)? != "frameworks-document" {
         return Err(foreign);
     }
-    let schema: u32 = line.number()?;
+    let schema: u32 = line.parse()?;
     if schema > SCHEMA_VERSION {
         return Err(line.fail(Problem::NewerSchema));
     }
-    if schema != SCHEMA_VERSION && schema != IMPLIED_COUNTER_SCHEMA {
+    if schema < IMPLIED_COUNTER_SCHEMA {
         return Err(foreign);
     }
     line.finish()?;
     let mut line = lines.required()?;
     line.keyword("catalog")?;
     line.keyword("core")?;
-    let catalog: u32 = line.number()?;
+    let catalog: u32 = line.parse()?;
     if catalog > CATALOG_VERSION {
         return Err(line.fail(Problem::NewerCatalog));
     }
@@ -124,8 +150,12 @@ fn header(lines: &mut Lines<'_>) -> Result<u32, FormatError> {
     Ok(schema)
 }
 
-fn graph(mut head: Line<'_>, lines: &mut Lines<'_>) -> Result<NamedGraph, FormatError> {
-    let id = GraphId::new(head.number()?);
+fn graph(
+    mut head: Line<'_>,
+    lines: &mut Lines<'_>,
+    semantic: bool,
+) -> Result<NamedGraph, FormatError> {
+    let id = GraphId::new(head.parse()?);
     let name = head.text()?;
     if !valid_graph_name(&name) {
         return Err(head.fail(Problem::InvalidName));
@@ -142,14 +172,14 @@ fn graph(mut head: Line<'_>, lines: &mut Lines<'_>) -> Result<NamedGraph, Format
         match line.word()? {
             "node" if !layout && data.edges.is_empty() => {
                 admit(&line, data.nodes.len(), MAX_NODES)?;
-                let node = node(&mut line)?;
-                reserve(&mut data.nodes, line.number)?;
+                let node = node(&mut line, semantic)?;
+                reserve(&mut data.nodes, line.number())?;
                 data.nodes.push(node);
             }
             "edge" if !layout => {
                 admit(&line, data.edges.len(), MAX_EDGES)?;
-                let edge = edge(&mut line)?;
-                reserve(&mut data.edges, line.number)?;
+                let edge = edge(&mut line, semantic)?;
+                reserve(&mut data.edges, line.number())?;
                 data.edges.push(edge);
             }
             "layout" if !layout => {
@@ -161,17 +191,17 @@ fn graph(mut head: Line<'_>, lines: &mut Lines<'_>) -> Result<NamedGraph, Format
                     .nodes
                     .get_mut(placed)
                     .ok_or(line.fail(Problem::MisplacedLayout))?;
-                if line.number::<usize>()? != node.id {
+                if line.parse::<usize>()? != node.id {
                     return Err(line.fail(Problem::MisplacedLayout));
                 }
-                node.position = Position::new(line.number()?, line.number()?);
+                node.position = Position::new(line.parse()?, line.parse()?);
                 line.finish()?;
                 placed += 1;
             }
             "frame" if layout => {
                 admit(&line, data.frames.len(), MAX_NODES)?;
                 let frame = frame(&mut line)?;
-                reserve(&mut data.frames, line.number)?;
+                reserve(&mut data.frames, line.number())?;
                 data.frames.push(frame);
             }
             "end" => {
@@ -209,14 +239,21 @@ fn counters(lines: &mut Lines<'_>) -> Result<Counters, FormatError> {
     Ok(counters)
 }
 
-fn node(line: &mut Line<'_>) -> Result<NodeRecord, FormatError> {
-    let id = line.number()?;
-    let kind = value(&KINDS, line.word()?).ok_or(line.fail(Problem::UnknownName))?;
+fn node(line: &mut Line<'_>, semantic: bool) -> Result<NodeRecord, FormatError> {
+    let id = line.parse()?;
+    let word = line.word()?;
+    let named = if semantic {
+        kind(word)
+    } else {
+        value(&KINDS, word)
+    };
+    let kind = named.ok_or(line.fail(Problem::UnknownName))?;
     let mut properties = Properties {
         target: value(&TARGETS, line.word()?).ok_or(line.fail(Problem::UnknownName))?,
         ..Properties::default()
     };
     let mut title = None;
+    let mut literal = None;
     while !line.is_done() {
         if line.at_text() {
             title = Some(line.text()?.into_boxed_str());
@@ -228,8 +265,17 @@ fn node(line: &mut Line<'_>) -> Result<NodeRecord, FormatError> {
                 properties.enabled = false;
             }
             "breakpoint" if !properties.breakpoint => properties.breakpoint = true,
+            "value" if literal.is_none() => {
+                let Kind::Literal(ty) = kind else {
+                    return Err(line.fail(Problem::Malformed));
+                };
+                literal = Some(symbols::literal(line, ty)?);
+            }
             _ => return Err(line.fail(Problem::Malformed)),
         }
+    }
+    if matches!(kind, Kind::Literal(_)) != literal.is_some() {
+        return Err(line.fail(Problem::Malformed));
     }
     Ok(NodeRecord {
         id,
@@ -237,39 +283,42 @@ fn node(line: &mut Line<'_>) -> Result<NodeRecord, FormatError> {
         title,
         position: Position::new(0, 0),
         properties,
+        literal,
     })
 }
 
-fn edge(line: &mut Line<'_>) -> Result<EdgeRecord, FormatError> {
-    let id = line.number()?;
-    let from = endpoint(line)?;
+fn edge(line: &mut Line<'_>, semantic: bool) -> Result<EdgeRecord, FormatError> {
+    let id = line.parse()?;
+    let from = endpoint(line, semantic)?;
     line.keyword("->")?;
-    let to = endpoint(line)?;
+    let to = endpoint(line, semantic)?;
     line.finish()?;
     Ok(EdgeRecord { id, from, to })
 }
 
-fn endpoint(line: &mut Line<'_>) -> Result<(usize, Pin), FormatError> {
+fn endpoint(line: &mut Line<'_>, semantic: bool) -> Result<(usize, Pin), FormatError> {
     let (node, pin) = line
         .word()?
         .split_once('.')
         .ok_or(line.fail(Problem::Malformed))?;
     let node = node.parse().map_err(|_| line.fail(Problem::Malformed))?;
-    let pin = value(&PINS, pin).ok_or(line.fail(Problem::UnknownName))?;
+    let pin = self::pin(pin)
+        .filter(|pin| semantic || !matches!(pin, Pin::Port(_)))
+        .ok_or(line.fail(Problem::UnknownName))?;
     Ok((node, pin))
 }
 
 fn frame(line: &mut Line<'_>) -> Result<FrameRecord, FormatError> {
-    let id = line.number()?;
-    let position = Position::new(line.number()?, line.number()?);
-    let rect = FrameRect::new(position, line.number()?, line.number()?)
+    let id = line.parse()?;
+    let position = Position::new(line.parse()?, line.parse()?);
+    let rect = FrameRect::new(position, line.parse()?, line.parse()?)
         .map_err(|error| line.fail(Problem::Import(ImportError::Graph(error))))?;
     let title = line.text()?.into_boxed_str();
     let mut members = Vec::new();
     while !line.is_done() {
         admit(line, members.len(), MAX_NODES)?;
-        reserve(&mut members, line.number)?;
-        members.push(line.number()?);
+        reserve(&mut members, line.number())?;
+        members.push(line.parse()?);
     }
     Ok(FrameRecord {
         id,
@@ -291,138 +340,4 @@ fn reserve<T>(items: &mut Vec<T>, line: usize) -> Result<(), FormatError> {
     items
         .try_reserve(1)
         .map_err(|_| FormatError::new(line, Problem::Exhausted))
-}
-
-struct Lines<'a> {
-    rest: std::str::Split<'a, char>,
-    number: usize,
-}
-
-impl<'a> Lines<'a> {
-    fn next(&mut self) -> Result<Option<Line<'a>>, FormatError> {
-        let Some(text) = self.rest.next() else {
-            return Ok(None);
-        };
-        self.number += 1;
-        if text.len() > MAX_LINE {
-            return Err(FormatError::new(self.number, Problem::LineTooLong));
-        }
-        Ok(Some(Line {
-            rest: text.strip_suffix('\r').map_or(text, |line| line),
-            number: self.number,
-        }))
-    }
-
-    fn required(&mut self) -> Result<Line<'a>, FormatError> {
-        match self.next()? {
-            Some(line) if !line.is_done() => Ok(line),
-            _ => Err(FormatError::new(self.number, Problem::Truncated)),
-        }
-    }
-}
-
-struct Line<'a> {
-    rest: &'a str,
-    number: usize,
-}
-
-impl<'a> Line<'a> {
-    const fn fail(&self, problem: Problem) -> FormatError {
-        FormatError::new(self.number, problem)
-    }
-
-    fn is_done(&self) -> bool {
-        self.rest.trim_start_matches(' ').is_empty()
-    }
-
-    fn at_text(&self) -> bool {
-        self.rest.trim_start_matches(' ').starts_with('"')
-    }
-
-    fn word(&mut self) -> Result<&'a str, FormatError> {
-        let text = self.rest.trim_start_matches(' ');
-        let (word, rest) = match text.split_once(' ') {
-            Some(parts) => parts,
-            None => (text, ""),
-        };
-        if word.is_empty() {
-            return Err(self.fail(Problem::Malformed));
-        }
-        self.rest = rest;
-        Ok(word)
-    }
-
-    fn keyword(&mut self, expected: &str) -> Result<(), FormatError> {
-        if self.word()? == expected {
-            Ok(())
-        } else {
-            Err(self.fail(Problem::Malformed))
-        }
-    }
-
-    fn number<T: std::str::FromStr>(&mut self) -> Result<T, FormatError> {
-        let number = self.number;
-        self.word()?
-            .parse()
-            .map_err(|_| FormatError::new(number, Problem::Malformed))
-    }
-
-    fn assignment<T: std::str::FromStr>(&mut self, key: &str) -> Result<T, FormatError> {
-        let number = self.number;
-        self.word()?
-            .strip_prefix(key)
-            .and_then(|value| value.parse().ok())
-            .ok_or(FormatError::new(number, Problem::Malformed))
-    }
-
-    fn text(&mut self) -> Result<String, FormatError> {
-        let malformed = self.fail(Problem::Malformed);
-        let text = self.rest.trim_start_matches(' ');
-        let mut characters = text.strip_prefix('"').ok_or(malformed)?.chars();
-        let mut value = String::new();
-        loop {
-            match characters.next().ok_or(malformed)? {
-                '"' => break,
-                '\\' => value.push(escape(&mut characters).ok_or(malformed)?),
-                other => value.push(other),
-            }
-        }
-        let rest = characters.as_str();
-        if !rest.is_empty() && !rest.starts_with(' ') {
-            return Err(malformed);
-        }
-        self.rest = rest;
-        Ok(value)
-    }
-
-    fn finish(&self) -> Result<(), FormatError> {
-        if self.is_done() {
-            Ok(())
-        } else {
-            Err(self.fail(Problem::Malformed))
-        }
-    }
-}
-
-fn escape(characters: &mut std::str::Chars<'_>) -> Option<char> {
-    match characters.next()? {
-        '"' => Some('"'),
-        '\\' => Some('\\'),
-        'n' => Some('\n'),
-        'r' => Some('\r'),
-        't' => Some('\t'),
-        'u' => {
-            if characters.next()? != '{' {
-                return None;
-            }
-            let digits = characters.as_str();
-            let end = digits.find('}').filter(|end| (1..=6).contains(end))?;
-            let code = u32::from_str_radix(digits.get(..end)?, 16).ok()?;
-            for _ in 0..=end {
-                characters.next();
-            }
-            char::from_u32(code)
-        }
-        _ => None,
-    }
 }

@@ -1,0 +1,334 @@
+//! The authority over one authored document: its graphs, its declarations and
+//! the single history that orders every change to them.
+//!
+//! It performs no IO and knows nothing about files, windows or selection. The
+//! editor and headless tests change a document through these same commands.
+
+mod diagnostics;
+mod error;
+mod functions;
+mod graphs;
+mod history;
+mod plan;
+mod references;
+mod variables;
+
+pub use diagnostics::{Code, Diagnostic, Severity};
+pub use error::StructureError;
+pub use plan::{Impact, Outcome, Plan, PortDraft, Refactor};
+pub use references::{Reference, Role};
+
+use crate::document::{DocumentData, DocumentId, GraphId, NamedGraph};
+use crate::graph::{
+    Counters, Fragment, GraphError, ImportError, Kind, NodeId, NodeTemplate, Position, Session,
+};
+use crate::semantic::Symbols;
+use history::Step;
+
+/// Node slots reserved for each graph session.
+pub const NODE_RESERVE: usize = crate::document::MAX_NODES;
+/// Reversible edits one graph session holds.
+pub const HISTORY_RESERVE: usize = 4_096;
+
+/// What a graph contributes to the persisted bytes: its content, named by the
+/// session's history token, and its allocation high-water marks, which undo
+/// deliberately leaves raised.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct Mark {
+    content: u64,
+    counters: Counters,
+}
+
+impl Mark {
+    fn of(session: &Session) -> Self {
+        Self {
+            content: session.content(),
+            counters: session.counters(),
+        }
+    }
+}
+
+/// Exact identity of a document's persistable state. Two equal versions of one
+/// document serialize to the same bytes; a receipt or a draft of one says
+/// nothing about another. Temporal revisions and files are not part of it.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Version {
+    structure: u64,
+    next_graph: u32,
+    next_symbol: u32,
+    graphs: Vec<(GraphId, Mark)>,
+}
+
+struct Slot {
+    id: GraphId,
+    name: Box<str>,
+    session: Session,
+}
+
+pub struct Authoring {
+    id: DocumentId,
+    slots: Vec<Slot>,
+    symbols: Symbols,
+    /// The next graph identity. It only grows, so identities are never reused.
+    next_graph: u32,
+    /// The next identity for a declaration or a port. It only grows.
+    next_symbol: u32,
+    /// Token of everything that is not inside a graph session: the set, order
+    /// and names of graphs, and the declarations.
+    structure: u64,
+    next_token: u64,
+    /// Advances with every accepted change, including undo and redo.
+    stamp: u64,
+    history: Vec<Step>,
+    cursor: usize,
+}
+
+impl Authoring {
+    pub fn new(id: DocumentId, graphs: impl IntoIterator<Item = (Box<str>, Session)>) -> Self {
+        let mut next_graph: u32 = 0;
+        let slots = graphs
+            .into_iter()
+            .map(|(name, session)| {
+                let id = GraphId::new(next_graph);
+                next_graph = next_graph.saturating_add(1);
+                Slot { id, name, session }
+            })
+            .collect();
+        Self {
+            id,
+            slots,
+            symbols: Symbols::default(),
+            next_graph,
+            next_symbol: 0,
+            structure: 0,
+            next_token: 0,
+            stamp: 0,
+            history: Vec::new(),
+            cursor: 0,
+        }
+    }
+
+    pub fn restore(data: &DocumentData) -> Result<Self, ImportError> {
+        let name_of = |id: GraphId| {
+            let graph = data.graphs.iter().find(|graph| graph.id == id);
+            graph.map(|graph| &*graph.name)
+        };
+        data.symbols
+            .admit(name_of, data.next_symbol)
+            .map_err(ImportError::Declarations)?;
+        let mut slots = Vec::new();
+        slots
+            .try_reserve_exact(data.graphs.len())
+            .map_err(|_| ImportError::Capacity)?;
+        for graph in &data.graphs {
+            let session =
+                Session::restore_with(&graph.data, NODE_RESERVE, HISTORY_RESERVE, |kind| {
+                    data.symbols.contract(kind, name_of)
+                })?;
+            slots.push(Slot {
+                id: graph.id,
+                name: graph.name.clone(),
+                session,
+            });
+        }
+        Ok(Self {
+            id: data.id,
+            slots,
+            symbols: data.symbols.clone(),
+            next_graph: data.next_graph,
+            next_symbol: data.next_symbol,
+            structure: 0,
+            next_token: 0,
+            stamp: 0,
+            history: Vec::new(),
+            cursor: 0,
+        })
+    }
+
+    pub const fn id(&self) -> DocumentId {
+        self.id
+    }
+
+    pub const fn symbols(&self) -> &Symbols {
+        &self.symbols
+    }
+
+    /// Whether any graph was created, renamed or removed, or any declaration
+    /// changed, since this value was built.
+    pub const fn restructured(&self) -> bool {
+        self.structure != 0
+    }
+
+    /// Changes whenever anything about the document may have changed. Cached
+    /// projections and prepared plans compare it.
+    pub const fn stamp(&self) -> u64 {
+        self.stamp
+    }
+
+    pub fn graphs(&self) -> impl Iterator<Item = (GraphId, &str)> {
+        self.slots.iter().map(|slot| (slot.id, &*slot.name))
+    }
+
+    pub fn name(&self, graph: GraphId) -> Option<&str> {
+        self.slot(graph).map(|slot| &*slot.name)
+    }
+
+    pub fn session(&self, graph: GraphId) -> Option<&Session> {
+        self.slot(graph).map(|slot| &slot.session)
+    }
+
+    fn slot(&self, graph: GraphId) -> Option<&Slot> {
+        self.slots.iter().find(|slot| slot.id == graph)
+    }
+
+    fn slot_mut(&mut self, graph: GraphId) -> Result<&mut Slot, GraphError> {
+        self.slots
+            .iter_mut()
+            .find(|slot| slot.id == graph)
+            .ok_or(GraphError::StaleRevision)
+    }
+
+    pub fn version(&self) -> Version {
+        let mut version = Version::default();
+        self.record(&mut version);
+        version
+    }
+
+    /// Copy the current identity into `version`, reusing its storage.
+    pub fn record(&self, version: &mut Version) {
+        version.structure = self.structure;
+        version.next_graph = self.next_graph;
+        version.next_symbol = self.next_symbol;
+        version.graphs.clear();
+        let marks = self
+            .slots
+            .iter()
+            .map(|slot| (slot.id, Mark::of(&slot.session)));
+        version.graphs.extend(marks);
+    }
+
+    /// Whether the document still holds exactly `version`. Allocates nothing.
+    pub fn is_at(&self, version: &Version) -> bool {
+        version.structure == self.structure
+            && version.next_graph == self.next_graph
+            && version.next_symbol == self.next_symbol
+            && version.graphs.len() == self.slots.len()
+            && self
+                .slots
+                .iter()
+                .zip(&version.graphs)
+                .all(|(slot, (id, mark))| slot.id == *id && Mark::of(&slot.session) == *mark)
+    }
+
+    pub fn snapshot(&self) -> Result<DocumentData, GraphError> {
+        let mut graphs = Vec::new();
+        graphs
+            .try_reserve_exact(self.slots.len())
+            .map_err(|_| GraphError::Capacity)?;
+        for slot in &self.slots {
+            graphs.push(NamedGraph {
+                id: slot.id,
+                name: slot.name.clone(),
+                data: slot.session.snapshot()?,
+            });
+        }
+        Ok(DocumentData {
+            id: self.id,
+            next_graph: self.next_graph,
+            next_symbol: self.next_symbol,
+            symbols: self.symbols.clone(),
+            graphs,
+        })
+    }
+
+    /// Run one edit against a graph and remember it if it was recorded.
+    pub fn edit<T>(
+        &mut self,
+        graph: GraphId,
+        run: impl FnOnce(&mut Session) -> Result<T, GraphError>,
+    ) -> Result<T, GraphError> {
+        self.history
+            .try_reserve(1)
+            .map_err(|_| GraphError::Capacity)?;
+        let session = &mut self.slot_mut(graph)?.session;
+        let before = session.content();
+        let result = run(session);
+        if session.content() != before {
+            self.branch();
+            self.history.push(Step::Graph(graph));
+            self.cursor += 1;
+            self.stamp += 1;
+        }
+        result
+    }
+
+    /// Add a node of any kind to `graph`, resolving a reference to a
+    /// declaration and refusing one that is not visible from there.
+    pub fn place(
+        &mut self,
+        graph: GraphId,
+        kind: Kind,
+        position: Position,
+    ) -> Result<Option<NodeId>, GraphError> {
+        self.symbols.visible(kind, graph)?;
+        let template = match kind.symbol() {
+            Some(_) => {
+                let resolved = self.symbols.contract(kind, |id| self.name(id));
+                Some(NodeTemplate::resolved(
+                    kind,
+                    position,
+                    resolved.ok_or(GraphError::Unresolved)?,
+                ))
+            }
+            None => None,
+        };
+        self.edit(graph, |session| {
+            let edit = match template {
+                Some(template) => crate::graph::Edit::Paste(template, position),
+                None => crate::graph::Edit::Add(kind, position),
+            };
+            session.apply(session.revision(), edit)
+        })
+    }
+
+    /// Paste a fragment copied from document `origin`. References are admitted
+    /// only into the document that declares them, and only where visible.
+    pub fn paste(
+        &mut self,
+        graph: GraphId,
+        origin: DocumentId,
+        fragment: &Fragment,
+        position: Position,
+    ) -> Result<Vec<NodeId>, GraphError> {
+        for kind in fragment.kinds() {
+            if kind.symbol().is_some() && origin != self.id {
+                return Err(GraphError::Unresolved);
+            }
+            self.symbols.visible(kind, graph)?;
+        }
+        let mut current = fragment.clone();
+        let symbols = &self.symbols;
+        current.resolve(|kind| symbols.contract(kind, |id| self.name(id)));
+        self.edit(graph, |session| {
+            session.paste_fragment(session.revision(), &current, position)
+        })
+    }
+
+    /// Re-derive the contracts of every node that refers to a declaration.
+    fn refresh(&mut self) {
+        let names: Vec<(GraphId, Box<str>)> = self
+            .slots
+            .iter()
+            .map(|slot| (slot.id, slot.name.clone()))
+            .collect();
+        let symbols = &self.symbols;
+        for slot in &mut self.slots {
+            slot.session.refresh(|kind| {
+                symbols.contract(kind, |id| {
+                    let found = names.iter().find(|(candidate, _)| *candidate == id);
+                    found.map(|(_, name)| &**name)
+                })
+            });
+        }
+    }
+}

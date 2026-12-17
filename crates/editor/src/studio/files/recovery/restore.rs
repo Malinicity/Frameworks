@@ -68,7 +68,7 @@ impl Studio {
 
     fn claim_draft(&mut self, found: draft::Found, file: PathBuf, bind: bool) -> Task<Message> {
         let lost = Action::Draft(Event::Claimed {
-            found: found.clone(),
+            found: Box::new(found.clone()),
             file: file.clone(),
             bind: false,
             result: Err(StoreError::Interrupted),
@@ -84,7 +84,7 @@ impl Studio {
                     })
                 });
             Action::Draft(Event::Claimed {
-                found,
+                found: Box::new(found),
                 file,
                 bind,
                 result,
@@ -130,9 +130,9 @@ impl Studio {
             .filter(|_| bind)
             .filter(|origin| {
                 !self.workspace.documents().iter().any(|document| {
-                    document
-                        .path()
-                        .is_some_and(|open| storage::same_file(open, &origin.path))
+                    document.path().is_some_and(|open| {
+                        storage::compare_files(open, &origin.path) != storage::Alias::Distinct
+                    })
                 })
             })
             .map(|origin| Binding {

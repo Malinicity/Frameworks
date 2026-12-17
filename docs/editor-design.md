@@ -182,7 +182,7 @@ Canon 12.4–12.6 requires a declarative, Git-readable format with canonical ord
 
 - **Unit:** one `.fwdoc` file is one document. A document owns its persistent identity and an ordered list of named graphs. One file means one atomic replacement; no multi-file transaction is introduced.
 - **Encoding:** UTF-8, LF on write, LF or CRLF on read. Text values are double-quoted with `\"`, `\\`, `\n`, `\r`, `\t` and `\u{hex}` escapes.
-- **Versions:** the first line is `frameworks-document <schema>` and the second `catalog core <version>`. Schema and catalog versions evolve independently. Catalog 1 exists, with schemas 1 and 2. Schema 2 adds exactly one line after `document`: `graphs next=<N>`, the graph identity counter. A document whose counter equals its highest graph identity plus one is written as schema 1, byte for byte as before; schema 2 is used only when a deleted graph would otherwise let its identity be issued again.
+- **Versions:** the first line is `frameworks-document <schema>` and the second `catalog core <version>`. Schema and catalog versions evolve independently. Catalog 1 exists, with schemas 1, 2 and 3. Schema 2 adds exactly one line after `document`: `graphs next=<N>`, the graph identity counter. A document whose counter equals its highest graph identity plus one is written as schema 1, byte for byte as before; schema 2 is used only when a deleted graph would otherwise let its identity be issued again. Schema 3 adds the symbol counter, the declarations and the typed node kinds; it is used only when the document holds or has held a declaration, or contains a node kind that schemas 1 and 2 do not know.
 - **Identity:** `document` carries a random 128-bit identity created once. Graph, node, edge and frame identities are integers that are never derived from names or coordinates and never reused: each graph stores its allocation counters, so holes left by deletions survive a round trip.
 - **Order:** graphs in document order; nodes, edges, placements and frames by ascending identity. The same content always serializes to the same bytes.
 - **Semantic and layout data are separate sections** of each graph. Moving a node changes one `place` line and no semantic line.
@@ -214,7 +214,7 @@ end document
 - Bounds are checked before allocation: 32 MiB per file, 256 KiB per line, 64 graphs, and per graph the editor's identity capacity for nodes and frames. Duplicate or out-of-order identities, counters below a stored identity, invalid pins, dangling endpoints, type mismatches, data cycles, a second link on an execution output and missing terminators reject the whole file.
 - Parsing builds a separate candidate. The workspace changes only after the candidate is complete and valid; a failed open leaves every open document, selection and history as it was.
 - A newer schema or catalog, and any record or name this version does not know, rejects the file with a line-numbered diagnostic. The file is not opened, so it cannot be rewritten without the unknown data.
-- Migration policy: both schemas are read by one decoder into the same snapshot type and opening never writes. Replacing a schema 1 file with schema 2 requires explicit confirmation; before the replacement, the current bytes are written and verified as `<name>.v1.bak` (numbered if that name holds something else). Declining leaves the file untouched and the document dirty.
+- Migration policy: all schemas are read by one decoder into the same snapshot type and opening never writes. Replacing a file with a newer schema requires explicit confirmation; before the replacement, the current bytes are written and verified as `<name>.v<schema>.bak` (numbered if that name holds something else). Declining leaves the file untouched and the document dirty.
 
 ### Dirty state
 
@@ -226,6 +226,67 @@ Every recorded history entry receives a session-unique token; a graph's content 
 - Guarantees: a failed publication leaves the previous file intact. An overwrite holds the destination open without write sharing from the base check until the rename has finished, so an ordinary writer cannot slip in between on Windows; a confirmation to replace a file covers only the content that was observed when it was asked. Hard-link aliases of an open file are recognized when opening. Each background operation has its own identity, so a lost or late completion cannot be attributed to another one. Not guaranteed: exclusion of programs that rename over the file in that window, compare-and-swap on filesystems without share modes, and durability of the directory entry across power loss.
 - Paths are canonicalized (symlinks, junctions and on-disk case resolved) before comparison and before the project-root check. Locations outside the root need explicit confirmation.
 - Recovery drafts live in the per-user state directory, never next to the document. A draft holds the path, the base it started from and a checksummed snapshot, is rewritten on a debounce while the document is dirty and is removed only after a verified save or an explicit discard. Recovering first claims the draft by renaming it and verifying its content, so two editors cannot restore the same one; discarding removes only the content that was listed. Recovering opens a new dirty session; if the file changed since the draft's base, the recovered session is unbound from the path so both versions are kept.
+
+## ADR: semantic declarations
+
+Status: accepted 2026-12-16. Scope: variables, functions, signatures and their use from graphs, as authoring data.
+
+### Context
+
+Frameworks is Rust-first and compiles ahead of time (NO-RUNTIME-VM, ratified by the owner on 2026-12-16). Declarations therefore exist to give a future compiler typed, statically resolvable input. They are not an execution model: there is no bytecode, no graph interpreter, no generic dispatcher of visual instructions and no traversal of nodes during gameplay. A future IR and CFG are compilation artifacts only. No part of the compiler is implemented or scaffolded here.
+
+### References
+
+- Orchestrator (`92d7275`, `orchestration.cpp`) keys variables and functions by name, patches callers on rename and deletes referencing nodes on removal. It is used as a reference for authoring behavior only; its execution architecture is not a candidate.
+- Unreal Blueprint resolves member references by GUID and reconstructs call pins after a signature change. Source-level behavior was not inspected from this host; only the public product behavior is used.
+- Applied principles: identity is separate from name; pins of a call derive from the declaration; a change that would discard authored work is shown before it happens.
+
+### Decision
+
+- **One authority.** `visual::authoring` owns the declarations, the graphs and the single ordered history of a document. The editor renders it and sends it commands; it keeps no second model, validator or history. Text being typed into a form is view state until it is applied.
+- **Identity.** Variables, functions and ports share one document-wide `SymbolId` counter and are never renumbered or reused. Nodes and links refer to identities, so renaming a variable, renaming a function or reordering and renaming parameters changes no link.
+- **Types.** Data values are `f32`, `i64`, `bool` and `String`, with a typed literal as the default value. Execution is a pin type and cannot be declared as data. There are no implicit conversions.
+- **Scope.** A variable is a member of the document or local to one function. A function owns exactly one body graph.
+- **Pins.** `semantic` resolves the pin contract of each node instance from its kind and the declaration it names. Connection admission, painting, hit testing and the Inspector read that one contract.
+- **Refactoring is planned, then committed.** A change produces a `Plan` bound to the document and its current stamp, with its `Impact` (nodes, links and graphs it would remove). A plan with no impact applies at once. A destructive plan is shown first, has no default confirm key, and cancelling it changes nothing. A committed plan is one history step across all affected graphs, and a plan made against older content is refused.
+- **Incomplete is valid.** Missing connections, a missing Return or a reference to a deleted declaration can be saved. Diagnostics `FW0001`–`FW0009` are computed from the document and never stored; recursion is a warning and the rest are errors. Structurally invalid content (duplicate identities, counters below a stored identity, type-mismatched links) rejects the file.
+- **References** are computed from the document on demand and keyed by its stamp. There is no persisted index.
+
+### Persistence
+
+Schema 3 writes `symbols next=<N>` and one record per declaration before the graphs: variables, then functions, each in ascending identity order.
+
+```text
+frameworks-document 3
+catalog core 1
+document 96d8577ff5f3b572d2d48f142ce858d5
+graphs next=2
+symbols next=5
+variable 0 member mutable "Score" i64 0
+function 2 graph=1
+input 3 "amount" i64 0
+output 4 "total" i64 0
+end function
+graph 0 "Event Graph"
+counters nodes=1 edges=0 frames=0
+node 0 call=2 character
+layout
+place 0 100 50
+end graph
+graph 1 "AddScore"
+counters nodes=2 edges=2 frames=0
+node 0 entry=2 character
+node 1 return=2 character
+edge 1 0.next -> 1.enter
+edge 2 0.p3 -> 1.p4
+layout
+place 0 80 120
+place 1 320 60
+end graph
+end document
+```
+
+The function name is the name of its body graph, so it has one source. A port pin is written as `p<identity>`.
 
 ## Working with documents
 
@@ -242,6 +303,9 @@ Every recorded history entry receives a session-unique token; a graph's content 
 | Select next / previous node (Shift adds) | Graph > Connections | PageDown / PageUp, with the canvas focused |
 | Connect two selected nodes | Graph > Connections > Connect Pins… | Ctrl+L |
 | Menu bar from the keyboard | — | Ctrl+M, then arrows, Enter, Escape |
+| New variable / new function | Refactor; Explorer `+` rows | Ctrl+Shift+E / Ctrl+Shift+F |
+| Go to definition | Refactor; Inspector of a referencing node | F12 |
+| Find references | Refactor; Inspector | Shift+F12 |
 | Dark high contrast | View > Dark High Contrast | — |
 | Exit | File > Exit, window button | Alt+F4 |
 

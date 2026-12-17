@@ -101,7 +101,7 @@ pub enum Event {
     /// An abandoned draft was moved to `file`, or could not be. `bind` is true
     /// while the file the draft diverged from is unchanged.
     Claimed {
-        found: draft::Found,
+        found: Box<draft::Found>,
         file: PathBuf,
         bind: bool,
         result: Result<(), StoreError>,
@@ -314,7 +314,7 @@ impl Studio {
                 file,
                 bind,
                 result,
-            } => self.adopt_draft(found, file, bind, result),
+            } => self.adopt_draft(*found, file, bind, result),
             Event::Discarded(result) => {
                 self.discarded_draft(result);
                 Task::none()

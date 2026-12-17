@@ -104,11 +104,13 @@ impl Studio {
             ),
             Dialog::Recovery(recovery) => recover(recovery, buttons),
             Dialog::Upgrade { path, .. } => documents::upgrade(path, buttons),
+            Dialog::Unverified { key } => self.unverified(*key, buttons),
             Dialog::Recent(list) => documents::recent(list, buttons),
             Dialog::Revert(question) => self.revert(question, buttons),
             Dialog::Connect(list) => graphs::connections(list, buttons),
             Dialog::GraphName(form) => graphs::name_form(form),
             Dialog::DeleteGraph { tab } => self.deletion(*tab, buttons),
+            Dialog::Impact { plan, .. } => graphs::impact(plan.impact(), buttons),
             Dialog::Notice {
                 title,
                 message,

@@ -1,0 +1,224 @@
+//! Pins and the contract a node presents: its title and typed ports.
+//!
+//! Catalog nodes share a static contract. Nodes that refer to a declaration
+//! hold one resolved from that declaration; it is derived data and is never
+//! persisted. Ports are identified by [`Pin`], never by position or name.
+
+use super::{DataType, Kind, ValueType};
+use std::borrow::Cow;
+use std::sync::Arc;
+
+/// Persistent identity of a declaration or of one of its ports.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct SymbolId(u32);
+
+impl SymbolId {
+    pub const fn new(value: u32) -> Self {
+        Self(value)
+    }
+
+    pub const fn number(self) -> u32 {
+        self.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Pin {
+    Enter,
+    Next,
+    Amount,
+    Value,
+    Left,
+    Right,
+    Result,
+    Condition,
+    True,
+    False,
+    Message,
+    Seconds,
+    Completed,
+    In,
+    Out,
+    /// A parameter or result of a declared function.
+    Port(SymbolId),
+}
+
+impl Pin {
+    /// Display name of a catalog pin. A port is named by its contract.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Enter | Self::Next => "Exec",
+            Self::Amount => "Amount",
+            Self::Value => "Value",
+            Self::Left => "A",
+            Self::Right => "B",
+            Self::Result => "Result",
+            Self::Condition => "Condition",
+            Self::True => "True",
+            Self::False => "False",
+            Self::Message => "Message",
+            Self::Seconds => "Seconds",
+            Self::Completed => "Completed",
+            Self::In => "In",
+            Self::Out => "Out",
+            Self::Port(_) => "Port",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+enum Label {
+    Static(&'static str),
+    Shared(Arc<str>),
+}
+
+impl Label {
+    fn as_str(&self) -> &str {
+        match self {
+            Self::Static(text) => text,
+            Self::Shared(text) => text,
+        }
+    }
+}
+
+impl PartialEq for Label {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl Eq for Label {}
+
+/// One input or output of a node.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PinSpec {
+    pub pin: Pin,
+    pub ty: ValueType,
+    label: Label,
+}
+
+impl PinSpec {
+    pub fn named(pin: Pin, ty: ValueType, label: &str) -> Self {
+        Self {
+            pin,
+            ty,
+            label: Label::Shared(label.into()),
+        }
+    }
+
+    pub fn label(&self) -> &str {
+        self.label.as_str()
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Contract {
+    title: Label,
+    inputs: Cow<'static, [PinSpec]>,
+    outputs: Cow<'static, [PinSpec]>,
+}
+
+impl Contract {
+    pub fn resolved(title: &str, inputs: Vec<PinSpec>, outputs: Vec<PinSpec>) -> Self {
+        Self {
+            title: Label::Shared(title.into()),
+            inputs: Cow::Owned(inputs),
+            outputs: Cow::Owned(outputs),
+        }
+    }
+
+    pub fn title(&self) -> &str {
+        self.title.as_str()
+    }
+
+    pub fn inputs(&self) -> &[PinSpec] {
+        &self.inputs
+    }
+
+    pub fn outputs(&self) -> &[PinSpec] {
+        &self.outputs
+    }
+
+    pub fn input(&self, pin: Pin) -> Option<&PinSpec> {
+        self.inputs.iter().find(|spec| spec.pin == pin)
+    }
+
+    pub fn output(&self, pin: Pin) -> Option<&PinSpec> {
+        self.outputs.iter().find(|spec| spec.pin == pin)
+    }
+}
+
+const fn spec(pin: Pin, ty: ValueType) -> PinSpec {
+    PinSpec {
+        pin,
+        ty,
+        label: Label::Static(pin.label()),
+    }
+}
+
+macro_rules! contract {
+    ($title:literal, [$($input:ident: $input_ty:ident),*], [$($output:ident: $output_ty:ident),*]) => {{
+        const CONTRACT: &Contract = &Contract {
+            title: Label::Static($title),
+            inputs: Cow::Borrowed(&[$(spec(Pin::$input, ValueType::$input_ty)),*]),
+            outputs: Cow::Borrowed(&[$(spec(Pin::$output, ValueType::$output_ty)),*]),
+        };
+        CONTRACT
+    }};
+}
+
+impl Kind {
+    /// The contract every node of this kind shares. Kinds that refer to a
+    /// declaration have no ports until they are resolved against it.
+    pub const fn contract(self) -> &'static Contract {
+        match self {
+            Self::Damage => contract!("On Damage Received", [], [Next: Execution, Amount: Float]),
+            Self::Health => contract!("Get Health", [], [Value: Float]),
+            Self::Subtract => {
+                contract!("Subtract (Pure)", [Left: Float, Right: Float], [Result: Float])
+            }
+            Self::SetHealth => {
+                contract!("Set Health", [Enter: Execution, Value: Float], [Next: Execution])
+            }
+            Self::Compare => {
+                contract!("Health ≤ 0", [Left: Float, Right: Float], [Result: Boolean])
+            }
+            Self::Branch => {
+                contract!("Branch", [Enter: Execution, Condition: Boolean], [True: Execution, False: Execution])
+            }
+            Self::Death => contract!("Handle Death", [Enter: Execution], [Next: Execution]),
+            Self::Print => contract!("Print", [Enter: Execution, Message: Text], [Next: Execution]),
+            Self::Constant => contract!("Float Constant", [], [Value: Float]),
+            Self::Add => contract!("Add (Pure)", [Left: Float, Right: Float], [Result: Float]),
+            Self::Multiply => {
+                contract!("Multiply (Pure)", [Left: Float, Right: Float], [Result: Float])
+            }
+            Self::Boolean => contract!("Boolean", [], [Value: Boolean]),
+            Self::Delay => {
+                contract!("Await Timer", [Enter: Execution, Seconds: Float], [Completed: Execution])
+            }
+            Self::Reroute => contract!("Reroute", [In: Float], [Out: Float]),
+            Self::Function => contract!("Function", [Enter: Execution], [Next: Execution]),
+            Self::Macro => contract!("Macro", [Enter: Execution], [Next: Execution]),
+            Self::Literal(DataType::Float) => contract!("f32 Literal", [], [Value: Float]),
+            Self::Literal(DataType::Integer) => contract!("i64 Literal", [], [Value: Integer]),
+            Self::Literal(DataType::Boolean) => contract!("bool Literal", [], [Value: Boolean]),
+            Self::Literal(DataType::Text) => contract!("String Literal", [], [Value: Text]),
+            Self::AddInteger => {
+                contract!("Add i64 (Pure)", [Left: Integer, Right: Integer], [Result: Integer])
+            }
+            Self::SubtractInteger => {
+                contract!("Subtract i64 (Pure)", [Left: Integer, Right: Integer], [Result: Integer])
+            }
+            Self::MultiplyInteger => {
+                contract!("Multiply i64 (Pure)", [Left: Integer, Right: Integer], [Result: Integer])
+            }
+            Self::ToFloat => contract!("To f32 (Pure)", [Value: Integer], [Result: Float]),
+            Self::Get(_) => contract!("Get variable", [], []),
+            Self::Set(_) => contract!("Set variable", [], []),
+            Self::Call(_) => contract!("Call function", [], []),
+            Self::Entry(_) => contract!("Function entry", [], []),
+            Self::Return(_) => contract!("Return", [], []),
+        }
+    }
+}

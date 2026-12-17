@@ -37,11 +37,12 @@ impl Dialog {
             Self::Confirm { .. }
             | Self::DeleteGraph { .. }
             | Self::Upgrade { .. }
+            | Self::Impact { .. }
             | Self::Revert(_) => Vec::from([Control::Cancel, Control::Confirm]),
             Self::Unsaved { .. } => {
                 Vec::from([Control::Discard, Control::Cancel, Control::Confirm])
             }
-            Self::Conflict { .. } => {
+            Self::Conflict { .. } | Self::Unverified { .. } => {
                 Vec::from([Control::Confirm, Control::Cancel, Control::SaveCopy])
             }
             Self::Notice { .. } => Vec::from([Control::Cancel]),

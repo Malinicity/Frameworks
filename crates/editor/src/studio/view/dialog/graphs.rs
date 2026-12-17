@@ -75,3 +75,42 @@ impl Studio {
         )
     }
 }
+
+pub(super) fn impact(
+    impact: visual::authoring::Impact,
+    buttons: Buttons,
+) -> Element<'static, Message> {
+    let mut removed = column![].spacing(4);
+    for (count, what) in [
+        (impact.graphs, "Function graphs removed"),
+        (impact.nodes, "Nodes removed from other places"),
+        (impact.links, "Connections removed"),
+    ] {
+        if count > 0 {
+            removed = removed.push(
+                row![
+                    text(what).size(13),
+                    space::horizontal(),
+                    text(count).size(13).color(theme::colors().red),
+                ]
+                .width(280),
+            );
+        }
+    }
+    card(
+        "Apply this change?",
+        column![
+            message_text(
+                "This change removes parts of the document that depend on the declaration. It is one step in history, so Ctrl+Z restores all of it."
+            ),
+            removed,
+            row![
+                space::horizontal(),
+                buttons.secondary("Cancel", Control::Cancel),
+                buttons.secondary("Apply and remove", Control::Confirm),
+            ]
+            .spacing(8),
+        ]
+        .spacing(12),
+    )
+}

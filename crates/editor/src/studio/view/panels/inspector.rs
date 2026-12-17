@@ -1,12 +1,12 @@
-use super::{kind_label, property, section};
-use crate::studio::view::{icon_action, line};
+use super::{property, section};
+use crate::studio::view::{flat, icon_action, line};
 use crate::studio::{Message, RightTab, Studio};
 use crate::{icons::Icon, theme};
 use iced::widget::{
     checkbox, column, container, pick_list, row, scrollable, space, text, text_input,
 };
 use iced::{Element, Fill};
-use visual::graph::{Kind, Target, ValueType};
+use visual::graph::{Target, ValueType};
 
 const RIGHT_WIDTH: u32 = 310;
 
@@ -25,6 +25,7 @@ fn color(ty: ValueType) -> iced::Color {
     match ty {
         ValueType::Execution => theme::colors().text,
         ValueType::Float => theme::colors().data,
+        ValueType::Integer => theme::colors().green,
         ValueType::Boolean => theme::colors().red,
         ValueType::Text => theme::colors().accent,
     }
@@ -68,16 +69,8 @@ impl Studio {
             .spacing(10)
             .into();
         }
-        if let Some(symbol) = self.symbol {
-            return column![
-                section(symbol.group.label()),
-                text(symbol.label().map_or("Unknown symbol", |name| name)).size(14),
-                text("Sample project descriptor · native binding unavailable.")
-                    .size(12)
-                    .color(theme::colors().muted),
-            ]
-            .spacing(10)
-            .into();
+        if let Some(form) = self.declaration_form() {
+            return form;
         }
         let Some(node) = self
             .selected()
@@ -115,7 +108,7 @@ impl Studio {
                     text(node.title())
                         .size(16)
                         .wrapping(text::Wrapping::WordOrGlyph),
-                    text(kind_label(node.kind()))
+                    text(node.kind().category())
                         .size(11)
                         .color(theme::colors().muted)
                 ]
@@ -126,7 +119,7 @@ impl Studio {
             .spacing(10)
             .align_y(iced::alignment::Vertical::Center),
             section("⌄  General"),
-            property("Type", kind_label(node.kind())),
+            property("Type", node.kind().category()),
             field(
                 "Name",
                 text_input("Node name", &self.name)
@@ -150,10 +143,25 @@ impl Studio {
                     .on_toggle(Message::SetEnabled)
                     .size(14)
             ),
+            self.node_declaration(node),
             section("⌄  Inputs"),
         ]
         .spacing(10);
-        for (pin, ty) in node.kind().inputs() {
+        let promote = |pin, output| {
+            let endpoint = visual::graph::Endpoint {
+                node: node.id(),
+                pin,
+            };
+            flat(
+                "Promote",
+                Some(Message::Declare(crate::studio::declare::Act::Promote(
+                    endpoint, output,
+                ))),
+                false,
+            )
+        };
+        for spec in node.inputs() {
+            let (pin, ty) = (&spec.pin, &spec.ty);
             let linked = self
                 .session()
                 .graph()
@@ -161,55 +169,48 @@ impl Studio {
                 .any(|link| link.to.node == node.id() && link.to.pin == *pin);
             fields = fields.push(
                 row![
-                    text(pin.label()).size(12).color(theme::colors().muted),
+                    text(spec.label()).size(12).color(theme::colors().muted),
                     space::horizontal(),
                     container(text(ty.label()).size(10).color(theme::colors().data))
                         .padding([2, 4])
                         .style(theme::panel),
                     space::horizontal(),
-                    text(if *ty == ValueType::Execution {
-                        "●"
-                    } else if linked {
-                        "Connected"
-                    } else {
-                        "Default not editable"
-                    })
-                    .size(11)
-                    .color(theme::colors().muted),
+                    match *ty {
+                        ValueType::Execution =>
+                            Element::from(text("●").size(11).color(theme::colors().muted)),
+                        _ if linked => text("Connected")
+                            .size(11)
+                            .color(theme::colors().muted)
+                            .into(),
+                        _ => promote(*pin, false).into(),
+                    },
                 ]
                 .spacing(6)
                 .align_y(iced::alignment::Vertical::Center),
             );
         }
-        if node.kind().inputs().is_empty() {
+        if node.inputs().is_empty() {
             fields = fields.push(text("No inputs").size(12).color(theme::colors().muted));
         }
         fields = fields.push(section("⌄  Outputs"));
-        for (pin, ty) in node.kind().outputs() {
+        for spec in node.outputs() {
             fields = fields.push(field(
-                pin.label(),
+                spec.label(),
                 row![
-                    text("●").size(10).color(color(*ty)),
-                    text(ty.label()).size(12).color(color(*ty))
+                    text("●").size(10).color(color(spec.ty)),
+                    text(spec.ty.label()).size(12).color(color(spec.ty)),
+                    if spec.ty == ValueType::Execution {
+                        Element::from(space::horizontal().width(0))
+                    } else {
+                        promote(spec.pin, true).into()
+                    },
                 ]
-                .spacing(4),
+                .spacing(4)
+                .align_y(iced::alignment::Vertical::Center),
             ));
         }
         fields = fields.push(section("⌄  Documentation"));
-        let description = match node.kind() {
-            Kind::Damage => "Entry point for the damage-received event.",
-            Kind::Health => "Reads the current character health as an f32 value.",
-            Kind::Subtract => "Subtracts B from A. Evaluated on demand through its data output.",
-            Kind::SetHealth => {
-                "Sets the current health value of the character. Value is a typed f32 input."
-            }
-            Kind::Compare => "Compares A with B and returns a Boolean.",
-            Kind::Branch => "Executes the True or False output according to the Boolean condition.",
-            Kind::Death => "Invokes the character death handler.",
-            Kind::Constant => "Provides a typed floating-point literal.",
-            Kind::Boolean => "Provides a Boolean literal.",
-            _ => "Typed graph operation exposed to the Rust authoring model.",
-        };
+        let description = node.kind().description();
         let references = self
             .session()
             .graph()

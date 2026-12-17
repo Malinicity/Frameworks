@@ -88,7 +88,9 @@ impl Studio {
     /// Put a document that was just opened or saved at the front of the list.
     pub(super) fn note_recent(&mut self, path: &Path) -> Task<Message> {
         let paths = &mut self.files.recents.paths;
-        paths.retain(|known| known != path && !storage::same_file(known, path));
+        paths.retain(|known| {
+            known != path && storage::compare_files(known, path) != storage::Alias::Same
+        });
         paths.insert(0, path.to_path_buf());
         paths.truncate(recent::MAX_ENTRIES);
         self.store_recent()

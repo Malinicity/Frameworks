@@ -1,0 +1,250 @@
+//! Declarations and typed literals in the document format.
+
+use visual::authoring::{Authoring, Code, PortDraft, Refactor, StructureError};
+use visual::document::{DocumentId, FormatError, GraphId, Problem, decode, encode};
+use visual::graph::{
+    DataType, Edit, Endpoint, GraphError, ImportError, Kind, Literal, NodeId, Pin, Position,
+    SymbolId,
+};
+use visual::semantic::{Access, Scope, SymbolError};
+
+/// Why a step of a test could not run, in the words the product uses.
+#[derive(Debug, Eq, PartialEq)]
+struct Failure(&'static str);
+
+impl Failure {
+    const MISSING: Self = Self("An expected item was absent");
+}
+
+impl From<StructureError> for Failure {
+    fn from(error: StructureError) -> Self {
+        Self(error.message())
+    }
+}
+
+impl From<FormatError> for Failure {
+    fn from(error: FormatError) -> Self {
+        Self(error.problem.message())
+    }
+}
+
+impl From<GraphError> for Failure {
+    fn from(error: GraphError) -> Self {
+        Self(error.message())
+    }
+}
+
+impl From<ImportError> for Failure {
+    fn from(error: ImportError) -> Self {
+        Self(error.message())
+    }
+}
+
+type Outcome = Result<(), Failure>;
+
+const MAIN: GraphId = GraphId::new(0);
+const ORIGIN: Position = Position::new(0, 0);
+
+fn run(authoring: &mut Authoring, refactor: Refactor) -> Result<SymbolId, Failure> {
+    let plan = authoring.plan(&refactor)?;
+    authoring.commit(plan)?.symbol.ok_or(Failure::MISSING)
+}
+
+fn place(authoring: &mut Authoring, graph: GraphId, kind: Kind) -> Result<NodeId, Failure> {
+    let placed = authoring.place(graph, kind, ORIGIN)?;
+    placed.ok_or(Failure::MISSING)
+}
+
+fn text(authoring: &Authoring) -> Result<String, Failure> {
+    Ok(encode(&authoring.snapshot()?)?)
+}
+
+/// Every construct schema 3 adds, in one document.
+fn authored() -> Result<Authoring, Failure> {
+    let mut authoring = Authoring::new(DocumentId::new(0xab), []);
+    authoring.create_graph("Event Graph")?;
+    let score = run(
+        &mut authoring,
+        Refactor::CreateVariable {
+            scope: Scope::Member,
+            ty: DataType::Integer,
+        },
+    )?;
+    run(
+        &mut authoring,
+        Refactor::SetAccess {
+            id: score,
+            access: Access::ReadOnly,
+        },
+    )?;
+    let plan = authoring.plan(&Refactor::CreateFunction)?;
+    let created = authoring.commit(plan)?;
+    let (Some(function), Some(body)) = (created.symbol, created.graph) else {
+        return Err(Failure::MISSING);
+    };
+    run(
+        &mut authoring,
+        Refactor::SetSignature {
+            id: function,
+            inputs: Vec::from([PortDraft {
+                id: None,
+                name: String::from("delta"),
+                default: Literal::Integer(-7),
+            }]),
+            outputs: Vec::from([PortDraft {
+                id: None,
+                name: String::from("label"),
+                default: Literal::Text("two words \"quoted\"".into()),
+            }]),
+        },
+    )?;
+    let local = run(
+        &mut authoring,
+        Refactor::CreateVariable {
+            scope: Scope::Local(function),
+            ty: DataType::Boolean,
+        },
+    )?;
+    place(&mut authoring, body, Kind::Get(local))?;
+    place(&mut authoring, body, Kind::Return(function))?;
+    let literal = place(&mut authoring, MAIN, Kind::Literal(DataType::Integer))?;
+    let edit = Edit::Literal(literal, Literal::Integer(9_000_000_000));
+    authoring.edit(MAIN, |session| session.apply(session.revision(), edit))?;
+    let call = place(&mut authoring, MAIN, Kind::Call(function))?;
+    let delta = authoring
+        .symbols()
+        .function(function)
+        .and_then(|found| found.inputs.first().map(|port| port.id))
+        .ok_or(Failure::MISSING)?;
+    let link = Edit::Connect(
+        Endpoint {
+            node: literal,
+            pin: Pin::Value,
+        },
+        Endpoint {
+            node: call,
+            pin: Pin::Port(delta),
+        },
+    );
+    authoring.edit(MAIN, |session| session.apply(session.revision(), link))?;
+    place(&mut authoring, MAIN, Kind::Get(score))?;
+    Ok(authoring)
+}
+
+#[test]
+fn declarations_survive_saving_and_reopening() -> Outcome {
+    let authoring = authored()?;
+    let written = text(&authoring)?;
+    assert!(written.starts_with("frameworks-document 3\n"));
+    let data = decode(&written)?;
+    let reopened = Authoring::restore(&data)?;
+    assert_eq!(reopened.symbols(), authoring.symbols());
+    assert_eq!(reopened.snapshot()?, authoring.snapshot()?);
+    assert_eq!(text(&reopened)?, written);
+    assert_eq!(reopened.diagnostics(), authoring.diagnostics());
+    Ok(())
+}
+
+#[test]
+fn content_without_declarations_keeps_its_older_schema() -> Outcome {
+    let mut authoring = Authoring::new(DocumentId::new(1), []);
+    authoring.create_graph("Event Graph")?;
+    place(&mut authoring, MAIN, Kind::Health)?;
+    assert!(text(&authoring)?.starts_with("frameworks-document 1\n"));
+    let second = authoring.create_graph("Scratch")?;
+    authoring.delete_graph(second)?;
+    assert!(text(&authoring)?.starts_with("frameworks-document 2\n"));
+    place(&mut authoring, MAIN, Kind::Literal(DataType::Boolean))?;
+    assert!(text(&authoring)?.starts_with("frameworks-document 3\n"));
+    Ok(())
+}
+
+#[test]
+fn older_schemas_do_not_admit_newer_records() -> Outcome {
+    let mut authoring = Authoring::new(DocumentId::new(1), []);
+    authoring.create_graph("Event Graph")?;
+    place(&mut authoring, MAIN, Kind::Health)?;
+    let plain = text(&authoring)?;
+    let problem = |text: String| decode(&text).err().map(|error| error.problem);
+    let typed = plain.replacen(" health ", " add-i64 ", 1);
+    assert_eq!(problem(typed), Some(Problem::UnknownName));
+    let referring = plain.replacen(" health ", " get=0 ", 1);
+    assert_eq!(problem(referring), Some(Problem::UnknownName));
+    let declared = plain.replacen(
+        "graph 0",
+        "variable 0 member mutable \"a\" i64 0\ngraph 0",
+        1,
+    );
+    assert_eq!(problem(declared), Some(Problem::UnknownRecord));
+    Ok(())
+}
+
+#[test]
+fn a_reference_to_a_missing_declaration_is_kept_and_diagnosed() -> Outcome {
+    let authoring = authored()?;
+    let score = authoring
+        .symbols()
+        .members()
+        .next()
+        .map(|variable| variable.id.number())
+        .ok_or(Failure::MISSING)?;
+    let written = text(&authoring)?;
+    let mut declaration = String::from("variable ");
+    declaration.push_str(&score.to_string());
+    declaration.push(' ');
+    let kept: Vec<&str> = written
+        .split('\n')
+        .filter(|line| !line.starts_with(&declaration))
+        .collect();
+    let orphaned = kept.join("\n");
+    let reopened = Authoring::restore(&decode(&orphaned)?)?;
+    let found = reopened.diagnostics();
+    assert!(
+        found
+            .iter()
+            .any(|finding| finding.code == Code::MissingDeclaration && finding.graph == MAIN)
+    );
+    assert_eq!(text(&reopened)?, orphaned);
+    Ok(())
+}
+
+#[test]
+fn a_counter_below_a_referenced_identity_is_refused() -> Outcome {
+    let authoring = authored()?;
+    let written = text(&authoring)?;
+    let dangling = written.replacen(" call=", " call=9", 1);
+    assert_eq!(
+        decode(&dangling).err().map(|error| error.problem),
+        Some(Problem::Import(ImportError::Declarations(
+            SymbolError::CounterTooLow
+        )))
+    );
+    Ok(())
+}
+
+#[test]
+fn invalid_declarations_are_refused() -> Outcome {
+    let authoring = authored()?;
+    let written = text(&authoring)?;
+    let refused = |from: &str, to: &str| {
+        let altered = written.replacen(from, to, 1);
+        assert_ne!(altered, written);
+        decode(&altered).err().map(|error| error.problem)
+    };
+    let declaration = |error| Some(Problem::Import(ImportError::Declarations(error)));
+    assert_eq!(
+        refused("\"delta\"", "\"two words\""),
+        declaration(SymbolError::InvalidName)
+    );
+    assert_eq!(
+        refused("\"delta\"", "\"label\""),
+        declaration(SymbolError::NameTaken)
+    );
+    assert_eq!(refused(" i64 -7", " i64 seven"), Some(Problem::Malformed));
+    assert_eq!(refused(" value 9000000000", ""), Some(Problem::Malformed));
+    assert_eq!(
+        refused(" graph=1", " graph=7"),
+        declaration(SymbolError::MissingGraph)
+    );
+    Ok(())
+}

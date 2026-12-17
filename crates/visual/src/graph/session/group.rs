@@ -1,5 +1,6 @@
-use super::{Change, GraphError, Incoming, Revision, Session};
+use super::{Change, GraphError, Revision, Session};
 use crate::graph::fragment::validate_selection;
+use crate::graph::node::Incoming;
 use crate::graph::{EdgeId, Endpoint, Fragment, Node, NodeId, Position};
 
 impl Session {
@@ -109,19 +110,18 @@ impl Session {
             let from = *ids.get(link.from).ok_or(GraphError::MissingNode)?;
             let (_, target) = nodes.get_mut(link.to).ok_or(GraphError::MissingNode)?;
             let target = target.as_mut().ok_or(GraphError::MissingNode)?;
-            let slot = target.slot(link.input).ok_or(GraphError::InvalidPin)?;
-            let incoming = target
-                .incoming
-                .get_mut(slot)
+            target
+                .input_type(link.input)
                 .ok_or(GraphError::InvalidPin)?;
             next_edge = next_edge.checked_add(1).ok_or(GraphError::Exhausted)?;
-            *incoming = Some(Incoming {
+            let mut incoming = Some(Incoming {
                 id: EdgeId(next_edge),
                 source: Endpoint {
                     node: from,
                     pin: link.output,
                 },
             });
+            target.incoming.swap(link.input, &mut incoming);
         }
         // All fallible admission and resource preparation precede publication.
         self.graph.nodes.resize_with(end, || None);

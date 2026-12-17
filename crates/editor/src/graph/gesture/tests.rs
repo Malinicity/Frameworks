@@ -269,7 +269,7 @@ fn every_pin_of_every_kind_is_hit_at_every_admitted_scale() -> Result<(), GraphE
         let (session, id) = session(kind, Position::new(-53, 219))?;
         let node = session.graph().node(id).ok_or(GraphError::MissingNode)?;
         for (output, pins) in [(false, kind.inputs()), (true, kind.outputs())] {
-            for (index, (pin, _)) in pins.iter().enumerate() {
+            for (index, spec) in pins.iter().enumerate() {
                 let world = anchor(node, origin(node), output, index);
                 for zoom in [0.2, 0.25, 0.5, 1.0, 1.35, 2.0, 2.5] {
                     let state = Interaction {
@@ -281,7 +281,7 @@ fn every_pin_of_every_kind_is_hit_at_every_admitted_scale() -> Result<(), GraphE
                     assert!(matches!(
                         hit_node(session.graph(), state.world(screen), 1.0),
                         Some(NodeHit::Pin(hit, side))
-                            if hit.node == id && hit.pin == *pin && side == output
+                            if hit.node == id && hit.pin == spec.pin && side == output
                     ));
                 }
             }

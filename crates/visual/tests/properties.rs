@@ -59,11 +59,11 @@ fn catalog_contracts_fit_admitted_storage() {
     for kind in Kind::ALL {
         assert!(kind.inputs().len() <= 2);
         assert!(kind.outputs().len() <= 2);
-        for (pin, ty) in kind.inputs() {
-            assert_eq!(kind.input_type(*pin), Some(*ty));
+        for spec in kind.inputs() {
+            assert_eq!(kind.input_type(spec.pin), Some(spec.ty));
         }
-        for (pin, ty) in kind.outputs() {
-            assert_eq!(kind.output_type(*pin), Some(*ty));
+        for spec in kind.outputs() {
+            assert_eq!(kind.output_type(spec.pin), Some(spec.ty));
         }
     }
 }

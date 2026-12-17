@@ -450,3 +450,80 @@ I/O latency: `artifacts/retest/documents/io-latency.txt`, no material change aga
 - Editor tests: 172 passed, 0 failed.
 
 No dependency, canon, renderer or CI change. No commit or push.
+
+## Residual hardening and semantic core (2026-12-16)
+
+Initial revision: `f7ec7fa`, clean tree, gates green (172 editor + 55 visual tests). Work is uncommitted.
+
+Owner ratification received during the intervention: Frameworks is Rust-first and AOT. The semantic core is typed data, static resolution, signatures and diagnostics for a future compiler. No VM, bytecode, graph interpreter or runtime node traversal; Orchestrator is a reference for authoring only.
+
+### A. Residual findings
+
+| Item | Cause confirmed | Correction | Evidence | Result |
+|---|---|---|---|---|
+| A1 unconfirmed publication | `finish_save` treated every `Ok(Published)` as a save, including `Warning::Unconfirmed` | The document holds the publication as unverified: dirty, history and draft kept, no close/exit/Save All continuation. A dialog offers Check again, Save a copy, Keep editing; only seeing the published bytes marks it written, other bytes are a conflict (`files/verify.rs`) | `files/tests/unverified.rs` (7 cases) | FIXED_VERIFIED |
+| A2 persisted identity | `Version` compared history tokens only, while `next_graph` and the node/edge/frame high-water marks are persisted and survive Undo | `Version` and the clean check include every counter. Undoing an addition is therefore dirty (the bytes differ by the counter); undoing an edit that assigns no identity, or redoing to the written state, is clean | `unverified.rs` (4 cases), updated workspace and file tests | FIXED_VERIFIED |
+| A3 damaged drafts | `claim` compared decoded results, so any two files failing with `Damaged` were "the same" draft | A scan records the observed bytes; claim and discard compare them, and a file that could not be read authorizes nothing | `storage/tests.rs` (4 cases) + existing give-back test with an occupied destination | FIXED_VERIFIED |
+| A4 graph names | Case-insensitive uniqueness lived only in the editor command path | One rule in the core (`document::same_name`), used by commands, decode and encode. No Unicode normalization | `visual/tests/schema.rs` (2 cases) | FIXED_VERIFIED |
+| A5 snapshot admission | `encode` checked limits and names but not the invariants `Session::restore` enforces | `encode` admits each graph through `GraphData::admit`, which is that same restore | `visual/tests/schema.rs` (2 tests, 6 rejected shapes, empty and incomplete accepted) | FIXED_VERIFIED |
+| A6 history ownership | A branch taken in one graph truncated the document history but left the redo deltas of other graphs' sessions allocated | A new branch releases the session deltas its dropped steps named | `workspace/tests/structure.rs` | FIXED_VERIFIED |
+| A7 file identity | The share-mode-0 probe returned "distinct" whenever the probe itself could not run, so a busy hard link to an open document was admitted as a free destination | Three-way `Alias` (same, distinct, unknown) from file attributes plus the probe in both directions; unknown refuses admission. No FFI, no new dependency. Probes remain synchronous: they are attribute reads and opens of local files, and no stall was reproduced | `storage/tests/publication.rs`, `files/tests/operations.rs` | FIXED_VERIFIED |
+| A8 keyboard session exit | Not reproduced on this tree | None needed for the exit path | Native, keyboard only on the exit dialog: Cancel keeps the editor open; Discard exits with code 0; Save writes the document and exits with code 0 | PASS |
+
+References: Orchestrator `92d7275` (`orchestration.cpp` `create_variable` 1274, `remove_variable` 1316, `rename_variable` 1339, `remove_function` 1123, `rename_function` 1179). Orchestrator keys variables and functions by name, patches callers on rename and deletes referencing nodes on removal; Frameworks uses document-owned identities and asks before removing references. Unreal resolves member references by GUID and reconstructs call pins after a signature change; the same principle drives symbol and port identities here. No implementation was copied.
+
+### B. Semantic core (`crates/visual`)
+
+Typed values and literals, document-owned symbol identities, member and local variables, functions with typed inputs and results, per-instance pin contracts, planned refactors with their impact, references, diagnostics `FW0001`–`FW0009` and `.fwdoc` schema 3. Contracts and decisions are in `docs/editor-design.md`, ADR "semantic declarations". Tests: `visual/tests/authoring.rs`, `visual/tests/declarations.rs`, `visual/tests/schema.rs`, `visual/tests/document.rs`. No compiler, VM or runtime code was added.
+
+### C. Editor integration
+
+Explorer sections for functions and variables (signals, types and modules say they are not available), declaration and signature forms in the Inspector, Get/Set/Call/Return placement, promote pin to variable, impact confirmation, diagnostics and references in the bottom dock, and the format upgrade prompt for schema 3. Tests: `studio/declare/tests.rs` and `studio/files/tests/graphs.rs`.
+
+Defects found while running the native application:
+
+| Defect | Cause confirmed | Correction | Result |
+|---|---|---|---|
+| New Variable, New Function and Go to Definition did nothing until the canvas had focus | The commands were missing from the global whitelist in `keys::unhandled` | Added; `declaration_shortcuts_work_while_the_canvas_is_not_focused` failed before and passes after | FIXED_VERIFIED |
+| New Variable on `Ctrl+Shift+V` pasted clipboard text into a focused text field | A focused Iced text input treats that chord as paste | Rebound to `Ctrl+Shift+E`; exercised natively | FIXED_VERIFIED |
+
+### Native demonstration
+
+One short session on the debug build, unmaximized window, scratch working folder. Evidence in `artifacts/retest/semantic-core/` (screenshots are cropped to the editor window).
+
+| Step | Observed | Evidence | Result |
+|---|---|---|---|
+| Members `Score: i64`, `Enabled: bool` | Created and renamed in the Inspector, type chosen from the list | `Semantic.fwdoc.txt` | PASS |
+| `AddScore` with `delta: i64` and a typed result; local variable | Signature applied as one step; Entry shows the parameter, Return the result | `Semantic.fwdoc.txt` | PASS |
+| Incomplete, then fixed | Missing Return reported, then an unconnected result, then no findings once connected | `diagnostic-missing-return.png`, `diagnostics-resolved.png` | PASS |
+| Call from another graph, promote its input | Call node in Event Graph; promotion created the variable, its Get node and the link | `parameter-reorder-keeps-link.png` | PASS |
+| Rename and reorder a parameter | `delta` renamed to `amount` and moved to second place; the link stayed on it | `parameter-reorder-keeps-link.png` | PASS |
+| Find references and navigate | Declaration, call, entry and return listed; a row opened the other graph and selected the node | `find-references.png` | PASS |
+| Incompatible change | Changing `amount` to `String` asked first; Enter alone did nothing; Cancel changed nothing; confirming removed the link | `impact-confirmation.png` | PASS |
+| Undo and redo from another graph | One Undo from Event Graph restored type and link together; Redo removed both | `undo-from-another-graph.png` | PASS |
+| Save, close the process, reopen | Declarations, signature order and link identical after relaunch | `Semantic.fwdoc.txt`, `reopened-after-restart.png` | PASS |
+| Schema 1 file | Opened without writing; saving it with a variable asked first; `Older.v1.bak` is byte-identical to the file before the upgrade | `format-upgrade-prompt.png`, `Older.v1.bak.txt`, `Older.upgraded.fwdoc.txt` | PASS |
+| Dark High Contrast | Explorer, Inspector forms and dock render with the contrast tokens | `dark-high-contrast.png` | PASS |
+| Exit with unsaved changes | Save chosen with the keyboard; file contains the last edit; process exit code 0 | `dirty-exit-dialog.png` | PASS |
+
+### Open
+
+- **Inspector controls at the right edge of a maximized window on an ultrawide display (about 5120 px wide) did not answer clicks:** the Target pick list, the variable Type pick list and a node checkbox. The same controls work in an unmaximized window. Cause not confirmed. A missing-redraw hypothesis for `pick_list` was tested, disproved and fully reverted. It was not compared against a build of `f7ec7fa`, so it is not established whether this work introduced it. Next action: log the cursor position and the Inspector layout bounds on a press in that window state.
+- A node placed by Add return can overlap the existing Entry node and has to be dragged clear. Cosmetic; not changed.
+
+### Final gates
+
+Run on the final tree, after the last code change.
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all` and `cargo fmt --all -- --check` | PASS |
+| `cargo xtask visual` | PASS: 204 editor tests, 84 visual tests, 0 failed (Godot, GUI and export NOT_RUN) |
+| `cargo lint` | PASS (native tests NOT_RUN) |
+| `cargo build --locked -p editor` | PASS |
+
+The gates found two defects, both fixed before the run above: formatting left `declared.rs` at 454 lines (the signature editor moved to `declared/signature.rs`), and `GraphData::admit_with` used the stored node counter as its own capacity, so the encoder accepted a graph the decoder rejects (`a_snapshot_that_would_not_open_again_is_not_written` failed; both admission paths now share one bound).
+
+After the gates, the final binary was launched once more: it opened `Semantic.fwdoc`, rendered the moved signature editor and exited with code 0.
+
+Next action: owner review and publication. The open items are listed under "Open".

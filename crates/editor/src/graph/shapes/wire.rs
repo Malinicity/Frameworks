@@ -23,16 +23,14 @@ impl WireShape {
         let source = graph.node(link.from.node).ok_or(GraphError::MissingNode)?;
         let target = graph.node(link.to.node).ok_or(GraphError::MissingNode)?;
         let output = source
-            .kind()
             .outputs()
             .iter()
-            .position(|(pin, _)| *pin == link.from.pin)
+            .position(|spec| spec.pin == link.from.pin)
             .ok_or(GraphError::InvalidPin)?;
         let input = target
-            .kind()
             .inputs()
             .iter()
-            .position(|(pin, _)| *pin == link.to.pin)
+            .position(|spec| spec.pin == link.to.pin)
             .ok_or(GraphError::InvalidPin)?;
         let ty = graph.connection_type(link.from, link.to)?;
         Ok((

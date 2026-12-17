@@ -11,9 +11,10 @@ fn a_dirty_document_gets_a_draft_and_loses_it_once_clean() -> Outcome {
     editor.add();
     editor.autosave();
     assert_eq!(editor.drafts(), 1);
+    // Undoing the addition keeps its identity spent, which is still unsaved.
     editor.send(Message::Undo);
     editor.autosave();
-    assert_eq!(editor.drafts(), 0);
+    assert_eq!(editor.drafts(), 1);
     editor.add();
     editor.autosave();
     editor.save_as("Safe");

@@ -1,5 +1,6 @@
 //! Filesystem adapter for authoring documents and recovery drafts.
 
+mod alias;
 mod disk;
 pub mod draft;
 pub mod preferences;
@@ -7,9 +8,8 @@ pub mod recent;
 #[cfg(test)]
 pub(crate) mod tests;
 
-#[cfg(test)]
-pub use disk::Warning;
-pub use disk::{Disk, Failed, Fs, Published, admit_format, load, observe, publish, same_file};
+pub use alias::{Alias, compare as compare_files};
+pub use disk::{Disk, Failed, Fs, Published, Warning, admit_format, load, observe, publish};
 
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
