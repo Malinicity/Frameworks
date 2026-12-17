@@ -121,9 +121,14 @@ impl Session {
             let output = source
                 .output_type(link.output)
                 .ok_or(GraphError::InvalidPin)?;
-            let input = at(link.to).ok_or(GraphError::MissingNode)?;
-            let input = input.input_type(link.input).ok_or(GraphError::InvalidPin)?;
-            if carried(output, input)? == ValueType::Unknown {
+            let target = at(link.to).ok_or(GraphError::MissingNode)?;
+            let input = target
+                .input_type(link.input)
+                .ok_or(GraphError::InvalidPin)?;
+            if source.is_missing()
+                || target.is_missing()
+                || carried(output, input)? == ValueType::Unknown
+            {
                 return Err(GraphError::Unresolved);
             }
             let (_, target) = nodes.get_mut(link.to).ok_or(GraphError::MissingNode)?;
