@@ -210,9 +210,17 @@ impl Studio {
     pub(super) fn report_sets(&mut self, outcomes: Vec<Recovered>) {
         for outcome in outcomes {
             let outcome = match outcome {
-                Recovered::Unproven { journal, files } => {
+                Recovered::Unproven {
+                    journal,
+                    files,
+                    seal,
+                } => {
                     self.status = "An interrupted save needs your decision";
-                    let ask = Dialog::Unproven { journal, files };
+                    let ask = Dialog::Unproven {
+                        journal,
+                        files,
+                        seal,
+                    };
                     self.files.notices.0.push_back(ask);
                     continue;
                 }
@@ -221,6 +229,10 @@ impl Studio {
             let (title, message, path) = match outcome {
                 Recovered::Completed(_) => {
                     self.status = "A save that was interrupted has been finished";
+                    continue;
+                }
+                Recovered::Adopted(_) => {
+                    self.status = "An interrupted save was finished because you allowed it";
                     continue;
                 }
                 Recovered::Conflicted { path, kept } => {

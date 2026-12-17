@@ -35,7 +35,7 @@ pub use save::Receipt;
 pub use set::SetReceipt;
 
 use super::{Message, Studio};
-use crate::storage::{self, Expect, Loaded, StoreError};
+use crate::storage::{self, Base, Expect, Loaded, StoreError};
 use crate::studio::workspace::GraphTab;
 use iced::Task;
 use std::path::PathBuf;
@@ -136,6 +136,7 @@ pub enum Dialog {
     Unproven {
         journal: PathBuf,
         files: Vec<PathBuf>,
+        seal: Base,
     },
     GraphName(NameForm),
     Recent(RecentList),

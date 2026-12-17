@@ -61,6 +61,9 @@ pub enum SetResult {
 pub enum Recovered {
     /// Every document of the set now holds its new content.
     Completed(Vec<PathBuf>),
+    /// The same, because the user allowed a record this editor could not prove
+    /// it had written. Recovery on its own never reports this.
+    Adopted(Vec<PathBuf>),
     /// Someone changed `path` since the set was started, so nothing more was
     /// replaced. `kept` are the files holding the content that was not published.
     Conflicted { path: PathBuf, kept: Vec<PathBuf> },
@@ -75,10 +78,13 @@ pub enum Recovered {
     /// The journal is whole, but this editor installation did not write it:
     /// it does not carry the origin of the folder it was found in. Nothing was
     /// replaced and the files it names were not touched. It stays where it is,
-    /// to be adopted or set aside by the user; `files` are what it would replace.
+    /// to be adopted or set aside by the user; `files` are what it would replace
+    /// and `seal` is the identity of the bytes they were read from, which an
+    /// adoption must present.
     Unproven {
         journal: PathBuf,
         files: Vec<PathBuf>,
+        seal: Base,
     },
     /// The folder of journals, or an entry of it, could not be read, so there
     /// may be saves that were not looked at.

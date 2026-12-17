@@ -2,7 +2,7 @@
 
 use super::{Action, Dialog};
 use crate::storage::journal::{self, Recovered};
-use crate::storage::{Disk, StoreError};
+use crate::storage::{Base, Disk, StoreError};
 use crate::studio::{Message, Studio};
 use iced::Task;
 use std::path::{Path, PathBuf};
@@ -38,7 +38,7 @@ impl Studio {
                 self.confirm_impact(key, *plan);
                 Task::none()
             }
-            Some(Dialog::Unproven { journal, .. }) => self.adopt_journal(journal),
+            Some(Dialog::Unproven { journal, seal, .. }) => self.adopt_journal(journal, seal),
             other => {
                 self.files.dialog = other;
                 Task::none()
@@ -58,14 +58,14 @@ impl Studio {
     }
 
     /// The user allowed the set of an unproven journal to be finished.
-    fn adopt_journal(&mut self, journal: PathBuf) -> Task<Message> {
+    fn adopt_journal(&mut self, journal: PathBuf, seal: Base) -> Task<Message> {
         let Some(journals) = self.files.journals.clone() else {
             return Task::none();
         };
         let lost = lost(&journal);
         self.status = "Finishing an interrupted save…";
         self.background(lost, move || {
-            let outcome = journal::adopt(&Disk, &journals, &journal);
+            let outcome = journal::adopt(&Disk, &journals, &journal, seal);
             Action::Journals(Vec::from([outcome]))
         })
     }

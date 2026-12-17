@@ -184,6 +184,7 @@ struct Unproven {
     _folder: Scratch,
     journals: Scratch,
     journal: PathBuf,
+    seal: Base,
     path: PathBuf,
     staged: PathBuf,
     before: String,
@@ -209,7 +210,14 @@ fn unproven_set(origin: Option<&str>) -> Result<Unproven, Box<dyn std::error::Er
         after.as_bytes(),
     )?;
     let recovered = journal::recover(&Disk, journals.path());
-    let [Recovered::Unproven { journal, files }] = recovered.as_slice() else {
+    let [
+        Recovered::Unproven {
+            journal,
+            files,
+            seal,
+        },
+    ] = recovered.as_slice()
+    else {
         return Err("the record was not put in front of the user".into());
     };
     assert_eq!(
@@ -235,6 +243,7 @@ fn unproven_set(origin: Option<&str>) -> Result<Unproven, Box<dyn std::error::Er
         _folder: folder,
         journals,
         journal,
+        seal: *seal,
         path,
         staged,
         before,
@@ -250,8 +259,8 @@ fn unproven(origin: Option<&str>) -> Outcome {
 #[test]
 fn an_unproven_record_replaces_files_once_the_user_says_so() -> Outcome {
     let held = unproven_set(None)?;
-    let done = journal::adopt(&Disk, held.journals.path(), &held.journal);
-    assert!(matches!(done, Recovered::Completed(files) if files == [held.path.clone()]));
+    let done = journal::adopt(&Disk, held.journals.path(), &held.journal, held.seal);
+    assert!(matches!(done, Recovered::Adopted(files) if files == [held.path.clone()]));
     assert_eq!(fs::read_to_string(&held.path)?, held.after);
     assert!(!held.staged.exists() && !held.journal.exists());
     assert!(journal::recover(&Disk, held.journals.path()).is_empty());
@@ -262,7 +271,7 @@ fn an_unproven_record_replaces_files_once_the_user_says_so() -> Outcome {
 fn what_the_user_allowed_is_still_checked_against_the_files() -> Outcome {
     let held = unproven_set(None)?;
     fs::write(&held.path, text("EditedSince")?)?;
-    let done = journal::adopt(&Disk, held.journals.path(), &held.journal);
+    let done = journal::adopt(&Disk, held.journals.path(), &held.journal, held.seal);
     assert!(matches!(done, Recovered::Conflicted { .. }));
     assert_eq!(fs::read_to_string(&held.path)?, text("EditedSince")?);
     Ok(())
@@ -273,11 +282,52 @@ fn a_decision_cannot_name_a_file_outside_the_folder_of_journals() -> Outcome {
     let held = unproven_set(None)?;
     let elsewhere = held.path.with_file_name("9.fwjournal");
     fs::copy(&held.journal, &elsewhere)?;
-    let done = journal::adopt(&Disk, held.journals.path(), &elsewhere);
+    let done = journal::adopt(&Disk, held.journals.path(), &elsewhere, held.seal);
     assert!(matches!(done, Recovered::Foreign(_)));
     assert_eq!(fs::read_to_string(&held.path)?, held.before);
     assert!(journal::decline(held.journals.path(), &elsewhere).is_err());
     assert!(elsewhere.exists());
+    Ok(())
+}
+
+#[test]
+fn an_allowance_covers_only_the_record_that_was_shown() -> Outcome {
+    let held = unproven_set(None)?;
+    // While the question was open the record was rewritten to ask for
+    // something else, as perfect as the first.
+    let other = text("SomethingElse")?;
+    fs::write(&held.staged, &other)?;
+    forge_as(
+        None,
+        held.journals.path(),
+        &held.path,
+        &held.staged,
+        held.before.as_bytes(),
+        other.as_bytes(),
+    )?;
+    let asked = journal::adopt(&Disk, held.journals.path(), &held.journal, held.seal);
+    let Recovered::Unproven { seal, files, .. } = asked else {
+        return Err("a record that was not shown was acted on".into());
+    };
+    assert_ne!(seal, held.seal, "the new record was given the old seal");
+    assert_eq!(files, std::slice::from_ref(&held.path));
+    assert_eq!(fs::read_to_string(&held.path)?, held.before);
+    assert!(held.journal.exists(), "the record was not kept to be asked");
+    // Allowing what is now shown is a decision of its own.
+    let done = journal::adopt(&Disk, held.journals.path(), &held.journal, seal);
+    assert!(matches!(done, Recovered::Adopted(_)));
+    assert_eq!(fs::read_to_string(&held.path)?, other);
+    Ok(())
+}
+
+#[test]
+fn a_record_damaged_after_it_was_shown_is_not_acted_on() -> Outcome {
+    let held = unproven_set(None)?;
+    fs::write(&held.journal, "frameworks-journal 1\ngarbage")?;
+    let done = journal::adopt(&Disk, held.journals.path(), &held.journal, held.seal);
+    assert!(matches!(done, Recovered::Unreadable(_)));
+    assert_eq!(fs::read_to_string(&held.path)?, held.before);
+    assert_eq!(fs::read_to_string(&held.staged)?, held.after);
     Ok(())
 }
 
