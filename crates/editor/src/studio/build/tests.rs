@@ -82,6 +82,56 @@ fn a_build_of_a_document_that_changed_is_not_kept_or_run() -> Result<(), GraphEr
 }
 
 #[test]
+fn a_document_edited_and_restored_is_not_the_one_a_build_was_asked_for() -> Result<(), GraphError> {
+    let mut studio = waiting()?;
+    let asked = studio.build.stamp;
+    let revision = studio.session().revision();
+    let node = studio
+        .session()
+        .graph()
+        .nodes()
+        .next()
+        .map(|node| node.id())
+        .ok_or(GraphError::MissingNode)?;
+    let editing = studio.workspace.edit()?;
+    editing.apply(revision, visual::graph::Edit::Delete(node))?;
+    let edited = studio.session().revision();
+    studio.workspace.undo(edited)?;
+    // The content is the one the build was asked for and the stamp is not: a
+    // result is accepted for the request that is current, never for one whose
+    // content happens to match.
+    assert_ne!(studio.workspace.build_stamp(), asked);
+    drop(studio.update(Message::Build(Msg::Done(
+        1,
+        Box::new(finished_with_a_library()),
+    ))));
+    assert_eq!(studio.build.progress, Progress::Superseded);
+    assert!(studio.build.product.is_none(), "the old result was kept");
+    Ok(())
+}
+
+#[test]
+fn a_document_closed_and_opened_again_is_not_the_one_a_build_was_asked_for()
+-> Result<(), GraphError> {
+    let mut studio = waiting()?;
+    studio.workspace.create()?;
+    let asked = studio.workspace.build_stamp();
+    studio.build.stamp = asked;
+    let first = studio.workspace.active.document();
+    studio.workspace.remove(first)?;
+    studio.workspace.create()?;
+    // Two empty documents: the same content, and not the same document.
+    assert_ne!(studio.workspace.build_stamp(), asked);
+    drop(studio.update(Message::Build(Msg::Done(
+        1,
+        Box::new(finished_with_a_library()),
+    ))));
+    assert_eq!(studio.build.progress, Progress::Superseded);
+    assert!(studio.build.product.is_none(), "the old result was kept");
+    Ok(())
+}
+
+#[test]
 fn a_library_that_cannot_be_verified_is_never_activated() -> Result<(), GraphError> {
     let mut studio = waiting()?;
     drop(studio.update(Message::Build(Msg::Done(

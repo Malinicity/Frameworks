@@ -1,0 +1,76 @@
+   Compiling compiler v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\compiler)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.62s
+     Running unittests src\lib.rs (target\debug\build\compiler/06adf7553f442439\out\compiler-06adf7553f442439.exe)
+
+running 13 tests
+test emit::ty::tests::one_pair_around_one_expression_goes_and_nothing_else_does ... ok
+test verify::tests::a_branch_on_something_that_is_not_a_boolean_is_refused ... ok
+test verify::tests::a_call_to_a_function_that_is_gone_is_refused ... ok
+test verify::tests::a_jump_to_a_block_that_does_not_exist_is_refused ... ok
+test verify::tests::a_local_read_before_any_path_wrote_it_is_refused ... ok
+test verify::tests::a_local_that_does_not_exist_is_refused ... ok
+test verify::tests::a_local_written_with_a_value_of_another_type_is_refused ... ok
+test verify::tests::a_collection_operation_is_checked_for_operands_and_results ... ok
+test verify::tests::a_return_that_does_not_match_the_signature_is_refused ... ok
+test verify::tests::a_structure_that_is_not_declared_is_refused ... ok
+test verify::tests::an_entry_that_does_not_exist_is_refused ... ok
+test verify::tests::a_valid_function_is_accepted ... ok
+test verify::tests::an_operand_of_the_wrong_type_is_refused ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\cases\main.rs (target\debug\build\compiler/92086a91a6edab07\out\cases-92086a91a6edab07.exe)
+
+running 41 tests
+test numbers::constants_that_overflow_are_refused_at_the_operation ... ok
+test numbers::a_literal_zero_divisor_is_refused_at_the_division ... ok
+test refusals::a_constant_without_a_value_is_refused ... ok
+test refusals::a_comparison_that_states_no_operator_is_refused ... ok
+test numbers::a_nonzero_constant_divisor_needs_no_check ... ok
+test refusals::a_function_called_like_a_word_of_rust_is_compiled ... ok
+test numbers::a_side_a_run_time_choice_may_not_take_compiles_and_warns_at_the_operation ... ok
+test first::a_sum_is_checked_and_its_fault_site_leads_back_to_the_node ... ok
+test numbers::a_zero_divisor_makes_the_division_fault_whatever_it_divides ... ok
+test numbers::or_with_a_true_left_operand_never_works_out_the_right_one ... ok
+test numbers::a_divisor_that_is_zero_only_at_run_time_compiles_and_a_fallback_never_faults ... ok
+test numbers::a_side_a_constant_choice_does_not_take_is_never_worked_out ... ok
+test refusals::a_signal_parameter_the_engine_cannot_carry_as_one_word_is_refused_at_its_declaration ... ok
+test refusals::a_function_cannot_take_the_name_of_a_method_the_facade_adds ... ok
+test refusals::a_signal_of_the_document_has_no_instance_to_emit_it ... ok
+test refusals::a_wait_that_a_function_can_reach_is_refused_by_the_analysis ... ok
+test numbers::the_minimum_divided_by_minus_one_is_refused_and_its_remainder_is_not ... ok
+test refusals::a_variable_of_the_document_has_no_instance_to_live_in ... ok
+test numbers::a_float_division_by_either_zero_is_refused ... ok
+test refusals::an_untyped_function_node_is_refused_at_the_node_and_never_compiled_to_a_stub ... ok
+test refusals::inheritance_between_compiled_classes_is_refused_not_ignored ... ok
+test numbers::the_conversion_refuses_exactly_from_two_to_the_63_up_and_not_before ... ok
+test refusals::nodes_outside_any_function_are_refused_instead_of_dropped ... ok
+test refusals::a_loop_entered_at_two_nodes_is_refused_as_irreducible ... ok
+test refusals::sample_gameplay_nodes_are_refused_at_the_node ... ok
+test refusals::a_wait_on_the_path_of_an_event_function_entry_is_refused ... ok
+test refusals::two_names_the_engine_would_see_as_one_are_refused ... ok
+test refusals::a_name_the_engine_would_see_rewritten_is_refused ... ok
+test numbers::a_constant_that_does_not_fit_in_i64_is_refused_and_one_that_does_is_not ... ok
+test refusals::a_chain_within_the_bound_compiles ... ok
+test refusals::a_chain_of_pure_nodes_longer_than_the_compiler_can_follow_is_refused_at_a_node ... ok
+test scale::compiling_grows_in_step_with_the_document_and_the_sizes_are_recorded ... ok
+test first::a_loop_that_asks_a_constant_set_never_builds_it ... ok
+test first::a_node_with_two_outputs_is_worked_out_once_per_arrival_however_many_are_read ... ok
+test first::moving_every_node_changes_nothing_the_compiler_produces ... ok
+test first::nothing_a_node_produced_is_unsafe_and_the_two_unsafe_places_are_named ... ok
+test first::the_behaviour_corpus_compiles_to_every_generated_file ... ok
+test first::a_list_grown_in_a_loop_is_pushed_where_it_lives_and_not_moved_around_it ... ok
+test first::the_same_documents_always_give_the_same_source_and_the_same_map ... ok
+test first::a_function_that_can_start_nothing_has_no_activation_to_count has been running for over 60 seconds
+test first::a_value_that_is_assigned_is_not_wrapped_in_parentheses_rustc_warns_about has been running for over 60 seconds
+test first::a_function_that_can_start_nothing_has_no_activation_to_count ... ok
+test first::a_value_that_is_assigned_is_not_wrapped_in_parentheses_rustc_warns_about ... ok
+
+test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 66.83s
+
+   Doc-tests compiler
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

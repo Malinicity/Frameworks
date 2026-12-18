@@ -124,12 +124,18 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, live: &Live, node: &Tree) -> Result<()
             let found = cx.function.block(*block);
             let found = found.ok_or(Refusal::internal("a block that is gone"))?;
             let empty = crate::live::Set::new();
-            for (index, stmt) in found.stmts.iter().enumerate() {
-                let after = match live.after(*block, index) {
+            let mut index = 0;
+            while let Some(stmt) = found.stmts.get(index) {
+                let after_of = |at: usize| match live.after(*block, at) {
                     Some(found) => found,
                     None => &empty,
                 };
-                statement(w, cx, stmt, after)?;
+                if super::fuse::append_in_place(w, cx, &found.stmts, index, after_of(index + 1)) {
+                    index += 2;
+                    continue;
+                }
+                statement(w, cx, stmt, after_of(index))?;
+                index += 1;
             }
         }
         Tree::Seq(items) => {

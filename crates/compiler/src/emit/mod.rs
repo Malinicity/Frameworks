@@ -4,6 +4,7 @@ mod body;
 mod classes;
 mod facade;
 mod fold;
+mod fuse;
 mod names;
 mod number;
 mod stmt;

@@ -3,7 +3,7 @@
 use super::support::{Fixture, Made, Outcome, port};
 use compiler::{Input, Origin, Reason, compile};
 use visual::authoring::Refactor;
-use visual::graph::{DataType, Float, Kind, Literal, NodeId, Pin};
+use visual::graph::{DataType, Element, Float, Kind, Literal, NodeId, Pin};
 use visual::semantic::Scope;
 
 /// The identifier the compiler refuses `fixture` with.
@@ -263,5 +263,35 @@ fn a_chain_within_the_bound_compiles() -> Outcome {
     let fixture = chained(300)?;
     let input = Input::capture(&fixture.authoring, |_| None)?;
     compile(&input)?;
+    Ok(())
+}
+
+#[test]
+fn an_untyped_function_node_is_refused_at_the_node_and_never_compiled_to_a_stub() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let mut f = fixture.function("go", vec![], vec![])?;
+    let ret = fixture.returns(&mut f)?;
+    let node = fixture.place_in(f.graph, Kind::Function)?;
+    fixture.connect_in(f.graph, (f.entry, Pin::Next), (node, Pin::Enter))?;
+    fixture.connect_in(f.graph, (node, Pin::Next), (ret, Pin::Enter))?;
+    let (id, origin) = refused(&fixture)?;
+    assert_eq!(id, "FC0006");
+    assert!(matches!(origin, Some(Origin::Node { node: held, .. }) if held == node));
+    Ok(())
+}
+
+#[test]
+fn a_signal_parameter_the_engine_cannot_carry_as_one_word_is_refused_at_its_declaration() -> Outcome
+{
+    let mut fixture = Fixture::new(3)?;
+    let class = fixture.class("Hero")?;
+    let list = Literal::List {
+        of: Element::Integer,
+        items: Box::new([]),
+    };
+    let signal = fixture.signal(class, "hurt", vec![port("amounts", list)])?;
+    let (id, origin) = refused(&fixture)?;
+    assert_eq!(id, "FC0013");
+    assert!(matches!(origin, Some(Origin::Declaration { symbol, .. }) if symbol == signal));
     Ok(())
 }

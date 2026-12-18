@@ -361,6 +361,8 @@ thread_local! {
 /// The lowest address a compiled frame may reach when the outermost
 /// activation starts at `here`: the real limit of this thread's stack plus the
 /// margin where the system says what it is, a budget from `here` where not.
+#[cold]
+#[inline(never)]
 fn floor_at(here: usize) -> usize {
     match crate::native::stack_low() {
         Some((low, high)) => low.saturating_add(MARGIN.min(high.saturating_sub(low) / 4)),
@@ -370,7 +372,23 @@ fn floor_at(here: usize) -> usize {
 
 /// One compiled activation on the stack of this thread. It is created when a
 /// function is entered and ends when the function returns, however it leaves.
-pub struct Activation;
+/// It remembers the depth it was entered at and the floor of the stack, so
+/// that the calls it makes and its own end do not ask the thread again: while
+/// the function runs, every activation it starts has ended, so the state of
+/// the thread is the one it left.
+pub struct Activation {
+    depth: u32,
+    floor: usize,
+}
+
+impl Activation {
+    /// The check of `enter` for a callee that has no guard of its own, made
+    /// at the depth the callee would have.
+    #[inline]
+    pub fn probe(&self, site: u32) -> Outcome<()> {
+        refuse_beyond(self.depth + 1, self.floor, address(), site)
+    }
+}
 
 fn address() -> usize {
     let marker = 0u8;
@@ -386,7 +404,7 @@ pub fn enter(site: u32) -> Outcome<Activation> {
         let floor = floor_for(depth, floor, here);
         refuse_beyond(depth, floor, here, site)?;
         state.set((depth + 1, floor));
-        Ok(Activation)
+        Ok(Activation { depth, floor })
     })
 }
 
@@ -414,25 +432,23 @@ fn floor_for(depth: u32, held: usize, here: usize) -> usize {
 
 fn refuse_beyond(depth: u32, floor: usize, here: usize, site: u32) -> Outcome<()> {
     if depth >= DEPTH {
-        return Err(Fault {
-            site,
-            kind: FaultKind::Depth,
-        });
+        return Err(too_deep(site, FaultKind::Depth));
     }
     if here < floor {
-        return Err(Fault {
-            site,
-            kind: FaultKind::Stack,
-        });
+        return Err(too_deep(site, FaultKind::Stack));
     }
     Ok(())
 }
 
+/// The fault of an activation refused; off the path of every admitted call.
+#[cold]
+#[inline(never)]
+fn too_deep(site: u32, kind: FaultKind) -> Fault {
+    Fault { site, kind }
+}
+
 impl Drop for Activation {
     fn drop(&mut self) {
-        NESTING.with(|state| {
-            let (depth, floor) = state.get();
-            state.set((depth.saturating_sub(1), floor));
-        });
+        NESTING.with(|state| state.set((self.depth, self.floor)));
     }
 }

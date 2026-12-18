@@ -113,3 +113,46 @@ pub(super) fn constant(names: &Names<'_>, value: &Const) -> String {
         }
     }
 }
+
+/// `text` without one pair of parentheses that wraps all of it and holds a
+/// single expression, which rustc reports where a value is assigned. A pair
+/// that holds a tuple, or two pairs side by side, is left as it is.
+pub(super) fn bare(text: &str) -> &str {
+    let Some(inner) = text
+        .strip_prefix('(')
+        .and_then(|rest| rest.strip_suffix(')'))
+    else {
+        return text;
+    };
+    let mut depth = 0_u32;
+    for symbol in inner.chars() {
+        match symbol {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => match depth.checked_sub(1) {
+                Some(next) => depth = next,
+                None => return text,
+            },
+            ',' if depth == 0 => return text,
+            _ => {}
+        }
+    }
+    if depth == 0 { inner } else { text }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bare;
+
+    #[test]
+    fn one_pair_around_one_expression_goes_and_nothing_else_does() {
+        assert_eq!(bare("(a != 0_i64)"), "a != 0_i64");
+        assert_eq!(bare("(-1_i64)"), "-1_i64");
+        assert_eq!(bare("(f(a, b) + 1)"), "f(a, b) + 1");
+        // A tuple, two pairs side by side and an unbalanced text stay as they are.
+        assert_eq!(bare("(a, b)"), "(a, b)");
+        assert_eq!(bare("(a) + (b)"), "(a) + (b)");
+        assert_eq!(bare("(a))("), "(a))(");
+        assert_eq!(bare("a + b"), "a + b");
+        assert_eq!(bare(""), "");
+    }
+}
