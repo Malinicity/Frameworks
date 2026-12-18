@@ -1,0 +1,10 @@
+receipts before the Release build:
+active-v1 5 1 3ac16be46b73dfac 1ecfac181cdc9e18 dbdbbe241c4dbcc8
+active-v1 4 1 3ac16be46b73dfac 1ecfac181cdc9e18 660b19203fa4cfff
+generations: 1 
+compiler processes seen at 16:08:27.650: cargo.exe:20128 cargo.exe:23092 rustc.exe:22292 rustc.exe:22624 rustc.exe:22804 rustc.exe:22048 rustc.exe:15872 rustc.exe:13828 
+checked at 16:08:31.844: compiler processes 0
+receipts after the cancel:
+active-v1 5 1 3ac16be46b73dfac 1ecfac181cdc9e18 dbdbbe241c4dbcc8
+active-v1 4 1 3ac16be46b73dfac 1ecfac181cdc9e18 660b19203fa4cfff
+generations: 1 

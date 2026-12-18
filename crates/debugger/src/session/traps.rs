@@ -48,6 +48,7 @@ impl Session {
     /// before any is patched, and a failure lifts what was patched here.
     pub(super) fn resolve(&mut self, indices: Range<usize>) -> Result<(), Error> {
         let mut found: Vec<(u64, usize, ReceiverRole)> = Vec::new();
+        let mut unresolved = Vec::new();
         for index in indices {
             let Some(writings) = self.points.get(index) else {
                 continue;
@@ -58,6 +59,11 @@ impl Session {
                     let address = self.address_of(place)?;
                     Some((address, index, place.role))
                 });
+                if first.is_none()
+                    && let Some(place) = places.first()
+                {
+                    unresolved.push(place.clone());
+                }
                 found.extend(first);
             }
             let asked = writings.first().and_then(|places| places.first());
@@ -79,6 +85,7 @@ impl Session {
                 }
             }
         }
+        self.unresolved.extend(unresolved);
         Ok(())
     }
 

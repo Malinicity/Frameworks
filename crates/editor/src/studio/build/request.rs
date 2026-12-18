@@ -28,7 +28,7 @@ impl Source {
         self.root
     }
 
-    pub(super) fn keys(&self) -> impl Iterator<Item = u64> {
+    pub(in crate::studio) fn keys(&self) -> impl Iterator<Item = u64> {
         self.documents.iter().map(|held| held.key)
     }
 }

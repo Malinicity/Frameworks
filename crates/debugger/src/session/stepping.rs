@@ -7,7 +7,8 @@
 
 use super::{Ev, Session, same_directory};
 use crate::sys::{self, Registers};
-use crate::{Error, Stop};
+use crate::{Error, Step, Stop};
+use std::sync::atomic::AtomicU64;
 use std::time::{Duration, Instant};
 
 const STEP_LIMIT: usize = 500_000;
@@ -16,11 +17,9 @@ const RET: u8 = 0xc3;
 const RET_POP: u8 = 0xc2;
 const REPEAT: u8 = 0xf3;
 
-#[derive(Clone, Copy)]
-enum Step {
-    Over,
-    Into,
-    Out,
+struct Selection<'a> {
+    only: &'a AtomicU64,
+    passed: &'a mut Vec<u64>,
 }
 
 fn normal(path: &str) -> String {
@@ -65,6 +64,17 @@ impl Session {
     }
 
     fn advance(&mut self, how: Step, scope: &[String]) -> Result<Stop, Error> {
+        self.step_selected(how, scope, &AtomicU64::new(0), &mut Vec::new())
+    }
+
+    pub fn step_selected(
+        &mut self,
+        how: Step,
+        scope: &[String],
+        only: &AtomicU64,
+        passed: &mut Vec<u64>,
+    ) -> Result<Stop, Error> {
+        let mut selection = Selection { only, passed };
         let deadline = Instant::now() + PATIENCE;
         let focus = self.held.ok_or(Error::NotStopped)?.focus;
         let regs = sys::registers(focus)?;
@@ -74,10 +84,16 @@ impl Session {
             let before = self.registers()?;
             let leaving = matches!(how, Step::Out) && self.is_return(before.rip)?;
             let event = self.go(true, deadline)?;
+            if let Ev::Hit(hit) = &event
+                && self.asked_at(*hit).is_some()
+                && self.skip_hit(*hit, selection.only, selection.passed)
+            {
+                continue;
+            }
             if !matches!(event, Ev::Step) {
                 return self.stop_of(event, true)?.ok_or(Error::Ended);
             }
-            let after = self.registers()?;
+            let mut after = self.registers()?;
             if let Some(back) = self.returns_to(&before, &after)? {
                 if matches!(how, Step::Into)
                     && let Some(entry) = self.entered(after.rip, &start.0, scope)
@@ -86,12 +102,14 @@ impl Session {
                     start = entry;
                     continue;
                 }
-                match self.run_to(back, before.rsp, deadline)? {
-                    None => continue,
+                match self.run_to(back, before.rsp, deadline, &mut selection)? {
+                    None => after = self.registers()?,
                     Some(stop) => return Ok(stop),
                 }
             }
-            if let Some(index) = self.asked_at(after.rip) {
+            if let Some(index) = self.asked_at(after.rip)
+                && !self.skip_hit(after.rip, selection.only, selection.passed)
+            {
                 return Ok(Stop::Breakpoint {
                     index,
                     frame: self.frame()?,
@@ -109,10 +127,29 @@ impl Session {
                         });
                     }
                 }
-                _ => return self.run(PATIENCE),
+                _ => return self.continue_selected(deadline, &mut selection),
             }
         }
         Err(Error::Timeout(PATIENCE))
+    }
+
+    fn continue_selected(
+        &mut self,
+        deadline: Instant,
+        selection: &mut Selection<'_>,
+    ) -> Result<Stop, Error> {
+        loop {
+            let event = self.go(false, deadline)?;
+            if let Ev::Hit(at) = &event
+                && self.asked_at(*at).is_some()
+                && self.skip_hit(*at, selection.only, selection.passed)
+            {
+                continue;
+            }
+            if let Some(stop) = self.stop_of(event, false)? {
+                return Ok(stop);
+            }
+        }
     }
 
     /// The line of a callee that is code of the scope.
@@ -140,9 +177,15 @@ impl Session {
     /// return of this call from that of a deeper one of the same function,
     /// and from another thread's. A breakpoint asked for at the same address
     /// comes first.
-    fn run_to(&mut self, address: u64, sp: u64, deadline: Instant) -> Result<Option<Stop>, Error> {
+    fn run_to(
+        &mut self,
+        address: u64,
+        sp: u64,
+        deadline: Instant,
+        selection: &mut Selection<'_>,
+    ) -> Result<Option<Stop>, Error> {
         self.borrow_trap(address)?;
-        let outcome = self.run_to_trap(address, sp, deadline);
+        let outcome = self.run_to_trap(address, sp, deadline, selection);
         // Given back however the run ended.
         let released = self.return_trap(address);
         let stop = outcome?;
@@ -155,11 +198,20 @@ impl Session {
         address: u64,
         sp: u64,
         deadline: Instant,
+        selection: &mut Selection<'_>,
     ) -> Result<Option<Stop>, Error> {
         loop {
             match self.go(false, deadline)? {
-                Ev::Hit(hit) if hit == address && self.asked_at(hit).is_none() => {
-                    if self.registers()?.rsp == sp {
+                Ev::Hit(hit) => {
+                    if let Some(index) = self.asked_at(hit)
+                        && !self.skip_hit(hit, selection.only, selection.passed)
+                    {
+                        return Ok(Some(Stop::Breakpoint {
+                            index,
+                            frame: self.frame()?,
+                        }));
+                    }
+                    if hit == address && self.registers()?.rsp == sp {
                         return Ok(None);
                     }
                 }

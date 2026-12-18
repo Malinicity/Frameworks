@@ -10,13 +10,9 @@ use std::sync::atomic::AtomicBool;
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 fn fresh(name: &str) -> std::io::Result<PathBuf> {
-    let root = std::env::temp_dir().join(["frameworks-probe-", name].concat());
-    match fs::remove_dir_all(&root) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
-    }
-    fs::create_dir_all(&root)?;
+    let root =
+        crate::paths::sibling(&std::env::temp_dir().join(["frameworks-probe-", name].concat()))?;
+    fs::create_dir(&root)?;
     Ok(root)
 }
 
@@ -55,5 +51,28 @@ fn an_engine_that_exits_without_a_receipt_proves_nothing() -> Outcome {
         2,
         "a scratch project was left"
     );
+    Ok(())
+}
+#[test]
+fn a_variant_result_does_not_satisfy_a_void_contract() -> Outcome {
+    let root = fresh("signature")?;
+    let godot = crate::environment::engine_path(None)?;
+    fs::write(root.join("project.godot"), super::PROJECT)?;
+    let control = super::SCRIPT.replace("ClassDB.API_EXTENSION", "ClassDB.API_CORE");
+    fs::write(root.join("control.gd"), control)?;
+    for (row, code) in [
+        ("M\tObject\tget\t21\t0\t0\n", 4),
+        ("M\tObject\tset\t21,0\t0\t0\n", 0),
+    ] {
+        fs::write(root.join("expected.tsv"), row)?;
+        let mut command = std::process::Command::new(&godot);
+        command
+            .arg("--headless")
+            .arg("--path")
+            .arg(&root)
+            .args(["--script", "res://control.gd"]);
+        let answer = command.output()?;
+        assert_eq!(answer.status.code(), Some(code), "{answer:?}");
+    }
     Ok(())
 }

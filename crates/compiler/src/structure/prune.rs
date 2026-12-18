@@ -34,15 +34,18 @@ fn strip(tree: Tree, used: &BTreeSet<u32>) -> Tree {
     match tree {
         Tree::Seq(items) => Tree::Seq(items.into_iter().map(|item| strip(item, used)).collect()),
         Tree::If {
+            site,
             condition,
             then,
             otherwise,
         } => Tree::If {
+            site,
             condition,
             then: Box::new(strip(*then, used)),
             otherwise: Box::new(strip(*otherwise, used)),
         },
-        Tree::Match { value, arms } => Tree::Match {
+        Tree::Match { site, value, arms } => Tree::Match {
+            site,
             value,
             arms: arms
                 .into_iter()

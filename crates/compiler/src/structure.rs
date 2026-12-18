@@ -27,11 +27,13 @@ pub(crate) enum Tree {
     Run(BlockId),
     Seq(Vec<Tree>),
     If {
+        site: SiteId,
         condition: Atom,
         then: Box<Tree>,
         otherwise: Box<Tree>,
     },
     Match {
+        site: SiteId,
         value: Atom,
         arms: Vec<(Qual, SymbolId, Tree)>,
     },
@@ -288,6 +290,7 @@ impl<'f> Shape<'f> {
     ) -> Result<Option<BlockId>, Refusal> {
         let found = self.function.block(block);
         let found = found.ok_or(Refusal::internal("structuring a block that is gone"))?;
+        let site = found.site;
         let term = found.term.clone();
         if !found.stmts.is_empty() {
             out.push(Tree::Run(block));
@@ -305,6 +308,7 @@ impl<'f> Shape<'f> {
                 then,
                 otherwise,
             } => Tree::If {
+                site,
                 condition,
                 then: Box::new(self.branch(block, then, context, level + 1)?),
                 otherwise: Box::new(self.branch(block, otherwise, context, level + 1)?),
@@ -314,7 +318,11 @@ impl<'f> Shape<'f> {
                 for (of, case, target) in arms {
                     cases.push((of, case, self.branch(block, target, context, level + 1)?));
                 }
-                Tree::Match { value, arms: cases }
+                Tree::Match {
+                    site,
+                    value,
+                    arms: cases,
+                }
             }
             Term::Return(results) => Tree::Return(results),
             Term::Wait {

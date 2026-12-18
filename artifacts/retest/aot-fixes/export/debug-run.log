@@ -1,0 +1,20 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+EXPORTED true true
+ADD 5
+SUM 10
+SQUARE 9
+ERROR: Frameworks fault Overflow at site 11
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _ready (res://main.gd:10)
+WIDE 0
+FAULT Overflow 11
+AGAIN 2
+CLEAN -1
+HEARD 4.0
+HURT 6.0
+hit seen
+BEFORE -1.0
+after the wait
+AFTER 2.5

@@ -2,15 +2,14 @@
 //! to nodes.
 
 use builder::Generation;
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 /// The engine's own variable for its executable, the one the bindings read.
-const ENGINE: &str = "GDRUST_GODOT_BIN";
+pub(in crate::studio) const ENGINE: &str = "GDRUST_GODOT_BIN";
 
 /// The variable that names the user's own engine project.
-const OWN: &str = "FRAMEWORKS_PROJECT";
+pub(in crate::studio) const OWN: &str = "FRAMEWORKS_PROJECT";
 
 const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"Frameworks game\"\nrun/main_scene=\"res://run.tscn\"\n";
 
@@ -47,7 +46,7 @@ pub(crate) fn engine(chosen: Option<&Path>) -> Result<PathBuf, &'static str> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::studio) enum Game {
     /// The user's own project: its main scene runs, as it is.
-    Own(PathBuf),
+    Own(builder::Project),
     /// A project of the editor's own, for a document with no game around it.
     /// It adds one instance of every compiled node class and starts the
     /// function called `start`, so that a document can be tried alone.
@@ -57,14 +56,15 @@ pub(in crate::studio) enum Game {
 impl Game {
     pub(in crate::studio) fn dir(&self) -> &Path {
         match self {
-            Self::Own(dir) | Self::Sandbox(dir) => dir,
+            Self::Own(project) => project.dir(),
+            Self::Sandbox(dir) => dir,
         }
     }
 
     /// The same kind of project at `dir`.
     pub(in crate::studio) fn at(&self, dir: PathBuf) -> Self {
         match self {
-            Self::Own(_) => Self::Own(dir),
+            Self::Own(project) => Self::Own(project.clone()),
             Self::Sandbox(_) => Self::Sandbox(dir),
         }
     }
@@ -89,11 +89,10 @@ pub(in crate::studio) fn game_of(
         return Ok(Game::Sandbox(sandbox));
     };
     let dir = PathBuf::from(named);
-    let settings = fs::read_to_string(dir.join("project.godot")).map_err(|_| {
-        String::from("The project folder does not hold an engine project (no project.godot)")
-    })?;
-    if has_main_scene(&settings) {
-        Ok(Game::Own(dir))
+    let project = builder::Project::capture(&dir)
+        .map_err(|why| ["Cannot read project.godot: ", &why.to_string()].concat())?;
+    if has_main_scene(project.settings()) {
+        Ok(Game::Own(project))
     } else {
         Err(String::from("The project has no main scene to run"))
     }
@@ -123,7 +122,10 @@ fn has_main_scene(settings: &str) -> bool {
 /// Make the project load `generation` and return the installed library. The
 /// user's project gets the installation and nothing else; the sandbox, which
 /// this program owns, is written whole.
-pub(in crate::studio) fn prepare(game: &Game, generation: &Generation) -> io::Result<PathBuf> {
+pub(in crate::studio) fn prepare(
+    game: &Game,
+    generation: &Generation,
+) -> io::Result<builder::Installed> {
     if let Game::Sandbox(dir) = game {
         builder::sandbox(
             dir,
@@ -135,5 +137,9 @@ pub(in crate::studio) fn prepare(game: &Game, generation: &Generation) -> io::Re
             ],
         )?;
     }
-    builder::install(generation, game.dir())
+    let own = match game {
+        Game::Own(project) => Some(project),
+        Game::Sandbox(_) => None,
+    };
+    builder::install_for_run(generation, game.dir(), own)
 }

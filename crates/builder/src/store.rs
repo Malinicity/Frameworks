@@ -136,6 +136,7 @@ pub struct Built {
 
 pub struct Store {
     root: PathBuf,
+    retained: Vec<PathBuf>,
     /// The engine executable the bindings are generated from, when the caller
     /// names one; otherwise the environment decides, as for any Cargo build.
     engine: Option<PathBuf>,
@@ -169,7 +170,7 @@ fn number_of(entry: &fs::DirEntry) -> Option<u64> {
     }
 }
 
-fn lock_file(path: PathBuf) -> io::Result<File> {
+pub(crate) fn lock_file(path: PathBuf) -> io::Result<File> {
     if paths::present(&path)? {
         paths::ordinary(&path, false)?;
     }
@@ -191,8 +192,7 @@ fn try_lock(path: PathBuf) -> io::Result<Option<File>> {
 
 impl Store {
     /// Build against the engine at `engine` instead of the one the environment
-    /// names. The path belongs to the identity of what is built: another
-    /// engine is another generation.
+    /// names. The engine bytes contribute to the generation identity.
     #[must_use]
     pub fn with_engine(mut self, engine: PathBuf) -> Self {
         self.engine = Some(engine);
@@ -209,7 +209,11 @@ impl Store {
         for directory in ["crates", "generations", "target"] {
             paths::descend(&root, directory)?;
         }
-        let store = Self { root, engine: None };
+        let mut store = Self {
+            root,
+            engine: None,
+            retained: Vec::new(),
+        };
         if let Some(_building) = try_lock(store.root.join(BUILD_LOCK))?
             && let Some(_publishing) = try_lock(store.root.join(LOCK))?
         {
@@ -218,21 +222,60 @@ impl Store {
         Ok(store)
     }
 
+    /// Unrecognized staging entries deliberately left untouched on open.
+    pub fn retained(&self) -> &[PathBuf] {
+        &self.retained
+    }
+
     /// Remove the staging directories this store marked. Anything else stays
     /// where it is and keeps its number.
-    fn discard_staging(&self) -> io::Result<()> {
+    fn discard_staging(&mut self) -> io::Result<()> {
         for entry in fs::read_dir(self.root.join("generations"))? {
             let entry = entry?;
             let name = entry.file_name();
-            let staged = name
-                .to_str()
-                .is_some_and(|name| name.ends_with(".tmp") && number_of(&entry).is_some());
+            let Some(number) = number_of(&entry) else {
+                continue;
+            };
             let path = entry.path();
-            if staged
-                && paths::ordinary(&path, true).is_ok()
-                && paths::ordinary(&path.join(manifest::MARKER), false).is_ok()
+            let temporary = name.to_str().is_some_and(|file| file.ends_with(".tmp"));
+            if paths::ordinary(&path, true).is_err() {
+                self.retained.push(path);
+                continue;
+            }
+            let proof = path.join(manifest::MARKER);
+            match paths::read(&proof, manifest::STAGING.len() as u64) {
+                Ok(None) if !temporary => continue,
+                Ok(Some(bytes)) if bytes.as_slice() == manifest::STAGING => {}
+                _ => {
+                    self.retained.push(path);
+                    continue;
+                }
+            }
+            if temporary {
+                let library = manifest::library_name(number);
+                let mut known = true;
+                for child in fs::read_dir(&path)? {
+                    let child = child?;
+                    let leaf = child.file_name();
+                    let allowed = leaf == manifest::MARKER
+                        || leaf == manifest::FILE
+                        || leaf == manifest::SYMBOLS
+                        || leaf == library.as_str();
+                    known &= allowed && paths::ordinary(&child.path(), false).is_ok();
+                }
+                if known {
+                    fs::remove_dir_all(&path)?;
+                } else {
+                    self.retained.push(path);
+                }
+            } else if let Ok(found) = Manifest::read(&path, number)
+                && found.check_files(&path, true).is_ok()
             {
-                fs::remove_dir_all(path)?;
+                // A rename succeeded but the final marker removal was interrupted.
+                // No receipt is issued here.
+                fs::remove_file(proof)?;
+            } else {
+                self.retained.push(path);
             }
         }
         Ok(())

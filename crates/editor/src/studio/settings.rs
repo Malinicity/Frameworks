@@ -9,6 +9,7 @@ use super::run::project;
 use super::{Message, Studio, build};
 use iced::Task;
 use iced::widget::operation;
+use std::ffi::OsString;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -98,19 +99,35 @@ fn typed(value: &str) -> &str {
     value.trim().trim_matches('"').trim()
 }
 
+/// What an empty project field stands for, given what the environment names.
+fn default_project(named: Option<OsString>) -> Hint {
+    let Some(named) = named else {
+        return Hint::Default("Run starts the editor's own sandbox project");
+    };
+    match project::game_of(Some(named), PathBuf::new()) {
+        Ok(_) => Hint::Default("Using FRAMEWORKS_PROJECT from the environment"),
+        Err(why) => Hint::Problem(["FRAMEWORKS_PROJECT · ", &why].concat()),
+    }
+}
+
+/// The same for the engine field.
+fn default_engine(named: Option<OsString>) -> Hint {
+    match named {
+        None => Hint::Default("Not set · Build and Run need the Godot 4.8 executable"),
+        Some(path) if Path::new(&path).is_file() => {
+            Hint::Default("Using GDRUST_GODOT_BIN from the environment")
+        }
+        Some(_) => Hint::Problem(String::from("GDRUST_GODOT_BIN does not name a file")),
+    }
+}
+
 fn hint(field: Field, value: &str) -> Hint {
     let value = typed(value);
     match field {
-        Field::Engine if value.is_empty() => Hint::Default(if project::engine(None).is_ok() {
-            "Using GDRUST_GODOT_BIN from the environment"
-        } else {
-            "Not set · Build and Run need the Godot 4.8 executable"
-        }),
+        Field::Engine if value.is_empty() => default_engine(std::env::var_os(project::ENGINE)),
         Field::Engine if Path::new(value).is_file() => Hint::Found,
         Field::Engine => Hint::Problem(String::from("This is not a file")),
-        Field::Project if value.is_empty() => {
-            Hint::Default("Run starts the editor's own sandbox project")
-        }
+        Field::Project if value.is_empty() => default_project(std::env::var_os(project::OWN)),
         Field::Project => match project::game_of(Some(value.into()), PathBuf::new()) {
             Ok(_) => Hint::Found,
             Err(why) => Hint::Problem(why),

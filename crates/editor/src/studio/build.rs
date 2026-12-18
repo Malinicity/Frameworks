@@ -44,7 +44,7 @@ pub enum Msg {
     /// Whether its library became the active one.
     Committed(u64, Result<(), String>),
     /// Where it was installed to be run.
-    Installed(u64, Result<PathBuf, String>),
+    Installed(u64, Result<Arc<builder::Installed>, String>),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -111,13 +111,14 @@ pub(in crate::studio) enum Next {
     Nothing,
     Commit(Committal),
     Install(Installation),
-    Launch(PathBuf),
+    Launch(Arc<builder::Installed>),
 }
 
 pub struct State {
     profile: Profile,
     progress: Progress,
     job: Option<Job>,
+    deferred: Option<Box<Msg>>,
     pub(in crate::studio) generated: Option<Arc<Generated>>,
     /// What `generated` was made from.
     compiled: Option<Source>,
@@ -138,6 +139,7 @@ impl State {
             profile: Profile::Debug,
             progress: Progress::Idle,
             job: None,
+            deferred: None,
             generated: None,
             compiled: None,
             product: None,
@@ -161,6 +163,23 @@ impl State {
             Profile::Debug => "Debug  ▾",
             Profile::Release => "Release  ▾",
         }
+    }
+
+    pub(super) fn defer(&mut self, reply: Msg) {
+        let Some(job) = &self.job else { return };
+        let token = match (&job.stage, &reply) {
+            (Stage::Working, Msg::Done(t, _))
+            | (Stage::Committing(_), Msg::Committed(t, _))
+            | (Stage::Installing, Msg::Installed(t, _)) => *t,
+            _ => return,
+        };
+        if token == job.request.token && self.deferred.is_none() {
+            self.deferred = Some(Box::new(reply));
+        }
+    }
+
+    pub(super) fn resume_reply(&mut self) -> Option<Msg> {
+        self.deferred.take().map(|reply| *reply)
     }
 
     pub(in crate::studio) fn building(&self) -> bool {

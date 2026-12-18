@@ -1,42 +1,52 @@
 # Frameworks
 
-A Rust-first framework for Godot 4.8: professional visual programming compiled ahead of time to native code, and a native Gameplay Ability System (GAS_Core).
+A Rust-first framework for Godot 4.8: professional visual programming compiled ahead of time to native code, and, later, a native Gameplay Ability System (GAS_Core).
 
-> **Status: early development.** The native visual editor and its semantic model are working. The compiler, the Godot integration for authored graphs and GAS_Core are not implemented yet. There is no release.
+> **Status: early development.** On Windows x86_64 the native editor, the compiler from graphs to a GDExtension, Build and Run, and basic native debugging work. GAS_Core is not implemented. There is no release.
 
 ## What works today
 
-A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model:
+A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model, and an ahead-of-time compiler for its graphs.
 
-- **Graph editing** — typed pins, execution and data connections, reroutes, multiple predecessors of one execution input, comment frames, multi-selection, clipboard, minimap, search across open graphs, back and forward between graphs, undo and redo.
-- **Declarations** — variables and locals, functions with parameters and results (pure or not), structures, enumerations, nested collections, classes with inheritance and members imported from other documents, signals, macros and collapsed graphs.
-- **Refactoring** — rename, signature and base-class changes, extract to function or macro, expand, find references and go to definition. A change that would remove something says what it removes before it is applied.
-- **Diagnostics** — type and reference problems, unreachable nodes, paths that never return, locals read before they are assigned, missing values and waiting inside a function, each with a code and a location.
-- **Documents** — versioned text format (`.fwdoc`), multiple open documents, recent files, recovery of unsaved work, detection of external changes and a reviewed three-way merge.
-- **Verification** — more than 700 automated tests across the model and the editor, strict Clippy policy and a locked dependency graph.
+- **Graph editing**: typed pins, execution and data connections, reroutes, multiple predecessors of one execution input, comment frames, multi-selection, clipboard, minimap, search across open graphs, back and forward between graphs, undo and redo.
+- **Declarations**: variables and locals, functions with parameters and results (pure or not), structures, enumerations, nested collections, classes with inheritance and members imported from other documents, signals, macros and collapsed graphs.
+- **Refactoring**: rename, signature and base-class changes, extract to function or macro, expand, find references and go to definition. A change that would remove something says what it removes before it is applied.
+- **Diagnostics**: type and reference problems, unreachable nodes, paths that never return, locals read before they are assigned, missing values and waiting inside a function, each with a code and a location.
+- **Documents**: versioned text format (`.fwdoc`), multiple open documents, recent files, recovery of unsaved work, detection of external changes and a reviewed three-way merge.
+- **Compilation**: graphs become Rust source and a GDExtension library. There is no runtime VM. Arithmetic faults, evaluation order, signals, waits, references and collections behave as fixed in [docs/Compiler_Semantics_ADR.md](docs/Compiler_Semantics_ADR.md). What the compiler does not accept is reported at its node.
+- **Build and Run**: Compile, Build (Debug or Release) and Run, in your Godot project or in the editor's sandbox. A library is activated only after the engine has loaded it. Installation writes its own files under `frameworks_generated`, registers the extension in `.godot/extension_list.cfg`, and can be repeated after an interruption. One session owns a project at a time.
+- **Debugging**: breakpoints on nodes, pause, continue, step into, over and out, and an instance filter. A run-time fault names its node.
+- **Verification**: more than 1,000 automated tests, a strict Clippy policy and a locked dependency graph.
 
 ## What does not work yet
 
-- Compiling graphs to Rust or to a GDExtension. The *Generated Rust* panel is a preview.
-- Run, Stop and the debugger, and any live connection to a Godot editor.
 - GAS_Core. It will be a direct port of [GAS_Engine](https://github.com/Malinicity/Godot_GAS_Engine/tree/89d829527a036e6b4610966087f993c6e98172b6).
+- Some commands are shown disabled: the Export entries, Watches, Call Stack, Profiler, Build Settings and Clear Breakpoints. The debugger reads word-sized locals only.
+- A node can have no executable line after optimization. A breakpoint there is reported as unavailable.
+- There is no live link to an open Godot editor: Run starts the game itself.
+- You export a finished game with Godot's exporter. The automated check covers a Windows debug and release export of a generated test game.
+- The canon's performance budget against handwritten Rust is not met on every workload in every run. See [docs/Editor_Retest.md](docs/Editor_Retest.md).
 - Screen-reader support on Windows is provided through AccessKit and verified with UI Automation; no full evaluation with Narrator or NVDA has been made. Display scales of 125% and 150% are verified on a single display; two displays with different scales have not been tried. Known limits are listed in [docs/editor-design.md](docs/editor-design.md).
-- Platforms other than Windows x86_64. No parity with Unreal Blueprint is claimed.
+- Windows x86_64 is the only platform. No parity with Unreal Blueprint is claimed.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
 | `crates/visual` | Graph model, semantics, authoring, history and the document format. No engine or UI dependencies. |
+| `crates/compiler` | Lowers a document to Rust source. |
+| `crates/builder` | Builds, checks, activates, installs and exports the generated library. |
+| `crates/debugger` | Native debugger for generated libraries. |
 | `crates/editor` | The native Iced editor. |
 | `crates/godot` | The GDExtension boundary (gdext 0.5.6, bindings generated from Godot 4.8). |
 | `xtask` | Local build and verification commands. |
 | `project` | Godot development project. |
-| `docs` | Technical canon, editor design and verification records. |
+| `docs` | Technical canon, compiler semantics, editor design and verification records. |
+| `artifacts` | Evidence of recorded verifications. |
 
 ## Getting started
 
-Requirements: Windows x86_64, Git, Rust through rustup (the repository pins 1.100.1) and Visual Studio Build Tools with *Desktop development with C++* and a Windows SDK. Godot is **not** needed to build or run the editor.
+Requirements: Windows x86_64, Git, Rust through rustup (the repository pins 1.100.1) and Visual Studio Build Tools with *Desktop development with C++* and a Windows SDK. Building the editor does not need Godot. Building or running a graph needs Godot 4.8 stable (Steam or official).
 
 ```powershell
 git clone https://github.com/Malinicity/Frameworks.git
@@ -49,6 +59,8 @@ cd Frameworks
 ```powershell
 cargo run --locked -p editor
 ```
+
+In **Edit > Preferences** choose the Godot executable and, to run inside a game, its project folder (the one with `project.godot`). Without a choice the editor takes the engine from `GDRUST_GODOT_BIN` and the project from `FRAMEWORKS_PROJECT`, and otherwise runs its own sandbox project. Stop the game before changing that project's settings on disk. The first build compiles the Godot bindings and takes much longer than the next ones.
 
 ## Verification
 
@@ -70,11 +82,17 @@ cargo lint
 cargo build --locked -p editor
 ```
 
-`cargo xtask visual` checks formatting, source limits and policy, Clippy and the tests of `visual`, `editor` and `xtask`. It does not build or run anything that needs Godot. Hosted CI is suspended; verification runs locally.
+`cargo xtask visual` checks formatting, the source limits of every crate, Clippy and the tests of `visual`, `editor` and `xtask`. It runs no engine: the editor tests that need one (the `with_engine` modules) are left out there and run with `cargo xtask test` and `cargo xtask verify`. `cargo lint` also covers the native crates and needs Godot. Hosted CI is suspended; verification runs locally.
+
+The whole suite also needs the official Godot 4.8 export templates, under `target/templates` or where `FRAMEWORKS_AOT_TEMPLATES` says. Without them the export test fails.
+
+```powershell
+cargo test --locked --workspace --all-features
+```
 
 ## Working with Godot
 
-The native boundary needs Godot 4.8 stable (Steam or official). The xtask commands look for it in this order: `--godot <path>`, `GDRUST_GODOT_BIN`, `GODOT_EXE`, the standard Steam installation, then `PATH`.
+The xtask commands look for Godot in this order: `--godot <path>`, `GDRUST_GODOT_BIN`, `GODOT_EXE`, the standard Steam installation, then `PATH`.
 
 Build the extension and open the development project:
 
@@ -107,12 +125,11 @@ Restart the IDE after setting it.
 - Rust only, for the implementation and for development tooling.
 - Ahead-of-time compilation; no runtime VM for authored graphs.
 - Hexagonal architecture: the model does not depend on the engine or the UI.
-- No `unwrap`/`expect` or formatting macros, and no source file over 450 lines.
+- No `unwrap`/`expect` or formatting macros, and no implementation file over 450 lines.
+- **The game must adapt to Frameworks and GAS_Core. Frameworks and GAS_Core must never be modified to adapt to a game.**
 
 The full rules, scope and roadmap are in the [technical canon](docs/Frameworks_Canon.md). The approved interface reference is [docs/Frameworks_Mockup.html](docs/Frameworks_Mockup.html).
 
 ## License
 
-[Frameworks Community Use License 1.0](LICENSE) permits royalty-free unmodified use in personal and commercial games. Modification and derivative-framework rights require a separate [Commercial Modification License](COMMERCIAL-LICENSE.md). See [third-party notices](THIRD_PARTY.md). Source-available, not OSI-approved open source.
-
-**The game must adapt to Frameworks and GAS_Core. Frameworks and GAS_Core must never be modified to adapt to a game.**
+Frameworks is licensed under the [Mozilla Public License 2.0](LICENSE). Third-party material keeps its own license: see the [third-party notices](THIRD_PARTY.md).

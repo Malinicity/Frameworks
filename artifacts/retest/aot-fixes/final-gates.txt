@@ -1,0 +1,5 @@
+diffcheck: exit 0, 0 s
+fmt: exit 0, 1 s
+visual: exit 0, 12 s
+lint: exit 0, 2 s
+build: exit 0, 4 s

@@ -94,6 +94,63 @@ impl Studio {
             .is_some_and(|held| held.properties().breakpoint)
     }
 
+    pub(super) fn report_missing_sites(&mut self, source: &super::Source) {
+        let mapped = self.run.sites.mapped();
+        for key in source.keys() {
+            let Some(open) = self.workspace.get(key) else {
+                continue;
+            };
+            let document = open.id().number();
+            for (graph, _) in open.authoring().graphs() {
+                let Some(session) = open.authoring().session(graph) else {
+                    continue;
+                };
+                for held in session
+                    .graph()
+                    .nodes()
+                    .filter(|node| node.properties().breakpoint)
+                {
+                    let node = held.id();
+                    if !mapped.contains(&(document, graph, node)) {
+                        self.build.lines.push(Line {
+                            level: Level::Warning,
+                            text: String::from(
+                                "Breakpoint unavailable: no executable line for this node",
+                            ),
+                            target: Some(Target::Node {
+                                document,
+                                graph,
+                                node,
+                            }),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn unresolved_lines(&mut self, missing: Vec<debugger::Breakpoint>) {
+        for point in missing {
+            let target = self
+                .run
+                .sites
+                .targets(&point.file, point.line)
+                .first()
+                .copied();
+            self.build.lines.push(Line {
+                level: Level::Warning,
+                text: [
+                    "Breakpoint partially resolved; no code at ",
+                    &point.file,
+                    ":",
+                    &point.line.to_string(),
+                ]
+                .concat(),
+                target,
+            });
+        }
+    }
+
     /// The breakpoints the documents hold, each as the lines of generated
     /// source its node became.
     pub(super) fn breakpoints(&self) -> Vec<Group> {

@@ -8,6 +8,14 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+/// How to move from the current source line.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Step {
+    Over,
+    Into,
+    Out,
+}
+
 /// How to start the process that loads the generated library.
 #[derive(Clone, Debug)]
 pub struct Launch {

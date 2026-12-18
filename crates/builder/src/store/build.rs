@@ -331,7 +331,7 @@ impl Store {
         let generations = self.root.join("generations");
         let staging = generations.join([number.to_string(), ".tmp".into()].concat());
         fs::create_dir(&staging)?;
-        paths::new_file(&staging.join(manifest::MARKER), b"frameworks-staging 1\n")?;
+        paths::new_file(&staging.join(manifest::MARKER), manifest::STAGING)?;
         let library = manifest::library_name(number);
         paths::ordinary(artifact, false)?;
         fs::copy(artifact, staging.join(&library))?;
@@ -362,17 +362,19 @@ impl Store {
         let staging = self.stage(artifact, &mut description)?;
         let number = description.number;
         // The store is not locked while the engine loads the library.
+        let mut moved = false;
         let published = (|| {
             let library = staging.join(&description.library.name);
             self.check_load(&description, &library, environment, rows, cancel)?;
             let _alone = self.exclusive()?;
             description.check_files(&staging, true)?;
             checkpoint(cancel)?;
-            fs::remove_file(staging.join(manifest::MARKER))?;
             fs::rename(&staging, self.directory(number))?;
+            moved = true;
+            fs::remove_file(self.directory(number).join(manifest::MARKER))?;
             Ok::<Generation, StoreError>(self.read(number)?)
         })();
-        if published.is_err() {
+        if published.is_err() && !moved {
             match fs::remove_dir_all(&staging) {
                 Ok(()) => {}
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {}

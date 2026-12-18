@@ -179,6 +179,14 @@ fn a_lost_or_damaged_receipt_falls_back_only_to_an_admitted_generation() -> Outc
         .find(|path| fs::read_to_string(path).is_ok_and(|text| text.starts_with("active-v1 2 ")))
         .ok_or("no second receipt")?;
     let held = fs::read(newest)?;
+    for bytes in [vec![0xff], vec![b'x'; 4097], b"active-v1 2 half".to_vec()] {
+        fs::write(newest, bytes)?;
+        let fallback = store.recover_active()?;
+        assert_eq!(fallback.generation, Some(first.clone()));
+        assert!(fallback.warning.is_some());
+        store.activate(&second)?;
+        assert_eq!(store.active()?, Some(second.clone()));
+    }
     fs::write(newest, "active-v1 2 half")?;
     assert_eq!(store.active()?, Some(first.clone()));
     fs::remove_file(newest)?;

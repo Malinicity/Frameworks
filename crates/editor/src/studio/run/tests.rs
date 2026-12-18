@@ -36,6 +36,7 @@ fn a_game_that_ends_is_reported_with_its_exit_code_and_the_session_closes() -> O
         launch("cmd", &["/c", "exit 3"]),
         Vec::new(),
         Arc::<Sites>::default(),
+        None,
     )?;
     let event = answer(&handle, Command::Resume);
     assert!(
@@ -59,6 +60,7 @@ fn a_program_that_cannot_start_is_reported_as_a_failure() -> Outcome {
         launch("no-such-program-for-the-game", &[]),
         Vec::new(),
         Arc::<Sites>::default(),
+        None,
     )?;
     let event = answer(&handle, Command::Resume);
     assert!(matches!(event, Some(Event::Failed(_))), "{event:?}");
@@ -111,7 +113,7 @@ fn run_starts_the_project_that_is_named_and_the_sandbox_only_when_none_is() -> O
     )?;
     assert_eq!(
         project::game_of(Some(own.clone().into_os_string()), sandbox.clone())?,
-        project::Game::Own(own)
+        project::Game::Own(builder::Project::capture(&own)?)
     );
     let bare = folder("bare", Some("[application]\nconfig/name=\"No scene\"\n"))?;
     let refused = project::game_of(Some(bare.into_os_string()), sandbox.clone());
@@ -146,7 +148,10 @@ fn a_main_scene_counts_only_when_the_application_section_names_one() -> Outcome 
     let text = "[application]\r\nrun/main_scene=\"uid://c8y2\"\r\n";
     let dir = folder("uid", Some(text))?;
     let answer = project::game_of(Some(dir.clone().into_os_string()), sandbox);
-    assert_eq!(answer, Ok(project::Game::Own(dir.clone())));
+    assert_eq!(
+        answer,
+        Ok(project::Game::Own(builder::Project::capture(&dir)?))
+    );
     assert_eq!(std::fs::read_to_string(dir.join("project.godot"))?, text);
     Ok(())
 }
@@ -187,5 +192,31 @@ fn the_instances_that_reached_a_breakpoint_are_listed_once_and_one_can_be_select
     }
     assert_eq!(studio.run.instances.len(), super::INSTANCES);
     assert_eq!(studio.run.instances.last(), Some(&99));
+    Ok(())
+}
+
+#[test]
+fn a_game_that_goes_on_is_no_longer_reported_as_held() -> Outcome {
+    let held = "Stopped · the game is held before the node acts";
+    for command in [
+        Msg::Resume,
+        Msg::Start,
+        Msg::StepOver,
+        Msg::StepInto,
+        Msg::StepOut,
+    ] {
+        let mut studio = Studio::new().map_err(|error| error.message())?;
+        studio.run.worker = Some(Handle::start(
+            launch("cmd", &["/c", "exit 0"]),
+            Vec::new(),
+            Arc::<Sites>::default(),
+            None,
+        )?);
+        studio.run.standing = Standing::Stopped;
+        studio.status = held;
+        drop(studio.update(Message::Run(command)));
+        assert_eq!(studio.run.standing, Standing::Running);
+        assert_eq!(studio.status, "Running · the game was resumed");
+    }
     Ok(())
 }

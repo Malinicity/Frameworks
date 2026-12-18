@@ -20,6 +20,13 @@ impl Studio {
         let task = self.handle(message);
         self.follow_declarations();
         self.watch_request();
+        let task = if self.files.dialog.is_none()
+            && let Some(reply) = self.build.resume_reply()
+        {
+            Task::batch([task, self.build_message(reply)])
+        } else {
+            task
+        };
         if !asked && matches!(self.files.dialog, Some(Dialog::Impact { .. })) {
             // A field behind the decision would otherwise capture Enter.
             return Task::batch([task, operation::focus(super::files::NO_FIELD_ID)]);
@@ -36,6 +43,31 @@ impl Studio {
         // dismisses nothing and is not held back by a pending decision.
         let message = match message {
             Message::Access(signal) => return self.assist(signal),
+            Message::Run(event @ (super::run::Msg::Event(..) | super::run::Msg::Stop)) => {
+                return self.run_message(event);
+            }
+            Message::Build(super::build::Msg::Cancel) => {
+                return self.build_message(super::build::Msg::Cancel);
+            }
+            Message::Build(
+                reply @ (super::build::Msg::Done(..)
+                | super::build::Msg::Committed(..)
+                | super::build::Msg::Installed(..)),
+            ) => {
+                if self.files.dialog.is_some() {
+                    self.build.defer(reply);
+                    return Task::none();
+                }
+                return self.build_message(reply);
+            }
+            Message::DismissPopup if self.files.dialog.is_some() => {
+                return self.file_action(Action::Cancel);
+            }
+            Message::File(Action::Cancel)
+                if self.files.dialog.is_some() && self.build.holding() =>
+            {
+                return self.file_action(Action::Cancel);
+            }
             other => other,
         };
         let report = matches!(&message, Message::File(action) if action.is_report());
@@ -365,16 +397,10 @@ impl Studio {
 /// and stopping, never changing a document, a preference or what is built.
 /// A shortcut or a menu key is judged by the message it becomes.
 fn leaves_the_build_alone(message: &Message) -> bool {
-    use super::{build, run};
+    use super::build;
     matches!(
         message,
-        Message::Build(
-            build::Msg::Cancel
-                | build::Msg::File(_)
-                | build::Msg::Committed(..)
-                | build::Msg::Installed(..)
-                | build::Msg::Done(..)
-        ) | Message::Run(run::Msg::Stop | run::Msg::Event(..))
+        Message::Build(build::Msg::File(_))
             | Message::Menu(_)
             | Message::Submenu(_)
             | Message::MenuKey(_)

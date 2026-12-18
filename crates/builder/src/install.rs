@@ -1,20 +1,23 @@
 //! Putting a generation where an engine project can load it.
 //!
 //! Everything written lives in one directory of the project that carries an
-//! ownership marker, plus one line of the engine's extension list. Nothing
-//! else in the project is read for its content, changed or removed.
+//! ownership marker, plus one line of the engine's extension list. An editor
+//! run also reads project.godot to identify the selected game.
 
 mod formats;
+mod list;
 mod transaction;
 
 use crate::manifest::hex;
 use crate::paths;
 use crate::store::Generation;
 use compiler::Fnv;
-use std::fs::{self, File};
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+mod project;
+pub use project::{Installed, Project};
 pub(crate) use transaction::Step;
 
 /// How the engine names the extension this installs.
@@ -44,6 +47,16 @@ pub(crate) fn extension_text(version: &str, library: &str) -> String {
 /// The extension list with this extension registered once, every other byte
 /// and the line ending convention of the file kept.
 fn registered(bytes: &[u8]) -> io::Result<Vec<u8>> {
+    let bytes = registration(bytes)?;
+    if bytes.len() as u64 > TEXT {
+        return Err(io::Error::other(
+            "the registered extension list exceeds 1 MiB",
+        ));
+    }
+    Ok(bytes)
+}
+
+fn registration(bytes: &[u8]) -> io::Result<Vec<u8>> {
     let held = std::str::from_utf8(bytes)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid extension list"))?;
     let lines = held.trim_start_matches('\u{feff}').lines().map(str::trim);
@@ -190,6 +203,34 @@ pub(crate) fn install_with(
     project: &Path,
     after: &dyn Fn(Step) -> io::Result<()>,
 ) -> io::Result<PathBuf> {
+    let ready = publish_locked(generation, project, None, after)?;
+    Ok(ready.library)
+}
+
+/// Own requires an existing pinned project. Sandbox has already been prepared.
+pub fn install_for_run(
+    generation: &Generation,
+    project: &Path,
+    own: Option<&Project>,
+) -> io::Result<Installed> {
+    if own.is_some_and(|held| held.dir() != project) {
+        return Err(io::Error::other("a different project was requested"));
+    }
+    if own.is_none() {
+        paths::ordinary(project, true)?;
+        if paths::read(&project.join(SANDBOX), TEXT)?.as_deref() != Some(SANDBOX_OWNER) {
+            return Err(io::Error::other("an unowned sandbox cannot be launched"));
+        }
+    }
+    publish_locked(generation, project, own, &|_| Ok(()))
+}
+
+fn publish_locked(
+    generation: &Generation,
+    project: &Path,
+    own: Option<&Project>,
+    after: &dyn Fn(Step) -> io::Result<()>,
+) -> io::Result<Installed> {
     generation.verify()?;
     let number = generation.number();
     let held = &generation.manifest().library;
@@ -201,7 +242,7 @@ pub(crate) fn install_with(
     if (bytes.len() as u64, sum.finish()) != (held.size, held.sum) {
         return Err(io::Error::other("the library changed while it was read"));
     }
-    let record = formats::Record {
+    let mut record = formats::Record {
         version: [&hex(held.sum), "-", &number.to_string()].concat(),
         number,
         identity: generation.identity().to_string(),
@@ -210,19 +251,25 @@ pub(crate) fn install_with(
     };
 
     let given = project;
-    let project = anchor(project)?;
+    let guard = own.map(Project::pin).transpose()?;
+    let project = match own {
+        Some(selected) => selected.dir().to_path_buf(),
+        None => anchor(project)?,
+    };
     legacy(&project)?;
     let engine = project.join(".godot");
     if paths::present(&engine)? {
         paths::ordinary(&engine, true)?;
     }
     let list = engine.join("extension_list.cfg");
-    let held = paths::read(&list, TEXT)?;
-    let wanted = registered(listed(&held))?;
-    if !paths::present(&project.join(OWNED))? && held.as_deref() == Some(wanted.as_slice()) {
-        return Err(io::Error::other(
-            "the extension list names a Frameworks extension that is not installed",
-        ));
+    if !paths::present(&project.join(OWNED))? {
+        let held = paths::read(&list, TEXT)?;
+        let wanted = registered(listed(&held))?;
+        if held.as_deref() == Some(wanted.as_slice()) {
+            return Err(io::Error::other(
+                "the extension list names a Frameworks extension that is not installed",
+            ));
+        }
     }
 
     paths::claim(&project.join(OWNED), "owner", OWNER, |staged| {
@@ -231,12 +278,11 @@ pub(crate) fn install_with(
     })?;
     let owned = owned_tree(&project)?;
     let state = owned.join("state");
-    let lock = File::options()
-        .create(true)
-        .write(true)
-        .truncate(false)
-        .open(state.join("lock"))?;
-    lock.lock()?;
+    let lock = crate::store::lock_file(state.join("lock"))?;
+    lock.try_lock().map_err(|err| match err {
+        fs::TryLockError::WouldBlock => io::Error::other("another session owns this project"),
+        fs::TryLockError::Error(error) => error,
+    })?;
     let engine = paths::descend(&project, ".godot")?;
     let target = transaction::Target {
         descriptor: owned.join(EXT),
@@ -246,9 +292,28 @@ pub(crate) fn install_with(
         owned: owned.clone(),
     };
     target.recover()?;
+    // A legacy interruption could leave the original directory empty and its
+    // complete DLL in state. Never adopt or remove that empty directory.
+    let previous = owned.join(&record.version);
+    if paths::present(&previous)? {
+        paths::ordinary(&previous, true)?;
+        if fs::read_dir(&previous)?.next().is_none()
+            && paths::read(&state.join(&library), record.size)?.as_deref() == Some(bytes.as_slice())
+        {
+            record.version = [&hex(held.sum), "-0", &number.to_string()].concat();
+        }
+    }
     target.publish(&record, &library, &bytes, after)?;
     // Spelled from the path the caller gave, without the canonical prefix.
-    Ok(given.join(OWNED).join(&record.version).join(library))
+    Ok(Installed {
+        descriptor: extension_text(&record.version, &library).into_bytes(),
+        library: given.join(OWNED).join(&record.version).join(library),
+        _lock: lock,
+        project: own.cloned(),
+        _guard: guard,
+        size: record.size,
+        sum: record.sum,
+    })
 }
 
 /// The text of a list that may not be there.
