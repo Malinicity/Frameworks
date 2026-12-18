@@ -8,6 +8,7 @@ pub enum Level {
     Error,
     Warning,
     Note,
+    Help,
 }
 
 /// A place in a generated file, as rustc reports it.
@@ -16,6 +17,15 @@ pub struct Place {
     pub start: u32,
     pub end: u32,
     pub line: u32,
+}
+
+/// A span that is not the primary one: another place the message is about,
+/// with the label rustc gives it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Located {
+    pub file: String,
+    pub place: Place,
+    pub label: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -27,6 +37,10 @@ pub struct Diagnostic {
     /// The primary span, with the file it is in.
     pub file: Option<String>,
     pub place: Option<Place>,
+    /// The other spans of the message.
+    pub secondary: Vec<Located>,
+    /// The notes and helps rustc attaches, with their own spans.
+    pub children: Vec<Diagnostic>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -44,26 +58,42 @@ fn level(name: &str) -> Level {
     match name {
         "error" | "error: internal compiler error" => Level::Error,
         "warning" => Level::Warning,
+        "help" => Level::Help,
         _ => Level::Note,
     }
+}
+
+fn place_of(span: &Json) -> Option<Place> {
+    Some(Place {
+        start: span.get("byte_start")?.index()?,
+        end: span.get("byte_end")?.index()?,
+        line: span.get("line_start")?.index()?,
+    })
 }
 
 fn diagnostic(message: &Json) -> Option<Diagnostic> {
     let text = message.get("message")?.text()?;
     let named = message.get("level")?.text()?;
-    let primary = message
-        .get("spans")?
-        .list()
-        .iter()
-        .find(|span| span.get("is_primary").and_then(Json::boolean) == Some(true));
-    let place = primary.and_then(|span| {
-        Some(Place {
-            start: span.get("byte_start")?.index()?,
-            end: span.get("byte_end")?.index()?,
-            line: span.get("line_start")?.index()?,
-        })
-    });
+    let spans = message.get("spans")?.list();
+    let is_primary = |span: &&Json| span.get("is_primary").and_then(Json::boolean) == Some(true);
+    let primary = spans.iter().find(is_primary);
+    let place = primary.and_then(place_of);
     let file = primary.and_then(|span| span.get("file_name")?.text().map(String::from));
+    let secondary = spans
+        .iter()
+        .filter(|span| !is_primary(span))
+        .filter_map(|span| {
+            Some(Located {
+                file: String::from(span.get("file_name")?.text()?),
+                place: place_of(span)?,
+                label: span.get("label").and_then(Json::text).map(String::from),
+            })
+        })
+        .collect();
+    let children = match message.get("children") {
+        Some(held) => held.list().iter().filter_map(diagnostic).collect(),
+        None => Vec::new(),
+    };
     let rendered = match message.get("rendered").and_then(Json::text) {
         Some(full) => full,
         None => text,
@@ -77,6 +107,8 @@ fn diagnostic(message: &Json) -> Option<Diagnostic> {
         rendered: String::from(rendered),
         file,
         place,
+        secondary,
+        children,
     })
 }
 

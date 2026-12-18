@@ -1,105 +1,134 @@
    Compiling builder v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\builder)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.92s
+   Compiling compiler v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\compiler)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.62s
      Running unittests src\lib.rs (target\debug\build\builder/128de6ef60a1bc77\out\builder-128de6ef60a1bc77.exe)
 
-running 7 tests
+running 11 tests
 test tests::a_build_is_not_a_success_without_its_finishing_evidence ... ok
 test tests::a_diagnostic_without_a_span_is_kept_and_unplaced ... ok
 test tests::a_diagnostic_keeps_its_primary_span_in_utf8_bytes_and_its_full_text ... ok
-test tests::broken_text_is_refused_instead_of_guessed ... ok
 test tests::only_the_game_crates_own_library_is_the_artifact ... ok
-test tests::what_cargo_adds_later_is_tolerated ... ok
 test tests::escapes_decode_to_the_characters_they_name ... ok
+test tests::broken_text_is_refused_instead_of_guessed ... ok
+test tests::secondary_spans_and_children_are_kept_with_their_own_places ... ok
+test tests::what_cargo_adds_later_is_tolerated ... ok
+test tests::opening_a_store_leaves_the_staging_of_a_live_publication_alone ... ok
+test tests::a_build_is_identified_by_its_lockfile_toolchain_and_options ... ok
+test tests::a_process_that_failed_is_not_a_success_even_without_an_error_message ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
 
      Running tests\cancel.rs (target\debug\build\builder/85dce32c4f5fb3c3\out\cancel-85dce32c4f5fb3c3.exe)
 
 running 1 test
 test cancelling_a_build_that_is_compiling_leaves_no_compiler_running ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.06s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.38s
 
      Running tests\debug.rs (target\debug\build\builder/42227cd04dd85529\out\debug-42227cd04dd85529.exe)
 
 running 4 tests
 test the_instance_that_a_handler_runs_for_is_known_at_the_stop ... ok
 test a_breakpoint_stops_before_the_node_acts_and_step_and_continue_follow ... ok
-test a_running_process_pauses_on_request_and_continues ... ok
 test a_pause_asked_from_another_thread_stops_a_run_that_has_no_end ... ok
+test a_running_process_pauses_on_request_and_continues ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.86s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.26s
 
      Running tests\native.rs (target\debug\build\builder/7c63ed41b83adf60\out\native-7c63ed41b83adf60.exe)
 
-running 5 tests
+running 9 tests
 test a_paused_tree_does_not_advance_a_wait_and_it_resumes_when_the_tree_runs_again ... ok
-test recursion_with_large_frames_faults_on_the_stack_margin_and_the_engine_keeps_running ... ok
+test a_wait_of_no_time_resumes_at_the_next_processing_step_never_in_the_same_one ... ok
+test every_listener_hears_a_signal_even_when_one_calls_back_into_the_emitter ... ok
+test recursion_with_large_frames_faults_on_the_stack_margin_and_the_engine_keeps_running has been running for over 60 seconds
+test the_boundary_keeps_the_depth_limit_for_leaf_calls_refuses_non_finite_floats_and_says_why_it_failed has been running for over 60 seconds
 test the_debug_library_runs_in_the_engine_as_the_graph_says has been running for over 60 seconds
+test the_main_scene_of_a_project_of_its_own_runs_against_the_installed_library has been running for over 60 seconds
 test the_release_library_runs_in_the_engine_as_the_graph_says has been running for over 60 seconds
 test waits_resume_in_creation_order_overflow_faults_and_a_destroyed_owner_never_resumes has been running for over 60 seconds
+test the_boundary_keeps_the_depth_limit_for_leaf_calls_refuses_non_finite_floats_and_says_why_it_failed ... ok
 test the_debug_library_runs_in_the_engine_as_the_graph_says ... ok
+test recursion_with_large_frames_faults_on_the_stack_margin_and_the_engine_keeps_running ... ok
+test the_main_scene_of_a_project_of_its_own_runs_against_the_installed_library ... ok
 test the_release_library_runs_in_the_engine_as_the_graph_says ... ok
 test waits_resume_in_creation_order_overflow_faults_and_a_destroyed_owner_never_resumes ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 120.91s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 171.34s
 
      Running tests\perf.rs (target\debug\build\builder/9e5832a248e19cbd\out\perf-9e5832a248e19cbd.exe)
 
 running 1 test
 test generated_functions_are_measured_against_handwritten_rust ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 25.16s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.02s
+
+     Running tests\safety.rs (target\debug\build\builder/2a7403cde3ce1068\out\safety-2a7403cde3ce1068.exe)
+
+running 4 tests
+test a_generated_file_that_leaves_its_crate_is_refused_before_anything_is_written ... ok
+test a_crate_directory_replaced_by_a_junction_is_not_followed ... ok
+test an_installation_that_cannot_complete_leaves_the_project_as_it_was ... ok
+test a_modified_or_truncated_library_is_not_trusted_activated_or_installed ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.34s
 
      Running tests\store.rs (target\debug\build\builder/1afa7a51cea1643d\out\store-1afa7a51cea1643d.exe)
 
 running 3 tests
 test a_cancelled_build_publishes_nothing ... ok
-test a_failed_build_keeps_the_last_good_generation_and_points_at_the_node ... ok
 test an_interrupted_publication_is_discarded_and_a_lost_pointer_falls_back ... ok
+test a_failed_build_keeps_the_last_good_generation_and_points_at_the_node ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 46.23s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 36.90s
 
      Running unittests src\lib.rs (target\debug\build\compiler/06adf7553f442439\out\compiler-06adf7553f442439.exe)
 
-running 10 tests
-test verify::tests::a_call_to_a_function_that_is_gone_is_refused ... ok
+running 12 tests
 test verify::tests::a_branch_on_something_that_is_not_a_boolean_is_refused ... ok
+test verify::tests::a_call_to_a_function_that_is_gone_is_refused ... ok
+test verify::tests::a_local_that_does_not_exist_is_refused ... ok
 test verify::tests::a_jump_to_a_block_that_does_not_exist_is_refused ... ok
-test verify::tests::a_local_written_with_a_value_of_another_type_is_refused ... ok
-test verify::tests::a_return_that_does_not_match_the_signature_is_refused ... ok
-test verify::tests::a_valid_function_is_accepted ... ok
+test verify::tests::a_collection_operation_is_checked_for_operands_and_results ... ok
+test verify::tests::a_local_read_before_any_path_wrote_it_is_refused ... ok
 test verify::tests::an_operand_of_the_wrong_type_is_refused ... ok
 test verify::tests::a_structure_that_is_not_declared_is_refused ... ok
+test verify::tests::a_valid_function_is_accepted ... ok
+test verify::tests::a_return_that_does_not_match_the_signature_is_refused ... ok
+test verify::tests::a_local_written_with_a_value_of_another_type_is_refused ... ok
 test verify::tests::an_entry_that_does_not_exist_is_refused ... ok
-test verify::tests::a_local_that_does_not_exist_is_refused ... ok
 
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests\cases\main.rs (target\debug\build\compiler/92086a91a6edab07\out\cases-92086a91a6edab07.exe)
 
-running 18 tests
-test refusals::a_constant_without_a_value_is_refused ... ok
+running 24 tests
 test refusals::nodes_outside_any_function_are_refused_instead_of_dropped ... ok
-test refusals::a_variable_of_the_document_has_no_instance_to_live_in ... ok
 test refusals::inheritance_between_compiled_classes_is_refused_not_ignored ... ok
-test refusals::a_signal_of_the_document_has_no_instance_to_emit_it ... ok
-test refusals::sample_gameplay_nodes_are_refused_at_the_node ... ok
-test refusals::a_comparison_that_states_no_operator_is_refused ... ok
 test refusals::a_wait_that_a_function_can_reach_is_refused_by_the_analysis ... ok
+test refusals::a_variable_of_the_document_has_no_instance_to_live_in ... ok
+test refusals::a_signal_of_the_document_has_no_instance_to_emit_it ... ok
+test refusals::a_comparison_that_states_no_operator_is_refused ... ok
+test refusals::sample_gameplay_nodes_are_refused_at_the_node ... ok
 test refusals::a_wait_on_the_path_of_an_event_function_entry_is_refused ... ok
-test refusals::a_loop_entered_at_two_nodes_is_refused_as_irreducible ... ok
-test refusals::a_function_called_like_a_word_of_rust_is_compiled ... ok
 test refusals::two_names_the_engine_would_see_as_one_are_refused ... ok
-test refusals::a_name_the_engine_would_see_rewritten_is_refused ... ok
+test refusals::a_loop_entered_at_two_nodes_is_refused_as_irreducible ... ok
+test refusals::a_constant_without_a_value_is_refused ... ok
+test refusals::a_function_called_like_a_word_of_rust_is_compiled ... ok
 test first::a_sum_is_checked_and_its_fault_site_leads_back_to_the_node ... ok
+test refusals::a_function_cannot_take_the_name_of_a_method_the_facade_adds ... ok
+test refusals::a_name_the_engine_would_see_rewritten_is_refused ... ok
+test refusals::a_chain_within_the_bound_compiles ... ok
+test refusals::a_chain_of_pure_nodes_longer_than_the_compiler_can_follow_is_refused_at_a_node ... ok
+test scale::compiling_grows_in_step_with_the_document_and_the_sizes_are_recorded ... ok
+test first::a_node_with_two_outputs_is_worked_out_once_per_arrival_however_many_are_read ... ok
 test first::a_loop_that_asks_a_constant_set_never_builds_it ... ok
 test first::the_behaviour_corpus_compiles_to_every_generated_file ... ok
+test first::nothing_a_node_produced_is_unsafe_and_the_two_unsafe_places_are_named ... ok
 test first::the_same_documents_always_give_the_same_source_and_the_same_map ... ok
-test first::a_function_that_can_start_nothing_has_no_activation_to_count has been running for over 60 seconds
 test first::a_function_that_can_start_nothing_has_no_activation_to_count ... ok
 
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 68.88s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 55.81s
 
      Running unittests src\lib.rs (target\debug\build\debugger/c441660eb6b34b09\out\debugger-c441660eb6b34b09.exe)
 
@@ -111,43 +140,43 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
      Running unittests src\main.rs (target\debug\build\editor/d317bfa3345f5ef5\out\editor-d317bfa3345f5ef5.exe)
 
-running 371 tests
-test access::collect::tests::a_button_is_named_by_its_text_and_presses_its_message ... ok
-test access::collect::tests::a_choice_offers_one_button_per_value ... ok
+running 379 tests
 test access::collect::tests::a_checkbox_reports_whether_it_is_checked ... ok
 test access::collect::tests::a_declared_name_names_a_button_that_only_draws_an_icon ... ok
-test access::collect::tests::a_dialog_leaves_nothing_behind_it_reachable ... ok
-test access::collect::tests::every_published_node_is_reachable_from_the_root ... ok
+test access::collect::tests::a_choice_offers_one_button_per_value ... ok
+test access::collect::tests::a_button_without_a_message_is_disabled ... ok
+test access::collect::tests::a_button_is_named_by_its_text_and_presses_its_message ... ok
+test access::collect::tests::a_control_keeps_its_identity_when_another_appears ... ok
+test access::collect::tests::a_text_field_reports_its_name_its_text_and_the_focus ... ok
+test access::collect::tests::loose_text_is_read_and_decoration_is_not ... ok
+test access::collect::tests::equal_controls_have_distinct_identities ... ok
 test access::collect::tests::scrolled_content_is_placed_where_it_is_drawn ... ok
-test graph::geometry::placement::tests::an_occupied_place_yields_the_same_clear_one_every_time ... ok
-test graph::geometry::tests::repeated_selection_below_reaches_every_stacked_node ... ok
+test access::collect::tests::every_published_node_is_reachable_from_the_root ... ok
+test graph::geometry::placement::tests::a_clear_preferred_place_is_kept ... ok
+test graph::frames::tests::every_kind_fits_a_valid_comment_frame ... ok
+test graph::gesture::camera::tests::a_graph_that_is_shown_again_has_the_view_it_was_left_with ... ok
+test access::collect::tests::a_dialog_leaves_nothing_behind_it_reachable ... ok
 test graph::context::layering_tests::wire_painted_over_a_frame_header_owns_the_context ... ok
 test graph::arrangement::tests::align_and_distribute_share_rendered_bounds ... ok
-test graph::context::distance_tests::closer_wire_wins_over_newer_nearby_wire ... ok
-test graph::context::tests::coincident_wire_context_targets_topmost_identity ... ok
-test graph::geometry::declared::a_connection_to_a_missing_declaration_still_has_a_projection ... ok
-test graph::frames::tests::every_kind_fits_a_valid_comment_frame ... ok
 test graph::frames::tests::each_catalog_member_moves_once_and_survives_resize_and_deletion ... ok
-test graph::geometry::placement::tests::a_clear_preferred_place_is_kept ... ok
-test graph::geometry::tests::covered_pin_cannot_intercept_top_node ... ok
-test access::collect::tests::a_text_field_reports_its_name_its_text_and_the_focus ... ok
-test graph::geometry::tests::paint_bounds_contain_pins_and_shadow_without_widening_hits ... ok
-test access::collect::tests::equal_controls_have_distinct_identities ... ok
-test access::collect::tests::a_button_without_a_message_is_disabled ... ok
-test access::collect::tests::a_control_keeps_its_identity_when_another_appears ... ok
-test graph::geometry::tests::nearest_pin_wins_when_hot_zones_overlap ... ok
-test graph::gesture::camera::tests::a_graph_that_is_shown_again_has_the_view_it_was_left_with ... ok
-test access::collect::tests::loose_text_is_read_and_decoration_is_not ... ok
-test graph::gesture::camera::tests::staying_on_a_graph_changes_nothing ... ok
 test graph::gesture::camera::tests::the_fit_requested_for_a_graph_coming_forward_leaves_its_kept_view_alone ... ok
-test graph::gesture::tests::clicking_a_pin_without_dragging_is_not_a_rejection ... ok
-test graph::geometry::placement::tests::a_full_column_is_left_after_a_bounded_search ... ok
+test graph::context::distance_tests::closer_wire_wins_over_newer_nearby_wire ... ok
+test graph::geometry::tests::repeated_selection_below_reaches_every_stacked_node ... ok
+test graph::geometry::tests::paint_bounds_contain_pins_and_shadow_without_widening_hits ... ok
+test graph::geometry::declared::a_connection_to_a_missing_declaration_still_has_a_projection ... ok
+test graph::geometry::placement::tests::an_occupied_place_yields_the_same_clear_one_every_time ... ok
+test graph::gesture::camera::tests::staying_on_a_graph_changes_nothing ... ok
 test graph::gesture::tests::body_hits_match_painted_bounds_at_every_admitted_scale ... ok
+test graph::gesture::tests::clicking_a_pin_without_dragging_is_not_a_rejection ... ok
+test graph::geometry::tests::nearest_pin_wins_when_hot_zones_overlap ... ok
 test graph::gesture::tests::every_pin_of_every_kind_is_hit_at_every_admitted_scale ... ok
+test graph::geometry::placement::tests::a_full_column_is_left_after_a_bounded_search ... ok
+test graph::geometry::tests::covered_pin_cannot_intercept_top_node ... ok
 test graph::gesture::tests::marquee_released_outside_the_canvas_selects_up_to_the_edge ... ok
+test graph::context::tests::coincident_wire_context_targets_topmost_identity ... ok
 test graph::gesture::tests::minimap_occludes_context_targets ... ok
-test graph::gesture::tests::move_released_outside_the_canvas_is_cancelled ... ok
 test graph::gesture::tests::minimap_occludes_link_targets ... ok
+test graph::gesture::tests::move_released_outside_the_canvas_is_cancelled ... ok
 test graph::gesture::tests::selection::a_control_marquee_removes ... ok
 test graph::gesture::tests::selection::a_control_shift_marquee_toggles ... ok
 test graph::gesture::tests::selection::a_plain_marquee_replaces ... ok
@@ -155,336 +184,344 @@ test graph::gesture::tests::selection::a_shift_marquee_adds ... ok
 test graph::gesture::tests::selection::alt_click_on_a_pin_breaks_its_connections_and_starts_no_wire ... ok
 test graph::gesture::tests::selection::an_empty_click_with_a_modifier_keeps_the_selection ... ok
 test graph::gesture::tests::selection::control_click_toggles_the_node ... ok
-test graph::gesture::tests::selection::shift_click_adds_the_node ... ok
 test graph::gesture::tests::wheel_zoom_keeps_the_world_point_under_the_cursor ... ok
+test graph::gesture::tests::selection::shift_click_adds_the_node ... ok
 test graph::gesture::tests::window_focus_loss_cancels_the_gesture_and_keeps_keyboard_focus ... ok
 test graph::gesture::tests::wiring::a_control_drag_between_two_outputs_asks_to_move_the_connections ... ok
 test graph::gesture::tests::wiring::a_control_drag_to_the_other_side_is_refused ... ok
 test graph::gesture::tests::wiring::a_double_click_on_a_node_asks_for_its_definition ... ok
-test graph::gesture::tests::wiring::a_wire_released_on_a_pin_of_another_type_reports_both_ends ... ok
 test graph::gesture::tests::wiring::a_double_click_on_a_wire_asks_for_a_reroute ... ok
-test graph::gesture::tests::wiring::a_wire_released_outside_the_canvas_asks_for_nothing ... ok
+test graph::gesture::tests::wiring::a_wire_released_on_a_pin_of_another_type_reports_both_ends ... ok
 test graph::gesture::tests::wiring::a_wire_released_on_empty_canvas_asks_for_a_node ... ok
+test graph::gesture::tests::wiring::a_wire_released_outside_the_canvas_asks_for_nothing ... ok
 test graph::paint::layers::tests::a_selection_outline_stays_below_the_node_that_covers_it ... ok
 test graph::paint::layers::tests::disjoint_nodes_share_a_level ... ok
 test graph::paint::layers::tests::distinct_overlaps_beyond_sixty_four_keep_painter_order ... ok
 test graph::paint::layers::tests::fully_covered_text_adds_no_level ... ok
-test graph::paint::layers::tests::pins_and_shadows_order_without_adding_levels ... ok
 test graph::paint::layers::tests::rounded_corners_do_not_hide_text ... ok
-test graph::paint::layers::tests::translucent_bodies_hide_nothing ... ok
+test graph::paint::layers::tests::pins_and_shadows_order_without_adding_levels ... ok
 test graph::paint::layers::tests::independent_pairs_do_not_add_up ... ok
 test graph::paint::tests::covering_bodies_are_opaque ... ok
 test graph::paint::layers::tests::exhausted_budgets_stay_conservative ... ok
 test graph::shapes::defaults::tests::input_without_a_sharing_output_uses_the_right_edge ... ok
+test graph::paint::layers::tests::translucent_bodies_hide_nothing ... ok
 test storage::journal::recover::tests::an_entry_that_cannot_be_described_does_not_hide_the_others ... ok
 test storage::tests::a_draft_whose_bytes_were_never_read_authorizes_nothing ... ok
-test graph::geometry::declared::a_tall_call_projects_every_pin_by_identity_before_and_after_reordering ... ok
-test storage::tests::an_unchanged_damaged_draft_can_be_taken_for_discarding ... ok
-test storage::tests::a_damaged_draft_replaced_by_another_damaged_draft_is_not_taken ... ok
-test storage::tests::journal::a_folder_that_was_never_used_has_nothing_to_recover ... ok
-test storage::tests::a_staging_file_left_by_a_crash_does_not_affect_the_document ... ok
 test storage::tests::a_failed_claim_leaves_both_names_as_they_were ... ok
-test graph::paint::layers::tests::replanning_reuses_reserved_storage ... ok
+test storage::tests::a_damaged_draft_replaced_by_another_damaged_draft_is_not_taken ... ok
+test graph::geometry::declared::a_tall_call_projects_every_pin_by_identity_before_and_after_reordering ... ok
+test storage::tests::journal::a_folder_that_was_never_used_has_nothing_to_recover ... ok
+test storage::tests::an_unchanged_damaged_draft_can_be_taken_for_discarding ... ok
 test storage::tests::aliases_of_one_file_resolve_to_one_path ... ok
-test storage::tests::a_returned_claim_never_replaces_a_newer_file ... ok
+test storage::tests::a_staging_file_left_by_a_crash_does_not_affect_the_document ... ok
+test graph::paint::layers::tests::replanning_reuses_reserved_storage ... ok
 test graph::paint::layers::tests::mixed_projections_satisfy_the_painter_contract ... ok
-test storage::tests::drafts_roundtrip_repeatedly_and_detect_damage ... ok
-test storage::tests::a_draft_that_changed_since_it_was_offered_is_not_claimed ... ok
-test storage::tests::journal::a_full_disk_while_staging_the_second_document_refuses_the_whole_set ... ok
-test storage::tests::long_paths_roundtrip ... ok
-test storage::tests::journal::one_destination_changed_by_another_program_refuses_the_whole_set ... ok
-test storage::tests::publication::a_destination_locked_by_windows_is_reported_and_kept ... ok
+test storage::tests::a_returned_claim_never_replaces_a_newer_file ... ok
 test storage::tests::only_one_of_two_claimants_gets_an_abandoned_draft ... ok
-test storage::tests::publication::a_failed_cleanup_is_reported_with_the_original_error ... ok
-test storage::tests::journal::a_failure_before_any_document_is_replaced_is_a_refusal ... ok
+test storage::tests::long_paths_roundtrip ... ok
+test storage::tests::drafts_roundtrip_repeatedly_and_detect_damage ... ok
+test storage::tests::journal::a_full_disk_while_staging_the_second_document_refuses_the_whole_set ... ok
+test storage::tests::a_draft_that_changed_since_it_was_offered_is_not_claimed ... ok
+test storage::tests::journal::one_destination_changed_by_another_program_refuses_the_whole_set ... ok
 test storage::tests::publication::a_new_file_never_replaces_an_existing_one ... ok
+test storage::tests::publication::a_failed_cleanup_is_reported_with_the_original_error ... ok
+test storage::tests::publication::a_destination_locked_by_windows_is_reported_and_kept ... ok
 test storage::tests::publication::a_link_that_cannot_be_probed_is_unknown_rather_than_distinct ... ok
-test storage::tests::journal::a_damaged_journal_is_reported_and_nothing_is_replaced ... ok
-test storage::tests::journal::a_set_is_published_whole_and_leaves_nothing_behind ... ok
+test storage::tests::journal::a_failure_before_any_document_is_replaced_is_a_refusal ... ok
 test storage::tests::publication::a_staging_name_owned_by_someone_else_is_never_removed ... ok
-test storage::tests::journal::a_conflict_is_reported_once ... ok
-test storage::tests::journal::a_journal_another_editor_is_working_on_is_left_alone ... ok
-test storage::tests::publication::a_read_only_destination_is_reported_and_kept ... ok
 test storage::tests::publication::a_volume_without_hard_links_gets_no_placeholder ... ok
-test storage::tests::journal::a_set_stopped_between_documents_is_finished_by_recovery ... ok
+test storage::tests::journal::a_conflict_is_reported_once ... ok
+test storage::tests::journal::a_damaged_journal_is_reported_and_nothing_is_replaced ... ok
+test storage::tests::publication::a_read_only_destination_is_reported_and_kept ... ok
 test storage::tests::publication::an_external_change_or_removal_is_a_conflict ... ok
 test storage::tests::publication::an_observation_is_a_permission_for_that_content_only ... ok
 test storage::tests::publication::a_failure_after_the_commit_is_a_saved_file_with_a_warning ... ok
+test storage::tests::journal::a_journal_another_editor_is_working_on_is_left_alone ... ok
+test storage::tests::journal::a_set_is_published_whole_and_leaves_nothing_behind ... ok
+test storage::tests::journal::a_set_stopped_between_documents_is_finished_by_recovery ... ok
 test storage::tests::journal::recovery_replaces_nothing_when_a_document_was_edited_since ... ok
 test storage::tests::publication::hard_links_are_the_same_file_and_copies_are_not ... ok
-test storage::tests::recovery::a_journal_folder_that_cannot_be_listed_is_reported ... ok
 test storage::tests::journal::recovery_waits_for_a_document_that_is_still_locked ... ok
-test storage::tests::recovery::a_folder_without_an_origin_completes_nothing ... ok
 test storage::tests::publication::no_writer_fits_between_validation_and_replacement ... ok
+test storage::tests::recovery::a_folder_without_an_origin_completes_nothing ... ok
+test storage::tests::recovery::a_journal_folder_that_cannot_be_listed_is_reported ... ok
 test storage::tests::publication::publishes_loads_and_replaces_without_leftovers ... ok
+test storage::tests::recovery::a_decision_cannot_name_a_file_outside_the_folder_of_journals ... ok
 test storage::tests::recovery::a_journal_cannot_consume_a_file_that_is_not_its_staging_file ... ok
 test storage::tests::recovery::a_journal_cannot_publish_bytes_that_are_not_a_document ... ok
-test storage::tests::recovery::a_decision_cannot_name_a_file_outside_the_folder_of_journals ... ok
 test storage::tests::recovery::a_journal_cannot_replace_a_file_that_is_not_a_document ... ok
 test storage::tests::recovery::a_journal_cannot_name_a_destination_through_parent_folders ... ok
 test storage::tests::recovery::a_journal_cannot_take_the_staging_file_of_another_document ... ok
 test storage::tests::recovery::a_journal_cannot_take_a_staging_file_from_another_folder ... ok
-test studio::assist::tests::a_connection_is_removed_and_made_again_by_activating_controls ... ok
-test studio::assist::tests::a_node_is_described_with_its_pins_and_what_feeds_them ... ok
-test studio::assist::tests::a_provider_that_cannot_be_attached_is_reported ... ok
-test storage::tests::recovery::a_record_that_names_its_folder_and_describes_a_save_is_completed ... ok
-test storage::tests::rejected_files_are_left_byte_for_byte ... ok
-test studio::assist::tests::publishing_the_tree_leaves_an_open_menu_open ... ok
-test studio::assist::tests::activating_the_same_pin_twice_abandons_the_connection ... ok
-test storage::tests::recovery::a_record_damaged_after_it_was_shown_is_not_acted_on ... ok
-test studio::assist::tests::an_incompatible_pin_is_refused_with_a_reason ... ok
-test storage::tests::publication::every_failing_step_keeps_the_original_and_cleans_staging ... ok
-test studio::commands::tests::refused_paste_preserves_cascade_selection_and_history ... ok
-test storage::tests::recovery::a_record_that_names_no_folder_is_never_acted_on ... ok
-test studio::build::tests::the_profile_is_chosen_and_a_build_that_is_not_running_cannot_be_canceled ... ok
-test studio::build::tests::a_document_the_compiler_refuses_says_where_and_leads_to_the_node ... ok
-test storage::tests::recovery::every_save_of_a_set_names_the_folder_it_was_written_for ... ok
-test storage::tests::recovery::a_record_written_for_another_folder_is_never_acted_on ... ok
-test studio::commands::tests::repeated_paste_offsets_without_changing_context_position ... ok
-test storage::tests::recovery::a_record_whose_destination_is_not_a_document_removes_nothing ... ok
-test studio::declare::tests::a_member_without_a_value_leads_to_its_declaration ... ok
-test studio::declare::tests::a_literal_is_edited_from_the_inspector_as_one_history_step ... ok
-test studio::declare::tests::an_invalid_name_is_explained_and_changes_nothing ... ok
-test studio::declare::tests::a_reference_can_be_given_null_as_its_default ... ok
-test studio::declare::tests::a_change_that_cuts_connections_waits_for_a_decision ... ok
-test studio::declare::tests::a_variable_is_created_named_typed_and_given_a_default ... ok
-test studio::declare::tests::a_new_function_opens_its_body_with_an_entry ... ok
-test studio::declare::tests::a_return_added_to_a_body_covers_neither_the_entry_nor_another_return ... ok
-test studio::declare::tests::a_value_that_does_not_parse_as_the_declared_type_is_refused ... ok
-test studio::declare::tests::confirming_the_decision_gives_the_focus_back ... ok
-test studio::declare::tests::diagnostics_follow_every_change_and_clear_when_fixed ... ok
-test graph::gesture::tests::hover::a_connection_under_the_pointer_names_its_ends ... ok
-test graph::paint::tests::collapsed_stacks_keep_identities_through_group_edits_and_history ... ok
-test studio::declare::tests::deleting_the_body_of_a_function_asks_as_a_deletion_of_the_function ... ok
-test studio::declare::tests::go_to_definition_selects_the_function_behind_a_call ... ok
-test studio::declare::tests::interfaces::a_node_of_a_taken_member_can_be_placed_and_undone_with_it ... ok
-test studio::declare::tests::interfaces::taking_members_that_are_already_current_says_so ... ok
-test graph::shapes::tests::the_type_of_an_input_starts_after_its_measured_name ... ok
-test studio::declare::tests::interfaces::taken_members_are_offered_under_the_name_of_their_class ... ok
-test studio::declare::tests::interfaces::the_palette_offers_nothing_of_a_class_until_its_members_are_taken ... ok
-test graph::shapes::defaults::tests::shared_row_keeps_the_value_clear_of_the_output_label ... ok
-test storage::tests::recovery::an_unproven_record_set_aside_is_not_asked_again_and_replaces_nothing ... ok
-test studio::declare::tests::nominal::a_node_chosen_to_be_replaced_is_replaced_by_the_next_one_added ... ok
-test storage::tests::recovery::an_unproven_record_replaces_files_once_the_user_says_so ... ok
-test graph::paint::tests::a_frame_covering_a_title_starts_a_new_layer ... ok
 test graph::paint::tests::a_clip_change_repaints_only_what_the_previous_clip_cut ... ok
-test studio::declare::tests::nominal::a_class_of_another_open_document_is_imported_once ... ok
+test graph::paint::tests::a_frame_covering_a_title_starts_a_new_layer ... ok
 test graph::gesture::tests::hover::a_pin_under_the_pointer_is_described ... ok
+test graph::gesture::tests::hover::a_connection_under_the_pointer_names_its_ends ... ok
 test graph::gesture::tests::hover::leaving_for_empty_canvas_clears_the_description ... ok
-test studio::declare::tests::nominal::selected_nodes_become_a_macro_that_expands_back ... ok
-test studio::files::report::tests::the_answer_to_a_recovery_scan_is_not_a_background_report ... ok
-test graph::shapes::defaults::tests::shared_row_without_room_omits_the_value ... ok
-test studio::files::report::tests::a_failed_report_is_still_said ... ok
-test studio::declare::tests::nominal::the_definition_of_a_field_is_the_structure_that_declares_it ... ok
+test studio::assist::tests::a_provider_that_cannot_be_attached_is_reported ... ok
+test studio::assist::tests::a_connection_is_removed_and_made_again_by_activating_controls ... ok
+test studio::assist::tests::publishing_the_tree_leaves_an_open_menu_open ... ok
+test storage::tests::recovery::a_record_written_for_another_folder_is_never_acted_on ... ok
+test storage::tests::rejected_files_are_left_byte_for_byte ... ok
+test graph::shapes::defaults::tests::shared_row_keeps_the_value_clear_of_the_output_label ... ok
+test studio::build::tests::a_build_of_a_document_that_changed_is_not_kept_or_run ... ok
+test storage::tests::recovery::a_record_that_names_no_folder_is_never_acted_on ... ok
+test studio::assist::tests::activating_the_same_pin_twice_abandons_the_connection ... ok
+test storage::tests::recovery::a_record_whose_destination_is_not_a_document_removes_nothing ... ok
 test graph::paint::tests::stacked_nodes_and_wires_reappear_after_translation ... ok
-test storage::tests::recovery::an_allowance_covers_only_the_record_that_was_shown ... ok
-test studio::declare::tests::promoting_an_input_declares_a_variable_and_selects_it ... ok
+test studio::assist::tests::a_node_is_described_with_its_pins_and_what_feeds_them ... ok
+test storage::tests::recovery::every_save_of_a_set_names_the_folder_it_was_written_for ... ok
+test storage::tests::recovery::a_record_damaged_after_it_was_shown_is_not_acted_on ... ok
+test studio::build::tests::a_document_the_compiler_refuses_says_where_and_leads_to_the_node ... ok
 test graph::paint::tests::only_a_covering_silhouette_leaves_a_node_out ... ok
-test studio::declare::tests::nominal::findings_about_an_import_follow_the_document_it_comes_from ... ok
-test studio::declare::tests::null_is_not_offered_to_a_variable_that_is_not_a_reference ... ok
-test storage::tests::a_scan_states_how_many_drafts_it_left_out ... ok
-test storage::tests::recovery::what_the_user_allowed_is_still_checked_against_the_files ... ok
-test studio::declare::tests::references_lead_to_the_node_in_its_graph ... ok
-test studio::declare::tests::nominal::a_structure_gets_named_fields_and_becomes_the_type_of_a_variable ... ok
-test studio::declare::tests::nothing_behind_the_decision_can_change_the_document ... ok
+test storage::tests::recovery::a_record_that_names_its_folder_and_describes_a_save_is_completed ... ok
+test studio::assist::tests::an_incompatible_pin_is_refused_with_a_reason ... ok
 test graph::paint::tests::the_plan_follows_revision_and_selection_but_not_the_camera ... ok
+test studio::build::tests::the_profile_is_chosen_and_a_build_that_is_not_running_cannot_be_canceled ... ok
+test studio::build::tests::compile_is_not_taken_while_a_build_is_running ... ok
+test graph::paint::tests::collapsed_stacks_keep_identities_through_group_edits_and_history ... ok
+test graph::shapes::defaults::tests::shared_row_without_room_omits_the_value ... ok
+test studio::commands::tests::refused_paste_preserves_cascade_selection_and_history ... ok
+test studio::commands::tests::repeated_paste_offsets_without_changing_context_position ... ok
+test graph::shapes::tests::the_type_of_an_input_starts_after_its_measured_name ... ok
+test studio::declare::tests::a_literal_is_edited_from_the_inspector_as_one_history_step ... ok
+test studio::declare::tests::a_member_without_a_value_leads_to_its_declaration ... ok
+test storage::tests::a_scan_states_how_many_drafts_it_left_out ... ok
+test studio::build::tests::a_library_that_cannot_be_verified_is_never_activated ... ok
+test studio::declare::tests::a_value_that_does_not_parse_as_the_declared_type_is_refused ... ok
+test studio::declare::tests::a_new_function_opens_its_body_with_an_entry ... ok
+test studio::declare::tests::a_reference_can_be_given_null_as_its_default ... ok
+test studio::declare::tests::an_invalid_name_is_explained_and_changes_nothing ... ok
+test studio::declare::tests::a_variable_is_created_named_typed_and_given_a_default ... ok
+test storage::tests::publication::every_failing_step_keeps_the_original_and_cleans_staging ... ok
+test studio::declare::tests::a_change_that_cuts_connections_waits_for_a_decision ... ok
+test storage::tests::recovery::an_unproven_record_replaces_files_once_the_user_says_so ... ok
+test studio::declare::tests::nominal::a_class_of_another_open_document_is_imported_once ... ok
+test studio::declare::tests::interfaces::a_target_in_another_document_brings_that_document_forward ... ok
+test storage::tests::recovery::an_unproven_record_set_aside_is_not_asked_again_and_replaces_nothing ... ok
+test studio::declare::tests::interfaces::a_node_of_a_taken_member_can_be_placed_and_undone_with_it ... ok
+test studio::declare::tests::interfaces::the_palette_offers_nothing_of_a_class_until_its_members_are_taken ... ok
+test studio::declare::tests::a_return_added_to_a_body_covers_neither_the_entry_nor_another_return ... ok
+test studio::declare::tests::diagnostics_follow_every_change_and_clear_when_fixed ... ok
+test studio::declare::tests::deleting_the_body_of_a_function_asks_as_a_deletion_of_the_function ... ok
+test studio::files::report::tests::a_failed_report_is_still_said ... ok
+test studio::declare::tests::nominal::a_node_chosen_to_be_replaced_is_replaced_by_the_next_one_added ... ok
+test studio::declare::tests::interfaces::taken_members_are_offered_under_the_name_of_their_class ... ok
+test studio::declare::tests::nothing_behind_the_decision_can_change_the_document ... ok
+test studio::declare::tests::go_to_definition_selects_the_function_behind_a_call ... ok
+test studio::declare::tests::null_is_not_offered_to_a_variable_that_is_not_a_reference ... ok
+test studio::declare::tests::interfaces::taking_members_that_are_already_current_says_so ... ok
+test studio::declare::tests::promoting_an_input_declares_a_variable_and_selects_it ... ok
+test storage::tests::recovery::an_allowance_covers_only_the_record_that_was_shown ... ok
+test studio::declare::tests::interfaces::a_build_is_stale_when_a_document_it_imports_changes ... ok
+test studio::files::report::tests::the_answer_to_a_recovery_scan_is_not_a_background_report ... ok
+test studio::declare::tests::nominal::the_definition_of_a_field_is_the_structure_that_declares_it ... ok
+test studio::declare::tests::nominal::a_structure_gets_named_fields_and_becomes_the_type_of_a_variable ... ok
+test studio::declare::tests::interfaces::compiling_a_document_that_imports_a_class_finds_the_document_that_declares_it ... ok
+test studio::declare::tests::references_lead_to_the_node_in_its_graph ... ok
+test studio::declare::tests::confirming_the_decision_gives_the_focus_back ... ok
+test studio::declare::tests::nominal::selected_nodes_become_a_macro_that_expands_back ... ok
+test studio::files::tests::a_pending_decision_blocks_editing ... ok
 test studio::declare::tests::purity::a_call_to_a_function_declared_pure_has_no_execution_pins ... ok
+test studio::declare::tests::nominal::findings_about_an_import_follow_the_document_it_comes_from ... ok
+test studio::files::tests::cancelling_save_as_writes_nothing ... ok
 test studio::files::report::tests::background_reports_leave_a_context_menu_open ... ok
 test studio::files::report::tests::background_reports_leave_an_open_menu_open ... ok
 test studio::files::tests::closing::cancelling_a_close_keeps_the_selection ... ok
-test studio::files::tests::cancelling_save_as_writes_nothing ... ok
 test studio::files::tests::closing::closing_one_of_several_tabs_keeps_the_document_open ... ok
-test studio::files::tests::a_pending_decision_blocks_editing ... ok
-test studio::files::tests::closing::exit_asks_for_every_dirty_document_and_cancel_keeps_them_all ... ok
-test studio::files::tests::closing::tab_reaches_every_button_of_a_decision_and_enter_activates_it ... ok
-test studio::files::tests::closing::messages_for_a_closed_document_cannot_reach_another_one ... ok
-test studio::files::tests::closing::the_clipboard_crosses_documents ... ok
+test storage::tests::recovery::what_the_user_allowed_is_still_checked_against_the_files ... ok
 test studio::files::tests::closing::focus_does_not_carry_from_one_decision_to_the_next ... ok
-test studio::files::tests::documents::a_failed_or_cancelled_open_is_not_listed ... ok
+test studio::files::tests::closing::exit_asks_for_every_dirty_document_and_cancel_keeps_them_all ... ok
+test studio::files::tests::closing::messages_for_a_closed_document_cannot_reach_another_one ... ok
+test studio::files::tests::closing::tab_reaches_every_button_of_a_decision_and_enter_activates_it ... ok
+test studio::files::tests::closing::the_clipboard_crosses_documents ... ok
 test studio::files::tests::conflicts::names_that_windows_would_not_create_as_typed_stay_in_the_form ... ok
-test studio::files::tests::closing::closing_a_dirty_document_offers_cancel_discard_and_save ... ok
+test studio::files::tests::documents::a_failed_or_cancelled_open_is_not_listed ... ok
 test studio::files::tests::a_load_that_finishes_after_cancelling_is_ignored ... ok
-test studio::files::tests::a_destination_outside_the_root_needs_confirmation ... ok
+test studio::files::tests::closing::closing_a_dirty_document_offers_cancel_discard_and_save ... ok
 test studio::files::tests::an_occupied_destination_needs_explicit_replacement ... ok
+test studio::files::tests::a_destination_outside_the_root_needs_confirmation ... ok
 test studio::files::tests::a_rejected_file_reports_its_line_and_changes_nothing ... ok
-test studio::files::tests::closing::enter_saves_from_the_unsaved_dialog ... ok
 test studio::files::tests::closing::a_failed_save_during_exit_stops_the_exit ... ok
-test studio::files::tests::conflicts::enter_never_overwrites_a_conflicting_file ... ok
 test studio::files::tests::documents::the_list_is_bounded ... ok
 test studio::files::tests::a_second_save_waits_for_the_first ... ok
-test studio::files::tests::documents::a_damaged_list_does_not_stop_the_editor ... ok
-test studio::files::tests::documents::a_revert_read_that_finishes_after_an_edit_is_dropped ... ok
+test studio::files::tests::conflicts::enter_never_overwrites_a_conflicting_file ... ok
 test studio::files::tests::drafts::a_scan_clears_the_lock_of_an_editor_that_is_gone ... ok
+test studio::files::tests::closing::enter_saves_from_the_unsaved_dialog ... ok
+test studio::files::tests::documents::a_damaged_list_does_not_stop_the_editor ... ok
+test studio::files::tests::drafts::a_draft_write_finishing_during_exit_leaves_nothing ... ok
+test studio::files::tests::drafts::a_finished_exit_is_not_undone_by_the_draft_watcher ... ok
+test studio::files::tests::drafts::a_draft_write_finishing_after_a_discard_leaves_nothing ... ok
+test studio::files::tests::documents::a_revert_read_that_finishes_after_an_edit_is_dropped ... ok
 test studio::files::tests::conflicts::a_conflict_can_be_overwritten_explicitly ... ok
 test studio::files::tests::documents::revert_waits_for_a_save_in_flight ... ok
-test studio::files::tests::drafts::a_draft_write_finishing_during_exit_leaves_nothing ... ok
-test studio::files::tests::documents::opening_from_the_list_uses_the_ordinary_admission ... ok
-test studio::files::tests::conflicts::an_external_change_is_a_conflict_until_the_user_decides ... ok
-test studio::files::tests::documents::an_external_change_is_named_and_a_later_one_asks_again ... ok
-test studio::files::tests::drafts::a_draft_write_finishing_after_a_discard_leaves_nothing ... ok
-test studio::files::tests::drafts::a_finished_exit_is_not_undone_by_the_draft_watcher ... ok
-test studio::files::tests::documents::the_list_survives_a_restart_and_marks_files_that_moved ... ok
-test studio::files::tests::documents::a_cancelled_revert_keeps_content_history_and_draft ... ok
 test studio::files::tests::drafts::a_removal_requested_earlier_cannot_delete_a_newer_draft ... ok
+test studio::files::tests::documents::the_list_survives_a_restart_and_marks_files_that_moved ... ok
 test studio::files::tests::drafts::discarding_a_document_removes_its_draft ... ok
-test studio::files::tests::documents::a_recovered_document_bound_to_its_file_can_be_reverted ... ok
-test studio::files::tests::documents::a_missing_or_damaged_file_leaves_the_document_as_it_was ... ok
-test studio::files::tests::documents::a_file_that_became_another_document_is_refused ... ok
+test studio::files::tests::conflicts::an_external_change_is_a_conflict_until_the_user_decides ... ok
+test studio::files::tests::documents::a_cancelled_revert_keeps_content_history_and_draft ... ok
+test studio::files::tests::documents::an_external_change_is_named_and_a_later_one_asks_again ... ok
+test studio::files::tests::drafts::a_draft_taken_by_another_editor_is_not_opened_twice ... ok
 test studio::files::tests::edits_made_while_a_save_is_in_flight_stay_dirty ... ok
 test studio::files::tests::drafts::drafts_of_a_running_editor_are_not_offered_to_another ... ok
+test studio::files::tests::documents::opening_from_the_list_uses_the_ordinary_admission ... ok
 test studio::files::tests::graphs::a_connection_offer_does_not_apply_to_a_graph_that_changed ... ok
-test studio::files::tests::invalid_names_stay_in_the_form ... ok
 test studio::files::tests::graphs::a_message_addressed_to_a_deleted_graph_changes_nothing ... ok
 test studio::files::tests::graphs::a_taken_name_keeps_the_form_open_with_the_reason ... ok
+test studio::files::tests::documents::a_recovered_document_bound_to_its_file_can_be_reverted ... ok
+test studio::files::tests::invalid_names_stay_in_the_form ... ok
+test studio::files::tests::documents::a_file_that_became_another_document_is_refused ... ok
 test studio::files::tests::graphs::deleting_a_graph_with_content_asks_and_enter_alone_does_not_confirm ... ok
-test studio::files::tests::graphs::graphs_of_a_document_are_walked_from_the_keyboard ... ok
-test studio::files::tests::documents::revert_asks_first_and_then_restores_the_file_content ... ok
-test studio::files::tests::graphs::the_last_graph_cannot_be_deleted ... ok
-test studio::files::tests::drafts::a_draft_taken_by_another_editor_is_not_opened_twice ... ok
 test studio::files::tests::graphs::rename_and_duplicate_are_undone_in_order ... ok
+test studio::files::tests::graphs::graphs_of_a_document_are_walked_from_the_keyboard ... ok
+test studio::files::tests::graphs::the_last_graph_cannot_be_deleted ... ok
+test studio::files::tests::graphs::a_graph_created_while_a_save_is_in_flight_stays_unsaved ... ok
 test studio::files::tests::graphs::two_nodes_are_selected_and_connected_without_the_pointer ... ok
 test studio::files::tests::graphs::a_new_graph_is_named_opened_and_persisted ... ok
-test studio::files::tests::documents::saved_and_opened_documents_are_listed_newest_first_without_duplicates ... ok
+test studio::files::tests::documents::revert_asks_first_and_then_restores_the_file_content ... ok
+test studio::files::tests::documents::a_missing_or_damaged_file_leaves_the_document_as_it_was ... ok
+test studio::files::tests::drafts::recovery_over_a_changed_file_keeps_both ... ok
 test studio::files::tests::drafts::a_dirty_document_gets_a_draft_and_loses_it_once_clean ... ok
-test studio::files::tests::graphs::a_graph_created_while_a_save_is_in_flight_stays_unsaved ... ok
-test studio::files::tests::merging::a_file_that_changes_again_during_the_review_is_not_merged ... ok
-test studio::files::tests::documents::removing_and_clearing_touch_the_list_and_never_the_files ... ok
+test studio::files::tests::drafts::discard_spares_a_draft_that_changed_after_it_was_listed ... ok
 test studio::files::tests::drafts::discarding_a_draft_takes_two_presses_and_postponing_keeps_it ... ok
 test studio::files::tests::merging::an_unchanged_file_opens_no_review ... ok
-test studio::files::tests::merging::an_incoming_declaration_is_named_when_both_sides_took_the_same_identity ... ok
-test studio::files::tests::drafts::recovery_over_a_changed_file_keeps_both ... ok
 test studio::files::tests::operations::a_lost_listing_is_reported_in_its_own_chooser ... ok
 test studio::files::tests::operations::names_windows_would_not_keep_are_refused_as_typed ... ok
+test studio::files::tests::documents::saved_and_opened_documents_are_listed_newest_first_without_duplicates ... ok
 test studio::files::tests::operations::two_documents_cannot_take_the_same_new_file_at_once ... ok
-test studio::files::tests::merging::cancelling_the_review_changes_nothing ... ok
-test studio::files::tests::merging::a_merge_that_removes_more_than_was_deleted_names_it_and_asks_again ... ok
-test studio::files::tests::drafts::discard_spares_a_draft_that_changed_after_it_was_listed ... ok
-test studio::files::tests::merging::a_reviewed_change_is_shown_in_the_document_without_merging ... ok
-test studio::files::tests::drafts::recovery_restores_a_dirty_document_bound_to_its_unchanged_file ... ok
 test studio::files::tests::sets::a_conflict_found_at_startup_is_put_in_front_of_the_user ... ok
-test studio::files::tests::operations::a_replace_confirmation_does_not_cover_later_content ... ok
-test studio::files::tests::operations::a_hard_link_to_an_open_document_opens_that_document ... ok
+test studio::files::tests::merging::an_incoming_declaration_is_named_when_both_sides_took_the_same_identity ... ok
 test studio::files::tests::sets::a_problem_found_while_a_decision_is_open_waits_for_it ... ok
-test studio::files::tests::merging::a_second_merge_waits_until_the_first_is_saved ... ok
-test studio::files::tests::merging::an_undone_merge_no_longer_counts_as_having_seen_the_file ... ok
-test studio::files::tests::merging::cancelling_after_the_losses_were_shown_changes_nothing ... ok
-test studio::files::tests::opening_never_writes_and_reopening_activates_the_same_document ... ok
-test studio::files::tests::merging::outside_changes_are_reviewed_applied_as_one_step_and_saved ... ok
+test studio::files::tests::documents::removing_and_clearing_touch_the_list_and_never_the_files ... ok
+test studio::files::tests::merging::cancelling_the_review_changes_nothing ... ok
+test studio::files::tests::merging::a_file_that_changes_again_during_the_review_is_not_merged ... ok
 test studio::files::tests::sets::a_set_finished_at_startup_is_said ... ok
-test studio::files::tests::graphs::declarations_in_a_format_two_file_ask_again_and_keep_that_version ... ok
-test studio::files::tests::new_edit_save_as_modify_save_close_and_open ... ok
-test studio::files::tests::operations::a_busy_hard_link_to_an_open_document_is_not_a_free_destination ... ok
+test studio::files::tests::opening_never_writes_and_reopening_activates_the_same_document ... ok
+test studio::files::tests::operations::a_replace_confirmation_does_not_cover_later_content ... ok
+test studio::files::tests::merging::a_reviewed_change_is_shown_in_the_document_without_merging ... ok
+test studio::files::tests::merging::a_second_merge_waits_until_the_first_is_saved ... ok
+test studio::files::tests::merging::a_merge_that_removes_more_than_was_deleted_names_it_and_asks_again ... ok
+test studio::files::tests::merging::an_undone_merge_no_longer_counts_as_having_seen_the_file ... ok
 test studio::files::tests::sets::every_problem_found_at_startup_is_put_in_front_of_the_user ... ok
+test studio::files::tests::merging::outside_changes_are_reviewed_applied_as_one_step_and_saved ... ok
+test studio::files::tests::drafts::recovery_restores_a_dirty_document_bound_to_its_unchanged_file ... ok
+test studio::files::tests::operations::a_hard_link_to_an_open_document_opens_that_document ... ok
+test studio::files::tests::merging::cancelling_after_the_losses_were_shown_changes_nothing ... ok
+test studio::files::tests::operations::a_busy_hard_link_to_an_open_document_is_not_a_free_destination ... ok
+test graph::shapes::tests::ellipsis_uses_complete_graphemes_and_measured_bounds ... ok
+test studio::files::tests::merging::choosing_the_other_side_withdraws_the_acknowledgement ... ok
+test studio::files::tests::new_edit_save_as_modify_save_close_and_open ... ok
+test studio::files::tests::graphs::declarations_in_a_format_two_file_ask_again_and_keep_that_version ... ok
 test studio::files::tests::operations::a_receipt_from_an_operation_already_settled_is_ignored ... ok
 test studio::files::tests::graphs::updating_a_format_one_file_asks_first_and_keeps_a_verified_copy ... ok
-test studio::files::tests::merging::choosing_the_other_side_withdraws_the_acknowledgement ... ok
-test studio::files::tests::operations::overwriting_replaces_only_the_version_that_was_shown ... ok
 test studio::files::tests::undo_to_the_saved_content_is_clean_and_view_state_never_dirties ... ok
-test studio::files::tests::save_all_writes_bound_documents_and_asks_for_unbound_ones ... ok
-test studio::files::tests::unknown::opening_it_is_refused_at_the_record_and_changes_no_byte ... ok
+test studio::files::tests::operations::overwriting_replaces_only_the_version_that_was_shown ... ok
+test studio::files::tests::operations::a_lost_save_worker_settles_only_its_own_save ... ok
 test studio::files::tests::unknown::enter_does_not_answer_that_question ... ok
 test studio::keys::tests::declaration_shortcuts_work_while_the_canvas_is_not_focused ... ok
 test studio::keys::tests::shortcuts_respect_modifiers_and_repeat ... ok
-test studio::files::tests::sets::a_record_that_cannot_show_where_it_came_from_asks_before_replacing_anything ... ok
 test studio::menu::keyboard::tests::a_submenu_opens_to_the_right_and_closes_to_the_left ... ok
+test studio::files::tests::unknown::saving_another_document_under_its_name_asks_first ... ok
 test studio::menu::keyboard::tests::arrows_skip_unavailable_entries_and_cross_menus ... ok
 test studio::menu::keyboard::tests::enter_activates_the_entry_under_the_cursor ... ok
+test studio::files::tests::save_all_writes_bound_documents_and_asks_for_unbound_ones ... ok
 test studio::menu::keyboard::tests::menu_keys_do_nothing_while_a_dialog_owns_the_keyboard ... ok
+test studio::files::tests::unknown::opening_it_is_refused_at_the_record_and_changes_no_byte ... ok
 test studio::menu::keyboard::tests::opening_lands_on_the_first_available_entry_and_toggles_closed ... ok
-test studio::files::tests::operations::a_lost_save_worker_settles_only_its_own_save ... ok
-test studio::files::tests::unknown::saving_another_document_under_its_name_asks_first ... ok
-test studio::files::tests::unverified::a_confirmed_save_with_a_leftover_staging_file_is_saved ... ok
 test studio::navigate::tests::a_graph_that_no_longer_exists_is_passed_over ... ok
 test studio::navigate::tests::a_result_from_an_older_revision_does_not_select_anything ... ok
-test studio::files::tests::unverified::a_close_waiting_for_an_unconfirmed_save_does_not_continue ... ok
-test studio::navigate::tests::a_search_covers_every_open_document ... ok
-test studio::navigate::tests::a_search_finds_a_comment_frame_by_its_title ... ok
-test studio::files::tests::sets::allowing_it_finishes_the_set ... ok
 test studio::navigate::tests::a_search_finds_a_node_by_the_name_of_a_pin ... ok
-test studio::navigate::tests::back_returns_to_the_graph_that_was_left_with_its_selection ... ok
+test studio::navigate::tests::a_search_finds_a_comment_frame_by_its_title ... ok
+test studio::navigate::tests::a_search_covers_every_open_document ... ok
 test studio::navigate::tests::a_search_finds_nodes_of_a_graph_that_is_not_in_front ... ok
-test studio::navigate::tests::control_shift_f_opens_the_search_over_all_graphs ... ok
+test studio::files::tests::sets::a_record_that_cannot_show_where_it_came_from_asks_before_replacing_anything ... ok
+test studio::navigate::tests::back_returns_to_the_graph_that_was_left_with_its_selection ... ok
 test studio::navigate::tests::forward_undoes_a_step_back ... ok
+test studio::navigate::tests::control_shift_f_opens_the_search_over_all_graphs ... ok
+test studio::navigate::tests::going_somewhere_new_drops_what_was_ahead ... ok
 test studio::navigate::tests::taking_a_result_opens_its_graph_and_selects_the_node ... ok
 test studio::run::tests::a_stop_is_found_at_the_node_whose_generated_line_it_is_in ... ok
-test studio::navigate::tests::going_somewhere_new_drops_what_was_ahead ... ok
-test studio::files::tests::unverified::a_receipt_taken_before_a_counter_moved_does_not_cover_it ... ok
-test studio::files::tests::sets::deciding_later_leaves_the_record_to_be_asked_again ... ok
 test studio::run::tests::run_without_a_compilable_document_gives_up_instead_of_waiting_for_a_build ... ok
 test studio::selection::tests::adding_a_node_that_is_selected_keeps_it ... ok
+test studio::files::tests::unverified::a_confirmed_save_with_a_leftover_staging_file_is_saved ... ok
 test studio::selection::tests::downstream_adds_everything_this_leads_to ... ok
 test studio::selection::tests::removing_leaves_what_was_not_named ... ok
 test studio::selection::tests::inverting_selects_exactly_the_rest ... ok
-test studio::files::tests::unverified::a_check_of_an_earlier_publication_does_not_settle_a_later_one ... ok
+test studio::files::tests::unverified::a_close_waiting_for_an_unconfirmed_save_does_not_continue ... ok
 test studio::update::tests::dock::dock_offsets_are_reset_and_late_scrolls_ignored ... ok
+test studio::selection::tests::upstream_adds_everything_that_leads_here ... ok
+test studio::files::tests::sets::enter_alone_never_replaces_the_files ... ok
+test studio::update::tests::popup::popup_dismissal_preserves_document_and_menu_switching ... ok
 test studio::update::tests::feedback::rejected_names_keep_model_and_visible_error ... ok
 test studio::view::panels::declared::lists::tests::the_collections_inside_a_used_collection_are_offered_too ... ok
-test studio::update::tests::popup::popup_dismissal_preserves_document_and_menu_switching ... ok
 test studio::view::panels::declared::types::tests::a_collection_can_be_wrapped_in_one_more_list_or_map ... ok
 test studio::view::panels::declared::types::tests::a_nested_type_the_document_uses_is_offered_to_the_rest_of_it ... ok
-test studio::selection::tests::upstream_adds_everything_that_leads_here ... ok
-test studio::files::tests::sets::the_keyboard_reaches_every_choice_and_starts_on_none ... ok
-test studio::files::tests::unverified::a_lost_verification_keeps_the_publication_unconfirmed ... ok
+test studio::run::tests::a_program_that_cannot_start_is_reported_as_a_failure ... ok
+test studio::update::tests::feedback::both_title_fields_recover_without_stale_feedback ... ok
 test studio::view::panels::declared::types::tests::a_single_value_is_offered_no_nested_type ... ok
 test studio::update::tests::rename::submitting_an_unchanged_title_is_not_a_validation_error ... ok
-test studio::run::tests::a_program_that_cannot_start_is_reported_as_a_failure ... ok
-test studio::view::panels::dock::tests::dock_window_keeps_viewport_and_handles_shrinking_results ... ok
 test studio::view::panels::declared::types::tests::the_selected_type_is_among_the_options_and_nothing_deeper_than_fits ... ok
+test studio::view::panels::dock::tests::dock_window_keeps_viewport_and_handles_shrinking_results ... ok
 test studio::view::panels::dock::tests::gutter_fits_the_last_line_number_of_the_listing ... ok
-test studio::files::tests::unverified::a_later_confirmation_settles_the_save_and_its_draft ... ok
+test studio::files::tests::unverified::a_receipt_taken_before_a_counter_moved_does_not_cover_it ... ok
 test studio::view::zoom::tests::percentage_keeps_repeated_digits_and_clamps ... ok
-test studio::files::tests::sets::one_file_changed_by_another_program_leaves_every_document_unsaved ... ok
-test studio::update::tests::feedback::both_title_fields_recover_without_stale_feedback ... ok
-test studio::wires::tests::a_wire_dragged_from_an_input_offers_producers ... ok
-test studio::files::tests::sets::a_record_that_changed_while_the_question_was_open_is_asked_again ... ok
 test studio::wires::tests::a_reroute_keeps_the_type_of_the_connection_it_splits ... ok
+test studio::files::tests::sets::allowing_it_finishes_the_set ... ok
+test studio::wires::tests::a_node_inserted_into_a_wire_is_chosen_among_those_that_fit_both_ends ... ok
+test studio::wires::tests::a_wire_dragged_from_an_input_offers_producers ... ok
 test studio::wires::tests::an_answer_to_an_older_graph_is_refused ... ok
 test studio::wires::tests::an_integer_dropped_on_a_float_input_offers_the_converter ... ok
-test studio::wires::tests::a_node_inserted_into_a_wire_is_chosen_among_those_that_fit_both_ends ... ok
-test studio::files::tests::sets::enter_alone_never_replaces_the_files ... ok
 test studio::wires::tests::choosing_places_and_connects_in_one_undoable_step ... ok
 test studio::wires::tests::delete_and_reconnect_is_refused_where_the_route_is_ambiguous ... ok
-test studio::wires::tests::delete_and_reconnect_shows_the_route_before_doing_it ... ok
-test studio::files::tests::unverified::content_that_replaced_an_unconfirmed_save_is_a_conflict ... ok
 test studio::wires::tests::dismissing_the_offer_changes_nothing ... ok
-test studio::wires::tests::releasing_on_empty_canvas_offers_only_what_the_wire_fits ... ok
+test studio::run::tests::registering_the_library_keeps_what_the_project_already_listed_and_does_it_once ... ok
+test studio::wires::tests::delete_and_reconnect_shows_the_route_before_doing_it ... ok
 test studio::wires::tests::transferring_moves_every_connection_of_the_pin ... ok
-test studio::files::tests::unverified::an_unconfirmed_save_keeps_the_document_dirty_with_its_history_and_draft ... ok
-test studio::workspace::tests::a_receipt_cleans_only_the_snapshot_that_was_written ... ok
-test studio::workspace::tests::a_failed_adoption_changes_nothing ... ok
 test studio::wires::tests::types_with_no_registered_conversion_are_refused_in_words ... ok
-test studio::workspace::tests::closing_the_last_document_leaves_a_new_one_with_a_new_key ... ok
-test studio::files::tests::unverified::redo_to_the_saved_content_is_clean_and_a_new_branch_is_not ... ok
-test studio::workspace::tests::dirty_follows_content_through_undo_and_redo ... ok
-test studio::files::tests::sets::setting_it_aside_replaces_nothing_and_is_not_asked_again ... ok
-test studio::files::tests::unverified::undoing_an_addition_leaves_the_raised_counter_unsaved ... ok
+test studio::workspace::tests::a_failed_adoption_changes_nothing ... ok
+test studio::wires::tests::releasing_on_empty_canvas_offers_only_what_the_wire_fits ... ok
+test studio::workspace::tests::a_receipt_cleans_only_the_snapshot_that_was_written ... ok
 test studio::workspace::tests::sample_graphs_are_independent ... ok
-test theme::tests::borders_and_pin_colors_stand_out_from_their_background ... ok
-test theme::tests::the_variant_raises_the_contrast_of_the_approved_palette ... ok
-test studio::workspace::tests::structure::deletion_is_reversible_with_content_history_and_position ... ok
-test theme::tests::text_reads_on_every_surface ... ok
-test studio::workspace::tests::structure::a_duplicate_is_independent_and_carries_no_history ... ok
-test studio::files::tests::sets::a_set_whose_worker_is_lost_releases_its_documents ... ok
-test studio::workspace::tests::structure::deleting_the_graph_in_front_selects_another_of_the_same_document ... ok
+test studio::files::tests::sets::deciding_later_leaves_the_record_to_be_asked_again ... ok
+test studio::workspace::tests::closing_the_last_document_leaves_a_new_one_with_a_new_key ... ok
 test studio::workspace::tests::documents_have_independent_identity_history_and_tabs ... ok
-test studio::workspace::tests::structure::one_history_orders_structure_and_graph_edits ... ok
-test studio::workspace::tests::structure::a_receipt_for_an_older_structure_leaves_the_document_dirty ... ok
-test studio::workspace::tests::structure::each_document_keeps_its_own_history ... ok
-test studio::workspace::tests::structure::a_new_edit_discards_the_undone_steps_of_the_document ... ok
+test studio::workspace::tests::dirty_follows_content_through_undo_and_redo ... ok
 test studio::workspace::tests::structure::a_new_branch_releases_the_deltas_it_makes_unreachable ... ok
+test studio::workspace::tests::structure::a_receipt_for_an_older_structure_leaves_the_document_dirty ... ok
+test studio::workspace::tests::structure::a_duplicate_is_independent_and_carries_no_history ... ok
+test studio::workspace::tests::structure::a_new_edit_discards_the_undone_steps_of_the_document ... ok
+test theme::tests::borders_and_pin_colors_stand_out_from_their_background ... ok
+test theme::tests::text_reads_on_every_surface ... ok
+test studio::workspace::tests::structure::deletion_is_reversible_with_content_history_and_position ... ok
+test theme::tests::the_variant_raises_the_contrast_of_the_approved_palette ... ok
+test studio::workspace::tests::structure::deleting_the_graph_in_front_selects_another_of_the_same_document ... ok
+test studio::workspace::tests::structure::each_document_keeps_its_own_history ... ok
+test studio::files::tests::sets::the_keyboard_reaches_every_choice_and_starts_on_none ... ok
 test studio::workspace::tests::structure::refused_operations_change_nothing ... ok
+test studio::workspace::tests::structure::one_history_orders_structure_and_graph_edits ... ok
 test studio::workspace::tests::structure::identities_are_not_reused_after_deletion_saving_and_reopening ... ok
 test studio::workspace::tests::structure::undo_brings_forward_the_graph_it_changes ... ok
-test studio::files::tests::sets::modified_documents_are_published_by_one_operation ... ok
-test studio::files::tests::unverified::creating_and_undoing_a_graph_raises_the_persisted_graph_counter ... ok
-test studio::files::tests::sets::a_document_in_a_set_cannot_be_saved_again_until_the_set_reports ... ok
+test studio::files::tests::unverified::redo_to_the_saved_content_is_clean_and_a_new_branch_is_not ... ok
+test studio::run::tests::run_starts_the_project_that_is_named_and_the_sandbox_only_when_none_is ... ok
+test studio::files::tests::sets::a_record_that_changed_while_the_question_was_open_is_asked_again ... ok
+test studio::files::tests::sets::setting_it_aside_replaces_nothing_and_is_not_asked_again ... ok
+test studio::files::tests::unverified::a_lost_verification_keeps_the_publication_unconfirmed ... ok
+test studio::files::tests::unverified::an_unconfirmed_save_keeps_the_document_dirty_with_its_history_and_draft ... ok
+test studio::files::tests::unverified::a_check_of_an_earlier_publication_does_not_settle_a_later_one ... ok
 test studio::workspace::tests::structure::a_document_stops_at_the_graph_limit ... ok
+test studio::files::tests::unverified::undoing_an_addition_leaves_the_raised_counter_unsaved ... ok
+test studio::files::tests::unverified::creating_and_undoing_a_graph_raises_the_persisted_graph_counter ... ok
+test studio::files::tests::sets::one_file_changed_by_another_program_leaves_every_document_unsaved ... ok
+test studio::files::tests::unverified::a_later_confirmation_settles_the_save_and_its_draft ... ok
+test studio::files::tests::sets::a_document_in_a_set_cannot_be_saved_again_until_the_set_reports ... ok
+test studio::files::tests::unverified::content_that_replaced_an_unconfirmed_save_is_a_conflict ... ok
+test studio::files::tests::sets::a_set_whose_worker_is_lost_releases_its_documents ... ok
+test studio::files::tests::sets::modified_documents_are_published_by_one_operation ... ok
 test studio::files::tests::unverified::saving_again_asks_about_the_unconfirmed_file_first ... ok
 test studio::run::tests::a_game_that_ends_is_reported_with_its_exit_code_and_the_session_closes ... ok
-test graph::shapes::tests::ellipsis_uses_complete_graphemes_and_measured_bounds ... ok
 test storage::tests::recovery::journals_beyond_the_scan_limit_are_reported ... ok
 
-test result: ok. 371 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+test result: ok. 379 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
 
      Running unittests src\lib.rs (target\debug\build\godot_adapter/d7597f57d84596aa\out\frameworks-d7597f57d84596aa.exe)
 
@@ -495,13 +532,13 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running unittests src\lib.rs (target\debug\build\visual/17edd5c83ab4c840\out\visual-17edd5c83ab4c840.exe)
 
 running 9 tests
-test graph::session::rewrite::tests::a_data_cycle_closed_with_a_stored_connection_is_refused ... ok
-test graph::session::rewrite::tests::a_connection_to_a_deleted_node_is_refused ... ok
 test graph::session::rewrite::tests::two_destinations_for_one_execution_output_are_refused ... ok
+test graph::session::rewrite::tests::a_connection_to_a_deleted_node_is_refused ... ok
 test graph::session::rewrite::tests::a_pin_that_does_not_exist_is_refused ... ok
 test graph::session::rewrite::tests::a_data_cycle_among_the_proposals_is_refused ... ok
-test graph::session::rewrite::tests::two_producers_for_one_input_are_refused ... ok
+test graph::session::rewrite::tests::a_data_cycle_closed_with_a_stored_connection_is_refused ... ok
 test graph::session::rewrite::tests::two_predecessors_for_one_execution_input_are_admitted ... ok
+test graph::session::rewrite::tests::two_producers_for_one_input_are_refused ... ok
 test authoring::history::tests::a_commit_that_cannot_refresh_every_graph_is_refused_whole ... ok
 test authoring::history::tests::a_composite_step_that_cannot_finish_does_not_start ... ok
 
@@ -511,11 +548,11 @@ test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 12 tests
 test a_missing_declaration_takes_no_new_connection_of_any_type ... ok
-test a_value_of_another_type_is_refused_without_a_trace ... ok
 test a_missing_declaration_does_not_excuse_structural_corruption ... ok
 test an_unrelated_refactor_leaves_unresolved_connections_alone ... ok
-test a_missing_declaration_keeps_its_connections_and_invents_no_type ... ok
 test numeric_extremes_and_negative_zero_round_trip_exactly ... ok
+test a_value_of_another_type_is_refused_without_a_trace ... ok
+test a_missing_declaration_keeps_its_connections_and_invents_no_type ... ok
 test a_port_default_is_admitted_like_any_other_value ... ok
 test text_is_limited_in_characters_at_every_boundary ... ok
 test stored_content_beyond_the_budget_is_neither_opened_nor_written ... ok
@@ -523,7 +560,7 @@ test a_paste_that_would_cross_the_budget_is_refused_whole ... ok
 test the_connection_budget_stops_at_exactly_its_limit ... ok
 test a_promotion_that_needs_one_more_connection_is_refused_whole ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
 
      Running tests\alloc.rs (target\debug\build\visual/92c957c91ab1711a\out\alloc-92c957c91ab1711a.exe)
 
@@ -537,23 +574,23 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 19 tests
 test an_integer_needs_an_explicit_conversion_to_reach_a_float ... ok
-test graphs_without_declarations_have_no_findings ... ok
 test a_variable_is_typed_named_and_reversible ... ok
-test a_read_only_variable_reports_its_writes ... ok
-test a_local_is_placed_only_inside_its_function ... ok
-test a_call_presents_the_signature_of_its_function ... ok
-test a_prepared_plan_expires_with_any_change ... ok
-test a_cycle_of_calls_is_a_warning ... ok
-test promoting_a_pin_declares_places_and_connects_in_one_step ... ok
-test references_are_found_by_identity_across_graphs ... ok
-test an_incomplete_function_is_diagnosed_until_it_is_completed ... ok
-test references_are_pasted_only_into_the_document_that_declares_them ... ok
-test an_incompatible_signature_states_its_impact_before_it_happens ... ok
-test deleting_a_function_takes_its_body_locals_and_calls_with_it ... ok
-test a_duplicated_function_owns_its_ports_locals_and_body ... ok
-test deleting_a_variable_removes_its_nodes_in_every_graph_as_one_step ... ok
 test renaming_and_reordering_parameters_keeps_connections ... ok
+test a_local_is_placed_only_inside_its_function ... ok
+test references_are_found_by_identity_across_graphs ... ok
+test graphs_without_declarations_have_no_findings ... ok
+test a_read_only_variable_reports_its_writes ... ok
+test deleting_a_variable_removes_its_nodes_in_every_graph_as_one_step ... ok
+test promoting_a_pin_declares_places_and_connects_in_one_step ... ok
+test a_cycle_of_calls_is_a_warning ... ok
+test deleting_a_function_takes_its_body_locals_and_calls_with_it ... ok
+test references_are_pasted_only_into_the_document_that_declares_them ... ok
+test a_duplicated_function_owns_its_ports_locals_and_body ... ok
 test one_history_orders_edits_from_different_graphs ... ok
+test a_call_presents_the_signature_of_its_function ... ok
+test an_incomplete_function_is_diagnosed_until_it_is_completed ... ok
+test a_prepared_plan_expires_with_any_change ... ok
+test an_incompatible_signature_states_its_impact_before_it_happens ... ok
 test names_follow_one_policy_without_shadowing ... ok
 
 test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
@@ -561,8 +598,8 @@ test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
      Running tests\clipboard.rs (target\debug\build\visual/7484bc95ba8f2ff0\out\clipboard-7484bc95ba8f2ff0.exe)
 
 running 4 tests
-test self_link_and_invalid_disconnect_do_not_mutate ... ok
 test clipboard_survives_source_deletion_and_cross_document_paste ... ok
+test self_link_and_invalid_disconnect_do_not_mutate ... ok
 test disconnect_fanout_and_incident_links_are_one_history_entry ... ok
 test disconnect_history_reuses_owned_delta ... ok
 
@@ -571,16 +608,16 @@ test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests\connections.rs (target\debug\build\visual/febcab86d0d2ecae\out\connections-febcab86d0d2ecae.exe)
 
 running 11 tests
-test no_execution_connection_is_made_into_a_missing_declaration ... ok
-test no_execution_connection_is_made_from_a_missing_declaration ... ok
-test a_session_pastes_no_execution_connection_from_a_missing_declaration ... ok
-test a_copied_connection_into_a_retyped_parameter_is_not_pasted ... ok
-test a_session_pastes_no_execution_connection_into_a_missing_declaration ... ok
-test a_copied_connection_from_a_removed_result_is_not_pasted ... ok
 test a_copied_connection_into_a_removed_parameter_is_not_pasted ... ok
-test a_connection_from_a_missing_declaration_stays_while_its_port_does ... ok
+test a_copied_connection_into_a_retyped_parameter_is_not_pasted ... ok
+test no_execution_connection_is_made_into_a_missing_declaration ... ok
+test a_session_pastes_no_execution_connection_from_a_missing_declaration ... ok
+test a_session_pastes_no_execution_connection_into_a_missing_declaration ... ok
 test stored_execution_connections_of_a_missing_declaration_are_kept ... ok
+test no_execution_connection_is_made_from_a_missing_declaration ... ok
+test a_copied_connection_from_a_removed_result_is_not_pasted ... ok
 test removing_a_parameter_removes_what_a_missing_declaration_fed_it ... ok
+test a_connection_from_a_missing_declaration_stays_while_its_port_does ... ok
 test removing_a_result_removes_what_it_fed_a_missing_declaration ... ok
 
 test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
@@ -600,19 +637,19 @@ test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests\document.rs (target\debug\build\visual/3e3f0bb3a9e4e99c\out\document-3e3f0bb3a9e4e99c.exe)
 
 running 11 tests
-test data_cycles_and_occupied_inputs_are_rejected ... ok
 test content_tokens_track_undo_back_to_saved_content ... ok
-test editing_after_restore_never_reuses_stored_identities ... ok
 test members_recoverable_only_from_history_are_not_stored ... ok
-test the_reference_document_is_valid ... ok
 test incompatible_and_unknown_content_is_rejected ... ok
+test data_cycles_and_occupied_inputs_are_rejected ... ok
+test editing_after_restore_never_reuses_stored_identities ... ok
+test the_reference_document_is_valid ... ok
 test structural_corruption_is_rejected ... ok
 test roundtrip_preserves_content_identities_and_bytes ... ok
 test every_truncation_is_rejected ... ok
 test oversized_input_is_rejected_before_parsing ... ok
 test large_graph_roundtrips ... ok
 
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
 
      Running tests\emission.rs (target\debug\build\visual/2af4f18f94208cd4\out\emission-2af4f18f94208cd4.exe)
 
@@ -625,19 +662,19 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests\frame.rs (target\debug\build\visual/2ec44ded78b5217b\out\frame-2ec44ded78b5217b.exe)
 
 running 4 tests
-test frame_history_replays_without_allocations ... ok
 test frame_layout_and_members_share_one_history_entry ... ok
-test membership_edits_are_atomic_and_reversible ... ok
 test frame_refusals_are_atomic_and_member_identity_survives_undo ... ok
+test frame_history_replays_without_allocations ... ok
+test membership_edits_are_atomic_and_reversible ... ok
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests\graph.rs (target\debug\build\visual/9b6385c84493906d\out\graph-9b6385c84493906d.exe)
 
 running 5 tests
-test refusal_is_atomic ... ok
-test execution_replacement_and_capacity ... ok
 test delete_restores_incident_edges ... ok
+test execution_replacement_and_capacity ... ok
+test refusal_is_atomic ... ok
 test replacement_and_undo ... ok
 test revisions_and_identity_survive_history ... ok
 
@@ -657,37 +694,37 @@ test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 18 tests
 test a_document_with_two_graphs_of_one_identity_is_not_restored ... ok
-test a_plan_does_not_survive_undo_redo_or_its_own_use ... ok
 test a_new_branch_releases_the_graph_the_abandoned_one_held ... ok
-test a_plan_does_not_reach_the_document_reopened_in_its_place ... ok
+test a_plan_does_not_survive_undo_redo_or_its_own_use ... ok
+test an_exhausted_graph_counter_refuses_a_function_body ... ok
 test a_plan_belongs_to_the_authoring_that_prepared_it ... ok
+test text_beyond_the_limit_is_refused_when_built_directly ... ok
+test a_plan_does_not_reach_the_document_reopened_in_its_place ... ok
+test a_change_across_graphs_is_undone_and_redone_in_every_graph ... ok
 test an_unresolved_reference_takes_no_new_connection ... ok
 test deleting_a_function_counts_what_its_body_takes_with_it ... ok
-test an_exhausted_graph_counter_refuses_a_function_body ... ok
 test a_node_from_another_document_is_not_admitted_by_its_contract ... ok
-test text_beyond_the_limit_is_refused_when_built_directly ... ok
 test a_copy_taken_before_reopening_is_pasted_after_it ... ok
-test a_change_across_graphs_is_undone_and_redone_in_every_graph ... ok
 test incompatible_retyping_of_a_port_removes_only_its_connection ... ok
-test a_refused_change_across_graphs_leaves_the_redo_branch_usable ... ok
 test every_input_of_the_widest_call_is_edited_without_allocating ... ok
+test a_refused_change_across_graphs_leaves_the_redo_branch_usable ... ok
 test reordered_restored_and_pasted_calls_keep_their_room ... ok
 test undoing_makes_room_in_a_full_declaration_history ... ok
 test declaration_history_is_bounded_by_an_explicit_refusal ... ok
 
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
 
      Running tests\limits.rs (target\debug\build\visual/ffe9228d8f314f49\out\limits-ffe9228d8f314f49.exe)
 
 running 6 tests
 test frame_extents_are_bounded_by_size_and_coordinate_range ... ok
 test signed_coordinate_extremes_round_trip ... ok
-test stale_identities_and_rejections_consume_nothing ... ok
 test every_kind_admits_every_node_edit_and_replays_history ... ok
+test stale_identities_and_rejections_consume_nothing ... ok
 test every_reserved_identity_is_usable_and_the_next_one_is_refused ... ok
 test predecessors_of_one_input_share_the_connection_budget ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
 
      Running tests\planning.rs (target\debug\build\visual/5ed2dbdb8a9951a9\out\planning-5ed2dbdb8a9951a9.exe)
 
@@ -696,16 +733,16 @@ test layers::tests::a_selection_outline_stays_below_the_node_that_covers_it ... 
 test layers::tests::rounded_corners_do_not_hide_text ... ok
 test layers::tests::disjoint_nodes_share_a_level ... ok
 test layers::tests::distinct_overlaps_beyond_sixty_four_keep_painter_order ... ok
-test layers::tests::fully_covered_text_adds_no_level ... ok
 test layers::tests::pins_and_shadows_order_without_adding_levels ... ok
-test layers::tests::translucent_bodies_hide_nothing ... ok
-test layers::tests::independent_pairs_do_not_add_up ... ok
 test layers::tests::exhausted_budgets_stay_conservative ... ok
+test layers::tests::translucent_bodies_hide_nothing ... ok
+test layers::tests::fully_covered_text_adds_no_level ... ok
+test layers::tests::independent_pairs_do_not_add_up ... ok
 test layers::tests::replanning_reuses_reserved_storage ... ok
 test layers::tests::mixed_projections_satisfy_the_painter_contract ... ok
 test warmed_planning_and_camera_queries_do_not_allocate ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
 
      Running tests\properties.rs (target\debug\build\visual/769197d74359f38c\out\properties-769197d74359f38c.exe)
 
@@ -718,343 +755,343 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests\schema.rs (target\debug\build\visual/bad783e792b6a21d\out\schema-bad783e792b6a21d.exe)
 
 running 9 tests
+test a_snapshot_that_would_not_open_again_is_not_written ... ok
+test a_counter_that_follows_from_the_graphs_is_written_as_schema_one ... ok
 test distinct_unicode_names_round_trip_unnormalized ... ok
 test a_deleted_identity_survives_saving_and_reopening ... ok
-test a_snapshot_that_would_not_open_again_is_not_written ... ok
 test a_counter_that_could_reuse_an_identity_is_refused ... ok
-test a_counter_that_follows_from_the_graphs_is_written_as_schema_one ... ok
 test empty_and_incomplete_programs_are_written ... ok
 test graph_names_that_differ_only_in_case_are_refused_both_ways ... ok
 test the_writer_refuses_what_the_reader_would_refuse ... ok
 test the_largest_admitted_graph_count_roundtrips ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests\semantics\main.rs (target\debug\build\visual/040d6826cf8d89e8\out\semantics-040d6826cf8d89e8.exe)
 
 running 320 tests
+test absence::a_member_with_a_default_is_not ... ok
 test absence::a_case_given_to_the_enumeration_makes_a_default_possible ... ok
 test absence::a_member_without_an_initial_value_is_reported ... ok
-test absence::a_null_reference_is_a_value ... ok
-test absence::a_member_with_a_default_is_not ... ok
-test absence::a_field_without_a_default_is_reported_where_the_structure_is_made ... ok
-test absence::a_structure_value_is_complete_only_with_every_field ... ok
-test absence::a_literal_without_a_value_is_reported_once_something_reads_it ... ok
 test absence::a_structure_whose_fields_all_have_defaults_needs_nothing ... ok
-test absence::a_tunnel_without_a_default_is_reported_at_the_use ... ok
+test absence::a_null_reference_is_a_value ... ok
+test absence::a_literal_without_a_value_is_reported_once_something_reads_it ... ok
+test absence::a_field_without_a_default_is_reported_where_the_structure_is_made ... ok
 test absence::absent_and_null_are_still_different_after_saving ... ok
-test adoption::a_connection_between_types_that_do_not_fit ... ok
-test adoption::a_counter_below_a_stored_node ... ok
-test absence::a_required_parameter_is_reported_at_the_call_until_it_is_connected ... ok
+test adoption::a_frame_around_a_node_that_is_not_stored ... ok
 test adoption::a_document_without_graphs ... ok
-test adoption::two_graphs_with_one_identity ... ok
+test absence::a_structure_value_is_complete_only_with_every_field ... ok
+test absence::a_required_parameter_is_reported_at_the_call_until_it_is_connected ... ok
 test adoption::a_connection_to_a_pin_that_does_not_exist ... ok
 test adoption::a_literal_node_holding_a_value_of_another_type ... ok
+test adoption::a_node_that_lost_its_declaration_offers_no_connection ... ok
 test absence::a_local_is_judged_where_it_is_read ... ok
-test adoption::an_undamaged_candidate_is_adopted ... ok
-test adoption::a_frame_around_a_node_that_is_not_stored ... ok
 test adoption::a_graph_counter_below_a_stored_graph ... ok
 test adoption::two_nodes_with_one_identity ... ok
-test adoption::an_execution_output_with_two_destinations ... ok
+test adoption::two_graphs_with_one_identity ... ok
+test adoption::a_connection_between_types_that_do_not_fit ... ok
+test adoption::a_counter_below_a_stored_node ... ok
 test adoption::a_declaration_the_merge_removed_leaves_its_nodes_in_place ... ok
-test adoption::a_node_that_lost_its_declaration_offers_no_connection ... ok
 test analysis::a_disconnected_return_is_not_valid ... ok
-test analysis::a_missing_type_and_an_unavailable_import_are_reported ... ok
-test analysis::a_local_assigned_on_both_paths_is_assigned_after_the_join ... ok
-test analysis::a_local_with_a_default_needs_no_assignment ... ok
-test analysis::a_local_assigned_on_one_path_is_not_assigned_after_the_join ... ok
-test analysis::a_loop_with_a_way_out_is_clean_and_one_without_is_not ... ok
-test analysis::a_node_execution_never_reaches_is_a_warning ... ok
+test adoption::an_execution_output_with_two_destinations ... ok
 test adoption::a_declaration_that_returns_by_merge_resolves_its_nodes_again ... ok
-test analysis::a_result_read_on_a_path_where_the_call_has_not_run ... ok
-test analysis::a_macro_output_left_unconnected_is_reported ... ok
-test adoption::a_node_that_lost_its_declaration_presents_what_reopening_presents ... ok
-test analysis::both_paths_returning_is_clean ... ok
-test analysis::a_result_read_after_the_call_is_available ... ok
+test adoption::an_undamaged_candidate_is_adopted ... ok
+test analysis::a_missing_type_and_an_unavailable_import_are_reported ... ok
+test absence::a_tunnel_without_a_default_is_reported_at_the_use ... ok
+test analysis::a_local_assigned_on_both_paths_is_assigned_after_the_join ... ok
+test analysis::a_local_assigned_on_one_path_is_not_assigned_after_the_join ... ok
 test analysis::a_macro_cannot_be_given_a_use_of_itself ... ok
-test analysis::findings_do_not_depend_on_where_nodes_stand ... ok
-test analysis::references_name_every_way_a_structure_is_used ... ok
-test analysis::one_path_that_does_not_return_is_reported_at_its_pin ... ok
-test analysis::two_branches_joined_before_the_return_are_clean ... ok
 test assignment::a_local_whose_default_misses_a_field_is_assigned_by_a_write ... ok
+test analysis::a_local_with_a_default_needs_no_assignment ... ok
+test analysis::references_name_every_way_a_structure_is_used ... ok
+test analysis::a_macro_output_left_unconnected_is_reported ... ok
+test analysis::a_result_read_after_the_call_is_available ... ok
+test analysis::two_branches_joined_before_the_return_are_clean ... ok
+test analysis::a_node_execution_never_reaches_is_a_warning ... ok
+test analysis::findings_do_not_depend_on_where_nodes_stand ... ok
+test analysis::one_path_that_does_not_return_is_reported_at_its_pin ... ok
+test assignment::a_write_inside_a_loop_body_that_may_not_run_does_not_assign ... ok
+test assignment::a_read_through_a_collapsed_graph_that_only_holds_data_is_checked ... ok
+test analysis::a_loop_with_a_way_out_is_clean_and_one_without_is_not ... ok
+test analysis::a_result_read_on_a_path_where_the_call_has_not_run ... ok
 test assignment::a_local_whose_default_misses_a_field_is_unassigned_until_written ... ok
 test assignment::a_read_inside_a_collapsed_graph_sees_the_write_before_the_use ... ok
-test assignment::a_read_inside_a_collapsed_graph_sees_that_nothing_wrote_the_local ... ok
-test assignment::a_read_through_a_collapsed_graph_that_only_holds_data_is_checked ... ok
-test assignment::a_write_inside_a_collapsed_graph_reaches_the_read_after_the_use ... ok
-test assignment::a_write_inside_a_loop_body_that_may_not_run_does_not_assign ... ok
-test assignment::a_write_without_a_value_does_not_assign ... ok
+test analysis::both_paths_returning_is_clean ... ok
+test adoption::a_node_that_lost_its_declaration_presents_what_reopening_presents ... ok
 test classes::an_import_is_identified_by_document_and_declaration ... ok
-test assignment::a_write_on_one_path_inside_a_collapsed_graph_does_not ... ok
-test classes::emit_and_handler_present_the_declared_parameters ... ok
-test assignment::a_write_two_collapses_deep_reaches_the_read ... ok
-test assignment::expanding_gives_the_same_answer_as_before_collapsing ... ok
 test classes::inheritance_cannot_form_a_cycle ... ok
-test classes::a_duplicated_class_owns_new_members ... ok
-test classes::deleting_a_class_takes_its_members_and_reparents_its_children ... ok
-test classes::renaming_a_class_renames_the_bodies_of_its_functions ... ok
-test clipboard::a_frame_that_is_only_partly_copied_stays_behind ... ok
 test assignment::a_write_to_a_read_only_local_does_not_assign ... ok
 test classes::removing_a_signal_parameter_previews_the_lost_connection ... ok
+test assignment::a_read_inside_a_collapsed_graph_sees_that_nothing_wrote_the_local ... ok
+test assignment::a_write_on_one_path_inside_a_collapsed_graph_does_not ... ok
+test classes::emit_and_handler_present_the_declared_parameters ... ok
+test classes::deleting_a_class_takes_its_members_and_reparents_its_children ... ok
+test classes::a_duplicated_class_owns_new_members ... ok
 test classes::a_private_member_is_usable_only_from_its_class ... ok
-test collections::a_list_of_the_wrong_element_is_refused ... ok
-test collections::a_list_of_a_structure_keeps_the_structure_declared ... ok
-test clipboard::one_undo_removes_the_nodes_and_their_frame ... ok
+test classes::an_override_needs_the_inherited_name_and_signature ... ok
 test assignment::analysis_changes_nothing_in_the_document ... ok
+test assignment::a_write_without_a_value_does_not_assign ... ok
+test clipboard::a_frame_that_is_only_partly_copied_stays_behind ... ok
+test assignment::expanding_gives_the_same_answer_as_before_collapsing ... ok
+test classes::renaming_a_class_renames_the_bodies_of_its_functions ... ok
+test clipboard::a_frame_whose_members_are_all_copied_is_copied_with_them ... ok
+test assignment::a_write_two_collapses_deep_reaches_the_read ... ok
+test assignment::a_write_inside_a_collapsed_graph_reaches_the_read_after_the_use ... ok
 test clipboard::the_copied_frame_keeps_its_place_around_the_copied_nodes ... ok
+test collections::a_list_of_the_wrong_element_is_refused ... ok
+test clipboard::one_undo_removes_the_nodes_and_their_frame ... ok
 test collections::a_typed_value_that_does_not_fit_is_refused ... ok
-test collections::a_refused_value_leaves_the_node_as_it_was ... ok
+test collections::a_lookup_reports_whether_it_found_the_key ... ok
 test assignment::writes_on_both_paths_inside_a_collapsed_graph_reach_the_read ... ok
 test clipboard::a_single_node_duplication_cannot_give_a_collapsed_graph_a_second_node ... ok
-test classes::an_override_needs_the_inherited_name_and_signature ... ok
-test clipboard::a_frame_whose_members_are_all_copied_is_copied_with_them ... ok
-test collections::a_lookup_reports_whether_it_found_the_key ... ok
+test collections::a_refused_value_leaves_the_node_as_it_was ... ok
+test collections::a_list_of_a_structure_keeps_the_structure_declared ... ok
 test collections::an_operation_that_the_type_does_not_have_cannot_be_placed ... ok
 test collections::a_value_is_typed_and_read_back_by_name ... ok
-test clipboard::a_pasted_collapsed_node_has_a_body_of_its_own ... ok
-test collections::collection_values_are_written_the_same_way_every_time ... ok
-test classes::reparenting_away_releases_overrides_and_says_so ... ok
 test collections::collections_of_different_elements_do_not_connect ... ok
+test collections::collection_values_are_written_the_same_way_every_time ... ok
+test clipboard::a_pasted_collapsed_node_has_a_body_of_its_own ... ok
 test collections::sets_and_map_keys_must_be_stored_sorted_and_unique ... ok
+test classes::reparenting_away_releases_overrides_and_says_so ... ok
 test collections::every_admitted_operation_has_a_contract ... ok
-test consequences::a_merge_that_only_takes_changes_has_no_consequences ... ok
 test collections::the_widest_declared_node_connects_every_input ... ok
 test consequences::a_predecessor_added_outside_joins_the_one_already_there ... ok
 test consequences::a_frame_that_stays_names_the_node_it_stops_grouping ... ok
+test consequences::a_merge_that_only_takes_changes_has_no_consequences ... ok
 test dangling::promoting_a_pin_of_a_deleted_type_is_refused ... ok
-test expansion::a_body_wider_than_half_the_coordinate_space_keeps_its_shape ... ok
-test consequences::moving_a_node_the_other_side_deleted_is_a_conflict_about_the_node ... ok
 test identities::a_connection_identity_is_not_assigned_again ... ok
-test dangling::collapsing_keeps_a_stored_connection_of_a_deleted_type ... ok
-test consequences::keeping_the_deletion_of_a_graph_names_the_connections_added_to_it ... ok
-test consequences::keeping_a_deletion_names_the_connection_it_takes_with_it ... ok
 test expansion::a_translation_towards_negative_coordinates_is_exact_and_reversible ... ok
-test identities::undoing_an_adoption_keeps_what_the_adopted_graph_assigned ... ok
-test expansion::a_position_past_the_coordinate_space_refuses_the_expansion ... ok
-test identities::a_graph_that_returns_by_adoption_keeps_its_counters ... ok
-test identities::a_node_identity_is_not_assigned_again ... ok
-test imports::a_rename_in_the_source_is_seen_through_the_identity ... ok
-test identities::a_frame_counter_is_not_lowered ... ok
-test consequences::keeping_the_deletion_of_a_graph_names_what_was_added_to_it ... ok
-test imports::an_import_from_a_document_that_is_not_open_is_unavailable ... ok
+test expansion::a_body_wider_than_half_the_coordinate_space_keeps_its_shape ... ok
 test identities::redoing_an_adoption_keeps_what_was_assigned_before_it ... ok
-test imports::an_import_of_a_class_its_document_no_longer_declares_is_missing ... ok
-test consequences::one_output_sent_to_two_places_is_a_conflict ... ok
-test imports::an_import_whose_base_cannot_be_resolved_is_reported ... ok
+test identities::a_node_identity_is_not_assigned_again ... ok
+test identities::a_graph_that_returns_by_adoption_keeps_its_counters ... ok
+test dangling::collapsing_keeps_a_stored_connection_of_a_deleted_type ... ok
+test consequences::keeping_the_deletion_of_a_graph_names_what_was_added_to_it ... ok
+test consequences::moving_a_node_the_other_side_deleted_is_a_conflict_about_the_node ... ok
+test identities::a_frame_counter_is_not_lowered ... ok
 test imports::an_import_resolves_to_the_members_another_document_may_use ... ok
+test imports::an_import_from_a_document_that_is_not_open_is_unavailable ... ok
+test identities::undoing_an_adoption_keeps_what_the_adopted_graph_assigned ... ok
+test consequences::keeping_a_deletion_names_the_connection_it_takes_with_it ... ok
+test consequences::keeping_the_deletion_of_a_graph_names_the_connections_added_to_it ... ok
+test expansion::a_position_past_the_coordinate_space_refuses_the_expansion ... ok
+test imports::a_rename_in_the_source_is_seen_through_the_identity ... ok
+test imports::an_import_of_a_class_its_document_no_longer_declares_is_missing ... ok
+test imports::an_import_whose_base_cannot_be_resolved_is_reported ... ok
 test imports::findings_follow_what_is_available ... ok
-test interfaces::a_member_removed_at_the_source_takes_its_nodes_only_by_a_plan_that_says_so ... ok
-test interfaces::a_member_renamed_at_the_source_keeps_its_nodes_and_connections ... ok
 test interfaces::a_base_removed_at_the_source_ends_the_relation_once_the_interface_is_updated ... ok
+test consequences::one_output_sent_to_two_places_is_a_conflict ... ok
 test interfaces::a_member_that_refers_to_an_imported_class_refers_to_that_import ... ok
-test interfaces::a_private_member_is_not_taken ... ok
+test interfaces::a_member_renamed_at_the_source_keeps_its_nodes_and_connections ... ok
+test interfaces::a_member_removed_at_the_source_takes_its_nodes_only_by_a_plan_that_says_so ... ok
 test interfaces::a_member_whose_type_only_its_document_knows_is_left_out_by_name ... ok
-test interfaces::a_protected_member_is_used_only_from_a_class_that_inherits_the_import ... ok
-test interfaces::a_local_class_is_accepted_where_any_imported_ancestor_is_expected ... ok
-test interfaces::a_type_change_at_the_source_states_the_connections_it_removes ... ok
-test interfaces::a_read_only_imported_variable_is_not_written ... ok
-test joins::a_duplicate_predecessor_spends_no_identity ... ok
 test interfaces::a_taken_interface_is_saved_with_the_document ... ok
-test joins::a_join_survives_writing_and_reading ... ok
-test interfaces::an_interface_that_is_already_current_is_not_a_change ... ok
-test joins::a_pasted_join_keeps_both_predecessors ... ok
-test interfaces::an_imported_variable_is_read_and_written_with_its_type ... ok
-test interfaces::an_imported_function_is_called_with_its_parameters_and_results ... ok
-test interfaces::an_imported_class_is_accepted_where_its_imported_base_is_expected ... ok
-test interfaces::an_imported_signal_is_emitted_and_handled ... ok
-test joins::a_join_inside_a_body_survives_collapse_and_expand ... ok
-test interfaces::removing_the_import_states_the_nodes_of_its_members_and_undo_returns_them ... ok
-test interfaces::an_interface_that_no_longer_matches_its_source_is_reported ... ok
 test joins::a_placeholder_that_execution_reaches_is_reported ... ok
-test joins::a_second_predecessor_keeps_the_first ... ok
-test joins::breaking_every_predecessor_is_its_own_operation ... ok
-test joins::a_stored_join_is_admitted ... ok
+test joins::a_pasted_join_keeps_both_predecessors ... ok
 test joins::one_predecessor_is_removed_by_naming_its_connection ... ok
-test joins::deleting_the_joined_node_and_undoing_restores_every_predecessor ... ok
-test interfaces::the_members_of_an_imported_class_are_taken_by_name ... ok
+test joins::breaking_every_predecessor_is_its_own_operation ... ok
+test interfaces::a_protected_member_is_used_only_from_a_class_that_inherits_the_import ... ok
+test joins::a_duplicate_predecessor_spends_no_identity ... ok
+test interfaces::a_local_class_is_accepted_where_any_imported_ancestor_is_expected ... ok
+test interfaces::a_read_only_imported_variable_is_not_written ... ok
+test joins::a_join_inside_a_body_survives_collapse_and_expand ... ok
 test joins::retargeting_an_output_leaves_the_other_predecessor ... ok
+test joins::a_join_survives_writing_and_reading ... ok
+test joins::deleting_the_joined_node_and_undoing_restores_every_predecessor ... ok
+test joins::a_second_predecessor_keeps_the_first ... ok
 test joins::predecessors_from_outside_survive_collapse_and_expand ... ok
+test interfaces::an_imported_signal_is_emitted_and_handled ... ok
+test interfaces::a_type_change_at_the_source_states_the_connections_it_removes ... ok
+test joins::a_stored_join_is_admitted ... ok
+test interfaces::an_imported_class_is_accepted_where_its_imported_base_is_expected ... ok
 test macros::a_function_needs_exactly_one_way_in ... ok
+test interfaces::the_members_of_an_imported_class_are_taken_by_name ... ok
+test interfaces::an_imported_variable_is_read_and_written_with_its_type ... ok
+test interfaces::an_interface_that_no_longer_matches_its_source_is_reported ... ok
+test macros::an_empty_selection_is_refused ... ok
 test joins::two_exits_to_one_place_are_one_way_out ... ok
+test interfaces::an_imported_function_is_called_with_its_parameters_and_results ... ok
+test interfaces::removing_the_import_states_the_nodes_of_its_members_and_undo_returns_them ... ok
+test interfaces::a_private_member_is_not_taken ... ok
+test macros::an_extracted_parameter_is_not_named_after_the_member_it_feeds ... ok
+test macros::a_signature_change_of_a_macro_is_previewed_on_its_uses ... ok
+test interfaces::an_interface_that_is_already_current_is_not_a_change ... ok
 test macros::a_local_variable_does_not_leave_its_function ... ok
 test macros::a_macro_may_leave_by_more_than_one_path ... ok
-test macros::an_empty_selection_is_refused ... ok
-test macros::a_signature_change_of_a_macro_is_previewed_on_its_uses ... ok
 test macros::a_reusable_macro_survives_the_expansion_of_one_use ... ok
-test macros::an_extracted_parameter_is_not_named_after_the_member_it_feeds ... ok
 test macros::collapsing_keeps_every_connection_across_the_boundary ... ok
 test macros::expanding_a_collapsed_graph_puts_its_nodes_back ... ok
-test macros::extracting_a_function_declares_its_signature_and_returns ... ok
 test macros::undoing_a_collapse_restores_the_same_nodes ... ok
+test macros::extracting_a_function_declares_its_signature_and_returns ... ok
+test members::a_handler_starts_with_nothing_written ... ok
 test macros::macros_survive_writing_and_reading ... ok
 test members::a_member_with_a_whole_default_is_read_freely ... ok
-test members::a_handler_starts_with_nothing_written ... ok
-test members::a_private_member_read_before_any_write_is_reported_where_it_is_read ... ok
-test members::a_private_member_needs_no_default_of_its_own ... ok
-test members::a_member_that_other_code_can_read_still_needs_a_default ... ok
-test members::a_read_inside_a_collapsed_graph_sees_that_nothing_wrote_the_member ... ok
-test merging::another_document_is_not_merged ... ok
-test members::a_read_inside_a_collapsed_graph_sees_the_write_before_the_use ... ok
-test members::a_reusable_macro_answers_for_its_own_reads ... ok
 test nesting::a_collection_can_hold_collections ... ok
+test members::a_private_member_needs_no_default_of_its_own ... ok
+test members::a_private_member_read_before_any_write_is_reported_where_it_is_read ... ok
 test members::a_write_with_nothing_connected_assigns_nothing ... ok
-test members::a_write_on_one_side_of_a_branch_is_not_enough ... ok
 test nesting::a_nested_type_is_named_from_the_outside_in ... ok
-test members::a_write_in_a_called_function_is_not_assumed ... ok
-test members::a_write_inside_a_collapsed_graph_counts ... ok
 test nesting::a_nested_value_is_typed_and_read_back ... ok
-test members::a_write_inside_a_reusable_macro_counts ... ok
+test members::a_member_that_other_code_can_read_still_needs_a_default ... ok
 test nesting::a_type_holds_four_collections_inside_one_another_and_no_more ... ok
+test members::a_write_inside_a_collapsed_graph_counts ... ok
+test merging::another_document_is_not_merged ... ok
 test nesting::a_declaration_used_only_inside_nesting_is_still_in_use ... ok
-test nesting::a_document_is_written_in_schema_six_only_when_something_nests ... ok
+test members::a_read_inside_a_collapsed_graph_sees_the_write_before_the_use ... ok
 test nesting::a_nested_value_survives_saving ... ok
-test nesting::an_operation_on_a_list_of_lists_takes_a_list_as_its_item ... ok
-test nesting::an_older_schema_cannot_claim_a_nested_type ... ok
-test nesting::renaming_identities_reaches_every_level ... ok
 test nesting::every_level_of_a_nested_value_is_checked ... ok
-test merging::a_move_is_a_layout_difference_and_nothing_else ... ok
-test merging::deleting_what_the_other_side_changed_is_a_conflict ... ok
-test merging::incompatible_signatures_conflict_and_need_a_decision ... ok
-test merging::a_move_and_a_rename_merge_without_a_decision ... ok
+test nesting::renaming_identities_reaches_every_level ... ok
+test members::a_write_inside_a_reusable_macro_counts ... ok
+test nesting::an_older_schema_cannot_claim_a_nested_type ... ok
+test members::a_write_in_a_called_function_is_not_assumed ... ok
+test members::a_write_on_one_side_of_a_branch_is_not_enough ... ok
 test nominal::a_literal_cannot_hold_a_case_the_enumeration_does_not_have ... ok
-test merging::deleting_what_the_other_side_started_using_is_a_conflict ... ok
-test merging::a_merge_is_one_step_that_undo_takes_back ... ok
+test members::a_read_inside_a_collapsed_graph_sees_that_nothing_wrote_the_member ... ok
+test nesting::an_operation_on_a_list_of_lists_takes_a_list_as_its_item ... ok
 test nominal::deleting_a_structure_reports_and_removes_its_nodes ... ok
+test nesting::a_document_is_written_in_schema_six_only_when_something_nests ... ok
+test nominal::discriminants_survive_reordering_and_are_never_reused ... ok
 test nominal::field_names_are_unique_and_identities_are_not_names ... ok
 test nominal::a_structure_cannot_contain_itself_by_value ... ok
-test nominal::discriminants_survive_reordering_and_are_never_reused ... ok
-test merging::independent_additions_with_the_same_numbers_both_survive ... ok
+test members::a_reusable_macro_answers_for_its_own_reads ... ok
+test merging::a_move_is_a_layout_difference_and_nothing_else ... ok
 test nominal::make_and_break_follow_the_declared_fields ... ok
-test nesting::a_type_word_nested_past_the_limit_is_refused ... ok
-test nominal::replacing_a_node_keeps_the_connections_that_still_fit ... ok
 test nominal::removing_a_case_removes_its_switch_output_and_clears_stored_values ... ok
-test nominal::a_function_takes_and_returns_the_structure ... ok
 test nominal::renaming_and_reordering_fields_keeps_connections ... ok
 test nominal::nominal_declarations_survive_writing_and_reading ... ok
+test nominal::replacing_a_node_keeps_the_connections_that_still_fit ... ok
 test nominal::splitting_and_recombining_a_structure_pin ... ok
+test nesting::a_type_word_nested_past_the_limit_is_refused ... ok
+test merging::a_merge_is_one_step_that_undo_takes_back ... ok
 test nominal::retyping_a_connected_field_is_previewed_cancelled_and_undone ... ok
-test overrides::a_class_that_does_not_inherit_the_import_cannot_override_it ... ok
+test nominal::a_function_takes_and_returns_the_structure ... ok
+test merging::deleting_what_the_other_side_started_using_is_a_conflict ... ok
+test merging::a_move_and_a_rename_merge_without_a_decision ... ok
 test overrides::an_imported_function_with_another_signature_cannot_be_overridden ... ok
 test overrides::a_signature_changed_in_the_source_is_reported_once_it_is_taken ... ok
-test overrides::a_function_inherited_through_an_import_can_be_overridden ... ok
-test overrides::deleting_the_import_releases_the_overrides_of_its_members ... ok
-test passage::a_path_that_ends_inside_a_macro_is_reported_at_the_use ... ok
+test merging::deleting_what_the_other_side_changed_is_a_conflict ... ok
 test overrides::a_function_withdrawn_by_the_source_releases_its_override_and_says_so ... ok
-test passage::a_macro_whose_paths_all_come_out_is_clean ... ok
-test passage::a_local_is_not_read_unassigned_along_a_way_out_that_is_not_reached ... ok
-test passage::a_way_out_opens_once_its_way_in_is_taken ... ok
+test overrides::the_functions_offered_for_overriding_include_the_imported_ones ... ok
+test passage::a_path_that_ends_inside_a_macro_is_reported_at_the_use ... ok
+test passage::a_macro_that_leads_nowhere_is_reported_at_the_use ... ok
 test overrides::leaving_the_imported_base_releases_the_override ... ok
 test overrides::an_imported_variable_is_not_something_to_override ... ok
-test passage::a_macro_that_leads_nowhere_is_reported_at_the_use ... ok
-test paths::a_body_without_an_entry_still_reports_its_return ... ok
-test overrides::the_functions_offered_for_overriding_include_the_imported_ones ... ok
+test overrides::a_class_that_does_not_inherit_the_import_cannot_override_it ... ok
+test merging::independent_additions_with_the_same_numbers_both_survive ... ok
 test passage::only_the_way_in_that_is_taken_is_reported ... ok
-test passage::a_way_in_that_is_not_taken_does_not_count ... ok
-test passage::the_same_holds_through_a_nested_macro ... ok
-test paths::a_collapsed_step_that_leads_out_is_clean ... ok
-test passage::a_way_out_that_the_way_in_does_not_reach_is_not_an_open_path ... ok
-test persistence::a_document_that_no_longer_joins_paths_returns_to_its_older_schema ... ok
-test passage::a_path_that_ends_inside_a_nested_macro_is_reported ... ok
-test paths::a_return_that_only_an_event_leads_to_is_isolated ... ok
-test paths::a_path_that_ends_inside_a_reusable_macro_is_the_macro_s_business ... ok
-test paths::an_event_in_a_free_graph_is_where_it_belongs ... ok
-test persistence::a_document_cut_after_any_line_is_refused ... ok
-test paths::a_function_without_results_may_simply_end ... ok
+test overrides::deleting_the_import_releases_the_overrides_of_its_members ... ok
+test overrides::a_function_inherited_through_an_import_can_be_overridden ... ok
+test merging::incompatible_signatures_conflict_and_need_a_decision ... ok
 test paths::a_path_that_ends_inside_a_collapsed_graph_does_not_return ... ok
-test paths::two_returns_behind_one_join_are_clean ... ok
+test paths::a_function_without_results_may_simply_end ... ok
+test persistence::a_document_that_no_longer_joins_paths_returns_to_its_older_schema ... ok
+test paths::a_body_without_an_entry_still_reports_its_return ... ok
 test persistence::joined_paths_written_before_the_schema_existed_still_open ... ok
+test passage::a_way_out_opens_once_its_way_in_is_taken ... ok
 test persistence::joined_paths_are_written_in_the_schema_that_introduced_them ... ok
+test passage::a_way_in_that_is_not_taken_does_not_count ... ok
+test passage::a_path_that_ends_inside_a_nested_macro_is_reported ... ok
+test passage::a_local_is_not_read_unassigned_along_a_way_out_that_is_not_reached ... ok
+test passage::a_macro_whose_paths_all_come_out_is_clean ... ok
 test paths::an_event_inside_a_function_is_reported_where_it_stands ... ok
 test paths::a_reached_step_with_nowhere_to_go_that_is_not_a_return_is_reported ... ok
-test persistence::an_unknown_record_is_refused_rather_than_skipped ... ok
+test paths::two_returns_behind_one_join_are_clean ... ok
+test paths::an_event_in_a_free_graph_is_where_it_belongs ... ok
 test purity::a_pure_function_writes_its_own_locals ... ok
+test passage::the_same_holds_through_a_nested_macro ... ok
+test passage::a_way_out_that_the_way_in_does_not_reach_is_not_an_open_path ... ok
+test persistence::a_document_cut_after_any_line_is_refused ... ok
+test persistence::an_unknown_record_is_refused_rather_than_skipped ... ok
 test purity::a_call_to_a_pure_function_has_data_pins_only ... ok
-test purity::a_pure_function_calls_pure_functions_only ... ok
-test purity::an_effect_of_the_catalog_in_a_pure_function_is_reported ... ok
-test purity::a_pure_function_reads_a_member ... ok
+test paths::a_return_that_only_an_event_leads_to_is_isolated ... ok
+test paths::a_path_that_ends_inside_a_reusable_macro_is_the_macro_s_business ... ok
 test purity::declaring_the_purity_a_function_already_has_is_not_a_change ... ok
-test persistence::every_new_declaration_survives_encoding_unchanged ... ok
-test purity::emitting_a_signal_in_a_pure_function_is_reported ... ok
-test rebasing::counters_at_the_last_value_that_fits_still_merge ... ok
+test purity::a_pure_function_reads_a_member ... ok
+test purity::an_effect_of_the_catalog_in_a_pure_function_is_reported ... ok
 test rebasing::connection_identities_that_do_not_fit_refuse_the_merge ... ok
 test rebasing::declaration_identities_that_do_not_fit_refuse_the_merge ... ok
-test purity::writing_a_member_in_a_pure_function_is_reported ... ok
-test purity::a_reusable_macro_with_an_effect_is_reported_where_a_pure_function_uses_it ... ok
-test passage::what_follows_a_way_out_that_is_not_reached_is_unreachable ... ok
-test purity::purity_is_saved_with_the_function ... ok
 test rebasing::graph_identities_that_do_not_fit_refuse_the_merge ... ok
-test rebasing::frame_identities_that_do_not_fit_refuse_the_merge ... ok
-test purity::an_effect_inside_a_collapsed_graph_is_reported_there ... ok
-test purity::making_a_function_pure_states_the_execution_connections_it_removes ... ok
+test paths::a_collapsed_step_that_leads_out_is_clean ... ok
+test purity::emitting_a_signal_in_a_pure_function_is_reported ... ok
+test purity::purity_is_saved_with_the_function ... ok
 test rebasing::node_identities_that_do_not_fit_refuse_the_merge ... ok
+test purity::a_reusable_macro_with_an_effect_is_reported_where_a_pure_function_uses_it ... ok
+test persistence::every_new_declaration_survives_encoding_unchanged ... ok
+test purity::making_a_function_pure_states_the_execution_connections_it_removes ... ok
+test purity::a_pure_function_calls_pure_functions_only ... ok
 test purity::an_imported_pure_function_is_called_with_data_pins_only ... ok
-test receivers::a_handler_receives_the_signals_of_its_own_instance_only ... ok
+test rebasing::frame_identities_that_do_not_fit_refuse_the_merge ... ok
+test rebasing::counters_at_the_last_value_that_fits_still_merge ... ok
+test purity::an_effect_inside_a_collapsed_graph_is_reported_there ... ok
+test purity::writing_a_member_in_a_pure_function_is_reported ... ok
 test receivers::a_connected_target_is_written_in_schema_seven_and_read_back ... ok
 test receivers::a_member_used_from_outside_its_class_needs_an_object ... ok
-test purity::an_override_that_changes_purity_is_incompatible ... ok
-test rebasing::what_each_side_declared_keeps_its_own_references ... ok
-test receivers::a_method_of_a_base_class_is_not_an_instance_of_a_derived_one ... ok
-test receivers::a_method_of_a_derived_class_uses_what_it_inherits ... ok
-test receivers::a_method_uses_the_members_of_its_own_instance ... ok
-test receivers::a_method_of_an_unrelated_class_needs_an_object ... ok
-test receivers::a_reusable_macro_runs_as_no_instance ... ok
+test receivers::a_handler_receives_the_signals_of_its_own_instance_only ... ok
+test passage::what_follows_a_way_out_that_is_not_reached_is_unreachable ... ok
 test receivers::an_object_of_an_unrelated_class_is_not_a_target ... ok
-test receivers::an_object_of_a_derived_class_is_a_target ... ok
 test receivers::members_of_the_document_have_no_target ... ok
+test receivers::a_method_of_an_unrelated_class_needs_an_object ... ok
+test receivers::an_object_of_a_derived_class_is_a_target ... ok
+test receivers::a_method_of_a_derived_class_uses_what_it_inherits ... ok
+test purity::an_override_that_changes_purity_is_incompatible ... ok
 test receivers::every_use_of_a_class_member_has_a_typed_target ... ok
-test receivers::an_imported_member_needs_an_object_outside_a_derived_method ... ok
-test recursion::a_call_inside_a_collapsed_graph_is_part_of_its_function ... ok
-test rewiring::a_converter_joins_an_integer_to_a_float_input ... ok
-test recursion::a_call_inside_a_macro_is_reported_where_the_function_uses_the_macro ... ok
+test receivers::a_method_of_a_base_class_is_not_an_instance_of_a_derived_one ... ok
+test receivers::a_reusable_macro_runs_as_no_instance ... ok
+test rebasing::what_each_side_declared_keeps_its_own_references ... ok
 test rewiring::a_node_that_branches_has_no_bypass ... ok
-test rewiring::a_node_is_placed_into_an_execution_connection ... ok
-test rewiring::a_reroute_carries_the_type_it_is_made_for ... ok
-test rewiring::a_reroute_of_a_declared_type_resolves_against_the_document ... ok
+test receivers::a_method_uses_the_members_of_its_own_instance ... ok
 test rewiring::a_node_whose_result_is_read_has_no_bypass ... ok
-test recursion::a_cycle_of_two_functions_through_a_macro_is_reported_in_both ... ok
+test receivers::an_imported_member_needs_an_object_outside_a_derived_method ... ok
+test rewiring::a_converter_joins_an_integer_to_a_float_input ... ok
+test rewiring::a_node_is_placed_into_an_execution_connection ... ok
 test rewiring::a_reroute_read_in_one_place_is_bridged ... ok
-test recursion::a_cycle_through_another_document_is_found_when_that_document_is_open ... ok
 test rewiring::a_step_between_two_others_is_removed_and_bridged ... ok
-test rewiring::an_execution_output_that_leads_somewhere_names_what_it_would_leave ... ok
 test rewiring::an_occupied_input_names_the_connection_a_new_one_would_replace ... ok
 test rewiring::a_step_that_cannot_be_completed_changes_nothing ... ok
-test rewiring::if_one_connection_cannot_move_none_does ... ok
+test rewiring::a_reroute_carries_the_type_it_is_made_for ... ok
+test rewiring::a_reroute_of_a_declared_type_resolves_against_the_document ... ok
 test rewiring::connections_move_to_another_pin_together ... ok
-test receivers::what_self_wrote_proves_nothing_about_the_object_a_member_is_read_from ... ok
-test recursion::a_macro_that_calls_an_unrelated_function_is_not_recursion ... ok
+test rewiring::an_execution_output_that_leads_somewhere_names_what_it_would_leave ... ok
+test recursion::a_call_inside_a_collapsed_graph_is_part_of_its_function ... ok
 test rewiring::one_undo_removes_the_node_and_restores_the_connection ... ok
-test receivers::writing_the_member_of_another_instance_does_not_assign_ones_own ... ok
+test rewiring::if_one_connection_cannot_move_none_does ... ok
 test rewiring::the_pin_of_the_exact_type_is_preferred ... ok
-test recursion::a_call_that_an_override_turns_back_is_recursion ... ok
+test recursion::a_call_inside_a_macro_is_reported_where_the_function_uses_the_macro ... ok
+test recursion::a_cycle_of_two_functions_through_a_macro_is_reported_in_both ... ok
 test rewiring::typed_reroutes_are_saved ... ok
-test subtyping::a_derived_reference_satisfies_its_direct_base ... ok
-test subtyping::a_connection_to_a_base_survives_writing_and_reading ... ok
-test subtyping::a_pasted_connection_to_a_base_is_admitted ... ok
 test subtyping::a_derived_reference_satisfies_a_base_further_up ... ok
+test receivers::writing_the_member_of_another_instance_does_not_assign_ones_own ... ok
+test recursion::a_cycle_through_another_document_is_found_when_that_document_is_open ... ok
+test recursion::a_macro_that_calls_an_unrelated_function_is_not_recursion ... ok
 test subtyping::a_base_reference_does_not_satisfy_a_derived_one ... ok
+test subtyping::a_pasted_connection_to_a_base_is_admitted ... ok
+test subtyping::a_derived_reference_satisfies_its_direct_base ... ok
 test subtyping::a_type_that_is_no_longer_declared_admits_no_new_connection ... ok
-test suspension::a_delay_cannot_become_a_function ... ok
+test receivers::what_self_wrote_proves_nothing_about_the_object_a_member_is_read_from ... ok
 test subtyping::changing_the_base_states_the_connections_it_removes ... ok
+test subtyping::a_connection_to_a_base_survives_writing_and_reading ... ok
 test subtyping::structurally_equal_declarations_stay_different_types ... ok
-test subtyping::collections_of_references_are_invariant ... ok
+test recursion::a_call_that_an_override_turns_back_is_recursion ... ok
+test suspension::a_delay_cannot_become_a_function ... ok
 test suspension::a_collapsed_delay_cannot_become_a_function ... ok
-test suspension::a_macro_that_waits_cannot_become_a_function ... ok
+test subtyping::collections_of_references_are_invariant ... ok
 test suspension::a_collapsed_step_that_does_not_wait_can ... ok
-test suspension::a_delay_collapsed_twice_cannot_become_a_function ... ok
-test suspension::a_use_of_a_macro_that_waits_is_reported_in_a_function_body ... ok
+test suspension::a_macro_that_waits_cannot_become_a_function ... ok
 test suspension::a_wait_placed_in_a_function_body_is_reported ... ok
-test travel::an_edit_addressed_to_the_replacement_is_refused_after_undo_and_redo ... ok
-test travel::a_step_that_appends_two_graphs_can_be_undone ... ok
-test subtyping::an_imported_class_is_related_to_a_local_one_only_as_its_declared_base ... ok
-test recursion::a_dependency_chain_within_the_bound_is_fully_followed ... ok
 test travel::an_edit_addressed_to_a_graph_that_was_replaced_is_refused ... ok
+test travel::an_edit_addressed_to_the_replacement_is_refused_after_undo_and_redo ... ok
+test suspension::a_use_of_a_macro_that_waits_is_reported_in_a_function_body ... ok
+test suspension::a_delay_collapsed_twice_cannot_become_a_function ... ok
+test travel::a_step_that_appends_two_graphs_can_be_undone ... ok
 test travel::a_step_that_removes_graphs_from_several_places_keeps_their_order ... ok
 test travel::a_step_that_inserts_graphs_between_others_keeps_their_order ... ok
 test travel::a_step_that_replaces_two_graphs_and_adds_one_can_be_undone ... ok
+test subtyping::an_imported_class_is_related_to_a_local_one_only_as_its_declared_base ... ok
+test recursion::a_dependency_chain_within_the_bound_is_fully_followed ... ok
 test recursion::a_chain_beyond_the_bound_says_that_recursion_was_not_ruled_out ... ok
 test absence::a_structure_reached_by_many_paths_is_examined_once ... ok
 
-test result: ok. 320 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+test result: ok. 320 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
 
      Running unittests src\main.rs (target\debug\build\xtask/a1b4edd7748bb79b\out\xtask-a1b4edd7748bb79b.exe)
 
@@ -1086,4 +1123,3 @@ running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-EXIT=0

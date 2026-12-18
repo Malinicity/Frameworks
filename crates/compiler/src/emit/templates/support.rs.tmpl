@@ -22,6 +22,11 @@ pub enum FaultKind {
     Depth,
     /// The native stack had less than its reserved margin left.
     Stack,
+    /// The engine refused to emit a signal or to connect a handler.
+    Signal,
+    /// The object the activation belongs to was freed by code the activation
+    /// called. A normal end, never reported (ADR decision 7).
+    Gone,
 }
 
 /// A fault and the site of the graph that raised it. Sites are numbered by
@@ -73,11 +78,31 @@ pub fn print(text: &str) {
 /// What the engine boundary does with a fault: it never crosses as a panic,
 /// the engine is told once, and the caller receives the default value.
 pub fn report(fault: Fault) {
+    if fault.kind == FaultKind::Gone {
+        return;
+    }
+    LAST.with(|held| held.set(Some(fault)));
     godot_error!(
         "Frameworks fault {:?} at site {}",
         fault.kind,
         fault.site
     );
+}
+
+thread_local! {
+    static LAST: std::cell::Cell<Option<Fault>> = const { std::cell::Cell::new(None) };
+}
+
+/// The fault the engine boundary reported last on this thread, since the
+/// boundary was last cleared. A call that failed returns the default of its
+/// result; this is how the caller tells that from a real default.
+pub fn last_fault() -> Option<Fault> {
+    LAST.with(std::cell::Cell::get)
+}
+
+/// Forget the last fault: each call from the engine starts clean.
+pub fn clear_fault() {
+    LAST.with(|held| held.set(None));
 }
 
 /// An engine value that names no case of the enumeration it was given for.
@@ -136,6 +161,12 @@ pub const WAITS: usize = 16;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
+/// The creation order the next continuation will get: every continuation
+/// armed from now on is at or after it.
+pub fn horizon() -> u64 {
+    NEXT.load(Ordering::Relaxed)
+}
+
 struct Slot<T> {
     left: f32,
     order: u64,
@@ -186,15 +217,21 @@ impl<T> Waits<T> {
         due
     }
 
-    /// The creation order of the earliest continuation that is due.
-    pub fn peek(&self) -> Option<u64> {
-        let due = self.slots.iter().flatten().filter(|slot| slot.left <= 0.0);
+    /// The creation order of the earliest continuation that is due and was
+    /// armed before `horizon`. What a resumption arms while it runs is not
+    /// due in the same step, whatever its duration (ADR decision 7).
+    pub fn peek(&self, horizon: u64) -> Option<u64> {
+        let due = self
+            .slots
+            .iter()
+            .flatten()
+            .filter(|slot| slot.left <= 0.0 && slot.order < horizon);
         due.map(|slot| slot.order).min()
     }
 
-    /// Remove and return the earliest continuation that is due.
-    pub fn take(&mut self) -> Option<T> {
-        let first = self.peek()?;
+    /// Remove and return the earliest continuation that is due before `horizon`.
+    pub fn take(&mut self, horizon: u64) -> Option<T> {
+        let first = self.peek(horizon)?;
         let found = self
             .slots
             .iter_mut()
@@ -208,48 +245,95 @@ use std::cell::Cell;
 /// How many compiled calls and signal deliveries may nest, in both profiles.
 pub const DEPTH: u32 = 1024;
 
-/// How much native stack one outermost activation may use, in bytes. The
-/// engine's main thread has 8 MiB; the rest is the margin for engine frames.
-pub const STACK: usize = 4 * 1024 * 1024;
+/// The margin of native stack that compiled code leaves to the engine: 1 MiB,
+/// or a quarter of the stack where the thread has less than 4 MiB.
+const MARGIN: usize = 1024 * 1024;
+
+/// Where the system cannot say how much stack the thread has, how much one
+/// outermost activation may use, in bytes.
+const BUDGET: usize = 4 * 1024 * 1024;
 
 thread_local! {
+    /// The activations nested on this thread and the lowest address a compiled
+    /// frame may reach, fixed at the outermost activation.
     static NESTING: Cell<(u32, usize)> = const { Cell::new((0, 0)) };
+}
+
+/// The lowest address a compiled frame may reach when the outermost
+/// activation starts at `here`: the real limit of this thread's stack plus the
+/// margin where the system says what it is, a budget from `here` where not.
+fn floor_at(here: usize) -> usize {
+    match crate::native::stack_low() {
+        Some((low, high)) => low.saturating_add(MARGIN.min(high.saturating_sub(low) / 4)),
+        None => here.saturating_sub(BUDGET),
+    }
 }
 
 /// One compiled activation on the stack of this thread. It is created when a
 /// function is entered and ends when the function returns, however it leaves.
 pub struct Activation;
 
-/// Enter an activation, or fault when nesting is too deep for the counter or
-/// for the stack. The depth is counted from the outermost activation.
-pub fn enter(site: u32) -> Outcome<Activation> {
+fn address() -> usize {
     let marker = 0u8;
-    let here = std::ptr::addr_of!(marker) as usize;
+    std::ptr::addr_of!(marker) as usize
+}
+
+/// Enter an activation, or fault when nesting is too deep for the counter or
+/// for the stack.
+pub fn enter(site: u32) -> Outcome<Activation> {
+    let here = address();
     NESTING.with(|state| {
-        let (depth, base) = state.get();
-        let base = if depth == 0 { here } else { base };
-        if depth >= DEPTH {
-            return Err(Fault {
-                site,
-                kind: FaultKind::Depth,
-            });
-        }
-        if base.saturating_sub(here) > STACK {
-            return Err(Fault {
-                site,
-                kind: FaultKind::Stack,
-            });
-        }
-        state.set((depth + 1, base));
+        let (depth, floor) = state.get();
+        let floor = floor_for(depth, floor, here);
+        refuse_beyond(depth, floor, here, site)?;
+        state.set((depth + 1, floor));
         Ok(Activation)
     })
+}
+
+/// The check of `enter` without entering: a call of a function that has no
+/// guard of its own (it can start no activation) is made as a callee would be.
+pub fn probe(site: u32) -> Outcome<()> {
+    let here = address();
+    NESTING.with(|state| {
+        let (depth, floor) = state.get();
+        let floor = floor_for(depth, floor, here);
+        refuse_beyond(depth, floor, here, site)
+    })
+}
+
+/// The floor to check against. Where the system says what the stack of the
+/// thread is, that does not change and is asked once per thread; otherwise it
+/// is a budget from where the outermost activation started.
+fn floor_for(depth: u32, held: usize, here: usize) -> usize {
+    if held == 0 || (depth == 0 && !crate::native::KNOWS_STACK) {
+        floor_at(here)
+    } else {
+        held
+    }
+}
+
+fn refuse_beyond(depth: u32, floor: usize, here: usize, site: u32) -> Outcome<()> {
+    if depth >= DEPTH {
+        return Err(Fault {
+            site,
+            kind: FaultKind::Depth,
+        });
+    }
+    if here < floor {
+        return Err(Fault {
+            site,
+            kind: FaultKind::Stack,
+        });
+    }
+    Ok(())
 }
 
 impl Drop for Activation {
     fn drop(&mut self) {
         NESTING.with(|state| {
-            let (depth, base) = state.get();
-            state.set((depth.saturating_sub(1), base));
+            let (depth, floor) = state.get();
+            state.set((depth.saturating_sub(1), floor));
         });
     }
 }

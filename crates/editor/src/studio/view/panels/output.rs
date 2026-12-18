@@ -66,7 +66,7 @@ impl Studio {
                 .on_scroll(scroll(DockTab::Source, self.workspace.active))
                 .height(Fill)
                 .width(Fill);
-        let revision = self.workspace.revision();
+        let revision = self.workspace.build_stamp();
         let side = column![
             text("Generated Rust").size(13),
             property("Language", "Rust (GDExtension)"),
@@ -129,12 +129,13 @@ impl Studio {
 fn output_line(held: &Line) -> Element<'_, Message> {
     let color = match held.level {
         Level::Error => theme::colors().red,
-        Level::Warning | Level::Note => theme::colors().accent,
+        Level::Warning | Level::Note | Level::Help => theme::colors().accent,
     };
     let label = match held.level {
         Level::Error => "error",
         Level::Warning => "warning",
         Level::Note => "note",
+        Level::Help => "help",
     };
     let go = held.target.map(Target::message);
     row![

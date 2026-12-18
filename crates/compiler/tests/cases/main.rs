@@ -3,4 +3,5 @@
 mod corpus;
 mod first;
 mod refusals;
+mod scale;
 mod support;

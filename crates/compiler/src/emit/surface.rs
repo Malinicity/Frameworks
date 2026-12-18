@@ -34,7 +34,9 @@ pub(super) fn check(program: &Program) -> Result<(), Refusal> {
             return Err(refuse(program, class.site));
         }
     }
-    let mut facade = BTreeSet::new();
+    // The two methods the facade adds are names a function of the document
+    // cannot take.
+    let mut facade = BTreeSet::from([String::from("fault_kind"), String::from("fault_site")]);
     for function in program
         .functions
         .iter()

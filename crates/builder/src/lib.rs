@@ -8,8 +8,10 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::panic, clippy::indexing_slicing)]
 
+mod environment;
 mod install;
 mod json;
+mod manifest;
 mod report;
 mod run;
 mod store;
@@ -17,6 +19,6 @@ mod store;
 mod tests;
 
 pub use install::install;
-pub use report::{Diagnostic, Level, Place, Report};
+pub use report::{Diagnostic, Level, Located, Place, Report};
 pub use run::{Failure, Output};
 pub use store::{Built, Generation, Profile, Store, StoreError};

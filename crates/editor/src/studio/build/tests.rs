@@ -1,12 +1,13 @@
-use super::{Msg, Progress, Target};
+use super::{Finished, Msg, Product, Progress, Target};
 use crate::studio::{DockTab, Message, Studio};
+use builder::{Generation, Profile};
 use visual::graph::GraphError;
 
 #[test]
 fn a_document_the_compiler_refuses_says_where_and_leads_to_the_node() -> Result<(), GraphError> {
     let mut studio = Studio::new()?;
     assert_eq!(
-        studio.build.label(studio.workspace.revision()),
+        studio.build.label(studio.workspace.build_stamp()),
         "Not compiled"
     );
     drop(studio.update(Message::Build(Msg::Compile)));
@@ -17,7 +18,7 @@ fn a_document_the_compiler_refuses_says_where_and_leads_to_the_node() -> Result<
     assert_eq!(studio.build.lines.len(), 1);
     for line in &studio.build.lines {
         assert!(line.text.contains("FC0014"), "{}", line.text);
-        assert!(matches!(line.target, Some(Target::Node(..))));
+        assert!(matches!(line.target, Some(Target::Node { .. })));
     }
     assert!(studio.build.generated.is_none());
     Ok(())
@@ -32,5 +33,75 @@ fn the_profile_is_chosen_and_a_build_that_is_not_running_cannot_be_canceled()
     assert_eq!(studio.build.profile_label(), "Release  ▾");
     drop(studio.update(Message::Build(Msg::Cancel)));
     assert!(!studio.build.building());
+    Ok(())
+}
+
+fn finished_with_a_library() -> Finished {
+    Finished {
+        product: Some(Product {
+            generation: Generation {
+                number: 1,
+                library: std::path::PathBuf::from("no-such-folder/frameworks_game_1.dll"),
+            },
+            crate_dir: std::path::PathBuf::new(),
+            generated: std::sync::Arc::new(compiler::Generated {
+                files: Vec::new(),
+                map: compiler::Map::default(),
+            }),
+            profile: Profile::Debug,
+        }),
+        lines: Vec::new(),
+        canceled: false,
+    }
+}
+
+/// A studio that is waiting for the build with token 1 that Run asked for.
+fn waiting() -> Result<Studio, GraphError> {
+    let mut studio = Studio::new()?;
+    studio.build.token = 1;
+    studio.build.progress = Progress::Building;
+    studio.build.stamp = studio.workspace.build_stamp();
+    studio.run.start_waiting();
+    Ok(studio)
+}
+
+#[test]
+fn a_build_of_a_document_that_changed_is_not_kept_or_run() -> Result<(), GraphError> {
+    let mut studio = waiting()?;
+    studio.build.stamp = studio.build.stamp.wrapping_add(1);
+    drop(studio.update(Message::Build(Msg::Done(
+        1,
+        Box::new(finished_with_a_library()),
+    ))));
+    assert_eq!(studio.build.progress, Progress::Superseded);
+    assert!(studio.build.product.is_none(), "the old result was kept");
+    assert!(!studio.run.waiting(), "Run went on with an old build");
+    assert!(studio.status.contains("changed while it was building"));
+    Ok(())
+}
+
+#[test]
+fn a_library_that_cannot_be_verified_is_never_activated() -> Result<(), GraphError> {
+    let mut studio = waiting()?;
+    drop(studio.update(Message::Build(Msg::Done(
+        1,
+        Box::new(finished_with_a_library()),
+    ))));
+    assert_eq!(studio.build.progress, Progress::Failed);
+    assert!(studio.build.product.is_none());
+    assert!(!studio.run.waiting());
+    assert!(
+        !studio.build.lines.is_empty(),
+        "the failure was not reported"
+    );
+    Ok(())
+}
+
+#[test]
+fn compile_is_not_taken_while_a_build_is_running() -> Result<(), GraphError> {
+    let mut studio = waiting()?;
+    drop(studio.update(Message::Build(Msg::Compile)));
+    assert_eq!(studio.build.progress, Progress::Building);
+    assert!(studio.status.contains("build is running"));
     Ok(())
 }

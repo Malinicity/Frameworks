@@ -27,6 +27,10 @@ impl From<io::Error> for Failure {
 pub struct Output {
     pub report: Report,
     pub stderr: String,
+    /// Whether the process itself exited successfully. A build counts only
+    /// when this, the structured `build-finished` message and the artifact
+    /// agree.
+    pub exited: bool,
 }
 
 fn cargo() -> Command {
@@ -67,10 +71,10 @@ pub fn run(
         .ok_or_else(|| io::Error::other("no stderr"))?;
     let messages = thread::spawn(move || {
         let mut report = Report::default();
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            report.line(&line);
+        for line in BufReader::new(stdout).lines() {
+            report.line(&line?);
         }
-        report
+        Ok::<Report, io::Error>(report)
     });
     let errors = thread::spawn(move || {
         let mut text = String::new();
@@ -81,20 +85,31 @@ pub fn run(
     });
     let outcome = loop {
         if cancel.load(Ordering::Acquire) {
-            let _ = child.kill();
-            let _ = child.wait();
+            // A process that already ended cannot be killed, and needs no kill; one
+            // that is still running after a refused kill is not canceled, and the
+            // build says so instead of claiming it.
+            if let Err(error) = child.kill()
+                && child.try_wait()?.is_none()
+            {
+                return Err(error.into());
+            }
+            child.wait()?;
             break Err(Failure::Cancelled);
         }
         match child.try_wait()? {
-            Some(_) => break Ok(()),
+            Some(status) => break Ok(status.success()),
             None => thread::sleep(Duration::from_millis(20)),
         }
     };
     let report = messages
         .join()
-        .map_err(|_| io::Error::other("stream reader failed"))?;
+        .map_err(|_| io::Error::other("stream reader failed"))??;
     let stderr = errors
         .join()
         .map_err(|_| io::Error::other("stream reader failed"))?;
-    outcome.map(|()| Output { report, stderr })
+    outcome.map(|exited| Output {
+        report,
+        stderr,
+        exited,
+    })
 }

@@ -58,6 +58,8 @@ pub(super) struct Builder<'a, 'i> {
     /// The block each wait continues at; a wait names it by position plus one.
     pub resumes: Vec<BlockId>,
     pub(super) inits: Vec<(LocalId, Const)>,
+    /// How many values are being worked out one inside the other.
+    pub(super) depth: u32,
 }
 
 impl<'a, 'i> Builder<'a, 'i> {
@@ -80,6 +82,7 @@ impl<'a, 'i> Builder<'a, 'i> {
             handler: false,
             resumes: Vec::new(),
             inits: Vec::new(),
+            depth: 0,
         }
     }
 

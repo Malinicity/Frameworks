@@ -75,3 +75,91 @@ fn taking_members_that_are_already_current_says_so() -> Outcome {
     assert_eq!(studio.status, "The members of this class are up to date");
     Ok(())
 }
+
+#[test]
+fn compiling_a_document_that_imports_a_class_finds_the_document_that_declares_it() -> Outcome {
+    use crate::studio::{Message, build::Msg};
+    let (mut studio, _) = importing()?;
+    drop(studio.update(Message::Build(Msg::Compile)));
+    let stamp = studio.workspace.build_stamp();
+    assert_eq!(
+        studio.build.label(stamp),
+        "Compiled",
+        "{:?}",
+        studio.build.lines
+    );
+    Ok(())
+}
+
+#[test]
+fn a_build_is_stale_when_a_document_it_imports_changes() -> Outcome {
+    use crate::studio::{Message, build::Msg};
+    let (mut studio, _) = importing()?;
+    let importing_key = studio.workspace.active.document();
+    drop(studio.update(Message::Build(Msg::Compile)));
+    let before = studio.workspace.build_stamp();
+    assert_eq!(studio.build.label(before), "Compiled");
+    // Change the document that declares the class, then come back.
+    let wanted = studio.workspace.document().and_then(|document| {
+        let imports = &document.authoring().symbols().imports;
+        imports.first().map(|import| import.document)
+    });
+    let declaring = studio
+        .workspace
+        .documents()
+        .iter()
+        .find(|document| Some(document.id()) == wanted)
+        .map(|document| document.key());
+    let declaring = declaring.ok_or(GraphError::Unresolved);
+    assert!(declaring.is_ok(), "no second document");
+    let declaring = declaring?;
+    studio.workspace.activate(declaring);
+    drop(studio.shown(""));
+    studio.follow_declarations();
+    let own = studio
+        .workspace
+        .document()
+        .map(|document| document.authoring().stamp());
+    act(&mut studio, Act::Create(NewSymbol::Class));
+    let own_after = studio
+        .workspace
+        .document()
+        .map(|document| document.authoring().stamp());
+    assert_ne!(
+        own, own_after,
+        "the stamp of the changed document did not move"
+    );
+    studio.workspace.activate(importing_key);
+    let after = studio.workspace.build_stamp();
+    assert_ne!(before, after, "the stamp ignores the imported document");
+    assert_eq!(studio.build.label(after), "Stale");
+    Ok(())
+}
+
+#[test]
+fn a_target_in_another_document_brings_that_document_forward() -> Result<(), String> {
+    use crate::studio::{Message, build::Msg, build::Target};
+    let (mut studio, class) = importing().map_err(|error| error.message().to_owned())?;
+    let front = studio.workspace.active.document();
+    let declaring = studio
+        .workspace
+        .documents()
+        .iter()
+        .find(|document| document.key() != front)
+        .ok_or(String::from("no second document"))?;
+    let (key, number) = (declaring.key(), declaring.id().number());
+    // The target names the other document; the one in front is not it.
+    drop(studio.update(Message::Build(Msg::Goto(Target::Declaration {
+        document: number,
+        symbol: class,
+    }))));
+    assert_eq!(studio.workspace.active.document(), key);
+    // A document that is not open is said, and nothing moves.
+    drop(studio.update(Message::Build(Msg::Goto(Target::Declaration {
+        document: number.wrapping_add(1),
+        symbol: class,
+    }))));
+    assert_eq!(studio.status, "That document is not open");
+    assert_eq!(studio.workspace.active.document(), key);
+    Ok(())
+}

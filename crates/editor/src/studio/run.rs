@@ -103,6 +103,11 @@ impl State {
         self.worker.is_some() && self.revision != revision
     }
 
+    #[cfg(test)]
+    pub(super) fn start_waiting(&mut self) {
+        self.standing = Standing::Building;
+    }
+
     /// Whether Run was asked and is waiting for the build.
     pub(super) fn waiting(&self) -> bool {
         self.standing == Standing::Building
@@ -198,21 +203,17 @@ impl Studio {
 
     fn start_session(&mut self) -> Result<Task<Message>, String> {
         let engine = project::engine().map_err(String::from)?;
+        let state = super::build::store_root()
+            .and_then(|root| root.parent().map(std::path::Path::to_path_buf))
+            .ok_or("There is no state folder to run in")?;
+        let game = project::game(state.join("run"))?;
         let product = self
             .build
             .product
             .clone()
             .ok_or("There is no built library to run")?;
-        let generated = self
-            .build
-            .generated
-            .clone()
-            .ok_or("There is no generated source to run")?;
-        let dir = super::build::store_root()
-            .and_then(|root| root.parent().map(|parent| parent.join("run")))
-            .ok_or("There is no state folder to run in")?;
-        project::prepare(&dir, &product.generation).map_err(|error| error.to_string())?;
-        self.run.sites = project::sites(&generated, &product.crate_dir);
+        project::prepare(&game, &product.generation).map_err(|error| error.to_string())?;
+        self.run.sites = project::sites(&product.generated, &product.crate_dir);
         // A release library keeps public symbols only: no line can be resolved.
         let debug = product.profile == builder::Profile::Debug;
         let points = if debug {
@@ -220,7 +221,7 @@ impl Studio {
         } else {
             Vec::new()
         };
-        self.run.log = dir.join("engine.log");
+        self.run.log = state.join("engine.log");
         let symbols = product
             .generation
             .library
@@ -229,7 +230,7 @@ impl Studio {
             .ok_or("The library has no folder")?;
         let launch = Launch {
             program: engine,
-            arguments: vec!["--path".into(), dir.into_os_string()],
+            arguments: vec!["--path".into(), game.dir().as_os_str().to_owned()],
             log: self.run.log.clone(),
             library: String::from("frameworks_game_"),
             symbols: vec![symbols],
@@ -238,12 +239,14 @@ impl Studio {
         let worker = Handle::start(launch, points).map_err(|error| error.to_string())?;
         self.run.token += 1;
         self.run.worker = Some(worker);
-        self.run.revision = self.build.revision;
+        self.run.revision = self.build.stamp;
         self.run.stopped = None;
-        self.status = if debug {
-            "Running · the game was started"
-        } else {
-            "Running a release build · breakpoints need a debug build"
+        self.status = match (debug, &game) {
+            (false, _) => "Running a release build · breakpoints need a debug build",
+            (true, project::Game::Own(_)) => "Running your project · its main scene was started",
+            (true, project::Game::Sandbox(_)) => {
+                "Running the sandbox · set FRAMEWORKS_PROJECT to run your own project"
+            }
         };
         Ok(self.ask(Command::Resume))
     }
@@ -362,16 +365,20 @@ impl Studio {
 
     /// The breakpoints the document holds, as lines of generated source.
     fn breakpoints(&self) -> Vec<Breakpoint> {
-        let Some(document) = self.workspace.document() else {
-            return Vec::new();
-        };
         let marked = |target: Target| {
-            let Target::Node(graph, node) = target else {
+            let Target::Node {
+                document,
+                graph,
+                node,
+            } = target
+            else {
                 return false;
             };
-            document
-                .authoring()
-                .session(graph)
+            self.workspace
+                .documents()
+                .iter()
+                .find(|held| held.id().number() == document)
+                .and_then(|held| held.authoring().session(graph))
                 .and_then(|session| session.graph().node(node))
                 .is_some_and(|held| held.properties().breakpoint)
         };

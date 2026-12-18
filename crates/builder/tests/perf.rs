@@ -58,7 +58,9 @@ fn generated_functions_are_measured_against_handwritten_rust() -> Outcome {
     copy_crate(&origin, &scratch)?;
     let harness = include_str!("perf/pair.rs")
         .replace("POLY_NAME", &name_of(&generated, "poly")?)
-        .replace("COUNT_NAME", &name_of(&generated, "sum_to_million")?);
+        .replace("COUNT_NAME", &name_of(&generated, "sum_to_million")?)
+        .replace("TWICE_NAME", &name_of(&generated, "twice")?)
+        .replace("FILL_NAME", &name_of(&generated, "fill")?);
     fs::write(scratch.join("examples/pair.rs"), harness)?;
     let cargo = match std::env::var("CARGO") {
         Ok(program) => program,
