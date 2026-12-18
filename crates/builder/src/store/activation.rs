@@ -78,26 +78,56 @@ impl Receipt {
             identity: fields.next()?.to_string(),
             manifest_sum: digits(fields.next()?)?,
         };
-        (receipt.text() == text).then_some(receipt)
+        (receipt.sequence != 0
+            && receipt.number != 0
+            && digits(&receipt.identity).is_some()
+            && receipt.text() == text)
+            .then_some(receipt)
     }
 }
 
+#[derive(Default)]
+struct Receipts {
+    held: [Option<Receipt>; 2],
+    problems: Vec<String>,
+    inaccessible: bool,
+}
+
+fn read_slot(path: &std::path::Path) -> io::Result<Option<Receipt>> {
+    use std::io::Read;
+    if !paths::present(path)? {
+        return Ok(None);
+    }
+    paths::ordinary(path, false)?;
+    let mut bytes = Vec::new();
+    fs::File::open(path)?.take(4097).read_to_end(&mut bytes)?;
+    if bytes.len() <= 4096
+        && let Ok(text) = std::str::from_utf8(&bytes)
+        && let Some(receipt) = Receipt::parse(text)
+    {
+        return Ok(Some(receipt));
+    }
+    Err(io::Error::new(
+        io::ErrorKind::InvalidData,
+        "invalid activation receipt",
+    ))
+}
+
 impl Store {
-    /// The receipt in each slot, and whether anything is there at all.
-    fn receipts(&self) -> io::Result<([Option<Receipt>; 2], bool)> {
-        let mut held = [None, None];
-        let mut any = false;
-        for (slot, name) in held.iter_mut().zip(SLOTS) {
-            let path = self.root.join(name);
-            if !paths::present(&path)? {
-                continue;
+    fn receipts(&self) -> Receipts {
+        let mut found = Receipts::default();
+        for (slot, name) in found.held.iter_mut().zip(SLOTS) {
+            match read_slot(&self.root.join(name)) {
+                Ok(receipt) => *slot = receipt,
+                Err(error) => {
+                    found.inaccessible |= error.kind() != io::ErrorKind::InvalidData;
+                    found
+                        .problems
+                        .push([name, ": ", &error.to_string()].concat());
+                }
             }
-            any = true;
-            *slot = paths::read(&path, 4096)?
-                .and_then(|bytes| String::from_utf8(bytes).ok())
-                .and_then(|text| Receipt::parse(&text));
         }
-        Ok((held, any))
+        found
     }
 
     /// The generation a receipt names, when it is still exactly that one.
@@ -115,20 +145,17 @@ impl Store {
     /// The last admitted activation that can still be verified. Never another
     /// generation in its place.
     pub fn recover_active(&self) -> Result<Recovery, StoreError> {
-        let (held, any) = self.receipts()?;
+        let _alone = self.exclusive()?;
+        let Receipts { held, problems, .. } = self.receipts();
+        let any = held.iter().any(Option::is_some) || !problems.is_empty();
         let mut newest: Vec<Receipt> = held.into_iter().flatten().collect();
         newest.sort_by_key(|receipt| std::cmp::Reverse(receipt.sequence));
-        let mut problem: Option<String> = None;
+        let mut problem = (!problems.is_empty()).then(|| problems.join(", "));
         for receipt in &newest {
             match self.admitted(receipt) {
                 Ok(generation) => {
-                    let warning = problem.map(|why| {
-                        [
-                            "An earlier build is active; the last one is damaged: ",
-                            &why,
-                        ]
-                        .concat()
-                    });
+                    let warning = problem
+                        .map(|why| ["Recovered a verified build with warnings: ", &why].concat());
                     return Ok(Recovery {
                         generation: Some(generation),
                         warning,
@@ -187,7 +214,14 @@ impl Store {
                 "the engine is not the one the build was checked against",
             ));
         }
-        let (held, _) = self.receipts()?;
+        let Receipts {
+            held,
+            inaccessible,
+            problems,
+        } = self.receipts();
+        if inaccessible {
+            return Err(StoreError::Io(io::Error::other(problems.join(", "))));
+        }
         let last = held.iter().flatten().map(|receipt| receipt.sequence).max();
         let sequence = last
             .map_or(Some(1), |last| last.checked_add(1))

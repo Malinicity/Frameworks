@@ -230,7 +230,7 @@ impl Studio {
     }
 
     /// Run the build that was just installed as `library`.
-    pub(super) fn launch_run(&mut self, library: PathBuf) -> Task<Message> {
+    pub(super) fn launch_run(&mut self, library: Arc<builder::Installed>) -> Task<Message> {
         let launched = self.start_session(library);
         match launched {
             Ok(task) => task,
@@ -249,7 +249,7 @@ impl Studio {
 
     /// Start the engine on the project the build was asked for, with what was
     /// resolved then: nothing is looked up again here.
-    fn start_session(&mut self, library: PathBuf) -> Result<Task<Message>, String> {
+    fn start_session(&mut self, library: Arc<builder::Installed>) -> Result<Task<Message>, String> {
         let product = self
             .build
             .product
@@ -270,6 +270,7 @@ impl Studio {
         // A release library keeps public symbols only: no line can be resolved.
         let debug = settings.profile == builder::Profile::Debug;
         let points = if debug {
+            self.report_missing_sites(&product.source);
             self.breakpoints()
         } else {
             Vec::new()
@@ -285,12 +286,13 @@ impl Studio {
             program: settings.engine.clone(),
             arguments: vec!["--path".into(), game.dir().as_os_str().to_owned()],
             log: self.run.log.clone(),
-            library: Some(library),
+            library: Some(library.library().to_path_buf()),
             symbols: vec![symbols],
             pause: Arc::new(AtomicBool::new(false)),
         };
         let sites = Arc::clone(&self.run.sites);
-        let worker = Handle::start(launch, points, sites).map_err(|error| error.to_string())?;
+        let worker = Handle::start(launch, points, sites, Some(library))
+            .map_err(|error| error.to_string())?;
         self.run.token += 1;
         self.run.worker = Some(worker);
         self.run.built = Some(product.source.clone());
@@ -319,6 +321,10 @@ impl Studio {
             self.run.end();
             return Task::none();
         }
+        // A start says what it started; only going on from a stop replaces it.
+        if self.run.stopped_now() {
+            self.status = "Running · the game was resumed";
+        }
         self.run.standing = Standing::Running;
         self.run.stopped = None;
         let token = self.run.token;
@@ -335,18 +341,26 @@ impl Studio {
         match event {
             Event::Stopped {
                 stop: Stop::Exited(code),
+                unresolved,
                 ..
             } => {
                 self.run.end();
                 self.status = "The game ended · see Output";
-                self.build.lines = self.engine_lines(code);
+                self.build
+                    .lines
+                    .retain(|line| matches!(line.level, Level::Warning));
+                let output = self.engine_lines(code);
+                self.build.lines.extend(output);
+                self.unresolved_lines(unresolved);
                 Task::none()
             }
             Event::Stopped {
                 stop,
                 instance,
                 passed,
+                unresolved,
             } => {
+                self.unresolved_lines(unresolved);
                 for other in passed.into_iter().chain(instance) {
                     self.run.saw(other);
                 }
@@ -362,7 +376,8 @@ impl Studio {
                 self.status = "Stopped · the game is held before the node acts";
                 self.dock = super::DockTab::Debugger;
                 self.run.stopped = Some(place);
-                go.map_or_else(Task::none, Task::done)
+                go.filter(|_| self.files.dialog.is_none())
+                    .map_or_else(Task::none, Task::done)
             }
             Event::Failed(text) => {
                 self.run.end();

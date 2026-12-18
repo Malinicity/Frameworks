@@ -4,9 +4,13 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 compiler.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+winapi-util = "=0.1.11"
 
 [dev-dependencies]
 debugger = { path = "../debugger" }

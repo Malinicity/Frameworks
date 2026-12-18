@@ -5,7 +5,6 @@ use super::worker::{Candidate, Committal, Installation};
 use super::{Finished, Job, Level, Line, Next, Product, Progress, Stage};
 use crate::studio::Studio;
 use compiler::Generated;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 impl Studio {
@@ -179,7 +178,7 @@ impl Studio {
     pub(in crate::studio) fn installed(
         &mut self,
         token: u64,
-        result: Result<PathBuf, String>,
+        result: Result<Arc<builder::Installed>, String>,
     ) -> Next {
         let waiting =
             |job: &Job| job.request.token == token && matches!(job.stage, Stage::Installing);

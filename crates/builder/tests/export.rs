@@ -32,6 +32,70 @@ fn godot() -> Made<PathBuf> {
     Ok(PathBuf::from(configured))
 }
 
+/// The precise operation called by WIDE, independently of the reported site.
+fn expected_wide() -> Made<Origin> {
+    let doc = corpus::document()?;
+    let mut graphs = doc.graphs().filter(|(_, name)| *name == "add");
+    let (graph, _) = graphs.next().ok_or("no add graph")?;
+    if graphs.next().is_some() {
+        return Err("ambiguous add graph".into());
+    }
+    let body = doc.session(graph).ok_or("missing add body")?;
+    let mut additions = body
+        .graph()
+        .nodes()
+        .filter(|node| node.kind() == visual::graph::Kind::AddInteger);
+    let node = additions.next().ok_or("missing integer addition")?.id();
+    if additions.next().is_some() {
+        return Err("ambiguous integer addition".into());
+    }
+    Ok(Origin::node(doc.id(), graph, node, &[]))
+}
+
+fn wide_matches(generated: &Generated, site: u32) -> Made<bool> {
+    Ok(generated.map.origin(site) == Some(&expected_wide()?))
+}
+
+fn fault_site(lines: &[&str]) -> Made<u32> {
+    let mut faults = lines.iter().filter(|line| line.starts_with("FAULT "));
+    let fault = *faults.next().ok_or("missing FAULT")?;
+    if faults.next().is_some() {
+        return Err("more than one FAULT".into());
+    }
+    let mut ordered = lines.iter().copied();
+    for expected in ["WIDE 0", fault, "AGAIN 2", "CLEAN -1"] {
+        if lines.iter().filter(|line| **line == expected).count() != 1
+            || !ordered.any(|line| line == expected)
+        {
+            return Err("wrong WIDE/FAULT/AGAIN/CLEAN sequence".into());
+        }
+    }
+    Ok(fault
+        .strip_prefix("FAULT Overflow ")
+        .ok_or("wrong fault kind")?
+        .parse()?)
+}
+
+#[test]
+fn fault_must_be_unique_and_belong_to_the_wide_call() -> Outcome {
+    let generated = generated()?;
+    let wanted = expected_wide()?;
+    let other = generated
+        .positions()
+        .into_iter()
+        .find(|position| {
+            let origin = generated.map.origin(position.site.number());
+            matches!(origin, Some(Origin::Node { .. })) && origin != Some(&wanted)
+        })
+        .ok_or("the corpus needs a different node")?;
+    assert!(!wide_matches(&generated, other.site.number())?);
+    let fault = "FAULT Overflow 5";
+    assert_eq!(fault_site(&["WIDE 0", fault, "AGAIN 2", "CLEAN -1"])?, 5);
+    assert!(fault_site(&[fault, "WIDE 0", "AGAIN 2", "CLEAN -1"]).is_err());
+    assert!(fault_site(&["WIDE 0", fault, fault, "AGAIN 2", "CLEAN -1"]).is_err());
+    Ok(())
+}
+
 /// The consumer of the evidence, asking also what became of the failed call.
 fn fixture() -> Result<String, &'static str> {
     let marker = "\tprint(\"AGAIN \", Functions.add(1, 1))";
@@ -160,13 +224,11 @@ fn judge(generated: &Generated, profile: Profile, log: &str) -> Outcome {
     }
     let place = |wanted: &str| lines.iter().position(|line| *line == wanted);
     assert!(place("HEARD 4.0") < place("HURT 6.0"), "{log}");
-    let site: u32 = lines
-        .iter()
-        .find_map(|line| line.strip_prefix("FAULT Overflow "))
-        .ok_or_else(|| ["the overflow left no fault: ", log].concat())?
-        .parse()?;
-    let origin = generated.map.origin(site);
-    assert!(matches!(origin, Some(Origin::Node { .. })), "{origin:?}");
+    let site = fault_site(&lines)?;
+    assert!(
+        wide_matches(generated, site)?,
+        "wrong node for WIDE at {site}"
+    );
     let errors: Vec<&&str> = lines
         .iter()
         .filter(|line| line.starts_with("ERROR:") || line.starts_with("SCRIPT ERROR"))
@@ -181,13 +243,11 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
     let templates = templates()?;
     let presets = presets(&templates)?;
     let generated = generated()?;
-    // A root of its own for this run; the runs before it are only outputs.
     let runs = repository().join("target/aot-export");
-    if runs.exists() {
-        fs::remove_dir_all(&runs)?;
-    }
+    fs::create_dir_all(&runs)?;
     let since = SystemTime::now().duration_since(UNIX_EPOCH)?;
-    let root = runs.join(since.as_millis().to_string());
+    let root = runs.join([since.as_nanos().to_string(), std::process::id().to_string()].join("-"));
+    fs::create_dir(&root)?;
     let mut record = String::new();
     for (profile, name, export) in [
         (Profile::Debug, "debug", "--export-debug"),
@@ -243,6 +303,21 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
         fs::rename(&away, &project)?;
         let said = fs::read_to_string(&log)?.replace("\r\n", "\n");
         judge(&generated, profile, &said)?;
+        let mut sum = compiler::Fnv::new();
+        sum.feed(&made);
+        record.push_str(
+            &[
+                name,
+                " identity ",
+                built.generation.identity(),
+                " library bytes ",
+                &made.len().to_string(),
+                " FNV64 ",
+                &sum.finish().to_string(),
+                "\n",
+            ]
+            .concat(),
+        );
         let millis = |held: Duration| held.as_millis().to_string();
         record.extend([
             name,
@@ -254,7 +329,7 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
             &millis(ran),
             " ms, exit 0\n",
         ]);
+        fs::write(root.join("record.txt"), &record)?;
     }
-    fs::write(root.join("record.txt"), record)?;
     Ok(())
 }

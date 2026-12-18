@@ -215,6 +215,22 @@ fn opening_a_store_discards_only_its_own_abandoned_staging() -> Outcome {
     Store::open(&root)?;
     assert!(!staging.exists(), "an abandoned staging was kept");
     assert!(unknown.exists(), "an unmarked directory was removed");
+    let marker = unknown.join(crate::manifest::MARKER);
+    for invalid in [b"".as_slice(), b"frameworks-staging 2\n".as_slice()] {
+        std::fs::write(&marker, invalid)?;
+        let checked = Store::open(&root)?;
+        assert!(
+            checked
+                .retained()
+                .iter()
+                .any(|entry| entry.ends_with("9999.tmp"))
+        );
+        assert_eq!(std::fs::read(&marker)?, invalid);
+    }
+    std::fs::write(&marker, crate::manifest::STAGING)?;
+    std::fs::write(unknown.join("personal.txt"), b"keep")?;
+    Store::open(&root)?;
+    assert_eq!(std::fs::read(unknown.join("personal.txt"))?, b"keep");
     Ok(())
 }
 

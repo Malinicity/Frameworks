@@ -70,7 +70,12 @@ impl Record {
             size,
             sum,
         };
-        if held.text() != bytes {
+        let version = [&hex(held.sum), "-", &held.number.to_string()].concat();
+        let repaired = [&hex(held.sum), "-0", &held.number.to_string()].concat();
+        if held.text() != bytes
+            || (held.version != version && held.version != repaired)
+            || held.size == u64::MAX
+        {
             return Err(bad());
         }
         Ok(held)
@@ -110,6 +115,10 @@ fn take<'a>(rest: &mut &'a [u8], count: usize) -> io::Result<&'a [u8]> {
 }
 
 fn get(rest: &mut &[u8]) -> io::Result<Option<Vec<u8>>> {
+    get_bounded(rest, TEXT)
+}
+
+fn get_bounded(rest: &mut &[u8], limit: u64) -> io::Result<Option<Vec<u8>>> {
     let bad = || io::Error::other("the journal is damaged");
     let flag = take(rest, 1)?.first().copied().ok_or_else(bad)?;
     if flag == 0 {
@@ -117,7 +126,7 @@ fn get(rest: &mut &[u8]) -> io::Result<Option<Vec<u8>>> {
     }
     let size = <[u8; 8]>::try_from(take(rest, 8)?).map_err(|_| bad())?;
     let size = usize::try_from(u64::from_le_bytes(size)).map_err(|_| bad())?;
-    if flag != 1 || size as u64 > TEXT {
+    if flag != 1 || size as u64 > limit {
         return Err(bad());
     }
     Ok(Some(take(rest, size)?.to_vec()))
@@ -163,8 +172,22 @@ impl Journal {
             version,
             record: leaf()?,
             descriptor: leaf()?,
-            list: leaf()?,
+            list: Leaf {
+                before: get(&mut rest)?,
+                after: get_bounded(&mut rest, super::list::RECOVERY_LIMIT)?,
+            },
         };
+        let extended = held
+            .list
+            .after
+            .as_ref()
+            .is_some_and(|bytes| bytes.len() as u64 > TEXT);
+        if extended
+            && held.list.after.as_deref()
+                != Some(super::registration(super::listed(&held.list.before))?.as_slice())
+        {
+            return Err(bad());
+        }
         if !rest.is_empty() {
             return Err(bad());
         }

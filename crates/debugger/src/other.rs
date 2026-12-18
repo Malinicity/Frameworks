@@ -19,6 +19,20 @@ impl Session {
         Err(Error::Unsupported)
     }
 
+    pub fn take_unresolved(&mut self) -> Vec<Breakpoint> {
+        Vec::new()
+    }
+
+    pub fn step_selected(
+        &mut self,
+        _how: crate::Step,
+        _scope: &[String],
+        _only: &AtomicU64,
+        _passed: &mut Vec<u64>,
+    ) -> Result<Stop, Error> {
+        Err(Error::Unsupported)
+    }
+
     pub fn only_instance(
         &mut self,
         _stop: Stop,

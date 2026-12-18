@@ -1,7 +1,7 @@
 # Frameworks
 
 **Technical canon, engineering constitution, product specification, and execution roadmap**  
-Canon version: 5.4 · December 17, 2026  
+Canon version: 5.5 · December 18, 2026\
 Status: consolidated normative design, revised for product focus and elimination of overengineering; implementation authorization is separate from this document.
 
 **Normative reading.** The mandates in chapters 1–4 take precedence over examples, diagrams, proposed structures, and budgets. The subsystem chapters govern their own contracts; chapters 20–24 establish how compliance is demonstrated without replacing those contracts. Chapter 21 only sequences delivery. Risk tables and examples do not create exceptions. Sections 1.3 and 4 constrain infrastructure cost; they do not reduce any product capability or production guarantee. When two requirements appear incompatible, record the conflict, resolve it through the contract owner, and obtain product-owner approval if a mandate is affected. A technical decision cannot independently revoke a rule. Proposed signatures, commands, crates, and names are not published APIs. This document does not authorize writing code, creating repositories, or changing GAS_Engine.
@@ -44,6 +44,7 @@ Frameworks is a modular game development platform for Godot, written in Rust. It
 - The visual product must be general-purpose, with professional UI/UX equal to or better than Blueprint and demonstrable functional parity. **Visual experience is the first product priority.** The minimum infrastructure needed for interaction is part of the same implementation; do not build a fictional UI disconnected from the graph or postpone UX until a massive compiler is complete.
 - **Rust-first game development:** visual-first, code-first and hybrid workflows must author a Godot 4.8 game in Rust and share direct GAS_Core contracts. **Iced 0.14.0 is the owner-selected UI toolkit**, with its compatible wgpu renderer. Godot GraphEdit/GraphNode, Godot Control and independent raw GPU rendering are not production workspace foundations. Recommended integration is a separate Iced desktop process launched from a thin Godot adapter; prove lifecycle/transport before fixing the contract. See [editor design](editor-design.md).
 - **AOT output:** the ahead-of-time compiler has exactly one code generation backend, native Rust, by definitive product-owner decision (December 17, 2026). Its pipeline is `Visual Graph → Semantic Analysis → Typed IR and CFG → Rust Source → Cargo and rustc → Native GDExtension`. GDScript is not a compiler target, there is no second compiler or backend, and a game that runs compiled graphs ships its native library. Compiled classes interoperate with GDScript through Godot and GDExtension, in both directions, like any other native class. No VM, no bytecode, no graph interpreter, no dynamic execution of visual instructions, no additional runtime language; preserve functional parity, isolation and source mapping. The GDScript emission and DLL-free export experiments of the native boundary remain historical evidence of that boundary and establish no requirement. This revision authorizes no compiler implementation.
+- **Authoring without toolchain administration:** compiling a graph needs the pinned Rust toolchain, the MSVC build tools, the Windows SDK and the Godot 4.8 editor on the authoring machine, and the user must not have to administer them by hand. The product detects and validates them, guides their installation and reports their failures in visual-programming terms (5.3.2). Running the published editor, an already built game or published native libraries needs no Rust or MSVC toolchain. No remote build service is required.
 - **Visual identity:** dark-only premium graphite/carbon workspace with restrained warm accents, no corporate blue chrome or light theme. Keep semantic pin colors separate from brand accents. High-contrast dark, DPI, keyboard and accessibility remain mandatory. Menus have executable action contracts; unavailable actions state why, never fake success.
 - **GAS_Core is ported from GAS_Engine**, not redesigned as though the original never existed. Directly preserve algorithms, solutions, invariants, order, contracts, and tests; replace only language constructs, representation, integration, and ownership where Rust/Godot require it. Improvements are not automatically part of the port; equivalence first, then demonstrated and authorized optimization. Do not reopen the design of systems that already work. The port is the only module expressly authorized to reuse and transfer our own GAS_Engine code; this authorization does not extend to third-party upstream code.
 - **The game must adapt to Frameworks and GAS_Core; Frameworks and GAS_Core must never be modified to adapt to a game.** The installed addon is a read-only dependency. Consumers place logic, graphs, scenes, adapters, tests, and configuration outside it. Reproduce a genuine defect independently and handle it through authorized product maintenance; never patch it inside a consumer.
@@ -323,6 +324,21 @@ Separate game release, game debug, editor tools. Debug game may need instrumenta
 | FFI buffer/value | Creator or binding-documented owner | Document transfer/copy/borrow; no pointer retention after borrow ends. |
 
 Test double dispose, close with pending signal, partial registration failure, callback freeing owner, reopening same document identity, worker returning after shutdown, reverse teardown order. Do not convert all Gd to weak handles if strong ownership belongs to original contract; demonstrate each. DLL cannot unload while callbacks, method references, workers, instances depend on code. If binding cannot verify, require controlled editor restart; never force unload. Safe Rust alone does not establish end-to-end memory safety.
+
+#### 5.3.2 Toolchain setup and precompiled distribution
+
+| Operation | Needs the Rust and MSVC toolchain |
+|---|---|
+| Run the published editor | No |
+| Run an already built game, or use published native libraries from GDScript and scenes | No |
+| Compile a new or changed visual graph | Yes |
+
+- One check covers everything a build needs: pinned rustc and Cargo, host target, MSVC linker, Windows SDK libraries, Godot 4.8 editor executable, disk space and, for export, the engine's export templates. It runs before the first build, on request and when a build fails for an environmental reason, and it refuses before compiling when something is missing or incompatible. Each finding says what is missing, what it blocks and what to do, in the user's terms; the original tool output stays one action away.
+- Presence is not proof. Setup ends by building and loading a minimal graph, which proves compiler, linker, SDK and engine together and leaves the dependencies compiled, so that the first real build is warm.
+- Install missing components only with explicit consent, from their official distributors, showing their license terms first; redistribute none without a license that permits it. Add the pinned Rust toolchain beside what the user has, without changing their default toolchain, global configuration or other projects. Use rustup and the vendors' installers; build no package manager (1.3).
+- After setup, compiling works without network: the locked dependencies of generated crates are fetched during setup or shipped with the product. An operation that needs the network says so.
+- Dependencies are compiled once per toolchain, profile and lock identity and reused through Cargo's own build directory. Rust has no stable library ABI, so prebuilt Rust dependencies are not assumed reusable across machines or toolchains.
+- The editor and GAS_Core are distributed prebuilt, under the distribution rule of 5.3.
 
 ### 5.4 Persistence, version, and platform observability contracts
 
@@ -915,6 +931,15 @@ Syntactic/semantic validation instantiates no user code. A Cargo build runs buil
 
 Run/Export gate covers workspace and declared supported native Godot routes including CLI export. If engine permits stale artifact run outside plugin, document boundary rather than promise global prohibition; require current manifest in supported route, reject distributable stale build. Last-known-good aids recovery, not current revision certification.
 
+#### 13.1.3 Iteration from edit to running game
+
+The loop the developer waits for is one product contract: detect the semantic change, validate, invalidate, generate, build with Cargo, verify and publish the generation, load it in the engine and run.
+
+- Layout, comment, selection and camera changes compile nothing (12.2.1). Without a semantic change the last verified artifact is reused, admitted through a fresh request (13.1.1). Instance values edited in the Godot Inspector compile nothing (13.3.1).
+- Invalidate everything the dependency graph requires and nothing more. Build on Cargo's incremental compilation and the existing generation store; no second publication system. Finer caches need measured stage times that justify them and proof of equivalence with a full build (13.1.1).
+- Every build records the duration of each stage, engine start included, and shows the user the current stage and the total. Cancel stays available in every stage.
+- Reloading a library and keeping live instances are different promises. Keep state only where it has been verified; otherwise restart the scene or the editor and say which (5.3).
+
 ### 13.2 Backend evaluation and limits
 
 Rust source built by Cargo and rustc is the only backend (1.1); no alternative or fallback backend is developed or kept. Arbitrary flow lowered to structured Rust control or an explicit function-specific generated state machine, not graph interpreter/VM. Static local dispatcher for irreducible CFG allowed with emitted blocks/compiled transitions; no general runtime loop reading instructions, node IDs, edges, descriptors, bytecode. Block selection independent of authoring graph. Measure overhead, dominance, loops, early exit, multiple returns, suspension/resume context. If capability cannot safely express, resolve lowering blocker without violating NO-RUNTIME-VM. No performance superiority claim vs UE different engines/languages/workloads.
@@ -933,6 +958,18 @@ Tests generated code, cross-process determinism, equivalence with handwritten Ru
 - Native interop: verified catalog/metadata for GDScript/native members, visual classes callable from GDScript and vice versa; no unsafe private reflection.
 - Timelines: float/vector/color/event tracks, curves/tangents, scrub, playback rate, play/reverse/stop/loop, finished, jump/set time; AnimationPlayer/Tween adapters, no gameplay preview effects absent explicit editor action.
 - Latent nodes: delay, await signal, timer, GAS tasks, continuations/cancel; lifecycle-bound, no post-retirement mutation.
+
+#### 13.3.1 Exported properties
+
+A visual class exposes properties to the Godot Inspector with the behavior of a `#[export]` property written with godot-rust, declared in the graph:
+
+- Types: primitives, vectors, colors, enums and flags, node, scene and resource references, and typed collections of them, through the value adapter of 5.3.
+- Presentation: ranges, limits, steps and other hints, categories, groups and documentation.
+- Values: the class default lives in the visual document and the instance override in the Godot scene. Editing an instance value compiles nothing; changing a declaration, its default included, is a semantic change of the class.
+- Persistence: save, reopen, duplicate and instantiate scenes; undo and redo through Godot's own Inspector history; values and references survive a rebuild that keeps the declaration. Godot stores an instance value only when it differs from the class default: verify what happens to an instance that chose the old default when the default changes, and document it.
+- Evolution: each property has a stable identity independent of its name. Rename, retype and removal report the affected scenes and resources, then migrate them or stop for the user's decision; no stored value is lost silently.
+
+Acceptance is observed in the pinned engine; emitted source is not evidence.
 
 ## 14. Capability parity matrix
 
@@ -997,6 +1034,7 @@ The library must not grow into thousands of indistinguishable handwritten wrappe
 | Resources | Load/reference, PackedScene, Resource properties, path/UID, export, lazy/async where supported. |
 | Input and devices | Actions, events, keyboard, mouse, controller, focus, input routing; respect scene context. |
 | Physics | Raycasts, overlaps, collisions, 2D/3D queries, filters and typed results, correct thread and frame. |
+| Navigation | Agents, paths, regions and avoidance in 2D and 3D, asynchronous results. |
 | Animation and time | AnimationPlayer/Tree, tween, signals, timers, timelines, transitions, curves, cancellation. |
 | Audio | Play/stop/pause, buses, parameters, streams, cleanup. |
 | UI | Control, layout, focus, events, values, theme, explicit bindings and efficient updates. |
@@ -1005,6 +1043,20 @@ The library must not grow into thousands of indistinguishable handwritten wrappe
 | Debug | Logs, assertions, tracing, profiler, observation nodes without runtime mutation. |
 
 Exposure is not automatic authorization of every ClassDB method. Filter private/internal access, editor-only APIs, filesystem/network effects, unsupported types, and functions requiring a specific thread/context. Include deprecated nodes with migration. The catalog must not be invented from AI knowledge: generate/validate against the installed version and extension manifests. A signature change fails diagnostically rather than silently rewiring. [R16]
+
+### 15.1 Ergonomics and delivery order
+
+Breadth comes from the catalog of real signatures; productivity from curated nodes for frequent operations. Both use the same descriptors, types, lowering and execution: a curated node is a better face on the same contract, never a second implementation of it or of the engine. Judge curated nodes by use: found by the words a game developer uses, offered from the type of a dragged pin, sensible defaults and target, conversions inserted visibly, readable titles and documentation, diagnostics that name node and pin.
+
+Delivery follows playable scenarios, not the order of a class list. This table orders the work; it makes no family optional.
+
+| Order | Families |
+|---|---|
+| First | Control and logic, math, data, collections, input, objects and scenes with instantiation, signals and events, physics, resources, timers, debug |
+| Next | Animation, audio, UI, persistence, navigation |
+| Last | Networking, editor-only operations |
+
+A family is usable when a scenario that needs it can be built visually in a clean project without handwritten code: a character that moves and collides; a projectile that is spawned, hits and frees itself; a health bar that follows a value; a game saved and restored.
 
 ## 16. Comprehensive native integration with GAS_Core
 
@@ -1195,13 +1247,25 @@ Design budgets, not actual measurements. Adjust values only with justification a
 | Selection/drag feedback | Next frame where possible; input-to-feedback p95 ≤ 50 ms. |
 | Context menu and warm search | First result p95 ≤ 100 ms with complete catalog; cold indexing visible and cancelable. |
 | Edit commands | Small edit p95 ≤ 50 ms; large batches provide progress/cancellation; no blocking without feedback. |
-| Save/compile | Measure full and, when available, incremental compilation by size, cold/warm as applicable; concrete targets after initial benchmark; determinism mandatory. |
+| Save/compile | Measure full and, when available, incremental compilation by size, cold/warm as applicable; iteration targets below; determinism mandatory. |
 | Generated runtime | Paired comparison with equivalent handwritten Rust in the same build profile, median target no worse than +5%, p95 no worse than +10% on defined workloads; investigate divergence and disclose unavoidable overhead. |
 | GAS_Core code-first runtime | No reproducible regressions from optional subsystem; controlled suite and consumer comparison. |
 | Memory | After finite teardown, zero improperly retained session objects and no sustained growth slope; distinguish bounded shared caches and legitimate resource warmup. Measure native/Rust counts, RSS and attributable memory; RSS alone does not establish leaks. |
 | Trace/debug | Bounded buffers, measured overhead; demonstrate no cost of disabled instrumentation in release according to backend. |
 
 Measure at least three sizes, different densities, node types, connection profiles, mass selection, large-catalog menu, layouts, undo, compilation and multiple documents. Keep raw samples, outliers and protocol; don't compare different CPU runners as A/B. p95/p99 and dropped frames matter more than average FPS for editor.
+
+**Edit to running game.** Provisional design targets, measured from the Run request until graph code runs in the engine, in the debug profile. *Warm* means dependencies already compiled and a previous successful build of the same project; *cold* means an empty build directory with dependencies already fetched.
+
+| Change before Run | Provisional target |
+|---|---|
+| None, or layout, comments or camera only | No Cargo build |
+| Inspector instance values only | No Cargo build |
+| Logic inside one function, warm | p95 ≤ 5 s |
+| New or changed function, variable, signal or property, warm | p95 ≤ 15 s |
+| Cold | Measured and reported by size; target set from the baseline |
+
+Report p50 and p95 for the total and for each stage, and release builds separately. First record a baseline on fixed fixtures and hardware; the numbers above become budgets only once confirmed or revised with that evidence, before a candidate is measured (20.4).
 
 ### 20.4 Reproducible budgets and non-regression
 
@@ -1229,6 +1293,8 @@ Cover transition/failure cases with available or new tests where missing, no mil
 | `native_package` | Visual-only, GAS-only and combined installation; unique registration, debug/release, no tooling in game (5.2.1). |
 | `oracle_change` | Harness checks exact revision, no mixing fixtures/expectations across sources; direct port preserves implementation (6.1.1). |
 | `empty_suite` | Runner receives empty selection, ignored mandatory test or failed import; cannot certify (4.3). |
+| `setup_missing` | Remove each build component in turn; the check names it before compiling and nothing is published (5.3.2). |
+| `property_change` | Rename, retype and remove an exported property with saved scenes; values migrate or the user decides, never a silent loss (13.3.1). |
 
 Review coverage against capabilities and GAS mapping, not directory names or second test database. Retain original GAS tests and supplemental cases; tests of same operation through Rust, GDScript, UI or network are not duplicates merely because text resembles. Do not refactor tests for aesthetic duplication. For production review duplicated authorities (state, algorithm, validator, registry, pipeline) and truly redundant code; no pair detector or disposition register as objective. Consolidate only same contract, ownership and lifecycle, not different behaviors that look similar. Any production architecture exception requires correction or explicit owner decision, not automatic allowlist.
 
@@ -1286,8 +1352,9 @@ Visual priority dictates product sequence, not inversion of technical dependenci
 - Implement normative pipeline: resolution, hygienic expansion, typed IR/CFG, flow/type/effect validation, lowering, Rust source generation (safe optimization when justified), Cargo/rustc build of the GDExtension, source maps, diagnostics, verified loading in Godot. Complete instruction corpus for supported nodes; remaining catalog next delivery without breaking contracts.
 - Implement compile identity, dependencies, cancellation, logical atomic publication. Incremental only when full compilation misses budget, not requirement for first AOT execution. Validate generated source without overwriting manual, save separate from compile, stale last-known-good not current. Export general programs as their compiled library, without editor, compiler or workspace components.
 - Integrate real minimal debugger: diagnostic navigation, mapped breakpoint, instance selection and stepping through basic function. Demonstrate instrumentation and exact source without VM. Design observation points for advanced set, avoid backend rewrite. Test equivalent code sequences, type/scope errors, basic async.
+- Deliver guided toolchain setup (5.3.2) and the iteration loop (13.1.3), with the baseline of 20.3.
 
-**Exit:** deterministic executable pipeline, real compilation/export, equivalent supported corpus, viable minimal debugging/stable mapping, failed compilation never publishes corrupted artifacts. General language/advanced debugger parity have own criteria.
+**Exit:** deterministic executable pipeline, real compilation/export, equivalent supported corpus, viable minimal debugging/stable mapping, iteration baseline recorded, authoring proven on a clean machine after guided setup, failed compilation never publishes corrupted artifacts. General language/advanced debugger parity have own criteria.
 
 ### Phase 6. General visual language and catalog
 
@@ -1295,9 +1362,10 @@ Visual priority dictates product sequence, not inversion of technical dependenci
 
 - Complete general Blueprint inventory capabilities: classes/scenes, composition, inheritance, defaults, functions, macros, interfaces, events, signals, parameters/returns, properties, own types, collections, casts, flow, async, timelines, RPC and authority. Test arbitrary flow without VM against idiomatic handwritten Rust equivalents; no unexecuted features promised.
 - Implement actual-signature Godot/GDScript catalog, availability, contextual filtering, docs, extensions/migrations. Complete standard library and physics/input/IO/animation/UI/audio/scene/resource APIs; separate editor-only nodes. General class/scene construction and safe preview; full specialized editors in dedicated delivery.
+- Deliver exported properties (13.3.1) and order the standard library and its curated nodes as in 15.1.
 - Revalidate editor/refactor/persistence with real language graphs; compare collapse/expand, macro and emission to manual programs. General export and hybrid export with handwritten Rust and GDScript callers, negative cases and basic debug. Close general language parity rows, not specialized graphs/advanced debugger.
 
-**Exit:** general visual product without GAS_Core, code-first/visual/hybrid, exact catalog and exported program; verified general rows, no mandatory general capability hidden behind placeholders. Platform gaps explicit, no total parity claim.
+**Exit:** general visual product without GAS_Core, code-first/visual/hybrid, exact catalog and exported program; verified general rows, the 15.1 scenarios built without handwritten code, no mandatory general capability hidden behind placeholders. Platform gaps explicit, no total parity claim.
 
 ### Phase 7. Direct GAS_Engine port to GAS_Core
 
@@ -1345,7 +1413,7 @@ Visual priority dictates product sequence, not inversion of technical dependenci
 
 - Full exact-revision verification, gates/tests all modules, configurations, supported targets. Architecture, API, security, ownership, provenance, licenses, LOC, naming, memory, parity, performance, packaging audit. Runner limitation does not excuse GUI/actual tests.
 - Compare real Blueprint with frozen inventory/reproducible tasks: UX, language, specialized, debugging, navigation/refactor. Every mandatory requirement verified for integral certification. Authorized difference without equivalent may allow explicit limited-scope documentation/distribution, not full parity/canon closure. No 100% label with gaps. Repeat GAS original/port/visual, integrations, networking, independent consumers and OpenRPG victory/defeat, editor, soak and export.
-- Distribute reproducible editor/runtime/both packages, features, manifests, checksums, licenses, ABI, supported targets, migration/rollback. Clean installation without Rust for published binaries; no maintenance tools/tests/oracle in game. Inspect contents and execute exports to prove modular independence.
+- Distribute reproducible editor/runtime/both packages, features, manifests, checksums, licenses, ABI, supported targets, migration/rollback. Clean installation without Rust for published binaries, and authoring on a clean machine through guided setup (22); no maintenance tools/tests/oracle in game. Inspect contents and execute exports to prove modular independence.
 - Publish product/API docs without phase names/internal chronology; retain separate internal evidence. Approve release only exact evidence and matrix without blocking obligations.
 
 **Exit:** chapter 24 comprehensive done definition. No completeness claim while mandatory capability unverified. Real limitations require reproductions and resolution; expressly authorized limited release is not full closure or fake PASS.
@@ -1370,6 +1438,7 @@ Delivery order is not crate dependency. Acceptance accumulates: fundamental edit
 
 ## 22. Independent product and use-case validation
 
+- **Clean-machine authoring:** a Windows machine without Rust, Build Tools or Windows SDK installs the published product, completes guided setup, builds a first graph, changes it and runs it again, then repeats a change without network. Record every step the person had to take, each failure met and the stage times of 20.3. A developer's already configured machine is not this evidence.
 - **General visual game:** clean project without GAS_Core. Visual class derived from engine class, events, signals, macros, functions, timeline, physics, UI, scene transition, animation state machine and editor tool. Complementary manual code, adverse cases, diagnostics, debug/release export. Confirm that the exported game contains its compiled library and no editor, compiler or workspace component.
 - **Code-first GAS_Core game:** clean project with only native runtime. Code/scene config, grants, effects, attributes, scopes, tags, tasks, targeting, cues, networking, lifecycle, custom extensions and receipts. With/without visual editor equivalent result. Clean exit, no sustained growth or visual toolkit dependency.
 - **Hybrid game:** same native runtime for handwritten Rust and graph abilities; preserve GDScript interoperability where original GAS contracts require it. Not three implementations of GAS; three authoring routes to same contract. Compare state/result. Inspect generated code and debug correct instances.
@@ -1395,9 +1464,11 @@ Delivery order is not crate dependency. Acceptance accumulates: fundamental edit
 | Arbitrary external resource/hook | Document atomicity/copy/cancellation/ownership limits, contract tests, no universal isolation promise. |
 | Misleading graph performance | Input-to-frame, p95/p99, viewport/density, 100/1,000/10,000 nodes; comparative human tasks, not average FPS alone. |
 | Unsafe external graphs/data | Validate before materialize, expansion/size limits, no implicit execution, transactions/trust/permission. |
+| Toolchain setup defeats visual authoring | Guided setup proven on a clean machine (5.3.2, 22). Before promising guided installation, confirm that the terms of the MSVC Build Tools and Windows SDK allow it for Frameworks users. |
+| Rust build time makes iteration slow | Record stage times early (13.1.3, 20.3) and act on the slowest measured stage through build structure and caching; never through a second backend or a VM (1.1). |
 | Licenses | Preserve applicable own GAS/third-party licenses; no Orchestrator code copying or Epic marks/art; dependency/notice inventory with existing tools and distribution review. |
 
-Evidence-dependent decisions: exact Rust/gdext/MSRV, concrete crate/native artifact separation, Iced canvas implementation and integration lifecycle (toolkit selected), original document format, final reference/node matrix, debug stepping/remote protocol, original/port resource/wire/save compatibility, exact public facade names, distribution targets and final workload budgets. The repository is Malinicity/Frameworks. The product owner selected the GAS_Engine licensing model: Frameworks Community Use License 1.0 and a separate Commercial Modification License. See root LICENSE and COMMERCIAL-LICENSE.md. This does not relicense third-party material or change GAS_Engine. Pending decisions do not authorize changing Rust, direct port, no-copy Orchestrator, visual-first, no VM, engineering/naming mandates, GAS equivalence or Blueprint parity.
+Evidence-dependent decisions: exact Rust/gdext/MSRV, concrete crate/native artifact separation, Iced canvas implementation and integration lifecycle (toolkit selected), original document format, final reference/node matrix, debug stepping/remote protocol, original/port resource/wire/save compatibility, exact public facade names, distribution targets and final workload budgets. The repository is Malinicity/Frameworks. The product owner selected the Mozilla Public License 2.0 for Frameworks (2026-12-18). See root LICENSE. This does not relicense third-party material or change GAS_Engine. Pending decisions do not authorize changing Rust, direct port, no-copy Orchestrator, visual-first, no VM, engineering/naming mandates, GAS equivalence or Blueprint parity.
 
 ## 24. Comprehensive definition of done
 
@@ -1409,6 +1480,7 @@ Product not closed because a window appears, many nodes exist, Rust compiles, an
 - Actual modular independence: editor without GAS, GAS without editor, both, manual/graph/hybrid, optional extension, verified distribution. Consumer adapts to framework, never reverse.
 - All fifteen production policies gated using standard tools/review, thin xtask, practical tests exempt from structural refactor, short semantic names, no phase names in code/artifacts, no weakening tests, reproducible evidence. No production tooling dependency or infrastructure without actual consumer.
 - FFI/lifecycle/memory stability, real networks, export, packages, docs, exact catalog, agent API, debugger/profiler. Platform claims only for verified targets.
+- Authoring experience proven: guided setup on a clean machine, iteration budgets met on their fixtures, exported properties persisting in the engine and the 15.1 scenarios built without handwritten code. Coverage by this canon is not evidence of implementation.
 - Zero concealed blocking obligations, no partial functionality presented as complete, no universal safety/stability claim beyond tested conditions. Total parity requires verified equivalent for every frozen reference capability; approved difference without equivalent limits public claim. Real blocker documented with reproductions/evidence; cosmetic approval never substitutes result.
 
 ## 25. Reference sources

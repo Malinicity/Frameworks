@@ -180,21 +180,22 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, plan: &Plan, node: &Tree) -> Result<()
             }
         }
         Tree::If {
+            site,
             condition,
             then,
             otherwise,
         } => {
             let test = cx.read(&[*condition], 0, &crate::live::Set::new());
-            w.open(&["if ", &test, " {"].concat());
+            w.open_at(*site, &["if ", &test, " {"].concat());
             emit_tree(w, cx, plan, then)?;
             w.close("} else {");
             w.open("");
             emit_tree(w, cx, plan, otherwise)?;
             w.close("}");
         }
-        Tree::Match { value, arms } => {
+        Tree::Match { site, value, arms } => {
             let subject = cx.read(&[*value], 0, &crate::live::Set::new());
-            w.open(&["match ", &subject, " {"].concat());
+            w.open_at(*site, &["match ", &subject, " {"].concat());
             for (of, case, arm) in arms {
                 let name = cx.names.enumeration_path(*of);
                 let pattern = [&name, "::", &cx.names.case(*of, *case)];

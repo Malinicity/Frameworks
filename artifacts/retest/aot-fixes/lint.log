@@ -1,0 +1,79 @@
+   Compiling visual v0.1.0 (C:\Users\<user>\Documents\Projectos\Frameworks\crates\visual)
+   Compiling xtask v0.1.0 (C:\Users\<user>\Documents\Projectos\Frameworks\xtask)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.88s
+     Running `target\debug\xtask.exe lint`
+Running git rev-parse | HEAD; output: artifacts/local\revision.log
+255179329a29e609212f3fa910b60d3694a9a8b6
+
+Running git status | --short; output: artifacts/local\worktree.log
+ M Cargo.lock
+ M crates/builder/Cargo.toml
+ M crates/builder/src/install.rs
+ M crates/builder/src/install/formats.rs
+ M crates/builder/src/install/tests.rs
+ M crates/builder/src/install/transaction.rs
+ M crates/builder/src/lib.rs
+ M crates/builder/src/manifest.rs
+ M crates/builder/src/probe/load.rs
+ M crates/builder/src/probe/load/tests.rs
+ M crates/builder/src/store.rs
+ M crates/builder/src/store/activation.rs
+ M crates/builder/src/store/build.rs
+ M crates/builder/src/tests.rs
+ M crates/builder/tests/debug.rs
+ M crates/builder/tests/export.rs
+ M crates/builder/tests/store.rs
+ M crates/compiler/src/emit/body.rs
+ M crates/compiler/src/identity.rs
+ M crates/compiler/src/lower/shared.rs
+ M crates/compiler/src/structure.rs
+ M crates/compiler/src/structure/prune.rs
+ M crates/debugger/src/lib.rs
+ M crates/debugger/src/other.rs
+ M crates/debugger/src/session.rs
+ M crates/debugger/src/session/stepping.rs
+ M crates/debugger/src/session/traps.rs
+ M crates/debugger/src/types.rs
+ M crates/editor/src/studio/build.rs
+ M crates/editor/src/studio/build/admit.rs
+ M crates/editor/src/studio/build/answer.rs
+ M crates/editor/src/studio/build/request.rs
+ M crates/editor/src/studio/build/tests.rs
+ M crates/editor/src/studio/build/worker.rs
+ M crates/editor/src/studio/run.rs
+ M crates/editor/src/studio/run/project.rs
+ M crates/editor/src/studio/run/report.rs
+ M crates/editor/src/studio/run/sites.rs
+ M crates/editor/src/studio/run/tests.rs
+ M crates/editor/src/studio/run/worker.rs
+ M crates/editor/src/studio/settings/tests.rs
+ M crates/editor/src/studio/update.rs
+ M docs/Editor_Retest.md
+?? artifacts/retest/aot-fixes/
+?? crates/builder/src/install/list.rs
+?? crates/builder/src/install/project.rs
+?? crates/builder/tests/engine/coverage.rs
+
+Running rustc -vV; output: artifacts/local\rust.log
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-pc-windows-msvc
+release: 1.100.1
+LLVM version: 23.1.5
+
+Running C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe --version; output: artifacts/local\godot.log
+4.8.stable.steam.6b1d9928d
+
+Running C:\Users\<user>\.rustup\toolchains\1.100.1-x86_64-pc-windows-msvc\bin\cargo.exe clippy | --locked | --workspace | --all-targets | --all-features | -- | -D | warnings; output: artifacts/local\clippy.log
+    Checking visual v0.1.0 (C:\Users\<user>\Documents\Projectos\Frameworks\crates\visual)
+    Checking debugger v0.1.0 (C:\Users\<user>\Documents\Projectos\Frameworks\crates\debugger)
+    Checking compiler v0.1.0 (C:\Users\<user>\Documents\Projectos\Frameworks\crates\compiler)
+    Checking godot_adapter v0.1.0 (C:\Users\<user>\Documents\Projectos\Frameworks\crates\godot)
+    Checking xtask v0.1.0 (C:\Users\<user>\Documents\Projectos\Frameworks\xtask)
+    Checking builder v0.1.0 (C:\Users\<user>\Documents\Projectos\Frameworks\crates\builder)
+    Checking editor v0.1.0 (C:\Users\<user>\Documents\Projectos\Frameworks\crates\editor)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.58s
+
+FRAMEWORKS_LINT_PASS (native tests NOT_RUN)

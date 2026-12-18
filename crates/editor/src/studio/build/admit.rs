@@ -70,16 +70,26 @@ impl Studio {
             return None;
         }
         self.dock = DockTab::Output;
-        let Some(store) = self.build.store.clone() else {
-            self.refuse_request(String::from("No state folder to build in"));
-            return None;
-        };
-        let settings = match native.then(|| self.settings_now(&store)).transpose() {
-            Ok(settings) => settings,
-            Err(why) => {
-                self.refuse_request(why);
+        let (settings, native) = if native {
+            let Some(root) = self.build.store.clone() else {
+                self.refuse_request(String::from("No state folder to build in"));
                 return None;
-            }
+            };
+            let settings = match self.settings_now(&root) {
+                Ok(settings) => settings,
+                Err(why) => {
+                    self.refuse_request(why);
+                    return None;
+                }
+            };
+            let work = Native {
+                root,
+                profile: settings.profile,
+                engine: settings.engine.clone(),
+            };
+            (Some(settings), Some(work))
+        } else {
+            (None, None)
         };
         let Some(source) = self.workspace.source() else {
             let why = "Two open documents have the identity of one that is imported";
@@ -110,7 +120,7 @@ impl Studio {
         };
         self.build.token = token;
         self.build.file = 0;
-        self.status = if native {
+        self.status = if native.is_some() {
             "Building the native library…"
         } else {
             "Compiling…"
@@ -120,11 +130,7 @@ impl Studio {
             token,
             root: source.root(),
             documents,
-            native: settings.as_ref().map(|settings| Native {
-                root: store,
-                profile: settings.profile,
-                engine: settings.engine.clone(),
-            }),
+            native,
             cancel: Arc::clone(&cancel),
         };
         self.build.job = Some(Job {

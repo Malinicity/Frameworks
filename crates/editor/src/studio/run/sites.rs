@@ -165,6 +165,16 @@ impl Sites {
         targets
     }
 
+    pub(super) fn mapped(
+        &self,
+    ) -> std::collections::BTreeSet<(u128, visual::document::GraphId, visual::graph::NodeId)> {
+        self.lines
+            .values()
+            .flat_map(|line| &line.destinations)
+            .map(|at| (at.document, at.graph, at.node))
+            .collect()
+    }
+
     /// The breakpoints of the nodes `marked` answers for.
     pub(super) fn groups(&self, marked: impl Fn(Target) -> bool) -> Vec<Group> {
         // By node, then by writing of its code.

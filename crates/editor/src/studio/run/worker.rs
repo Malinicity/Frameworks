@@ -36,6 +36,7 @@ pub enum Event {
         /// Instances that reached a breakpoint during this run and were passed
         /// over because another one was selected.
         passed: Vec<u64>,
+        unresolved: Vec<debugger::Breakpoint>,
     },
     Failed(String),
 }
@@ -60,6 +61,7 @@ impl Handle {
         mut launch: Launch,
         points: Vec<Group>,
         sites: Arc<Sites>,
+        installed: Option<Arc<builder::Installed>>,
     ) -> io::Result<Self> {
         let pause = Arc::new(AtomicBool::new(false));
         launch.pause = Arc::clone(&pause);
@@ -73,6 +75,7 @@ impl Handle {
             .spawn(move || {
                 work(&Work {
                     launch,
+                    installed,
                     points,
                     sites,
                     requests: receive,
@@ -112,6 +115,7 @@ impl Handle {
 
 /// What the thread of a session is given when it starts.
 struct Work {
+    installed: Option<Arc<builder::Installed>>,
     launch: Launch,
     points: Vec<Group>,
     /// The generated lines of the game that is running.
@@ -133,6 +137,20 @@ fn instance_of(session: &Session, sites: &Sites, stop: &Stop) -> Option<u64> {
 }
 
 fn work(job: &Work) {
+    let validated = match (&job.installed, &job.launch.library) {
+        (Some(ready), Some(path)) if ready.library() == path => ready.check(),
+        (None, None) => Ok(()),
+        _ => Err(io::Error::other("missing project lease")),
+    };
+    if let Err(error) = validated {
+        if let Ok(request) = job.requests.recv() {
+            drop(request.reply.send(Event::Failed(error.to_string())));
+        }
+        return;
+    }
+    if job.ending.load(Ordering::Acquire) {
+        return;
+    }
     let started = Session::launch(&job.launch).and_then(|mut session| {
         for group in &job.points {
             session.add_group(group.clone())?;
@@ -149,23 +167,38 @@ fn work(job: &Work) {
         }
     };
     while let Ok(request) = job.requests.recv() {
-        let first = match request.command {
-            Command::Resume => session.run(UNBOUNDED),
-            Command::Over => session.step(job.sites.files()),
-            Command::Into => session.step_into(job.sites.files()),
-            Command::Out => session.step_out(job.sites.files()),
-        };
-        // A breakpoint reached by an instance that is not the selected one is
-        // passed over: the game goes on as if it were not there.
         let mut passed = Vec::new();
-        let outcome =
-            first.and_then(|stop| session.only_instance(stop, UNBOUNDED, &job.only, &mut passed));
+        let outcome = match request.command {
+            Command::Resume => session
+                .run(UNBOUNDED)
+                .and_then(|stop| session.only_instance(stop, UNBOUNDED, &job.only, &mut passed)),
+            Command::Over => session.step_selected(
+                debugger::Step::Over,
+                job.sites.files(),
+                &job.only,
+                &mut passed,
+            ),
+            Command::Into => session.step_selected(
+                debugger::Step::Into,
+                job.sites.files(),
+                &job.only,
+                &mut passed,
+            ),
+            Command::Out => session.step_selected(
+                debugger::Step::Out,
+                job.sites.files(),
+                &job.only,
+                &mut passed,
+            ),
+        };
+        let unresolved = session.take_unresolved();
         let (event, over) = match outcome {
             Ok(Stop::Exited(code)) => (
                 Event::Stopped {
                     stop: Stop::Exited(code),
                     instance: None,
                     passed,
+                    unresolved,
                 },
                 true,
             ),
@@ -176,6 +209,7 @@ fn work(job: &Work) {
                         stop,
                         instance,
                         passed,
+                        unresolved,
                     },
                     false,
                 )

@@ -149,6 +149,17 @@ impl Work {
         let built = Store::open(&native.root)
             .map(|store| store.with_engine(native.engine))
             .and_then(|store| {
+                for entry in store.retained() {
+                    done.lines.push(Line {
+                        level: Level::Warning,
+                        text: [
+                            "Unrecognized store entry preserved: ",
+                            &entry.to_string_lossy(),
+                        ]
+                        .concat(),
+                        target: None,
+                    });
+                }
                 let built = store.build(&generated, native.profile, &self.cancel)?;
                 Ok((built, store.crate_dir(&generated, native.profile)))
             });
@@ -207,8 +218,10 @@ pub(in crate::studio) struct Installation {
 }
 
 impl Installation {
-    pub(super) fn run(&self) -> Result<PathBuf, String> {
-        project::prepare(&self.game, &self.generation).map_err(|error| error.to_string())
+    pub(super) fn run(&self) -> Result<Arc<builder::Installed>, String> {
+        project::prepare(&self.game, &self.generation)
+            .map(Arc::new)
+            .map_err(|error| error.to_string())
     }
 
     pub(super) fn spawn(self) -> Task<Message> {

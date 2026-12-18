@@ -27,7 +27,7 @@ const ENTRIES: [Entry; 2] = [
         field: Field::Project,
         id: PROJECT_FIELD,
         label: "Game project folder",
-        placeholder: r"Folder with project.godot · empty runs the sandbox",
+        placeholder: r"Folder with project.godot",
     },
 ];
 

@@ -58,6 +58,7 @@ pub struct Session {
     /// The breakpoints asked for, by the number each was given: for every
     /// time its code was written, the positions of that writing in order.
     points: Vec<Vec<Vec<Breakpoint>>>,
+    unresolved: Vec<Breakpoint>,
     traps: BTreeMap<u64, Trap>,
     held: Option<Held>,
     /// A trap lifted to run the instruction it covers.
@@ -96,6 +97,7 @@ impl Session {
             main: 0,
             module: None,
             points: Vec::new(),
+            unresolved: Vec::new(),
             traps: BTreeMap::new(),
             held: None,
             rearm: None,
@@ -104,6 +106,11 @@ impl Session {
             ended: None,
             pause: Arc::clone(&launch.pause),
         })
+    }
+
+    /// Occurrences skipped when other writings of their node resolved.
+    pub fn take_unresolved(&mut self) -> Vec<Breakpoint> {
+        std::mem::take(&mut self.unresolved)
     }
 
     /// Ask for a stop before the code on a generated source line runs. The
@@ -155,22 +162,29 @@ impl Session {
         passed: &mut Vec<u64>,
     ) -> Result<Stop, Error> {
         while let Stop::Breakpoint { frame, .. } = &stop {
-            let wanted = only.load(Ordering::Acquire);
-            if wanted == 0 {
+            if !self.skip_hit(frame.address, only, passed) {
                 break;
-            }
-            let Some(id) = self.instance(self.role_at(frame.address)) else {
-                break;
-            };
-            if id == wanted {
-                break;
-            }
-            if !passed.contains(&id) {
-                passed.push(id);
             }
             stop = self.run(limit)?;
         }
         Ok(stop)
+    }
+
+    fn skip_hit(&self, at: u64, only: &AtomicU64, passed: &mut Vec<u64>) -> bool {
+        let wanted = only.load(Ordering::Acquire);
+        if wanted == 0 {
+            return false;
+        }
+        let Some(id) = self.instance(self.role_at(at)) else {
+            return false;
+        };
+        if id == wanted {
+            return false;
+        }
+        if !passed.contains(&id) {
+            passed.push(id);
+        }
+        true
     }
 
     /// The instance the stopped frame runs for, when its position is one that

@@ -379,9 +379,11 @@ fn refuse_beyond(depth: u32, floor: usize, here: usize, site: u32) -> Outcome<()
 }
 
 /// The fault of an activation refused; off the path of every admitted call.
-#[cold]
-#[inline(never)]
+/// It is inline so that the caller sees it is a fault: a value it could not
+/// see might be success, and the admitted path would carry that question.
+#[inline]
 fn too_deep(site: u32, kind: FaultKind) -> Fault {
+    core::hint::cold_path();
     Fault { site, kind }
 }
 

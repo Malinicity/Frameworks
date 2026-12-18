@@ -166,6 +166,7 @@ dependencies = [
  "compiler",
  "debugger",
  "visual",
+ "winapi-util",
 ]
 
 [[package]]

@@ -23,7 +23,7 @@ mod sys;
 pub use session::Session;
 
 mod types;
-pub use types::{Breakpoint, Error, Frame, Launch, Local, ReceiverRole, Stop};
+pub use types::{Breakpoint, Error, Frame, Launch, Local, ReceiverRole, Step, Stop};
 
 #[cfg(not(all(windows, target_arch = "x86_64")))]
 mod other;

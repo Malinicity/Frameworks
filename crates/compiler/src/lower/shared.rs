@@ -35,6 +35,12 @@ pub(super) struct Shared {
     pub(super) sides: u32,
 }
 
+impl Shared {
+    fn charge_resets(&self, statements: &mut crate::limits::Left) -> bool {
+        statements.take(self.made.len())
+    }
+}
+
 /// The values at hand: what each output already worked out holds.
 type Memo = BTreeMap<(FrameId, NodeId, Pin), Atom>;
 
@@ -358,6 +364,8 @@ impl Builder<'_, '_> {
         if self.shared.made.is_empty() {
             return Ok(());
         }
+        let paid = self.shared.charge_resets(&mut self.budget.statements);
+        self.paid(paid)?;
         let mut stmts: Vec<Stmt> = std::mem::take(&mut self.shared.made)
             .into_iter()
             .map(|(dst, held)| Stmt::Assign {
@@ -375,5 +383,25 @@ impl Builder<'_, '_> {
         stmts.append(&mut block.stmts);
         block.stmts = stmts;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LocalId, Shared, Ty};
+    use crate::limits::Left;
+
+    #[test]
+    fn each_cell_reset_costs_one_statement_before_moving_the_cells() {
+        let mut cells = Shared::default();
+        let mut short = Left(1);
+        cells
+            .made
+            .extend([(LocalId(0), Ty::Int), (LocalId(1), Ty::Bool)]);
+        assert!(!cells.charge_resets(&mut short));
+        assert_eq!((short.0, cells.made.len()), (1, 2));
+        let mut exact = Left(2);
+        assert!(cells.charge_resets(&mut exact));
+        assert_eq!(exact.0, 0);
     }
 }

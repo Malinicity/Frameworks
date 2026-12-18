@@ -1,0 +1,57 @@
+Receipts of the walkthrough store, in the order observed (sequence, generation, ...):
+active-v1 5 4 5b2e4f5aa8b5be18 745c644579c3642f f5391fea2ca475ac
+active-v1 4 3 9527ba30a49466a0 ec07a37e861c9c46 a4cf75b10bd9626d
+Files under project A after its run:
+A/.godot/extension_list.cfg
+A/frameworks_generated/c730ec86e229cb62-4/frameworks_game_4.dll
+A/frameworks_generated/frameworks_game.gdextension
+A/frameworks_generated/owner
+A/frameworks_generated/state/.gdignore
+A/frameworks_generated/state/lock
+A/frameworks_generated/state/record
+A/main.gd
+A/main.tscn
+A/project.godot
+A/witness.txt
+res://frameworks_generated/frameworks_game.gdextension
+
+Engine log of the first run:
+Initialize godot-rust (API v4.8.stable.steam, runtime v4.8.stable.steam, safeguards strict)
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4080 SUPER
+
+MARK_A ready
+MARK_A tick 1
+FIRST_PRINT
+SECOND_PRINT
+Untouched files, SHA-256:
+8479aff5a7213e16d90c75fb69eaae96210424495fd789b8ba3f9bfbe1d116e3 *A/witness.txt
+1e1a7a01f49c02ef793d2db9a63e91e8bdc61a528c57a3e5fb153a1f1b846895 *B/witness.txt
+728d2cf364e9377ce982715940157f909acdb21e15220ebf64fff2891468905a *A/project.godot
+3f853480c39fde4e86196297d91977e41d1307dd2741b9a84b163eeadd576c1c *B/project.godot
+227df0fb6efd7611bfd69e0393df885446ce8bc521cad7f4450753d59da4a1eb *A/main.tscn
+227df0fb6efd7611bfd69e0393df885446ce8bc521cad7f4450753d59da4a1eb *B/main.tscn
+
+Walkthrough, second part.
+Untouched files after the runs of A, B and the sandbox (sha256sum -c):
+A/witness.txt: OK
+B/witness.txt: OK
+A/project.godot: OK
+B/project.godot: OK
+A/main.gd: OK
+B/main.gd: OK
+A/main.tscn: OK
+B/main.tscn: OK
+A extension_list.cfg: res://frameworks_generated/frameworks_game.gdextension 
+B extension_list.cfg: res://frameworks_generated/frameworks_game.gdextension 
+state2/sandbox extension_list.cfg: res://frameworks_generated/frameworks_game.gdextension 
+Project lock tried with a byte-range lock: HELD while the sandbox game ran, free after Stop with the editor open; free for A, B and the sandbox at the end.
+Engine log of the game in B:
+Initialize godot-rust (API v4.8.stable.steam, runtime v4.8.stable.steam, safeguards strict)
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4080 SUPER
+
+MARK_B ready
+MARK_B tick 1
+FIRST_PRINT
+SECOND_PRINT

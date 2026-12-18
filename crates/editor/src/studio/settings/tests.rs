@@ -81,7 +81,7 @@ fn an_engine_and_a_project_that_are_valid_are_kept_used_and_stored() -> Outcome 
     assert_eq!(project::engine(studio.prefs.engine.as_deref()), Ok(program));
     assert_eq!(
         project::game(studio.prefs.project.as_deref(), dir.join("sandbox"))?,
-        project::Game::Own(game)
+        project::Game::Own(builder::Project::capture(&game)?)
     );
     // And it is there at the next start.
     let file = studio.preferences.clone().ok_or("no preferences file")?;
@@ -193,5 +193,42 @@ fn an_answer_for_a_form_that_was_edited_or_closed_is_not_taken() -> Outcome {
     drop(studio.update(Message::File(Action::Checked(check.token, answer))));
     assert!(studio.files.dialog.is_some());
     assert_eq!(studio.prefs.engine, None);
+    Ok(())
+}
+
+#[test]
+fn an_empty_field_says_what_the_environment_puts_there() -> Outcome {
+    let dir = scratch("environment")?;
+    let (program, game) = (
+        engine(&dir, "4.8.stable.test")?,
+        project_folder(&dir, true)?,
+    );
+    assert_eq!(
+        super::default_project(Some(game.into())),
+        Hint::Default("Using FRAMEWORKS_PROJECT from the environment")
+    );
+    assert_eq!(
+        super::default_project(None),
+        Hint::Default("Run starts the editor's own sandbox project")
+    );
+    let gone = super::default_project(Some(dir.join("nowhere").into()));
+    assert!(
+        matches!(&gone, Hint::Problem(why) if why.starts_with("FRAMEWORKS_PROJECT")),
+        "{gone:?}"
+    );
+
+    assert_eq!(
+        super::default_engine(Some(program.into())),
+        Hint::Default("Using GDRUST_GODOT_BIN from the environment")
+    );
+    assert_eq!(
+        super::default_engine(None),
+        Hint::Default("Not set · Build and Run need the Godot 4.8 executable")
+    );
+    let gone = super::default_engine(Some(dir.join("nowhere.exe").into()));
+    assert!(
+        matches!(&gone, Hint::Problem(why) if why.starts_with("GDRUST_GODOT_BIN")),
+        "{gone:?}"
+    );
     Ok(())
 }

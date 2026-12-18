@@ -99,6 +99,10 @@ fn test(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
     let mut args = vec!["test"];
     scope(&mut args, visual_only);
     args.push("--all-features");
+    if visual_only {
+        // The visual check runs no engine; `test` and `verify` run these.
+        args.extend(["--", "--skip", "::with_engine::"]);
+    }
     runner.cargo("tests", &args)?;
     Ok(())
 }

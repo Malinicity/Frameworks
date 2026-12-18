@@ -36,7 +36,10 @@ func check_method(row: PackedStringArray) -> bool:
 		if row[0] == "S":
 			return true
 		var is_static := (int(item["flags"]) & METHOD_FLAG_STATIC) != 0
-		return str(item["return"]["type"]) == row[4] and is_static == (row[5] == "1")
+		var result: Dictionary = item["return"]
+		if row[4] == "0" and (int(result["usage"]) & PROPERTY_USAGE_NIL_IS_VARIANT) != 0:
+			return false
+		return str(result["type"]) == row[4] and is_static == (row[5] == "1")
 	return false
 
 func _initialize() -> void:

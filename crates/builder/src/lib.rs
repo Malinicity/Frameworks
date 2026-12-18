@@ -20,7 +20,7 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-pub use install::{RESOURCE, install, sandbox};
+pub use install::{Installed, Project, RESOURCE, install, install_for_run, sandbox};
 pub use report::{Diagnostic, Level, Located, Place, Report};
 pub use run::{Failure, Output};
 pub use store::{Built, CommitGate, Generation, Profile, Recovery, Store, StoreError};

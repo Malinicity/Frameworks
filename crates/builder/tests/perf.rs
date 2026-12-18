@@ -36,14 +36,19 @@ fn name_of(generated: &Generated, prefix: &str) -> Made<String> {
     Ok(rest.get(..end).ok_or("cut short")?.to_string())
 }
 
+/// The files are written, not copied: a copy keeps the time of its original,
+/// and cargo would then keep what it last built here from other sources.
 fn copy_crate(from: &Path, to: &Path) -> Outcome {
     for item in ["Cargo.toml", "Cargo.lock"] {
-        fs::copy(from.join(item), to.join(item))?;
+        fs::write(to.join(item), fs::read(from.join(item))?)?;
     }
     fs::create_dir_all(to.join("src"))?;
     for entry in fs::read_dir(from.join("src"))? {
         let entry = entry?;
-        fs::copy(entry.path(), to.join("src").join(entry.file_name()))?;
+        fs::write(
+            to.join("src").join(entry.file_name()),
+            fs::read(entry.path())?,
+        )?;
     }
     Ok(())
 }
@@ -86,14 +91,16 @@ fn generated_functions_are_measured_against_handwritten_rust() -> Outcome {
     if scratch.exists() {
         fs::remove_dir_all(&scratch)?;
     }
-    fs::create_dir_all(scratch.join("examples"))?;
+    let example = scratch.join("examples/pair");
+    fs::create_dir_all(&example)?;
     copy_crate(&origin, &scratch)?;
     let harness = include_str!("perf/pair.rs")
         .replace("POLY_NAME", &name_of(&generated, "poly")?)
         .replace("COUNT_NAME", &name_of(&generated, "sum_to_million")?)
         .replace("TWICE_NAME", &name_of(&generated, "twice")?)
         .replace("FILL_NAME", &name_of(&generated, "fill")?);
-    fs::write(scratch.join("examples/pair.rs"), harness)?;
+    fs::write(example.join("main.rs"), harness)?;
+    fs::write(example.join("hand.rs"), include_str!("perf/hand.rs"))?;
     let cargo = match std::env::var("CARGO") {
         Ok(program) => program,
         Err(_) => String::from("cargo"),

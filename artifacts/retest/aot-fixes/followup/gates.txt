@@ -1,0 +1,6 @@
+diffcheck: exit 0, 0 s
+fmt: exit 0, 1 s
+visual-no-godot: exit 0, 4 s
+lint: exit 0, 1 s
+build: exit 0, 3 s
+tests-build: exit 0, 3 s

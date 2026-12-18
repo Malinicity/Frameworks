@@ -1669,3 +1669,150 @@ Export (`builder/tests/export.rs`, official 4.8.stable templates): the corpus is
 `artifacts/retest/aot/final-gates.log`: `git diff --check`, `cargo fmt --all -- --check`, `cargo xtask visual`, `cargo lint` and `cargo build --locked -p editor` exit 0. `cargo test --locked --workspace --all-features`: 37 suites, 286 s, 1020 passed and 5 failed, all in `builder/tests/store.rs`, whose helper searched for a generated line that is now written differently. Only that file changed afterwards; run alone it passes 7 of 7, and lint and format still pass. The source digest before and after the suite was the same.
 
 The whole suite was then run again on the corrected tree (`final-suite.log`): 37 suites, 1025 passed, 0 failed, 233 s, the same source digest before and after. The five series of canon 20.3 are within both goals in it: median ratios 1.006, 1.001, 1.018, 0.990 and 0.988, p95 ratios 1.008, 0.978, 1.022, 0.925 and 0.803 for `poly`, `count`, `calls`, `fill 1k` and `fill 10k` (`perf-samples-final-suite.tsv`). The `fill 10k` p95 of 1.134 above was not reproduced by this run, by the earlier full run (1.018) or by the three runs of the series alone; its samples are kept.
+
+### Follow-up implementation against 2551793
+
+This section describes the intended contract. The earlier results belong to their recorded revisions.
+
+- A modal can defer a matching build reply until the last decision closes. A session owns the project lock until the debugger worker drops the game. Another Run reports a busy project.
+- The existing Windows dependency winapi-util 0.1.11 (MIT or Unlicense, default features) is now direct in builder for handle-based volume and file identities. It stays outside the compiler and game. Recheck the handle API when the lockfile changes. The selected project and its configuration are read again before installation and launch. On Windows the configuration is shared for reading while the session is active. Stop the game before changing project settings on disk.
+- A displaced extension list is kept in private state until publication succeeds. A competing creator wins. A conflict keeps the journal and any contested bytes. Do not delete the state directory to clear a conflict.
+- Branch and switch heads can contribute positions. A breakpoint may still have no executable machine code. Missing mappings are reported before launch and unresolved occurrences with the next stop or exit. Filtered callee hits must preserve the caller's step.
+- Each export attempt owns a new output directory. Its record and per-profile logs are the evidence for that attempt only. Historical benchmark and export results do not certify this change.
+
+#### Results (2026-12-18)
+
+Windows x86_64 MSVC, rustc and cargo 1.100.1, Godot 4.8.stable.steam.6b1d9928d, NVIDIA RTX 4080 SUPER. Base `255179329a29e609212f3fa910b60d3694a9a8b6`, clean before the patch. Every result below belongs to the uncommitted tree that holds the patch and certifies nothing about the base commit. Raw logs are in `artifacts/retest/aot-fixes/`.
+
+**This intervention is not closed.** Walkthrough steps 2, 6 and 7 and part of step 3 were not executed, and the `calls` median exceeds its budget.
+
+The patch applied once (`git apply --stat`, `--check --whitespace=error-all`, apply and reverse check all exit 0): 45 files, three of them new (`crates/builder/src/install/list.rs`, `crates/builder/src/install/project.rs`, `crates/builder/tests/engine/coverage.rs`). The first `cargo check` exited 101 and needed two mechanical corrections beyond the diff:
+
+- `crates/editor/src/studio/build/admit.rs`: the status line tests `native.is_some()`, because the patch rebinds `native` to an `Option`.
+- `crates/editor/src/studio/build/request.rs`: `keys` is visible to `crate::studio`, which `run/report.rs` needs.
+
+| Command | Result |
+| --- | --- |
+| `cargo check --locked -p compiler -p builder -p debugger -p editor --all-targets` | 101, then 0 after the two corrections |
+| `git diff --check` | 0 |
+| `cargo fmt --all -- --check` | 0 |
+| `cargo xtask visual` | 0 |
+| `cargo lint` | 0, every crate rechecked |
+| `cargo build --locked -p editor` | 0, 10 s |
+| The eight quick tests | 0, each selected at least one test |
+| `cargo test --locked --workspace --all-features` | 0: 1038 passed, 0 failed, 0 ignored, 37 suites |
+
+The suite ran as the same targets split to save time, after one `--no-run` build: libraries, binaries and the compiler and visual integration tests (980 passed, 47 s); safety, store, native, export and debug (53, 237 s); cancel alone (1, 13 s); perf alone (4, 29 s); doc tests. The digest of the tracked diff and the new sources was `49f2ce459fffb73d` before and after.
+
+| ID | Status | Tests that ran and passed |
+| --- | --- | --- |
+| A01 | PASS | `a_modal_defers_one_current_reply_and_compile_needs_no_store` |
+| A02 | PASS | `project_replacement_is_rejected_and_the_session_owns_its_lock`, `a_run_is_activated_installed_and_only_then_launched` |
+| A03 | PASS | `a_first_installation_cut_anywhere_can_be_made_again`, `a_cut_after_any_publication_is_repaired_by_the_next_installation`, `the_old_empty_version_can_be_bypassed_without_deleting_it`, `registration_is_bounded_after_appending_the_resource`, `a_legacy_journal_accepts_only_the_exact_old_overshoot` |
+| A04 | PASS | `a_displaced_list_is_recoverable_and_a_concurrent_writer_survives`, `a_new_creator_in_the_gap_wins_without_losing_the_old_list`, `a_list_someone_else_changes_during_an_installation_is_kept` |
+| A05 | PASS | `a_lost_or_damaged_receipt_falls_back_only_to_an_admitted_generation` |
+| A06 | PASS | `control_flow_has_source_positions_of_its_own`, `a_missing_occurrence_does_not_hide_a_real_one` |
+| A07 | PASS | `skipping_a_callee_breakpoint_preserves_the_callers_step_over`, `a_breakpoint_in_the_code_a_step_runs_over_comes_first`, `step_into_enters_the_call_and_step_out_returns_to_the_caller` |
+| A08 | PASS | `each_cell_reset_costs_one_statement_before_moving_the_cells`, `statements_are_admitted_to_the_last_one_and_no_further`, `a_producer_shared_with_a_side_runs_exactly_once` |
+| A09 | PASS | `a_variant_result_does_not_satisfy_a_void_contract`, `an_engine_that_exits_without_a_receipt_proves_nothing` |
+| A10 | PASS | `opening_a_store_discards_only_its_own_abandoned_staging` |
+| A11 | PASS | `fault_must_be_unique_and_belong_to_the_wide_call`, `exported_corpus_runs_in_both_profiles` |
+
+##### Export
+
+Attempt directory `target/aot-export/1797629629146219700-25640`; the earlier `1797626124331` was kept. Records and per-profile logs: `export/`.
+
+| Profile | Identity | Bytes | FNV-64 | Import / export / run |
+| --- | --- | --- | --- | --- |
+| debug | `7481f5bd96d66af2` | 3880960 | 18195202978586189916 | 2883 / 2271 / 908 ms, exit 0 |
+| release | `2b5e768c2de4a60e` | 4246528 | 13255858958257981783 | 1970 / 2072 / 872 ms, exit 0 |
+
+##### Performance
+
+Generated over handwritten; budget median 1.05 and p95 1.10. Run 1 was the suite run while an idle editor window was open. That was a flaw in the measurement, so one more run was declared and made with no editor open. Both are kept (`perf-summary.txt`, `perf-summary-2.txt` and their samples). No further run was made.
+
+| Case | Run 1 median / p95 / p99 | Run 2 median / p95 / p99 | Recorded before the patch, median / p95 |
+| --- | --- | --- | --- |
+| `poly` | 1.054 / 0.958 / 0.780 | 0.971 / 1.009 / 1.086 | 1.006 / 1.008 |
+| `count` | 1.038 / 1.091 / 1.171 | 1.009 / 1.047 / 1.106 | 1.001 / 0.978 |
+| `calls` | **1.083 / 1.138** / 1.116 | **1.134** / 0.964 / 1.003 | 1.018 / 1.022 |
+| `fill 1k` | 1.001 / **1.295** / 1.412 | 0.973 / 0.979 / 1.009 | 0.990 / 0.925 |
+| `fill 10k` | 1.011 / 0.916 / 0.898 | 1.003 / 1.041 / 1.045 | 0.988 / 0.803 |
+
+Allocations are equal on both sides: none for `poly`, `count` and `calls`; 55800 (9 per call) for `fill 1k` and 8060 (13 per call) for `fill 10k`.
+
+The `calls` median is over budget in both runs, so the budget is **not met**. No cause is established. Against the oldest kept build of the same corpus, the generated functions differ by three removed `();` statements (`perf-source-diff.txt`); that build is older than more than this patch, so it is not a controlled comparison.
+
+##### Walkthrough
+
+Disposable projects A and B, private editor state, a copy of `artifacts/retest/aot/run-demo.fwdoc`. Screenshots and store state: `ui/`.
+
+| Step | Result |
+| --- | --- |
+| 1 | PASS. Compile reported Compiled, aligning nodes kept it, a new variable made it Stale. |
+| 2 | Not executed. It needs a consumer and an imported document that could not be prepared without dragging. |
+| 3 | Partly executed, passed. With Preferences and then Save As open over a build, the generation was published and no activation receipt was written until the dialog closed; then one activation followed. Changing from project A to B during the wait was not executed: the project folder field takes no text from background automation. |
+| 4 | PASS. While the first editor's game ran, Run from a second editor ended with "another session owns this project"; the installed files did not change and the game kept running. After Stop, the second editor, reopened, started the game, and after its Stop the first editor started one with the second still open. |
+| 5 | PASS for a stop. With Preferences open the game reached a breakpoint: the dialog stayed in front and the debugger reported Stopped by Breakpoint. After closing it, Continue ran both prints, and Stop and later runs worked. A game exit with a dialog open was not tried. |
+| 6, 7 | Not executed. They need Branch, Switch, macro expansions and several instances in documents that could not be built without dragging. |
+| 8 | PASS. B, with its own mark, and then the sandbox ran and were ended with Stop. The witness files, `project.godot`, `main.gd` and `main.tscn` of A and B kept their hashes; each `extension_list.cfg` holds only the Frameworks entry; no engine process remained; the project lock was held while the game ran and free after Stop with the editor open. The disposable projects had no other addon, so keeping a foreign entry was not exercised by hand. |
+| R2 by hand | PASS. Cancel Build during a Release compilation, with two `cargo` and six `rustc` processes seen: none remained a few seconds later, no generation was added and the active receipts did not change. A cancel made before Cargo started behaved the same. |
+
+The editor window came to the front of the owner's desktop several times; the walkthrough paused and went on with the owner's go-ahead. The screen-automation timeout of the earlier check did not occur.
+
+##### Pending limitations
+
+- R1: both reference tests passed. Non-monotonic timestamps remain a hypothesis with no reproduction.
+- R2: the automated and the interactive cancellation passed. Pipe inheritance by an unrelated grandchild is still not certified.
+- `crates/builder/tests/debug.rs` has 567 lines; it was over 450 before the patch, which added three.
+- One editor test, `a_run_is_activated_installed_and_only_then_launched`, needs Godot, so `cargo xtask visual` fails without `GDRUST_GODOT_BIN`. It needed it before the patch.
+- Seen outside this scope and left unchanged: the empty game-folder hint in Preferences says Run uses the editor's sandbox even when `FRAMEWORKS_PROJECT` is set, and the status bar keeps the "Stopped" message after Continue while the debugger shows Running.
+
+##### License and README
+
+After the verification above the owner asked for the license to become MPL-2.0 and for the README to describe the current state. `LICENSE` now holds the text published at `https://www.mozilla.org/media/MPL/2.0/index.txt`, `COMMERCIAL-LICENSE.md` was removed with the owner's approval, and the canon's license sentence and the manifests' `license` field say the same.
+
+On the resulting tree `git diff --check`, `cargo fmt --all -- --check`, `cargo xtask visual` (862 passed, 0 failed), `cargo lint` and `cargo build --locked -p editor` exited 0 (`final-gates.txt`, `final-*.log`). The full workspace suite was not run again because no Rust source changed after it.
+
+## Follow-up: cost of guarded calls, pending limitations and canon 5.5 (2026-12-18)
+
+Initial revision: `2551793` with the uncommitted patch, license and README changes of the previous section. Evidence: `artifacts/retest/aot-fixes/calls/` and `artifacts/retest/aot-fixes/followup/`.
+
+### `calls` over the canon budget
+
+Two causes, found separately.
+
+1. **Measurement.** The harness did not pin its thread on a hybrid processor (i7-14700F: performance cores are logical 0–15, efficiency cores 16–27). The samples of the earlier failing runs scatter from 3.6 to 7.3 ns per call; pinned samples are tight. 24 unpinned runs of the old binary happened to stay on performance cores (ratio 1.017–1.036). That the 1.08 and 1.13 came from threads on other or mixed cores fits this evidence; it was not observed in those runs themselves.
+2. **Generated code.** The refusal constructor `too_deep` was `#[cold] #[inline(never)]`, so the compiler could not see that it returns a fault and carried that question into the admitted path. It is now `#[inline]` with `core::hint::cold_path()`, and the admitted path of the measured function matches the handwritten one in the assembly. On an efficiency core the generated side went from 5.69–5.76 ns to 5.39–5.45 ns per call; on a performance core it did not change.
+
+Harness: it pins to processor 2 (`FRAMEWORKS_PERF_PROCESSOR` names another); the handwritten side moved to `tests/perf/hand.rs`; the copy of the generated crate is written, not copied, because a copy kept the time of its source and Cargo then kept a stale build (found when a first baseline had measured a modified template).
+
+Result on the final tree, four runs: `calls` p50 1.005–1.026, p95 1.018–1.053 (`followup/perf-summary*.txt`).
+
+Limits: the p95 of other series swings in both directions between runs — `fill 10k` 0.93–1.84, `fill 10k same error type` 1.02–1.97, `count` 1.03–1.21, `fill 1k` 0.95–1.38 — while their p50 stays within 0.99–1.03. With 31 samples two interrupted samples decide p95, so the p95 budget is not demonstrated for those series. On an efficiency core a call of about 5 ns also moves by up to 6 % with code placement alone.
+
+### Pending limitations of the previous section
+
+- `cargo xtask visual` without Godot: the test that needs it is now in `studio/build/tests/with_engine.rs` and the visual check skips `with_engine` modules; `test` and `verify` run them. Before: 403 passed, 1 failed. After: exit 0 with `GDRUST_GODOT_BIN` unset (`visual-without-godot-*.log`).
+- Preferences: an empty field now says that the environment variable is in use, or why it cannot be. The engine field had the same defect as the project field. Test `an_empty_field_says_what_the_environment_puts_there`.
+- Status bar: going on from a stop now replaces the "Stopped" message. Test `a_game_that_goes_on_is_no_longer_reported_as_held`. Checked by test, not in the window.
+- `crates/builder/tests/debug.rs`: split into itself (245 lines), `debug/fixture.rs` (140) and `debug/stepping.rs` (204); the same 15 tests, all passing.
+- Windows user name: replaced by `<user>` in the uncommitted evidence and covered in one screenshot. Tracked evidence under `artifacts/retest/` that is already on `origin/main` still has it and was not altered; history keeps it either way.
+
+Other test files still over 450 lines: `builder/tests/native.rs` 1188, `compiler/tests/cases/corpus.rs` 840, `visual/tests/authoring.rs` 768, `integrity.rs` 587, `document.rs` 575, `admission.rs` 510, `semantics/interfaces.rs` 487.
+
+### Gates
+
+`git diff --check`, `cargo fmt --all -- --check`, `cargo xtask visual` without Godot, `cargo lint` and `cargo build --locked -p editor` exit 0 (`followup/gates.txt`). Full workspace suite with Godot 4.8: 1040 passed, 0 failed, 37 test targets (`followup/suite-*.log`).
+
+### Canon 5.4 → 5.5
+
+The owner asked to apply the changes proposed by a review of the canon, with improvements. Touched: 1.1 (authoring without toolchain administration), 5.3.2 (setup and precompiled distribution), 13.1.3 (iteration loop), 13.3.1 (exported properties), 15 (navigation family) and 15.1 (ergonomics and order), 20.3 (provisional edit-to-running-game targets), 20.5 (two cases), 21 (compiler, general language and distribution deliveries), 22, 23 and 24. The additions to the compiler delivery, which the history records as closed, are pending obligations of it.
+
+State of the implementation against them, looked at while writing and not audited:
+
+- The compiler emits classes, methods and signals; it emits no exported property.
+- Before a build the builder checks the engine version, rustc 1.100.1, its host and Cargo; nothing checks the MSVC linker or the Windows SDK ahead of the build.
+- A warm debug Cargo build of the generated performance crate (6,069 lines) took 1.25–1.29 s after a one-literal change and 36 s the first time with release dependencies present (`followup/iteration.txt`). This is Cargo alone: no generation, load proof, activation or engine start, and not the baseline 20.3 asks for.
+
+Next action: record the iteration baseline of 20.3 before any work on those obligations.

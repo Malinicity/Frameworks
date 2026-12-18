@@ -18,6 +18,7 @@ use std::path::Path;
 pub(crate) const FILE: &str = "manifest";
 /// What a staging directory carries while its publication is not finished.
 pub(crate) const MARKER: &str = "staging.frameworks";
+pub(crate) const STAGING: &[u8] = b"frameworks-staging 1\n";
 pub(crate) const SYMBOLS: &str = "frameworks_game.pdb";
 const HEADER: &str = "frameworks-generation 2";
 const LIMIT: u64 = 4096;

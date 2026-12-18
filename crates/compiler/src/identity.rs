@@ -9,7 +9,8 @@ use crate::origin::Origin;
 /// The version of the compiler.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The shape of what the emitter writes; raised when it changes.
-pub const SCHEMA: u32 = 3;
+// Structured conditions now carry executable source positions.
+pub const SCHEMA: u32 = 4;
 /// The catalog of operations the compiler understands.
 pub const CATALOG: u32 = 1;
 

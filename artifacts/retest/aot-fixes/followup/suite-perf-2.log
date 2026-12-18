@@ -1,0 +1,11 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running tests\perf.rs (target\debug\build\builder/47de6c73b54302c4\out\perf-47de6c73b54302c4.exe)
+
+running 4 tests
+test report::tests::the_percentiles_are_those_of_the_31_samples ... ok
+test report::tests::a_file_with_a_round_repeated_missing_or_cut_is_refused ... ok
+test report::tests::one_allocation_in_one_round_is_neither_lost_nor_rounded_away ... ok
+test generated_functions_are_measured_against_handwritten_rust ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.89s
+
