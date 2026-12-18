@@ -1,10 +1,12 @@
 //! What a menu entry or a shortcut can ask for, and the message it becomes.
 
 use crate::graph::{Arrangement, CameraAction};
+use crate::studio::build::Msg;
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::files::{Action as FileAction, FileCommand as F, GraphCommand as GC};
 use crate::studio::menu::MenuKey;
 use crate::studio::navigate::Go;
+use crate::studio::run;
 use crate::studio::{DockTab, Message, RightTab, Studio};
 use visual::authoring::Extraction;
 use visual::graph::{DisconnectScope, Edit, Endpoint, Position};
@@ -51,6 +53,14 @@ pub enum Command {
     Delete,
     Rename,
     Validate,
+    Compile,
+    Build,
+    CancelBuild,
+    Run,
+    StopRun,
+    PauseRun,
+    ContinueRun,
+    StepOver,
     Palette,
     Explorer,
     Inspector,
@@ -160,6 +170,26 @@ impl Command {
             Self::Rename => (studio.selected().is_some() || studio.selected_frame.is_some())
                 .then_some(Message::BeginRename),
             Self::Validate => Some(Message::Validate),
+            Self::Compile => Some(Message::Build(Msg::Compile)),
+            Self::Build => Some(Message::Build(Msg::Build)),
+            Self::CancelBuild => studio
+                .build
+                .building()
+                .then_some(Message::Build(Msg::Cancel)),
+            Self::Run => Some(Message::Run(run::Msg::Start)),
+            Self::StopRun => studio.run.active().then_some(Message::Run(run::Msg::Stop)),
+            Self::PauseRun => studio
+                .run
+                .running()
+                .then_some(Message::Run(run::Msg::Pause)),
+            Self::ContinueRun => studio
+                .run
+                .stopped_now()
+                .then_some(Message::Run(run::Msg::Resume)),
+            Self::StepOver => studio
+                .run
+                .stopped_now()
+                .then_some(Message::Run(run::Msg::StepOver)),
             Self::Palette => Some(Message::Right(RightTab::Palette)),
             Self::Explorer => Some(Message::Explorer),
             Self::Inspector => Some(Message::Inspector),

@@ -1,0 +1,22 @@
+   Compiling builder v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\builder)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.14s
+     Running tests\perf.rs (target\debug\build\builder/9e5832a248e19cbd\out\perf-9e5832a248e19cbd.exe)
+
+running 1 test
+poly: raw generated ns/unit [1.434275, 1.434575, 1.434625, 1.435125, 1.436975, 1.43805, 1.43865, 1.44395, 1.456075, 1.457625, 1.4597, 1.462575, 1.46285, 1.463, 1.4689, 1.469725, 1.46985, 1.471725, 1.473475, 1.4748, 1.476475, 1.47825, 1.480275, 1.48435, 1.4883, 1.4886, 1.488825, 1.495175, 1.512375, 1.552025, 1.555575]
+poly: raw handwritten ns/unit [1.433425, 1.4343, 1.43435, 1.43445, 1.4346, 1.4346, 1.43465, 1.43595, 1.438925, 1.441425, 1.4427, 1.446675, 1.45125, 1.4658, 1.4663, 1.4667, 1.467725, 1.467825, 1.468725, 1.469725, 1.471025, 1.4716, 1.47175, 1.472475, 1.4734, 1.47835, 1.49115, 1.497025, 1.52875, 1.693075, 1.791]
+poly p50: generated 1.470 ns, handwritten 1.467 ns, ratio 1.002
+poly p95: generated 1.552 ns, handwritten 1.693 ns, ratio 0.917
+poly p99: generated 1.556 ns, handwritten 1.791 ns, ratio 0.869
+poly allocations per call: generated 0 handwritten 0
+count: raw generated ns/unit [0.3044375, 0.30471875, 0.30499375, 0.30505, 0.305425, 0.30544375, 0.30545625, 0.3055875, 0.30620625, 0.3062125, 0.30625625, 0.30645625, 0.30651875, 0.30715625, 0.307325, 0.30748125, 0.30755, 0.3076, 0.307975, 0.3084875, 0.30933125, 0.310225, 0.3130125, 0.31316875, 0.31445, 0.31458125, 0.3152625, 0.3167, 0.31774375, 0.31906875, 0.44865]
+count: raw handwritten ns/unit [0.30490625, 0.304925, 0.30495625, 0.30498125, 0.305025, 0.30510625, 0.3053125, 0.3054375, 0.3055125, 0.3055375, 0.3055375, 0.30555, 0.3056875, 0.30585625, 0.30601875, 0.30603125, 0.306125, 0.3065375, 0.30671875, 0.30688125, 0.3073, 0.30748125, 0.3078, 0.30849375, 0.3088125, 0.309125, 0.3094, 0.31165, 0.31506875, 0.32124375, 0.3217375]
+count p50: generated 0.307 ns, handwritten 0.306 ns, ratio 1.005
+count p95: generated 0.319 ns, handwritten 0.321 ns, ratio 0.993
+count p99: generated 0.449 ns, handwritten 0.322 ns, ratio 1.394
+count allocations per call: generated 0 handwritten 0
+
+test generated_functions_are_measured_against_handwritten_rust ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.88s
+

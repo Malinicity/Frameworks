@@ -1,0 +1,9 @@
+Initialize godot-rust (API v4.8.stable.steam, runtime v4.8.stable.steam, safeguards strict)
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+
+ERROR: Frameworks fault Stack at site 71
+   at: frameworks_game::support::report (src\support.rs:76)
+   GDScript backtrace (most recent call first):
+       [0] _initialize (res://check.gd:3)
+HEAVY 0
+STILL_RUNNING

@@ -233,8 +233,14 @@ impl Authoring {
         let owner = self.symbols.function_of(id).map(|function| function.id);
         let boundary = self.symbols.macro_of(id).map(|item| item.id);
         let mut passages = Passages::of(self);
+        // A function of a class may also hold the handlers of its signals.
+        let handles = owner
+            .and_then(|function| self.symbols.function(function))
+            .is_some_and(|function| function.owner.is_some());
         let flow = Flow::of(graph, &mut passages, |kind| match (owner, boundary) {
-            (Some(function), _) => kind == Kind::Entry(function),
+            (Some(function), _) => {
+                kind == Kind::Entry(function) || (handles && matches!(kind, Kind::Handler(_)))
+            }
             (None, Some(body)) => kind == Kind::Inputs(body),
             (None, None) => true,
         });

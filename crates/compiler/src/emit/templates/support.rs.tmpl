@@ -1,0 +1,255 @@
+//! Support the generated functions share. It is the same for every program.
+
+use godot::global::{godot_error, godot_print};
+use godot::prelude::*;
+
+/// Why an activation stopped.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FaultKind {
+    /// An `i64` operation went outside its range.
+    Overflow,
+    /// An `f32` operation produced a value that is not finite.
+    NotFinite,
+    /// A member, call or emission used a null reference.
+    Null,
+    /// The object the reference names has been freed.
+    Freed,
+    /// The object is not an instance of the class the node expects.
+    WrongClass,
+    /// A wait had no free place for another continuation.
+    Capacity,
+    /// Compiled calls and signal deliveries nested deeper than the limit.
+    Depth,
+    /// The native stack had less than its reserved margin left.
+    Stack,
+}
+
+/// A fault and the site of the graph that raised it. Sites are numbered by
+/// the map that was generated with this code, and by no other.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Fault {
+    pub site: u32,
+    pub kind: FaultKind,
+}
+
+pub type Outcome<T> = Result<T, Fault>;
+
+pub fn add(left: i64, right: i64, site: u32) -> Outcome<i64> {
+    left.checked_add(right).ok_or(Fault {
+        site,
+        kind: FaultKind::Overflow,
+    })
+}
+
+pub fn subtract(left: i64, right: i64, site: u32) -> Outcome<i64> {
+    left.checked_sub(right).ok_or(Fault {
+        site,
+        kind: FaultKind::Overflow,
+    })
+}
+
+pub fn multiply(left: i64, right: i64, site: u32) -> Outcome<i64> {
+    left.checked_mul(right).ok_or(Fault {
+        site,
+        kind: FaultKind::Overflow,
+    })
+}
+
+pub fn finite(value: f32, site: u32) -> Outcome<f32> {
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(Fault {
+            site,
+            kind: FaultKind::NotFinite,
+        })
+    }
+}
+
+pub fn print(text: &str) {
+    godot_print!("{text}");
+}
+
+/// What the engine boundary does with a fault: it never crosses as a panic,
+/// the engine is told once, and the caller receives the default value.
+pub fn report(fault: Fault) {
+    godot_error!(
+        "Frameworks fault {:?} at site {}",
+        fault.kind,
+        fault.site
+    );
+}
+
+/// An engine value that names no case of the enumeration it was given for.
+pub fn refuse<T: Default>() -> T {
+    godot_error!("Frameworks: a value that is not a case of its enumeration");
+    T::default()
+}
+
+/// A reference to an engine object, by identity. It does not keep the object
+/// alive, and it is checked each time it is used.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct Ref(Option<InstanceId>);
+
+impl Ref {
+    pub const fn null() -> Self {
+        Self(None)
+    }
+
+    pub fn of<T: GodotClass>(object: &Gd<T>) -> Self {
+        Self(Some(object.instance_id()))
+    }
+
+    pub fn from_node(node: Option<Gd<Node>>) -> Self {
+        Self(node.map(|held| held.instance_id()))
+    }
+
+    pub fn node(self) -> Option<Gd<Node>> {
+        Gd::<Node>::try_from_instance_id(self.0?).ok()
+    }
+}
+
+/// The object `reference` names, as the class a node expects it to be.
+pub fn resolve<T: GodotClass + Inherits<Node>>(reference: Ref, site: u32) -> Outcome<Gd<T>> {
+    let Some(id) = reference.0 else {
+        return Err(Fault {
+            site,
+            kind: FaultKind::Null,
+        });
+    };
+    let Ok(node) = Gd::<Node>::try_from_instance_id(id) else {
+        return Err(Fault {
+            site,
+            kind: FaultKind::Freed,
+        });
+    };
+    node.try_cast::<T>().map_err(|_| Fault {
+        site,
+        kind: FaultKind::WrongClass,
+    })
+}
+
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// How many continuations one wait of one instance can hold at once.
+pub const WAITS: usize = 16;
+
+static NEXT: AtomicU64 = AtomicU64::new(0);
+
+struct Slot<T> {
+    left: f32,
+    order: u64,
+    value: T,
+}
+
+/// The pending continuations of one wait, in storage that is made once with
+/// the instance. Arming and resuming never allocate.
+pub struct Waits<T> {
+    slots: Vec<Option<Slot<T>>>,
+}
+
+impl<T> Waits<T> {
+    pub fn new() -> Self {
+        Self {
+            slots: (0..WAITS).map(|_| None).collect(),
+        }
+    }
+
+    pub fn arm(&mut self, seconds: f32, value: T, site: u32) -> Outcome<()> {
+        if !seconds.is_finite() {
+            return Err(Fault {
+                site,
+                kind: FaultKind::NotFinite,
+            });
+        }
+        let Some(free) = self.slots.iter_mut().find(|slot| slot.is_none()) else {
+            return Err(Fault {
+                site,
+                kind: FaultKind::Capacity,
+            });
+        };
+        *free = Some(Slot {
+            left: seconds.max(0.0),
+            order: NEXT.fetch_add(1, Ordering::Relaxed),
+            value,
+        });
+        Ok(())
+    }
+
+    /// Let `delta` seconds of the owner's time pass; whether any is now due.
+    pub fn advance(&mut self, delta: f32) -> bool {
+        let mut due = false;
+        for slot in self.slots.iter_mut().flatten() {
+            slot.left -= delta;
+            due |= slot.left <= 0.0;
+        }
+        due
+    }
+
+    /// The creation order of the earliest continuation that is due.
+    pub fn peek(&self) -> Option<u64> {
+        let due = self.slots.iter().flatten().filter(|slot| slot.left <= 0.0);
+        due.map(|slot| slot.order).min()
+    }
+
+    /// Remove and return the earliest continuation that is due.
+    pub fn take(&mut self) -> Option<T> {
+        let first = self.peek()?;
+        let found = self
+            .slots
+            .iter_mut()
+            .find(|slot| slot.as_ref().is_some_and(|held| held.order == first))?;
+        found.take().map(|held| held.value)
+    }
+}
+
+use std::cell::Cell;
+
+/// How many compiled calls and signal deliveries may nest, in both profiles.
+pub const DEPTH: u32 = 1024;
+
+/// How much native stack one outermost activation may use, in bytes. The
+/// engine's main thread has 8 MiB; the rest is the margin for engine frames.
+pub const STACK: usize = 4 * 1024 * 1024;
+
+thread_local! {
+    static NESTING: Cell<(u32, usize)> = const { Cell::new((0, 0)) };
+}
+
+/// One compiled activation on the stack of this thread. It is created when a
+/// function is entered and ends when the function returns, however it leaves.
+pub struct Activation;
+
+/// Enter an activation, or fault when nesting is too deep for the counter or
+/// for the stack. The depth is counted from the outermost activation.
+pub fn enter(site: u32) -> Outcome<Activation> {
+    let marker = 0u8;
+    let here = std::ptr::addr_of!(marker) as usize;
+    NESTING.with(|state| {
+        let (depth, base) = state.get();
+        let base = if depth == 0 { here } else { base };
+        if depth >= DEPTH {
+            return Err(Fault {
+                site,
+                kind: FaultKind::Depth,
+            });
+        }
+        if base.saturating_sub(here) > STACK {
+            return Err(Fault {
+                site,
+                kind: FaultKind::Stack,
+            });
+        }
+        state.set((depth + 1, base));
+        Ok(Activation)
+    })
+}
+
+impl Drop for Activation {
+    fn drop(&mut self) {
+        NESTING.with(|state| {
+            let (depth, base) = state.get();
+            state.set((depth.saturating_sub(1), base));
+        });
+    }
+}

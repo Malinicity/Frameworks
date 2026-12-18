@@ -1,0 +1,4 @@
+Compile of the behaviour corpus (about 25 functions and one class, 1785 generated lines), pure compilation only, measured with std::time::Instant inside a throwaway test:
+  debug   test profile: capture 0.58 ms, compile 3.79 ms
+  release test profile: capture 0.13 ms, compile 1.05 ms
+Building the authored fixture document through the authoring transactions took 17.4 s (debug) and 1.7 s (release); that cost belongs to the authoring fixture, not to the compiler.

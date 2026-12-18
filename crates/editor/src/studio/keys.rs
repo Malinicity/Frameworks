@@ -77,6 +77,7 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
             Some('u') if modifiers.shift() => Some(Command::Declare(NewSymbol::Function)),
             Some('f' | 'k') => Some(Command::Find),
             Some('w') => Some(Command::CloseTab),
+            Some('b') => Some(Command::Compile),
             Some('l') => Some(Command::ConnectPins),
             // Not F10: Windows answers it with a modal loop for its own menu.
             Some('m') => Some(Command::MenuBar),
@@ -121,7 +122,11 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
         keyboard::Key::Named(Named::Space) => Some(Command::SearchPalette),
         keyboard::Key::Named(Named::Home) => Some(Command::Camera(CameraAction::FrameAll)),
         keyboard::Key::Named(Named::F2) => Some(Command::Rename),
+        keyboard::Key::Named(Named::F5) if modifiers.shift() => Some(Command::StopRun),
+        keyboard::Key::Named(Named::F5) => Some(Command::Run),
+        keyboard::Key::Named(Named::F6) => Some(Command::PauseRun),
         keyboard::Key::Named(Named::F7) => Some(Command::Validate),
+        keyboard::Key::Named(Named::F8) => Some(Command::StepOver),
         keyboard::Key::Named(Named::F9) => Some(Command::ToggleBreakpoint),
         keyboard::Key::Named(Named::F12) if !modifiers.shift() => Some(Command::Definition),
         keyboard::Key::Named(Named::F12) if modifiers.shift() => {
@@ -158,6 +163,7 @@ pub(super) fn unhandled(
             | Command::Declare(_)
             | Command::Go(_)
             | Command::Definition
+            | Command::Compile
             | Command::MenuBar),
         ) = shortcut(key_event)
     {

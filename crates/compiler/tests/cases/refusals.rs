@@ -1,0 +1,212 @@
+//! What the compiler refuses, and says so: nothing is dropped silently.
+
+use super::support::{Fixture, Made, Outcome, port};
+use compiler::{Input, Origin, Reason, compile};
+use visual::authoring::Refactor;
+use visual::graph::{DataType, Float, Kind, Literal, NodeId, Pin};
+use visual::semantic::Scope;
+
+/// The identifier the compiler refuses `fixture` with.
+fn refused(fixture: &Fixture) -> Made<(String, Option<Origin>)> {
+    let input = Input::capture(&fixture.authoring, |_| None);
+    let refusal = match input {
+        Ok(input) => compile(&input).err().ok_or("it compiled")?,
+        Err(refusal) => refusal,
+    };
+    let id = match refusal.reason {
+        Reason::Finding(code) => String::from(code.id()),
+        other => String::from(other.id()),
+    };
+    Ok((id, refusal.origin))
+}
+
+fn float() -> visual::authoring::PortDraft {
+    port("value", Literal::Float(Float::default()))
+}
+
+/// A function with one float result fed by `kind`, a node with no input.
+fn fed_by(kind: Kind) -> Made<(Fixture, NodeId)> {
+    let mut fixture = Fixture::new(3)?;
+    let mut f = fixture.function("read", vec![], vec![float()])?;
+    let ret = fixture.returns(&mut f)?;
+    let out = fixture.port_of(f.id, false, 0)?;
+    let node = fixture.place_in(f.graph, kind)?;
+    fixture.connect_in(f.graph, (node, Pin::Value), (ret, out))?;
+    fixture.connect_in(f.graph, (f.entry, Pin::Next), (ret, Pin::Enter))?;
+    Ok((fixture, node))
+}
+
+#[test]
+fn sample_gameplay_nodes_are_refused_at_the_node() -> Outcome {
+    let (fixture, node) = fed_by(Kind::Health)?;
+    let (id, origin) = refused(&fixture)?;
+    assert_eq!(id, "FC0003");
+    assert!(matches!(origin, Some(Origin::Node { node: held, .. }) if held == node));
+    Ok(())
+}
+
+#[test]
+fn a_constant_without_a_value_is_refused() -> Outcome {
+    let (fixture, _) = fed_by(Kind::Constant)?;
+    assert_eq!(refused(&fixture)?.0, "FC0005");
+    Ok(())
+}
+
+#[test]
+fn a_comparison_that_states_no_operator_is_refused() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let mut f = fixture.function("test", vec![], vec![port("ok", Literal::Boolean(false))])?;
+    let ret = fixture.returns(&mut f)?;
+    let out = fixture.port_of(f.id, false, 0)?;
+    let compare = fixture.place_in(f.graph, Kind::Compare)?;
+    fixture.connect_in(f.graph, (compare, Pin::Result), (ret, out))?;
+    fixture.connect_in(f.graph, (f.entry, Pin::Next), (ret, Pin::Enter))?;
+    assert_eq!(refused(&fixture)?.0, "FC0004");
+    Ok(())
+}
+
+#[test]
+fn nodes_outside_any_function_are_refused_instead_of_dropped() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let main = visual::document::GraphId::new(0);
+    fixture.place_in(main, Kind::Print)?;
+    assert_eq!(refused(&fixture)?.0, "FC0014");
+    Ok(())
+}
+
+#[test]
+fn a_wait_that_a_function_can_reach_is_refused_by_the_analysis() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let f = fixture.function("pause", vec![], vec![])?;
+    let wait = fixture.place_in(f.graph, Kind::Delay)?;
+    fixture.connect_in(f.graph, (f.entry, Pin::Next), (wait, Pin::Enter))?;
+    assert_eq!(refused(&fixture)?.0, "FW0027");
+    Ok(())
+}
+
+#[test]
+fn a_wait_on_the_path_of_an_event_function_entry_is_refused() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let class = fixture.class("Timer")?;
+    let signal = fixture.signal(class, "done", vec![])?;
+    let f = fixture.method(class, "run", vec![], vec![])?;
+    let handler = fixture.place_in(f.graph, Kind::Handler(signal))?;
+    let wait = fixture.place_in(f.graph, Kind::Delay)?;
+    fixture.connect_in(f.graph, (f.entry, Pin::Next), (wait, Pin::Enter))?;
+    let other = fixture.place_in(f.graph, Kind::Delay)?;
+    fixture.connect_in(f.graph, (handler, Pin::Next), (other, Pin::Enter))?;
+    assert_eq!(refused(&fixture)?.0, "FC0007");
+    Ok(())
+}
+
+#[test]
+fn a_signal_of_the_document_has_no_instance_to_emit_it() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let signal = fixture.declare(&Refactor::CreateSignal { owner: None })?;
+    let f = fixture.function("shout", vec![], vec![])?;
+    let emit = fixture.place_in(f.graph, Kind::Emit(signal))?;
+    fixture.connect_in(f.graph, (f.entry, Pin::Next), (emit, Pin::Enter))?;
+    assert_eq!(refused(&fixture)?.0, "FC0012");
+    Ok(())
+}
+
+#[test]
+fn a_variable_of_the_document_has_no_instance_to_live_in() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let scope = Scope::Member;
+    let variable = fixture.declare(&Refactor::CreateVariable {
+        scope,
+        ty: DataType::Float,
+    })?;
+    let mut f = fixture.function("read", vec![], vec![float()])?;
+    let ret = fixture.returns(&mut f)?;
+    let out = fixture.port_of(f.id, false, 0)?;
+    let get = fixture.place_in(f.graph, Kind::Get(variable))?;
+    fixture.connect_in(f.graph, (get, Pin::Value), (ret, out))?;
+    fixture.connect_in(f.graph, (f.entry, Pin::Next), (ret, Pin::Enter))?;
+    assert_eq!(refused(&fixture)?.0, "FC0011");
+    Ok(())
+}
+
+#[test]
+fn inheritance_between_compiled_classes_is_refused_not_ignored() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let base = fixture.class("Base")?;
+    let derived = fixture.class("Derived")?;
+    fixture.commit(&Refactor::Reparent {
+        class: derived,
+        base: Some(base),
+    })?;
+    assert_eq!(refused(&fixture)?.0, "FC0010");
+    Ok(())
+}
+
+#[test]
+fn a_loop_entered_at_two_nodes_is_refused_as_irreducible() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let mut f = fixture.function("tangle", vec![port("go", Literal::Boolean(false))], vec![])?;
+    let go = fixture.port_of(f.id, true, 0)?;
+    let done = fixture.returns(&mut f)?;
+    let g = f.graph;
+    let (entry, first, second) = (
+        fixture.place_in(g, Kind::Branch)?,
+        fixture.place_in(g, Kind::Branch)?,
+        fixture.place_in(g, Kind::Branch)?,
+    );
+    for branch in [entry, first, second] {
+        fixture.connect_in(g, (f.entry, go), (branch, Pin::Condition))?;
+    }
+    fixture.connect_in(g, (f.entry, Pin::Next), (entry, Pin::Enter))?;
+    fixture.connect_in(g, (entry, Pin::True), (first, Pin::Enter))?;
+    fixture.connect_in(g, (entry, Pin::False), (second, Pin::Enter))?;
+    fixture.connect_in(g, (first, Pin::True), (second, Pin::Enter))?;
+    fixture.connect_in(g, (first, Pin::False), (done, Pin::Enter))?;
+    fixture.connect_in(g, (second, Pin::True), (first, Pin::Enter))?;
+    fixture.connect_in(g, (second, Pin::False), (done, Pin::Enter))?;
+    assert_eq!(refused(&fixture)?.0, "FC0008");
+    Ok(())
+}
+
+/// A document whose functions carry `names`, each of which only prints.
+fn named_functions(names: &[&str]) -> Made<Fixture> {
+    let mut fixture = Fixture::new(3)?;
+    for name in names {
+        let f = fixture.function(name, vec![], vec![])?;
+        let print = fixture.place_in(f.graph, Kind::Print)?;
+        fixture.connect_in(f.graph, (f.entry, Pin::Next), (print, Pin::Enter))?;
+    }
+    Ok(fixture)
+}
+
+#[test]
+fn a_name_the_engine_would_see_rewritten_is_refused() -> Outcome {
+    for name in ["d\u{ed}a", "\u{3a9}mega"] {
+        let fixture = named_functions(&[name])?;
+        let (id, origin) = refused(&fixture)?;
+        assert_eq!(id, "FC0015", "{name}");
+        assert!(origin.is_some(), "{name} should say which declaration");
+    }
+    Ok(())
+}
+
+#[test]
+fn two_names_the_engine_would_see_as_one_are_refused() -> Outcome {
+    // `type` is a word of Rust, so it is `type_` for the engine; so is `type_`.
+    let fixture = named_functions(&["type", "type_"])?;
+    assert_eq!(refused(&fixture)?.0, "FC0015");
+    Ok(())
+}
+
+#[test]
+fn a_function_called_like_a_word_of_rust_is_compiled() -> Outcome {
+    let fixture = named_functions(&["type"])?;
+    let input = Input::capture(&fixture.authoring, |_| None)?;
+    let generated = compile(&input)?;
+    let facade = generated
+        .files
+        .iter()
+        .find(|file| file.path == "src/facade.rs")
+        .ok_or("no facade")?;
+    assert!(facade.text.contains("fn type_("), "{}", facade.text);
+    Ok(())
+}

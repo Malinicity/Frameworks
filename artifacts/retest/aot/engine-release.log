@@ -1,0 +1,43 @@
+Initialize godot-rust (API v4.8.stable.steam, runtime v4.8.stable.steam, safeguards balanced)
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+
+ADD 5
+TWICE 42
+CHOOSE 1 2
+PICK 10 20 30
+SUM 10
+SQUARE 9
+SCALE 4.5
+COLLECT [2, 9]
+hello from the graph
+ERROR: Frameworks fault Overflow at site 5
+   at: frameworks_game::support::report (src\support.rs:76)
+   GDScript backtrace (most recent call first):
+       [0] _initialize (res://check.gd:15)
+WIDE 0
+ERROR: Frameworks fault Overflow at site 45
+   at: frameworks_game::support::report (src\support.rs:76)
+   GDScript backtrace (most recent call first):
+       [0] _initialize (res://check.gd:16)
+BIG 0
+ERROR: Frameworks fault Depth at site 67
+   at: frameworks_game::support::report (src\support.rs:76)
+   GDScript backtrace (most recent call first):
+       [0] _initialize (res://check.gd:17)
+FOREVER 0
+AGAIN 2
+a"b\c{}
+é😀	
+HEARD 4.0
+HURT 6.0
+HEARD 1.5
+STRIKE 4.5
+ERROR: Frameworks fault Null at site 83
+   at: frameworks_game::support::report (src\support.rs:76)
+   GDScript backtrace (most recent call first):
+       [0] _initialize (res://check.gd:24)
+GONE 0.0
+hit seen
+BEFORE -1.0
+after the wait
+AFTER 2.5

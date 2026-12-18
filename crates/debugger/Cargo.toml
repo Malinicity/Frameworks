@@ -1,0 +1,10 @@
+[package]
+name = "debugger"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+publish.workspace = true
+description = "A minimal native debugger for generated libraries: PDB-mapped breakpoints, pause, continue and step"
+
+[lints]
+workspace = true

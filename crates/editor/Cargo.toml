@@ -8,6 +8,9 @@ publish.workspace = true
 [dependencies]
 iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "canvas", "advanced", "thread-pool"] }
 visual.workspace = true
+compiler.workspace = true
+builder = { path = "../builder" }
+debugger = { path = "../debugger" }
 accesskit = "=0.25.2"
 
 [target.'cfg(windows)'.dependencies]

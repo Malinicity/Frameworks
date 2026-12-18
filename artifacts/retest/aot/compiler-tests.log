@@ -1,0 +1,15 @@
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test refusals::nodes_outside_any_function_are_refused_instead_of_dropped ... ok
+test refusals::inheritance_between_compiled_classes_is_refused_not_ignored ... ok
+test refusals::a_wait_that_a_function_can_reach_is_refused_by_the_analysis ... ok
+test refusals::a_wait_on_the_path_of_an_event_function_entry_is_refused ... ok
+test refusals::a_comparison_that_states_no_operator_is_refused ... ok
+test refusals::sample_gameplay_nodes_are_refused_at_the_node ... ok
+test refusals::a_signal_of_the_document_has_no_instance_to_emit_it ... ok
+test refusals::a_constant_without_a_value_is_refused ... ok
+test refusals::a_variable_of_the_document_has_no_instance_to_live_in ... ok
+test first::a_sum_is_checked_and_its_fault_site_leads_back_to_the_node ... ok
+test refusals::a_loop_entered_at_two_nodes_is_refused_as_irreducible ... ok
+test first::the_behaviour_corpus_compiles_to_every_generated_file ... ok
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

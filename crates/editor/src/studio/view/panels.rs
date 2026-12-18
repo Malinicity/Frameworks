@@ -1,10 +1,12 @@
 use super::{flat, icon_action, line};
+mod debugger;
 mod declared;
 mod dock;
 mod explorer;
 mod findings;
 mod inspector;
 mod offer;
+mod output;
 mod search;
 
 use explorer::document_row;

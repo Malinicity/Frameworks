@@ -269,17 +269,13 @@ impl Studio {
                     .width(Fill)
                     .into()
             }
-            DockTab::Source => self.source_preview(),
-            DockTab::Debugger => column![
-                text("Debugger").size(14),
-                text("No attached native debugger or running game.")
-                    .size(12)
-                    .color(theme::colors().muted),
-            ]
-            .spacing(8)
-            .into(),
+            DockTab::Source => match self.generated_source() {
+                Some(generated) => generated,
+                None => self.source_preview(),
+            },
+            DockTab::Debugger => self.debugger_view(),
             DockTab::Search => self.search_results(),
-            DockTab::Output => text(self.status).size(12).into(),
+            DockTab::Output => self.output_view(),
         };
         container(column![
             container(tabs)
