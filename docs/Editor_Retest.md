@@ -1338,7 +1338,7 @@ Refused, by id, never dropped: sample gameplay nodes and `Death/Health/Damage/Se
 
 ### Blockers and limits, stated plainly
 
-- **Export is not verified.** Godot 4.8 export templates are not installed on this machine (`%APPDATA%\Godot\export_templates` does not exist), so a packaged consumer could not be exported or run. What was verified instead: an independent Godot project that holds only the `.gdextension` and the generated library, run headless, with no Rust toolchain, editor or graph data involved. Requirement to unblock: install the 4.8.stable export templates, then export the project in `target/game-project-*` and run the package.
+- **Export of an independent consumer: verified (release and debug).** With the official Godot 4.8.stable export templates (downloaded with the owner's permission from the `godotengine/godot-builds` release `4.8-stable`, `Godot_v4.8-stable_export_templates.tpz`, 1,351,038,273 bytes, sha256 `b8469c09…c730c78`; only the `windows_{debug,release}_x86_64.exe` templates were extracted, to `target/templates`, and are referenced by the preset as custom templates, so nothing was installed under `%APPDATA%`), a project that holds only `main.gd`, `main.tscn`, the `.gdextension` and the generated library was exported with `godot --headless --export-release` and `--export-debug` (`artifacts/retest/aot/export_presets.cfg`, `export-*-build.log`). Each output folder holds `consumer.exe`, `consumer.pck` and the library, nothing from the editor or the authoring. Run on its own, both exit 0 and print the results of the generated functions (`ADD 5`, `SUM 10`, `SQUARE 9`), the overflow fault with its site (`Frameworks fault Overflow at site 5`, `WIDE 0`), the signal (`HEARD 4.0`) and the wait that resumes after about 0.1 s (`after the wait`, `AFTER 2.5`) under the official runtime (`v4.8.stable.official`; `EXPORTED true false` for release and `true true` for debug); logs `export-release-run.log`, `export-debug-run.log`. Limits: only Windows x86_64 was exported; `godot --headless --import` on the Steam editor segfaulted on this project, the export step imports by itself and succeeded; the exported game was not driven interactively (no window).
 - **Run and Debug in the editor: wired and driven by hand, with limits.** See "Run and debug from the editor". Still inert in the menu: Step Into, Step Out (the debugger has no stepping into calls, and offering it would be a fake), Clear Breakpoints, Watches and Instances. Breakpoints are read from the document when the game starts; changing one while the game runs takes effect at the next Run.
 - The debugger's step stops at the next line of the same generated file and continues running when execution leaves generated code. Stepping into a call is not offered. Release libraries carry public symbols only, so breakpoints need a debug generation.
 - Locals other than a word-sized one cannot be read; an unavailable value is reported as such.
@@ -1361,7 +1361,7 @@ Driven by hand in the real editor window (`editor.exe` on the demo document `art
 
 ### Next concrete action
 
-Install the export templates and verify the exported consumer. Then give the editor a project root and an engine setting of its own, replacing the managed run folder and `GDRUST_GODOT_BIN`.
+Give the editor a project root and an engine setting of its own, replacing the managed run folder and `GDRUST_GODOT_BIN`.
 
 ### Performance evidence
 
@@ -1401,7 +1401,7 @@ Audit 7 (same checks again after audit 6's fixes): no new finding. Evidence: `ca
 
 Still open against section 17 of the specification, with what unblocks each:
 
-- Export of an independent consumer: needs the Godot 4.8.stable export templates (official download, about 1 GB, not installed). Until then definition-of-done item 3 is only met by the independent Godot project that holds the `.gdextension` and the generated library, run headless.
+- Export of an independent consumer: done for Windows x86_64 in release and debug (see "Blockers and limits"); other platforms and an interactive session of the exported game were not covered.
 - Build identity covers the generated sources and the profile; the lockfile is derived offline from the generated manifest and the toolchain is the one on the machine, so neither is hashed. A tool-chain change is not detected as a new identity.
 - Secondary spans and `children` of rustc diagnostics are not kept (only the primary span and the rendered text), and no junction or reparse-point test exists for publication; mixed-generation refusal rests on the single activation pointer and the `complete` marker, with no dedicated test of a mixed set.
 - Deep-graph stress (1,000 and 10,000 nodes through the compiler) and performance of functions that call other functions were not measured.
