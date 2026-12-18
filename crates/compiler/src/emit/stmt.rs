@@ -63,10 +63,11 @@ impl Cx<'_> {
         }
     }
 
-    fn target(&self, dst: Option<LocalId>) -> String {
+    /// Where a result goes: nowhere when nothing reads it afterwards.
+    fn target(&self, dst: Option<LocalId>, live: &Set) -> String {
         match dst {
-            Some(id) => self.local(id),
-            None => String::from("_"),
+            Some(id) if live.contains(&id) => self.local(id),
+            _ => String::from("_"),
         }
     }
 }
@@ -92,9 +93,14 @@ pub(super) fn statement(
             if cx.folded.contains_key(dst) {
                 return Ok(());
             }
-            let dst = cx.local(*dst);
             let text = assign(cx, value, &atoms, live, site.number());
-            w.site_line(site, &[&dst, " = ", ty::bare(&text), ";"].concat());
+            // A result nobody reads is still computed when computing it can fault.
+            let line = if live.contains(dst) {
+                [&cx.local(*dst), " = ", ty::bare(&text), ";"].concat()
+            } else {
+                ["let _ = ", ty::bare(&text), ";"].concat()
+            };
+            w.site_line(site, &line);
         }
         Stmt::SetMember { class, field, .. } => {
             let object = [
@@ -215,7 +221,7 @@ pub(super) fn statement(
             let args: Vec<String> = (0..atoms.len())
                 .map(|at| cx.read(&atoms, at, live))
                 .collect();
-            let targets: Vec<String> = dsts.iter().map(|dst| cx.target(*dst)).collect();
+            let targets: Vec<String> = dsts.iter().map(|dst| cx.target(*dst, live)).collect();
             let binding = match targets.len() {
                 0 => String::new(),
                 1 => [targets.join(""), String::from(" = ")].concat(),
@@ -244,7 +250,7 @@ pub(super) fn statement(
             if let Some(Atom::Local(id)) = atoms.first()
                 && let Some(items) = cx.folded.get(id)
             {
-                let first = cx.target(dsts.first().copied().flatten());
+                let first = cx.target(dsts.first().copied().flatten(), live);
                 let value = if *op == Operation::Length {
                     let set = matches!(collection, Ty::Set(_));
                     [&super::fold::length(items, set).to_string(), "_i64"].concat()
@@ -254,8 +260,8 @@ pub(super) fn statement(
                 w.site_line(site, &format_assign(&first, &value));
                 return Ok(());
             }
-            let first = cx.target(dsts.first().copied().flatten());
-            let second = cx.target(dsts.get(1).copied().flatten());
+            let first = cx.target(dsts.first().copied().flatten(), live);
+            let second = cx.target(dsts.get(1).copied().flatten(), live);
             let flat = |name: &str, args: &[String]| {
                 ["collections::", name, "(", &args.join(", "), ")"].concat()
             };

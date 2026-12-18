@@ -469,10 +469,16 @@ fn forever(fixture: &mut Fixture) -> Outcome {
 
 /// A function that calls itself and keeps a few kilobytes of locals alive in
 /// every activation, so the native stack runs out long before the depth limit.
+/// Each local is read after the call, so none of them can be dropped.
 fn heavy(fixture: &mut Fixture) -> Outcome {
     let mut f = fixture.function("heavy", vec![int("n")], vec![int("never")])?;
+    let mut held = Vec::new();
     for index in 0..400 {
-        fixture.variable(f.id, &["bulk", &index.to_string()].concat(), DataType::Text)?;
+        held.push(fixture.variable(
+            f.id,
+            &["bulk", &index.to_string()].concat(),
+            DataType::Text,
+        )?);
     }
     let ret = fixture.returns(&mut f)?;
     let (n, out) = (
@@ -487,7 +493,14 @@ fn heavy(fixture: &mut Fixture) -> Outcome {
     w.link((f.entry, n), (call, n))?;
     w.link((call, out), (ret, out))?;
     w.then(f.entry, call)?;
-    w.then(call, ret)
+    let mut last = call;
+    for variable in held {
+        let (get, print) = (w.node(Kind::Get(variable))?, w.node(Kind::Print)?);
+        w.link((get, Pin::Value), (print, Pin::Message))?;
+        w.then(last, print)?;
+        last = print;
+    }
+    w.then(last, ret)
 }
 
 /// `(a + b) * (a - b)`: three checked operations and no control flow, the
@@ -539,6 +552,7 @@ pub fn document() -> Made<Authoring> {
     named("forever", forever(&mut fixture))?;
     named("heavy", heavy(&mut fixture))?;
     named("type", quoted(&mut fixture, "type"))?;
+    named("Loud", quoted(&mut fixture, "Loud"))?;
     named("actor", actor(&mut fixture))?;
     numeric::add_to(&mut fixture)?;
     gate::add_to(&mut fixture)?;

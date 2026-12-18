@@ -2,10 +2,10 @@
 
 use super::names::Names;
 use super::stmt::{Cx, statement};
+use super::stores::Plan;
 use super::ty;
 use super::writer::Writer;
 use crate::ir::{Atom, Awaited, Function, Program, Rvalue, Stmt, Term, Ty, Variant};
-use crate::live::Live;
 use crate::refusal::Refusal;
 use crate::structure::{Tree, tree};
 
@@ -53,12 +53,13 @@ pub(super) fn function(
     names: &Names<'_>,
     function: &Function,
 ) -> Result<(), Refusal> {
-    let live = Live::of(function)?;
+    let folded = super::fold::constants(function);
+    let plan = Plan::of(function, &folded)?;
     let cx = Cx {
         program,
         names,
         function,
-        folded: super::fold::constants(function),
+        folded,
     };
     let params: Vec<String> = function
         .params
@@ -67,13 +68,17 @@ pub(super) fn function(
             let held = function
                 .local(*id)
                 .map_or_else(String::new, |local| ty::ty(names, &local.ty));
-            [&cx.local(*id), ": ", &held].concat()
+            let name = cx.local(*id);
+            let name = if plan.mutable.contains(id) {
+                ["mut ", &name].concat()
+            } else if plan.read.contains(id) {
+                name
+            } else {
+                ["_", &name].concat()
+            };
+            [&name, ": ", &held].concat()
         })
         .collect();
-    w.site_line(
-        function.site,
-        "#[allow(unused_mut, unused_assignments, unused_variables)]",
-    );
     let head = [
         "pub fn ",
         &names.of(function),
@@ -94,21 +99,20 @@ pub(super) fn function(
     }
     for (number, local) in function.locals.iter().enumerate() {
         let id = crate::ir::LocalId(crate::origin::number(number));
-        if function.params.contains(&id) || cx.folded.contains_key(&id) {
+        let used = plan.stored.contains(&id) || plan.read.contains(&id);
+        if function.params.contains(&id) || cx.folded.contains_key(&id) || !used {
             continue;
         }
-        let line = [
-            "let mut ",
-            &cx.local(id),
-            ": ",
-            &ty::ty(names, &local.ty),
-            ";",
-        ]
-        .concat();
+        let keyword = if plan.mutable.contains(&id) {
+            "let mut "
+        } else {
+            "let "
+        };
+        let line = [keyword, &cx.local(id), ": ", &ty::ty(names, &local.ty), ";"].concat();
         w.line(&line);
     }
     let body = tree(function)?;
-    emit_tree(w, &cx, &live, &body)?;
+    emit_tree(w, &cx, &plan, &body)?;
     w.close("}");
     w.line("");
     Ok(())
@@ -118,7 +122,7 @@ fn label(number: u32) -> String {
     ["'n", &number.to_string()].concat()
 }
 
-fn emit_tree(w: &mut Writer, cx: &Cx<'_>, live: &Live, node: &Tree) -> Result<(), Refusal> {
+fn emit_tree(w: &mut Writer, cx: &Cx<'_>, plan: &Plan, node: &Tree) -> Result<(), Refusal> {
     match node {
         Tree::Run(block) => {
             let found = cx.function.block(*block);
@@ -126,21 +130,24 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, live: &Live, node: &Tree) -> Result<()
             let empty = crate::live::Set::new();
             let mut index = 0;
             while let Some(stmt) = found.stmts.get(index) {
-                let after_of = |at: usize| match live.after(*block, at) {
+                let after_of = |at: usize| match plan.live.after(*block, at) {
                     Some(found) => found,
                     None => &empty,
                 };
-                if super::fuse::append_in_place(w, cx, &found.stmts, index, after_of(index + 1)) {
+                if let Some(push) = plan.pushes.get(&(*block, index)) {
+                    super::fuse::write(w, cx, stmt, push, after_of(index + 1));
                     index += 2;
                     continue;
                 }
-                statement(w, cx, stmt, after_of(index))?;
+                if !plan.skip.contains(&(*block, index)) {
+                    statement(w, cx, stmt, after_of(index))?;
+                }
                 index += 1;
             }
         }
         Tree::Seq(items) => {
             for item in items {
-                emit_tree(w, cx, live, item)?;
+                emit_tree(w, cx, plan, item)?;
             }
         }
         Tree::If {
@@ -150,10 +157,10 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, live: &Live, node: &Tree) -> Result<()
         } => {
             let test = cx.read(&[*condition], 0, &crate::live::Set::new());
             w.open(&["if ", &test, " {"].concat());
-            emit_tree(w, cx, live, then)?;
+            emit_tree(w, cx, plan, then)?;
             w.close("} else {");
             w.open("");
-            emit_tree(w, cx, live, otherwise)?;
+            emit_tree(w, cx, plan, otherwise)?;
             w.close("}");
         }
         Tree::Match { value, arms } => {
@@ -162,19 +169,19 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, live: &Live, node: &Tree) -> Result<()
             for (of, case, arm) in arms {
                 let pattern = [&cx.names.enumeration(*of), "::", &cx.names.case(*of, *case)];
                 w.open(&[&pattern.concat(), " => {"].concat());
-                emit_tree(w, cx, live, arm)?;
+                emit_tree(w, cx, plan, arm)?;
                 w.close("}");
             }
             w.close("}");
         }
         Tree::Labelled { label: id, body } => {
             w.open(&[&label(*id), ": {"].concat());
-            emit_tree(w, cx, live, body)?;
+            emit_tree(w, cx, plan, body)?;
             w.close("}");
         }
         Tree::Loop { label: id, body } => {
             w.open(&[&label(*id), ": loop {"].concat());
-            emit_tree(w, cx, live, body)?;
+            emit_tree(w, cx, plan, body)?;
             w.close("}");
         }
         Tree::Break(id) => w.line(&["break ", &label(*id), ";"].concat()),

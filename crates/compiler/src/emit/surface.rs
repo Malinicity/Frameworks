@@ -2,7 +2,7 @@
 //! of them must not be the same and none may be rewritten on the way.
 
 use super::facade::exposed;
-use super::names::ident;
+use super::names::{ident, is_snake};
 use crate::ir::{Program, Variant};
 use crate::origin::SiteId;
 use crate::refusal::{Reason, Refusal, Unsupported};
@@ -49,7 +49,8 @@ pub(super) fn check(program: &Program) -> Result<(), Refusal> {
     for class in &program.classes {
         let mut scope: BTreeSet<String> = RESERVED.iter().map(|name| String::from(*name)).collect();
         for signal in &class.signals {
-            if !claim(&mut scope, &signal.name) {
+            // A signal is named in the engine by the name of its Rust function.
+            if !is_snake(&ident(&signal.name)) || !claim(&mut scope, &signal.name) {
                 return Err(refuse(program, class.site));
             }
         }

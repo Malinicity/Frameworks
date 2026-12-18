@@ -5,9 +5,11 @@ mod classes;
 mod facade;
 mod fold;
 mod fuse;
+mod imports;
 mod names;
 mod number;
 mod stmt;
+mod stores;
 mod surface;
 mod ty;
 mod writer;
@@ -15,6 +17,7 @@ mod writer;
 use crate::ir::Program;
 use crate::origin::Map;
 use crate::refusal::Refusal;
+use imports::{Imports, PRELUDE};
 use names::Names;
 use writer::Writer;
 
@@ -48,11 +51,6 @@ pub(crate) fn program(program: &Program) -> Result<Generated, Refusal> {
         file("src/collections.rs", COLLECTIONS),
     ];
     let mut types = Writer::new(files.len() as u32);
-    types.block("//! Structures and enumerations of the documents.");
-    types.block("#![allow(dead_code)]");
-    types.block("use crate::collections::{OrderedMap, OrderedSet};");
-    types.block("use crate::support::Ref;");
-    types.line("");
     for item in &program.enumerations {
         types.block("#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]");
         types.open_at(
@@ -90,6 +88,12 @@ pub(crate) fn program(program: &Program) -> Result<Generated, Refusal> {
         types.close("}");
         types.line("");
     }
+    let uses = Imports::new(&types.text)
+        .name("crate::collections", "OrderedMap")
+        .name("crate::collections", "OrderedSet")
+        .name("crate::support", "Ref")
+        .text();
+    types.head("Structures and enumerations of the documents.", &uses);
     files.push(SourceFile {
         path: String::from("src/types.rs"),
         text: types.text,
@@ -98,18 +102,25 @@ pub(crate) fn program(program: &Program) -> Result<Generated, Refusal> {
 
     let index = files.len() as u32;
     let mut functions = Writer::new(index);
-    functions.block("//! Function bodies of the documents.");
-    functions.block("#![allow(dead_code, unused_imports)]");
-    functions.block("use crate::collections::{self, OrderedMap, OrderedSet};");
-    functions.block("use crate::support::{self, Outcome};");
-    functions.block("use crate::types::*;");
-    functions.block("use crate::classes::*;");
-    functions.block("use godot::prelude::*;");
-    functions.block("use crate::support::Ref;");
-    functions.line("");
     for item in &program.functions {
         body::function(&mut functions, program, &names, item)?;
     }
+    let uses = Imports::new(&functions.text)
+        .module("crate::collections")
+        .module("crate::support")
+        .name("crate::collections", "OrderedMap")
+        .name("crate::collections", "OrderedSet")
+        .name("crate::support", "Outcome")
+        .name("crate::support", "Ref")
+        .when("crate::types", "*", classes::types_of(program, &names))
+        .when(
+            "crate::classes",
+            "*",
+            program.classes.iter().map(|item| names.class(item.id)),
+        )
+        .when("godot::prelude", "*", PRELUDE)
+        .text();
+    functions.head("Function bodies of the documents.", &uses);
     files.push(SourceFile {
         path: String::from("src/functions.rs"),
         text: functions.text,

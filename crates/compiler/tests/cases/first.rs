@@ -137,6 +137,30 @@ fn nothing_a_node_produced_is_unsafe_and_the_two_unsafe_places_are_named() -> Ou
     Ok(())
 }
 
+/// The generated crate is built under its own strict policy, and the only
+/// lint it relaxes is `unsafe_code`, on the module that holds the engine
+/// boundary (canon 3.1: causes are fixed, lints are not altered).
+#[test]
+fn the_generated_crate_is_built_with_warnings_denied_and_relaxes_no_lint() -> Outcome {
+    let authoring = super::corpus::document()?;
+    let generated = compile(&Input::capture(&authoring, |_| None)?)?;
+    for file in &generated.files {
+        let relaxed: Vec<_> = file
+            .text
+            .lines()
+            .filter(|line| line.contains("allow(") && !line.contains("allow(unsafe_code)"))
+            .collect();
+        assert!(relaxed.is_empty(), "{} relaxes {relaxed:?}", file.path);
+    }
+    let manifest = generated
+        .files
+        .iter()
+        .find(|file| file.path == "Cargo.toml")
+        .ok_or("no manifest")?;
+    assert!(manifest.text.contains("[lints.rust]\nwarnings = \"deny\""));
+    Ok(())
+}
+
 /// Where a node sits on the canvas is for the author's eyes: what the
 /// compiler makes of a document, and the map that explains it, cannot depend
 /// on it.
