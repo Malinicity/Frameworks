@@ -7,7 +7,9 @@
 //! carries the values its target expects, and every operation is applied to
 //! operands of the types it is defined for.
 
-use crate::ir::{Arithmetic, Atom, Callee, Function, LocalId, Program, Rvalue, Stmt, Term, Ty};
+use crate::ir::{
+    Arithmetic, Atom, Awaited, Callee, Function, LocalId, Program, Rvalue, Stmt, Term, Ty,
+};
 use crate::live::Live;
 use crate::refusal::Refusal;
 
@@ -99,6 +101,31 @@ fn statement(program: &Program, function: &Function, stmt: &Stmt) -> Result<(), 
                 Rvalue::ToFloat(atom) => {
                     expect(function, *atom, &Ty::Int)?;
                     Ty::Float
+                }
+                Rvalue::ToInt(_, atom) => {
+                    expect(function, *atom, &Ty::Float)?;
+                    Ty::Int
+                }
+                Rvalue::Not(atom) => {
+                    expect(function, *atom, &Ty::Bool)?;
+                    Ty::Bool
+                }
+                Rvalue::DivideOr(left, right, fallback) => {
+                    let ty = atom_ty(function, *left)?;
+                    if !matches!(ty, Ty::Int | Ty::Float) {
+                        return Err(bad("a division of something that is not a number"));
+                    }
+                    expect(function, *right, &ty)?;
+                    expect(function, *fallback, &ty)?;
+                    ty
+                }
+                Rvalue::Compare(_, left, right) => {
+                    let ty = atom_ty(function, *left)?;
+                    if !matches!(ty, Ty::Int | Ty::Float) {
+                        return Err(bad("a comparison of something that is not a number"));
+                    }
+                    expect(function, *right, &ty)?;
+                    Ty::Bool
                 }
                 Rvalue::EnumEqual(left, right) => {
                     let first = atom_ty(function, *left)?;
@@ -194,6 +221,12 @@ fn statement(program: &Program, function: &Function, stmt: &Stmt) -> Result<(), 
             Ok(())
         }
         Stmt::Print { text, .. } => expect(function, *text, &Ty::Text),
+        Stmt::CancelWaits {
+            class, receiver, ..
+        } => {
+            program.class(*class).ok_or(bad("an unknown class"))?;
+            expect(function, *receiver, &Ty::Object(*class))
+        }
     }
 }
 
@@ -224,9 +257,11 @@ fn terminator(function: &Function, term: &Term) -> Result<(), Refusal> {
             Ok(())
         }
         Term::Wait {
-            seconds, captured, ..
+            awaited, captured, ..
         } => {
-            expect(function, *seconds, &Ty::Float)?;
+            if let Awaited::Time(seconds) = awaited {
+                expect(function, *seconds, &Ty::Float)?;
+            }
             for local in captured {
                 local_ty(function, *local)?;
             }
@@ -250,6 +285,8 @@ pub(crate) const fn symbol(op: Arithmetic) -> &'static str {
         Arithmetic::Add => "+",
         Arithmetic::Subtract => "-",
         Arithmetic::Multiply => "*",
+        Arithmetic::Divide => "/",
+        Arithmetic::Remainder => "%",
     }
 }
 

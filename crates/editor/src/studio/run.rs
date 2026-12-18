@@ -6,7 +6,8 @@
 //! the node. Nothing here interprets the graph: the game is the compiled
 //! library, and the debugger reads its real frames.
 
-mod project;
+pub(super) mod project;
+mod report;
 #[cfg(test)]
 mod tests;
 mod worker;
@@ -14,7 +15,7 @@ mod worker;
 use super::build::{Line, Target};
 use super::{Message, Studio};
 use builder::Level;
-use debugger::{Breakpoint, Frame, Launch, Stop};
+use debugger::{Launch, Stop};
 use iced::Task;
 use iced::futures::channel::oneshot;
 use project::Site;
@@ -30,6 +31,10 @@ pub enum Msg {
     Pause,
     Resume,
     StepOver,
+    StepInto,
+    StepOut,
+    /// Stop only for breakpoints that this instance reaches; none is all.
+    Instance(Option<u64>),
     /// What the session with this token reported.
     Event(u64, Box<Event>),
 }
@@ -61,8 +66,15 @@ pub struct State {
     /// The revision of the document the running game was built from.
     revision: u64,
     pub(in crate::studio) stopped: Option<Place>,
+    /// Instances that reached a breakpoint of this run, oldest first.
+    pub(in crate::studio) instances: Vec<u64>,
+    /// The instance whose breakpoints are the only ones that stop the game.
+    pub(in crate::studio) only: Option<u64>,
     log: PathBuf,
 }
+
+/// More than this many are not a list anyone chooses from.
+const INSTANCES: usize = 24;
 
 impl State {
     pub(super) fn new() -> Self {
@@ -73,6 +85,8 @@ impl State {
             sites: Vec::new(),
             revision: 0,
             stopped: None,
+            instances: Vec::new(),
+            only: None,
             log: PathBuf::new(),
         }
     }
@@ -129,6 +143,18 @@ impl State {
         }
     }
 
+    /// The generated files that hold the code of nodes: the only places a
+    /// stop is of any use.
+    fn scope(&self) -> Vec<String> {
+        let mut files: Vec<String> = Vec::new();
+        for site in &self.sites {
+            if !files.contains(&site.file) {
+                files.push(site.file.clone());
+            }
+        }
+        files
+    }
+
     fn end(&mut self) {
         if let Some(worker) = self.worker.take() {
             worker.end();
@@ -136,6 +162,17 @@ impl State {
         self.token += 1;
         self.standing = Standing::Idle;
         self.stopped = None;
+        self.instances.clear();
+        self.only = None;
+    }
+
+    fn saw(&mut self, instance: u64) {
+        if !self.instances.contains(&instance) {
+            if self.instances.len() == INSTANCES {
+                self.instances.remove(0);
+            }
+            self.instances.push(instance);
+        }
     }
 }
 
@@ -173,7 +210,20 @@ impl Studio {
                 Task::none()
             }
             Msg::Resume => self.ask(Command::Resume),
-            Msg::StepOver => self.ask(Command::Step),
+            Msg::StepOver => self.ask(Command::Over),
+            Msg::StepInto => self.ask(Command::Into),
+            Msg::StepOut => self.ask(Command::Out),
+            Msg::Instance(chosen) => {
+                self.run.only = chosen;
+                if let Some(worker) = &self.run.worker {
+                    worker.select(chosen);
+                }
+                self.status = match chosen {
+                    Some(_) => "Breakpoints stop only for the selected instance",
+                    None => "Breakpoints stop for every instance",
+                };
+                Task::none()
+            }
             Msg::Event(token, event) => {
                 if token == self.run.token && self.run.worker.is_some() {
                     return self.heard(*event);
@@ -202,11 +252,11 @@ impl Studio {
     }
 
     fn start_session(&mut self) -> Result<Task<Message>, String> {
-        let engine = project::engine().map_err(String::from)?;
+        let engine = project::engine(self.prefs.engine.as_deref()).map_err(String::from)?;
         let state = super::build::store_root()
             .and_then(|root| root.parent().map(std::path::Path::to_path_buf))
             .ok_or("There is no state folder to run in")?;
-        let game = project::game(state.join("run"))?;
+        let game = project::game(self.prefs.project.as_deref(), state.join("run"))?;
         let product = self
             .build
             .product
@@ -236,7 +286,8 @@ impl Studio {
             symbols: vec![symbols],
             pause: Arc::new(AtomicBool::new(false)),
         };
-        let worker = Handle::start(launch, points).map_err(|error| error.to_string())?;
+        let worker =
+            Handle::start(launch, points, self.run.scope()).map_err(|error| error.to_string())?;
         self.run.token += 1;
         self.run.worker = Some(worker);
         self.run.revision = self.build.stamp;
@@ -245,7 +296,7 @@ impl Studio {
             (false, _) => "Running a release build · breakpoints need a debug build",
             (true, project::Game::Own(_)) => "Running your project · its main scene was started",
             (true, project::Game::Sandbox(_)) => {
-                "Running the sandbox · set FRAMEWORKS_PROJECT to run your own project"
+                "Running the sandbox · choose your project in File > Preferences to run it instead"
             }
         };
         Ok(self.ask(Command::Resume))
@@ -255,7 +306,7 @@ impl Studio {
     fn ask(&mut self, command: Command) -> Task<Message> {
         let allowed = match command {
             Command::Resume => self.run.worker.is_some() && !self.run.running(),
-            Command::Step => self.run.stopped_now(),
+            Command::Over | Command::Into | Command::Out => self.run.stopped_now(),
         };
         let Some(worker) = self.run.worker.as_ref().filter(|_| allowed) else {
             return Task::none();
@@ -288,7 +339,14 @@ impl Studio {
                 self.build.lines = self.engine_lines(code);
                 Task::none()
             }
-            Event::Stopped { stop, instance } => {
+            Event::Stopped {
+                stop,
+                instance,
+                passed,
+            } => {
+                for other in passed.into_iter().chain(instance) {
+                    self.run.saw(other);
+                }
                 let (reason, frame) = match stop {
                     Stop::Breakpoint { frame, .. } => ("Breakpoint", frame),
                     Stop::Stepped { frame } => ("Step", frame),
@@ -314,82 +372,5 @@ impl Studio {
                 Task::none()
             }
         }
-    }
-
-    fn place_of(&self, reason: &'static str, frame: &Frame, instance: Option<u64>) -> Place {
-        let target = frame
-            .file
-            .as_deref()
-            .zip(frame.line)
-            .and_then(|(file, line)| project::node_at(&self.run.sites, file, line));
-        let position = frame.file.as_deref().map(|file| {
-            let tail = match file.rsplit(['/', '\\']).next() {
-                Some(tail) => tail,
-                None => file,
-            };
-            match frame.line {
-                Some(line) => [tail, ":", &line.to_string()].concat(),
-                None => tail.to_owned(),
-            }
-        });
-        Place {
-            reason,
-            function: frame.function.clone(),
-            position,
-            instance,
-            target,
-        }
-    }
-
-    /// The lines of the engine's own log, after the game ended.
-    fn engine_lines(&self, code: u32) -> Vec<Line> {
-        let note = |text: String| Line {
-            level: Level::Note,
-            text,
-            target: None,
-        };
-        let head = [
-            "The game ended with exit code ",
-            &code.to_string(),
-            ". Engine output:",
-        ]
-        .concat();
-        let mut lines = vec![note(head)];
-        if let Ok(log) = std::fs::read_to_string(&self.run.log) {
-            let all: Vec<&str> = log.lines().collect();
-            let from = all.len().saturating_sub(200);
-            lines.extend(all.iter().skip(from).map(|held| note((*held).to_owned())));
-        }
-        lines
-    }
-
-    /// The breakpoints the document holds, as lines of generated source.
-    fn breakpoints(&self) -> Vec<Breakpoint> {
-        let marked = |target: Target| {
-            let Target::Node {
-                document,
-                graph,
-                node,
-            } = target
-            else {
-                return false;
-            };
-            self.workspace
-                .documents()
-                .iter()
-                .find(|held| held.id().number() == document)
-                .and_then(|held| held.authoring().session(graph))
-                .and_then(|session| session.graph().node(node))
-                .is_some_and(|held| held.properties().breakpoint)
-        };
-        self.run
-            .sites
-            .iter()
-            .filter(|site| marked(site.target))
-            .map(|site| Breakpoint {
-                file: site.path.clone(),
-                line: site.line,
-            })
-            .collect()
     }
 }

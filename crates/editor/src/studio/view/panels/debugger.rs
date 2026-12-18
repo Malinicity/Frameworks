@@ -1,6 +1,7 @@
 //! The debugger tab: the state of the running game and where it is stopped.
 
 use crate::studio::menu::Command;
+use crate::studio::run::Msg;
 use crate::studio::view::{action, flat};
 use crate::studio::{Message, Studio};
 use crate::theme;
@@ -16,7 +17,9 @@ impl Studio {
             ),
             action("Pause", Command::PauseRun.message(self)),
             action("Continue", Command::ContinueRun.message(self)),
+            action("Step into", Command::StepInto.message(self)),
             action("Step over", Command::StepOver.message(self)),
+            action("Step out", Command::StepOut.message(self)),
             action("Stop", Command::StopRun.message(self)),
         ]
         .spacing(6);
@@ -69,7 +72,56 @@ impl Studio {
                 );
             }
         }
+        body = body.push(self.instances_view());
+        body = body.push(
+            text("Watches need typed values read from the stopped frame; the debugger reads word-sized locals only, so none is offered yet (DBG-05).")
+                .size(12)
+                .color(theme::colors().muted),
+        );
         container(body).padding(12).width(Fill).into()
+    }
+}
+
+impl Studio {
+    /// The instances that reached a breakpoint, and the choice of the one the
+    /// breakpoints stop for.
+    fn instances_view(&self) -> Element<'_, Message> {
+        let mut body = column![text("Instances").size(13)].spacing(6);
+        if self.run.instances.is_empty() {
+            return body
+                .push(
+                    text("An instance appears here when it reaches a breakpoint.")
+                        .size(12)
+                        .color(theme::colors().muted),
+                )
+                .into();
+        }
+        let mut choices = row![flat(
+            "All",
+            Some(Message::Run(Msg::Instance(None))),
+            self.run.only.is_none()
+        )]
+        .spacing(6);
+        for instance in &self.run.instances {
+            let chosen = self.run.only == Some(*instance);
+            choices = choices.push(
+                crate::access::button(text(instance.to_string()).size(13))
+                    .padding([5, 8])
+                    .style(if chosen {
+                        theme::selected
+                    } else {
+                        theme::control
+                    })
+                    .on_press(Message::Run(Msg::Instance(Some(*instance)))),
+            );
+        }
+        body = body.push(choices);
+        body.push(
+            text("A breakpoint stops the game only for the selected instance; the others run on.")
+                .size(12)
+                .color(theme::colors().muted),
+        )
+        .into()
     }
 }
 

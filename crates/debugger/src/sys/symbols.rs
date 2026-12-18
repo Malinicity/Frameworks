@@ -239,7 +239,9 @@ pub fn local(process: usize, regs: &Registers, name: &str) -> Option<(u32, i64)>
     };
     // SAFETY: `frame` is live and correctly sized; no extra context is given.
     let set = unsafe { SymSetContext(handle(process), &raw mut frame, std::ptr::null_mut()) };
-    if set == 0 {
+    // dbghelp answers FALSE with no error when this frame is already the
+    // context: a second reading of the same stop.
+    if set == 0 && std::io::Error::last_os_error().raw_os_error() != Some(0) {
         return None;
     }
     let wanted = wide(name);

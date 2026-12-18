@@ -10,6 +10,10 @@ pub enum FaultKind {
     Overflow,
     /// An `f32` operation produced a value that is not finite.
     NotFinite,
+    /// A division or remainder had a zero divisor.
+    DivideByZero,
+    /// An `f32` has no `i64` to convert to: it is outside the range of `i64`.
+    OutOfRange,
     /// A member, call or emission used a null reference.
     Null,
     /// The object the reference names has been freed.
@@ -58,6 +62,71 @@ pub fn multiply(left: i64, right: i64, site: u32) -> Outcome<i64> {
         site,
         kind: FaultKind::Overflow,
     })
+}
+
+const DIVIDE_BY_ZERO: FaultKind = FaultKind::DivideByZero;
+
+/// Integer division, rounding toward zero. `MIN / -1` overflows.
+pub fn divide(left: i64, right: i64, site: u32) -> Outcome<i64> {
+    if right == 0 {
+        return Err(Fault { site, kind: DIVIDE_BY_ZERO });
+    }
+    left.checked_div(right).ok_or(Fault {
+        site,
+        kind: FaultKind::Overflow,
+    })
+}
+
+/// Integer remainder with the sign of the dividend. `MIN % -1` is `0`.
+pub fn remainder(left: i64, right: i64, site: u32) -> Outcome<i64> {
+    if right == 0 {
+        return Err(Fault { site, kind: DIVIDE_BY_ZERO });
+    }
+    Ok(left.wrapping_rem(right))
+}
+
+/// The quotient, or `fallback` for a zero divisor and for that alone.
+pub fn divide_or(left: i64, right: i64, fallback: i64, site: u32) -> Outcome<i64> {
+    if right == 0 {
+        Ok(fallback)
+    } else {
+        divide(left, right, site)
+    }
+}
+
+pub fn divide_float(left: f32, right: f32, site: u32) -> Outcome<f32> {
+    if right == 0.0 {
+        return Err(Fault { site, kind: DIVIDE_BY_ZERO });
+    }
+    finite(left / right, site)
+}
+
+pub fn remainder_float(left: f32, right: f32, site: u32) -> Outcome<f32> {
+    if right == 0.0 {
+        return Err(Fault { site, kind: DIVIDE_BY_ZERO });
+    }
+    finite(left % right, site)
+}
+
+pub fn divide_or_float(left: f32, right: f32, fallback: f32, site: u32) -> Outcome<f32> {
+    if right == 0.0 {
+        Ok(fallback)
+    } else {
+        finite(left / right, site)
+    }
+}
+
+/// `value` is already whole. It fits when it is in `[-2^63, 2^63)`, both ends
+/// of which are exact `f32` values.
+pub fn to_int(value: f32, site: u32) -> Outcome<i64> {
+    if (-9_223_372_036_854_775_808.0_f32..9_223_372_036_854_775_808.0_f32).contains(&value) {
+        Ok(value as i64)
+    } else {
+        Err(Fault {
+            site,
+            kind: FaultKind::OutOfRange,
+        })
+    }
 }
 
 pub fn finite(value: f32, site: u32) -> Outcome<f32> {
@@ -193,6 +262,36 @@ impl<T> Waits<T> {
                 kind: FaultKind::NotFinite,
             });
         }
+        self.place(seconds.max(0.0), value, site)
+    }
+
+    /// A continuation that waits for a signal: it never falls due by time.
+    pub fn arm_signal(&mut self, value: T, site: u32) -> Outcome<()> {
+        self.place(f32::INFINITY, value, site)
+    }
+
+    /// The signal arrived: every continuation waiting for it is now due, in the
+    /// order it was armed. Whether there is any.
+    pub fn wake(&mut self) -> bool {
+        let mut woke = false;
+        for slot in self.slots.iter_mut().flatten() {
+            if slot.left == f32::INFINITY {
+                slot.left = 0.0;
+                woke = true;
+            }
+        }
+        woke
+    }
+
+    /// Drop every pending continuation. A slot is free again at once and a
+    /// stale resumption cannot match it: creation orders are never reused.
+    pub fn cancel(&mut self) {
+        for slot in &mut self.slots {
+            *slot = None;
+        }
+    }
+
+    fn place(&mut self, left: f32, value: T, site: u32) -> Outcome<()> {
         let Some(free) = self.slots.iter_mut().find(|slot| slot.is_none()) else {
             return Err(Fault {
                 site,
@@ -200,7 +299,7 @@ impl<T> Waits<T> {
             });
         };
         *free = Some(Slot {
-            left: seconds.max(0.0),
+            left,
             order: NEXT.fetch_add(1, Ordering::Relaxed),
             value,
         });

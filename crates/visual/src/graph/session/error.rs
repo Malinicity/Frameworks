@@ -36,7 +36,9 @@ impl GraphError {
             }
             Self::InvalidPin => "Choose a valid output and input.",
             Self::IncompatibleType => "Pin types do not match.",
-            Self::NeedsConversion => "Pin types do not match. Add a To f32 node to convert i64.",
+            Self::NeedsConversion => {
+                "Pin types do not match. Add a conversion node between i64 and f32."
+            }
             Self::Unresolved => "That node refers to a declaration this document does not have.",
             Self::OutOfScope => "That declaration is not visible from this graph.",
             Self::Inaccessible => "That member is not accessible from this graph.",

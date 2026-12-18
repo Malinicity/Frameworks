@@ -4,7 +4,7 @@ use super::names::Names;
 use super::stmt::{Cx, statement};
 use super::ty;
 use super::writer::Writer;
-use crate::ir::{Atom, Function, Program, Rvalue, Stmt, Term, Ty, Variant};
+use crate::ir::{Atom, Awaited, Function, Program, Rvalue, Stmt, Term, Ty, Variant};
 use crate::live::Live;
 use crate::refusal::Refusal;
 use crate::structure::{Tree, tree};
@@ -174,7 +174,7 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, live: &Live, node: &Tree) -> Result<()
         Tree::Break(id) => w.line(&["break ", &label(*id), ";"].concat()),
         Tree::Continue(id) => w.line(&["continue ", &label(*id), ";"].concat()),
         Tree::Wait {
-            seconds,
+            awaited,
             part,
             captured,
             site,
@@ -203,19 +203,33 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, live: &Live, node: &Tree) -> Result<()
             ]
             .concat();
             let field = cx.names.waits(cx.function, *part);
-            let seconds = cx.read(&[*seconds], 0, &none);
-            let arm = [
-                "object.bind_mut().",
-                &field,
-                ".arm(",
-                &seconds,
-                ", ",
-                &tuple,
-                ", ",
-                &number,
-                ")?;",
-            ]
-            .concat();
+            let arm = match awaited {
+                Awaited::Time(seconds) => {
+                    let seconds = cx.read(&[*seconds], 0, &none);
+                    [
+                        "object.bind_mut().",
+                        &field,
+                        ".arm(",
+                        &seconds,
+                        ", ",
+                        &tuple,
+                        ", ",
+                        &number,
+                        ")?;",
+                    ]
+                    .concat()
+                }
+                Awaited::Signal(_) => [
+                    "object.bind_mut().",
+                    &field,
+                    ".arm_signal(",
+                    &tuple,
+                    ", ",
+                    &number,
+                    ")?;",
+                ]
+                .concat(),
+            };
             w.site_line(
                 *site,
                 &["{ let mut object = ", &object, "; ", &arm, " }"].concat(),

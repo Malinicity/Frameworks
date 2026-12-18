@@ -8,17 +8,17 @@ use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 mod events;
+mod stepping;
 
 const DEBUG_ONLY_THIS_PROCESS: u32 = 0x2;
 const TRAP: u32 = 0x100;
 const INT3: u8 = 0xcc;
 const RSP: u32 = 335;
 const RBP: u32 = 334;
-const STEP_LIMIT: usize = 500_000;
 
 struct Module {
     base: u64,
@@ -128,46 +128,33 @@ impl Session {
         }
     }
 
-    /// Run to the next source line of the same generated file. Calls are
-    /// stepped over; leaving the generated code continues until the next
-    /// stop.
-    pub fn step(&mut self) -> Result<Stop, Error> {
-        let deadline = Instant::now() + Duration::from_secs(60);
-        let focus = self.held.ok_or(Error::NotStopped)?.focus;
-        let regs = sys::registers(focus)?;
-        let start = sys::line_at(self.process, regs.rip)
-            .ok_or_else(|| Error::NoSymbols(String::from("the stop is not in generated code")))?;
-        for _ in 0..STEP_LIMIT {
-            let before = self.registers()?;
-            let event = self.go(true, deadline)?;
-            if !matches!(event, Ev::Step) {
-                return self.stop_of(event, true)?.ok_or(Error::Ended);
+    /// Whether the game is to be held at `stop`: a breakpoint reached by an
+    /// instance other than `only` (the word the frame keeps as `receiver`;
+    /// 0 is every instance) is passed over, and the game runs on to its next
+    /// stop, which is judged the same way. The instances passed over are
+    /// added to `passed`. Any other stop is returned as it is.
+    pub fn only_instance(
+        &mut self,
+        mut stop: Stop,
+        limit: Duration,
+        only: &AtomicU64,
+        receiver: &str,
+        passed: &mut Vec<u64>,
+    ) -> Result<Stop, Error> {
+        while let Stop::Breakpoint { .. } = &stop {
+            let wanted = only.load(Ordering::Acquire);
+            let Local::Known(id) = self.local(receiver) else {
+                break;
+            };
+            if wanted == 0 || id == wanted {
+                break;
             }
-            let after = self.registers()?;
-            if let Some(back) = self.returns_to(&before, &after)? {
-                match self.run_to(back, deadline)? {
-                    None => continue,
-                    Some(stop) => return Ok(stop),
-                }
+            if !passed.contains(&id) {
+                passed.push(id);
             }
-            if let Some(index) = self.point_at(after.rip) {
-                return Ok(Stop::Breakpoint {
-                    index,
-                    frame: self.frame()?,
-                });
-            }
-            match sys::line_at(self.process, after.rip) {
-                Some((file, line)) if same_directory(&file, &start.0) => {
-                    if line != start.1 || file != start.0 {
-                        return Ok(Stop::Stepped {
-                            frame: self.frame()?,
-                        });
-                    }
-                }
-                _ => return self.run(Duration::from_secs(60)),
-            }
+            stop = self.run(limit)?;
         }
-        Err(Error::Timeout(Duration::from_secs(60)))
+        Ok(stop)
     }
 
     /// A word-sized parameter or local of the frame where execution stopped.
@@ -282,51 +269,6 @@ impl Session {
         }
         self.started = true;
         self.wait_event(deadline)
-    }
-
-    /// Run until `address` is reached by the thread that is being stepped,
-    /// or another stop intervenes. `None` means the address was reached.
-    fn run_to(&mut self, address: u64, deadline: Instant) -> Result<Option<Stop>, Error> {
-        let process = self.process;
-        let mut byte = 0u8;
-        sys::read(process, address, std::slice::from_mut(&mut byte))?;
-        sys::write(process, address, &[INT3])?;
-        self.points.push(Point {
-            at: Breakpoint {
-                file: String::new(),
-                line: 0,
-            },
-            address: Some(address),
-            original: byte,
-            armed: true,
-        });
-        let index = self.points.len() - 1;
-        let outcome = loop {
-            let event = self.go(false, deadline)?;
-            match event {
-                Ev::Hit(hit) if hit == index => break None,
-                other => {
-                    if let Some(stop) = self.stop_of(other, true)? {
-                        break Some(stop);
-                    }
-                }
-            }
-        };
-        self.set_armed(index, false)?;
-        self.points.remove(index);
-        Ok(outcome)
-    }
-
-    /// The return address, when the last instruction was a call.
-    fn returns_to(&self, before: &Registers, after: &Registers) -> Result<Option<u64>, Error> {
-        if after.rsp != before.rsp.wrapping_sub(8) {
-            return Ok(None);
-        }
-        let mut word = [0u8; 8];
-        sys::read(self.process, after.rsp, &mut word)?;
-        let target = u64::from_le_bytes(word);
-        let near = target > before.rip && target <= before.rip + 16;
-        Ok(near.then_some(target))
     }
 
     fn stop_of(&mut self, event: Ev, stepping: bool) -> Result<Option<Stop>, Error> {

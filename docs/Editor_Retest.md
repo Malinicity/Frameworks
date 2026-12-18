@@ -1339,11 +1339,11 @@ Refused, by id, never dropped: sample gameplay nodes and `Death/Health/Damage/Se
 ### Blockers and limits, stated plainly
 
 - **Export of an independent consumer: verified (release and debug).** With the official Godot 4.8.stable export templates (downloaded with the owner's permission from the `godotengine/godot-builds` release `4.8-stable`, `Godot_v4.8-stable_export_templates.tpz`, 1,351,038,273 bytes, sha256 `b8469c09…c730c78`; only the `windows_{debug,release}_x86_64.exe` templates were extracted, to `target/templates`, and are referenced by the preset as custom templates, so nothing was installed under `%APPDATA%`), a project that holds only `main.gd`, `main.tscn`, the `.gdextension` and the generated library was exported with `godot --headless --export-release` and `--export-debug` (`artifacts/retest/aot/export_presets.cfg`, `export-*-build.log`). Each output folder holds `consumer.exe`, `consumer.pck` and the library, nothing from the editor or the authoring. Run on its own, both exit 0 and print the results of the generated functions (`ADD 5`, `SUM 10`, `SQUARE 9`), the overflow fault with its site (`Frameworks fault Overflow at site 5`, `WIDE 0`), the signal (`HEARD 4.0`) and the wait that resumes after about 0.1 s (`after the wait`, `AFTER 2.5`) under the official runtime (`v4.8.stable.official`; `EXPORTED true false` for release and `true true` for debug); logs `export-release-run.log`, `export-debug-run.log`. Limits: only Windows x86_64 was exported; `godot --headless --import` on the Steam editor segfaulted on this project, the export step imports by itself and succeeded; the exported game was not driven interactively (no window).
-- **Run and Debug in the editor: wired and driven by hand, with limits.** See "Run and debug from the editor". Still inert in the menu: Step Into, Step Out (the debugger has no stepping into calls, and offering it would be a fake), Clear Breakpoints, Watches and Instances. Breakpoints are read from the document when the game starts; changing one while the game runs takes effect at the next Run.
-- The debugger's step stops at the next line of the same generated file and continues running when execution leaves generated code. Stepping into a call is not offered. Release libraries carry public symbols only, so breakpoints need a debug generation.
+- **Run and Debug in the editor: wired and driven by hand, with limits.** See "Run and debug from the editor". Still inert in the menu: Clear Breakpoints, Watches, Call Stack and Profiler. Step Into, Step Out and Instances were added in the closing pass below. Breakpoints are read from the document when the game starts; changing one while the game runs takes effect at the next Run.
+- A step stops at the next line of a file that nodes produced and continues running when execution arrives anywhere else; Step Into enters the calls of such code and Step Out returns to its caller (closing pass). Release libraries carry public symbols only, so breakpoints need a debug generation.
 - Locals other than a word-sized one cannot be read; an unavailable value is reported as such.
 - Inheritance, document-level state and signals, cross-document class use and non-scalar signal parameters are refused, not compiled.
-- The build and Run read the engine from `GDRUST_GODOT_BIN` (gdext's own variable, inherited by Cargo) and the game from `FRAMEWORKS_PROJECT`; the editor has no settings screen for either yet. Without it Build fails with Cargo's message and Run says what to set.
+- The engine and the game project are chosen in File > Preferences (closing pass); `GDRUST_GODOT_BIN` and `FRAMEWORKS_PROJECT` remain the fallback when nothing is chosen there. Without either, Build and Run say what to set.
 - Compile and Build in the editor were verified by unit tests (refusal path, profile, cancel); Run was also driven in the real editor window (below).
 - `cargo test --locked --workspace` runs the native tests, so it needs `GDRUST_GODOT_BIN` and a Windows MSVC machine; the first release build of the generated crate takes about a minute.
 
@@ -1361,7 +1361,7 @@ Driven by hand in the real editor window (`editor.exe` on the demo document `art
 
 ### Next concrete action
 
-Give the editor a settings screen for the engine and for the project to run (today `GDRUST_GODOT_BIN` and `FRAMEWORKS_PROJECT`), and let Run offer the scenes of the project.
+Let Run offer the scenes of the project, and wait for the owner's go-ahead on the next roadmap step; nothing else of step 5 is open (see "Closing pass").
 
 ### Performance evidence
 
@@ -1465,3 +1465,50 @@ Audit 8 (read of the whole diff, then every gate): found and fixed in this pass,
 Audit 9 (consecutive, after audit 8's fixes): no new finding. Evidence on the final code: `cargo fmt --all -- --check` clean, `cargo lint` PASS, `cargo xtask visual` PASS (450-line limit included), `cargo build --locked -p editor` finished, `cargo test --locked --workspace --no-fail-fast` exit 0 with 906 passed, 0 failed, 35 suites (`artifacts/retest/aot/workspace-tests.log`, `workspace-exit.txt`), paired performance `performance.log`, compile scale `compile-scale.log`.
 
 Not covered by any gate and still open: a settings screen for the engine and the project; Step Into/Out, Watches and Instances (roadmap step 9); platforms other than Windows x86_64; a native test of the `Signal` and `Gone` faults (the engine does not let a test provoke them); the cost of a continuation or a signal in a frame; a 10,000-node document; nodes for division, modulo, short-circuit booleans, numeric conversions, signal waits and explicit cancel (not in the catalog).
+
+## Closing pass of roadmap step 5: numeric semantics, signal waits, preferences and stepping (2026-12-17, third pass)
+
+Reason: the owner answered the list of limits left by the forensic pass. Decisions recorded as given: the engine and the project are chosen in the UI; Step Into, Step Out and instance selection are built for real (Watches stay a stated limit); the two missing native tests are written; **Windows x86_64 is the only platform until a distant future** (nothing is kept alive for Linux or macOS); and the missing catalog nodes are a gap of the canon that must be filled and compiled.
+
+### The gap in the canon, and what closes it
+
+Canon 12.3.2 and 15 list division and remainder, short-circuit booleans, numeric conversions, signal waits and explicit cancellation among the semantics that must be settled and implemented before the compiler is called complete, and ADR decisions 2, 3, 4 and 7 specify them. The catalog had none of those nodes, so the specification could not be exercised: a gap in the product, not in the canon. Added to the catalog, the compiler and the emitter, each with tests that fail without it:
+
+| Nodes | Semantics (ADR) | Evidence |
+|---|---|---|
+| `Divide`, `Remainder`, `Divide or` (`i64`, `f32`) | truncating division, remainder takes the dividend's sign, zero divisor faults `DivideByZero`, `MIN / -1` faults `Overflow`, `MIN % -1` is 0, float result not finite faults `NotFinite`; the fallback of `Divide or` replaces a zero divisor only | `compiler/tests/cases/numbers.rs` (11), native `numbers` debug and release (`numbers-native.log`) |
+| `Truncate`, `Floor`, `Ceiling`, `Round` | `f32` to `i64`, range `[-2^63, 2^63)` else `OutOfRange` | same |
+| `Not`, `And`, `Or`, `Select`, one relation node per type | short circuit: the right operand and the unchosen side are not evaluated and cannot fault | same; native `GUARD`, `LENIENT`, `STRICT` lines |
+| constants that always fault | refused at the node (`FC0016`), or a warning (`FW0001`) when a branch can skip them | `numbers.rs`; the warning shows in Output with its node |
+| `Await <signal>`, `Cancel waits` | wait for a signal of the instance's own class in a handler; clear every pending wait | native `a_handler_waits_for_a_signal_of_its_instance…` debug and release (`gate-native.log`): two arrivals woken once each, none woken after cancel, a wait armed during a delivery not woken by it |
+
+Persistence: every new kind has its own word in the document format, and `every_catalog_kind_survives_a_round_trip_under_a_name_of_its_own` checks that no two kinds share one. The editor offers the conversions when an `f32` meets an `i64` input (`a_float_dropped_on_an_integer_input_offers_each_way_to_make_it_whole`). Inheritance, document state and signals (`FC0010`–`FC0012`) stay refused: the canon places classes, inheritance and own types in phase 6.
+
+### Defects found by these runs and fixed
+
+- Generated `cancel_waits` was emitted inside the struct body (found by the first native `gate` run: `expected identifier, found keyword impl`).
+- **A signal nobody listens to faulted `Signal`.** The engine answers `ERR_UNAVAILABLE` for an emission with no connection; the compiler took that for a refusal. Found by the new `Signal` native test, which first failed on its control case (`AFTER 5.0 []`). Fixed; the refusal remains for blocked signals only.
+- **A second reading of the same stop lost its local.** `SymSetContext` answers FALSE with no error when the frame is already the context; the debugger took it for failure, so the instance of a stop could be read once. Found by the instance-selection native test; fixed in `sys/symbols.rs`.
+- Stepping over a call used the return address alone: a recursive callee, or another thread running the same function, ended the step early. The temporary stop now requires the stack pointer of the call.
+
+### Native tests that were missing
+
+`crates/builder/tests/native.rs`: `Signal` (emission with blocked signals faults at the emit node; what ran before it stays done), `Gone` (a handwritten listener class frees the emitter; the activation ends quietly with the default result and no `Frameworks fault`), and `WIDE` (`f32` argument `1.0e39` is refused at the boundary with `NotFinite`). Both profiles (`emission-native.log`). `crates/compiler/tests/cases/first.rs`: `moving_every_node_changes_nothing_the_compiler_produces` moves every node of the corpus and the generated files and the map are byte-identical.
+
+### Preferences (File > Preferences, Ctrl+,)
+
+Two fields, the Godot 4.8 executable and the game project folder, each with a live hint (found, a problem in words, or what the default is), a Default button and the high-contrast switch. Saving asks the executable for `--version` (eight seconds at most) and refuses anything that is not 4.8, and requires `project.godot` with a main scene for the folder. They are stored in the state folder with the contrast, win over `GDRUST_GODOT_BIN` and `FRAMEWORKS_PROJECT`, and are passed to the build (`Store::with_engine`; the engine is part of a build's identity). A choice that went stale is never replaced silently by the environment: Build and Run say so. Tests: `studio/settings/tests.rs` (4), `storage/preferences/tests.rs` (4), `build/tests.rs`, `builder/src/tests.rs`.
+
+### Stepping and instances
+
+`Session::step_into`, `step_out` and `step` take the files that nodes produced as their scope: Into enters only calls into that code and ends on the callee's first line, Out runs to the `ret` of the function that is stopped and stops in its caller, and anything that lands outside the scope (the facade, the engine) lets the game continue. `only_instance` passes over breakpoints of other instances. Editor: Step Into (F11), Step Out (Shift+F11), Instances in the Debugger tab. Native (`debug-native.log`, 8 tests with the real engine): step into `hurt` from `strike` and out again; a call outside the scope is stepped over; step out of the outermost function continues to exit 0; two actors, a breakpoint in their handler, the second passed over when the first is selected.
+
+Limits kept, stated plainly: **Watches** need typed values and the debugger reads word-sized locals only (DBG-05, later phase); Call Stack and Profiler stay inert; a step that is interrupted by a breakpoint of another thread is reported as that breakpoint; Await is limited to the instance's own signals without payload.
+
+### Audits of the closing pass
+
+**Audit 10** (all gates fresh, after the work above): `cargo fmt --all -- --check`, `cargo lint` (`FRAMEWORKS_LINT_PASS`), `cargo xtask visual` (`FRAMEWORKS_VISUAL_VERIFY_PASS`), `cargo build --locked -p editor` exit 0, `cargo test --locked --workspace` with the real Godot 4.8: 943 passed, 0 failed, 35 suites. It found two things, both fixed before audit 11: `lower/function.rs` was 463 lines (the start of a function moved to `lower/function/start.rs`) and `studio/run.rs` 452 (the stop and breakpoint reports moved to `studio/run/report.rs`); and two edges the matrix asks for were untested: the conversion range at exactly `2^63` and just below it (`the_conversion_refuses_exactly_from_two_to_the_63_up_and_not_before` and native `EDGE_BELOW`/`EDGE`/`EDGE_LOW`), and an owner freed while it waits (native `OWNER_FREED` phase of the gate test). Both native tests passed in both profiles (`numbers-native.log`).
+
+**Native editor window** (real `target/debug/editor.exe`): File > Preferences opens the dialog with both fields, their hints, the Default buttons, the contrast switch and the precedence text, in the approved dark theme (`artifacts/retest/aot/ui/preferences.jpg`); the Debugger tab shows Run, Pause, Continue, Step into, Step over, Step out, Stop, the Instances section and the note about Watches (`artifacts/retest/aot/ui/debugger.jpg`).
+
+**Audit 11** (nothing changed after audit 10 except these notes): the same five gates on the final tree, logs `audit11-*.log`, `workspace-tests.log`, `workspace-exit.txt` in `artifacts/retest/aot/`; the head they ran on is in `audit11-head.txt` (the work is uncommitted on top of it).

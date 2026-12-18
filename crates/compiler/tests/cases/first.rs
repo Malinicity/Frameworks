@@ -136,3 +136,43 @@ fn nothing_a_node_produced_is_unsafe_and_the_two_unsafe_places_are_named() -> Ou
     assert!(lib.text.contains("#![deny(unsafe_code)]"));
     Ok(())
 }
+
+/// Where a node sits on the canvas is for the author's eyes: what the
+/// compiler makes of a document, and the map that explains it, cannot depend
+/// on it.
+#[test]
+fn moving_every_node_changes_nothing_the_compiler_produces() -> Outcome {
+    use visual::graph::Position;
+
+    let mut authoring = super::corpus::document()?;
+    let before = compile(&Input::capture(&authoring, |_| None)?)?;
+    let graphs: Vec<_> = authoring.graphs().map(|(id, _)| id).collect();
+    let mut moved = 0;
+    for graph in graphs {
+        let session = authoring
+            .session(graph)
+            .ok_or("a graph without a session")?;
+        let revision = session.revision();
+        let moves: Vec<_> = session
+            .graph()
+            .nodes()
+            .enumerate()
+            .map(|(index, node)| {
+                let at = i32::try_from(index).map_or(0, |held| held.wrapping_mul(97));
+                (node.id(), Position::new(-at, at.wrapping_add(13)))
+            })
+            .collect();
+        moved += moves.len();
+        if !moves.is_empty() {
+            authoring
+                .edit(graph)
+                .move_nodes(revision, moves)
+                .map_err(|error| error.message())?;
+        }
+    }
+    assert!(moved > 100, "the corpus is large enough to mean something");
+    let after = compile(&Input::capture(&authoring, |_| None)?)?;
+    assert_eq!(before.files, after.files);
+    assert_eq!(before.map, after.map);
+    Ok(())
+}

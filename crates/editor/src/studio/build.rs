@@ -77,6 +77,8 @@ pub struct State {
     pub(in crate::studio) product: Option<Product>,
     pub(in crate::studio) file: usize,
     pub(in crate::studio) lines: Vec<Line>,
+    /// What the compiler accepted with a remark; they lead the lines of every build of it.
+    warnings: Vec<Line>,
     token: u64,
     cancel: Arc<AtomicBool>,
 }
@@ -91,6 +93,7 @@ impl State {
             product: None,
             file: 0,
             lines: Vec::new(),
+            warnings: Vec::new(),
             token: 0,
             cancel: Arc::new(AtomicBool::new(false)),
         }
@@ -236,7 +239,16 @@ impl Studio {
                 let made = Arc::new(generated);
                 self.build.generated = Some(Arc::clone(&made));
                 self.build.progress = Progress::Compiled;
-                self.build.lines = Vec::new();
+                self.build.warnings = made
+                    .warnings
+                    .iter()
+                    .map(|warning| Line {
+                        level: Level::Warning,
+                        text: [warning.id, ": ", warning.message].concat(),
+                        target: target_of(&warning.origin),
+                    })
+                    .collect();
+                self.build.lines = self.build.warnings.clone();
                 self.status = "Compiled · generated source is in Generated Rust";
                 Some(made)
             }
@@ -268,6 +280,23 @@ impl Studio {
             self.status = "No state folder to build in";
             return Task::none();
         };
+        let engine = match super::run::project::engine(self.prefs.engine.as_deref()) {
+            Ok(engine) => engine,
+            Err(why) => {
+                self.build.progress = Progress::Failed;
+                self.build.lines.insert(
+                    0,
+                    Line {
+                        level: Level::Error,
+                        text: why.to_owned(),
+                        target: None,
+                    },
+                );
+                self.run.give_up();
+                self.status = why;
+                return Task::none();
+            }
+        };
         self.build.token += 1;
         self.build.cancel = Arc::new(AtomicBool::new(false));
         self.build.progress = Progress::Building;
@@ -279,7 +308,7 @@ impl Studio {
         );
         let (send, receive) = iced::futures::channel::oneshot::channel();
         let spawned = std::thread::Builder::new().spawn(move || {
-            drop(send.send(run_build(&root, &generated, profile, &cancel)));
+            drop(send.send(run_build(&root, &generated, profile, engine, &cancel)));
         });
         let lost = Finished {
             product: None,
@@ -307,7 +336,7 @@ impl Studio {
     /// The worker only produced a candidate: it becomes the active generation
     /// here, and only when the request is still the current one.
     fn finish_build(&mut self, finished: Finished, current: bool) -> bool {
-        self.build.lines = finished.lines;
+        self.build.lines = [self.build.warnings.clone(), finished.lines].concat();
         let mut built = false;
         let (progress, status) = match (finished.product, finished.canceled) {
             (Some(_), _) if !current => (
@@ -355,13 +384,16 @@ fn run_build(
     root: &std::path::Path,
     generated: &Arc<Generated>,
     profile: Profile,
+    engine: std::path::PathBuf,
     cancel: &AtomicBool,
 ) -> Finished {
-    let built = Store::open(root).and_then(|store| {
-        let built = store.build(generated, profile, cancel)?;
-        let crate_dir = store.crate_dir(generated, profile);
-        Ok((built, crate_dir))
-    });
+    let built = Store::open(root)
+        .map(|store| store.with_engine(engine))
+        .and_then(|store| {
+            let built = store.build(generated, profile, cancel)?;
+            let crate_dir = store.crate_dir(generated, profile);
+            Ok((built, crate_dir))
+        });
     match built {
         Ok((built, crate_dir)) => Finished {
             product: Some(Product {

@@ -38,17 +38,29 @@ pub(super) struct Site {
     pub(super) path: String,
 }
 
-pub(super) fn engine() -> Result<PathBuf, &'static str> {
+/// The engine executable: the one chosen in Settings, else the one the
+/// environment names. A choice that is wrong is never silently replaced by
+/// the other.
+pub(crate) fn engine(chosen: Option<&Path>) -> Result<PathBuf, &'static str> {
+    if let Some(path) = chosen {
+        return if path.is_file() {
+            Ok(path.to_path_buf())
+        } else {
+            Err("The engine chosen in Settings is not a file · open File > Preferences")
+        };
+    }
     match std::env::var_os(ENGINE) {
         Some(path) if Path::new(&path).is_file() => Ok(PathBuf::from(path)),
         Some(_) => Err("GDRUST_GODOT_BIN does not name a file"),
-        None => Err("Set GDRUST_GODOT_BIN to the Godot 4.8 executable to run the game"),
+        None => {
+            Err("Choose the Godot 4.8 executable in File > Preferences to build and run the game")
+        }
     }
 }
 
 /// The engine project Run starts.
 #[derive(Debug, Eq, PartialEq)]
-pub(super) enum Game {
+pub(in crate::studio) enum Game {
     /// The user's own project: its main scene runs, as it is.
     Own(PathBuf),
     /// A project of the editor's own, for a document with no game around it.
@@ -58,35 +70,42 @@ pub(super) enum Game {
 }
 
 impl Game {
-    pub(super) fn dir(&self) -> &Path {
+    pub(in crate::studio) fn dir(&self) -> &Path {
         match self {
             Self::Own(dir) | Self::Sandbox(dir) => dir,
         }
     }
 }
 
-/// The project to run: the one `FRAMEWORKS_PROJECT` names, which must have a
-/// main scene of its own, or the sandbox at `sandbox`.
-pub(super) fn game(sandbox: PathBuf) -> Result<Game, String> {
-    game_of(std::env::var_os(OWN), sandbox)
+/// The project to run: the one chosen in Settings, else the one
+/// `FRAMEWORKS_PROJECT` names, which must have a main scene of its own, or
+/// the sandbox at `sandbox`.
+pub(in crate::studio) fn game(chosen: Option<&Path>, sandbox: PathBuf) -> Result<Game, String> {
+    let named = match chosen {
+        Some(path) => Some(path.as_os_str().to_owned()),
+        None => std::env::var_os(OWN),
+    };
+    game_of(named, sandbox)
 }
 
-pub(super) fn game_of(named: Option<std::ffi::OsString>, sandbox: PathBuf) -> Result<Game, String> {
+pub(in crate::studio) fn game_of(
+    named: Option<std::ffi::OsString>,
+    sandbox: PathBuf,
+) -> Result<Game, String> {
     let Some(named) = named else {
         return Ok(Game::Sandbox(sandbox));
     };
     let dir = PathBuf::from(named);
-    let settings = fs::read_to_string(dir.join("project.godot"))
-        .map_err(|_| String::from("FRAMEWORKS_PROJECT does not name an engine project folder"))?;
+    let settings = fs::read_to_string(dir.join("project.godot")).map_err(|_| {
+        String::from("The project folder does not hold an engine project (no project.godot)")
+    })?;
     let main = settings.lines().any(|line| {
         line.trim_start().starts_with("run/main_scene=") && !line.trim_end().ends_with("=")
     });
     if main {
         Ok(Game::Own(dir))
     } else {
-        Err(String::from(
-            "The project in FRAMEWORKS_PROJECT has no main scene to run",
-        ))
+        Err(String::from("The project has no main scene to run"))
     }
 }
 

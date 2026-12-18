@@ -1,0 +1,110 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `target\debug\xtask.exe lint`
+Running git rev-parse | HEAD; output: artifacts/local\revision.log
+378f0ce66146c2e59b5de8f02b21e02cc79d9243
+
+Running git status | --short; output: artifacts/local\worktree.log
+ M crates/builder/src/environment.rs
+ M crates/builder/src/run.rs
+ M crates/builder/src/store.rs
+ M crates/builder/src/tests.rs
+ M crates/builder/tests/debug.rs
+ M crates/builder/tests/native.rs
+ M crates/compiler/src/emit/body.rs
+ M crates/compiler/src/emit/classes.rs
+ M crates/compiler/src/emit/mod.rs
+ M crates/compiler/src/emit/names.rs
+ M crates/compiler/src/emit/stmt.rs
+ M crates/compiler/src/emit/templates/support.rs.tmpl
+ M crates/compiler/src/ir.rs
+ M crates/compiler/src/lib.rs
+ M crates/compiler/src/live.rs
+ M crates/compiler/src/lower/demand.rs
+ M crates/compiler/src/lower/function.rs
+ M crates/compiler/src/lower/mod.rs
+ M crates/compiler/src/lower/split.rs
+ M crates/compiler/src/refusal.rs
+ M crates/compiler/src/structure.rs
+ M crates/compiler/src/verify.rs
+ M crates/compiler/tests/cases/corpus.rs
+ M crates/compiler/tests/cases/first.rs
+ M crates/compiler/tests/cases/main.rs
+ M crates/debugger/src/other.rs
+ M crates/debugger/src/session.rs
+ M crates/debugger/src/sys/symbols.rs
+ M crates/editor/src/graph/shapes.rs
+ M crates/editor/src/storage/preferences.rs
+ M crates/editor/src/studio.rs
+ M crates/editor/src/studio/build.rs
+ M crates/editor/src/studio/build/tests.rs
+ M crates/editor/src/studio/files.rs
+ M crates/editor/src/studio/files/focus.rs
+ M crates/editor/src/studio/keys.rs
+ M crates/editor/src/studio/menu.rs
+ M crates/editor/src/studio/menu/command.rs
+ M crates/editor/src/studio/run.rs
+ M crates/editor/src/studio/run/project.rs
+ M crates/editor/src/studio/run/tests.rs
+ M crates/editor/src/studio/run/worker.rs
+ M crates/editor/src/studio/update.rs
+ M crates/editor/src/studio/view/dialog.rs
+ M crates/editor/src/studio/view/panels/debugger.rs
+ M crates/editor/src/studio/view/panels/declared/forms.rs
+ M crates/editor/src/studio/view/panels/declared/lists.rs
+ M crates/editor/src/studio/wires.rs
+ M crates/editor/src/studio/wires/tests.rs
+ M crates/visual/src/authoring/diagnostics/declarations.rs
+ M crates/visual/src/authoring/references.rs
+ M crates/visual/src/document/names.rs
+ M crates/visual/src/graph/contract.rs
+ M crates/visual/src/graph/kind.rs
+ M crates/visual/src/graph/mod.rs
+ M crates/visual/src/graph/nominals.rs
+ M crates/visual/src/graph/session/error.rs
+ M crates/visual/src/semantic/receivers.rs
+ M crates/visual/src/semantic/resolve.rs
+ M crates/visual/tests/document.rs
+ M docs/Compiler_Semantics_ADR.md
+ M docs/Editor_Retest.md
+?? artifacts/retest/aot/debug-native.log
+?? artifacts/retest/aot/emission-native.log
+?? artifacts/retest/aot/gate-native.log
+?? artifacts/retest/aot/lint.log
+?? artifacts/retest/aot/numbers-native.log
+?? artifacts/retest/aot/visual.log
+?? crates/compiler/src/emit/number.rs
+?? crates/compiler/src/lower/function/
+?? crates/compiler/src/lower/lazy.rs
+?? crates/compiler/src/lower/number.rs
+?? crates/compiler/tests/cases/gate.rs
+?? crates/compiler/tests/cases/numbers.rs
+?? crates/compiler/tests/cases/numeric.rs
+?? crates/debugger/src/session/stepping.rs
+?? crates/editor/src/storage/preferences/
+?? crates/editor/src/studio/run/report.rs
+?? crates/editor/src/studio/settings.rs
+?? crates/editor/src/studio/settings/
+?? crates/editor/src/studio/view/dialog/settings.rs
+?? crates/visual/src/graph/operation.rs
+?? crates/visual/src/graph/relation.rs
+
+Running rustc -vV; output: artifacts/local\rust.log
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-pc-windows-msvc
+release: 1.100.1
+LLVM version: 23.1.5
+
+Running C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe --version; output: artifacts/local\godot.log
+4.8.stable.steam.6b1d9928d
+
+Running C:\Users\Edward\.rustup\toolchains\1.100.1-x86_64-pc-windows-msvc\bin\cargo.exe clippy | --locked | --workspace | --all-targets | --all-features | -- | -D | warnings; output: artifacts/local\clippy.log
+    Checking builder v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\builder)
+    Checking compiler v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\compiler)
+    Checking godot_adapter v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\godot)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.79s
+
+FRAMEWORKS_LINT_PASS (native tests NOT_RUN)
+exit 0

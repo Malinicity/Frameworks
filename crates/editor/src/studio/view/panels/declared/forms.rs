@@ -132,6 +132,7 @@ impl Studio {
                 row![
                     action("Add Emit", Some(act(Act::Place(Kind::Emit(id))))),
                     action("Add Handler", Some(act(Act::Place(Kind::Handler(id))))),
+                    action("Add Await", Some(act(Act::Place(Kind::Await(id))))),
                 ]
                 .spacing(6)
                 .wrap(),

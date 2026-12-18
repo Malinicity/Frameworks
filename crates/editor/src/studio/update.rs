@@ -178,6 +178,7 @@ impl Studio {
             Message::Contrast => {
                 let chosen = crate::theme::contrast().toggled();
                 crate::theme::set_contrast(chosen);
+                self.prefs.contrast = chosen;
                 self.status = match chosen {
                     crate::theme::Contrast::High => "Dark High Contrast on",
                     crate::theme::Contrast::Standard => "Dark High Contrast off",
@@ -185,7 +186,7 @@ impl Studio {
                 // One short line in the state folder; a failure only loses
                 // the preference for the next start.
                 if let Some(file) = &self.preferences
-                    && let Err(error) = crate::storage::preferences::write(file, chosen)
+                    && let Err(error) = crate::storage::preferences::write(file, &self.prefs)
                 {
                     self.status = error.message();
                 }

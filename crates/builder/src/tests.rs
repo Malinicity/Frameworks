@@ -172,7 +172,7 @@ fn a_build_is_identified_by_its_lockfile_toolchain_and_options() {
         "options"
     );
     assert!(
-        crate::environment::fingerprint(&std::env::temp_dir())
+        crate::environment::fingerprint(&std::env::temp_dir(), None)
             .is_ok_and(|text| text.contains("rustc"))
     );
 }
@@ -219,6 +219,7 @@ fn a_process_that_failed_is_not_a_success_even_without_an_error_message() -> Out
         &root,
         &root,
         &["metadata", "--offline"],
+        None,
         &AtomicBool::new(false),
     );
     let output = ran.map_err(|_| "cargo could not be run")?;
@@ -227,5 +228,30 @@ fn a_process_that_failed_is_not_a_success_even_without_an_error_message() -> Out
         "a cargo that failed counted as having exited cleanly"
     );
     assert!(!output.report.success);
+    Ok(())
+}
+
+#[test]
+fn the_engine_a_caller_names_is_the_engine_the_build_is_identified_by() -> Outcome {
+    let root = scratch("builder-unit-engine")?;
+    std::fs::create_dir_all(&root)?;
+    let engine = |name: &str, says: &str| -> Made<std::path::PathBuf> {
+        let file = root.join(name);
+        std::fs::write(&file, ["@echo ", says, "\r\n"].concat())?;
+        Ok(file)
+    };
+    let (old, new) = (
+        engine("old.cmd", "4.7.stable")?,
+        engine("new.cmd", "4.8.stable")?,
+    );
+    let of = |path: &std::path::Path| crate::environment::fingerprint(&root, Some(path));
+    let (old, new) = (of(&old)?, of(&new)?);
+    assert!(old.contains("engine 4.7.stable"), "{old}");
+    assert!(new.contains("engine 4.8.stable"), "{new}");
+    assert_ne!(
+        identity(1, "lock", &old),
+        identity(1, "lock", &new),
+        "another engine is another generation"
+    );
     Ok(())
 }

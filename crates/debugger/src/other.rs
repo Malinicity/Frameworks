@@ -18,7 +18,15 @@ impl Session {
         Err(Error::Unsupported)
     }
 
-    pub fn step(&mut self) -> Result<Stop, Error> {
+    pub fn step(&mut self, _scope: &[String]) -> Result<Stop, Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub fn step_into(&mut self, _scope: &[String]) -> Result<Stop, Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub fn step_out(&mut self, _scope: &[String]) -> Result<Stop, Error> {
         Err(Error::Unsupported)
     }
 }

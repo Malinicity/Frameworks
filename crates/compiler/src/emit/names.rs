@@ -159,7 +159,7 @@ impl Names<'_> {
                 out.push_str("_h");
                 out.push_str(&index.to_string());
             }
-            Variant::Resume { handler, part } => {
+            Variant::Resume { handler, part, .. } => {
                 out.push_str("_h");
                 out.push_str(&handler.to_string());
                 out.push_str("_r");

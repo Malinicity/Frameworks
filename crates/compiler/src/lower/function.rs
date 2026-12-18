@@ -9,10 +9,12 @@
 use super::doc::{Doc, View};
 use super::frames::{FrameId, Frames};
 use crate::ir::{
-    Atom, Block, BlockId, Const, Function, Local, LocalId, Role, Rvalue, Stmt, Term, Ty, Variant,
+    Atom, Awaited, Block, BlockId, Const, Local, LocalId, Role, Rvalue, Stmt, Term, Ty,
 };
 use crate::origin::{Origin, SiteId, Sites};
 use crate::refusal::{Reason, Refusal, Unsupported};
+mod start;
+
 use std::collections::BTreeMap;
 use visual::document::GraphId;
 use visual::graph::{Kind, Node, NodeId, Pin};
@@ -38,6 +40,9 @@ pub(super) enum Start {
 pub(super) struct Builder<'a, 'i> {
     pub doc: Doc<'a>,
     pub(super) sites: &'i mut Sites,
+    pub(super) warnings: &'i mut Vec<SiteId>,
+    /// How many sides that are not certain to run enclose the value being worked out.
+    pub(super) guarded: u32,
     pub declared: &'a Declared,
     pub frames: Frames,
     pub(super) views: BTreeMap<GraphId, View<'a>>,
@@ -50,6 +55,9 @@ pub(super) struct Builder<'a, 'i> {
     /// Outputs of pure nodes already evaluated in the arrival being built.
     pub memo: BTreeMap<(FrameId, NodeId, Pin), Atom>,
     pub cur: Vec<Stmt>,
+    /// The block whose statements are being collected in `cur`. A lazy value
+    /// closes it and goes on in a later one.
+    pub(super) here: BlockId,
     pub variables: BTreeMap<visual::graph::SymbolId, LocalId>,
     /// The first parameter of a method: the instance it runs as.
     pub receiver_local: Option<LocalId>,
@@ -63,10 +71,17 @@ pub(super) struct Builder<'a, 'i> {
 }
 
 impl<'a, 'i> Builder<'a, 'i> {
-    pub fn new(doc: Doc<'a>, sites: &'i mut Sites, declared: &'a Declared) -> Self {
+    pub fn new(
+        doc: Doc<'a>,
+        sites: &'i mut Sites,
+        warnings: &'i mut Vec<SiteId>,
+        declared: &'a Declared,
+    ) -> Self {
         Self {
             doc,
             sites,
+            warnings,
+            guarded: 0,
             declared,
             frames: Frames::new(declared.graph),
             views: BTreeMap::new(),
@@ -77,6 +92,7 @@ impl<'a, 'i> Builder<'a, 'i> {
             bound: BTreeMap::new(),
             memo: BTreeMap::new(),
             cur: Vec::new(),
+            here: BlockId(0),
             variables: BTreeMap::new(),
             receiver_local: None,
             handler: false,
@@ -204,12 +220,14 @@ impl<'a, 'i> Builder<'a, 'i> {
         self.arrivals.insert(at, id);
         let outer = std::mem::take(&mut self.cur);
         let outer_memo = std::mem::take(&mut self.memo);
+        let outer_here = std::mem::replace(&mut self.here, id);
         let term = self.node_term(at);
+        let tail = std::mem::replace(&mut self.here, outer_here);
         let stmts = std::mem::replace(&mut self.cur, outer);
         self.memo = outer_memo;
         let term = term?;
         let site = self.site(at.frame, at.node)?;
-        self.fill(id, Block { stmts, term, site })?;
+        self.fill(tail, Block { stmts, term, site })?;
         Ok(id)
     }
 
@@ -287,11 +305,37 @@ impl<'a, 'i> Builder<'a, 'i> {
                 self.resumes.push(resume);
                 let part = crate::origin::number(self.resumes.len());
                 Ok(Term::Wait {
-                    seconds,
+                    awaited: Awaited::Time(seconds),
                     part,
                     captured: Vec::new(),
                     site,
                 })
+            }
+            Kind::Await(signal) if self.handler && self.owns_signal(signal) => {
+                let resume = self.follow(frame, id, Pin::Completed)?;
+                self.resumes.push(resume);
+                let part = crate::origin::number(self.resumes.len());
+                Ok(Term::Wait {
+                    awaited: Awaited::Signal(signal),
+                    part,
+                    captured: Vec::new(),
+                    site,
+                })
+            }
+            Kind::Await(_) => Err(self.refuse(frame, id, Unsupported::Wait)),
+            Kind::CancelWaits => {
+                let class = self.declared.owner.map(|class| self.doc.qual(class));
+                let receiver = self.receiver_local;
+                let (Some(class), Some(receiver)) = (class, receiver) else {
+                    return Err(self.refuse(frame, id, Unsupported::Wait));
+                };
+                let receiver = Atom::Local(receiver);
+                self.emit(Stmt::CancelWaits {
+                    class,
+                    receiver,
+                    site,
+                });
+                self.goto(frame, id, Pin::Next)
             }
             Kind::Delay => Err(self.refuse(frame, id, Unsupported::Wait)),
             Kind::Damage | Kind::SetHealth | Kind::Death => {
@@ -311,104 +355,13 @@ impl<'a, 'i> Builder<'a, 'i> {
         Err(Refusal::internal("variable of another owner"))
     }
 
-    pub fn calls_pure(&self, callee: visual::graph::SymbolId) -> bool {
-        self.doc.symbols().purity(callee) == Some(Purity::Pure)
+    /// Whether `signal` is declared by the class this body belongs to.
+    fn owns_signal(&self, signal: visual::graph::SymbolId) -> bool {
+        let class = self.doc.symbols().instance_of(Kind::Await(signal));
+        class.is_some() && class == self.declared.owner
     }
 
-    /// Declare the parameters and variables, then build every block.
-    /// A function with handlers comes out as several: the body that runs
-    /// from its entry, and one for each handler it holds.
-    pub fn function(mut self, start: Start) -> Result<Vec<Function>, Refusal> {
-        let root = Frames::ROOT;
-        let site = self.declaration_site();
-        let graph = self.doc.graph(self.declared.graph)?;
-        let (first, variant) = match start {
-            Start::Entry => {
-                let entry = graph
-                    .nodes()
-                    .find(|node| node.kind() == Kind::Entry(self.declared.id))
-                    .map(Node::id)
-                    .ok_or(Refusal::internal("function without an entry"))?;
-                (entry, Variant::Plain)
-            }
-            Start::Handler(node, index) => {
-                let Kind::Handler(signal) = self.node(root, node)?.kind() else {
-                    return Err(Refusal::internal("a handler start that is not a handler"));
-                };
-                self.handler = true;
-                (node, Variant::Handler { index, signal })
-            }
-        };
-        let mut params = Vec::new();
-        let owner = self.declared.owner.map(|class| self.doc.qual(class));
-        if let Some(class) = owner {
-            let local = self.new_local(Ty::Object(class), Role::Param);
-            self.receiver_local = Some(local);
-            params.push(local);
-        }
-        let ports = match variant {
-            Variant::Handler { signal, .. } => {
-                let declared = self.doc.symbols().signal(signal);
-                declared.map_or_else(Vec::new, |held| held.parameters.clone())
-            }
-            _ => self.declared.inputs.clone(),
-        };
-        for port in &ports {
-            let local = self.new_local(self.doc.ty(port.ty()), Role::Param);
-            self.bound
-                .insert((root, first, Pin::Port(port.id)), Atom::Local(local));
-            params.push(local);
-        }
-        let symbols = self.doc.symbols();
-        for variable in symbols.locals(self.declared.id) {
-            let ty = self.doc.ty(variable.ty());
-            let role = Role::Variable(self.doc.qual(variable.id));
-            let local = self.new_local(ty, role);
-            self.variables.insert(variable.id, local);
-            if symbols.is_complete(&variable.default) {
-                let value = super::consts::constant(&self.doc, &variable.default)?;
-                self.inits.push((local, value));
-            }
-        }
-        let results = match variant {
-            Variant::Plain => self
-                .declared
-                .outputs
-                .iter()
-                .map(|port| self.doc.ty(port.ty()))
-                .collect(),
-            _ => Vec::new(),
-        };
-        let begin = self.arrive(At {
-            frame: root,
-            node: first,
-            entry: None,
-        })?;
-        let resumes = std::mem::take(&mut self.resumes);
-        let blocks: Option<Vec<Block>> = self.blocks.into_iter().collect();
-        let blocks = blocks.ok_or(Refusal::internal("a block was never built"))?;
-        let name = visual::semantic::unqualified(
-            self.doc
-                .authoring
-                .name(self.declared.graph)
-                .ok_or(Refusal::internal("function without a name"))?,
-        );
-        let function = Function {
-            id: self.doc.qual(self.declared.id),
-            variant,
-            owner,
-            name: String::from(name),
-            params,
-            results,
-            locals: self.locals,
-            blocks,
-            entry: begin,
-            site,
-        };
-        let index = match variant {
-            Variant::Handler { index, .. } => index,
-            _ => 0,
-        };
-        super::split::cut(function, &resumes, index)
+    pub fn calls_pure(&self, callee: visual::graph::SymbolId) -> bool {
+        self.doc.symbols().purity(callee) == Some(Purity::Pure)
     }
 }

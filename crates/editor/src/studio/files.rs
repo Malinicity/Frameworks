@@ -57,6 +57,7 @@ pub enum FileCommand {
     Recent,
     Revert,
     Merge,
+    Preferences,
     Exit,
 }
 
@@ -68,6 +69,10 @@ pub enum Action {
     Go,
     Choose(Entry),
     Name(String),
+    /// The text of a field of the preferences was edited.
+    Setting(super::settings::Field, String),
+    /// Return a field of the preferences to its default.
+    ClearSetting(super::settings::Field),
     Submit,
     Confirm,
     /// Enter outside a text field. Only non-destructive defaults react to it.
@@ -139,6 +144,7 @@ pub enum Dialog {
         seal: Base,
     },
     GraphName(NameForm),
+    Settings(Box<super::settings::Form>),
     Recent(RecentList),
     Revert(Question),
     Merge(Review),
@@ -274,8 +280,10 @@ impl Studio {
         let task = self.dispatch(action);
         self.files.next_notice();
         let opened = self.files.dialog.as_ref().is_some_and(|dialog| {
-            !matches!(dialog, Dialog::Browse(_) | Dialog::GraphName(_))
-                && Some(std::mem::discriminant(dialog)) != before
+            !matches!(
+                dialog,
+                Dialog::Browse(_) | Dialog::GraphName(_) | Dialog::Settings(_)
+            ) && Some(std::mem::discriminant(dialog)) != before
         });
         if opened {
             // A field behind the decision would otherwise capture Enter.
@@ -303,6 +311,14 @@ impl Studio {
             }
             Action::Location(_) | Action::Go | Action::Choose(_) => self.browse_action(action),
             Action::Name(_) => self.type_name(action),
+            Action::Setting(field, value) => {
+                self.type_setting(field, value);
+                Task::none()
+            }
+            Action::ClearSetting(field) => {
+                self.type_setting(field, String::new());
+                Task::none()
+            }
             Action::Graph(command) => self.graph_command(command),
             Action::Listed(generation, result) => {
                 if let Some(Dialog::Browse(browser)) = &mut self.files.dialog {
@@ -312,6 +328,7 @@ impl Studio {
             }
             Action::Submit => match self.files.dialog {
                 Some(Dialog::GraphName(_)) => self.submit_graph_name(),
+                Some(Dialog::Settings(_)) => self.submit_settings(),
                 _ => self.submit_dialog(),
             },
             Action::Confirm => self.confirm_dialog(),
@@ -391,6 +408,7 @@ impl Studio {
             FileCommand::Recent => self.show_recent(),
             FileCommand::Revert => self.request_revert(),
             FileCommand::Merge => self.request_merge(),
+            FileCommand::Preferences => self.open_settings(),
             FileCommand::Exit => self.request_exit(),
         }
     }

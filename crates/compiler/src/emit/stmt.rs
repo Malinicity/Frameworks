@@ -3,7 +3,7 @@
 use super::names::{self, Names};
 use super::ty;
 use super::writer::Writer;
-use crate::ir::{Arithmetic, Atom, Callee, Const, Function, LocalId, Program, Rvalue, Stmt, Ty};
+use crate::ir::{Atom, Callee, Const, Function, LocalId, Program, Rvalue, Stmt, Ty};
 use crate::live::{Set, atoms_of};
 use crate::refusal::Refusal;
 use std::collections::BTreeMap;
@@ -22,7 +22,7 @@ impl Cx<'_> {
         names::local(self.function, id)
     }
 
-    fn ty_of(&self, id: LocalId) -> Option<&Ty> {
+    pub(super) fn ty_of(&self, id: LocalId) -> Option<&Ty> {
         self.function.local(id).map(|held| &held.ty)
     }
 
@@ -84,6 +84,7 @@ pub(super) fn statement(
         | Stmt::Call { site, .. }
         | Stmt::SetMember { site, .. }
         | Stmt::Emit { site, .. }
+        | Stmt::CancelWaits { site, .. }
         | Stmt::Print { site, .. } => *site,
     };
     match stmt {
@@ -118,6 +119,24 @@ pub(super) fn statement(
                 site,
                 &["{ let mut object = ", &object, "; ", &write, " }"].concat(),
             );
+        }
+        Stmt::CancelWaits { class, .. } => {
+            let object = [
+                "support::resolve::<",
+                &cx.names.class(*class),
+                ">(",
+                &cx.read(&atoms, 0, live),
+                ", ",
+                &site.number().to_string(),
+                ")?",
+            ]
+            .concat();
+            let text = [
+                "{ let mut object = ",
+                &object,
+                "; object.bind_mut().cancel_waits(); }",
+            ];
+            w.site_line(site, &text.concat());
         }
         Stmt::Emit { class, signal, .. } => {
             let object = [
@@ -156,10 +175,12 @@ pub(super) fn statement(
             ]
             .concat();
             let number = site.number().to_string();
-            // The engine may refuse the emission; and whatever the handlers did,
+            // The engine refuses an emission only while signals are blocked; one that
+            // nobody listens to answers `ERR_UNAVAILABLE`, which is not a refusal.
+            // And whatever the handlers did,
             // the emitter may no longer exist: then the activation ends, quietly.
             let refused = [
-                " if sent != godot::global::Error::OK { return Err(support::Fault { site: ",
+                " if sent != godot::global::Error::OK && sent != godot::global::Error::ERR_UNAVAILABLE { return Err(support::Fault { site: ",
                 &number,
                 ", kind: support::FaultKind::Signal }); }",
             ]
@@ -310,47 +331,20 @@ fn format_assign(target: &str, value: &str) -> String {
 }
 
 fn assign(cx: &Cx<'_>, value: &Rvalue, atoms: &[Atom], live: &Set, site: u32) -> String {
+    if let Some(text) = super::number::number(cx, value, atoms, live, site) {
+        return text;
+    }
     let read = |at: usize| cx.read(atoms, at, live);
     match value {
         Rvalue::Const(held) => ty::constant(cx.names, held),
         Rvalue::Use(_) => read(0),
-        Rvalue::Int(op, _, _) => {
-            let verb = match op {
-                Arithmetic::Add => "add",
-                Arithmetic::Subtract => "subtract",
-                Arithmetic::Multiply => "multiply",
-            };
-            let site = site.to_string();
-            [
-                "support::",
-                verb,
-                "(",
-                &read(0),
-                ", ",
-                &read(1),
-                ", ",
-                &site,
-                ")?",
-            ]
-            .concat()
-        }
-        Rvalue::Float(op, _, _) => {
-            let symbol = crate::verify::symbol(*op);
-            let site = site.to_string();
-            [
-                "support::finite(",
-                &read(0),
-                " ",
-                symbol,
-                " ",
-                &read(1),
-                ", ",
-                &site,
-                ")?",
-            ]
-            .concat()
-        }
-        Rvalue::ToFloat(_) => [&read(0), " as f32"].concat(),
+        Rvalue::Int(..)
+        | Rvalue::Float(..)
+        | Rvalue::DivideOr(..)
+        | Rvalue::ToFloat(_)
+        | Rvalue::ToInt(..)
+        | Rvalue::Not(_)
+        | Rvalue::Compare(..) => String::new(),
         Rvalue::EnumEqual(_, _) => [&read(0), " == ", &read(1)].concat(),
         Rvalue::Make(of, fields) => {
             let mut out = cx.names.structure(*of);

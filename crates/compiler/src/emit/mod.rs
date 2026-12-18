@@ -5,6 +5,7 @@ mod classes;
 mod facade;
 mod fold;
 mod names;
+mod number;
 mod stmt;
 mod surface;
 mod ty;
@@ -30,6 +31,8 @@ pub struct SourceFile {
 pub struct Generated {
     pub files: Vec<SourceFile>,
     pub map: Map,
+    /// What the author should look at in a program that was accepted.
+    pub warnings: Vec<crate::refusal::Warning>,
 }
 
 pub(crate) fn program(program: &Program) -> Result<Generated, Refusal> {
@@ -128,7 +131,17 @@ pub(crate) fn program(program: &Program) -> Result<Generated, Refusal> {
     files.push(file("src/native.rs", NATIVE));
     files.push(file("src/lib.rs", LIB));
     files.push(file("Cargo.toml", MANIFEST));
-    Ok(Generated { files, map })
+    let warnings = program
+        .warnings
+        .iter()
+        .filter_map(|site| program.sites.get(*site).cloned())
+        .map(crate::refusal::Warning::may_always_fault)
+        .collect();
+    Ok(Generated {
+        files,
+        map,
+        warnings,
+    })
 }
 
 const LIB: &str = include_str!("templates/lib.rs.tmpl");

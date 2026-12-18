@@ -37,7 +37,7 @@ impl Dialog {
     /// take the ordinary widget focus and submit with Enter.
     fn controls(&self) -> Vec<Control> {
         match self {
-            Self::Browse(_) | Self::GraphName(_) => Vec::new(),
+            Self::Browse(_) | Self::GraphName(_) | Self::Settings(_) => Vec::new(),
             Self::Confirm { .. }
             | Self::DeleteGraph { .. }
             | Self::Upgrade { .. }

@@ -40,7 +40,9 @@ fn cargo() -> Command {
     }
 }
 
-/// Run `cargo` with `arguments` in `dir`, parsing its JSON stream.
+/// Run `cargo` with `arguments` in `dir`, parsing its JSON stream. `engine`,
+/// when given, is the executable the engine bindings are generated from:
+/// it stands in for the environment variable that otherwise names it.
 ///
 /// Both streams are drained while the process runs, so a chatty build cannot
 /// fill a pipe and stall. `cancel` is looked at between short waits; when it
@@ -49,9 +51,13 @@ pub fn run(
     dir: &Path,
     target: &Path,
     arguments: &[&str],
+    engine: Option<&Path>,
     cancel: &AtomicBool,
 ) -> Result<Output, Failure> {
     let mut command = cargo();
+    if let Some(engine) = engine {
+        command.env(crate::environment::ENGINE, engine);
+    }
     command
         .args(arguments)
         .current_dir(dir)

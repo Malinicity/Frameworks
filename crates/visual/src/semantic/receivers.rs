@@ -15,7 +15,7 @@ impl Symbols {
     pub fn instance_of(&self, kind: Kind) -> Option<SymbolId> {
         let id = match kind {
             Kind::Get(id) | Kind::Set(id) | Kind::Call(id) => id,
-            Kind::Emit(id) | Kind::Handler(id) => id,
+            Kind::Emit(id) | Kind::Handler(id) | Kind::Await(id) => id,
             _ => return None,
         };
         Some(self.membership(id)?.0)
@@ -30,7 +30,7 @@ impl Symbols {
     /// The input through which a node of `kind` is given the object it works
     /// on. A handler has none: it receives the signals of its own instance.
     pub(super) fn target_pin(&self, kind: Kind) -> Option<PinSpec> {
-        if matches!(kind, Kind::Handler(_)) {
+        if matches!(kind, Kind::Handler(_) | Kind::Await(_)) {
             return None;
         }
         let ty = DataType::Object(self.instance_of(kind)?).value();

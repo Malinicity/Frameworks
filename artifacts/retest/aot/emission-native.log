@@ -1,0 +1,15 @@
+   Compiling compiler v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\compiler)
+   Compiling builder v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\builder)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.21s
+     Running tests\native.rs (target\debug\build\builder/7c63ed41b83adf60\out\native-7c63ed41b83adf60.exe)
+
+running 3 tests
+test an_emission_the_engine_refuses_faults_and_one_that_frees_the_emitter_ends_quietly_in_the_debug_library ... ok
+test an_emission_the_engine_refuses_faults_and_one_that_frees_the_emitter_ends_quietly_in_the_release_library has been running for over 60 seconds
+test the_boundary_keeps_the_depth_limit_for_leaf_calls_refuses_non_finite_floats_and_says_why_it_failed has been running for over 60 seconds
+test the_boundary_keeps_the_depth_limit_for_leaf_calls_refuses_non_finite_floats_and_says_why_it_failed ... ok
+test an_emission_the_engine_refuses_faults_and_one_that_frees_the_emitter_ends_quietly_in_the_release_library ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 109.16s
+
+exit 0

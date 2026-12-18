@@ -208,17 +208,20 @@ impl Studio {
 
     fn convert(&mut self, from: Endpoint, to: Endpoint, place: Place) -> Result<(), GraphError> {
         // The registered conversions. Each one is offered, never applied on
-        // its own, because the only one there is can lose precision.
+        // its own: one can lose precision, the others fault when the value
+        // does not fit.
         let converters = self.fitting(|document, graph, kind| {
-            kind == Kind::ToFloat
-                && document.fits(graph, kind, from, true)
+            matches!(
+                kind,
+                Kind::ToFloat | Kind::Truncate | Kind::Floor | Kind::Ceiling | Kind::Round
+            ) && document.fits(graph, kind, from, true)
                 && document.fits(graph, kind, to, false)
         });
         if converters.is_empty() {
             return Err(GraphError::IncompatibleType);
         }
         let kinds = converters.into_iter();
-        let kinds = kinds.map(|(_, kind)| (String::from("To f32 · may lose precision"), kind));
+        let kinds = kinds.map(|(_, kind)| (conversion_label(kind), kind));
         let links = [(End::At(from), End::Placed), (End::Placed, End::At(to))];
         self.propose(place, "Convert", kinds.collect(), &links)
     }
@@ -301,3 +304,11 @@ impl Studio {
 
 #[cfg(test)]
 mod tests;
+
+/// What a conversion offered for a connection says about itself.
+fn conversion_label(kind: Kind) -> String {
+    match kind {
+        Kind::ToFloat => String::from("To f32 · may lose precision"),
+        other => [other.title(), " · faults when it does not fit"].concat(),
+    }
+}

@@ -107,7 +107,7 @@ fn role_of(symbols: &Symbols, node: &Node, symbol: SymbolId) -> Option<Role> {
         Kind::Switch(_) => Some(Role::Branch),
         Kind::Equal(_) => Some(Role::Compare),
         Kind::Emit(_) => Some(Role::Emit),
-        Kind::Handler(_) => Some(Role::Handle),
+        Kind::Handler(_) | Kind::Await(_) => Some(Role::Handle),
         Kind::Expand(_) => Some(Role::Expansion),
         Kind::Inputs(_) | Kind::Outputs(_) => Some(Role::Tunnel),
         _ => Some(Role::Value),

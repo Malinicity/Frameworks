@@ -7,7 +7,7 @@
 //! after the wait, so no coroutine, no state enum and no interpreter is
 //! involved: each part is an ordinary function.
 
-use crate::ir::{Block, BlockId, Function, LocalId, Term, Variant};
+use crate::ir::{Awaited, Block, BlockId, Function, LocalId, Term, Variant};
 use crate::live::Live;
 use crate::refusal::Refusal;
 use crate::structure::successors;
@@ -20,6 +20,17 @@ pub(super) fn cut(
     resumes: &[BlockId],
     handler: u32,
 ) -> Result<Vec<Function>, Refusal> {
+    let mut signals = BTreeMap::new();
+    for block in &function.blocks {
+        if let Term::Wait {
+            awaited: Awaited::Signal(signal),
+            part,
+            ..
+        } = &block.term
+        {
+            signals.insert(*part, *signal);
+        }
+    }
     let live = Live::of(&function)?;
     let receiver = function.params.first().copied();
     let mut captured: Vec<Vec<LocalId>> = Vec::new();
@@ -59,7 +70,12 @@ pub(super) fn cut(
         let mut params: Vec<LocalId> = receiver.into_iter().collect();
         params.extend(list.iter().copied());
         let part = crate::origin::number(at + 1);
-        let variant = Variant::Resume { handler, part };
+        let signal = signals.get(&part).copied();
+        let variant = Variant::Resume {
+            handler,
+            part,
+            signal,
+        };
         parts.push(extract(&function, *block, params, variant)?);
     }
     Ok(parts)

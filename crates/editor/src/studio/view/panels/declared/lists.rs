@@ -207,6 +207,7 @@ impl Studio {
         for signal in &symbols.signals {
             kinds.push((labelled("Emit ", &signal.name), Kind::Emit(signal.id)));
             kinds.push((labelled("On ", &signal.name), Kind::Handler(signal.id)));
+            kinds.push((labelled("Await ", &signal.name), Kind::Await(signal.id)));
         }
         for import in &symbols.imports {
             for member in &import.members {

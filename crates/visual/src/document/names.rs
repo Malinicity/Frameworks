@@ -2,7 +2,7 @@
 
 use super::Dialect;
 use super::values::{read_type, write_type};
-use crate::graph::{DataType, Kind, Operation, Pin, SymbolId, Target};
+use crate::graph::{DataType, Kind, Operation, Pin, Relation, SymbolId, Target};
 
 pub(super) const TYPES: [(DataType, &str); 4] = [
     (DataType::Float, "f32"),
@@ -12,7 +12,7 @@ pub(super) const TYPES: [(DataType, &str); 4] = [
 ];
 
 /// Kinds that exist from schema 3 on and carry no reference.
-const TYPED_KINDS: [(Kind, &str); 8] = [
+const TYPED_KINDS: [(Kind, &str); 22] = [
     (Kind::Literal(DataType::Float), "literal-f32"),
     (Kind::Literal(DataType::Integer), "literal-i64"),
     (Kind::Literal(DataType::Boolean), "literal-bool"),
@@ -21,6 +21,20 @@ const TYPED_KINDS: [(Kind, &str); 8] = [
     (Kind::SubtractInteger, "subtract-i64"),
     (Kind::MultiplyInteger, "multiply-i64"),
     (Kind::ToFloat, "to-f32"),
+    (Kind::DivideInteger, "divide-i64"),
+    (Kind::RemainderInteger, "remainder-i64"),
+    (Kind::Divide, "divide-f32"),
+    (Kind::Remainder, "remainder-f32"),
+    (Kind::DivideOrInteger, "divide-or-i64"),
+    (Kind::DivideOr, "divide-or-f32"),
+    (Kind::Truncate, "truncate-f32"),
+    (Kind::Floor, "floor-f32"),
+    (Kind::Ceiling, "ceiling-f32"),
+    (Kind::Round, "round-f32"),
+    (Kind::Not, "not"),
+    (Kind::And, "and"),
+    (Kind::Or, "or"),
+    (Kind::CancelWaits, "cancel-waits"),
 ];
 
 type Referring = fn(SymbolId) -> Kind;
@@ -35,7 +49,7 @@ const REFERRING: [(Referring, &str); 5] = [
 ];
 
 /// Kinds that refer to a declaration and exist from schema 4 on.
-const EXTENDED: [(Referring, &str); 11] = [
+const EXTENDED: [(Referring, &str); 12] = [
     (Kind::Make, "make="),
     (Kind::Break, "break="),
     (Kind::Field, "field="),
@@ -44,6 +58,7 @@ const EXTENDED: [(Referring, &str); 11] = [
     (Kind::Equal, "equal="),
     (Kind::Emit, "emit="),
     (Kind::Handler, "handler="),
+    (Kind::Await, "await="),
     (Kind::Expand, "expand="),
     (Kind::Inputs, "inputs="),
     (Kind::Outputs, "outputs="),
@@ -67,6 +82,41 @@ const OPERATIONS: [(Operation, &str); 10] = [
     (Operation::Difference, "difference:"),
 ];
 
+const SELECT: &str = "select:";
+const RELATE: &str = "relate:";
+
+/// Kinds that carry a primitive type: a selection of one type, or a
+/// comparison of two numbers.
+fn parametric(word: &str, dialect: Dialect) -> Option<Kind> {
+    if let Some(ty) = word.strip_prefix(SELECT) {
+        let ty = read_type(ty, dialect).filter(|ty| ty.is_primitive())?;
+        return Some(Kind::Select(ty));
+    }
+    let (relation, ty) = word.strip_prefix(RELATE)?.split_once(':')?;
+    let ty = read_type(ty, dialect)?;
+    let relation = Relation::ALL
+        .into_iter()
+        .find(|candidate| candidate.word() == relation)?;
+    matches!(ty, DataType::Integer | DataType::Float).then_some(Kind::Relate(relation, ty))
+}
+
+fn write_parametric(kind: Kind, out: &mut String) -> bool {
+    match kind {
+        Kind::Select(ty) => {
+            out.push_str(SELECT);
+            write_type(ty, out);
+        }
+        Kind::Relate(relation, ty) => {
+            out.push_str(RELATE);
+            out.push_str(relation.word());
+            out.push(':');
+            write_type(ty, out);
+        }
+        _ => return false,
+    }
+    true
+}
+
 fn referring(table: &[(Referring, &str)], word: &str) -> Option<Kind> {
     table.iter().find_map(|(make, prefix)| {
         let id = canonical(word.strip_prefix(prefix)?)?;
@@ -78,6 +128,7 @@ fn referring(table: &[(Referring, &str)], word: &str) -> Option<Kind> {
 pub(super) fn kind(word: &str, dialect: Dialect) -> Option<Kind> {
     let older = value(&KINDS, word)
         .or_else(|| value(&TYPED_KINDS, word))
+        .or_else(|| parametric(word, dialect))
         .or_else(|| referring(&REFERRING, word));
     if older.is_some() || !dialect.extended() {
         return older;
@@ -106,6 +157,9 @@ pub(super) fn kind(word: &str, dialect: Dialect) -> Option<Kind> {
 
 /// Append the name of `kind`. False if it has none.
 pub(super) fn write_kind(kind: Kind, out: &mut String) -> bool {
+    if write_parametric(kind, out) {
+        return true;
+    }
     if let Some(word) = name(&KINDS, kind).or_else(|| name(&TYPED_KINDS, kind)) {
         out.push_str(word);
         return true;
@@ -192,7 +246,7 @@ pub(super) const KINDS: [(Kind, &str); 16] = [
     (Kind::Macro, "macro"),
 ];
 
-pub(super) const PINS: [(Pin, &str); 20] = [
+pub(super) const PINS: [(Pin, &str); 21] = [
     (Pin::Enter, "enter"),
     (Pin::Next, "next"),
     (Pin::Amount, "amount"),
@@ -213,6 +267,7 @@ pub(super) const PINS: [(Pin, &str); 20] = [
     (Pin::Found, "found"),
     (Pin::Item, "item"),
     (Pin::Target, "target"),
+    (Pin::Fallback, "fallback"),
 ];
 
 pub(super) const TARGETS: [(Target, &str); 3] = [

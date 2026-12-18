@@ -8,7 +8,7 @@
 //! that ties a statement to the node it came from.
 
 use crate::origin::{SiteId, Sites};
-use visual::graph::{Operation, SymbolId};
+use visual::graph::{Operation, Relation, SymbolId};
 
 /// A declaration of one of the documents of the compilation.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -72,11 +72,25 @@ pub enum Const {
     Map(Ty, Ty, Vec<(Const, Const)>),
 }
 
+/// How an `f32` becomes whole before it is an `i64`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Rounding {
+    Truncate,
+    Floor,
+    Ceiling,
+    /// To the nearest; halves go away from zero.
+    Nearest,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Arithmetic {
     Add,
     Subtract,
     Multiply,
+    /// Toward zero for `i64`. A zero divisor is a fault.
+    Divide,
+    /// With the sign of the dividend. A zero divisor is a fault.
+    Remainder,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -88,6 +102,13 @@ pub enum Rvalue {
     /// `f32` arithmetic; a result that is not finite is a fault.
     Float(Arithmetic, Atom, Atom),
     ToFloat(Atom),
+    /// `Divide` of the first by the second; the third is the result for a zero divisor.
+    DivideOr(Atom, Atom, Atom),
+    /// `f32` to `i64` after rounding; a value that does not fit is a fault.
+    ToInt(Rounding, Atom),
+    Not(Atom),
+    /// A comparison of two numbers of one type.
+    Compare(Relation, Atom, Atom),
     EnumEqual(Atom, Atom),
     /// A structure from one atom per field, in declaration order.
     Make(Qual, Vec<Atom>),
@@ -95,6 +116,15 @@ pub enum Rvalue {
     With(Qual, SymbolId, Atom, Atom),
     /// A member of the object the atom refers to; a fault when it is null or gone.
     Member(Qual, SymbolId, Atom),
+}
+
+/// What a wait is for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Awaited {
+    /// Some seconds of the owner's time.
+    Time(Atom),
+    /// The next emission of a signal of the owner.
+    Signal(SymbolId),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -144,6 +174,12 @@ pub enum Stmt {
         args: Vec<Atom>,
         site: SiteId,
     },
+    /// Cancel every continuation the instance has waiting.
+    CancelWaits {
+        class: Qual,
+        receiver: Atom,
+        site: SiteId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -160,11 +196,11 @@ pub enum Term {
         arms: Vec<(Qual, SymbolId, BlockId)>,
     },
     Return(Vec<Atom>),
-    /// Suspend the activation for `seconds` of the owner's time. What the
+    /// Suspend the activation until `awaited`. What the
     /// activation still needs is moved into the owner and handed to the
     /// function that continues it, `part` of this handler.
     Wait {
-        seconds: Atom,
+        awaited: Awaited,
         part: u32,
         captured: Vec<LocalId>,
         site: SiteId,
@@ -201,7 +237,11 @@ pub enum Variant {
     /// the handlers of the declaring function.
     Handler { index: u32, signal: SymbolId },
     /// What a handler does after one of its waits.
-    Resume { handler: u32, part: u32 },
+    Resume {
+        handler: u32,
+        part: u32,
+        signal: Option<SymbolId>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -292,6 +332,8 @@ pub struct Program {
     pub classes: Vec<Class>,
     pub functions: Vec<Function>,
     pub sites: Sites,
+    /// Operations that fault whenever they are evaluated, on a side that may not run.
+    pub warnings: Vec<SiteId>,
 }
 
 impl Program {

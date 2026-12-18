@@ -164,6 +164,31 @@ fn an_integer_dropped_on_a_float_input_offers_the_converter() -> Outcome {
 }
 
 #[test]
+fn a_float_dropped_on_an_integer_input_offers_each_way_to_make_it_whole() -> Outcome {
+    let mut studio = empty()?;
+    let real = add(&mut studio, Kind::Literal(DataType::Float))?;
+    let sum = add(&mut studio, Kind::AddInteger)?;
+    let (tab, revision) = now(&studio);
+    let (from, to) = (end(real, Pin::Value), end(sum, Pin::Left));
+    let place = here();
+    act(
+        &mut studio,
+        WireAct::Refused {
+            tab,
+            revision,
+            from,
+            to,
+            place,
+        },
+    );
+    let kinds = [Kind::Truncate, Kind::Floor, Kind::Ceiling, Kind::Round];
+    assert_eq!(offered(&studio), kinds);
+    choose(&mut studio, Kind::Floor)?;
+    assert_eq!(counts(&studio), (3, 2));
+    Ok(())
+}
+
+#[test]
 fn types_with_no_registered_conversion_are_refused_in_words() -> Outcome {
     let mut studio = empty()?;
     let flag = add(&mut studio, Kind::Boolean)?;

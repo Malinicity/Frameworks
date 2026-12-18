@@ -539,3 +539,37 @@ fn oversized_input_is_rejected_before_parsing() -> Outcome {
     assert_eq!(rejected(&long)?, Problem::LineTooLong);
     Ok(())
 }
+
+#[test]
+fn every_catalog_kind_survives_a_round_trip_under_a_name_of_its_own() -> Outcome {
+    let kinds: Vec<Kind> = Kind::ALL.into_iter().chain(Kind::GENERAL).collect();
+    let mut session = Session::new(128, 512).map_err(graph)?;
+    for (index, kind) in kinds.iter().enumerate() {
+        add(&mut session, *kind, i32::try_from(index)? * 10, 0)?;
+    }
+    let original = document(&session)?;
+    let text = encode(&original).map_err(format)?;
+    let parsed = decode(&text).map_err(format)?;
+    assert_eq!(parsed, original);
+    let first = parsed.graphs.first().ok_or(Failure("graph"))?;
+    let restored = Session::restore(&first.data, 128, 512).map_err(import)?;
+    assert!(
+        restored
+            .graph()
+            .nodes()
+            .map(Node::kind)
+            .eq(kinds.iter().copied())
+    );
+    // No two kinds share the word a document writes for them.
+    let words: Vec<&str> = text
+        .lines()
+        .filter(|line| line.starts_with("node "))
+        .filter_map(|line| line.split(' ').nth(2))
+        .collect();
+    let mut unique = words.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(words.len(), kinds.len());
+    assert_eq!(unique.len(), kinds.len());
+    Ok(())
+}

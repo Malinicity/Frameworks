@@ -3,6 +3,7 @@
 mod documents;
 mod graphs;
 mod merge;
+mod settings;
 
 use super::{action, line};
 use crate::access::button;
@@ -116,6 +117,7 @@ impl Studio {
             Dialog::Merge(review) => merge::review(review, buttons),
             Dialog::Connect(list) => graphs::connections(list, buttons),
             Dialog::GraphName(form) => graphs::name_form(form),
+            Dialog::Settings(form) => settings::preferences(form),
             Dialog::DeleteGraph { tab } => self.deletion(*tab, buttons),
             Dialog::Impact { plan, .. } => graphs::impact(plan.impact(), buttons),
             Dialog::Notice {

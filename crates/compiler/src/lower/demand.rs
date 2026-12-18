@@ -9,7 +9,7 @@
 use super::consts::constant;
 use super::frames::FrameId;
 use super::function::Builder;
-use crate::ir::{Arithmetic, Atom, Rvalue, Stmt, Ty};
+use crate::ir::{Arithmetic, Atom, Rounding, Rvalue, Stmt, Ty};
 use crate::origin::Origin;
 use crate::refusal::{Reason, Refusal, Unsupported};
 use visual::graph::{DataType, Kind, Literal, NodeId, Operation, Pin, ValueType};
@@ -70,7 +70,7 @@ impl Builder<'_, '_> {
         Ok(atom)
     }
 
-    fn assign(&mut self, ty: Ty, value: Rvalue, site: crate::origin::SiteId) -> Atom {
+    pub(super) fn assign(&mut self, ty: Ty, value: Rvalue, site: crate::origin::SiteId) -> Atom {
         let dst = self.temp(ty);
         self.emit(Stmt::Assign { dst, value, site });
         Atom::Local(dst)
@@ -90,6 +90,19 @@ impl Builder<'_, '_> {
             Kind::AddInteger => self.integer(frame, from, Arithmetic::Add, site),
             Kind::SubtractInteger => self.integer(frame, from, Arithmetic::Subtract, site),
             Kind::MultiplyInteger => self.integer(frame, from, Arithmetic::Multiply, site),
+            Kind::DivideInteger => self.integer(frame, from, Arithmetic::Divide, site),
+            Kind::RemainderInteger => self.integer(frame, from, Arithmetic::Remainder, site),
+            Kind::Divide => self.real(frame, from, Arithmetic::Divide, site),
+            Kind::Remainder => self.real(frame, from, Arithmetic::Remainder, site),
+            Kind::DivideOrInteger => self.divide_or(frame, from, DataType::Integer, site),
+            Kind::DivideOr => self.divide_or(frame, from, DataType::Float, site),
+            Kind::Truncate => self.whole(frame, from, Rounding::Truncate, site),
+            Kind::Floor => self.whole(frame, from, Rounding::Floor, site),
+            Kind::Ceiling => self.whole(frame, from, Rounding::Ceiling, site),
+            Kind::Round => self.whole(frame, from, Rounding::Nearest, site),
+            Kind::Not => self.not(frame, from, site),
+            Kind::Relate(relation, _) => self.compare(frame, from, relation, site),
+            kind @ (Kind::And | Kind::Or | Kind::Select(_)) => self.lazy(frame, from, kind, site),
             Kind::Add => self.real(frame, from, Arithmetic::Add, site),
             Kind::Subtract => self.real(frame, from, Arithmetic::Subtract, site),
             Kind::Multiply => self.real(frame, from, Arithmetic::Multiply, site),
@@ -128,30 +141,6 @@ impl Builder<'_, '_> {
             Kind::Function | Kind::Macro => Err(self.refuse(frame, from, Unsupported::Placeholder)),
             _ => Err(Refusal::internal("value read before its node ran")),
         }
-    }
-
-    fn integer(
-        &mut self,
-        frame: FrameId,
-        from: NodeId,
-        op: Arithmetic,
-        site: crate::origin::SiteId,
-    ) -> Result<Atom, Refusal> {
-        let left = self.demand(frame, from, Pin::Left)?;
-        let right = self.demand(frame, from, Pin::Right)?;
-        Ok(self.assign(Ty::Int, Rvalue::Int(op, left, right), site))
-    }
-
-    fn real(
-        &mut self,
-        frame: FrameId,
-        from: NodeId,
-        op: Arithmetic,
-        site: crate::origin::SiteId,
-    ) -> Result<Atom, Refusal> {
-        let left = self.demand(frame, from, Pin::Left)?;
-        let right = self.demand(frame, from, Pin::Right)?;
-        Ok(self.assign(Ty::Float, Rvalue::Float(op, left, right), site))
     }
 
     fn read(
