@@ -176,3 +176,25 @@ fn moving_every_node_changes_nothing_the_compiler_produces() -> Outcome {
     assert_eq!(before.map, after.map);
     Ok(())
 }
+
+#[test]
+fn a_list_grown_in_a_loop_is_pushed_where_it_lives_and_not_moved_around_it() -> Outcome {
+    let text = function_text("fill")?;
+    assert!(text.contains(".push("), "{text}");
+    assert!(!text.contains("list_append("), "{text}");
+    Ok(())
+}
+
+#[test]
+fn a_value_that_is_assigned_is_not_wrapped_in_parentheses_rustc_warns_about() -> Outcome {
+    for name in ["guarded", "lenient", "strict"] {
+        let text = function_text(name)?;
+        for line in text.lines() {
+            let wrapped = line
+                .split_once(" = (")
+                .is_some_and(|(_, rest)| rest.ends_with(");") && !rest.contains(','));
+            assert!(!wrapped, "{name}: {line}\n{text}");
+        }
+    }
+    Ok(())
+}

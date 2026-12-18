@@ -94,7 +94,7 @@ pub(super) fn statement(
             }
             let dst = cx.local(*dst);
             let text = assign(cx, value, &atoms, live, site.number());
-            w.site_line(site, &[&dst, " = ", &text, ";"].concat());
+            w.site_line(site, &[&dst, " = ", ty::bare(&text), ";"].concat());
         }
         Stmt::SetMember { class, field, .. } => {
             let object = [
@@ -229,7 +229,7 @@ pub(super) fn statement(
                 .function(*target)
                 .filter(|held| super::body::leaf(held))
             {
-                let probe = ["support::probe(", &held.site.number().to_string(), ")?;"].concat();
+                let probe = ["_activation.probe(", &held.site.number().to_string(), ")?;"].concat();
                 w.site_line(site, &probe);
             }
             w.site_line(site, &[binding.as_str(), call.as_str()].concat());

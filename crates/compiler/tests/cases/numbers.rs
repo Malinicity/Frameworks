@@ -243,7 +243,10 @@ fn a_nonzero_constant_divisor_needs_no_check() -> Outcome {
     let generated = compiled(&body.fixture)?.map_err(|refusal| refusal.to_string())?;
     let text = functions(&generated)?;
     assert!(!text.contains("support::divide("));
-    assert!(text.contains(" / 2_i64)"), "{text}");
+    assert!(
+        text.contains(" = p1 / 2_i64;") || text.contains(" / 2_i64;"),
+        "{text}"
+    );
     Ok(())
 }
 

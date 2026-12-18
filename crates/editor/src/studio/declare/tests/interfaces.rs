@@ -92,6 +92,63 @@ fn compiling_a_document_that_imports_a_class_finds_the_document_that_declares_it
 }
 
 #[test]
+fn a_document_whose_import_is_not_there_is_refused_and_not_compiled_without_it() -> Outcome {
+    let (studio, _) = importing()?;
+    let document = studio.workspace.document().ok_or(GraphError::Unresolved)?;
+    let refusal = match compiler::Input::capture(document.authoring(), |_| None) {
+        Ok(_) => return Err(GraphError::Unresolved),
+        Err(refusal) => refusal,
+    };
+    assert_eq!(refusal.reason.id(), "FC0001");
+    Ok(())
+}
+
+#[test]
+fn a_taken_interface_that_its_class_has_outgrown_is_refused_at_compile() -> Outcome {
+    use crate::studio::{Message, build::Msg};
+    let (mut studio, import) = importing()?;
+    act(&mut studio, Act::TakeMembers(import));
+    let importing_key = studio.workspace.active.document();
+    let (source, class) = {
+        let document = studio.workspace.document().ok_or(GraphError::Unresolved)?;
+        let import = document
+            .authoring()
+            .symbols()
+            .imports
+            .first()
+            .ok_or(GraphError::Unresolved)?;
+        (import.document, import.symbol)
+    };
+    let declaring = studio
+        .workspace
+        .documents()
+        .iter()
+        .find(|document| document.id() == source)
+        .map(|document| document.key())
+        .ok_or(GraphError::Unresolved)?;
+    studio.workspace.activate(declaring);
+    drop(studio.shown(""));
+    studio.follow_declarations();
+    act(&mut studio, Act::Create(NewSymbol::ClassMember(class)));
+    studio.workspace.activate(importing_key);
+    drop(studio.update(Message::Build(Msg::Compile)));
+    assert!(
+        studio.build.generated.is_none(),
+        "a stale interface compiled"
+    );
+    assert!(
+        studio
+            .build
+            .lines
+            .iter()
+            .any(|line| line.text.contains("FC0002")),
+        "{:?}",
+        studio.build.lines
+    );
+    Ok(())
+}
+
+#[test]
 fn a_build_is_stale_when_a_document_it_imports_changes() -> Outcome {
     use crate::studio::{Message, build::Msg};
     let (mut studio, _) = importing()?;

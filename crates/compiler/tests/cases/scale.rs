@@ -3,6 +3,7 @@
 use super::support::{Fixture, Made, Outcome, port};
 use compiler::{Input, compile};
 use std::time::Instant;
+use visual::authoring::Authoring;
 use visual::graph::{Kind, Literal, Pin};
 
 const LINKS: usize = 300;
@@ -26,6 +27,18 @@ fn document(functions: usize) -> Made<Fixture> {
         }
         fixture.connect_in(f.graph, previous, (ret, out))?;
         fixture.connect_in(f.graph, (f.entry, Pin::Next), (ret, Pin::Enter))?;
+        // The history of a document holds 16,384 steps and a function of this
+        // size takes about 900: saving and reopening the document starts a new
+        // one, as an author does, so that a document of ten thousand nodes can
+        // be made.
+        if at % 8 == 7 {
+            let saved = fixture
+                .authoring
+                .snapshot()
+                .map_err(|_| "the document did not save")?;
+            fixture.authoring =
+                Authoring::restore(&saved).map_err(|_| "the document did not reopen")?;
+        }
     }
     Ok(fixture)
 }
@@ -34,7 +47,7 @@ fn document(functions: usize) -> Made<Fixture> {
 fn compiling_grows_in_step_with_the_document_and_the_sizes_are_recorded() -> Outcome {
     let mut record = String::new();
     let mut previous = None;
-    for functions in [1, 3, 10] {
+    for functions in [1, 3, 10, 33] {
         let fixture = document(functions)?;
         let nodes = functions * (LINKS + 2);
         let started = Instant::now();

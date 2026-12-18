@@ -1,3 +1,4 @@
-nodes 302: compile 9 ms, generated 38609 bytes
-nodes 906: compile 20 ms, generated 77449 bytes
-nodes 3020: compile 86 ms, generated 215419 bytes
+nodes 302: compile 8 ms, generated 42437 bytes
+nodes 906: compile 21 ms, generated 81277 bytes
+nodes 3020: compile 86 ms, generated 219247 bytes
+nodes 9966: compile 458 ms, generated 672945 bytes
