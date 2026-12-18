@@ -8,8 +8,10 @@
 //! operands of the types it is defined for.
 
 use crate::ir::{Arithmetic, Atom, Callee, Function, LocalId, Program, Rvalue, Stmt, Term, Ty};
+use crate::live::Live;
 use crate::refusal::Refusal;
 
+mod collect;
 #[cfg(test)]
 mod tests;
 
@@ -60,6 +62,12 @@ fn check(program: &Program, function: &Function) -> Result<(), Refusal> {
             statement(program, function, stmt)?;
         }
         terminator(function, &block.term)?;
+    }
+    // Nothing may be read on a path where it was not written first.
+    let live = Live::of(function)?;
+    let entry = live.entry(function.entry);
+    if entry.is_some_and(|read| read.iter().any(|id| !function.params.contains(id))) {
+        return Err(bad("a local that is read before it is written"));
     }
     Ok(())
 }
@@ -162,15 +170,9 @@ fn statement(program: &Program, function: &Function, stmt: &Stmt) -> Result<(), 
             }
             Ok(())
         }
-        Stmt::Collect { dsts, args, .. } => {
-            for dst in dsts.iter().flatten() {
-                local_ty(function, *dst)?;
-            }
-            for atom in args {
-                atom_ty(function, *atom)?;
-            }
-            Ok(())
-        }
+        Stmt::Collect {
+            dsts, args, op, ty, ..
+        } => collect::check(function, *op, ty, dsts, args),
         Stmt::Call {
             dsts, callee, args, ..
         } => {

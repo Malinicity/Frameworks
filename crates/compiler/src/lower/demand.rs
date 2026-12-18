@@ -10,9 +10,14 @@ use super::consts::constant;
 use super::frames::FrameId;
 use super::function::Builder;
 use crate::ir::{Arithmetic, Atom, Rvalue, Stmt, Ty};
-use crate::refusal::{Refusal, Unsupported};
+use crate::origin::Origin;
+use crate::refusal::{Reason, Refusal, Unsupported};
 use visual::graph::{DataType, Kind, Literal, NodeId, Operation, Pin, ValueType};
 use visual::semantic::Scope;
+
+/// How many pure nodes may feed one another in a chain. Each level takes
+/// several stack frames, in a debug build too, on a thread of 1 MiB or more.
+const MAX_VALUE_DEPTH: u32 = 400;
 
 impl Builder<'_, '_> {
     /// The value of the data input `pin` of `node`: what feeds it, or the
@@ -48,7 +53,19 @@ impl Builder<'_, '_> {
         if let Some(found) = self.memo.get(&(frame, from, out)) {
             return Ok(*found);
         }
-        let atom = self.evaluate(frame, from, out)?;
+        // Values are worked out by recursion: a chain of pure nodes as long as
+        // the document allows must be refused, not overflow the stack of the
+        // thread that compiles.
+        if self.depth >= MAX_VALUE_DEPTH {
+            let graph = self.frames.get(frame)?.graph;
+            let through = self.frames.through(frame)?;
+            let origin = Origin::node(self.doc.authoring.id(), graph, from, &through);
+            return Err(Refusal::at(Reason::TooLarge, origin));
+        }
+        self.depth += 1;
+        let evaluated = self.evaluate(frame, from, out);
+        self.depth -= 1;
+        let atom = evaluated?;
         self.memo.insert((frame, from, out), atom);
         Ok(atom)
     }

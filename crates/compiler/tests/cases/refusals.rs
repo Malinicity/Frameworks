@@ -190,6 +190,15 @@ fn a_name_the_engine_would_see_rewritten_is_refused() -> Outcome {
 }
 
 #[test]
+fn a_function_cannot_take_the_name_of_a_method_the_facade_adds() -> Outcome {
+    for name in ["fault_kind", "fault_site"] {
+        let fixture = named_functions(&[name])?;
+        assert_eq!(refused(&fixture)?.0, "FC0015", "{name}");
+    }
+    Ok(())
+}
+
+#[test]
 fn two_names_the_engine_would_see_as_one_are_refused() -> Outcome {
     // `type` is a word of Rust, so it is `type_` for the engine; so is `type_`.
     let fixture = named_functions(&["type", "type_"])?;
@@ -208,5 +217,51 @@ fn a_function_called_like_a_word_of_rust_is_compiled() -> Outcome {
         .find(|file| file.path == "src/facade.rs")
         .ok_or("no facade")?;
     assert!(facade.text.contains("fn type_("), "{}", facade.text);
+    Ok(())
+}
+
+/// A function of one integer whose result is `a + a + … + a`, `links` times:
+/// a chain of pure nodes that lowering works out one inside the other.
+fn chained(links: usize) -> Made<Fixture> {
+    let int = |name: &str| port(name, Literal::Integer(0));
+    let mut fixture = Fixture::new(5)?;
+    let mut f = fixture.function("chain", vec![int("a")], vec![int("r")])?;
+    let ret = fixture.returns(&mut f)?;
+    let input = fixture.port_of(f.id, true, 0)?;
+    let out = fixture.port_of(f.id, false, 0)?;
+    let mut previous = (f.entry, input);
+    for _ in 0..links {
+        let node = fixture.place_in(f.graph, Kind::AddInteger)?;
+        fixture.connect_in(f.graph, previous, (node, Pin::Left))?;
+        fixture.connect_in(f.graph, (f.entry, input), (node, Pin::Right))?;
+        previous = (node, Pin::Result);
+    }
+    fixture.connect_in(f.graph, previous, (ret, out))?;
+    fixture.connect_in(f.graph, (f.entry, Pin::Next), (ret, Pin::Enter))?;
+    Ok(fixture)
+}
+
+#[test]
+fn a_chain_of_pure_nodes_longer_than_the_compiler_can_follow_is_refused_at_a_node() -> Outcome {
+    // Compiled on a thread with the smallest stack a program may have: the
+    // refusal must come from the bound, not from the stack.
+    let outcome = std::thread::Builder::new()
+        .stack_size(1024 * 1024)
+        .spawn(|| -> Result<(String, bool), String> {
+            let held = chained(1_200).map_err(|error| error.to_string())?;
+            let (id, origin) = refused(&held).map_err(|error| error.to_string())?;
+            Ok((id, matches!(origin, Some(Origin::Node { .. }))))
+        })?
+        .join()
+        .map_err(|_| "the compiler overflowed its stack")??;
+    assert_eq!(outcome, (String::from("FC0009"), true));
+    Ok(())
+}
+
+#[test]
+fn a_chain_within_the_bound_compiles() -> Outcome {
+    let fixture = chained(300)?;
+    let input = Input::capture(&fixture.authoring, |_| None)?;
+    compile(&input)?;
     Ok(())
 }

@@ -1343,13 +1343,13 @@ Refused, by id, never dropped: sample gameplay nodes and `Death/Health/Damage/Se
 - The debugger's step stops at the next line of the same generated file and continues running when execution leaves generated code. Stepping into a call is not offered. Release libraries carry public symbols only, so breakpoints need a debug generation.
 - Locals other than a word-sized one cannot be read; an unavailable value is reported as such.
 - Inheritance, document-level state and signals, cross-document class use and non-scalar signal parameters are refused, not compiled.
-- The build and Run read the engine from `GDRUST_GODOT_BIN` (gdext's own variable, inherited by Cargo); the editor has no setting for it yet. Without it Build fails with Cargo's message and Run says what to set.
+- The build and Run read the engine from `GDRUST_GODOT_BIN` (gdext's own variable, inherited by Cargo) and the game from `FRAMEWORKS_PROJECT`; the editor has no settings screen for either yet. Without it Build fails with Cargo's message and Run says what to set.
 - Compile and Build in the editor were verified by unit tests (refusal path, profile, cancel); Run was also driven in the real editor window (below).
 - `cargo test --locked --workspace` runs the native tests, so it needs `GDRUST_GODOT_BIN` and a Windows MSVC machine; the first release build of the generated crate takes about a minute.
 
 ### Run and debug from the editor
 
-Run builds first when the document in front is not built, writes a project the editor owns (`<state>/run`: `project.godot`, a scene whose script adds one instance of every node class the library registers and, when the document has a function called `start` with no parameters, calls it), installs the built generation and starts the engine under `debugger::Session`. The game stops before the first node marked with a breakpoint acts; the Debugger tab shows the reason, the function, the generated line, the instance id when the frame holds it, and leads to the node. Pause is a flag read by the session thread (a run has no time limit), so the interface never blocks; Stop ends the game.
+Run builds first when the document in front is not built, installs the built generation into the project named by `FRAMEWORKS_PROJECT` (its own main scene runs) or, when none is named, into a sandbox project the editor owns (`<state>/run`: `project.godot`, a scene whose script adds one instance of every node class the library registers and, when the document has a function called `start` with no parameters, calls it), and starts the engine under `debugger::Session`. The game stops before the first node marked with a breakpoint acts; the Debugger tab shows the reason, the function, the generated line, the instance id when the frame holds it, and leads to the node. Pause is a flag read by the session thread (a run has no time limit), so the interface never blocks; Stop ends the game.
 
 Defects found while wiring it: a Run that the compiler refused stayed "waiting for the build" forever (regression test `run_without_a_compilable_document_gives_up_instead_of_waiting_for_a_build`, red then green); a pause could only be asked with a time limit, so a game with no end could not be paused from another thread (new `Launch::pause`, test `a_pause_asked_from_another_thread_stops_a_run_that_has_no_end`); the status bar printed "Not built" and "Profile: Debug" as fixed text.
 
@@ -1361,7 +1361,7 @@ Driven by hand in the real editor window (`editor.exe` on the demo document `art
 
 ### Next concrete action
 
-Give the editor a project root and an engine setting of its own, replacing the managed run folder and `GDRUST_GODOT_BIN`.
+Give the editor a settings screen for the engine and for the project to run (today `GDRUST_GODOT_BIN` and `FRAMEWORKS_PROJECT`), and let Run offer the scenes of the project.
 
 ### Performance evidence
 
@@ -1402,7 +1402,66 @@ Audit 7 (same checks again after audit 6's fixes): no new finding. Evidence: `ca
 Still open against section 17 of the specification, with what unblocks each:
 
 - Export of an independent consumer: done for Windows x86_64 in release and debug (see "Blockers and limits"); other platforms and an interactive session of the exported game were not covered.
-- Build identity covers the generated sources and the profile; the lockfile is derived offline from the generated manifest and the toolchain is the one on the machine, so neither is hashed. A tool-chain change is not detected as a new identity.
-- Secondary spans and `children` of rustc diagnostics are not kept (only the primary span and the rendered text), and no junction or reparse-point test exists for publication; mixed-generation refusal rests on the single activation pointer and the `complete` marker, with no dedicated test of a mixed set.
-- Deep-graph stress (1,000 and 10,000 nodes through the compiler) and performance of functions that call other functions were not measured.
+- Build identity: now covers sources, profile, `Cargo.lock`, toolchain, engine and build options (see "Forensic audit of the AOT backend", B01).
+- Secondary spans and children of rustc diagnostics, junction containment and integrity of a generation (manifest, no `complete` marker): done, with tests (B06, B08, E06).
+- Compile time was measured at 302, 906 and 3,020 nodes (`artifacts/retest/aot/compile-scale.log`: 9, 20 and 86 ms in a debug build of the compiler, linear in the nodes). A 10,000-node document could not be authored: the undo history of a document holds 16,384 steps and the test authors through it. Calls between functions were measured (see the audit section).
 - Inheritance and overrides, document-level state and signals, `Compare`/`Constant`/`Boolean` without a value and sample gameplay nodes are refused by id, not compiled.
+
+## Forensic audit of the AOT backend (2026-12-17, second pass)
+
+An external forensic audit listed 8 build findings (B01–B08), 10 compiler and runtime findings (C01–C10) and 8 editor findings (E01–E08), plus coverage and performance gaps. Each was checked against the code before anything was changed; the architecture was kept. Evidence is in `artifacts/retest/aot/`.
+
+### Builder (B01–B08)
+
+- **B01 build identity.** `builder/src/environment.rs` fingerprints `rustc -vV`, `cargo -vV`, the engine (`--version` and size of `GDRUST_GODOT_BIN`) and the build options of the environment (`RUSTFLAGS`, `CARGO_ENCODED_RUSTFLAGS`, `RUSTC*`, `CARGO_BUILD_*`, `CARGO_PROFILE_*`, `CARGO_TARGET_*`). `Store::build` hashes sources, `Cargo.lock` text and that fingerprint into the identity kept in the manifest of a generation; a generation is reused only when the stored identity is equal and its files verify. Unit tests change each ingredient and see a different identity.
+- **B02/B03 only the current request activates.** The worker no longer activates. `Studio::finish_build` compares the document stamp of the request with the stamp of the document and the open documents it imports (`Workspace::build_stamp`); a stale result is reported as `Superseded` and neither activated nor run. Run keeps the stamp it started from. Tests: `a_build_of_a_document_that_changed_is_not_kept_or_run`, `a_library_that_cannot_be_verified_is_never_activated`, `compile_is_not_taken_while_a_build_is_running`.
+- **B04 exit status.** `run()` returns `exited`; a build counts only with Cargo's success, the structured `build-finished` message and an artifact that canonicalizes inside `target`. Read errors of Cargo's output are propagated. Tests `a_process_that_failed_is_not_a_success_even_without_an_error_message` and `a_build_is_not_a_success_without_its_finishing_evidence`. Disclosed: one run of the store test reported a broken source as built; it was never reproduced after the identity rewrite and the triple check stays.
+- **B05 concurrent stores.** `Store::open` takes `store.lock`; it removes `*.tmp` staging only after taking it exclusively, and generation numbers count staging directories. Test `opening_a_store_leaves_the_staging_of_a_live_publication_alone`.
+- **B06 containment.** Generated paths must be plain relative components and every parent is canonicalized inside the crate (junctions and links are refused). `tests/safety.rs`: `..`, absolute, drive and empty paths, and a real junction (red without the check).
+- **B07 installation.** Library and symbols are copied to `<name>.tmp` and renamed; the extension file is replaced the same way; old libraries are removed last. A failed install leaves the project as it was (test).
+- **B08 integrity.** A `manifest` (identity, size and FNV-1a of every file; documented as accident detection, not tamper resistance) replaces the `complete` marker. Activation and installation verify it deeply, reading shallow-checks it. Tests: edited and truncated libraries are not trusted, activated or installed.
+
+### Compiler and runtime (C01–C10)
+
+- **C01 depth contract** (my own earlier optimization). Leaf functions still have no guard, but every call site of one, and the engine facade, calls `support::probe` (same depth and stack checks without counting). Native test `the_boundary_keeps_the_depth_limit_for_leaf_calls…`: `descend(1022)` succeeds and `descend(1023)` faults `Depth` at the leaf call; red (the second expectation fails) with the probe disabled.
+- **C02 real stack limits.** `GetCurrentThreadStackLimits` (one external declaration in the generated support, asked once per thread) replaces the fixed 4 MiB budget on Windows; margin 1 MiB or a quarter of a small stack. The existing large-frame recursion test still faults `Stack` and the engine keeps running. Other platforms keep the 4 MiB budget and are untested.
+- **C03 `Delay(0)`.** `resume_due` snapshots a horizon; continuations armed while it runs wait for the next step. Native test `a_wait_of_no_time_resumes_at_the_next_processing_step_never_in_the_same_one` (red with the horizon disabled: two resumptions shared a frame). Finding while writing it: a wait with nothing live across it generated `Waits<(,)>`, which does not compile; fixed with one tuple helper, covered by the same test.
+- **C04/C05 signals.** The result of `emit_signal` is checked (`Signal` fault); the emitter is revalidated afterwards (`Gone`, never reported); `connect` is idempotent and a refusal is reported with the handler's site. Test `every_listener_hears_a_signal_even_when_one_calls_back_into_the_emitter` (two listeners, one calling back into the emitter, and the node made ready again). Limit: the engine does not allow freeing an emitting object, so the `Gone` path and the `Signal` fault on emission have no native test.
+- **C06 verifier.** `verify/collect.rs` types every collection operation (operand count and types, result types per output); a definite-assignment check (`Live::entry` against the parameters) refuses a local read before any write. Tests in `verify/tests.rs`.
+- **C07/C08 boundary.** Non-finite floats arriving from the engine fault `NotFinite` before any generated code runs; failures are told from legitimate zeros by `Functions.fault_kind()` / `fault_site()`. Native test: `NAN`, `INF`, a real zero, an overflow and a plain call.
+- **C09 multi-output producers.** One `Stmt::Collect` fills every output of the node and each output is memoized for the arrival; `first::a_node_with_two_outputs_is_worked_out_once_per_arrival_however_many_are_read` counts one `list_get` for a node whose two outputs are both read.
+- **C10 recursive lowering.** Chains of pure nodes deeper than 400 are refused with `FC0009` at the node; the compiler runs on a 64 MiB thread. Test: a chain of 1,200 is refused on a 1 MiB thread without overflowing; a chain of 300 compiles.
+
+### Editor and debugging (E01–E08)
+
+- **E01** imports are resolved from the open documents in `compile_front`; test `compiling_a_document_that_imports_a_class_finds_the_document_that_declares_it`.
+- **E02/E03/E04 Run.** `FRAMEWORKS_PROJECT` names the user's own project (it must have a main scene): Run installs the verified generation into it, registers the library without touching anything else, and starts the engine with `--path`, so the project's own main scene runs and nothing is auto-instantiated. Without it Run uses the editor's sandbox project (every node class instantiated, `start` called) and the status says so. Native test `the_main_scene_of_a_project_of_its_own_runs_against_the_installed_library` (real engine, main scene, no `--script`); unit tests for the selection and the registration. **Not done:** a settings screen for the engine and the project; they are environment variables (`GDRUST_GODOT_BIN`, `FRAMEWORKS_PROJECT`). A project of the user's is only started, not imported or exported by the editor.
+- **E05 navigation identity.** `Target` carries the document number from the compiler's origin; a line of Output or a stop of the game brings that document forward (or says it is not open). Breakpoints are read in the document that owns the node. Test `a_target_in_another_document_brings_that_document_forward`.
+- **E06** secondary spans and child diagnostics are kept (`Diagnostic::secondary`, `children`, `Level::Help`).
+- **E07** `Product` holds the `Arc<Generated>` it was built from; Run reads sites from it, not from whatever was compiled last.
+- **E08** Step Into, Step Out, Watches and Instances stay in roadmap step 9; they were not moved here.
+
+### Performance added (same harness, `artifacts/retest/aot/performance.log`)
+
+- A guarded function that calls a leaf (`twice`): about 2.5 ns per call against 0.43 ns for the unguarded handwritten equivalent (ratio about 5.7). This is the price of the depth and stack contract on a call whose body is one addition; the stack limit is now cached per thread. A call through the engine costs hundreds of nanoseconds, so the guard is not what a game will see, but it is not free and is not hidden.
+- Growing a list by `Get → Append → Set` for 1,000 and 10,000 elements: linear (0.73–1.03 ns per element against 0.57–0.84 for `Vec::push`, ratio about 1.25), with no per-element copy of the list: the variable is moved. The audit's concern about whole-member clones is not reproduced for a list held in a local variable; for a member of a class (`Member`) the read is a copy by construction and is not measured.
+- Compile time against document size: `target/compile-scale.log` (see below).
+
+### Coverage that is not a compiler gap
+
+Division, modulo, short-circuit boolean operators, numeric conversions other than `ToFloat`, explicit cancel of a continuation and waiting for a signal have no node in the catalog (`crates/visual/src/graph/kind.rs`), so there is nothing to compile; adding them is a catalog change. Inheritance and overrides are refused by id (`FC0010`), as are document-level state and signals (`FC0011/12`); the Damage/Health samples stay refused.
+
+### Smaller findings of the same pass
+
+- The one `unsafe` call the stack limit needs lives in its own generated module (`native.rs`, a safe wrapper around `GetCurrentThreadStackLimits`); the generated crate is `#![deny(unsafe_code)]` with the exception named on that module and on `unsafe impl ExtensionLibrary` (which gdext requires). Test `nothing_a_node_produced_is_unsafe_and_the_two_unsafe_places_are_named`.
+- `Functions.fault_kind` and `Functions.fault_site` are engine names a function of the document cannot take (`FC0015`, test `a_function_cannot_take_the_name_of_a_method_the_facade_adds`).
+- A cancel whose `kill` was refused while the process still ran used to report a cancellation anyway; it now returns the error. A process that had already ended needs no kill and is not an error.
+- Not measured, stated so it is not mistaken for evidence: the cost per continuation and per signal emission beyond the existing 80,000-wait probe, member collections of a class (`Get → Append → Set` on a member copies it by construction), a 10,000-node document (the authoring history cannot hold it), and any platform other than Windows x86_64.
+
+### Audit record of this pass
+
+Audit 8 (read of the whole diff, then every gate): found and fixed in this pass, beyond the findings above, a wait with nothing live across it that generated invalid Rust (`Waits<(,)>`), an ignored refused `kill`, a possible collision between the facade's new methods and a user's function, and, only because the full workspace suite was run on the final code, a generated crate that did not compile with `#![deny(unsafe_code)]` because the engine's own registration is an `unsafe impl` (the four `debug` tests caught it; the exception now sits on a module of its own).
+
+Audit 9 (consecutive, after audit 8's fixes): no new finding. Evidence on the final code: `cargo fmt --all -- --check` clean, `cargo lint` PASS, `cargo xtask visual` PASS (450-line limit included), `cargo build --locked -p editor` finished, `cargo test --locked --workspace --no-fail-fast` exit 0 with 906 passed, 0 failed, 35 suites (`artifacts/retest/aot/workspace-tests.log`, `workspace-exit.txt`), paired performance `performance.log`, compile scale `compile-scale.log`.
+
+Not covered by any gate and still open: a settings screen for the engine and the project; Step Into/Out, Watches and Instances (roadmap step 9); platforms other than Windows x86_64; a native test of the `Signal` and `Gone` faults (the engine does not let a test provoke them); the cost of a continuation or a signal in a frame; a 10,000-node document; nodes for division, modulo, short-circuit booleans, numeric conversions, signal waits and explicit cancel (not in the catalog).

@@ -86,6 +86,8 @@ pub(super) fn write(w: &mut Writer, program: &Program, names: &Names<'_>) {
     w.line("");
     w.block("#[godot_api]");
     w.open("impl Functions {");
+    w.block("/// Why the last call from the engine on this thread returned the default of\n/// its result without computing it, or an empty text when it did not fail.\n#[func]\nfn fault_kind() -> GString {\n    match support::last_fault() {\n        Some(fault) => GString::from(format!(\"{:?}\", fault.kind).as_str()),\n        None => GString::new(),\n    }\n}");
+    w.block("/// The site of the graph that raised that fault, or -1.\n#[func]\nfn fault_site() -> i64 {\n    support::last_fault().map_or(-1, |fault| i64::from(fault.site))\n}");
     for function in program
         .functions
         .iter()
@@ -133,6 +135,38 @@ pub(super) fn method(
         "#[func]"
     });
     w.open(&["fn ", engine, "(", &params.join(", "), ")", &returns, " {"].concat());
+    let default = match function.results.as_slice() {
+        [] => "return",
+        [_] => "return Default::default()",
+        _ => "return VarArray::new()",
+    };
+    w.line("support::clear_fault();");
+    let site = function.site.number().to_string();
+    // What the engine hands in is checked at the boundary: a float that is not
+    // finite never reaches generated code, which assumes finite values.
+    for id in function.params.iter().skip(skip) {
+        let Some(held) = function.local(*id) else {
+            continue;
+        };
+        if held.ty == Ty::Float {
+            let name = local(function, *id);
+            w.open(&["if !", &name, ".is_finite() {"].concat());
+            let fault = [
+                "support::report(support::Fault { site: ",
+                &site,
+                ", kind: support::FaultKind::NotFinite });",
+            ];
+            w.line(&fault.concat());
+            w.line(&[default, ";"].concat());
+            w.close("}");
+        }
+    }
+    if super::body::leaf(function) {
+        w.open(&["if let Err(fault) = support::probe(", &site, ") {"].concat());
+        w.line("support::report(fault);");
+        w.line(&[default, ";"].concat());
+        w.close("}");
+    }
     let call = [
         "functions::",
         &names.of(function),

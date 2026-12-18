@@ -20,13 +20,21 @@ fn returns(names: &Names<'_>, results: &[Ty]) -> String {
     }
 }
 
+/// A Rust tuple of `items`: `()` for none, `(a,)` for one.
+pub(super) fn tuple(items: &[String]) -> String {
+    if items.is_empty() {
+        String::from("()")
+    } else {
+        ["(", &items.join(", "), ",)"].concat()
+    }
+}
+
 /// Whether the function can start no other activation: it calls no compiled
 /// function, emits no signal, touches no object and waits for nothing. Nothing
-/// can nest inside it, so it has no depth to count and its small fixed frame is
-/// covered by the margin the next guarded entry checks. The one difference a
-/// program can see is at the limit itself: a call of such a function at the
-/// deepest level succeeds where a function with callees would fault.
-fn leaf(function: &Function) -> bool {
+/// can nest inside it, so it has no depth to count and no guard of its own.
+/// Its calls are made through `support::probe`, which checks the depth and the
+/// stack as the guard would, so the limit holds for it as for any function.
+pub(super) fn leaf(function: &Function) -> bool {
     let plain = |stmt: &Stmt| match stmt {
         Stmt::Collect { .. } => true,
         Stmt::Assign { value, .. } => !matches!(value, Rvalue::Member(..)),
@@ -182,7 +190,7 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, live: &Live, node: &Tree) -> Result<()
                 .iter()
                 .map(|local| cx.read(&[Atom::Local(*local)], 0, &none))
                 .collect();
-            let tuple = ["(", &sent.join(", "), ",)"].concat();
+            let tuple = tuple(&sent);
             let number = site.number().to_string();
             let object = [
                 "support::resolve::<",

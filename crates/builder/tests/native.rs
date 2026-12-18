@@ -272,3 +272,164 @@ fn recursion_with_large_frames_faults_on_the_stack_margin_and_the_engine_keeps_r
     );
     Ok(())
 }
+
+const BOUNDARY: &str = r#"extends SceneTree
+func _initialize():
+	print("ROOM ", Functions.descend(1022), " [", Functions.fault_kind(), "]")
+	print("EDGE ", Functions.descend(1023), " [", Functions.fault_kind(), "] ", Functions.fault_site() >= 0)
+	print("SHALLOW ", Functions.descend(5), " [", Functions.fault_kind(), "]")
+	print("NAN ", Functions.scale(3, NAN), " [", Functions.fault_kind(), "]")
+	print("INF ", Functions.scale(3, INF), " [", Functions.fault_kind(), "]")
+	print("ZERO ", Functions.scale(0, 1.5), " [", Functions.fault_kind(), "]")
+	print("BIG ", Functions.square(4294967296), " [", Functions.fault_kind(), "]")
+	print("PLAIN ", Functions.square(3), " [", Functions.fault_kind(), "]")
+	quit()
+"#;
+
+#[test]
+fn the_boundary_keeps_the_depth_limit_for_leaf_calls_refuses_non_finite_floats_and_says_why_it_failed()
+-> Outcome {
+    let project = installed("boundary")?;
+    let printed = run(&project, BOUNDARY)?;
+    for expected in [
+        // 1,023 activations and one leaf call at depth 1,023: inside the limit.
+        "ROOM 1 []",
+        // One more activation: the call of the leaf function is the one that
+        // goes over, exactly as if the leaf had a guard of its own.
+        "EDGE 0 [Depth] true",
+        "SHALLOW 1 []",
+        "NAN 0.0 [NotFinite]",
+        "INF 0.0 [NotFinite]",
+        // A real zero is not a failure.
+        "ZERO 0.0 []",
+        "BIG 0 [Overflow]",
+        "PLAIN 9 []",
+    ] {
+        assert!(
+            printed.contains(expected),
+            "missing `{expected}` in:\n{printed}"
+        );
+    }
+    Ok(())
+}
+
+const STAGES: &str = r#"extends SceneTree
+var actor
+var frames = 0
+func _initialize():
+	actor = Actor.new()
+	root.add_child(actor)
+func _process(_delta):
+	frames += 1
+	print("FRAME ", frames)
+	if frames == 3:
+		actor.pulse()
+	return frames > 12
+"#;
+
+#[test]
+fn a_wait_of_no_time_resumes_at_the_next_processing_step_never_in_the_same_one() -> Outcome {
+    let project = installed("stages")?;
+    let printed = run(&project, STAGES)?;
+    let at = |text: &str| printed.find(text);
+    let (Some(a), Some(b), Some(c)) = (at("stage A"), at("stage B"), at("stage C")) else {
+        return Err(["a stage never ran in:\n", &printed].concat().into());
+    };
+    assert!(a < b && b < c, "{printed}");
+    // A is emitted from a script that ran before the actor in the frame, so
+    // the actor's own next step may be that same frame. What the first
+    // resumption arms is another matter: it waits for a later step.
+    let between = printed.get(b..c).ok_or("no text between the stages")?;
+    assert!(
+        between.contains("FRAME"),
+        "two resumptions shared one processing step: {printed}"
+    );
+    Ok(())
+}
+
+const REENTRY: &str = r#"extends SceneTree
+var actor
+var again = true
+func _initialize():
+	actor = Actor.new()
+	actor.hit.connect(func(amount):
+		print("FIRST ", amount)
+		if again:
+			again = false
+			print("INNER ", actor.hurt(1.0)))
+	actor.hit.connect(func(amount): print("SECOND ", amount))
+	print("OUTER ", actor.hurt(4.0))
+	root.add_child(actor)
+	root.remove_child(actor)
+	root.add_child(actor)
+	print("READY_AGAIN ", actor.hurt(1.0))
+	quit()
+"#;
+
+#[test]
+fn every_listener_hears_a_signal_even_when_one_calls_back_into_the_emitter() -> Outcome {
+    let project = installed("reentry")?;
+    let printed = run(&project, REENTRY)?;
+    let order: Vec<&str> = printed
+        .lines()
+        .filter(|line| {
+            ["FIRST", "SECOND", "INNER", "OUTER", "READY_AGAIN"]
+                .iter()
+                .any(|tag| line.starts_with(tag))
+        })
+        .collect();
+    assert_eq!(
+        order,
+        [
+            "FIRST 4.0",
+            "FIRST 1.0",
+            "SECOND 1.0",
+            "INNER 5.0",
+            "SECOND 4.0",
+            "OUTER 5.0",
+            "FIRST 1.0",
+            "SECOND 1.0",
+            "READY_AGAIN 4.0",
+        ],
+        "{printed}"
+    );
+    assert!(!printed.contains("Frameworks fault"), "{printed}");
+    Ok(())
+}
+
+/// The scene a game of its own starts with: it uses the library the way any
+/// script of a game does and ends itself.
+const MAIN_SCRIPT: &str = "extends Node\nfunc _ready():\n\tprint(\"MAIN ADD \", Functions.add(40, 2))\n\tvar actor = Actor.new()\n\tadd_child(actor)\n\tprint(\"MAIN HURT \", actor.hurt(2.0))\n\tget_tree().quit()\n";
+
+#[test]
+fn the_main_scene_of_a_project_of_its_own_runs_against_the_installed_library() -> Outcome {
+    let project = installed("own")?;
+    fs::write(
+        project.join("project.godot"),
+        "config_version=5\n\n[application]\nconfig/name=\"own\"\nrun/main_scene=\"res://main.tscn\"\n",
+    )?;
+    fs::write(project.join("main.gd"), MAIN_SCRIPT)?;
+    fs::write(
+        project.join("main.tscn"),
+        "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n",
+    )?;
+    fs::create_dir_all(project.join(".godot"))?;
+    fs::write(
+        project.join(".godot/extension_list.cfg"),
+        "res://frameworks_game.gdextension\n",
+    )?;
+    let log = project.join("engine.log");
+    let sink = fs::File::create(&log)?;
+    let status = Command::new(godot()?)
+        .args(["--headless", "--quit-after", "600", "--path"])
+        .arg(&project)
+        .stdin(Stdio::null())
+        .stdout(sink.try_clone()?)
+        .stderr(sink)
+        .status()?;
+    let printed = fs::read_to_string(log)?.replace("\r\n", "\n");
+    assert!(status.success(), "{printed}");
+    assert!(printed.contains("MAIN ADD 42"), "{printed}");
+    assert!(printed.contains("MAIN HURT 8.0"), "{printed}");
+    Ok(())
+}

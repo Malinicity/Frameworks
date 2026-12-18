@@ -45,10 +45,10 @@ fn a_failed_build_keeps_the_last_good_generation_and_points_at_the_node() -> Out
     store.activate(&built.generation)?;
 
     let bad = broken(&good)?;
-    let Err(StoreError::Failed { report, .. }) =
-        store.build(&bad, Profile::Debug, &AtomicBool::new(false))
-    else {
-        return Err("the broken source built".into());
+    let outcome = store.build(&bad, Profile::Debug, &AtomicBool::new(false));
+    let Err(StoreError::Failed { report, .. }) = outcome else {
+        assert!(outcome.is_err(), "the broken source built");
+        return Err("the broken source failed for another reason than rustc".into());
     };
     assert!(!report.success);
     let error = report

@@ -125,12 +125,14 @@ pub(crate) fn program(program: &Program) -> Result<Generated, Refusal> {
         path: String::from("src/facade.rs"),
         text: surface.text,
     });
+    files.push(file("src/native.rs", NATIVE));
     files.push(file("src/lib.rs", LIB));
     files.push(file("Cargo.toml", MANIFEST));
     Ok(Generated { files, map })
 }
 
 const LIB: &str = include_str!("templates/lib.rs.tmpl");
+const NATIVE: &str = include_str!("templates/native.rs.tmpl");
 const MANIFEST: &str = include_str!("templates/Cargo.toml.tmpl");
 
 fn file(path: &str, text: &str) -> SourceFile {

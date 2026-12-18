@@ -155,9 +155,33 @@ pub(super) fn statement(
                 "]);",
             ]
             .concat();
+            let number = site.number().to_string();
+            // The engine may refuse the emission; and whatever the handlers did,
+            // the emitter may no longer exist: then the activation ends, quietly.
+            let refused = [
+                " if sent != godot::global::Error::OK { return Err(support::Fault { site: ",
+                &number,
+                ", kind: support::FaultKind::Signal }); }",
+            ]
+            .concat();
+            let gone = [
+                " if !object.is_instance_valid() { return Err(support::Fault { site: ",
+                &number,
+                ", kind: support::FaultKind::Gone }); }",
+            ]
+            .concat();
             w.site_line(
                 site,
-                &["{ let mut object = ", &object, "; ", &emit, " }"].concat(),
+                &[
+                    "{ let mut object = ",
+                    &object,
+                    "; let sent = ",
+                    &emit,
+                    &refused,
+                    &gone,
+                    " }",
+                ]
+                .concat(),
             );
         }
         Stmt::Print { .. } => {
@@ -177,6 +201,16 @@ pub(super) fn statement(
                 _ => ["(", &targets.join(", "), ") = "].concat(),
             };
             let call = [&name, "(", &args.join(", "), ")?;"].concat();
+            // A callee that has no guard of its own is called through the check
+            // it would have made, at the site of its declaration.
+            if let Some(held) = cx
+                .program
+                .function(*target)
+                .filter(|held| super::body::leaf(held))
+            {
+                let probe = ["support::probe(", &held.site.number().to_string(), ")?;"].concat();
+                w.site_line(site, &probe);
+            }
             w.site_line(site, &[binding.as_str(), call.as_str()].concat());
         }
         Stmt::Collect {

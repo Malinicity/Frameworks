@@ -93,9 +93,9 @@ fn one(w: &mut Writer, program: &Program, names: &Names<'_>, class: &Class) {
             &[
                 "pub ",
                 &field,
-                ": support::Waits<(",
-                &held.join(", "),
-                ",)>,",
+                ": support::Waits<",
+                &super::body::tuple(&held),
+                ">,",
             ]
             .concat(),
         );
@@ -177,12 +177,19 @@ fn lifecycle(
                 "\")",
             ]
             .concat();
+            // A node that is made ready again keeps the connection it has; one
+            // the engine refuses is a fault, not something to ignore.
+            let name = names.signal(class.id, signal);
             let connect = [
-                "let _ = self.base_mut().connect(\"",
-                &names.signal(class.id, signal),
-                "\", &",
+                "{ let handler = ",
                 &callable,
-                ");",
+                "; if !self.base().is_connected(\"",
+                &name,
+                "\", &handler) && self.base_mut().connect(\"",
+                &name,
+                "\", &handler) != godot::global::Error::OK { support::report(support::Fault { site: ",
+                &function.site.number().to_string(),
+                ", kind: support::FaultKind::Signal }); } }",
             ];
             w.line(&connect.concat());
         }
@@ -202,7 +209,7 @@ fn lifecycle(
             );
         }
         w.line("if due {");
-        w.line("    let _ = self.base_mut().call_deferred(\"resume_due\", &[]);");
+        w.line("    self.base_mut().call_deferred(\"resume_due\", &[]);");
         w.line("}");
         w.close("}");
     }
@@ -215,13 +222,14 @@ fn lifecycle(
 fn resume_due(w: &mut Writer, names: &Names<'_>, waiting: &[&Function]) {
     w.block("#[func(gd_self)]");
     w.open("fn resume_due(mut this: Gd<Self>) {");
+    w.line("let horizon = support::horizon();");
     w.open("loop {");
     w.open("let next = {");
     w.line("let object = this.bind();");
     w.line("let mut best: Option<(u64, usize)> = None;");
     for (at, part) in waiting.iter().enumerate() {
         let ring = names.waits_of(part);
-        w.line(&["if let Some(order) = object.", &ring, ".peek() {"].concat());
+        w.line(&["if let Some(order) = object.", &ring, ".peek(horizon) {"].concat());
         w.line(
             &[
                 "    if best.is_none_or(|held| order < held.0) { best = Some((order, ",
@@ -242,7 +250,7 @@ fn resume_due(w: &mut Writer, names: &Names<'_>, waiting: &[&Function]) {
             &[
                 "let taken = this.bind_mut().",
                 &names.waits_of(part),
-                ".take();",
+                ".take(horizon);",
             ]
             .concat(),
         );
@@ -255,7 +263,11 @@ fn resume_due(w: &mut Writer, names: &Names<'_>, waiting: &[&Function]) {
         let call = ["functions::", &names.of(part), "(", &args.join(", "), ")"].concat();
         w.line(
             &[
-                "if let Some(held) = taken { if let Err(fault) = ",
+                if count == 0 {
+                    "if let Some(_) = taken { if let Err(fault) = "
+                } else {
+                    "if let Some(held) = taken { if let Err(fault) = "
+                },
                 &call,
                 " { support::report(fault); } }",
             ]

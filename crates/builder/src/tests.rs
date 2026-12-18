@@ -3,6 +3,8 @@
 
 use crate::json::{Json, parse};
 use crate::report::{Level, Report};
+use crate::store::{Store, identity};
+use std::sync::atomic::AtomicBool;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -123,5 +125,107 @@ fn a_diagnostic_without_a_span_is_kept_and_unplaced() -> Outcome {
     };
     assert!(diagnostic.place.is_none() && diagnostic.file.is_none());
     assert_eq!(diagnostic.rendered, "linking failed");
+    Ok(())
+}
+
+#[test]
+fn secondary_spans_and_children_are_kept_with_their_own_places() -> Outcome {
+    let message = r#"{"reason":"compiler-message","message":{"message":"mismatched types","level":"error","code":null,"spans":[{"file_name":"src/functions.rs","byte_start":41,"byte_end":47,"line_start":3,"is_primary":true,"label":"expected `i64`"},{"file_name":"src/types.rs","byte_start":5,"byte_end":9,"line_start":1,"is_primary":false,"label":"defined here"}],"children":[{"message":"consider a conversion","level":"help","spans":[{"file_name":"src/functions.rs","byte_start":41,"byte_end":47,"line_start":3,"is_primary":true,"label":null}],"children":[],"rendered":null}],"rendered":"error: mismatched types\n"}}"#;
+    let found = report(&[message, FINISHED]);
+    let [diagnostic] = found.diagnostics.as_slice() else {
+        return Err("expected one diagnostic".into());
+    };
+    let [other] = diagnostic.secondary.as_slice() else {
+        return Err("the secondary span was dropped".into());
+    };
+    assert_eq!(other.file, "src/types.rs");
+    assert_eq!(other.label.as_deref(), Some("defined here"));
+    assert_eq!(other.place.line, 1);
+    let [help] = diagnostic.children.as_slice() else {
+        return Err("the child was dropped".into());
+    };
+    assert_eq!(help.level, Level::Help);
+    assert_eq!(help.message, "consider a conversion");
+    assert_eq!(help.place.map(|place| place.start), Some(41));
+    Ok(())
+}
+
+#[test]
+fn a_build_is_identified_by_its_lockfile_toolchain_and_options() {
+    let same = identity(7, "lock", "rustc 1\nengine 4.8\n");
+    assert_eq!(same, identity(7, "lock", "rustc 1\nengine 4.8\n"));
+    assert_ne!(same, identity(8, "lock", "rustc 1\nengine 4.8\n"), "source");
+    assert_ne!(
+        same,
+        identity(7, "other", "rustc 1\nengine 4.8\n"),
+        "lockfile"
+    );
+    assert_ne!(
+        same,
+        identity(7, "lock", "rustc 2\nengine 4.8\n"),
+        "toolchain"
+    );
+    assert_ne!(same, identity(7, "lock", "rustc 1\nengine 4.9\n"), "engine");
+    assert_ne!(
+        same,
+        identity(7, "lock", "rustc 1\nengine 4.8\nRUSTFLAGS=-C x\n"),
+        "options"
+    );
+    assert!(
+        crate::environment::fingerprint(&std::env::temp_dir())
+            .is_ok_and(|text| text.contains("rustc"))
+    );
+}
+
+fn scratch(name: &str) -> Made<std::path::PathBuf> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target")
+        .join(name);
+    match std::fs::remove_dir_all(&root) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(root)
+}
+
+type Made<T> = Result<T, Box<dyn std::error::Error>>;
+
+#[test]
+fn opening_a_store_leaves_the_staging_of_a_live_publication_alone() -> Outcome {
+    let root = scratch("builder-unit-staging")?;
+    let store = Store::open(&root)?;
+    let staging = root.join("generations/77.tmp");
+    std::fs::create_dir_all(&staging)?;
+    {
+        let _publishing = store.exclusive()?;
+        Store::open(&root)?;
+        assert!(
+            staging.exists(),
+            "a publication in progress lost its staging"
+        );
+        assert_eq!(store.next_number()?, 78, "staging must keep its number");
+    }
+    Store::open(&root)?;
+    assert!(!staging.exists(), "an abandoned staging was kept");
+    Ok(())
+}
+
+#[test]
+fn a_process_that_failed_is_not_a_success_even_without_an_error_message() -> Outcome {
+    let root = scratch("builder-unit-exit")?;
+    std::fs::create_dir_all(&root)?;
+    let ran = crate::run::run(
+        &root,
+        &root,
+        &["metadata", "--offline"],
+        &AtomicBool::new(false),
+    );
+    let output = ran.map_err(|_| "cargo could not be run")?;
+    assert!(
+        !output.exited,
+        "a cargo that failed counted as having exited cleanly"
+    );
+    assert!(!output.report.success);
     Ok(())
 }

@@ -26,7 +26,7 @@ impl Studio {
             fact("State", self.run.label()),
         ]
         .spacing(8);
-        if self.run.stale(self.workspace.revision()) {
+        if self.run.stale(self.workspace.build_stamp()) {
             body = body.push(
                 text("The running game was built from an earlier revision of the document.")
                     .size(12)

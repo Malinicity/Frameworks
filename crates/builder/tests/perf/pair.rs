@@ -1,6 +1,6 @@
 //! Paired timing of generated and handwritten functions, with allocation counts.
 
-use frameworks_game::{COUNT_NAME, POLY_NAME};
+use frameworks_game::{COUNT_NAME, FILL_NAME, POLY_NAME, TWICE_NAME};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::hint::black_box;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -44,6 +44,57 @@ fn count_hand() -> Result<i64, u32> {
         total = total.checked_add(counter).ok_or(1_u32)?;
         counter = counter.checked_add(1).ok_or(2_u32)?;
     }
+}
+
+#[inline(never)]
+fn twice_called(x: i64) -> i64 {
+    TWICE_NAME(x).unwrap_or(0)
+}
+
+#[inline(never)]
+fn twice_hand(x: i64) -> i64 {
+    x.checked_add(x).unwrap_or(0)
+}
+
+fn twice_generated() -> i64 {
+    let mut acc = 0_i64;
+    for i in 0..POLY_CALLS {
+        acc ^= twice_called(black_box(i & 0xFFFF));
+    }
+    acc
+}
+
+fn twice_handwritten() -> i64 {
+    let mut acc = 0_i64;
+    for i in 0..POLY_CALLS {
+        acc ^= twice_hand(black_box(i & 0xFFFF));
+    }
+    acc
+}
+
+#[inline(never)]
+fn fill_hand(n: i64) -> i64 {
+    let mut items: Vec<i64> = Vec::new();
+    for i in 0..n {
+        items.push(i);
+    }
+    items.len() as i64
+}
+
+fn fill_generated_small() -> i64 {
+    black_box(FILL_NAME(black_box(1_000)).unwrap_or(-1))
+}
+
+fn fill_handwritten_small() -> i64 {
+    black_box(fill_hand(black_box(1_000)))
+}
+
+fn fill_generated_large() -> i64 {
+    black_box(FILL_NAME(black_box(10_000)).unwrap_or(-1))
+}
+
+fn fill_handwritten_large() -> i64 {
+    black_box(fill_hand(black_box(10_000)))
 }
 
 const POLY_CALLS: i64 = 4_000_000;
@@ -157,4 +208,7 @@ fn main() {
         count_handwritten,
         1_000_000 * COUNT_RUNS,
     );
+    pair("calls", twice_generated, twice_handwritten, POLY_CALLS);
+    pair("fill 1k", fill_generated_small, fill_handwritten_small, 1_000);
+    pair("fill 10k", fill_generated_large, fill_handwritten_large, 10_000);
 }

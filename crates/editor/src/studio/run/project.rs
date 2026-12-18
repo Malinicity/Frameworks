@@ -11,6 +11,11 @@ use std::path::{Path, PathBuf};
 /// The engine's own variable for its executable, the one the bindings read.
 const ENGINE: &str = "GDRUST_GODOT_BIN";
 
+/// The variable that names the user's own engine project.
+const OWN: &str = "FRAMEWORKS_PROJECT";
+
+const LISTED: &str = "res://frameworks_game.gdextension";
+
 const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"Frameworks game\"\nrun/main_scene=\"res://run.tscn\"\n";
 
 const SCENE: &str = "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://run.gd\" id=\"1\"]\n\n[node name=\"Run\" type=\"Node\"]\nscript = ExtResource(\"1\")\n";
@@ -41,27 +46,98 @@ pub(super) fn engine() -> Result<PathBuf, &'static str> {
     }
 }
 
-/// Make `project` an engine project that loads `generation` and runs the
-/// compiled classes.
-pub(super) fn prepare(project: &Path, generation: &Generation) -> io::Result<()> {
+/// The engine project Run starts.
+#[derive(Debug, Eq, PartialEq)]
+pub(super) enum Game {
+    /// The user's own project: its main scene runs, as it is.
+    Own(PathBuf),
+    /// A project of the editor's own, for a document with no game around it.
+    /// It adds one instance of every compiled node class and starts the
+    /// function called `start`, so that a document can be tried alone.
+    Sandbox(PathBuf),
+}
+
+impl Game {
+    pub(super) fn dir(&self) -> &Path {
+        match self {
+            Self::Own(dir) | Self::Sandbox(dir) => dir,
+        }
+    }
+}
+
+/// The project to run: the one `FRAMEWORKS_PROJECT` names, which must have a
+/// main scene of its own, or the sandbox at `sandbox`.
+pub(super) fn game(sandbox: PathBuf) -> Result<Game, String> {
+    game_of(std::env::var_os(OWN), sandbox)
+}
+
+pub(super) fn game_of(named: Option<std::ffi::OsString>, sandbox: PathBuf) -> Result<Game, String> {
+    let Some(named) = named else {
+        return Ok(Game::Sandbox(sandbox));
+    };
+    let dir = PathBuf::from(named);
+    let settings = fs::read_to_string(dir.join("project.godot"))
+        .map_err(|_| String::from("FRAMEWORKS_PROJECT does not name an engine project folder"))?;
+    let main = settings.lines().any(|line| {
+        line.trim_start().starts_with("run/main_scene=") && !line.trim_end().ends_with("=")
+    });
+    if main {
+        Ok(Game::Own(dir))
+    } else {
+        Err(String::from(
+            "The project in FRAMEWORKS_PROJECT has no main scene to run",
+        ))
+    }
+}
+
+/// Make the project load `generation`. The user's project gets the library
+/// and its registration and nothing else; the sandbox is written whole.
+pub(super) fn prepare(game: &Game, generation: &Generation) -> io::Result<()> {
+    let project = game.dir();
     fs::create_dir_all(project.join(".godot"))?;
     builder::install(generation, project)?;
-    fs::write(project.join("project.godot"), PROJECT)?;
-    fs::write(project.join("run.tscn"), SCENE)?;
-    fs::write(project.join("run.gd"), SCRIPT)?;
-    fs::write(project.join("entry.gd"), ENTRY)?;
-    fs::write(
-        project.join(".godot/extension_list.cfg"),
-        "res://frameworks_game.gdextension\n",
-    )?;
+    list(project)?;
+    if let Game::Sandbox(_) = game {
+        fs::write(project.join("project.godot"), PROJECT)?;
+        fs::write(project.join("run.tscn"), SCENE)?;
+        fs::write(project.join("run.gd"), SCRIPT)?;
+        fs::write(project.join("entry.gd"), ENTRY)?;
+    }
     Ok(())
+}
+
+/// Register the library with the engine without waiting for an import, and
+/// without disturbing what else the project registered.
+pub(super) fn list(project: &Path) -> io::Result<()> {
+    let file = project.join(".godot/extension_list.cfg");
+    let held = match fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error),
+    };
+    if held.lines().any(|line| line.trim() == LISTED) {
+        return Ok(());
+    }
+    let mut text = held;
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(LISTED);
+    text.push('\n');
+    fs::write(file, text)
 }
 
 /// Every line of generated source that a node produced, once.
 pub(super) fn sites(generated: &Generated, crate_dir: &Path) -> Vec<Site> {
     let mut found: Vec<Site> = Vec::new();
     for (id, origin) in generated.map.sites.iter() {
-        let Origin::Node { graph, node, .. } = origin else {
+        let Origin::Node {
+            document,
+            graph,
+            node,
+            ..
+        } = origin
+        else {
             continue;
         };
         let Some((file, line)) = generated.position_of(id.number()) else {
@@ -79,7 +155,11 @@ pub(super) fn sites(generated: &Generated, crate_dir: &Path) -> Vec<Site> {
             path: path.to_string_lossy().into_owned(),
             file,
             line,
-            target: Target::Node(*graph, *node),
+            target: Target::Node {
+                document: *document,
+                graph: *graph,
+                node: *node,
+            },
         });
     }
     found

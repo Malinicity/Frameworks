@@ -1,0 +1,23 @@
+//! The one place the generated crate asks the operating system a question.
+//! Everything else in the crate, and every line a node produced, is safe Rust.
+
+/// Whether the system can say what the stack of a thread is.
+pub const KNOWS_STACK: bool = cfg!(windows);
+
+/// The lowest address of the stack of the calling thread that compiled code
+/// may reach, when the system says what the stack is.
+#[cfg(windows)]
+pub fn stack_low() -> Option<(usize, usize)> {
+    unsafe extern "system" {
+        fn GetCurrentThreadStackLimits(low: *mut usize, high: *mut usize);
+    }
+    let (mut low, mut high) = (0usize, 0usize);
+    // SAFETY: both pointers are to live locals, which the call only writes.
+    unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
+    (high > low).then_some((low, high))
+}
+
+#[cfg(not(windows))]
+pub fn stack_low() -> Option<(usize, usize)> {
+    None
+}

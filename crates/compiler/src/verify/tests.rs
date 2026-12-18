@@ -195,3 +195,97 @@ fn a_structure_that_is_not_declared_is_refused() {
     let body = block(vec![make], Term::Return(vec![Atom::Int(0)]));
     assert_eq!(refused(function(vec![body])), "an unknown structure");
 }
+
+fn collecting(
+    op: visual::graph::Operation,
+    ty: Ty,
+    args: Vec<Atom>,
+    dsts: [Option<u32>; 2],
+    locals: Vec<Ty>,
+) -> Function {
+    let mut held = function(vec![block(
+        vec![Stmt::Collect {
+            dsts: dsts.map(|slot| slot.map(LocalId)),
+            op,
+            ty,
+            args,
+            missing: None,
+            site: SITE,
+        }],
+        Term::Return(vec![Atom::Int(0)]),
+    )]);
+    held.locals = locals.into_iter().map(local).collect();
+    held
+}
+
+#[test]
+fn a_collection_operation_is_checked_for_operands_and_results() {
+    use visual::graph::Operation::{Append, Contains, Get, Length};
+    let list = Ty::List(Box::new(Ty::Int));
+    // Local 0 is the list, 1 an integer, 2 a boolean.
+    let locals = || vec![list.clone(), Ty::Int, Ty::Bool];
+    let on = |local: u32| Atom::Local(LocalId(local));
+    let ok = collecting(Length, list.clone(), vec![on(0)], [Some(1), None], locals());
+    let mut valid = Program::default();
+    valid.functions.push({
+        let mut held = ok;
+        held.params = vec![LocalId(0)];
+        held
+    });
+    assert!(program(&valid).is_ok());
+
+    let params = |mut held: Function| {
+        held.params = vec![LocalId(0), LocalId(1), LocalId(2)];
+        held
+    };
+    let append_text = collecting(
+        Append,
+        list.clone(),
+        vec![on(0), Atom::Bool(true)],
+        [Some(0), None],
+        locals(),
+    );
+    assert_eq!(refused(params(append_text)), "an operand of the wrong type");
+    let append_none = collecting(Append, list.clone(), vec![on(0)], [Some(0), None], locals());
+    assert_eq!(
+        refused(params(append_none)),
+        "a collection operation with the wrong number of operands"
+    );
+    let length_into_bool = collecting(Length, list.clone(), vec![on(0)], [Some(2), None], locals());
+    assert_eq!(
+        refused(params(length_into_bool)),
+        "a local written with a value of another type"
+    );
+    let contains_two_results = collecting(
+        Contains,
+        list.clone(),
+        vec![on(0), Atom::Int(1)],
+        [Some(2), Some(1)],
+        locals(),
+    );
+    assert_eq!(
+        refused(params(contains_two_results)),
+        "a collection result that the operation lacks"
+    );
+    let get_of_a_scalar = collecting(
+        Get,
+        Ty::Int,
+        vec![on(1), Atom::Int(0)],
+        [Some(1), Some(2)],
+        locals(),
+    );
+    assert_eq!(
+        refused(params(get_of_a_scalar)),
+        "a collection operation on something that is no collection"
+    );
+}
+
+#[test]
+fn a_local_read_before_any_path_wrote_it_is_refused() {
+    // Local 0 is returned without having been written on the way in.
+    let body = block(Vec::new(), Term::Return(vec![Atom::Local(LocalId(0))]));
+    assert_eq!(
+        refused(function(vec![body])),
+        "a local that is read before it is written"
+    );
+}

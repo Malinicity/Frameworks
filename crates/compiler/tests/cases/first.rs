@@ -111,3 +111,28 @@ fn a_function_that_can_start_nothing_has_no_activation_to_count() -> Outcome {
     assert!(function_text("forever")?.contains("support::enter"));
     Ok(())
 }
+
+#[test]
+fn a_node_with_two_outputs_is_worked_out_once_per_arrival_however_many_are_read() -> Outcome {
+    let text = function_text("lookup")?;
+    assert_eq!(text.matches("list_get(").count(), 1, "{text}");
+    Ok(())
+}
+
+#[test]
+fn nothing_a_node_produced_is_unsafe_and_the_two_unsafe_places_are_named() -> Outcome {
+    let authoring = super::corpus::document()?;
+    let generated = compile(&Input::capture(&authoring, |_| None)?)?;
+    for file in &generated.files {
+        let has = file.text.contains("unsafe");
+        let allowed = matches!(file.path.as_str(), "src/native.rs" | "src/lib.rs");
+        assert!(allowed || !has, "unsafe in {}", file.path);
+    }
+    let lib = generated
+        .files
+        .iter()
+        .find(|file| file.path == "src/lib.rs")
+        .ok_or("no lib.rs")?;
+    assert!(lib.text.contains("#![deny(unsafe_code)]"));
+    Ok(())
+}
