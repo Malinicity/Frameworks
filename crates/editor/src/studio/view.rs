@@ -3,6 +3,7 @@ mod panels;
 mod tabs;
 mod zoom;
 
+use super::build;
 use super::files::FileCommand;
 use super::menu::Command;
 use super::{Menu, Message, Studio};
@@ -144,9 +145,29 @@ impl Studio {
                 true
             ),
             text("Build:").size(12).color(theme::colors().muted),
-            action("Debug  ▾", None).name("Build profile").width(108),
-            icon_action(Icon::Play, "Run", None, false, true),
-            icon_action(Icon::Stop, "Stop", None, false, true),
+            action(
+                self.build.profile_label(),
+                Some(Message::Build(build::Msg::Profile))
+            )
+            .name("Build profile")
+            .width(108),
+            text(self.build.label(self.workspace.revision()))
+                .size(11)
+                .color(theme::colors().muted),
+            icon_action(
+                Icon::Play,
+                "Run",
+                Command::Run.message(self).filter(|_| !self.run.running()),
+                self.run.running(),
+                true
+            ),
+            icon_action(
+                Icon::Stop,
+                "Stop",
+                Command::StopRun.message(self),
+                false,
+                true
+            ),
             space::horizontal(),
             icon_action(
                 Icon::Search,
@@ -157,8 +178,14 @@ impl Studio {
             )
             .name("Node palette"),
             separator(),
-            text("●").color(theme::colors().red).size(11),
-            text("Godot 4.8 (Disconnected)").size(12),
+            text("●")
+                .color(if self.run.active() {
+                    theme::colors().accent
+                } else {
+                    theme::colors().red
+                })
+                .size(11),
+            text(self.run.engine_label()).size(12),
         ]
         .spacing(6)
         .align_y(iced::alignment::Vertical::Center);
@@ -332,10 +359,12 @@ impl Studio {
         let footer = row![
             text("●").size(10).color(theme::colors().red),
             text("Project: Arhalies").size(11),
-            text("Profile: Debug").size(11),
+            text(self.build.profile_text()).size(11),
             text("│").size(11).color(theme::colors().muted),
             text("Target: Godot 4.8").size(11),
-            text("Not built").size(11).color(theme::colors().muted),
+            text(self.build.label(self.workspace.revision()))
+                .size(11)
+                .color(theme::colors().muted),
             self.document_state(),
             text("Rev").size(11),
             text(self.workspace.revision()).size(11),

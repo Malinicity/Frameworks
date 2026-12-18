@@ -1,0 +1,146 @@
+//! The generated source and the output of compiling and building.
+
+use super::dock::{scroll, visible_rows};
+use super::property;
+use crate::studio::build::{Line, Msg, Target};
+use crate::studio::view::{flat, icon_action};
+use crate::studio::{DOCK_SCROLL_ID, DockTab, Message, Studio};
+use crate::{icons::Icon, theme};
+use builder::Level;
+use iced::widget::{column, container, row, scrollable, space, text};
+use iced::{Element, Fill};
+
+const ROW: u32 = 19;
+
+impl Studio {
+    /// The text the compiler emitted, file by file, with the build state.
+    /// `None` while nothing has been compiled.
+    pub(in crate::studio) fn generated_source(&self) -> Option<Element<'_, Message>> {
+        let generated = self.build.generated.as_ref()?;
+        let mono = iced::Font::with_name("Consolas");
+        let mut files = row![].spacing(4);
+        for (index, file) in generated.files.iter().enumerate() {
+            let name = match file.path.rsplit(['/', '\\']).next() {
+                Some(tail) => tail,
+                None => &file.path,
+            };
+            files = files.push(flat(
+                name,
+                Some(Message::Build(Msg::File(index))),
+                index == self.build.file,
+            ));
+        }
+        let shown = generated.files.get(self.build.file)?;
+        let rows: Vec<&str> = shown.text.lines().collect();
+        let range = visible_rows(rows.len(), self.dock_scroll, ROW);
+        let mut numbers = column![].spacing(3);
+        let mut code = column![].spacing(3);
+        if range.start > 0 {
+            let skipped = (range.start as u32 * ROW).saturating_sub(3) as f32;
+            numbers = numbers.push(space::vertical().height(skipped));
+            code = code.push(space::vertical().height(skipped));
+        }
+        for (offset, held) in rows.iter().enumerate().skip(range.start).take(range.len()) {
+            numbers = numbers.push(
+                text(offset + 1)
+                    .font(mono)
+                    .size(12)
+                    .color(theme::colors().muted)
+                    .height(16),
+            );
+            code = code.push(
+                text(*held)
+                    .font(mono)
+                    .size(12)
+                    .wrapping(iced::widget::text::Wrapping::None)
+                    .height(16),
+            );
+        }
+        if range.end < rows.len() {
+            let rest = ((rows.len() - range.end) as u32 * ROW).saturating_sub(3) as f32;
+            numbers = numbers.push(space::vertical().height(rest));
+        }
+        let body =
+            scrollable(container(row![container(numbers).padding([0, 12]), code]).padding([10, 0]))
+                .id(DOCK_SCROLL_ID)
+                .on_scroll(scroll(DockTab::Source, self.workspace.active))
+                .height(Fill)
+                .width(Fill);
+        let revision = self.workspace.revision();
+        let side = column![
+            text("Generated Rust").size(13),
+            property("Language", "Rust (GDExtension)"),
+            property("Target", "Godot 4.8"),
+            property(
+                "Profile",
+                self.build.profile_label().trim_end_matches(" ▾").trim()
+            ),
+            row![
+                text("Files").size(12).color(theme::colors().muted),
+                space::horizontal(),
+                text(generated.files.len()).size(12)
+            ],
+            row![
+                text("State").size(12).color(theme::colors().muted),
+                space::horizontal(),
+                text(self.build.label(revision))
+                    .size(12)
+                    .color(theme::colors().accent)
+            ],
+        ]
+        .spacing(8);
+        Some(
+            column![
+                container(files).padding([6, 10]),
+                row![
+                    body,
+                    container(space::vertical()).width(1).style(theme::divider),
+                    container(side).width(239).padding(12),
+                ]
+                .height(Fill),
+            ]
+            .into(),
+        )
+    }
+
+    /// What the last compile or build reported, each line leading to its node.
+    pub(in crate::studio) fn output_view(&self) -> Element<'_, Message> {
+        let mut entries = column![
+            text(self.status).size(12),
+            icon_action(
+                Icon::Stop,
+                "Cancel build",
+                self.build.building().then_some(Message::Build(Msg::Cancel)),
+                false,
+                false
+            ),
+        ]
+        .spacing(6);
+        for held in &self.build.lines {
+            entries = entries.push(output_line(held));
+        }
+        scrollable(container(entries).padding([4, 10]))
+            .height(Fill)
+            .width(Fill)
+            .into()
+    }
+}
+
+fn output_line(held: &Line) -> Element<'_, Message> {
+    let color = match held.level {
+        Level::Error => theme::colors().red,
+        Level::Warning | Level::Note => theme::colors().accent,
+    };
+    let label = match held.level {
+        Level::Error => "error",
+        Level::Warning => "warning",
+        Level::Note => "note",
+    };
+    let go = held.target.map(Target::message);
+    row![
+        text(label).size(11).color(color).width(54),
+        container(flat(&held.text, go, false).width(Fill).clip(true)).width(Fill),
+    ]
+    .spacing(8)
+    .into()
+}

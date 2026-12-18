@@ -217,7 +217,7 @@ impl Purity {
 
 impl Symbols {
     /// The declared purity of a function, or of a taken function.
-    pub(crate) fn purity(&self, id: SymbolId) -> Option<Purity> {
+    pub fn purity(&self, id: SymbolId) -> Option<Purity> {
         if let Some(function) = self.function(id) {
             return Some(function.purity);
         }

@@ -1,0 +1,143 @@
+//! Cutting a handler at its waits.
+//!
+//! A wait ends the activation that reached it: what the activation still
+//! needs is moved into the owner and a function of its own continues it when
+//! the time comes (ADR decision 7). Cutting is done on the control-flow graph,
+//! where "what is still needed" is the set of locals live at the first block
+//! after the wait, so no coroutine, no state enum and no interpreter is
+//! involved: each part is an ordinary function.
+
+use crate::ir::{Block, BlockId, Function, LocalId, Term, Variant};
+use crate::live::Live;
+use crate::refusal::Refusal;
+use crate::structure::successors;
+use std::collections::BTreeMap;
+
+/// `function` and, for each block in `resumes`, the function that continues
+/// from it. A resume is addressed by its position plus one, as in the waits.
+pub(super) fn cut(
+    mut function: Function,
+    resumes: &[BlockId],
+    handler: u32,
+) -> Result<Vec<Function>, Refusal> {
+    let live = Live::of(&function)?;
+    let receiver = function.params.first().copied();
+    let mut captured: Vec<Vec<LocalId>> = Vec::new();
+    for block in resumes {
+        let held = live
+            .entry(*block)
+            .ok_or(Refusal::internal("a resume that is gone"))?;
+        let mut held: Vec<LocalId> = held.iter().copied().collect();
+        held.retain(|local| Some(*local) != receiver);
+        captured.push(held);
+    }
+    for block in &mut function.blocks {
+        if let Term::Wait {
+            part,
+            captured: list,
+            ..
+        } = &mut block.term
+        {
+            let found = usize::try_from(*part)
+                .ok()
+                .and_then(|at| captured.get(at.wrapping_sub(1)));
+            *list = found
+                .ok_or(Refusal::internal("a wait without a resume"))?
+                .clone();
+        }
+    }
+    let mut parts = vec![extract(
+        &function,
+        function.entry,
+        function.params.clone(),
+        function.variant,
+    )?];
+    for (at, block) in resumes.iter().enumerate() {
+        let list = captured
+            .get(at)
+            .ok_or(Refusal::internal("a resume without a capture"))?;
+        let mut params: Vec<LocalId> = receiver.into_iter().collect();
+        params.extend(list.iter().copied());
+        let part = crate::origin::number(at + 1);
+        let variant = Variant::Resume { handler, part };
+        parts.push(extract(&function, *block, params, variant)?);
+    }
+    Ok(parts)
+}
+
+/// The blocks reachable from `entry`, as a function of their own.
+fn extract(
+    whole: &Function,
+    entry: BlockId,
+    params: Vec<LocalId>,
+    variant: Variant,
+) -> Result<Function, Refusal> {
+    let mut order = vec![entry];
+    let mut seen: BTreeMap<BlockId, BlockId> = BTreeMap::new();
+    seen.insert(entry, BlockId(0));
+    let mut at = 0;
+    while let Some(block) = order.get(at).copied() {
+        at += 1;
+        let found = whole
+            .block(block)
+            .ok_or(Refusal::internal("a jump to nothing"))?;
+        for next in successors(&found.term) {
+            if let std::collections::btree_map::Entry::Vacant(slot) = seen.entry(next) {
+                slot.insert(BlockId(crate::origin::number(order.len())));
+                order.push(next);
+            }
+        }
+    }
+    let renumber = |target: &BlockId| {
+        seen.get(target)
+            .copied()
+            .ok_or(Refusal::internal("a lost block"))
+    };
+    let mut blocks = Vec::new();
+    for old in &order {
+        let found = whole
+            .block(*old)
+            .ok_or(Refusal::internal("a block that is gone"))?;
+        let term = match &found.term {
+            Term::Goto(target) => Term::Goto(renumber(target)?),
+            Term::Branch {
+                condition,
+                then,
+                otherwise,
+            } => Term::Branch {
+                condition: *condition,
+                then: renumber(then)?,
+                otherwise: renumber(otherwise)?,
+            },
+            Term::Switch { value, arms } => {
+                let mut mapped = Vec::new();
+                for (of, case, target) in arms {
+                    mapped.push((*of, *case, renumber(target)?));
+                }
+                Term::Switch {
+                    value: *value,
+                    arms: mapped,
+                }
+            }
+            other => other.clone(),
+        };
+        blocks.push(Block {
+            stmts: found.stmts.clone(),
+            term,
+            site: found.site,
+        });
+    }
+    let results = if matches!(variant, Variant::Resume { .. }) {
+        Vec::new()
+    } else {
+        whole.results.clone()
+    };
+    Ok(Function {
+        variant,
+        params,
+        results,
+        blocks,
+        entry: BlockId(0),
+        ..whole.clone()
+    })
+}

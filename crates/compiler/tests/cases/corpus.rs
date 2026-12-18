@@ -1,0 +1,535 @@
+//! One document with a function for each behaviour a program can have.
+
+use super::support::{Fixture, Function, Made, Outcome, port};
+use visual::authoring::Authoring;
+use visual::document::GraphId;
+use visual::graph::{DataType, Element, Key, Kind, Literal, NodeId, Operation, Pin, SymbolId};
+
+type End = (NodeId, Pin);
+
+struct Wire<'a> {
+    fixture: &'a mut Fixture,
+    graph: GraphId,
+}
+
+impl Wire<'_> {
+    fn node(&mut self, kind: Kind) -> Made<NodeId> {
+        self.fixture.place_in(self.graph, kind)
+    }
+
+    fn link(&mut self, from: End, to: End) -> Outcome {
+        self.fixture.connect_in(self.graph, from, to)
+    }
+
+    fn then(&mut self, from: NodeId, to: NodeId) -> Outcome {
+        self.link((from, Pin::Next), (to, Pin::Enter))
+    }
+}
+
+fn int(name: &str) -> visual::authoring::PortDraft {
+    port(name, Literal::Integer(0))
+}
+
+fn add_function(fixture: &mut Fixture) -> Made<Function> {
+    let mut f = fixture.function("add", vec![int("a"), int("b")], vec![int("sum")])?;
+    let ret = fixture.returns(&mut f)?;
+    let (a, b, out) = (
+        fixture.port_of(f.id, true, 0)?,
+        fixture.port_of(f.id, true, 1)?,
+        fixture.port_of(f.id, false, 0)?,
+    );
+    let mut w = Wire {
+        graph: f.graph,
+        fixture,
+    };
+    let sum = w.node(Kind::AddInteger)?;
+    w.link((f.entry, a), (sum, Pin::Left))?;
+    w.link((f.entry, b), (sum, Pin::Right))?;
+    w.link((sum, Pin::Result), (ret, out))?;
+    w.then(f.entry, ret)?;
+    Ok(f)
+}
+
+fn twice(fixture: &mut Fixture, add: &Function) -> Outcome {
+    let mut f = fixture.function("twice", vec![int("x")], vec![int("sum")])?;
+    let ret = fixture.returns(&mut f)?;
+    let (x, out) = (
+        fixture.port_of(f.id, true, 0)?,
+        fixture.port_of(f.id, false, 0)?,
+    );
+    let (left, right, result) = (
+        fixture.port_of(add.id, true, 0)?,
+        fixture.port_of(add.id, true, 1)?,
+        fixture.port_of(add.id, false, 0)?,
+    );
+    let mut w = Wire {
+        graph: f.graph,
+        fixture,
+    };
+    let call = w.node(Kind::Call(add.id))?;
+    w.link((f.entry, x), (call, left))?;
+    w.link((f.entry, x), (call, right))?;
+    w.link((call, result), (ret, out))?;
+    w.then(f.entry, call)?;
+    w.then(call, ret)
+}
+
+fn choose(fixture: &mut Fixture) -> Outcome {
+    let flag = port("flag", Literal::Boolean(false));
+    let mut f = fixture.function(
+        "choose",
+        vec![flag, int("a"), int("b")],
+        vec![int("picked")],
+    )?;
+    let held = fixture.variable(f.id, "held", DataType::Integer)?;
+    let ret = fixture.returns(&mut f)?;
+    let (c, a, b, out) = (
+        fixture.port_of(f.id, true, 0)?,
+        fixture.port_of(f.id, true, 1)?,
+        fixture.port_of(f.id, true, 2)?,
+        fixture.port_of(f.id, false, 0)?,
+    );
+    let mut w = Wire {
+        graph: f.graph,
+        fixture,
+    };
+    let branch = w.node(Kind::Branch)?;
+    let (first, second) = (w.node(Kind::Set(held))?, w.node(Kind::Set(held))?);
+    let get = w.node(Kind::Get(held))?;
+    w.link((f.entry, c), (branch, Pin::Condition))?;
+    w.then(f.entry, branch)?;
+    w.link((branch, Pin::True), (first, Pin::Enter))?;
+    w.link((branch, Pin::False), (second, Pin::Enter))?;
+    w.link((f.entry, a), (first, Pin::Value))?;
+    w.link((f.entry, b), (second, Pin::Value))?;
+    w.then(first, ret)?;
+    w.then(second, ret)?;
+    w.link((get, Pin::Value), (ret, out))
+}
+
+fn pick(fixture: &mut Fixture) -> Outcome {
+    let (color, cases) = fixture.enumeration("Color", &["Red", "Green", "Blue"])?;
+    let by = port(
+        "tint",
+        Literal::Case {
+            of: color,
+            case: *cases.first().ok_or("no case")?,
+        },
+    );
+    let mut f = fixture.function("pick", vec![by], vec![int("code")])?;
+    let held = fixture.variable(f.id, "current", DataType::Integer)?;
+    let ret = fixture.returns(&mut f)?;
+    let (input, out) = (
+        fixture.port_of(f.id, true, 0)?,
+        fixture.port_of(f.id, false, 0)?,
+    );
+    let mut w = Wire {
+        graph: f.graph,
+        fixture,
+    };
+    let switch = w.node(Kind::Switch(color))?;
+    let get = w.node(Kind::Get(held))?;
+    w.link((f.entry, input), (switch, Pin::Value))?;
+    w.then(f.entry, switch)?;
+    for (index, case) in cases.iter().enumerate() {
+        let set = w.node(Kind::Set(held))?;
+        let code = w
+            .fixture
+            .literal_in(f.graph, Literal::Integer(10 * (index as i64 + 1)))?;
+        w.link((switch, Pin::Port(*case)), (set, Pin::Enter))?;
+        w.link((code, Pin::Value), (set, Pin::Value))?;
+        w.then(set, ret)?;
+    }
+    w.link((get, Pin::Value), (ret, out))
+}
+
+/// Adds 0, 1, 2, ... to a total until the counter is in {5}: 0+1+2+3+4.
+fn sum_to_five(fixture: &mut Fixture) -> Outcome {
+    summing(fixture, "sum_to_five", 5)
+}
+
+/// The same loop with a million turns: the workload that measures a loop.
+fn sum_to_million(fixture: &mut Fixture) -> Outcome {
+    summing(fixture, "sum_to_million", 1_000_000)
+}
+
+fn summing(fixture: &mut Fixture, name: &str, stop: i64) -> Outcome {
+    let mut f = fixture.function(name, vec![], vec![int("total")])?;
+    let (total, counter) = (
+        fixture.variable(f.id, "running", DataType::Integer)?,
+        fixture.variable(f.id, "counter", DataType::Integer)?,
+    );
+    let ret = fixture.returns(&mut f)?;
+    let out = fixture.port_of(f.id, false, 0)?;
+    let done = Literal::Set {
+        of: Key::Integer,
+        items: Box::from([Literal::Integer(stop)]),
+    };
+    let finish = fixture.literal_in(f.graph, done)?;
+    let one = fixture.literal_in(f.graph, Literal::Integer(1))?;
+    let mut w = Wire {
+        graph: f.graph,
+        fixture,
+    };
+    let contains = w.node(Kind::Collection(
+        Operation::Contains,
+        DataType::Set(Key::Integer),
+    ))?;
+    let branch = w.node(Kind::Branch)?;
+    let (get_counter, get_total) = (w.node(Kind::Get(counter))?, w.node(Kind::Get(total))?);
+    let (add_total, add_counter) = (w.node(Kind::AddInteger)?, w.node(Kind::AddInteger)?);
+    let (set_total, set_counter) = (w.node(Kind::Set(total))?, w.node(Kind::Set(counter))?);
+    let result = w.node(Kind::Get(total))?;
+    w.link((finish, Pin::Value), (contains, Pin::Value))?;
+    w.link((get_counter, Pin::Value), (contains, Pin::Item))?;
+    w.link((contains, Pin::Result), (branch, Pin::Condition))?;
+    w.then(f.entry, branch)?;
+    w.link((branch, Pin::True), (ret, Pin::Enter))?;
+    w.link((branch, Pin::False), (set_total, Pin::Enter))?;
+    w.link((get_total, Pin::Value), (add_total, Pin::Left))?;
+    w.link((get_counter, Pin::Value), (add_total, Pin::Right))?;
+    w.link((add_total, Pin::Result), (set_total, Pin::Value))?;
+    w.then(set_total, set_counter)?;
+    w.link((get_counter, Pin::Value), (add_counter, Pin::Left))?;
+    w.link((one, Pin::Value), (add_counter, Pin::Right))?;
+    w.link((add_counter, Pin::Result), (set_counter, Pin::Value))?;
+    w.link((set_counter, Pin::Next), (branch, Pin::Enter))?;
+    w.link((result, Pin::Value), (ret, out))
+}
+
+fn overflow(fixture: &mut Fixture) -> Outcome {
+    let mut f = fixture.function("square", vec![int("n")], vec![int("product")])?;
+    let ret = fixture.returns(&mut f)?;
+    let (n, out) = (
+        fixture.port_of(f.id, true, 0)?,
+        fixture.port_of(f.id, false, 0)?,
+    );
+    let mut w = Wire {
+        graph: f.graph,
+        fixture,
+    };
+    let product = w.node(Kind::MultiplyInteger)?;
+    w.link((f.entry, n), (product, Pin::Left))?;
+    w.link((f.entry, n), (product, Pin::Right))?;
+    w.link((product, Pin::Result), (ret, out))?;
+    w.then(f.entry, ret)
+}
+
+fn scale(fixture: &mut Fixture) -> Outcome {
+    let k = port("k", Literal::Float(visual::graph::Float::default()));
+    let out = port("scaled", Literal::Float(visual::graph::Float::default()));
+    let mut f = fixture.function("scale", vec![int("n"), k], vec![out])?;
+    let ret = fixture.returns(&mut f)?;
+    let (n, k, out) = (
+        fixture.port_of(f.id, true, 0)?,
+        fixture.port_of(f.id, true, 1)?,
+        fixture.port_of(f.id, false, 0)?,
+    );
+    let mut w = Wire {
+        graph: f.graph,
+        fixture,
+    };
+    let (widen, times) = (w.node(Kind::ToFloat)?, w.node(Kind::Multiply)?);
+    w.link((f.entry, n), (widen, Pin::Value))?;
+    w.link((widen, Pin::Result), (times, Pin::Left))?;
+    w.link((f.entry, k), (times, Pin::Right))?;
+    w.link((times, Pin::Result), (ret, out))?;
+    w.then(f.entry, ret)
+}
+
+/// Appends a then b to an empty list and returns its length and its item 1.
+fn collect(fixture: &mut Fixture) -> Outcome {
+    let mut f = fixture.function(
+        "collect",
+        vec![int("a"), int("b")],
+        vec![int("length"), int("second")],
+    )?;
+    let list = fixture.variable(f.id, "items", DataType::List(Element::Integer))?;
+    let ret = fixture.returns(&mut f)?;
+    let (a, b) = (
+        fixture.port_of(f.id, true, 0)?,
+        fixture.port_of(f.id, true, 1)?,
+    );
+    let (length, second) = (
+        fixture.port_of(f.id, false, 0)?,
+        fixture.port_of(f.id, false, 1)?,
+    );
+    let one = fixture.literal_in(f.graph, Literal::Integer(1))?;
+    let ty = DataType::List(Element::Integer);
+    let mut w = Wire {
+        graph: f.graph,
+        fixture,
+    };
+    let (first_add, second_add) = (
+        w.node(Kind::Collection(Operation::Append, ty))?,
+        w.node(Kind::Collection(Operation::Append, ty))?,
+    );
+    let (first_set, second_set) = (w.node(Kind::Set(list))?, w.node(Kind::Set(list))?);
+    let (get, mid) = (w.node(Kind::Get(list))?, w.node(Kind::Get(list))?);
+    let (count, item) = (
+        w.node(Kind::Collection(Operation::Length, ty))?,
+        w.node(Kind::Collection(Operation::Get, ty))?,
+    );
+    let start = w.node(Kind::Get(list))?;
+    w.link((start, Pin::Value), (first_add, Pin::Value))?;
+    w.link((f.entry, a), (first_add, Pin::Item))?;
+    w.link((first_add, Pin::Result), (first_set, Pin::Value))?;
+    w.then(f.entry, first_set)?;
+    w.link((mid, Pin::Value), (second_add, Pin::Value))?;
+    w.link((f.entry, b), (second_add, Pin::Item))?;
+    w.link((second_add, Pin::Result), (second_set, Pin::Value))?;
+    w.then(first_set, second_set)?;
+    w.then(second_set, ret)?;
+    w.link((get, Pin::Value), (count, Pin::Value))?;
+    w.link((count, Pin::Result), (ret, length))?;
+    w.link((get, Pin::Value), (item, Pin::Value))?;
+    w.link((one, Pin::Value), (item, Pin::Index))?;
+    w.link((item, Pin::Item), (ret, second))
+}
+
+fn say(fixture: &mut Fixture) -> Outcome {
+    let text = port("text", Literal::Text(Box::default()));
+    let f = fixture.function("say", vec![text], vec![])?;
+    let text = fixture.port_of(f.id, true, 0)?;
+    let mut w = Wire {
+        graph: f.graph,
+        fixture,
+    };
+    let print = w.node(Kind::Print)?;
+    w.link((f.entry, text), (print, Pin::Message))?;
+    w.then(f.entry, print)
+}
+
+/// Text that Rust would read as something else, in a function whose name is a
+/// keyword of Rust, and another that is not ASCII.
+fn quoted(fixture: &mut Fixture, name: &str) -> Outcome {
+    let f = fixture.function(name, vec![], vec![])?;
+    let text = fixture.literal_in(
+        f.graph,
+        Literal::Text(Box::from("a\"b\\c{}\n\u{e9}\u{1F600}\t")),
+    )?;
+    let mut w = Wire {
+        graph: f.graph,
+        fixture,
+    };
+    let print = w.node(Kind::Print)?;
+    w.link((text, Pin::Value), (print, Pin::Message))?;
+    w.then(f.entry, print)
+}
+
+fn named(name: &str, built: Outcome) -> Outcome {
+    built.map_err(|error| [name, ": ", &error.to_string()].concat().into())
+}
+
+/// On a hit: say so, wait, then remember how hard it was. `remembered` reads it.
+fn listener(fixture: &mut Fixture, class: SymbolId, hit: SymbolId, last: SymbolId) -> Outcome {
+    let mut remembered = fixture.method(
+        class,
+        "remembered",
+        vec![],
+        vec![port(
+            "value",
+            Literal::Float(visual::graph::Float::default()),
+        )],
+    )?;
+    let ret = fixture.returns(&mut remembered)?;
+    let out = fixture.port_of(remembered.id, false, 0)?;
+    let mut w = Wire {
+        graph: remembered.graph,
+        fixture,
+    };
+    let get = w.node(Kind::Get(last))?;
+    w.link((get, Pin::Value), (ret, out))?;
+    w.then(remembered.entry, ret)?;
+    let watcher = fixture.method(class, "listen", vec![], vec![])?;
+    let amount = fixture.port_of_signal(hit, 0)?;
+    let seen = fixture.literal_in(watcher.graph, Literal::Text("hit seen".into()))?;
+    let late = fixture.literal_in(watcher.graph, Literal::Text("after the wait".into()))?;
+    let pause = fixture.literal_in(
+        watcher.graph,
+        Literal::Float(visual::graph::Float::new(0.05).ok_or("not finite")?),
+    )?;
+    let mut w = Wire {
+        graph: watcher.graph,
+        fixture,
+    };
+    let handler = w.node(Kind::Handler(hit))?;
+    let (first, wait, second, set) = (
+        w.node(Kind::Print)?,
+        w.node(Kind::Delay)?,
+        w.node(Kind::Print)?,
+        w.node(Kind::Set(last))?,
+    );
+    w.link((seen, Pin::Value), (first, Pin::Message))?;
+    w.then(handler, first)?;
+    w.link((pause, Pin::Value), (wait, Pin::Seconds))?;
+    w.then(first, wait)?;
+    w.link((wait, Pin::Completed), (second, Pin::Enter))?;
+    w.link((late, Pin::Value), (second, Pin::Message))?;
+    w.then(second, set)?;
+    w.link((handler, amount), (set, Pin::Value))
+}
+
+/// An actor with health that hurts, announces it, and is hurt from outside.
+fn actor(fixture: &mut Fixture) -> Outcome {
+    let float = |name: &str| port(name, Literal::Float(visual::graph::Float::default()));
+    let class = fixture.class("Actor")?;
+    let health = fixture.member(
+        class,
+        "health",
+        DataType::Float,
+        Literal::Float(visual::graph::Float::new(10.0).ok_or("not finite")?),
+    )?;
+    let hit = fixture.signal(class, "hit", vec![float("amount")])?;
+    let last = fixture.member(
+        class,
+        "last",
+        DataType::Float,
+        Literal::Float(visual::graph::Float::new(-1.0).ok_or("not finite")?),
+    )?;
+    let mut hurt = fixture.method(class, "hurt", vec![float("amount")], vec![float("left")])?;
+    let ret = fixture.returns(&mut hurt)?;
+    let (amount, left) = (
+        fixture.port_of(hurt.id, true, 0)?,
+        fixture.port_of(hurt.id, false, 0)?,
+    );
+    let argument = fixture.port_of_signal(hit, 0)?;
+    let mut w = Wire {
+        graph: hurt.graph,
+        fixture,
+    };
+    let (get, set, subtract, emit) = (
+        w.node(Kind::Get(health))?,
+        w.node(Kind::Set(health))?,
+        w.node(Kind::Subtract)?,
+        w.node(Kind::Emit(hit))?,
+    );
+    let after = w.node(Kind::Get(health))?;
+    w.link((get, Pin::Value), (subtract, Pin::Left))?;
+    w.link((hurt.entry, amount), (subtract, Pin::Right))?;
+    w.link((subtract, Pin::Result), (set, Pin::Value))?;
+    w.then(hurt.entry, set)?;
+    w.link((hurt.entry, amount), (emit, argument))?;
+    w.then(set, emit)?;
+    w.then(emit, ret)?;
+    w.link((after, Pin::Value), (ret, left))?;
+    listener(fixture, class, hit, last)?;
+    let mut strike = fixture.function(
+        "strike",
+        vec![port("target", Literal::Null(class)), float("amount")],
+        vec![float("left")],
+    )?;
+    let ret = fixture.returns(&mut strike)?;
+    let (target, amount, left) = (
+        fixture.port_of(strike.id, true, 0)?,
+        fixture.port_of(strike.id, true, 1)?,
+        fixture.port_of(strike.id, false, 0)?,
+    );
+    let (enter, input, output) = (
+        Pin::Enter,
+        fixture.port_of(hurt.id, true, 0)?,
+        fixture.port_of(hurt.id, false, 0)?,
+    );
+    let mut w = Wire {
+        graph: strike.graph,
+        fixture,
+    };
+    let call = w.node(Kind::Call(hurt.id))?;
+    w.link((strike.entry, target), (call, Pin::Target))?;
+    w.link((strike.entry, amount), (call, input))?;
+    w.link((call, output), (ret, left))?;
+    w.link((strike.entry, Pin::Next), (call, enter))?;
+    w.then(call, ret)
+}
+
+/// A function that calls itself without end: the depth limit stops it.
+fn forever(fixture: &mut Fixture) -> Outcome {
+    let mut f = fixture.function("forever", vec![int("n")], vec![int("never")])?;
+    let ret = fixture.returns(&mut f)?;
+    let (n, out) = (
+        fixture.port_of(f.id, true, 0)?,
+        fixture.port_of(f.id, false, 0)?,
+    );
+    let mut w = Wire {
+        graph: f.graph,
+        fixture,
+    };
+    let call = w.node(Kind::Call(f.id))?;
+    w.link((f.entry, n), (call, n))?;
+    w.link((call, out), (ret, out))?;
+    w.then(f.entry, call)?;
+    w.then(call, ret)
+}
+
+/// A function that calls itself and keeps a few kilobytes of locals alive in
+/// every activation, so the native stack runs out long before the depth limit.
+fn heavy(fixture: &mut Fixture) -> Outcome {
+    let mut f = fixture.function("heavy", vec![int("n")], vec![int("never")])?;
+    for index in 0..400 {
+        fixture.variable(f.id, &["bulk", &index.to_string()].concat(), DataType::Text)?;
+    }
+    let ret = fixture.returns(&mut f)?;
+    let (n, out) = (
+        fixture.port_of(f.id, true, 0)?,
+        fixture.port_of(f.id, false, 0)?,
+    );
+    let mut w = Wire {
+        graph: f.graph,
+        fixture,
+    };
+    let call = w.node(Kind::Call(f.id))?;
+    w.link((f.entry, n), (call, n))?;
+    w.link((call, out), (ret, out))?;
+    w.then(f.entry, call)?;
+    w.then(call, ret)
+}
+
+/// `(a + b) * (a - b)`: three checked operations and no control flow, the
+/// workload that generated code is measured against handwritten Rust on.
+fn poly(fixture: &mut Fixture) -> Outcome {
+    let mut f = fixture.function("poly", vec![int("a"), int("b")], vec![int("r")])?;
+    let ret = fixture.returns(&mut f)?;
+    let (a, b) = (
+        fixture.port_of(f.id, true, 0)?,
+        fixture.port_of(f.id, true, 1)?,
+    );
+    let out = fixture.port_of(f.id, false, 0)?;
+    let mut w = Wire {
+        graph: f.graph,
+        fixture,
+    };
+    let (sum, gap, product) = (
+        w.node(Kind::AddInteger)?,
+        w.node(Kind::SubtractInteger)?,
+        w.node(Kind::MultiplyInteger)?,
+    );
+    w.link((f.entry, a), (sum, Pin::Left))?;
+    w.link((f.entry, b), (sum, Pin::Right))?;
+    w.link((f.entry, a), (gap, Pin::Left))?;
+    w.link((f.entry, b), (gap, Pin::Right))?;
+    w.link((sum, Pin::Result), (product, Pin::Left))?;
+    w.link((gap, Pin::Result), (product, Pin::Right))?;
+    w.link((product, Pin::Result), (ret, out))?;
+    w.then(f.entry, ret)
+}
+
+/// The document every behaviour test compiles.
+pub fn document() -> Made<Authoring> {
+    let mut fixture = Fixture::new(7)?;
+    let add = add_function(&mut fixture)?;
+    named("twice", twice(&mut fixture, &add))?;
+    named("choose", choose(&mut fixture))?;
+    named("pick", pick(&mut fixture))?;
+    named("sum_to_five", sum_to_five(&mut fixture))?;
+    named("sum_to_million", sum_to_million(&mut fixture))?;
+    named("overflow", overflow(&mut fixture))?;
+    named("poly", poly(&mut fixture))?;
+    named("scale", scale(&mut fixture))?;
+    named("collect", collect(&mut fixture))?;
+    named("say", say(&mut fixture))?;
+    named("forever", forever(&mut fixture))?;
+    named("heavy", heavy(&mut fixture))?;
+    named("type", quoted(&mut fixture, "type"))?;
+    named("actor", actor(&mut fixture))?;
+    Ok(fixture.authoring)
+}

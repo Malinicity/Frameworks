@@ -1285,3 +1285,124 @@ Native window: with the dialog open the forged journal was rewritten to stage di
 **What is and is not known.** The first launch happened while the permission prompt for controlling the screen was being answered, with the editor window in front and no bounded time between launching it and the first look. A click on the button during that time produces exactly the outcome observed, and the status text could not tell it from automatic completion. This is a hypothesis consistent with the evidence, not a confirmed cause, and the original state was overwritten, so it cannot be checked any more. If it recurs, the status now says whether the user's confirmation was involved.
 
 Verification: `cargo fmt --all -- --check` exit 0; `cargo lint` `FRAMEWORKS_LINT_PASS`; `cargo xtask visual` `FRAMEWORKS_VISUAL_VERIFY_PASS`; `cargo build --locked -p editor` exit 0; `cargo test --locked --workspace`: 821 passed, 0 failed (818 before). The native checks above ran on a build made before the last behaviour-neutral change to how `recover.rs` reads the journal (required by the project's lints); that change was covered by the test run, not by a new native run. GUI automation and export NOT_RUN. No commit.
+
+## AOT compiler, native build and basic debugging (2026-12-17)
+
+Scope: roadmap entry 5, under `Frameworks_AOT_Implementation` (chapters 12–13, 17.1–17.2, 20.5), the canon and `Compiler_Semantics_ADR.md`. No commit and no push were made by the agent.
+
+### Initial review
+
+`crates/visual` already admitted the authored model (diagnostics `FW0010`–`FW0032`). There was no compiler, no builder and no debugger. Two defects of the authoring analysis were confirmed before any compiler code could use them: a `Handler` had no valid place (in a free graph it was `FW0031`, in a function body `FW0025`), and a wait in a function body was flagged `FW0027` for every node, including the handler's own. Fixed in `authoring/diagnostics/flow.rs` and `authoring/diagnostics.rs`: a class method may hold `Handler` roots (an event function), waits in it are accepted and the compiler decides whether the entry can reach one.
+
+### What was built
+
+| Crate | Responsibility |
+|---|---|
+| `compiler` (pure, `forbid(unsafe_code)`) | `Input::capture` → `lower` (graph to typed CFG, hygienic macro expansion, liveness-based move/clone, wait cutting) → `verify` (CFG invariants) → `structure` (Relooper-style If/Match/Loop/Break/Continue; irreducible graphs are refused with `FC0008`) → `emit` (readable Rust: `types`, `functions`, `classes`, `facade`, `collections`, `support`, `lib`, `Cargo.toml`). The `Map` ties every emitted byte range to the node that produced it. |
+| `builder` | Cargo as a cancelable subprocess (both streams drained), `--message-format=json` reduced to `Report`; generations on disk (`complete` marker, identity hash, atomic activation pointer, interrupted publications discarded on open, last good generation untouched by a failed build), debug or release profile, PDB kept beside each generation, installation into a Godot project. |
+| `debugger` (the only crate with `unsafe`, in `sys` only, with its safety contract) | Win32 debug API and `dbghelp`: breakpoints by generated source line resolved through the PDB, pause, continue, step (calls stepped over), the frame, a word-sized local of the frame. |
+| `editor` | Compile (Ctrl+B), Build (Debug or Release, background, cancelable), the generated source and the output listing, each message leading to its node. Run (F5 or the toolbar), Stop, Pause, Continue and Step over, breakpoints from the nodes (F9), and the Debugger tab, all over `debugger::Session` on a thread of its own. |
+
+### Behaviour proven in the real engine (Godot 4.8 headless loading the built library)
+
+`crates/builder/tests/native.rs`, debug and release libraries print the same: add, twice (call), choose/pick (branch, switch), loop, checked overflow (`Overflow` fault at the node, the engine keeps running), float scale, collection results, text print, classes with members, methods, signals heard from GDScript, a null target (`Null` fault), a handler with a wait that resumes later, unbounded recursion (`Depth` fault at 1025, the next call works). Debug only: large frames fault on the stack margin (`Stack`), 17 arrivals at a wait with 16 slots fault once and resume the other 16 in creation order, an owner freed while waiting never resumes, a paused tree does not advance a wait.
+
+`crates/builder/src/tests.rs`: Cargo message handling (escapes and surrogate pairs, unknown fields and kinds tolerated, truncated or missing `build-finished` is not success, only the game crate's library is the artifact, primary span in UTF-8 bytes with secondary spans ignored and CRLF kept in the rendered text, a diagnostic without spans is kept). `crates/compiler/src/verify/tests.rs`: ten checks that a program lowering could never produce (missing block, local, entry; wrong operand or result types; undeclared structure; call to a missing function) is refused with its reason and never panics. `crates/compiler/tests/cases/first.rs`: the same documents give identical source and an identical map. Native: text with quotes, backslash, braces, newline, accents, an emoji and a tab prints exactly as authored, from a function called `type`, in both profiles.
+
+`crates/builder/tests/store.rs`: a failed build keeps the last good generation and its rustc error maps to the node that produced the line; an interrupted publication is discarded and a lost pointer falls back to the newest complete generation; a cancelled build publishes nothing.
+
+`crates/builder/tests/debug.rs` (real process under the debugger): a breakpoint on the line of a Print node stops before the text is printed (engine log checked at the stop and after), step moves to another line of the generated file, continue ends with exit 0; the receiver of a handler is read at the stop and equals the instance id the script printed; a running process is paused on request and continues.
+
+`crates/compiler/tests/cases/refusals.rs`: every unsupported family is refused by id and origin (`FC0003` sample gameplay node, `FC0004` comparison without operator, `FC0005` constant without value, `FC0007` wait reachable from an entry, `FC0008` irreducible loop, `FC0010` inheritance, `FC0011`/`FC0012` document state and signals, `FC0014` nodes outside a function).
+
+### Defects found by these runs and fixed
+
+- Generated code did not compile at first use: missing `functions::` paths, `varray!` arguments, list index by reference, missing imports (found through the builder report, fixed in the emitter).
+- The engine hung when stdin/stdout were pipes: runs now use a null stdin and one shared log handle.
+- A handler had no valid placement and waits in event functions were flagged (above).
+- A generation's library was found by a name prefix that also matched its `.pdb`; it is now the exact `frameworks_game_<n>` stem.
+- Symbols matched a file of another crate named `functions.rs`: breakpoints are resolved by the canonical path of the generated file (`Store` keeps its root in the spelling Cargo records).
+- A failing event handler left the debuggee frozen on the event; events are always resumed, and ending a session drains the process's exit.
+- Two store users racing on `*.tmp` cleanup: tests that share a store take turns.
+- A function named like a word of Rust (`type`) produced invalid Rust in the facade; found by adding it to the corpus (the first native build failed with `expected identifier, found keyword`). Such names now get a trailing `_`, and the engine sees `type_`.
+- Names the engine would see twice (`type` and `type_`) or rewritten (non-ASCII letters were silently turned into `_`) are now refused with `FC0015` at the declaration instead of reaching rustc or the engine as another name.
+- Generated crates compiled with a warning for every declared but never read variable; the emitted allowance now includes `unused_variables`, and the generated corpus builds with zero warnings.
+- A shared-library artifact of any crate would have been taken as the game library; the report now requires the game crate by name. Surrogate pairs whose second half is not a low surrogate are refused by the JSON reader.
+- Audit leftovers removed: a dominator map kept only to be touched, two `let _ =` placeholders in lowering, two in the debugger, an install step that ignored a failed removal and a build step that ignored a failed stderr read (both are now reported).
+
+### Capability matrix (what compiles)
+
+Compiles: integer and float arithmetic with the ADR faults, `ToFloat`, branch, switch on enumerations, loops, locals and variables, calls (including recursion), structures and `Make/Break/Field/With`, enumerations, lists/sets/maps (insertion-ordered), `Print`, classes with members, methods, signals, `Emit`, handlers and `Delay` inside handlers, imported documents through `Input::capture`.
+
+Refused, by id, never dropped: sample gameplay nodes and `Death/Health/Damage/SetHealth` (`FC0003`), `Compare` without an operator and `Constant`/`Boolean` without a value (`FC0004`/`FC0005`), placeholders (`FC0006`), a wait reachable from an entry (`FC0007`), irreducible control flow (`FC0008`), inheritance and overrides (`FC0010`), variables and signals of the document with no instance (`FC0011`, `FC0012`), signal parameters that are not scalar (`FC0013`), nodes outside any function (`FC0014`). Names the engine would see twice or rewritten (`FC0015`).
+
+### Blockers and limits, stated plainly
+
+- **Export is not verified.** Godot 4.8 export templates are not installed on this machine (`%APPDATA%\Godot\export_templates` does not exist), so a packaged consumer could not be exported or run. What was verified instead: an independent Godot project that holds only the `.gdextension` and the generated library, run headless, with no Rust toolchain, editor or graph data involved. Requirement to unblock: install the 4.8.stable export templates, then export the project in `target/game-project-*` and run the package.
+- **Run and Debug in the editor: wired and driven by hand, with limits.** See "Run and debug from the editor". Still inert in the menu: Step Into, Step Out (the debugger has no stepping into calls, and offering it would be a fake), Clear Breakpoints, Watches and Instances. Breakpoints are read from the document when the game starts; changing one while the game runs takes effect at the next Run.
+- The debugger's step stops at the next line of the same generated file and continues running when execution leaves generated code. Stepping into a call is not offered. Release libraries carry public symbols only, so breakpoints need a debug generation.
+- Locals other than a word-sized one cannot be read; an unavailable value is reported as such.
+- Inheritance, document-level state and signals, cross-document class use and non-scalar signal parameters are refused, not compiled.
+- The build and Run read the engine from `GDRUST_GODOT_BIN` (gdext's own variable, inherited by Cargo); the editor has no setting for it yet. Without it Build fails with Cargo's message and Run says what to set.
+- Compile and Build in the editor were verified by unit tests (refusal path, profile, cancel); Run was also driven in the real editor window (below).
+- `cargo test --locked --workspace` runs the native tests, so it needs `GDRUST_GODOT_BIN` and a Windows MSVC machine; the first release build of the generated crate takes about a minute.
+
+### Run and debug from the editor
+
+Run builds first when the document in front is not built, writes a project the editor owns (`<state>/run`: `project.godot`, a scene whose script adds one instance of every node class the library registers and, when the document has a function called `start` with no parameters, calls it), installs the built generation and starts the engine under `debugger::Session`. The game stops before the first node marked with a breakpoint acts; the Debugger tab shows the reason, the function, the generated line, the instance id when the frame holds it, and leads to the node. Pause is a flag read by the session thread (a run has no time limit), so the interface never blocks; Stop ends the game.
+
+Defects found while wiring it: a Run that the compiler refused stayed "waiting for the build" forever (regression test `run_without_a_compilable_document_gives_up_instead_of_waiting_for_a_build`, red then green); a pause could only be asked with a time limit, so a game with no end could not be paused from another thread (new `Launch::pause`, test `a_pause_asked_from_another_thread_stops_a_run_that_has_no_end`); the status bar printed "Not built" and "Profile: Debug" as fixed text.
+
+Driven by hand in the real editor window (`editor.exe` on the demo document `artifacts/retest/aot/run-demo.fwdoc`, a function `start` with two `Print` nodes, a breakpoint on the second): F9 marked the node, the toolbar Run built and launched Godot 4.8, and the engine log held `FIRST_PRINT` and not `SECOND_PRINT` while the process was held (`editor-run-engine.log`, `editor-debugger-tab.png`: State Stopped, Stopped by Breakpoint, function `frameworks_game::functions::start_0_0`, `functions.rs:18`, status "Stopped · the game is held before the node acts"). Without the breakpoint, Run printed both lines and the toolbar showed Running; the toolbar Stop ended the game process. Limits of that evidence: while the game is held at a breakpoint the computer-use tool of this session hangs on the frozen game window, so Continue from the Debugger tab was not driven by hand in the editor (it is the same `Session::run` call that `a_breakpoint_stops_before_the_node_acts_and_step_and_continue_follow` exercises against the real engine), and killing the editor while the game is held releases and ends it. Unit tests: the session thread reports an exit code and closes, reports a program that cannot start, and the stop-to-node lookup.
+
+### Evidence
+
+`artifacts/retest/aot/`: `compiler-tests.log`, `builder-tests.log`, `debugger-tests.log`, `debugger-sys.log`, `workspace-tests.log`, the engine logs of the debug, release and breakpoint-session runs (`engine-*.log`), and the editor run (`editor-run-engine.log`, `editor-debugger-tab.png`, `run-demo.fwdoc`).
+
+### Next concrete action
+
+Install the export templates and verify the exported consumer. Then give the editor a project root and an engine setting of its own, replacing the managed run folder and `GDRUST_GODOT_BIN`.
+
+### Performance evidence
+
+`artifacts/retest/aot/compile-timing.log`: compiling the behaviour corpus (about 25 functions, 1785 generated lines) takes 3.8 ms in the debug profile and 1.05 ms in release.
+
+**Generated code against handwritten Rust** (`crates/builder/tests/perf.rs`, harness `perf/pair.rs`; raw samples and percentiles in `artifacts/retest/aot/performance.log`). Same rustc 1.100.1, same crate, release profile, one harness with a counting global allocator, 31 alternating samples per side (the side that runs first changes every round). The handwritten side makes the same checks (`checked_add`/`checked_sub`/`checked_mul`, the same comparison) and nothing else; both sides are called through a function that is not inlined, so each pays one call.
+
+| Workload | p50 | p95 | Allocations per call |
+|---|---|---|---|
+| `poly(a, b) = (a + b) * (a - b)`, 4,000,000 calls per sample | 1.470 ns vs 1.467 ns, ratio 1.002 | 1.552 ns vs 1.693 ns, ratio 0.917 | 0 vs 0 |
+| a loop of 1,000,000 turns that adds a counter to a total until the counter is in `{1000000}` (16 runs per sample) | 0.307 ns vs 0.306 ns per turn, ratio 1.005 | 0.319 ns vs 0.321 ns, ratio 0.993 | 0 vs 0 |
+
+Budget of canon 20.3 (median at most +5 %, p95 at most +10 %): met on both workloads in this run. The p99 of the loop was 0.449 ns against 0.322 ns (ratio 1.39): one slow sample among 31, not a shift of the distribution; the canon sets no p99 budget. One machine, one run per configuration; the ratios of two earlier runs of the same harness varied by a few percent (0.92 to 1.00 on `poly`), so they are not claimed more precisely than that.
+
+What the first measurement found, before it met the budget (same harness, same machine): `poly` cost 3.98 ns against 1.68 ns (ratio 2.36) because every generated function entered the activation guard (two thread-local accesses and a stack probe); and the loop cost 185 ns per turn against 0.31 ns, with 3 heap allocations per turn, because the literal set `{1000000}` was rebuilt, with its hash index, on every arrival at the `Contains` node. Both are fixed in the emitter and each has a test that fails without it (`first::a_function_that_can_start_nothing_has_no_activation_to_count`, `first::a_loop_that_asks_a_constant_set_never_builds_it`; both failed with the change disabled and pass with it):
+
+- A function that can start no other activation (no call, emission, object access or wait: only arithmetic and collection operations) has no guard. Recorded in the ADR section "Decisions taken while implementing the compiler". The one observable difference is at the depth limit itself.
+- A literal list or set of integers, booleans or enumeration cases that is only asked `Contains` or `Length` is not built: the read is emitted as the comparison it stands for. Total and unable to fault, so no order, fault or effect changes.
+
+What is not measured: a function that does call others (the guard stays and costs what it cost), `Get` on a literal collection (still builds it), collections that are not constant (`OrderedSet` keeps a `HashMap` index beside its items), the editor's responsiveness during a build, graphs of 1,000 and 10,000 nodes through the compiler, allocation counts inside the engine for waits and signals beyond the 80,000-wait probe. Those remain open.
+
+### Audit record
+
+Audit 1 (leftovers, unused state, ignored errors, LOC, warnings): fixed the findings listed under "Defects found". Audit 2 (against the evidence table of the specification): added the tests above and found the keyword, collision and warning defects, all fixed. A third pass after those fixes is recorded below.
+
+Audit 3 (same checks as audits 1 and 2, on the code after their fixes): no new finding. Evidence: `cargo fmt --all -- --check` clean, `cargo lint` PASS, `cargo xtask visual` PASS (includes the 450-line limit over `visual`, `compiler`, `builder`, `debugger`, `godot` and `editor`), `cargo build --locked -p editor` finished, `cargo test --locked --workspace` 874 tests passed and none failed in 32 suites (`artifacts/retest/aot/workspace-tests.log`), after the editor Run and Debug wiring above. Not covered by any gate: export of a packaged consumer (see "Blockers and limits").
+
+Audits 4 and 5 (after the editor Run and Debug wiring; two consecutive passes over the new code, the status text and the documents): audit 4 found a Run pressed while a build was already running adopting that build, possibly of an older revision (fixed: Run says to wait), a release run with breakpoints that could not resolve (fixed: breakpoints are not set for release builds and the status says so; driven by hand, `editor-run-release-engine.log`), and an ADR header that still said the compiler did not exist (corrected). Audit 5: no new finding. Evidence on the final code: `cargo fmt --all -- --check` clean, `cargo lint` PASS, `cargo xtask visual` PASS, `cargo build --locked -p editor` finished, `cargo test --locked --workspace` 874 passed, 0 failed, 32 suites (`artifacts/retest/aot/workspace-tests.log`). Still open and stated above: export of a packaged consumer (templates not installed), inheritance and document-level state, paired performance against hand-written Rust.
+
+### Paired performance and cancellation (closing pass)
+
+Audit 6 (the measurement the specification asks for, run against the code of audits 4 and 5): it found two defects that no functional test could see, both in the generated code and both fixed in the emitter (details and numbers under "Performance evidence"): the activation guard on functions that cannot nest, and a constant `{1000000}` set rebuilt, with its hash index, on every turn of a loop (3 heap allocations per turn; HOT-PATH-ZERO-ALLOC and the canon 20.3 budget were both violated). Fixes: `emit/fold.rs` (constant list/set read by `Contains`/`Length` is emitted as the comparison) and `emit/body.rs::leaf` (no guard where nothing can nest). Each has a test that failed with the change disabled. The ADR records both under "Decisions taken while implementing the compiler".
+
+Cancellation of a running build: `crates/builder/tests/cancel.rs` waits until the real `rustc` of the generated crate is running, cancels, and checks that the build is reported as cancelled and that the compiler process is gone. Run first with a hypothetical `taskkill /T` added to `run.rs` and also without it: both pass, so the existing `child.kill()` already ends the tree on this machine and no extra code was kept. The test stays as the evidence of that property.
+
+Audit 7 (same checks again after audit 6's fixes): no new finding. Evidence: `cargo fmt --all -- --check` clean, `cargo lint` PASS, `cargo xtask visual` PASS, `cargo build --locked -p editor` finished, `cargo test --locked --workspace` 878 passed, 0 failed, 34 suites (`artifacts/retest/aot/workspace-tests.log`), paired performance in `artifacts/retest/aot/performance.log`.
+
+Still open against section 17 of the specification, with what unblocks each:
+
+- Export of an independent consumer: needs the Godot 4.8.stable export templates (official download, about 1 GB, not installed). Until then definition-of-done item 3 is only met by the independent Godot project that holds the `.gdextension` and the generated library, run headless.
+- Build identity covers the generated sources and the profile; the lockfile is derived offline from the generated manifest and the toolchain is the one on the machine, so neither is hashed. A tool-chain change is not detected as a new identity.
+- Secondary spans and `children` of rustc diagnostics are not kept (only the primary span and the rendered text), and no junction or reparse-point test exists for publication; mixed-generation refusal rests on the single activation pointer and the `complete` marker, with no dedicated test of a mixed set.
+- Deep-graph stress (1,000 and 10,000 nodes through the compiler) and performance of functions that call other functions were not measured.
+- Inheritance and overrides, document-level state and signals, `Compare`/`Constant`/`Boolean` without a value and sample gameplay nodes are refused by id, not compiled.

@@ -1,0 +1,219 @@
+//! Collections with the semantics the compiler promises: values that never
+//! alias, and maps and sets that iterate in the order entries were inserted.
+
+use std::collections::HashMap;
+use std::hash::Hash;
+
+pub fn list_length<T>(list: &[T]) -> i64 {
+    i64::try_from(list.len()).unwrap_or(i64::MAX)
+}
+
+pub fn list_get<T: Clone>(list: &[T], index: &i64) -> Option<T> {
+    let index = usize::try_from(*index).ok()?;
+    list.get(index).cloned()
+}
+
+pub fn list_contains<T: PartialEq>(list: &[T], item: &T) -> bool {
+    list.contains(item)
+}
+
+pub fn list_append<T>(mut list: Vec<T>, item: T) -> Vec<T> {
+    list.push(item);
+    list
+}
+
+pub fn list_replace<T>(mut list: Vec<T>, index: i64, item: T) -> (Vec<T>, bool) {
+    let slot = usize::try_from(index).ok().and_then(|at| list.get_mut(at));
+    match slot {
+        Some(slot) => {
+            *slot = item;
+            (list, true)
+        }
+        None => (list, false),
+    }
+}
+
+pub fn list_remove<T>(mut list: Vec<T>, index: i64) -> (Vec<T>, bool) {
+    match usize::try_from(index) {
+        Ok(at) if at < list.len() => {
+            list.remove(at);
+            (list, true)
+        }
+        _ => (list, false),
+    }
+}
+
+/// A set that remembers the order its items arrived in.
+#[derive(Clone, Debug)]
+pub struct OrderedSet<K> {
+    items: Vec<K>,
+    index: HashMap<K, usize>,
+}
+
+impl<K: Clone + Eq + Hash> OrderedSet<K> {
+    pub fn from_items(items: Vec<K>) -> Self {
+        let mut set = Self::default();
+        for item in items {
+            set.push(item);
+        }
+        set
+    }
+
+    fn push(&mut self, item: K) -> bool {
+        if self.index.contains_key(&item) {
+            return false;
+        }
+        self.index.insert(item.clone(), self.items.len());
+        self.items.push(item);
+        true
+    }
+
+    fn take(&mut self, item: &K) -> bool {
+        let Some(at) = self.index.remove(item) else {
+            return false;
+        };
+        self.items.remove(at);
+        for (number, held) in self.items.iter().enumerate().skip(at) {
+            self.index.insert(held.clone(), number);
+        }
+        true
+    }
+
+    fn has(&self, item: &K) -> bool {
+        self.index.contains_key(item)
+    }
+}
+
+impl<K> Default for OrderedSet<K> {
+    fn default() -> Self {
+        Self {
+            items: Vec::new(),
+            index: HashMap::new(),
+        }
+    }
+}
+
+impl<K: Clone + Eq + Hash> PartialEq for OrderedSet<K> {
+    fn eq(&self, other: &Self) -> bool {
+        self.items.len() == other.items.len() && self.items.iter().all(|item| other.has(item))
+    }
+}
+
+pub fn set_length<K>(set: &OrderedSet<K>) -> i64 {
+    i64::try_from(set.items.len()).unwrap_or(i64::MAX)
+}
+
+pub fn set_contains<K: Clone + Eq + Hash>(set: &OrderedSet<K>, item: &K) -> bool {
+    set.has(item)
+}
+
+pub fn set_insert<K: Clone + Eq + Hash>(mut set: OrderedSet<K>, item: K) -> OrderedSet<K> {
+    set.push(item);
+    set
+}
+
+pub fn set_remove<K: Clone + Eq + Hash>(mut set: OrderedSet<K>, item: K) -> (OrderedSet<K>, bool) {
+    let found = set.take(&item);
+    (set, found)
+}
+
+pub fn set_union<K: Clone + Eq + Hash>(mut left: OrderedSet<K>, right: OrderedSet<K>) -> OrderedSet<K> {
+    for item in right.items {
+        left.push(item);
+    }
+    left
+}
+
+pub fn set_intersection<K: Clone + Eq + Hash>(left: OrderedSet<K>, right: OrderedSet<K>) -> OrderedSet<K> {
+    let kept = left.items.into_iter().filter(|item| right.has(item));
+    OrderedSet::from_items(kept.collect())
+}
+
+pub fn set_difference<K: Clone + Eq + Hash>(left: OrderedSet<K>, right: OrderedSet<K>) -> OrderedSet<K> {
+    let kept = left.items.into_iter().filter(|item| !right.has(item));
+    OrderedSet::from_items(kept.collect())
+}
+
+/// A map that remembers the order its keys arrived in.
+#[derive(Clone, Debug)]
+pub struct OrderedMap<K, V> {
+    items: Vec<(K, V)>,
+    index: HashMap<K, usize>,
+}
+
+impl<K: Clone + Eq + Hash, V> OrderedMap<K, V> {
+    pub fn from_entries(entries: Vec<(K, V)>) -> Self {
+        let mut map = Self::default();
+        for (key, value) in entries {
+            map.put(key, value);
+        }
+        map
+    }
+
+    fn put(&mut self, key: K, value: V) {
+        match self.index.get(&key) {
+            Some(at) => {
+                if let Some(slot) = self.items.get_mut(*at) {
+                    slot.1 = value;
+                }
+            }
+            None => {
+                self.index.insert(key.clone(), self.items.len());
+                self.items.push((key, value));
+            }
+        }
+    }
+
+    fn take(&mut self, key: &K) -> bool {
+        let Some(at) = self.index.remove(key) else {
+            return false;
+        };
+        self.items.remove(at);
+        for (number, (held, _)) in self.items.iter().enumerate().skip(at) {
+            self.index.insert(held.clone(), number);
+        }
+        true
+    }
+}
+
+impl<K, V> Default for OrderedMap<K, V> {
+    fn default() -> Self {
+        Self {
+            items: Vec::new(),
+            index: HashMap::new(),
+        }
+    }
+}
+
+impl<K: Clone + Eq + Hash, V: PartialEq> PartialEq for OrderedMap<K, V> {
+    fn eq(&self, other: &Self) -> bool {
+        self.items.len() == other.items.len()
+            && self.items.iter().all(|(key, value)| {
+                let at = other.index.get(key).and_then(|at| other.items.get(*at));
+                at.is_some_and(|held| held.1 == *value)
+            })
+    }
+}
+
+pub fn map_length<K, V>(map: &OrderedMap<K, V>) -> i64 {
+    i64::try_from(map.items.len()).unwrap_or(i64::MAX)
+}
+
+pub fn map_contains<K: Clone + Eq + Hash, V>(map: &OrderedMap<K, V>, key: &K) -> bool {
+    map.index.contains_key(key)
+}
+
+pub fn map_get<K: Clone + Eq + Hash, V: Clone>(map: &OrderedMap<K, V>, key: &K) -> Option<V> {
+    let at = map.index.get(key)?;
+    map.items.get(*at).map(|held| held.1.clone())
+}
+
+pub fn map_insert<K: Clone + Eq + Hash, V>(mut map: OrderedMap<K, V>, key: K, value: V) -> OrderedMap<K, V> {
+    map.put(key, value);
+    map
+}
+
+pub fn map_remove<K: Clone + Eq + Hash, V>(mut map: OrderedMap<K, V>, key: K) -> (OrderedMap<K, V>, bool) {
+    let found = map.take(&key);
+    (map, found)
+}

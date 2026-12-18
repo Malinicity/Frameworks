@@ -338,6 +338,8 @@ impl Studio {
             Message::Inspector => self.inspector = !self.inspector,
             Message::Explorer => self.explorer = !self.explorer,
             Message::Diagnostics => self.diagnostics = !self.diagnostics,
+            Message::Build(message) => return self.build_message(message),
+            Message::Run(message) => return self.run_message(message),
             Message::Validate => {
                 self.status = if self.declarations.findings().is_empty() {
                     "No findings in variables and functions · compilation is not available yet"

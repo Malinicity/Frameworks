@@ -395,6 +395,23 @@ impl Authoring {
             _ => false,
         };
         let home = self.symbols.home(graph);
-        !collapsed && self.symbols.function_of(home).is_some() && declarations::suspends(self, kind)
+        // A function of a class that holds handlers is an event function: what
+        // waits there waits in a handler, which belongs to no caller. A path from
+        // its entry that waits is refused when compiling.
+        let handles = self.session(home).is_some_and(|session| {
+            session
+                .graph()
+                .nodes()
+                .any(|node| matches!(node.kind(), Kind::Handler(_)))
+        });
+        let events = handles
+            && self
+                .symbols
+                .function_of(home)
+                .is_some_and(|f| f.owner.is_some());
+        !collapsed
+            && !events
+            && self.symbols.function_of(home).is_some()
+            && declarations::suspends(self, kind)
     }
 }

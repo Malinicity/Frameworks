@@ -77,6 +77,9 @@ fn scope(args: &mut Vec<&str>, visual_only: bool) {
 
 fn check(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
     source_limits(Path::new("crates/visual/src"))?;
+    source_limits(Path::new("crates/compiler/src"))?;
+    source_limits(Path::new("crates/builder/src"))?;
+    source_limits(Path::new("crates/debugger/src"))?;
     source_limits(Path::new("crates/godot/src"))?;
     source_limits(Path::new("crates/editor/src"))?;
     runner.cargo("format", &["fmt", "--all", "--", "--check"])?;

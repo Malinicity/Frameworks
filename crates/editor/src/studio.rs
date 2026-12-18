@@ -1,10 +1,12 @@
 mod assist;
+mod build;
 mod commands;
 mod declare;
 mod files;
 mod frames;
 mod keys;
 mod menu;
+mod run;
 pub use selection::{Combine, Reach};
 pub use wires::{Place, WireAct};
 mod navigate;
@@ -83,6 +85,8 @@ pub enum FrameAction {
 
 #[derive(Clone, Debug)]
 pub enum Message {
+    Build(build::Msg),
+    Run(run::Msg),
     File(files::Action),
     Menu(Menu),
     MenuKey(MenuKey),
@@ -288,6 +292,8 @@ pub struct Studio {
     name: String,
     name_error: Option<GraphError>,
     status: &'static str,
+    build: build::State,
+    run: run::State,
     explorer: bool,
     inspector: bool,
     diagnostics: bool,
@@ -340,6 +346,8 @@ impl Studio {
             name,
             name_error: None,
             status: "Sample document · Godot disconnected",
+            build: build::State::new(),
+            run: run::State::new(),
             explorer: true,
             inspector: true,
             diagnostics: true,
