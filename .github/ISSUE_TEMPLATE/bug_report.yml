@@ -1,0 +1,53 @@
+name: Bug report
+description: Report a reproducible defect in Frameworks.
+title: "[Bug]: "
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Frameworks version or commit SHA
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include OS, Godot version, Rust version if building from source, and relevant hardware.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Provide numbered steps from a clean project. Remove unrelated game logic and dependencies.
+    validations:
+      required: true
+  - type: textarea
+    id: document
+    attributes:
+      label: Minimal .fwdoc or reproduction project
+      description: Attach a ZIP containing the minimal .fwdoc or provide a public download link. For defects unrelated to graph documents, explain why this is not applicable. Remove secrets and proprietary assets.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and diagnostics
+      description: Include relevant logs, errors, and screenshots if applicable.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and provided a minimal reproduction or explained why one is unavailable.
+          required: true
+        - label: This report concerns Frameworks itself, not a request to adapt it to my game.
+          required: true
