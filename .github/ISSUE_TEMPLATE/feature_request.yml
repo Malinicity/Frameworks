@@ -1,0 +1,43 @@
+name: Feature request
+description: Propose a general-purpose capability within Frameworks' scope.
+title: "[Feature]: "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and concrete use case
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior and acceptance criteria
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Existing alternatives and limitations
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Canon alignment
+      description: Explain how this fits docs/Frameworks_Canon.md and benefits independent consumers without game-specific framework changes.
+    validations:
+      required: true
+  - type: textarea
+    id: cost
+    attributes:
+      label: Compatibility, complexity, and maintenance impact
+      description: Identify known tradeoffs and unknowns.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and understand that submission does not imply acceptance or a delivery commitment.
+          required: true
