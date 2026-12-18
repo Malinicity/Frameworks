@@ -2,6 +2,8 @@ mod assist;
 mod build;
 mod commands;
 mod declare;
+#[cfg(test)]
+mod draft;
 mod files;
 mod frames;
 mod keys;
@@ -290,6 +292,9 @@ pub struct Studio {
     right: RightTab,
     dock: DockTab,
     dock_scroll: u32,
+    /// Numbers the engine checks of the preferences: an answer for a dialog
+    /// that was closed or edited since is not taken.
+    checks: u64,
     camera: CameraRequest,
     minimap: bool,
     search: String,
@@ -345,6 +350,7 @@ impl Studio {
             right: RightTab::Inspector,
             dock: DockTab::Source,
             dock_scroll: 0,
+            checks: 0,
             camera: CameraRequest::default(),
             minimap: true,
             search: String::new(),

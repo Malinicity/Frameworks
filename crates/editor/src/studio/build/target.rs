@@ -10,7 +10,7 @@ use visual::document::GraphId;
 use visual::graph::{NodeId, SymbolId};
 
 /// Where a line of output leads.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Target {
     /// A node, in the document that has the number `document`.
     Node {

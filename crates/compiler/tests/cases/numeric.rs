@@ -47,6 +47,11 @@ fn pure(
     w.then(f.entry, ret)
 }
 
+/// The pin of the input at `at`.
+fn pin(pins: &[End], at: usize) -> Made<End> {
+    Ok(*pins.get(at).ok_or("no such input")?)
+}
+
 fn binary(w: &mut Wire<'_>, kind: Kind, left: End, right: End) -> Made<End> {
     let node = w.node(kind)?;
     w.link(left, (node, Pin::Left))?;
@@ -64,22 +69,23 @@ pub fn add_to(fixture: &mut Fixture) -> Outcome {
         ("rest", Kind::RemainderInteger),
     ] {
         let inputs = vec![int("a"), int("b")];
-        let build = |w: &mut Wire<'_>, pins: &[End]| binary(w, kind, pins[0], pins[1]);
+        let build = |w: &mut Wire<'_>, pins: &[End]| binary(w, kind, pin(pins, 0)?, pin(pins, 1)?);
         named(pure(fixture, name, inputs, int("out"), build), name)?;
     }
     let inputs = vec![int("a"), int("b"), int("fallback")];
     let build = |w: &mut Wire<'_>, pins: &[End]| {
         let node = w.node(Kind::DivideOrInteger)?;
-        w.link(pins[0], (node, Pin::Left))?;
-        w.link(pins[1], (node, Pin::Right))?;
-        w.link(pins[2], (node, Pin::Fallback))?;
+        w.link(pin(pins, 0)?, (node, Pin::Left))?;
+        w.link(pin(pins, 1)?, (node, Pin::Right))?;
+        w.link(pin(pins, 2)?, (node, Pin::Fallback))?;
         Ok((node, Pin::Result))
     };
     named(
         pure(fixture, "divide_or", inputs, int("out"), build),
         "divide_or",
     )?;
-    let build = |w: &mut Wire<'_>, pins: &[End]| binary(w, Kind::Divide, pins[0], pins[1]);
+    let build =
+        |w: &mut Wire<'_>, pins: &[End]| binary(w, Kind::Divide, pin(pins, 0)?, pin(pins, 1)?);
     let inputs = vec![real("a"), real("b")];
     named(pure(fixture, "ratio", inputs, real("out"), build), "ratio")?;
     for (name, kind) in [
@@ -90,7 +96,7 @@ pub fn add_to(fixture: &mut Fixture) -> Outcome {
     ] {
         let build = |w: &mut Wire<'_>, pins: &[End]| {
             let node = w.node(kind)?;
-            w.link(pins[0], (node, Pin::Value))?;
+            w.link(pin(pins, 0)?, (node, Pin::Value))?;
             Ok((node, Pin::Result))
         };
         named(
@@ -105,10 +111,10 @@ pub fn add_to(fixture: &mut Fixture) -> Outcome {
         let unless = binary(
             w,
             Kind::Relate(Relation::NotEqual, DataType::Integer),
-            pins[1],
+            pin(pins, 1)?,
             (zero, Pin::Value),
         )?;
-        let quotient = binary(w, Kind::DivideInteger, pins[0], pins[1])?;
+        let quotient = binary(w, Kind::DivideInteger, pin(pins, 0)?, pin(pins, 1)?)?;
         let missing = literal(w, Literal::Integer(-1))?;
         let select = w.node(Kind::Select(DataType::Integer))?;
         w.link(unless, (select, Pin::Condition))?;
@@ -132,8 +138,8 @@ pub fn add_to(fixture: &mut Fixture) -> Outcome {
         let ten = literal(w, Literal::Integer(10))?;
         let five = literal(w, Literal::Integer(5))?;
         let equal = Kind::Relate(Relation::Equal, DataType::Integer);
-        let first = binary(w, equal, pins[0], (zero, Pin::Value))?;
-        let quotient = binary(w, Kind::DivideInteger, (ten, Pin::Value), pins[0])?;
+        let first = binary(w, equal, pin(pins, 0)?, (zero, Pin::Value))?;
+        let quotient = binary(w, Kind::DivideInteger, (ten, Pin::Value), pin(pins, 0)?)?;
         let second = binary(w, equal, quotient, (five, Pin::Value))?;
         let or = w.node(Kind::Or)?;
         w.link(first, (or, Pin::Left))?;
@@ -151,8 +157,8 @@ pub fn add_to(fixture: &mut Fixture) -> Outcome {
         let five = literal(w, Literal::Integer(5))?;
         let differs = Kind::Relate(Relation::NotEqual, DataType::Integer);
         let equal = Kind::Relate(Relation::Equal, DataType::Integer);
-        let first = binary(w, differs, pins[0], (zero, Pin::Value))?;
-        let quotient = binary(w, Kind::DivideInteger, (ten, Pin::Value), pins[0])?;
+        let first = binary(w, differs, pin(pins, 0)?, (zero, Pin::Value))?;
+        let quotient = binary(w, Kind::DivideInteger, (ten, Pin::Value), pin(pins, 0)?)?;
         let second = binary(w, equal, quotient, (five, Pin::Value))?;
         let and = w.node(Kind::And)?;
         w.link(first, (and, Pin::Left))?;

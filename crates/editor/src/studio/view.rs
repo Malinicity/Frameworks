@@ -151,7 +151,7 @@ impl Studio {
             )
             .name("Build profile")
             .width(108),
-            text(self.build.label(self.workspace.revision()))
+            text(self.build_label())
                 .size(11)
                 .color(theme::colors().muted),
             icon_action(
@@ -362,7 +362,7 @@ impl Studio {
             text(self.build.profile_text()).size(11),
             text("│").size(11).color(theme::colors().muted),
             text("Target: Godot 4.8").size(11),
-            text(self.build.label(self.workspace.revision()))
+            text(self.build_label())
                 .size(11)
                 .color(theme::colors().muted),
             self.document_state(),

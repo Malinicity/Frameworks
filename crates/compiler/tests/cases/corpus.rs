@@ -1,14 +1,23 @@
 //! One document with a function for each behaviour a program can have.
 
 use super::support::{Fixture, Function, Made, Outcome, port};
-use visual::authoring::Authoring;
+use std::sync::OnceLock;
+use visual::authoring::{Authoring, Refactor};
+use visual::document::DocumentData;
 use visual::document::GraphId;
 use visual::graph::{DataType, Element, Key, Kind, Literal, NodeId, Operation, Pin, SymbolId};
+use visual::semantic::Purity;
 
+#[path = "captures.rs"]
+mod captures;
+#[path = "frames.rs"]
+mod frames;
 #[path = "gate.rs"]
 mod gate;
 #[path = "numeric.rs"]
 mod numeric;
+#[path = "reuse.rs"]
+mod reuse;
 
 pub(crate) type End = (NodeId, Pin);
 
@@ -420,6 +429,7 @@ fn actor(fixture: &mut Fixture) -> Outcome {
     w.link((after, Pin::Value), (ret, left))?;
     listener(fixture, class, hit, last)?;
     stages(fixture, class)?;
+    reread(fixture, class)?;
     let mut strike = fixture.function(
         "strike",
         vec![port("target", Literal::Null(class)), float("amount")],
@@ -532,8 +542,16 @@ fn poly(fixture: &mut Fixture) -> Outcome {
     w.then(f.entry, ret)
 }
 
-/// The document every behaviour test compiles.
+/// The document every behaviour test compiles. Declaring it takes many
+/// seconds, so it is declared once in a test process and reopened from there.
 pub fn document() -> Made<Authoring> {
+    static SAVED: OnceLock<Result<DocumentData, String>> = OnceLock::new();
+    let saved = SAVED.get_or_init(|| declared().map_err(|error| error.to_string()));
+    let saved = saved.as_ref().map_err(Clone::clone)?;
+    Ok(Authoring::restore(saved).map_err(|_| "the corpus did not reopen")?)
+}
+
+fn declared() -> Made<DocumentData> {
     let mut fixture = Fixture::new(7)?;
     let add = add_function(&mut fixture)?;
     named("twice", twice(&mut fixture, &add))?;
@@ -556,7 +574,11 @@ pub fn document() -> Made<Authoring> {
     named("actor", actor(&mut fixture))?;
     numeric::add_to(&mut fixture)?;
     gate::add_to(&mut fixture)?;
-    Ok(fixture.authoring)
+    reuse::add_to(&mut fixture)?;
+    frames::add_to(&mut fixture)?;
+    captures::add_to(&mut fixture)?;
+    let saved = fixture.authoring.snapshot();
+    Ok(saved.map_err(|_| "the corpus did not save")?)
 }
 
 /// `pulse` announces `tick`; a handler of `tick` prints A, waits for no time (an unwired `Seconds` is zero),
@@ -754,4 +776,65 @@ fn fill(fixture: &mut Fixture) -> Outcome {
     w.link((set_counter, Pin::Next), (branch, Pin::Enter))?;
     w.link((read, Pin::Value), (length, Pin::Value))?;
     w.link((length, Pin::Result), (ret, out))
+}
+
+/// A pure result read before a write and again after it:
+/// `before = read_life(); set_life(7); return before * 100 + (read_life() + read_life())`.
+fn reread(fixture: &mut Fixture, class: SymbolId) -> Outcome {
+    let life = fixture.member(class, "life", DataType::Integer, Literal::Integer(10))?;
+    let mut read = fixture.method(class, "read_life", vec![], vec![int("found")])?;
+    let ret = fixture.returns(&mut read)?;
+    let out = fixture.port_of(read.id, false, 0)?;
+    let get = fixture.place_in(read.graph, Kind::Get(life))?;
+    fixture.connect_in(read.graph, (get, Pin::Value), (ret, out))?;
+    fixture.connect_in(read.graph, (read.entry, Pin::Next), (ret, Pin::Enter))?;
+    fixture.commit(&Refactor::SetPurity {
+        id: read.id,
+        purity: Purity::Pure,
+    })?;
+    let set_life = fixture.method(class, "set_life", vec![int("wanted")], vec![])?;
+    let value = fixture.port_of(set_life.id, true, 0)?;
+    let set = fixture.place_in(set_life.graph, Kind::Set(life))?;
+    fixture.connect_in(set_life.graph, (set_life.entry, value), (set, Pin::Value))?;
+    fixture.connect_in(
+        set_life.graph,
+        (set_life.entry, Pin::Next),
+        (set, Pin::Enter),
+    )?;
+
+    let mut f = fixture.method(class, "reread", vec![], vec![int("out")])?;
+    let ret = fixture.returns(&mut f)?;
+    let out = fixture.port_of(f.id, false, 0)?;
+    let before = fixture.variable(f.id, "before", DataType::Integer)?;
+    let result = fixture.port_of(read.id, false, 0)?;
+    let argument = fixture.port_of(set_life.id, true, 0)?;
+    let mut w = Wire {
+        graph: f.graph,
+        fixture,
+    };
+    let (first, keep, write, kept) = (
+        w.node(Kind::Call(read.id))?,
+        w.node(Kind::Set(before))?,
+        w.node(Kind::Call(set_life.id))?,
+        w.node(Kind::Get(before))?,
+    );
+    let seven = w.fixture.literal_in(f.graph, Literal::Integer(7))?;
+    let hundred = w.fixture.literal_in(f.graph, Literal::Integer(100))?;
+    let (multiply, twice, sum) = (
+        w.node(Kind::MultiplyInteger)?,
+        w.node(Kind::AddInteger)?,
+        w.node(Kind::AddInteger)?,
+    );
+    w.link((first, result), (keep, Pin::Value))?;
+    w.link((seven, Pin::Value), (write, argument))?;
+    w.link((kept, Pin::Value), (multiply, Pin::Left))?;
+    w.link((hundred, Pin::Value), (multiply, Pin::Right))?;
+    w.link((first, result), (twice, Pin::Left))?;
+    w.link((first, result), (twice, Pin::Right))?;
+    w.link((multiply, Pin::Result), (sum, Pin::Left))?;
+    w.link((twice, Pin::Result), (sum, Pin::Right))?;
+    w.link((sum, Pin::Result), (ret, out))?;
+    w.then(f.entry, keep)?;
+    w.then(keep, write)?;
+    w.then(write, ret)
 }

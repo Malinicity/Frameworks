@@ -6,7 +6,8 @@ use visual::authoring::{
 };
 use visual::document::{DocumentId, GraphId};
 use visual::graph::{
-    DataType, Edit, Endpoint, Fragment, GraphError, Kind, Literal, NodeId, Pin, Position, SymbolId,
+    DataType, Edit, Endpoint, Fragment, GraphError, Kind, Literal, NodeId, Pin, Position,
+    Properties, SymbolId,
 };
 use visual::semantic::{Access, Function, Scope, SymbolError};
 
@@ -709,5 +710,59 @@ fn one_history_orders_edits_from_different_graphs() -> Outcome {
     f.authoring.redo()?;
     let name = f.authoring.symbols().variable(f.score);
     assert_eq!(name.map(|found| &*found.name), Some("Points"));
+    Ok(())
+}
+
+#[test]
+fn only_a_change_of_meaning_changes_what_a_build_was_made_from() -> Outcome {
+    let mut authoring = document()?;
+    let node = place(&mut authoring, MAIN, Kind::Literal(DataType::Integer))?;
+    let built = authoring.build_identity();
+    let revision = |authoring: &Authoring| {
+        authoring
+            .session(MAIN)
+            .map(|session| session.revision())
+            .ok_or(StructureError::MissingSymbol)
+    };
+
+    // How it is shown and debugged: position, title, breakpoint.
+    let at = revision(&authoring)?;
+    authoring
+        .edit(MAIN)
+        .move_nodes(at, vec![(node, Position::new(40, 8))])?;
+    let at = revision(&authoring)?;
+    let title = Edit::Rename(node, String::from("Health"));
+    authoring.edit(MAIN).apply(at, title)?;
+    let at = revision(&authoring)?;
+    let watched = Properties {
+        breakpoint: true,
+        ..Properties::default()
+    };
+    authoring
+        .edit(MAIN)
+        .apply(at, Edit::Properties(node, watched))?;
+    assert_eq!(authoring.build_identity(), built);
+    for _ in 0..3 {
+        authoring.undo()?;
+    }
+    assert_eq!(authoring.build_identity(), built);
+
+    // What it means: a value, and undoing it is a change too.
+    let at = revision(&authoring)?;
+    let value = Edit::Literal(node, Literal::Integer(7));
+    authoring.edit(MAIN).apply(at, value)?;
+    let changed = authoring.build_identity();
+    assert_ne!(changed, built);
+    authoring.undo()?;
+    assert_ne!(authoring.build_identity(), changed);
+    assert_ne!(authoring.build_identity(), built);
+
+    // Another opening of the same bytes is another document to a build.
+    let data = authoring.snapshot()?;
+    let Ok(reopened) = Authoring::restore(&data) else {
+        return Err(StructureError::MissingSymbol);
+    };
+    let (other, _) = reopened.build_identity();
+    assert_ne!(other, authoring.build_identity().0);
     Ok(())
 }

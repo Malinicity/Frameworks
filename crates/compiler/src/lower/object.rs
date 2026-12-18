@@ -55,10 +55,10 @@ impl Builder<'_, '_> {
         let ty = self
             .doc
             .ty(declared.ok_or(Refusal::internal("unknown member"))?.ty());
-        let dst = self.temp(ty);
+        let dst = self.temp(ty)?;
         let class = self.doc.qual(class);
         let value = Rvalue::Member(class, variable, receiver);
-        self.emit(Stmt::Assign { dst, value, site });
+        self.emit(Stmt::Assign { dst, value, site })?;
         Ok(Atom::Local(dst))
     }
 
@@ -81,7 +81,7 @@ impl Builder<'_, '_> {
             receiver,
             value,
             site,
-        });
+        })?;
         Ok(())
     }
 
@@ -115,7 +115,7 @@ impl Builder<'_, '_> {
             receiver,
             args,
             site,
-        });
+        })?;
         Ok(())
     }
 }

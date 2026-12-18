@@ -35,6 +35,8 @@ struct SymbolW {
 }
 
 const NAME: usize = 256;
+/// `TI_GET_LENGTH`: the size in bytes of a type.
+const TYPE_LENGTH: u32 = 2;
 /// `sizeof(SYMBOL_INFOW)`: the header up to and including the one-element name.
 const SYMBOL_SIZE: u32 = 88;
 
@@ -87,6 +89,13 @@ unsafe extern "system" {
         symbol: *mut SymbolW,
     ) -> i32;
     fn SymFromNameW(process: Handle, name: *const u16, symbol: *mut SymbolW) -> i32;
+    fn SymGetTypeInfo(
+        process: Handle,
+        module: u64,
+        type_index: u32,
+        what: u32,
+        out: *mut c_void,
+    ) -> i32;
     fn SymSetContext(process: Handle, frame: *mut StackFrame, context: *mut c_void) -> i32;
 }
 
@@ -223,8 +232,9 @@ pub fn function_at(process: usize, address: u64) -> Option<String> {
 }
 
 /// Where a local or parameter of the frame at `rip`/`rsp`/`rbp` is kept:
-/// the CodeView register it is relative to and the offset from it.
-pub fn local(process: usize, regs: &Registers, name: &str) -> Option<(u32, i64)> {
+/// the CodeView register it is relative to and the offset from it. Only an
+/// eight-byte value of the module at `base` is answered.
+pub fn local(process: usize, regs: &Registers, base: u64, name: &str) -> Option<(u32, i64)> {
     let mut frame = StackFrame {
         instruction: regs.rip,
         ret: 0,
@@ -249,7 +259,26 @@ pub fn local(process: usize, regs: &Registers, name: &str) -> Option<(u32, i64)>
     // SAFETY: `wanted` is nul-terminated; `symbol` has room for its name.
     let status = unsafe { SymFromNameW(handle(process), wanted.as_ptr(), &raw mut symbol) };
     // Register-relative (0x10) symbols are the ones a debug build keeps.
-    (status != 0 && symbol.flags & 0x10 != 0).then_some((symbol.register, symbol.address as i64))
+    let held = status != 0 && symbol.flags & 0x10 != 0 && symbol.module == base;
+    (held && type_length(process, &symbol) == Some(8))
+        .then_some((symbol.register, symbol.address as i64))
+}
+
+/// The size of the type a symbol is declared with. The size field of a
+/// frame's symbol does not say it.
+fn type_length(process: usize, symbol: &SymbolW) -> Option<u64> {
+    let mut length = 0u64;
+    // SAFETY: `TI_GET_LENGTH` writes one 64-bit value into `length`.
+    let status = unsafe {
+        SymGetTypeInfo(
+            handle(process),
+            symbol.module,
+            symbol.type_index,
+            TYPE_LENGTH,
+            (&raw mut length).cast(),
+        )
+    };
+    (status != 0).then_some(length)
 }
 
 #[cfg(test)]

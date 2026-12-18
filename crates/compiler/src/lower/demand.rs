@@ -42,7 +42,7 @@ impl Builder<'_, '_> {
             },
         };
         let value = constant(&self.doc, &literal)?;
-        Ok(self.constant(value, site))
+        self.constant(value, site)
     }
 
     /// The value of the output `out` of `from`, producing it if it is pure.
@@ -63,20 +63,41 @@ impl Builder<'_, '_> {
             return Err(Refusal::at(Reason::TooLarge, origin));
         }
         self.depth += 1;
-        let evaluated = self.evaluate(frame, from, out);
+        let evaluated = self.produce(frame, from, out);
         self.depth -= 1;
         let atom = evaluated?;
         self.memo.insert((frame, from, out), atom);
         Ok(atom)
     }
 
-    pub(super) fn assign(&mut self, ty: Ty, value: Rvalue, site: crate::origin::SiteId) -> Atom {
-        let dst = self.temp(ty);
-        self.emit(Stmt::Assign { dst, value, site });
-        Atom::Local(dst)
+    pub(super) fn assign(
+        &mut self,
+        ty: Ty,
+        value: Rvalue,
+        site: crate::origin::SiteId,
+    ) -> Result<Atom, Refusal> {
+        let dst = self.temp(ty)?;
+        self.emit(Stmt::Assign { dst, value, site })?;
+        Ok(Atom::Local(dst))
     }
 
-    fn evaluate(&mut self, frame: FrameId, from: NodeId, out: Pin) -> Result<Atom, Refusal> {
+    pub(super) fn evaluate(
+        &mut self,
+        frame: FrameId,
+        from: NodeId,
+        out: Pin,
+    ) -> Result<Atom, Refusal> {
+        // Every time a node is worked out is paid for, again when it repeats.
+        let outer = self.at.replace((frame, from));
+        let paid = self.budget.visits.take(1);
+        let answer = self
+            .paid(paid)
+            .and_then(|()| self.node_value(frame, from, out));
+        self.at = outer;
+        answer
+    }
+
+    fn node_value(&mut self, frame: FrameId, from: NodeId, out: Pin) -> Result<Atom, Refusal> {
         let node = self.node(frame, from)?;
         let site = self.site(frame, from)?;
         match node.kind() {
@@ -85,7 +106,7 @@ impl Builder<'_, '_> {
                     .literal()
                     .ok_or(Refusal::internal("literal without value"))?;
                 let value = constant(&self.doc, held)?;
-                Ok(self.constant(value, site))
+                self.constant(value, site)
             }
             Kind::AddInteger => self.integer(frame, from, Arithmetic::Add, site),
             Kind::SubtractInteger => self.integer(frame, from, Arithmetic::Subtract, site),
@@ -108,13 +129,13 @@ impl Builder<'_, '_> {
             Kind::Multiply => self.real(frame, from, Arithmetic::Multiply, site),
             Kind::ToFloat => {
                 let value = self.demand(frame, from, Pin::Value)?;
-                Ok(self.assign(Ty::Float, Rvalue::ToFloat(value), site))
+                self.assign(Ty::Float, Rvalue::ToFloat(value), site)
             }
             Kind::Reroute | Kind::Relay(Some(_)) => self.demand(frame, from, Pin::In),
             Kind::Equal(_) => {
                 let left = self.demand(frame, from, Pin::Left)?;
                 let right = self.demand(frame, from, Pin::Right)?;
-                Ok(self.assign(Ty::Bool, Rvalue::EnumEqual(left, right), site))
+                self.assign(Ty::Bool, Rvalue::EnumEqual(left, right), site)
             }
             Kind::Get(variable) => self.read(variable, frame, from),
             Kind::Make(of) => self.make(frame, from, of, site),
@@ -177,7 +198,7 @@ impl Builder<'_, '_> {
             fields.push(self.demand(frame, from, Pin::Port(field.id))?);
         }
         let qual = self.doc.qual(of);
-        Ok(self.assign(Ty::Struct(qual), Rvalue::Make(qual, fields), site))
+        self.assign(Ty::Struct(qual), Rvalue::Make(qual, fields), site)
     }
 
     fn split(
@@ -198,7 +219,7 @@ impl Builder<'_, '_> {
         let held = held.ok_or(Refusal::internal("field that is not declared"))?;
         let qual = self.doc.qual(of);
         let ty = self.doc.ty(held.ty());
-        Ok(self.assign(ty, Rvalue::Field(qual, field, whole), site))
+        self.assign(ty, Rvalue::Field(qual, field, whole), site)
     }
 
     fn field(
@@ -216,7 +237,7 @@ impl Builder<'_, '_> {
         let whole = self.demand(frame, from, Pin::Value)?;
         let qual = self.doc.qual(owner.id);
         let ty = self.doc.ty(held.ty());
-        Ok(self.assign(ty, Rvalue::Field(qual, field, whole), site))
+        self.assign(ty, Rvalue::Field(qual, field, whole), site)
     }
 
     fn replace(
@@ -235,7 +256,7 @@ impl Builder<'_, '_> {
         let value = self.demand(frame, from, Pin::Port(field))?;
         let qual = self.doc.qual(owner.id);
         let ty = Ty::Struct(qual);
-        Ok(self.assign(ty, Rvalue::With(qual, field, whole, value), site))
+        self.assign(ty, Rvalue::With(qual, field, whole, value), site)
     }
 
     fn collect(
@@ -258,7 +279,7 @@ impl Builder<'_, '_> {
             let ValueType::Data(held) = spec.ty else {
                 return Err(Refusal::internal("collection output that is not data"));
             };
-            let local = self.temp(self.doc.ty(held));
+            let local = self.temp(self.doc.ty(held))?;
             if let Some(place) = dsts.get_mut(slot) {
                 *place = Some(local);
             }
@@ -277,7 +298,7 @@ impl Builder<'_, '_> {
             args,
             missing,
             site,
-        });
+        })?;
         asked.ok_or(Refusal::internal("collection output that does not exist"))
     }
 
@@ -298,16 +319,28 @@ impl Builder<'_, '_> {
         used: visual::graph::SymbolId,
         out: Pin,
     ) -> Result<Atom, Refusal> {
+        let (child, outputs) = self.outputs_of(frame, user, used)?;
+        self.demand(child, outputs, out)
+    }
+
+    /// The frame of this use of a body, and the node that hands its values
+    /// out.
+    pub(super) fn outputs_of(
+        &mut self,
+        frame: FrameId,
+        user: NodeId,
+        used: visual::graph::SymbolId,
+    ) -> Result<(FrameId, NodeId), Refusal> {
         let item = self.doc.symbols().expansion(used);
         let item = item.ok_or(Refusal::internal("use of an unknown macro"))?;
-        let child = self.frames.child(frame, user, item.graph);
+        let child = self.frame_of(frame, user, item.graph)?;
         let body = self.doc.graph(item.graph)?;
         let outputs = body
             .nodes()
             .find(|node| node.kind() == Kind::Outputs(used))
             .map(visual::graph::Node::id)
             .ok_or(Refusal::internal("macro body without outputs"))?;
-        self.demand(child, outputs, out)
+        Ok((child, outputs))
     }
 }
 

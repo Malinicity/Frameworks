@@ -8,11 +8,12 @@
 
 use super::doc::{Doc, View};
 use super::frames::{FrameId, Frames};
-use crate::ir::{
-    Atom, Awaited, Block, BlockId, Const, Local, LocalId, Role, Rvalue, Stmt, Term, Ty,
-};
+use super::shared::Shared;
+use crate::ir::{Atom, Awaited, Block, BlockId, Const, Local, LocalId, Rvalue, Stmt, Term};
+use crate::limits::Budget;
 use crate::origin::{Origin, SiteId, Sites};
 use crate::refusal::{Reason, Refusal, Unsupported};
+mod paid;
 mod start;
 
 use std::collections::BTreeMap;
@@ -40,6 +41,11 @@ pub(super) enum Start {
 pub(super) struct Builder<'a, 'i> {
     pub doc: Doc<'a>,
     pub(super) sites: &'i mut Sites,
+    pub(super) budget: &'i mut Budget,
+    /// The node being lowered or worked out: what a bound is refused at.
+    pub(super) at: Option<(FrameId, NodeId)>,
+    /// How many arrivals are being lowered one inside the other.
+    control: u32,
     pub(super) warnings: &'i mut Vec<SiteId>,
     /// How many sides that are not certain to run enclose the value being worked out.
     pub(super) guarded: u32,
@@ -68,18 +74,23 @@ pub(super) struct Builder<'a, 'i> {
     pub(super) inits: Vec<(LocalId, Const)>,
     /// How many values are being worked out one inside the other.
     pub(super) depth: u32,
+    pub(super) shared: Shared,
 }
 
 impl<'a, 'i> Builder<'a, 'i> {
     pub fn new(
         doc: Doc<'a>,
         sites: &'i mut Sites,
+        budget: &'i mut Budget,
         warnings: &'i mut Vec<SiteId>,
         declared: &'a Declared,
     ) -> Self {
         Self {
             doc,
             sites,
+            budget,
+            at: None,
+            control: 0,
             warnings,
             guarded: 0,
             declared,
@@ -99,22 +110,16 @@ impl<'a, 'i> Builder<'a, 'i> {
             resumes: Vec::new(),
             inits: Vec::new(),
             depth: 0,
+            shared: Shared::default(),
         }
-    }
-
-    pub fn new_local(&mut self, ty: Ty, role: Role) -> LocalId {
-        self.locals.push(Local { ty, role });
-        LocalId(crate::origin::number(self.locals.len() - 1))
-    }
-
-    pub fn temp(&mut self, ty: Ty) -> LocalId {
-        self.new_local(ty, Role::Temp)
     }
 
     pub fn site(&mut self, frame: FrameId, node: NodeId) -> Result<SiteId, Refusal> {
         let graph = self.frames.get(frame)?.graph;
         let through = self.frames.through(frame)?;
         let origin = Origin::node(self.doc.authoring.id(), graph, node, &through);
+        // Checked before the number is made, which would not fit in the table.
+        self.paid(self.sites.len() < self.budget.sites)?;
         Ok(self.sites.intern(origin))
     }
 
@@ -154,26 +159,29 @@ impl<'a, 'i> Builder<'a, 'i> {
         Refusal::at(Reason::Unsupported(why), origin)
     }
 
-    pub fn emit(&mut self, stmt: Stmt) {
+    pub fn emit(&mut self, stmt: Stmt) -> Result<(), Refusal> {
+        let paid = self.budget.statements.take(1);
+        self.paid(paid)?;
         self.cur.push(stmt);
+        Ok(())
     }
 
     /// An atom holding `value`. Scalars are inline, the rest get a local.
-    pub fn constant(&mut self, value: Const, site: SiteId) -> Atom {
-        match value {
+    pub fn constant(&mut self, value: Const, site: SiteId) -> Result<Atom, Refusal> {
+        Ok(match value {
             Const::Int(held) => Atom::Int(held),
             Const::Float(held) => Atom::Float(held),
             Const::Bool(held) => Atom::Bool(held),
             other => {
-                let dst = self.temp(other.ty());
+                let dst = self.temp(other.ty())?;
                 self.emit(Stmt::Assign {
                     dst,
                     value: Rvalue::Const(other),
                     site,
-                });
+                })?;
                 Atom::Local(dst)
             }
-        }
+        })
     }
 
     pub fn end_block(&mut self) -> Result<BlockId, Refusal> {
@@ -186,7 +194,7 @@ impl<'a, 'i> Builder<'a, 'i> {
             ));
         }
         let site = self.declaration_site();
-        let id = self.reserve();
+        let id = self.reserve()?;
         self.fill(
             id,
             Block {
@@ -199,9 +207,11 @@ impl<'a, 'i> Builder<'a, 'i> {
         Ok(id)
     }
 
-    pub(super) fn reserve(&mut self) -> BlockId {
+    pub(super) fn reserve(&mut self) -> Result<BlockId, Refusal> {
+        let paid = self.budget.blocks.take(1);
+        self.paid(paid)?;
         self.blocks.push(None);
-        BlockId(crate::origin::number(self.blocks.len() - 1))
+        Ok(BlockId(crate::origin::number(self.blocks.len() - 1)))
     }
 
     pub(super) fn fill(&mut self, id: BlockId, block: Block) -> Result<(), Refusal> {
@@ -213,21 +223,42 @@ impl<'a, 'i> Builder<'a, 'i> {
 
     /// The block for execution arriving at `at`, built on first arrival.
     pub fn arrive(&mut self, at: At) -> Result<BlockId, Refusal> {
+        // An arrival already built closes a cycle and nests nothing.
         if let Some(found) = self.arrivals.get(&at) {
             return Ok(*found);
         }
-        let id = self.reserve();
+        let outer = self.at.replace((at.frame, at.node));
+        let answer = if self.control < self.budget.control {
+            self.control += 1;
+            let answer = self.arrive_fresh(at);
+            self.control -= 1;
+            answer
+        } else {
+            Err(self.too_large())
+        };
+        self.at = outer;
+        answer
+    }
+
+    fn arrive_fresh(&mut self, at: At) -> Result<BlockId, Refusal> {
+        let id = self.reserve()?;
         self.arrivals.insert(at, id);
         let outer = std::mem::take(&mut self.cur);
         let outer_memo = std::mem::take(&mut self.memo);
+        let outer_shared = std::mem::take(&mut self.shared);
         let outer_here = std::mem::replace(&mut self.here, id);
-        let term = self.node_term(at);
+        let term = self.protect(at).and_then(|()| self.node_term(at));
         let tail = std::mem::replace(&mut self.here, outer_here);
         let stmts = std::mem::replace(&mut self.cur, outer);
         self.memo = outer_memo;
-        let term = term?;
-        let site = self.site(at.frame, at.node)?;
-        self.fill(tail, Block { stmts, term, site })?;
+        let site = self.site(at.frame, at.node);
+        let filled = term.and_then(|term| {
+            let site = site?;
+            self.fill(tail, Block { stmts, term, site })?;
+            self.empty_cells(id, site)
+        });
+        self.shared = outer_shared;
+        filled?;
         Ok(id)
     }
 
@@ -261,7 +292,7 @@ impl<'a, 'i> Builder<'a, 'i> {
                 let inits = self.inits.clone();
                 for (dst, value) in inits {
                     let value = Rvalue::Const(value);
-                    self.emit(Stmt::Assign { dst, value, site });
+                    self.emit(Stmt::Assign { dst, value, site })?;
                 }
                 self.goto(frame, id, Pin::Next)
             }
@@ -275,6 +306,11 @@ impl<'a, 'i> Builder<'a, 'i> {
             }
             Kind::Branch => {
                 let condition = self.demand(frame, id, Pin::Condition)?;
+                // A side a constant never takes is not lowered at all.
+                if let Atom::Bool(value) = condition {
+                    let out = if value { Pin::True } else { Pin::False };
+                    return self.goto(frame, id, out);
+                }
                 let then = self.follow(frame, id, Pin::True)?;
                 let otherwise = self.follow(frame, id, Pin::False)?;
                 Ok(Term::Branch {
@@ -286,7 +322,7 @@ impl<'a, 'i> Builder<'a, 'i> {
             Kind::Merge | Kind::Relay(None) => self.goto(frame, id, Pin::Next),
             Kind::Print => {
                 let text = self.demand(frame, id, Pin::Message)?;
-                self.emit(Stmt::Print { text, site });
+                self.emit(Stmt::Print { text, site })?;
                 self.goto(frame, id, Pin::Next)
             }
             Kind::Set(variable) => self.set(frame, id, variable, site),
@@ -334,7 +370,7 @@ impl<'a, 'i> Builder<'a, 'i> {
                     class,
                     receiver,
                     site,
-                });
+                })?;
                 self.goto(frame, id, Pin::Next)
             }
             Kind::Delay => Err(self.refuse(frame, id, Unsupported::Wait)),

@@ -4,9 +4,9 @@
 //! environment variables that used to be the only way to say it; clearing a
 //! field returns to them.
 
-use super::files::Dialog;
+use super::files::{Action, Dialog};
 use super::run::project;
-use super::{Message, Studio};
+use super::{Message, Studio, build};
 use iced::Task;
 use iced::widget::operation;
 use std::io::Read as _;
@@ -43,6 +43,8 @@ pub struct Form {
     engine_hint: Hint,
     project_hint: Hint,
     error: Option<String>,
+    /// The check of the engine that is running for this form, if one is.
+    checking: Option<u64>,
 }
 
 impl Form {
@@ -55,6 +57,7 @@ impl Form {
             engine_hint: Hint::Found,
             project_hint: Hint::Found,
             error: None,
+            checking: None,
         };
         form.engine_hint = hint(Field::Engine, &form.engine);
         form.project_hint = hint(Field::Project, &form.project);
@@ -81,6 +84,7 @@ impl Form {
 
     fn set(&mut self, field: Field, value: String) {
         self.error = None;
+        self.checking = None;
         let found = hint(field, &value);
         match field {
             Field::Engine => (self.engine, self.engine_hint) = (value, found),
@@ -192,32 +196,81 @@ impl Studio {
         }
     }
 
-    pub(super) fn submit_settings(&mut self) -> Task<Message> {
+    /// Take what the form says to be checked. The engine is a program that
+    /// gets run, so it is asked away from the interface.
+    fn begin_check(&mut self) -> Option<Check> {
         let Some(Dialog::Settings(form)) = &mut self.files.dialog else {
+            return None;
+        };
+        if form.checking.is_some() {
+            return None;
+        }
+        self.checks = self.checks.wrapping_add(1);
+        form.checking = Some(self.checks);
+        Some(Check {
+            token: self.checks,
+            engine: form.engine.clone(),
+        })
+    }
+
+    pub(super) fn submit_settings(&mut self) -> Task<Message> {
+        let Some(check) = self.begin_check() else {
             return Task::none();
         };
-        let found = chosen_engine(&form.engine)
+        self.status = "Checking the engine…";
+        let token = check.token;
+        build::spawn(
+            move || check.run(),
+            move |answer| {
+                let answer = answer.map_err(str::to_owned).and_then(|engine| engine);
+                Message::File(Action::Checked(token, answer))
+            },
+        )
+    }
+
+    /// Apply the form that asked for this answer, if it is still the one.
+    pub(super) fn settings_checked(&mut self, token: u64, engine: Result<Option<PathBuf>, String>) {
+        let Some(Dialog::Settings(form)) = &mut self.files.dialog else {
+            return;
+        };
+        if form.checking != Some(token) {
+            return;
+        }
+        form.checking = None;
+        let found = engine
             .and_then(|engine| chosen_project(&form.project).map(|project| (engine, project)));
         let (engine, project) = match found {
             Ok(found) => found,
             Err(why) => {
                 form.error = Some(why);
-                return Task::none();
+                return;
             }
         };
         self.files.dialog = None;
         if (&engine, &project) == (&self.prefs.engine, &self.prefs.project) {
             self.status = "Preferences unchanged";
-            return Task::none();
+            return;
         }
         (self.prefs.engine, self.prefs.project) = (engine, project);
+        self.build.epoch = self.build.epoch.wrapping_add(1);
         self.status = "Preferences saved · they apply to the next Build and Run";
         if let Some(file) = &self.preferences
             && let Err(error) = crate::storage::preferences::write(file, &self.prefs)
         {
             self.status = error.message();
         }
-        Task::none()
+    }
+}
+
+/// The engine a form names, being checked.
+struct Check {
+    token: u64,
+    engine: String,
+}
+
+impl Check {
+    fn run(&self) -> Result<Option<PathBuf>, String> {
+        chosen_engine(&self.engine)
     }
 }
 

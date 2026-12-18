@@ -1,22 +1,38 @@
-//! Generations survive failure, interruption and cancellation.
+//! Generations survive failure, interruption and cancellation, and only an
+//! admitted activation says which one is active.
 
 #[path = "../../compiler/tests/cases/corpus.rs"]
 mod corpus;
 mod engine;
+#[path = "engine/launch.rs"]
+mod launch;
 #[path = "../../compiler/tests/cases/support.rs"]
 mod support;
 
 use engine::{generated, repository};
+use launch::{clear, godot, prepare};
 
-use builder::{Failure, Level, Profile, Store, StoreError};
+use builder::{CommitGate, Failure, Generation, Level, Profile, Store, StoreError, install};
 use compiler::{Generated, Origin};
 use std::fs;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Mutex, MutexGuard};
 use support::{Made, Outcome};
 
-/// The two tests that share the store take turns.
+/// The tests that share a store take turns.
 static SHARED: Mutex<()> = Mutex::new(());
+
+/// The same for the store that tests empty before they use it.
+static EMPTIED: Mutex<()> = Mutex::new(());
+
+fn emptied() -> Made<(MutexGuard<'static, ()>, PathBuf)> {
+    let turn = EMPTIED.lock().map_err(|_| "the store lock was poisoned")?;
+    let root = repository().join("target/game-store-two");
+    clear(&root)?;
+    Ok((turn, root))
+}
 
 /// The same program with one call into the support code misspelled, so rustc
 /// rejects exactly one place that a node produced.
@@ -35,17 +51,54 @@ fn broken(good: &Generated) -> Made<Generated> {
     Ok(bad)
 }
 
+/// The line of the facade that hands the result of a call to the engine.
+const RESULT: &str = "let out = value;";
+
+/// The corpus with another result for `ADD`: a second, different library.
+fn other(good: &Generated) -> Made<Generated> {
+    let mut changed = good.clone();
+    let file = changed
+        .files
+        .iter_mut()
+        .find(|item| item.path.ends_with("facade.rs"))
+        .ok_or("no facade file")?;
+    let at = file.text.find("fn add(").ok_or("no add function")?;
+    let ok = file
+        .text
+        .get(at..)
+        .and_then(|rest| rest.find(RESULT))
+        .ok_or("no result arm")?;
+    file.text
+        .replace_range(at + ok..at + ok + RESULT.len(), "let out = value + 1000;");
+    Ok(changed)
+}
+
+fn build(store: &Store, program: &Generated) -> Result<builder::Built, StoreError> {
+    store.build(program, Profile::Debug, &AtomicBool::new(false))
+}
+
+/// The emptied store at `root`, holding two verified generations: A, then B.
+fn two(root: &Path) -> Made<(Store, Generation, Generation)> {
+    let store = Store::open(root)?;
+    let good = generated()?;
+    let first = build(&store, &good)?.generation;
+    let second = build(&store, &other(&good)?)?.generation;
+    assert_ne!(first.number(), second.number());
+    assert_eq!(store.active()?, None, "a build activated itself");
+    Ok((store, first, second))
+}
+
 #[test]
 fn a_failed_build_keeps_the_last_good_generation_and_points_at_the_node() -> Outcome {
     let _turn = SHARED.lock().map_err(|_| "the store lock was poisoned")?;
     let good = generated()?;
     let root = repository().join("target/game-store-debug");
     let store = Store::open(&root)?;
-    let built = store.build(&good, Profile::Debug, &AtomicBool::new(false))?;
+    let built = build(&store, &good)?;
     store.activate(&built.generation)?;
 
     let bad = broken(&good)?;
-    let outcome = store.build(&bad, Profile::Debug, &AtomicBool::new(false));
+    let outcome = build(&store, &bad);
     let Err(StoreError::Failed { report, .. }) = outcome else {
         assert!(outcome.is_err(), "the broken source built");
         return Err("the broken source failed for another reason than rustc".into());
@@ -70,33 +123,166 @@ fn a_failed_build_keeps_the_last_good_generation_and_points_at_the_node() -> Out
         "the failed build moved the active generation"
     );
 
-    let again = store.build(&good, Profile::Debug, &AtomicBool::new(false))?;
+    let again = build(&store, &good)?;
     assert!(again.reused, "an identical source is not built twice");
     assert_eq!(again.generation, built.generation);
     Ok(())
 }
 
 #[test]
-fn an_interrupted_publication_is_discarded_and_a_lost_pointer_falls_back() -> Outcome {
-    let _turn = SHARED.lock().map_err(|_| "the store lock was poisoned")?;
-    let good = generated()?;
-    let root = repository().join("target/game-store-debug");
-    let store = Store::open(&root)?;
-    let built = store.build(&good, Profile::Debug, &AtomicBool::new(false))?;
-    let leftover = root.join("generations/9999.tmp");
-    fs::create_dir_all(&leftover)?;
-    fs::write(leftover.join("frameworks_game_9999.dll"), b"half")?;
-    fs::write(root.join("active"), "424242")?;
+fn only_an_admitted_activation_moves_the_active_generation() -> Outcome {
+    let (_turn, root) = emptied()?;
+    let (store, first, second) = two(&root)?;
+    store.activate(&first)?;
 
-    let reopened = Store::open(&root)?;
-    assert!(
-        !leftover.exists(),
-        "an unfinished generation survived reopening"
-    );
-    let active = reopened.active()?.ok_or("nothing is active")?;
-    assert!(active.number >= built.generation.number);
-    assert!(active.library.is_file());
-    reopened.activate(&active)?;
+    // A request canceled before its commit changes nothing.
+    let canceled = AtomicBool::new(true);
+    let outcome = store.activate_checked(&second, &canceled, &CommitGate::default());
+    assert!(matches!(
+        outcome,
+        Err(StoreError::Cargo(Failure::Cancelled))
+    ));
+    let gate = CommitGate::default();
+    assert!(gate.cancel());
+    let outcome = store.activate_checked(&second, &AtomicBool::new(false), &gate);
+    assert!(matches!(
+        outcome,
+        Err(StoreError::Cargo(Failure::Cancelled))
+    ));
+    assert_eq!(store.active()?, Some(first.clone()));
+
+    // A commit that happened cannot be canceled afterwards.
+    let gate = CommitGate::default();
+    store.activate_checked(&second, &AtomicBool::new(false), &gate)?;
+    assert!(!gate.cancel());
+    assert_eq!(store.active()?, Some(second.clone()));
+
+    // An earlier generation may be activated again; it is the newest receipt.
+    store.activate(&first)?;
+    assert_eq!(Store::open(&root)?.active()?, Some(first));
+    Ok(())
+}
+
+#[test]
+fn a_lost_or_damaged_receipt_falls_back_only_to_an_admitted_generation() -> Outcome {
+    let (_turn, root) = emptied()?;
+    let (store, first, second) = two(&root)?;
+    store.activate(&first)?;
+    store.activate(&second)?;
+    let third = root.join("generations/9999");
+    fs::create_dir_all(&third)?;
+
+    // The newest receipt is gone: the one before it, never another number.
+    let receipts = [root.join("active.0"), root.join("active.1")];
+    let newest = receipts
+        .iter()
+        .find(|path| fs::read_to_string(path).is_ok_and(|text| text.starts_with("active-v1 2 ")))
+        .ok_or("no second receipt")?;
+    let held = fs::read(newest)?;
+    fs::write(newest, "active-v1 2 half")?;
+    assert_eq!(store.active()?, Some(first.clone()));
+    fs::remove_file(newest)?;
+    assert_eq!(store.active()?, Some(first.clone()));
+    fs::write(newest, held)?;
+    assert_eq!(store.active()?, Some(second.clone()));
+
+    // The activated library was edited without changing its size.
+    let mut bytes = fs::read(second.library())?;
+    let middle = bytes.len() / 2;
+    let byte = bytes.get_mut(middle).ok_or("empty library")?;
+    *byte ^= 0xff;
+    fs::write(second.library(), bytes)?;
+    let recovery = store.recover_active()?;
+    assert_eq!(recovery.generation, Some(first.clone()));
+    assert!(recovery.warning.is_some(), "the damage was not reported");
+
+    // With both damaged there is a diagnostic and no generation.
+    let manifest = first.library().with_file_name("manifest");
+    let text = fs::read_to_string(&manifest)?;
+    let cut = text.find("\nidentity").ok_or("no identity line")?;
+    fs::write(&manifest, text.get(..=cut).ok_or("no header")?)?;
+    let recovery = store.recover_active()?;
+    assert_eq!(recovery.generation, None);
+    assert!(recovery.warning.is_some());
+    Ok(())
+}
+
+#[test]
+fn a_generation_that_gained_a_file_or_belongs_elsewhere_is_not_activated() -> Outcome {
+    let (_turn, root) = emptied()?;
+    let (store, first, second) = two(&root)?;
+    let extra = first.library().with_extension("exp");
+    fs::write(&extra, "same stem")?;
+    assert!(first.verify().is_err());
+    assert!(store.activate(&first).is_err());
+    fs::remove_file(extra)?;
+    store.activate(&first)?;
+
+    let elsewhere = repository().join("target/game-store-elsewhere");
+    clear(&elsewhere)?;
+    let elsewhere = Store::open(&elsewhere)?;
+    assert!(matches!(
+        elsewhere.activate(&second),
+        Err(StoreError::Refused(_))
+    ));
+    assert_eq!(elsewhere.active()?, None);
+    Ok(())
+}
+
+/// What `Functions.add(2, 3)` answers in the engine for this generation.
+fn add(generation: &Generation, name: &str) -> Made<String> {
+    let project = repository().join(["target/game-project-", name].concat());
+    clear(&project)?;
+    install(generation, &project)?;
+    prepare(
+        &project,
+        "extends SceneTree\nfunc _initialize():\n\tprint(\"ADD \", Functions.add(2, 3))\n\tquit()\n",
+    )?;
+    let output = Command::new(godot()?)
+        .args(["--headless", "--script", "res://check.gd", "--path"])
+        .arg(&project)
+        .output()?;
+    let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+    let line = printed
+        .lines()
+        .find(|line| line.starts_with("ADD "))
+        .ok_or_else(|| printed.clone())?;
+    Ok(line.to_string())
+}
+
+#[test]
+fn two_programs_built_at_once_in_one_store_keep_their_own_results() -> Outcome {
+    let (_turn, root) = emptied()?;
+    let good = generated()?;
+    let changed = other(&good)?;
+    let in_thread = |program: &Generated| -> Result<Generation, String> {
+        let store = Store::open(&root).map_err(|error| error.to_string())?;
+        let built = build(&store, program).map_err(|error| error.to_string())?;
+        Ok(built.generation)
+    };
+    let (first, second) = std::thread::scope(|scope| {
+        let first = scope.spawn(|| in_thread(&good));
+        let second = scope.spawn(|| in_thread(&changed));
+        (first.join(), second.join())
+    });
+    let first = first.map_err(|_| "a build thread panicked")??;
+    let second = second.map_err(|_| "a build thread panicked")??;
+    assert_ne!(first.number(), second.number());
+    assert_eq!(add(&first, "both-first")?, "ADD 5");
+    assert_eq!(add(&second, "both-second")?, "ADD 1005");
+    Ok(())
+}
+
+#[test]
+fn a_program_built_again_after_another_is_built_from_its_own_sources() -> Outcome {
+    let (_turn, root) = emptied()?;
+    let (store, first, _) = two(&root)?;
+    // Without its generation the first program has to be built again, where
+    // the artifact of the second is the newest there is.
+    fs::remove_dir_all(root.join("generations").join(first.number().to_string()))?;
+    let again = build(&store, &generated()?)?;
+    assert!(!again.reused);
+    assert_eq!(add(&again.generation, "built-again")?, "ADD 5");
     Ok(())
 }
 
@@ -104,18 +290,14 @@ fn an_interrupted_publication_is_discarded_and_a_lost_pointer_falls_back() -> Ou
 fn a_cancelled_build_publishes_nothing() -> Outcome {
     let good = generated()?;
     let root = repository().join("target/game-cancel");
-    fs::remove_dir_all(&root).or_else(|error| match error.kind() {
-        std::io::ErrorKind::NotFound => Ok(()),
-        _ => Err(error),
-    })?;
+    clear(Path::new(&root))?;
     let store = Store::open(&root)?;
-    let cancel = AtomicBool::new(true);
-    cancel.store(true, Ordering::SeqCst);
-    let outcome = store.build(&good, Profile::Debug, &cancel);
+    let outcome = store.build(&good, Profile::Debug, &AtomicBool::new(true));
     assert!(
         matches!(outcome, Err(StoreError::Cargo(Failure::Cancelled))),
         "{outcome:?}"
     );
     assert_eq!(store.active()?, None);
+    assert_eq!(fs::read_dir(root.join("generations"))?.count(), 0);
     Ok(())
 }

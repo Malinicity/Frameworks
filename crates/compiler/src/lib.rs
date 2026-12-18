@@ -10,18 +10,27 @@
 #![deny(clippy::panic, clippy::indexing_slicing)]
 
 mod emit;
+mod fnv;
+mod identity;
 mod input;
 mod ir;
+mod limits;
 mod live;
 mod lower;
 mod origin;
 mod refusal;
 mod structure;
+// The documents the behaviour tests build, for tests of what is private here.
+#[cfg(test)]
+#[path = "../tests/cases/support.rs"]
+mod support;
 mod verify;
 
-pub use emit::{Generated, SourceFile};
+pub use emit::{BoundaryType, Export, Generated, Position, SOURCES, SourceFile};
+pub use fnv::Fnv;
+pub use identity::{CATALOG, SCHEMA, VERSION};
 pub use input::Input;
-pub use origin::{Map, Origin, Site, SiteId};
+pub use origin::{Map, Origin, ReceiverRole, Site, SiteId, Span};
 pub use refusal::{Reason, Refusal, Warning};
 
 /// The stack the compilation works on. Lowering follows chains of nodes by

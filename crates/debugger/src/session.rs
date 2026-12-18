@@ -1,7 +1,8 @@
 //! A debugging session over one process.
 
 use crate::sys::{self, Registers};
-use crate::{Breakpoint, Error, Frame, Launch, Local, Stop};
+use crate::{Breakpoint, Error, Frame, Launch, Local, ReceiverRole, Stop};
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
@@ -13,6 +14,9 @@ use std::time::{Duration, Instant};
 
 mod events;
 mod stepping;
+mod traps;
+
+use traps::Trap;
 
 const DEBUG_ONLY_THIS_PROCESS: u32 = 0x2;
 const TRAP: u32 = 0x100;
@@ -23,13 +27,6 @@ const RBP: u32 = 334;
 struct Module {
     base: u64,
     path: PathBuf,
-}
-
-struct Point {
-    at: Breakpoint,
-    address: Option<u64>,
-    original: u8,
-    armed: bool,
 }
 
 /// Where the process is frozen: the thread whose event is held, and the one
@@ -43,7 +40,8 @@ struct Held {
 /// What ended a wait.
 enum Ev {
     Step,
-    Hit(usize),
+    /// An armed trap at this address.
+    Hit(u64),
     Interrupted,
     Exited(u32),
 }
@@ -52,12 +50,18 @@ pub struct Session {
     child: Child,
     process: usize,
     pid: u32,
-    library: String,
+    library: Option<PathBuf>,
+    /// Whether that library was ever loaded.
+    seen: bool,
     main: u32,
     module: Option<Module>,
-    points: Vec<Point>,
+    /// The breakpoints asked for, by the number each was given: for every
+    /// time its code was written, the positions of that writing in order.
+    points: Vec<Vec<Vec<Breakpoint>>>,
+    traps: BTreeMap<u64, Trap>,
     held: Option<Held>,
-    rearm: Option<usize>,
+    /// A trap lifted to run the instruction it covers.
+    rearm: Option<u64>,
     breaking: bool,
     started: bool,
     ended: Option<u32>,
@@ -87,10 +91,12 @@ impl Session {
             pid: child.id(),
             child,
             process,
-            library: launch.library.to_lowercase(),
+            library: launch.library.clone(),
+            seen: false,
             main: 0,
             module: None,
             points: Vec::new(),
+            traps: BTreeMap::new(),
             held: None,
             rearm: None,
             breaking: false,
@@ -104,15 +110,22 @@ impl Session {
     /// line must hold code once the library is loaded; until then the
     /// request is pending.
     pub fn add_breakpoint(&mut self, at: Breakpoint) -> Result<usize, Error> {
-        self.points.push(Point {
-            at,
-            address: None,
-            original: 0,
-            armed: false,
-        });
+        self.add_group(vec![vec![at]])
+    }
+
+    /// One breakpoint for code that was written more than once, such as a
+    /// node on two paths: each entry of `writings` holds the lines of one
+    /// writing, and the first of them that has code is where it stops. A
+    /// writing without code is left out as long as another one has it.
+    pub fn add_group(&mut self, writings: Vec<Vec<Breakpoint>>) -> Result<usize, Error> {
+        if self.library.is_none() {
+            let why = String::from("no library is expected to be loaded");
+            return Err(Error::NoSymbols(why));
+        }
+        self.points.push(writings);
         let index = self.points.len() - 1;
         if self.module.is_some() {
-            self.resolve(index)?;
+            self.resolve(index..index + 1)?;
         }
         Ok(index)
     }
@@ -129,24 +142,27 @@ impl Session {
     }
 
     /// Whether the game is to be held at `stop`: a breakpoint reached by an
-    /// instance other than `only` (the word the frame keeps as `receiver`;
-    /// 0 is every instance) is passed over, and the game runs on to its next
-    /// stop, which is judged the same way. The instances passed over are
-    /// added to `passed`. Any other stop is returned as it is.
+    /// instance other than `only` (0 is every instance) is passed over, and
+    /// the game runs on to its next stop, which is judged the same way. Only
+    /// a position that proves which instance it runs for is filtered. The
+    /// instances passed over are added to `passed`. Any other stop is
+    /// returned as it is.
     pub fn only_instance(
         &mut self,
         mut stop: Stop,
         limit: Duration,
         only: &AtomicU64,
-        receiver: &str,
         passed: &mut Vec<u64>,
     ) -> Result<Stop, Error> {
-        while let Stop::Breakpoint { .. } = &stop {
+        while let Stop::Breakpoint { frame, .. } = &stop {
             let wanted = only.load(Ordering::Acquire);
-            let Local::Known(id) = self.local(receiver) else {
+            if wanted == 0 {
+                break;
+            }
+            let Some(id) = self.instance(self.role_at(frame.address)) else {
                 break;
             };
-            if wanted == 0 || id == wanted {
+            if id == wanted {
                 break;
             }
             if !passed.contains(&id) {
@@ -157,6 +173,12 @@ impl Session {
         Ok(stop)
     }
 
+    /// The instance the stopped frame runs for, when its position is one that
+    /// proves there is one.
+    pub fn instance(&self, role: ReceiverRole) -> Option<u64> {
+        crate::types::instance(role, |name| self.local(name))
+    }
+
     /// A word-sized parameter or local of the frame where execution stopped.
     pub fn local(&self, name: &str) -> Local {
         let Some(held) = self.held else {
@@ -165,7 +187,10 @@ impl Session {
         let Ok(regs) = sys::registers(held.focus) else {
             return Local::Unavailable;
         };
-        let Some((register, offset)) = sys::local(self.process, &regs, name) else {
+        let Some(module) = &self.module else {
+            return Local::Unavailable;
+        };
+        let Some((register, offset)) = sys::local(self.process, &regs, module.base, name) else {
             return Local::Unavailable;
         };
         let base = match register {
@@ -174,7 +199,9 @@ impl Session {
             _ => return Local::Unavailable,
         };
         let mut word = [0u8; 8];
-        let address = base.wrapping_add_signed(offset);
+        let Some(address) = base.checked_add_signed(offset) else {
+            return Local::Unavailable;
+        };
         match sys::read(self.process, address, &mut word) {
             Ok(()) => Local::Known(u64::from_le_bytes(word)),
             Err(_) => Local::Unavailable,
@@ -201,43 +228,6 @@ impl Session {
         Ok(sys::registers(held.focus)?)
     }
 
-    fn point_at(&self, address: u64) -> Option<usize> {
-        let found = |point: &Point| point.armed && point.address == Some(address);
-        self.points.iter().position(found)
-    }
-
-    fn resolve(&mut self, index: usize) -> Result<(), Error> {
-        let process = self.process;
-        let Some(point) = self.points.get_mut(index) else {
-            return Ok(());
-        };
-        let found = sys::address_of(process, &point.at.file, point.at.line);
-        let Some((address, _)) = found.filter(|(_, line)| *line == point.at.line) else {
-            return Err(Error::NotExecutable(point.at.clone()));
-        };
-        let mut byte = 0u8;
-        sys::read(process, address, std::slice::from_mut(&mut byte))?;
-        point.original = byte;
-        point.address = Some(address);
-        sys::write(process, address, &[INT3])?;
-        point.armed = true;
-        Ok(())
-    }
-
-    fn set_armed(&mut self, index: usize, armed: bool) -> Result<(), Error> {
-        let process = self.process;
-        let Some(point) = self.points.get_mut(index) else {
-            return Ok(());
-        };
-        let Some(address) = point.address else {
-            return Ok(());
-        };
-        let byte = if armed { INT3 } else { point.original };
-        sys::write(process, address, &[byte])?;
-        point.armed = armed;
-        Ok(())
-    }
-
     /// Let the process execute: one instruction when `single`, otherwise
     /// until the next event that stops it.
     fn go(&mut self, single: bool, deadline: Instant) -> Result<Ev, Error> {
@@ -247,12 +237,12 @@ impl Session {
         if self.started {
             let held = self.held.take().ok_or(Error::NotStopped)?;
             let regs = sys::registers(held.focus)?;
-            let over = self.point_at(regs.rip);
-            if let Some(index) = over {
-                self.set_armed(index, false)?;
-                self.rearm = Some(index);
+            let over = self.armed(regs.rip);
+            if over {
+                self.set_armed(regs.rip, false)?;
+                self.rearm = Some(regs.rip);
             }
-            let flags = if single || over.is_some() {
+            let flags = if single || over {
                 regs.eflags | TRAP
             } else {
                 regs.eflags & !TRAP
@@ -262,7 +252,7 @@ impl Session {
             }
             sys::resume(self.pid, held.event, true)?;
             let event = self.wait_event(deadline)?;
-            if !single && over.is_some() && matches!(event, Ev::Step) {
+            if !single && over && matches!(event, Ev::Step) {
                 return self.go(false, deadline);
             }
             return Ok(event);
@@ -273,19 +263,14 @@ impl Session {
 
     fn stop_of(&mut self, event: Ev, stepping: bool) -> Result<Option<Stop>, Error> {
         Ok(match event {
-            Ev::Hit(index) => {
-                if self
-                    .points
-                    .get(index)
-                    .is_some_and(|point| point.at.line == 0)
-                {
-                    return Ok(None);
-                }
-                Some(Stop::Breakpoint {
+            // A trap that is only the step's own stops nobody.
+            Ev::Hit(address) => match self.asked_at(address) {
+                Some(index) => Some(Stop::Breakpoint {
                     index,
                     frame: self.frame()?,
-                })
-            }
+                }),
+                None => None,
+            },
             Ev::Interrupted => Some(Stop::Paused {
                 frame: self.frame()?,
             }),

@@ -1,10 +1,14 @@
 //! Statements as Rust.
 
+use super::frame::Needs;
+use super::imports::Need;
 use super::names::{self, Names};
 use super::ty;
+use super::values::assign;
 use super::writer::Writer;
-use crate::ir::{Atom, Callee, Const, Function, LocalId, Program, Rvalue, Stmt, Ty};
+use crate::ir::{Atom, Callee, Const, Function, LocalId, Program, Stmt, Ty};
 use crate::live::{Set, atoms_of};
+use crate::origin::SiteId;
 use crate::refusal::Refusal;
 use std::collections::BTreeMap;
 use visual::graph::Operation;
@@ -15,6 +19,8 @@ pub(super) struct Cx<'p> {
     pub function: &'p Function,
     /// Constant collections that are read, not built (see `fold`).
     pub folded: BTreeMap<LocalId, Vec<Const>>,
+    /// What entering each function needs.
+    pub needs: &'p Needs,
 }
 
 impl Cx<'_> {
@@ -63,6 +69,26 @@ impl Cx<'_> {
         }
     }
 
+    /// After code that may have freed it, check that the instance this
+    /// activation belongs to is still there. The line belongs to no node.
+    fn outlived(&self, w: &mut Writer, site: SiteId) -> Result<(), Refusal> {
+        if self.function.owner.is_none() {
+            return Ok(());
+        }
+        let receiver = self.function.params.first().copied();
+        let receiver = receiver.ok_or(Refusal::internal("a method without its receiver"))?;
+        w.require(Need::Support);
+        let check = [
+            "support::still_alive(",
+            &self.local(receiver),
+            ", ",
+            &site.number().to_string(),
+            ")?;",
+        ];
+        w.line(&check.concat());
+        Ok(())
+    }
+
     /// Where a result goes: nowhere when nothing reads it afterwards.
     fn target(&self, dst: Option<LocalId>, live: &Set) -> String {
         match dst {
@@ -88,12 +114,18 @@ pub(super) fn statement(
         | Stmt::CancelWaits { site, .. }
         | Stmt::Print { site, .. } => *site,
     };
+    if matches!(
+        stmt,
+        Stmt::SetMember { .. } | Stmt::CancelWaits { .. } | Stmt::Emit { .. } | Stmt::Print { .. }
+    ) {
+        w.require(Need::Support);
+    }
     match stmt {
         Stmt::Assign { dst, value, .. } => {
             if cx.folded.contains_key(dst) {
                 return Ok(());
             }
-            let text = assign(cx, value, &atoms, live, site.number());
+            let text = assign(cx, w.uses(), (value, &atoms), live, site.number());
             // A result nobody reads is still computed when computing it can fault.
             let line = if live.contains(dst) {
                 [&cx.local(*dst), " = ", ty::bare(&text), ";"].concat()
@@ -105,7 +137,7 @@ pub(super) fn statement(
         Stmt::SetMember { class, field, .. } => {
             let object = [
                 "support::resolve::<",
-                &cx.names.class(*class),
+                &cx.names.class_path(*class),
                 ">(",
                 &cx.read(&atoms, 0, live),
                 ", ",
@@ -129,7 +161,7 @@ pub(super) fn statement(
         Stmt::CancelWaits { class, .. } => {
             let object = [
                 "support::resolve::<",
-                &cx.names.class(*class),
+                &cx.names.class_path(*class),
                 ">(",
                 &cx.read(&atoms, 0, live),
                 ", ",
@@ -147,7 +179,7 @@ pub(super) fn statement(
         Stmt::Emit { class, signal, .. } => {
             let object = [
                 "support::resolve::<",
-                &cx.names.class(*class),
+                &cx.names.class_path(*class),
                 ">(",
                 &cx.read(&atoms, 0, live),
                 ", ",
@@ -171,6 +203,10 @@ pub(super) fn statement(
                     Ty::Enum(_) => ["(", &value, " as i64).to_variant()"].concat(),
                     _ => [&value, ".to_variant()"].concat(),
                 });
+            }
+            // An argument is handed over as the engine's own value.
+            if !sent.is_empty() {
+                w.require(Need::Godot);
             }
             let emit = [
                 "object.emit_signal(\"",
@@ -210,6 +246,7 @@ pub(super) fn statement(
                 ]
                 .concat(),
             );
+            cx.outlived(w, site)?;
         }
         Stmt::Print { .. } => {
             let text = cx.borrow(&atoms, 0);
@@ -228,17 +265,38 @@ pub(super) fn statement(
                 _ => ["(", &targets.join(", "), ") = "].concat(),
             };
             let call = [&name, "(", &args.join(", "), ")?;"].concat();
-            // A callee that has no guard of its own is called through the check
-            // it would have made, at the site of its declaration.
-            if let Some(held) = cx
-                .program
-                .function(*target)
-                .filter(|held| super::body::leaf(held))
-            {
-                let probe = ["_activation.probe(", &held.site.number().to_string(), ")?;"].concat();
-                w.site_line(site, &probe);
+            // Depth and room for the callee's frame are asked before it is
+            // entered, at the site of its declaration. The line belongs to no
+            // node, so the first line of the node is the call itself.
+            let held = cx.program.function(*target);
+            let held = held.ok_or(Refusal::internal("a call of an unknown function"))?;
+            let probe = [
+                "_activation.probe(",
+                &cx.needs.of(cx.names, held)?.to_string(),
+                ", ",
+                &held.site.number().to_string(),
+                ")?;",
+            ];
+            w.line(&probe.concat());
+            // The receiver is what it claims to be before anything runs.
+            if let Some(owner) = held.owner {
+                w.require(Need::Support);
+                let reference = args.first();
+                let reference =
+                    reference.ok_or(Refusal::internal("a call without its receiver"))?;
+                let check = [
+                    "drop(support::resolve::<",
+                    &cx.names.class_path(owner),
+                    ">(",
+                    reference,
+                    ", ",
+                    &site.number().to_string(),
+                    ")?);",
+                ];
+                w.line(&check.concat());
             }
             w.site_line(site, &[binding.as_str(), call.as_str()].concat());
+            cx.outlived(w, site)?;
         }
         Stmt::Collect {
             dsts,
@@ -260,6 +318,7 @@ pub(super) fn statement(
                 w.site_line(site, &format_assign(&first, &value));
                 return Ok(());
             }
+            w.require(Need::Collections);
             let first = cx.target(dsts.first().copied().flatten(), live);
             let second = cx.target(dsts.get(1).copied().flatten(), live);
             let flat = |name: &str, args: &[String]| {
@@ -334,96 +393,4 @@ pub(super) fn statement(
 
 fn format_assign(target: &str, value: &str) -> String {
     [target, " = ", value, ";"].concat()
-}
-
-fn assign(cx: &Cx<'_>, value: &Rvalue, atoms: &[Atom], live: &Set, site: u32) -> String {
-    if let Some(text) = super::number::number(cx, value, atoms, live, site) {
-        return text;
-    }
-    let read = |at: usize| cx.read(atoms, at, live);
-    match value {
-        Rvalue::Const(held) => ty::constant(cx.names, held),
-        Rvalue::Use(_) => read(0),
-        Rvalue::Int(..)
-        | Rvalue::Float(..)
-        | Rvalue::DivideOr(..)
-        | Rvalue::ToFloat(_)
-        | Rvalue::ToInt(..)
-        | Rvalue::Not(_)
-        | Rvalue::Compare(..) => String::new(),
-        Rvalue::EnumEqual(_, _) => [&read(0), " == ", &read(1)].concat(),
-        Rvalue::Make(of, fields) => {
-            let mut out = cx.names.structure(*of);
-            out.push_str(" { ");
-            for (at, field) in cx
-                .names
-                .fields_of(*of)
-                .iter()
-                .enumerate()
-                .take(fields.len())
-            {
-                out.push_str(&cx.names.field(*of, *field));
-                out.push_str(": ");
-                out.push_str(&read(at));
-                out.push_str(", ");
-            }
-            out.push('}');
-            out
-        }
-        Rvalue::Field(of, field, _) => {
-            let name = cx.names.field(*of, *field);
-            let plain = cx
-                .program
-                .structure(*of)
-                .and_then(|item| item.fields.iter().find(|held| held.id == *field))
-                .is_some_and(|held| held.ty.is_plain());
-            let whole = match atoms.first() {
-                Some(Atom::Local(id)) => cx.local(*id),
-                _ => read(0),
-            };
-            let moved = match atoms.first() {
-                Some(Atom::Local(id)) => !live.contains(id),
-                _ => true,
-            };
-            if plain || moved {
-                [&whole, ".", &name].concat()
-            } else {
-                [&whole, ".", &name, ".clone()"].concat()
-            }
-        }
-        Rvalue::Member(class, field, _) => {
-            let object = [
-                "support::resolve::<",
-                &cx.names.class(*class),
-                ">(",
-                &read(0),
-                ", ",
-                &site.to_string(),
-                ")?",
-            ]
-            .concat();
-            let name = cx.names.member(*class, *field);
-            [
-                "{ let object = ",
-                &object,
-                "; let value = object.bind().",
-                &name,
-                ".clone(); value }",
-            ]
-            .concat()
-        }
-        Rvalue::With(of, field, _, _) => {
-            let name = cx.names.field(*of, *field);
-            [
-                "{ let mut whole = ",
-                &read(0),
-                "; whole.",
-                &name,
-                " = ",
-                &read(1),
-                "; whole }",
-            ]
-            .concat()
-        }
-    }
 }

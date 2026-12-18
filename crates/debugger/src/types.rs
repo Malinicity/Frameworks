@@ -15,13 +15,26 @@ pub struct Launch {
     pub arguments: Vec<OsString>,
     /// Where stdout and stderr of the process are written.
     pub log: PathBuf,
-    /// The library is recognised by this file-name prefix.
-    pub library: String,
+    /// The library whose code is debugged: that file and no other. `None`
+    /// is a process that loads no generated library.
+    pub library: Option<PathBuf>,
     /// Directories searched for the library's PDB.
     pub symbols: Vec<PathBuf>,
     /// Set from another thread to pause a run in progress; the run then
     /// returns `Stop::Paused`. The session clears it when it acts.
     pub pause: Arc<AtomicBool>,
+}
+
+/// What the frame at a position keeps of the instance its function runs for.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ReceiverRole {
+    /// The function runs for no instance.
+    #[default]
+    Free,
+    /// The instance is in the parameter `p0` of the frame.
+    Receiver,
+    /// It runs for an instance the frame does not keep.
+    Unavailable,
 }
 
 /// A position in generated source, as the compiler's map reports it.
@@ -30,6 +43,19 @@ pub struct Breakpoint {
     /// The file name, or any tail of its path, e.g. `functions.rs`.
     pub file: String,
     pub line: u32,
+    pub role: ReceiverRole,
+}
+
+/// The instance a frame at a position of `role` runs for, when the position
+/// proves there is one and `read` finds it in the frame.
+pub(crate) fn instance(role: ReceiverRole, read: impl FnOnce(&str) -> Local) -> Option<u64> {
+    if role != ReceiverRole::Receiver {
+        return None;
+    }
+    match read("p0") {
+        Local::Known(id) if id != 0 => Some(id),
+        _ => None,
+    }
 }
 
 /// A word-sized local of the frame where execution stopped.
@@ -73,6 +99,8 @@ pub enum Error {
     NotExecutable(Breakpoint),
     /// The library's symbols could not be loaded.
     NoSymbols(String),
+    /// The process ended without ever loading the library it was to load.
+    NotLoaded(PathBuf),
     /// The process is not stopped, so there is nothing to continue or step.
     NotStopped,
     /// The process has ended.
@@ -102,6 +130,10 @@ impl fmt::Display for Error {
                 out.write_str("the library has no usable symbols: ")?;
                 out.write_str(reason)
             }
+            Self::NotLoaded(library) => {
+                out.write_str("the process never loaded ")?;
+                library.display().fmt(out)
+            }
             Self::NotStopped => out.write_str("the process is not stopped"),
             Self::Ended => out.write_str("the process has ended"),
             Self::Timeout(_) => out.write_str("the process did not stop in time"),
@@ -110,3 +142,26 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+#[cfg(test)]
+mod tests {
+    use super::{Local, ReceiverRole, instance};
+
+    #[test]
+    fn only_a_position_that_proves_a_receiver_names_an_instance() {
+        let held = |_: &str| Local::Known(41);
+        assert_eq!(instance(ReceiverRole::Receiver, held), Some(41));
+        // The first parameter of a function of no instance may be any number.
+        assert_eq!(instance(ReceiverRole::Free, held), None);
+        assert_eq!(instance(ReceiverRole::Unavailable, held), None);
+        let none = |_: &str| Local::Known(0);
+        assert_eq!(instance(ReceiverRole::Receiver, none), None);
+        let gone = |_: &str| Local::Unavailable;
+        assert_eq!(instance(ReceiverRole::Receiver, gone), None);
+        let named = |name: &str| match name {
+            "p0" => Local::Known(7),
+            _ => Local::Unavailable,
+        };
+        assert_eq!(instance(ReceiverRole::Receiver, named), Some(7));
+    }
+}

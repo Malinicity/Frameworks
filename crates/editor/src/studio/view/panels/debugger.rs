@@ -29,7 +29,7 @@ impl Studio {
             fact("State", self.run.label()),
         ]
         .spacing(8);
-        if self.run.stale(self.workspace.build_stamp()) {
+        if self.run.stale(&self.workspace) {
             body = body.push(
                 text("The running game was built from an earlier revision of the document.")
                     .size(12)
@@ -48,17 +48,20 @@ impl Studio {
                 if let Some(instance) = place.instance {
                     body = body.push(fact_owned("Instance", instance.to_string()));
                 }
-                match place.target {
-                    Some(target) => {
-                        body = body.push(flat("Show the node", Some(target.message()), false));
-                    }
-                    None => {
-                        body = body.push(
-                            text("The stop is not inside code that a node produced.")
-                                .size(12)
-                                .color(theme::colors().muted),
-                        );
-                    }
+                // A line written for two nodes offers both.
+                let label = match place.targets.len() {
+                    1 => "Show the node",
+                    _ => "Show node",
+                };
+                for target in &place.targets {
+                    body = body.push(flat(label, Some(target.message()), false));
+                }
+                if place.targets.is_empty() {
+                    body = body.push(
+                        text("The stop is not inside code that a node produced.")
+                            .size(12)
+                            .color(theme::colors().muted),
+                    );
                 }
             }
             None if self.run.active() => {}

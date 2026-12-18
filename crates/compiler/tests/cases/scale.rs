@@ -1,10 +1,10 @@
 //! How the compiler's time and output grow with the size of a document.
 
 use super::support::{Fixture, Made, Outcome, port};
-use compiler::{Input, compile};
+use compiler::{Input, Reason, compile};
 use std::time::Instant;
 use visual::authoring::Authoring;
-use visual::graph::{Kind, Literal, Pin};
+use visual::graph::{DataType, Kind, Literal, Pin};
 
 const LINKS: usize = 300;
 
@@ -78,5 +78,75 @@ fn compiling_grows_in_step_with_the_document_and_the_sizes_are_recorded() -> Out
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/compile-scale.log"),
         record,
     )?;
+    Ok(())
+}
+
+/// `levels` choices one over another. With `same`, both sides of each take the
+/// one wire below; without it, two additions of the one value below.
+fn choices(levels: usize, same: bool) -> Made<Fixture> {
+    let mut fixture = Fixture::new(9)?;
+    let mut f = fixture.function(
+        "choices",
+        vec![
+            port("chosen", Literal::Boolean(false)),
+            port("seed", Literal::Integer(0)),
+        ],
+        vec![port("out", Literal::Integer(0))],
+    )?;
+    let ret = fixture.returns(&mut f)?;
+    let flag = fixture.port_of(f.id, true, 0)?;
+    let seed = fixture.port_of(f.id, true, 1)?;
+    let out = fixture.port_of(f.id, false, 0)?;
+    let one = fixture.literal_in(f.graph, Literal::Integer(1))?;
+    let two = fixture.literal_in(f.graph, Literal::Integer(2))?;
+    let mut below = (f.entry, seed);
+    for _ in 0..levels {
+        let mut sides = [below; 2];
+        if !same {
+            for (side, amount) in sides.iter_mut().zip([one, two]) {
+                let add = fixture.place_in(f.graph, Kind::AddInteger)?;
+                fixture.connect_in(f.graph, below, (add, Pin::Left))?;
+                fixture.connect_in(f.graph, (amount, Pin::Value), (add, Pin::Right))?;
+                *side = (add, Pin::Result);
+            }
+        }
+        let select = fixture.place_in(f.graph, Kind::Select(DataType::Integer))?;
+        fixture.connect_in(f.graph, (f.entry, flag), (select, Pin::Condition))?;
+        fixture.connect_in(f.graph, sides[0], (select, Pin::True))?;
+        fixture.connect_in(f.graph, sides[1], (select, Pin::False))?;
+        below = (select, Pin::Result);
+    }
+    fixture.connect_in(f.graph, below, (ret, out))?;
+    fixture.connect_in(f.graph, (f.entry, Pin::Next), (ret, Pin::Enter))?;
+    Ok(fixture)
+}
+
+fn lines(fixture: &Fixture) -> Made<usize> {
+    let generated = compile(&Input::capture(&fixture.authoring, |_| None)?)?;
+    let file = generated
+        .files
+        .iter()
+        .find(|file| file.path == "src/functions.rs")
+        .ok_or("functions.rs was not generated")?;
+    Ok(file.text.lines().count())
+}
+
+#[test]
+fn choices_between_one_wire_grow_in_step_with_their_number() -> Outcome {
+    let (short, long) = (lines(&choices(12, true)?)?, lines(&choices(24, true)?)?);
+    assert!(long <= short * 2, "{short} and {long}");
+    Ok(())
+}
+
+#[test]
+fn a_shared_value_that_would_be_written_twice_per_level_is_refused() -> Outcome {
+    // Both sides of every level need the level below, which straight code
+    // can only write again on each side: the bound stops it where it grows.
+    assert!(lines(&choices(8, false)?)? > 0);
+    let fixture = choices(24, false)?;
+    let refusal = compile(&Input::capture(&fixture.authoring, |_| None)?).err();
+    let refusal = refusal.ok_or("it compiled")?;
+    assert_eq!(refusal.reason, Reason::TooLarge);
+    assert!(refusal.origin.is_some(), "{refusal}");
     Ok(())
 }

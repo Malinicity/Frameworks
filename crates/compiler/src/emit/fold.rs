@@ -50,6 +50,10 @@ pub(super) fn constants(function: &Function) -> BTreeMap<LocalId, Vec<Const>> {
                 *uses.entry(id).or_default() += 1;
             }
         }
+        // What a wait hands on is read too: such a set is built, not folded.
+        for id in crate::live::captured(&block.term) {
+            *uses.entry(id).or_default() += 1;
+        }
     }
     let defined = |id: &LocalId| {
         let local = function.local(*id);

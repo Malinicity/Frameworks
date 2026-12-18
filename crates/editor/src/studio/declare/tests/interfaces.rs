@@ -78,16 +78,9 @@ fn taking_members_that_are_already_current_says_so() -> Outcome {
 
 #[test]
 fn compiling_a_document_that_imports_a_class_finds_the_document_that_declares_it() -> Outcome {
-    use crate::studio::{Message, build::Msg};
     let (mut studio, _) = importing()?;
-    drop(studio.update(Message::Build(Msg::Compile)));
-    let stamp = studio.workspace.build_stamp();
-    assert_eq!(
-        studio.build.label(stamp),
-        "Compiled",
-        "{:?}",
-        studio.build.lines
-    );
+    compile(&mut studio)?;
+    assert_eq!(studio.build_label(), "Compiled", "{:?}", studio.build.lines);
     Ok(())
 }
 
@@ -105,7 +98,6 @@ fn a_document_whose_import_is_not_there_is_refused_and_not_compiled_without_it()
 
 #[test]
 fn a_taken_interface_that_its_class_has_outgrown_is_refused_at_compile() -> Outcome {
-    use crate::studio::{Message, build::Msg};
     let (mut studio, import) = importing()?;
     act(&mut studio, Act::TakeMembers(import));
     let importing_key = studio.workspace.active.document();
@@ -131,7 +123,7 @@ fn a_taken_interface_that_its_class_has_outgrown_is_refused_at_compile() -> Outc
     studio.follow_declarations();
     act(&mut studio, Act::Create(NewSymbol::ClassMember(class)));
     studio.workspace.activate(importing_key);
-    drop(studio.update(Message::Build(Msg::Compile)));
+    compile(&mut studio)?;
     assert!(
         studio.build.generated.is_none(),
         "a stale interface compiled"
@@ -150,12 +142,10 @@ fn a_taken_interface_that_its_class_has_outgrown_is_refused_at_compile() -> Outc
 
 #[test]
 fn a_build_is_stale_when_a_document_it_imports_changes() -> Outcome {
-    use crate::studio::{Message, build::Msg};
     let (mut studio, _) = importing()?;
     let importing_key = studio.workspace.active.document();
-    drop(studio.update(Message::Build(Msg::Compile)));
-    let before = studio.workspace.build_stamp();
-    assert_eq!(studio.build.label(before), "Compiled");
+    compile(&mut studio)?;
+    assert_eq!(studio.build_label(), "Compiled");
     // Change the document that declares the class, then come back.
     let wanted = studio.workspace.document().and_then(|document| {
         let imports = &document.authoring().symbols().imports;
@@ -187,9 +177,7 @@ fn a_build_is_stale_when_a_document_it_imports_changes() -> Outcome {
         "the stamp of the changed document did not move"
     );
     studio.workspace.activate(importing_key);
-    let after = studio.workspace.build_stamp();
-    assert_ne!(before, after, "the stamp ignores the imported document");
-    assert_eq!(studio.build.label(after), "Stale");
+    assert_eq!(studio.build_label(), "Stale");
     Ok(())
 }
 
@@ -218,5 +206,15 @@ fn a_target_in_another_document_brings_that_document_forward() -> Result<(), Str
     }))));
     assert_eq!(studio.status, "That document is not open");
     assert_eq!(studio.workspace.active.document(), key);
+    Ok(())
+}
+
+/// Compile the document in front as the interface does, without waiting on a
+/// thread for it.
+fn compile(studio: &mut crate::studio::Studio) -> Result<(), GraphError> {
+    let work = studio.admit(false).ok_or(GraphError::Unresolved)?;
+    let token = work.token();
+    let finished = work.run();
+    drop(studio.conclude(token, finished));
     Ok(())
 }

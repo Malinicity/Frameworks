@@ -1,7 +1,8 @@
 //! Support the generated functions share. It is the same for every program.
 
-use godot::global::{godot_error, godot_print};
 use godot::prelude::*;
+
+pub use crate::waits::{WAITS, Waits, horizon};
 
 /// Why an activation stopped.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -28,9 +29,36 @@ pub enum FaultKind {
     Stack,
     /// The engine refused to emit a signal or to connect a handler.
     Signal,
+    /// An engine value names no case of the enumeration it was given for.
+    InvalidEnum,
+    /// Something the compiled code takes for granted did not hold. A defect
+    /// of the compiler, reported instead of being worked around.
+    Invariant,
     /// The object the activation belongs to was freed by code the activation
     /// called. A normal end, never reported (ADR decision 7).
     Gone,
+}
+
+impl FaultKind {
+    /// The name the engine is told, the same in every build.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Overflow => "Overflow",
+            Self::NotFinite => "NotFinite",
+            Self::DivideByZero => "DivideByZero",
+            Self::OutOfRange => "OutOfRange",
+            Self::Null => "Null",
+            Self::Freed => "Freed",
+            Self::WrongClass => "WrongClass",
+            Self::Capacity => "Capacity",
+            Self::Depth => "Depth",
+            Self::Stack => "Stack",
+            Self::Signal => "Signal",
+            Self::InvalidEnum => "InvalidEnum",
+            Self::Invariant => "Invariant",
+            Self::Gone => "Gone",
+        }
+    }
 }
 
 /// A fault and the site of the graph that raised it. Sites are numbered by
@@ -141,21 +169,23 @@ pub fn finite(value: f32, site: u32) -> Outcome<f32> {
 }
 
 pub fn print(text: &str) {
-    godot_print!("{text}");
+    godot::global::print(&[GString::from(text).to_variant()]);
 }
 
 /// What the engine boundary does with a fault: it never crosses as a panic,
 /// the engine is told once, and the caller receives the default value.
 pub fn report(fault: Fault) {
+    // The activation's object is gone: a normal end.
     if fault.kind == FaultKind::Gone {
+        clear_fault();
         return;
     }
+    let site = fault.site.to_string();
+    let text = ["Frameworks fault ", fault.kind.name(), " at site ", &site].concat();
+    godot::global::push_error(&[GString::from(&text).to_variant()]);
+    // Stored after the message, so that what a logger runs does not stand
+    // for this call.
     LAST.with(|held| held.set(Some(fault)));
-    godot_error!(
-        "Frameworks fault {:?} at site {}",
-        fault.kind,
-        fault.site
-    );
 }
 
 thread_local! {
@@ -174,9 +204,13 @@ pub fn clear_fault() {
     LAST.with(|held| held.set(None));
 }
 
-/// An engine value that names no case of the enumeration it was given for.
-pub fn refuse<T: Default>() -> T {
-    godot_error!("Frameworks: a value that is not a case of its enumeration");
+/// Refuse an engine value that names no case of its enumeration, at the
+/// site of the declaration it was given to.
+pub fn refuse<T: Default>(site: u32) -> T {
+    report(Fault {
+        site,
+        kind: FaultKind::InvalidEnum,
+    });
     T::default()
 }
 
@@ -203,6 +237,18 @@ impl Ref {
     }
 }
 
+/// Whether the instance an activation belongs to outlived what it called.
+pub fn still_alive(owner: Ref, site: u32) -> Outcome<()> {
+    if owner.node().is_some() {
+        Ok(())
+    } else {
+        Err(Fault {
+            site,
+            kind: FaultKind::Gone,
+        })
+    }
+}
+
 /// The object `reference` names, as the class a node expects it to be.
 pub fn resolve<T: GodotClass + Inherits<Node>>(reference: Ref, site: u32) -> Outcome<Gd<T>> {
     let Some(id) = reference.0 else {
@@ -221,122 +267,6 @@ pub fn resolve<T: GodotClass + Inherits<Node>>(reference: Ref, site: u32) -> Out
         site,
         kind: FaultKind::WrongClass,
     })
-}
-
-use std::sync::atomic::{AtomicU64, Ordering};
-
-/// How many continuations one wait of one instance can hold at once.
-pub const WAITS: usize = 16;
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
-
-/// The creation order the next continuation will get: every continuation
-/// armed from now on is at or after it.
-pub fn horizon() -> u64 {
-    NEXT.load(Ordering::Relaxed)
-}
-
-struct Slot<T> {
-    left: f32,
-    order: u64,
-    value: T,
-}
-
-/// The pending continuations of one wait, in storage that is made once with
-/// the instance. Arming and resuming never allocate.
-pub struct Waits<T> {
-    slots: Vec<Option<Slot<T>>>,
-}
-
-impl<T> Waits<T> {
-    pub fn new() -> Self {
-        Self {
-            slots: (0..WAITS).map(|_| None).collect(),
-        }
-    }
-
-    pub fn arm(&mut self, seconds: f32, value: T, site: u32) -> Outcome<()> {
-        if !seconds.is_finite() {
-            return Err(Fault {
-                site,
-                kind: FaultKind::NotFinite,
-            });
-        }
-        self.place(seconds.max(0.0), value, site)
-    }
-
-    /// A continuation that waits for a signal: it never falls due by time.
-    pub fn arm_signal(&mut self, value: T, site: u32) -> Outcome<()> {
-        self.place(f32::INFINITY, value, site)
-    }
-
-    /// The signal arrived: every continuation waiting for it is now due, in the
-    /// order it was armed. Whether there is any.
-    pub fn wake(&mut self) -> bool {
-        let mut woke = false;
-        for slot in self.slots.iter_mut().flatten() {
-            if slot.left == f32::INFINITY {
-                slot.left = 0.0;
-                woke = true;
-            }
-        }
-        woke
-    }
-
-    /// Drop every pending continuation. A slot is free again at once and a
-    /// stale resumption cannot match it: creation orders are never reused.
-    pub fn cancel(&mut self) {
-        for slot in &mut self.slots {
-            *slot = None;
-        }
-    }
-
-    fn place(&mut self, left: f32, value: T, site: u32) -> Outcome<()> {
-        let Some(free) = self.slots.iter_mut().find(|slot| slot.is_none()) else {
-            return Err(Fault {
-                site,
-                kind: FaultKind::Capacity,
-            });
-        };
-        *free = Some(Slot {
-            left,
-            order: NEXT.fetch_add(1, Ordering::Relaxed),
-            value,
-        });
-        Ok(())
-    }
-
-    /// Let `delta` seconds of the owner's time pass; whether any is now due.
-    pub fn advance(&mut self, delta: f32) -> bool {
-        let mut due = false;
-        for slot in self.slots.iter_mut().flatten() {
-            slot.left -= delta;
-            due |= slot.left <= 0.0;
-        }
-        due
-    }
-
-    /// The creation order of the earliest continuation that is due and was
-    /// armed before `horizon`. What a resumption arms while it runs is not
-    /// due in the same step, whatever its duration (ADR decision 7).
-    pub fn peek(&self, horizon: u64) -> Option<u64> {
-        let due = self
-            .slots
-            .iter()
-            .flatten()
-            .filter(|slot| slot.left <= 0.0 && slot.order < horizon);
-        due.map(|slot| slot.order).min()
-    }
-
-    /// Remove and return the earliest continuation that is due before `horizon`.
-    pub fn take(&mut self, horizon: u64) -> Option<T> {
-        let first = self.peek(horizon)?;
-        let found = self
-            .slots
-            .iter_mut()
-            .find(|slot| slot.as_ref().is_some_and(|held| held.order == first))?;
-        found.take().map(|held| held.value)
-    }
 }
 
 use std::cell::Cell;
@@ -382,11 +312,11 @@ pub struct Activation {
 }
 
 impl Activation {
-    /// The check of `enter` for a callee that has no guard of its own, made
-    /// at the depth the callee would have.
+    /// Whether a callee may be entered: the depth it would have, and `need`
+    /// bytes of stack for its frame.
     #[inline]
-    pub fn probe(&self, site: u32) -> Outcome<()> {
-        refuse_beyond(self.depth + 1, self.floor, address(), site)
+    pub fn probe(&self, need: usize, site: u32) -> Outcome<()> {
+        room(self.depth + 1, self.floor, address(), need, site)
     }
 }
 
@@ -408,15 +338,23 @@ pub fn enter(site: u32) -> Outcome<Activation> {
     })
 }
 
-/// The check of `enter` without entering: a call of a function that has no
-/// guard of its own (it can start no activation) is made as a callee would be.
-pub fn probe(site: u32) -> Outcome<()> {
+/// The same for a call that arrives from the engine, before the body it
+/// calls has a frame.
+pub fn probe(need: usize, site: u32) -> Outcome<()> {
     let here = address();
     NESTING.with(|state| {
         let (depth, floor) = state.get();
         let floor = floor_for(depth, floor, here);
-        refuse_beyond(depth, floor, here, site)
+        room(depth, floor, here, need, site)
     })
+}
+
+fn room(depth: u32, floor: usize, here: usize, need: usize, site: u32) -> Outcome<()> {
+    refuse_beyond(depth, floor, here, site)?;
+    if here.saturating_sub(floor) < need {
+        return Err(too_deep(site, FaultKind::Stack));
+    }
+    Ok(())
 }
 
 /// The floor to check against. Where the system says what the stack of the

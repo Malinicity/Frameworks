@@ -9,13 +9,20 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+/// Rust sources, the templates of generated crates included.
+fn rust_owned(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.ends_with(".rs") || name.ends_with(".rs.tmpl"))
+}
+
 fn source_limits(path: &Path) -> io::Result<()> {
     for item in fs::read_dir(path)? {
         let item = item?;
         let path = item.path();
         if item.file_type()?.is_dir() {
             source_limits(&path)?;
-        } else if path.extension().is_some_and(|ext| ext == "rs") {
+        } else if rust_owned(&path) {
             let count = fs::read_to_string(&path)?.lines().count();
             if count > 450 {
                 return Err(failure(
@@ -47,6 +54,7 @@ fn lint(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
             "format[_]args(_nl)?|godot[_](print|warn|error|script_error|script_warn)",
             "--",
             "*.rs",
+            "*.rs.tmpl",
         ])
         .output()?;
     match output.status.code() {

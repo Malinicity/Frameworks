@@ -5,13 +5,18 @@ mod corpus;
 mod engine;
 #[path = "engine/launch.rs"]
 mod launch;
+#[path = "../../compiler/tests/cases/owners.rs"]
+mod owners;
 #[path = "../../compiler/tests/cases/support.rs"]
 mod support;
+#[path = "../../compiler/tests/cases/terms.rs"]
+mod terms;
 
 use engine::{generated, repository};
 use launch::{godot, prepare};
 
-use builder::{Profile, Store, install};
+use builder::{Profile, Store, StoreError, install};
+use compiler::{BoundaryType, Export, Input, compile};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -66,6 +71,7 @@ func _initialize():
 	var actor = Actor.new()
 	actor.hit.connect(func(amount): print("HEARD ", amount))
 	print("HURT ", actor.hurt(4.0))
+	print("REREAD ", actor.reread())
 	print("STRIKE ", Functions.strike(actor, 1.5))
 	print("GONE ", Functions.strike(null, 1.0))
 	actor.free()
@@ -87,14 +93,24 @@ func _process(delta):
 /// Tests that build into the same store take turns; running them is parallel.
 static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// The store every engine test of one profile builds into, so that its
+/// dependencies are compiled once.
+fn store_of(profile: Profile) -> Made<Store> {
+    let root = match profile {
+        Profile::Debug => "target/game-store-debug",
+        Profile::Release => "target/game-store-release",
+    };
+    Ok(Store::open(&repository().join(root))?)
+}
+
 /// The corpus built for debugging and installed in a project named `name`.
 fn installed(name: &str) -> Made<PathBuf> {
     let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
     let generated = generated()?;
-    let store = Store::open(&repository().join("target/game-store-debug"))?;
+    let store = store_of(Profile::Debug)?;
     let built = store.build(&generated, Profile::Debug, &AtomicBool::new(false))?;
     let project = repository().join(["target/game-project-", name].concat());
-    fs::create_dir_all(&project)?;
+    launch::clear(&project)?;
     install(&built.generation, &project)?;
     Ok(project)
 }
@@ -102,16 +118,18 @@ fn installed(name: &str) -> Made<PathBuf> {
 /// Build the corpus with `profile`, load it in the engine and check what the
 /// graphs say. Both profiles must print exactly the same.
 fn check(profile: Profile, name: &str) -> Outcome {
-    let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+    let turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
     let generated = generated()?;
-    let store = Store::open(&repository().join(["target/game-store-", name].concat()))?;
+    let store = store_of(profile)?;
     let built = store.build(&generated, profile, &AtomicBool::new(false))?;
     store.activate(&built.generation)?;
     assert_eq!(store.active()?, Some(built.generation.clone()));
 
     let project = repository().join(["target/game-project-", name].concat());
-    fs::create_dir_all(&project)?;
+    launch::clear(&project)?;
     install(&built.generation, &project)?;
+    // Only building takes turns: the engines run side by side.
+    drop(turn);
     let printed = run(&project, SCRIPT)?;
     for expected in [
         "ADD 5",
@@ -126,6 +144,7 @@ fn check(profile: Profile, name: &str) -> Outcome {
         "WIDE 0",
         "BIG 0",
         "HURT 6.0",
+        "REREAD 1014",
         "HEARD 4.0",
         "STRIKE 4.5",
         "HEARD 1.5",
@@ -255,6 +274,336 @@ fn a_paused_tree_does_not_advance_a_wait_and_it_resumes_when_the_tree_runs_again
 }
 
 const STACK: &str = "extends SceneTree\nfunc _initialize():\n\tprint(\"HEAVY \", Functions.heavy(1))\n\tprint(\"STILL_RUNNING\")\n\tquit()\n";
+
+const FRAMES: &str = r#"extends SceneTree
+var echo
+var frames = 0
+func _initialize():
+	echo = Echo.new()
+	root.add_child(echo)
+	print("SPREAD ", Functions.spread(3))
+	print("DEEP_SPREAD ", Functions.spread(1000000), " ", Functions.fault_site() >= 0)
+	print("SPREAD_AGAIN ", Functions.spread(2))
+	print("CARRIED ", Functions.carried(3))
+	print("DEEP_CARRIED ", Functions.carried(1000000), " ", Functions.fault_site() >= 0)
+	print("CARRIED_AGAIN ", Functions.carried(4))
+func _process(_delta):
+	frames += 1
+	if frames < 3:
+		return false
+	echo.shout(1000000)
+	var before = echo.heard()
+	echo.shout(3)
+	print("ECHOED ", echo.heard() - before)
+	return true
+"#;
+
+/// Recursions with four hundred live integers, with a structure passed by
+/// value and through a signal: each ends in one fault, never in a crash, and
+/// the next call is served.
+#[test]
+fn deep_recursions_of_every_shape_fault_and_the_next_call_is_served() -> Outcome {
+    let project = installed("frames")?;
+    let printed = run(&project, FRAMES)?;
+    for expected in [
+        "SPREAD 2400",
+        "DEEP_SPREAD 0 true",
+        "SPREAD_AGAIN 1200",
+        "CARRIED 3",
+        "DEEP_CARRIED 0 true",
+        "CARRIED_AGAIN 4",
+        "ECHOED 4",
+    ] {
+        assert!(
+            printed.contains(expected),
+            "missing `{expected}` in:\n{printed}"
+        );
+    }
+    let stopped = printed.matches("Frameworks fault Stack").count()
+        + printed.matches("Frameworks fault Depth").count();
+    assert_eq!(stopped, 3, "in:\n{printed}");
+    Ok(())
+}
+
+const CAPTURES: &str = r#"extends SceneTree
+var keeper
+var frames = 0
+func _initialize():
+	keeper = Keeper.new()
+	root.add_child(keeper)
+func _process(_delta):
+	frames += 1
+	if frames == 2:
+		keeper.keep()
+		keeper.change()
+	if frames < 20:
+		return false
+	print("KEPT ", keeper.kept_value(), " NOW ", keeper.value_now())
+	return true
+"#;
+
+/// What was saved before the first wait and read only after the second is
+/// what it was, while a new read of the member sees what changed since.
+#[test]
+fn a_value_saved_before_two_waits_is_the_one_read_after_them() -> Outcome {
+    let project = installed("captures")?;
+    let printed = run(&project, CAPTURES)?;
+    assert!(printed.contains("KEPT 37 NOW 100"), "{printed}");
+    Ok(())
+}
+
+/// `generated` with the listener of `KILLER` in the same library.
+fn with_killer(mut generated: compiler::Generated) -> Made<compiler::Generated> {
+    generated.files.push(compiler::SourceFile {
+        path: String::from("src/killer.rs"),
+        text: String::from(KILLER),
+    });
+    let lib = generated
+        .files
+        .iter_mut()
+        .find(|file| file.path == "src/lib.rs")
+        .ok_or("no lib.rs")?;
+    lib.text = lib
+        .text
+        .replace("mod functions;\n", "mod functions;\nmod killer;\n");
+    Ok(generated)
+}
+
+/// The owners document built for debugging and installed in a project named
+/// `name`.
+fn owned(name: &str) -> Made<PathBuf> {
+    let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+    let authoring = owners::document()?;
+    let generated = with_killer(compile(&Input::capture(&authoring, |_| None)?)?)?;
+    let built =
+        store_of(Profile::Debug)?.build(&generated, Profile::Debug, &AtomicBool::new(false))?;
+    let project = repository().join(["target/game-project-", name].concat());
+    launch::clear(&project)?;
+    install(&built.generation, &project)?;
+    Ok(project)
+}
+
+fn expect(printed: &str, lines: &[&str]) {
+    for expected in lines {
+        assert!(
+            printed.contains(expected),
+            "missing `{expected}` in:\n{printed}"
+        );
+    }
+}
+
+const OWNERS: &str = r#"extends SceneTree
+var frames = 0
+var short
+func _initialize():
+	var caller = Caller.new()
+	root.add_child(caller)
+	print("NULL ", caller.ask(), " ", Functions.fault_kind())
+	var plain = Node.new()
+	root.add_child(plain)
+	caller.remember(plain)
+	print("WRONG ", caller.ask(), " ", Functions.fault_kind())
+	var target = Receiver.new()
+	root.add_child(target)
+	caller.remember(target)
+	print("GOOD ", caller.ask(), " [", Functions.fault_kind(), "] ", Functions.fault_site())
+	var doomed = Receiver.new()
+	root.add_child(doomed)
+	caller.remember(doomed)
+	doomed.free()
+	print("FREED ", caller.ask(), " ", Functions.fault_kind())
+	var killer = Killer.new()
+	root.add_child(killer)
+	for way in ["leave_by_poke", "leave_by_emit"]:
+		var leaving = Caller.new()
+		root.add_child(leaving)
+		leaving.remember(target)
+		# The engine will not free an object that is running a call of its
+		# own, so the method is entered from Rust.
+		var heard = Callable(killer, "finish").bind(leaving)
+		target.poked.connect(heard)
+		if way == "leave_by_poke":
+			Functions.leave_by_poke(leaving)
+		else:
+			Functions.leave_by_emit(leaving)
+		target.poked.disconnect(heard)
+		print("LEFT ", is_instance_valid(leaving), " [", Functions.fault_kind(), "]")
+func _process(_delta):
+	frames += 1
+	if frames == 2:
+		short = Caller.new()
+		root.add_child(short)
+		var killer = Killer.new()
+		root.add_child(killer)
+		short.done.connect(Callable(killer, "finish").bind(short))
+		short.twice()
+	if frames < 10:
+		return false
+	print("TWICE ", is_instance_valid(short))
+	return true
+"#;
+
+/// A receiver is checked before it is called, and whoever is freed by what it
+/// called runs no further node and is never bound again.
+#[test]
+fn a_call_checks_its_receiver_and_an_owner_freed_by_what_it_called_goes_no_further() -> Outcome {
+    let project = owned("owners")?;
+    let printed = run(&project, OWNERS)?;
+    expect(
+        &printed,
+        &[
+            "NULL 0 Null",
+            "WRONG 0 WrongClass",
+            "GOOD 17 [] -1",
+            "FREED 0 Freed",
+            "LEFT false []",
+            "TWICE false",
+        ],
+    );
+    assert_eq!(printed.matches("LEFT false []").count(), 2, "{printed}");
+    for never in ["after poke", "after emit", "resumed", "SCRIPT ERROR"] {
+        assert!(!printed.contains(never), "`{never}` in:\n{printed}");
+    }
+    assert_eq!(printed.matches("Frameworks fault ").count(), 3, "{printed}");
+    Ok(())
+}
+
+const REPORTS: &str = r#"extends SceneTree
+var failing
+func _initialize():
+	failing = Failing.new()
+	root.add_child(failing)
+# A node is ready, and so hears its own signals, from the first step on.
+func _process(_delta):
+	print("ZERO ", Functions.shade_of(0), " [", Functions.fault_kind(), "]")
+	print("BAD ", Functions.shade_of(99), " ", Functions.fault_kind(), " ", Functions.fault_site() >= 0)
+	print("AGAIN ", Functions.shade_of(1), " [", Functions.fault_kind(), "] ", Functions.fault_site())
+	failing.announce()
+	var kind = Functions.fault_kind()
+	var site = Functions.fault_site()
+	print("ANNOUNCED [", kind, "] ", site, " ", failing.counted())
+	var heard = []
+	failing.quiet.connect(func(): heard.append(true))
+	failing.announce_then_fail()
+	print("THEN ", Functions.fault_kind(), " ", Functions.fault_site() >= 0, " ", heard.size())
+	return true
+"#;
+
+/// The queries say what became of the last call: a listener that failed inside
+/// an emitter that succeeded does not stand for the emitter.
+#[test]
+fn the_boundary_says_what_became_of_the_call_that_just_returned() -> Outcome {
+    let project = owned("reports")?;
+    let printed = run(&project, REPORTS)?;
+    expect(
+        &printed,
+        &[
+            "ZERO 0 []",
+            "BAD 0 InvalidEnum true",
+            "AGAIN 0 [] -1",
+            // The listener ran up to its fault, once.
+            "ANNOUNCED [] -1 2",
+            "THEN Overflow true 1",
+        ],
+    );
+    for (kind, times) in [("InvalidEnum", 1), ("Overflow", 2)] {
+        let fault = ["Frameworks fault ", kind, " at site "].concat();
+        assert_eq!(printed.matches(&fault).count(), times, "{printed}");
+    }
+    Ok(())
+}
+
+const ORDER: &str = r#"extends SceneTree
+# Processes before the order in every pass of the nodes.
+class Step extends Node:
+	func _process(_delta):
+		print("PASS")
+var order
+var frames = 0
+func _initialize():
+	var step = Step.new()
+	step.process_priority = -1
+	root.add_child(step)
+	order = Order.new()
+	root.add_child(order)
+func _process(_delta):
+	frames += 1
+	if frames == 2:
+		order.start()
+	if frames == 4:
+		order.opened()
+	return frames > 10
+"#;
+
+/// Two waits woken together resume in one step, and what the first arms while
+/// it runs waits for a later step, even for no time.
+#[test]
+fn what_a_continuation_arms_runs_only_after_the_owner_processes_again() -> Outcome {
+    let project = owned("order")?;
+    let printed = run(&project, ORDER)?;
+    let at = |text: &str| {
+        printed
+            .find(text)
+            .ok_or_else(|| ["missing ", text, " in:\n", &printed].concat())
+    };
+    assert!(!printed.contains("ERROR"), "{printed}");
+    let (first, second, later) = (at("A resumed")?, at("B resumed")?, at("A later")?);
+    assert!(first < second && second < later, "{printed}");
+    let between = |from: usize, to: usize| printed.get(from..to).map(|held| held.contains("PASS"));
+    assert_eq!(between(first, second), Some(false), "{printed}");
+    assert_eq!(between(second, later), Some(true), "{printed}");
+    Ok(())
+}
+
+/// Modules of one returned literal, each with the imports its code needs and no
+/// others, built with warnings denied; then all of them in one library, whose
+/// values are the literals byte for byte.
+#[test]
+fn literals_that_read_like_imported_names_are_built_and_returned_as_written() -> Outcome {
+    let project = {
+        let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+        let store = store_of(Profile::Debug)?;
+        let built = |authoring: &visual::authoring::Authoring| -> Made<builder::Generation> {
+            let generated = compile(&Input::capture(authoring, |_| None)?)?;
+            let built = store.build(&generated, Profile::Debug, &AtomicBool::new(false))?;
+            Ok(built.generation)
+        };
+        for term in terms::TERMS {
+            built(&terms::returning(term)?)
+                .map_err(|error| [term, ": ", &error.to_string()].concat())?;
+        }
+        let project = repository().join("target/game-project-terms");
+        launch::clear(&project)?;
+        install(&built(&terms::every()?)?, &project)?;
+        project
+    };
+    let mut script = String::from("extends SceneTree\nfunc _initialize():\n");
+    for at in 0..terms::TERMS.len() {
+        let at = at.to_string();
+        let line = [
+            "\tprint(\"SAY ",
+            &at,
+            " \", Functions.say_",
+            &at,
+            "().to_utf8_buffer().hex_encode(), \".\")\n",
+        ];
+        script.push_str(&line.concat());
+    }
+    script.push_str("\tprint(\"SIZED \", Functions.sized())\n\tquit()\n");
+    let printed = run(&project, &script)?;
+    for (at, term) in terms::TERMS.iter().enumerate() {
+        let digit = |nibble: u8| char::from_digit(u32::from(nibble), 16);
+        let hex: String = term
+            .bytes()
+            .flat_map(|byte| [digit(byte >> 4), digit(byte & 15)])
+            .flatten()
+            .collect();
+        let line = ["SAY ", &at.to_string(), " ", &hex, "."].concat();
+        expect(&printed, &[&line]);
+    }
+    expect(&printed, &["SIZED 2"]);
+    Ok(())
+}
 
 #[test]
 fn recursion_with_large_frames_faults_on_the_stack_margin_and_the_engine_keeps_running() -> Outcome
@@ -416,11 +765,6 @@ fn the_main_scene_of_a_project_of_its_own_runs_against_the_installed_library() -
         project.join("main.tscn"),
         "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n",
     )?;
-    fs::create_dir_all(project.join(".godot"))?;
-    fs::write(
-        project.join(".godot/extension_list.cfg"),
-        "res://frameworks_game.gdextension\n",
-    )?;
     let log = project.join("engine.log");
     let sink = fs::File::create(&log)?;
     let status = Command::new(godot()?)
@@ -481,13 +825,15 @@ func _initialize():
 /// Division, conversions and lazy choices, built with `profile` and run in the
 /// engine. Both profiles must say the same.
 fn numbers(profile: Profile, name: &str) -> Outcome {
-    let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+    let turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
     let generated = generated()?;
-    let store = Store::open(&repository().join(["target/game-store-", name].concat()))?;
+    let store = store_of(profile)?;
     let built = store.build(&generated, profile, &AtomicBool::new(false))?;
     let project = repository().join(["target/game-project-", name].concat());
-    fs::create_dir_all(&project)?;
+    launch::clear(&project)?;
     install(&built.generation, &project)?;
+    // Only building takes turns: the engines run side by side.
+    drop(turn);
     let printed = run(&project, NUMBERS)?;
     for expected in [
         // Toward zero, and the remainder takes the sign of the dividend.
@@ -579,13 +925,15 @@ func _process(_delta):
 
 /// A handler that waits for a signal of its own instance, built with `profile`.
 fn gate(profile: Profile, name: &str) -> Outcome {
-    let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+    let turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
     let generated = generated()?;
-    let store = Store::open(&repository().join(["target/game-store-", name].concat()))?;
+    let store = store_of(profile)?;
     let built = store.build(&generated, profile, &AtomicBool::new(false))?;
     let project = repository().join(["target/game-project-", name].concat());
-    fs::create_dir_all(&project)?;
+    launch::clear(&project)?;
     install(&built.generation, &project)?;
+    // Only building takes turns: the engines run side by side.
+    drop(turn);
     let printed = run(&project, GATE)?;
     let section = |from: &str, to: &str| -> Made<String> {
         let start = printed.find(from).ok_or("a phase never started")?;
@@ -645,6 +993,11 @@ impl Killer {
     fn kill(&mut self, _amount: f64, victim: Gd<Node>) {
         victim.free();
     }
+
+    #[func]
+    fn finish(&mut self, victim: Gd<Node>) {
+        victim.free();
+    }
 }
 "#;
 
@@ -665,25 +1018,15 @@ func _initialize():
 /// The two ways an emission can end an activation: the engine refuses it
 /// (a fault) or a listener frees the emitter (a quiet end).
 fn emission(profile: Profile, name: &str) -> Outcome {
-    let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
-    let mut generated = generated()?;
-    generated.files.push(compiler::SourceFile {
-        path: String::from("src/killer.rs"),
-        text: String::from(KILLER),
-    });
-    let lib = generated
-        .files
-        .iter_mut()
-        .find(|file| file.path == "src/lib.rs")
-        .ok_or("no lib.rs")?;
-    lib.text = lib
-        .text
-        .replace("mod functions;\n", "mod functions;\nmod killer;\n");
-    let store = Store::open(&repository().join(["target/game-store-", name].concat()))?;
+    let turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+    let generated = with_killer(generated()?)?;
+    let store = store_of(profile)?;
     let built = store.build(&generated, profile, &AtomicBool::new(false))?;
     let project = repository().join(["target/game-project-", name].concat());
-    fs::create_dir_all(&project)?;
+    launch::clear(&project)?;
     install(&built.generation, &project)?;
+    // Only building takes turns: the engines run side by side.
+    drop(turn);
     let printed = run(&project, REFUSED)?;
     for expected in [
         // Freed by a listener: the rest of the method never runs, so the
@@ -718,4 +1061,128 @@ fn an_emission_the_engine_refuses_faults_and_one_that_frees_the_emitter_ends_qui
 fn an_emission_the_engine_refuses_faults_and_one_that_frees_the_emitter_ends_quietly_in_the_release_library()
 -> Outcome {
     emission(Profile::Release, "emission-release")
+}
+
+const SHARED: &str = r#"extends SceneTree
+func _initialize():
+	for flag in [true, false]:
+		print("CASE side ", Functions.side_only(flag))
+		print("CASE shared ", Functions.shared_choice(flag))
+	for outer in [true, false]:
+		for inner in [true, false]:
+			print("CASE nested ", Functions.nested_choice(outer, inner))
+	print("CASE looped ", Functions.looped_choice())
+	for flag in [true, false]:
+		print("CASE macro ", Functions.macro_choice(flag))
+	quit()
+"#;
+
+/// The corpus with a line printed every time `traced` really runs.
+fn probed() -> Made<compiler::Generated> {
+    let mut generated = generated()?;
+    let file = generated
+        .files
+        .iter_mut()
+        .find(|file| file.path == "src/functions.rs")
+        .ok_or("no functions")?;
+    let head = file
+        .text
+        .find("pub fn traced_")
+        .ok_or("no traced function")?;
+    let body = file.text.get(head..).and_then(|rest| rest.find("{\n"));
+    let at = head + body.ok_or("no body")? + 2;
+    file.text
+        .insert_str(at, "crate::support::print(\"TRACED\");\n");
+    Ok(generated)
+}
+
+#[test]
+fn a_producer_shared_with_a_side_runs_exactly_once() -> Outcome {
+    let generated = probed()?;
+    let turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+    let store = store_of(Profile::Debug)?;
+    let built = store.build(&generated, Profile::Debug, &AtomicBool::new(false))?;
+    let project = repository().join("target/game-project-probe");
+    launch::clear(&project)?;
+    install(&built.generation, &project)?;
+    drop(turn);
+    let printed = run(&project, SHARED)?;
+    let mut cases = Vec::new();
+    let mut runs = 0;
+    for line in printed.lines() {
+        if line == "TRACED" {
+            runs += 1;
+        } else if let Some(case) = line.strip_prefix("CASE ") {
+            cases.push((case, runs));
+            runs = 0;
+        }
+    }
+    let expected = [
+        ("side 2", 1),
+        ("shared 4", 1),
+        ("side 0", 0),
+        ("shared 2", 1),
+        ("nested 5", 1),
+        ("nested 3", 1),
+        ("nested 3", 1),
+        ("nested 3", 1),
+        ("looped 8", 3),
+        ("macro 8", 2),
+        ("macro 4", 2),
+    ];
+    assert_eq!(cases, expected, "in:\n{printed}");
+    Ok(())
+}
+
+/// Change the first export `pick` accepts.
+fn alter(api: &mut [Export], pick: fn(&mut Export) -> bool) -> Outcome {
+    if api.iter_mut().any(pick) {
+        Ok(())
+    } else {
+        Err("the corpus has nothing to alter".into())
+    }
+}
+
+#[test]
+fn a_library_without_the_surface_it_promises_is_neither_published_nor_activated() -> Outcome {
+    let good = generated()?;
+    let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+    let root = repository().join("target/game-store-two");
+    launch::clear(&root)?;
+    let store = Store::open(&root)?;
+    let missing: fn(&mut Export) -> bool = |export| match export {
+        Export::Class { name, .. } => {
+            name.push_str("Absent");
+            true
+        }
+        _ => false,
+    };
+    let returns: fn(&mut Export) -> bool = |export| match export {
+        Export::Method { result, .. } if *result == BoundaryType::Int => {
+            *result = BoundaryType::Text;
+            true
+        }
+        _ => false,
+    };
+    let signals: fn(&mut Export) -> bool = |export| match export {
+        Export::Signal { args, .. } => {
+            args.push(BoundaryType::Bool);
+            true
+        }
+        _ => false,
+    };
+    for wrong in [missing, returns, signals] {
+        let mut program = good.clone();
+        alter(&mut program.api, wrong)?;
+        let outcome = store.build(&program, Profile::Debug, &AtomicBool::new(false));
+        assert!(
+            matches!(outcome, Err(StoreError::Rejected(_))),
+            "{outcome:?}"
+        );
+        assert_eq!(store.active()?, None);
+        assert_eq!(fs::read_dir(root.join("generations"))?.count(), 0);
+    }
+    let built = store.build(&good, Profile::Debug, &AtomicBool::new(false))?;
+    assert!(!built.reused);
+    Ok(())
 }

@@ -22,3 +22,11 @@ unwrap_used = "forbid"
 expect_used = "forbid"
 disallowed_methods = "forbid"
 disallowed_macros = "forbid"
+
+# Declaring and compiling documents is what the tests spend their time on:
+# unoptimized, the compiler suite takes minutes instead of seconds.
+[profile.dev.package.visual]
+opt-level = 2
+
+[profile.dev.package.compiler]
+opt-level = 1

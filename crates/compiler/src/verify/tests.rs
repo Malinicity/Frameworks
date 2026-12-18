@@ -10,6 +10,8 @@ use crate::origin::SiteId;
 use crate::refusal::Reason;
 use visual::graph::SymbolId;
 
+mod waits;
+
 const SITE: SiteId = SiteId(0);
 
 fn qual() -> Qual {

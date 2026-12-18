@@ -8,11 +8,13 @@
 #[path = "../../compiler/tests/cases/corpus.rs"]
 mod corpus;
 mod engine;
+#[path = "perf/report.rs"]
+mod report;
 #[path = "../../compiler/tests/cases/support.rs"]
 mod support;
 
 use builder::{Profile, Store};
-use compiler::Generated;
+use compiler::{Generated, Origin};
 use engine::{generated, repository};
 use std::fs;
 use std::path::Path;
@@ -46,14 +48,44 @@ fn copy_crate(from: &Path, to: &Path) -> Outcome {
     Ok(())
 }
 
+/// The node a fault of the harness was raised at adds two numbers.
+fn raised_by_an_addition(generated: &Generated, log: &str, name: &str) -> Outcome {
+    let line = log
+        .lines()
+        .find_map(|held| held.strip_prefix(&["FAULT\t", name, "\t"].concat()))
+        .ok_or("the harness did not say where it failed")?;
+    let site: u32 = line.trim().parse()?;
+    let origin = generated.map.origin(site);
+    assert!(matches!(origin, Some(Origin::Node { .. })), "{origin:?}");
+    let position = generated
+        .positions()
+        .into_iter()
+        .find(|held| held.site.number() == site && held.stop)
+        .ok_or("the site has no line")?;
+    let file = generated
+        .files
+        .iter()
+        .find(|held| held.path == position.file)
+        .ok_or("no file")?;
+    let at = usize::try_from(position.line)?.saturating_sub(1);
+    let text = file.text.lines().nth(at).ok_or("no line")?;
+    assert!(text.contains("support::add("), "{name}: {text}");
+    Ok(())
+}
+
+/// The whole table of nine series. `FRAMEWORKS_PERF_SERIES` runs one of them
+/// alone, to look into it, and never stands for the table.
 #[test]
 fn generated_functions_are_measured_against_handwritten_rust() -> Outcome {
     let generated = generated()?;
-    let root = repository().join("target/game-perf");
+    let root = repository().join("target/game-store-release");
     let store = Store::open(&root)?;
     store.build(&generated, Profile::Release, &AtomicBool::new(false))?;
     let origin = store.crate_dir(&generated, Profile::Release);
     let scratch = repository().join("target/game-perf-pair");
+    if scratch.exists() {
+        fs::remove_dir_all(&scratch)?;
+    }
     fs::create_dir_all(scratch.join("examples"))?;
     copy_crate(&origin, &scratch)?;
     let harness = include_str!("perf/pair.rs")
@@ -66,30 +98,47 @@ fn generated_functions_are_measured_against_handwritten_rust() -> Outcome {
         Ok(program) => program,
         Err(_) => String::from("cargo"),
     };
-    let run = Command::new(cargo)
-        .args([
-            "run",
-            "--release",
-            "--locked",
-            "--offline",
-            "--example",
-            "pair",
-        ])
+    let only = std::env::var("FRAMEWORKS_PERF_SERIES").ok();
+    let mut command = Command::new(cargo);
+    command.args([
+        "run",
+        "--release",
+        "--locked",
+        "--offline",
+        "--example",
+        "pair",
+    ]);
+    command.args(["--target", "x86_64-pc-windows-msvc"]);
+    if let Some(name) = &only {
+        command.args(["--", name]);
+    }
+    let run = command
         .current_dir(&scratch)
         .env("CARGO_TARGET_DIR", root.join("target"))
         .output()?;
-    let text = String::from_utf8_lossy(&run.stdout);
-    fs::write(root.join("pair.log"), text.as_bytes())?;
+    let log = String::from_utf8(run.stderr)?;
+    fs::write(root.join("pair.stderr.log"), &log)?;
+    let file = match only {
+        Some(_) => "pair-filtered.tsv",
+        None => "pair.tsv",
+    };
+    fs::write(root.join(file), &run.stdout)?;
     if !run.status.success() {
-        return Err(String::from_utf8_lossy(&run.stderr).into_owned().into());
+        return Err(log.into());
     }
+    let expected: Vec<report::Series> = report::SERIES
+        .into_iter()
+        .filter(|held| only.as_deref().is_none_or(|name| name == held.0))
+        .collect();
+    let samples = report::parse(&String::from_utf8(run.stdout)?, &expected)?;
+    let summary = report::summary(&samples, &expected)?;
+    fs::write(root.join("pair-summary.txt"), &summary)?;
+    assert!(report::allocation_free(&samples), "{summary}");
+    raised_by_an_addition(&generated, &log, "twice")?;
+    raised_by_an_addition(&generated, &log, "poly")?;
     assert!(
-        text.contains("poly allocations per call: generated 0 handwritten 0"),
-        "the arithmetic path allocates"
-    );
-    assert!(
-        text.contains("count allocations per call: generated 0 handwritten 0"),
-        "the loop allocates"
+        only.is_none(),
+        "a filtered run is not the measurement:\n{summary}"
     );
     Ok(())
 }

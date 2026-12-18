@@ -1,11 +1,12 @@
 //! What a stop, an exit and the breakpoints of the document say, as the
 //! interface shows them.
 
-use super::{Place, project};
+use super::Place;
+use super::sites::Group;
 use crate::studio::Studio;
 use crate::studio::build::{Line, Target};
 use builder::Level;
-use debugger::{Breakpoint, Frame};
+use debugger::Frame;
 
 impl Studio {
     pub(super) fn place_of(
@@ -14,11 +15,18 @@ impl Studio {
         frame: &Frame,
         instance: Option<u64>,
     ) -> Place {
-        let target = frame
+        let found = frame
             .file
             .as_deref()
             .zip(frame.line)
-            .and_then(|(file, line)| project::node_at(&self.run.sites, file, line));
+            .map_or_else(Vec::new, |(file, line)| self.run.sites.targets(file, line));
+        // The nodes that asked to stop here come first: a line that stands
+        // for two nodes leads to the one whose breakpoint was reached.
+        let (mut targets, others): (Vec<Target>, Vec<Target>) =
+            found.into_iter().partition(|held| self.marked(*held));
+        if targets.is_empty() {
+            targets = others;
+        }
         let position = frame.file.as_deref().map(|file| {
             let tail = match file.rsplit(['/', '\\']).next() {
                 Some(tail) => tail,
@@ -29,12 +37,19 @@ impl Studio {
                 None => tail.to_owned(),
             }
         });
+        let position = position.map(|held| {
+            if targets.is_empty() {
+                [held.as_str(), " (unmapped)"].concat()
+            } else {
+                held
+            }
+        });
         Place {
             reason,
             function: frame.function.clone(),
             position,
             instance,
-            target,
+            targets,
         }
     }
 
@@ -60,33 +75,28 @@ impl Studio {
         lines
     }
 
-    /// The breakpoints the document holds, as lines of generated source.
-    pub(super) fn breakpoints(&self) -> Vec<Breakpoint> {
-        let marked = |target: Target| {
-            let Target::Node {
-                document,
-                graph,
-                node,
-            } = target
-            else {
-                return false;
-            };
-            self.workspace
-                .documents()
-                .iter()
-                .find(|held| held.id().number() == document)
-                .and_then(|held| held.authoring().session(graph))
-                .and_then(|session| session.graph().node(node))
-                .is_some_and(|held| held.properties().breakpoint)
+    /// Whether the document marks a breakpoint on the node of `target`.
+    fn marked(&self, target: Target) -> bool {
+        let Target::Node {
+            document,
+            graph,
+            node,
+        } = target
+        else {
+            return false;
         };
-        self.run
-            .sites
+        self.workspace
+            .documents()
             .iter()
-            .filter(|site| marked(site.target))
-            .map(|site| Breakpoint {
-                file: site.path.clone(),
-                line: site.line,
-            })
-            .collect()
+            .find(|held| held.id().number() == document)
+            .and_then(|held| held.authoring().session(graph))
+            .and_then(|session| session.graph().node(node))
+            .is_some_and(|held| held.properties().breakpoint)
+    }
+
+    /// The breakpoints the documents hold, each as the lines of generated
+    /// source its node became.
+    pub(super) fn breakpoints(&self) -> Vec<Group> {
+        self.run.sites.groups(|target| self.marked(target))
     }
 }

@@ -1,11 +1,14 @@
 //! A function as Rust: its signature, its locals and its structured body.
 
+use super::frame::{LARGE, Needs, Prepared};
+use super::imports::Need;
 use super::names::Names;
 use super::stmt::{Cx, statement};
 use super::stores::Plan;
 use super::ty;
 use super::writer::Writer;
 use crate::ir::{Atom, Awaited, Function, Program, Rvalue, Stmt, Term, Ty, Variant};
+use crate::origin::ReceiverRole;
 use crate::refusal::Refusal;
 use crate::structure::{Tree, tree};
 
@@ -52,14 +55,17 @@ pub(super) fn function(
     program: &Program,
     names: &Names<'_>,
     function: &Function,
+    prepared: Prepared,
+    needs: &Needs,
 ) -> Result<(), Refusal> {
-    let folded = super::fold::constants(function);
-    let plan = Plan::of(function, &folded)?;
+    let found_at = |refusal: Refusal| refusal.found_at(program.sites.get(function.site));
+    let Prepared { folded, plan } = prepared;
     let cx = Cx {
         program,
         names,
         function,
         folded,
+        needs,
     };
     let params: Vec<String> = function
         .params
@@ -84,14 +90,18 @@ pub(super) fn function(
         &names.of(function),
         "(",
         &params.join(", "),
-        ") -> Outcome<",
+        ") -> crate::support::Outcome<",
         &returns(names, &function.results),
         "> {",
     ]
     .concat();
+    if needs.of(names, function)? > LARGE {
+        w.line("#[inline(never)]");
+    }
     w.open_at(function.site, &head);
     if !leaf(function) {
         let site = function.site.number().to_string();
+        w.require(Need::Support);
         w.site_line(
             function.site,
             &["let _activation = support::enter(", &site, ")?;"].concat(),
@@ -111,11 +121,29 @@ pub(super) fn function(
         let line = [keyword, &cx.local(id), ": ", &ty::ty(names, &local.ty), ";"].concat();
         w.line(&line);
     }
-    let body = tree(function)?;
+    let body = tree(function).map_err(found_at)?;
+    w.enter_body(receiver_role(&cx, &plan));
     emit_tree(w, &cx, &plan, &body)?;
+    w.leave_body();
     w.close("}");
     w.line("");
     Ok(())
+}
+
+/// What a frame of the function keeps of the instance it runs for. A
+/// parameter nothing reads is named aside and keeps nothing to read.
+fn receiver_role(cx: &Cx<'_>, plan: &Plan) -> ReceiverRole {
+    if cx.function.owner.is_none() {
+        return ReceiverRole::Free;
+    }
+    let kept = cx.function.params.first().is_some_and(|id| {
+        cx.local(*id) == "p0" && (plan.read.contains(id) || plan.mutable.contains(id))
+    });
+    if kept {
+        ReceiverRole::Receiver
+    } else {
+        ReceiverRole::Unavailable
+    }
 }
 
 fn label(number: u32) -> String {
@@ -129,13 +157,14 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, plan: &Plan, node: &Tree) -> Result<()
             let found = found.ok_or(Refusal::internal("a block that is gone"))?;
             let empty = crate::live::Set::new();
             let mut index = 0;
+            w.next_block();
             while let Some(stmt) = found.stmts.get(index) {
                 let after_of = |at: usize| match plan.live.after(*block, at) {
                     Some(found) => found,
                     None => &empty,
                 };
                 if let Some(push) = plan.pushes.get(&(*block, index)) {
-                    super::fuse::write(w, cx, stmt, push, after_of(index + 1));
+                    super::fuse::write(w, cx, stmt, push, after_of(index + 1))?;
                     index += 2;
                     continue;
                 }
@@ -167,7 +196,8 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, plan: &Plan, node: &Tree) -> Result<()
             let subject = cx.read(&[*value], 0, &crate::live::Set::new());
             w.open(&["match ", &subject, " {"].concat());
             for (of, case, arm) in arms {
-                let pattern = [&cx.names.enumeration(*of), "::", &cx.names.case(*of, *case)];
+                let name = cx.names.enumeration_path(*of);
+                let pattern = [&name, "::", &cx.names.case(*of, *case)];
                 w.open(&[&pattern.concat(), " => {"].concat());
                 emit_tree(w, cx, plan, arm)?;
                 w.close("}");
@@ -205,9 +235,10 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, plan: &Plan, node: &Tree) -> Result<()
                 .collect();
             let tuple = tuple(&sent);
             let number = site.number().to_string();
+            w.require(Need::Support);
             let object = [
                 "support::resolve::<",
-                &cx.names.class(class),
+                &cx.names.class_path(class),
                 ">(",
                 &cx.local(receiver),
                 ", ",

@@ -1,27 +1,36 @@
 //! Generations of built libraries on disk.
 //!
-//! A generation is complete or it does not exist: its files are written
-//! under a temporary name and the directory is renamed only when the last
-//! file is in place. Activation is one atomic rename of a pointer file, so
-//! a crash leaves either the previous generation active or the new one,
-//! and a failed build never touches the active one.
+//! A generation is complete or it does not exist: its files are written under a
+//! temporary name and the directory is renamed only when the last file is in
+//! place. Which generation is active is said by receipts that only an admitted
+//! activation writes, so a crash leaves the previous one or the new one, and a
+//! failed or abandoned build never touches either.
 
-use crate::environment;
-use crate::manifest::{self, Fnv, hex};
+mod activation;
+mod build;
+
+use crate::manifest::{self, Manifest};
+use crate::paths;
 use crate::report::Report;
-use crate::run::{Failure, run};
-use compiler::Generated;
+use crate::run::Failure;
+use compiler::{Fnv, Generated};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io;
-use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::path::{Path, PathBuf};
+
+pub use activation::{CommitGate, Recovery};
+#[cfg(test)]
+pub(crate) use build::identity;
 
 #[derive(Debug)]
 pub enum StoreError {
     Io(io::Error),
     Cargo(Failure),
-    /// Something the store will not do: a path that leaves its directory.
+    /// Something the store will not do, or will not trust.
     Refused(&'static str),
+    /// The engine did not load the library with the surface it promises; the
+    /// text is the end of what the engine said.
+    Rejected(String),
     /// Cargo finished without producing a library. The report holds what
     /// rustc said and `stderr` what Cargo itself wrote.
     Failed {
@@ -42,10 +51,79 @@ impl From<Failure> for StoreError {
     }
 }
 
+/// Which Cargo profile a generation is built with.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Profile {
+    Debug,
+    Release,
+}
+
+impl Profile {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Debug => "debug",
+            Self::Release => "release",
+        }
+    }
+
+    pub(crate) fn named(name: &str) -> Option<Self> {
+        [Self::Debug, Self::Release]
+            .into_iter()
+            .find(|held| held.name() == name)
+    }
+}
+
+/// A verified generation: it can only be made by reading one from a store.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Generation {
-    pub number: u64,
-    pub library: PathBuf,
+    directory: PathBuf,
+    library: PathBuf,
+    manifest: Manifest,
+}
+
+impl Generation {
+    /// Read generation `number` from `directory` and check every byte of it.
+    pub(crate) fn read_verified(directory: PathBuf, number: u64) -> io::Result<Self> {
+        let manifest = Manifest::read(&directory, number)?;
+        manifest.check_files(&directory, false)?;
+        Ok(Self {
+            library: directory.join(&manifest.library.name),
+            directory,
+            manifest,
+        })
+    }
+
+    pub fn number(&self) -> u64 {
+        self.manifest.number
+    }
+
+    pub fn library(&self) -> &Path {
+        &self.library
+    }
+
+    pub fn profile(&self) -> Profile {
+        self.manifest.profile
+    }
+
+    pub fn identity(&self) -> &str {
+        &self.manifest.identity
+    }
+
+    pub(crate) fn manifest(&self) -> &Manifest {
+        &self.manifest
+    }
+
+    /// The library and its symbols are still the files that were published.
+    pub fn verify(&self) -> io::Result<()> {
+        let held = Self::read_verified(self.directory.clone(), self.number())?;
+        if held != *self {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "a generation that was rewritten",
+            ));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug)]
@@ -56,13 +134,6 @@ pub struct Built {
     pub reused: bool,
 }
 
-/// Which Cargo profile a generation is built with.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Profile {
-    Debug,
-    Release,
-}
-
 pub struct Store {
     root: PathBuf,
     /// The engine executable the bindings are generated from, when the caller
@@ -71,56 +142,50 @@ pub struct Store {
 }
 
 const LOCK: &str = "store.lock";
+/// Held by the one build that writes crates and fills the build directory.
+const BUILD_LOCK: &str = "build.lock";
 
-impl Profile {
-    fn name(self) -> &'static [u8] {
-        match self {
-            Self::Debug => b"debug",
-            Self::Release => b"release",
-        }
-    }
-}
-
-/// The identity of a source: what the directory of its crate is named by,
-/// and so what the debug symbols of its library say about their files.
+/// The identity of a source: what the directory of its crate is named by, and
+/// so what the debug symbols of its library say about their files.
 fn source_identity(generated: &Generated, profile: Profile) -> u64 {
+    let mut files: Vec<_> = generated.files.iter().collect();
+    files.sort_unstable_by(|a, b| a.path.cmp(&b.path));
     let mut hash = Fnv::new();
-    hash.field(profile.name());
-    for file in &generated.files {
+    hash.field(profile.name().as_bytes());
+    for file in files {
         hash.field(file.path.as_bytes());
         hash.field(file.text.as_bytes());
     }
     hash.finish()
 }
 
-/// The identity of a build: the source, the lockfile that fixes its
-/// dependencies, and the toolchain, engine and options it is built with.
-pub(crate) fn identity(source: u64, lock: &str, environment: &str) -> String {
-    let mut hash = Fnv::new();
-    hash.field(hex(source).as_bytes());
-    hash.field(lock.as_bytes());
-    hash.field(environment.as_bytes());
-    hex(hash.finish())
-}
-
+/// The number of a generation directory or of its staging.
 fn number_of(entry: &fs::DirEntry) -> Option<u64> {
     let name = entry.file_name();
     let name = name.to_str()?;
     match name.strip_suffix(".tmp") {
-        Some(staged) => staged.parse().ok(),
-        None => name.parse().ok(),
+        Some(staged) => manifest::canonical(staged),
+        None => manifest::canonical(name),
     }
 }
 
-impl Generation {
-    /// The library and its symbols are the files of the build: sizes and
-    /// checksums match the manifest written when it was published.
-    pub fn verify(&self) -> io::Result<()> {
-        let directory = self
-            .library
-            .parent()
-            .ok_or_else(|| io::Error::other("a library without a directory"))?;
-        manifest::check(directory, true)
+fn lock_file(path: PathBuf) -> io::Result<File> {
+    if paths::present(&path)? {
+        paths::ordinary(&path, false)?;
+    }
+    OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(path)
+}
+
+fn try_lock(path: PathBuf) -> io::Result<Option<File>> {
+    let file = lock_file(path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(error),
     }
 }
 
@@ -134,73 +199,77 @@ impl Store {
         self
     }
 
-    /// Open the store at `root`, discarding what an interrupted publication
-    /// left behind. Only when no other process is publishing: what a live
-    /// publication holds in staging is not left behind.
+    /// Open the store at `root`, discarding what an interrupted publication of
+    /// its own left behind, only when nobody is building or publishing.
     pub fn open(root: &Path) -> Result<Self, StoreError> {
-        for directory in ["crates", "generations"] {
-            fs::create_dir_all(root.join(directory))?;
-        }
+        fs::create_dir_all(root)?;
         // Cargo records files by their canonical path, and so do the symbols of
         // what it builds; keep the root in the same spelling.
-        let canonical = fs::canonicalize(root)?;
-        let text = canonical.to_string_lossy();
-        let root = match text.strip_prefix(r"\\?\") {
-            Some(plain) => PathBuf::from(plain),
-            None => canonical.clone(),
-        };
+        let root = paths::presentation(fs::canonicalize(root)?);
+        for directory in ["crates", "generations", "target"] {
+            paths::descend(&root, directory)?;
+        }
         let store = Self { root, engine: None };
-        if let Some(_publishing) = store.try_exclusive()? {
-            for entry in fs::read_dir(store.root.join("generations"))? {
-                let entry = entry?;
-                if entry.file_name().to_string_lossy().ends_with(".tmp") {
-                    fs::remove_dir_all(entry.path())?;
-                }
-            }
+        if let Some(_building) = try_lock(store.root.join(BUILD_LOCK))?
+            && let Some(_publishing) = try_lock(store.root.join(LOCK))?
+        {
+            store.discard_staging()?;
         }
         Ok(store)
     }
 
-    fn lock_file(&self) -> io::Result<File> {
-        OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(false)
-            .open(self.root.join(LOCK))
+    /// Remove the staging directories this store marked. Anything else stays
+    /// where it is and keeps its number.
+    fn discard_staging(&self) -> io::Result<()> {
+        for entry in fs::read_dir(self.root.join("generations"))? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let staged = name
+                .to_str()
+                .is_some_and(|name| name.ends_with(".tmp") && number_of(&entry).is_some());
+            let path = entry.path();
+            if staged
+                && paths::ordinary(&path, true).is_ok()
+                && paths::ordinary(&path.join(manifest::MARKER), false).is_ok()
+            {
+                fs::remove_dir_all(path)?;
+            }
+        }
+        Ok(())
     }
 
-    /// The right to publish, held until the returned file is dropped. The
-    /// system releases it when the process ends, however it ends.
+    /// The right to publish and to activate, held until the returned file is
+    /// dropped. The system releases it when the process ends, however it ends.
     pub(crate) fn exclusive(&self) -> io::Result<File> {
-        let file = self.lock_file()?;
+        let file = lock_file(self.root.join(LOCK))?;
         file.lock()?;
         Ok(file)
     }
 
-    fn try_exclusive(&self) -> io::Result<Option<File>> {
-        let file = self.lock_file()?;
-        match file.try_lock() {
-            Ok(()) => Ok(Some(file)),
-            Err(TryLockError::WouldBlock) => Ok(None),
-            Err(TryLockError::Error(error)) => Err(error),
-        }
+    fn directory(&self, number: u64) -> PathBuf {
+        self.root.join("generations").join(number.to_string())
     }
 
-    fn generations(&self) -> Result<Vec<Generation>, StoreError> {
+    /// Generation `number` of this store, verified.
+    pub(crate) fn read(&self, number: u64) -> io::Result<Generation> {
+        Generation::read_verified(self.directory(number), number)
+    }
+
+    /// The numbers of the published generations whose manifest claims
+    /// `identity`, newest first. A cheap look; nothing is trusted from it.
+    fn claiming(&self, identity: &str) -> io::Result<Vec<u64>> {
         let mut found = Vec::new();
         for entry in fs::read_dir(self.root.join("generations"))? {
             let entry = entry?;
-            if entry.file_name().to_string_lossy().ends_with(".tmp") {
-                continue;
-            }
-            let Some(number) = number_of(&entry) else {
+            let Some(number) = entry.file_name().to_str().and_then(manifest::canonical) else {
                 continue;
             };
-            if let Some(generation) = self.read(number)? {
-                found.push(generation);
+            let claims = Manifest::read(&entry.path(), number);
+            if claims.is_ok_and(|held| held.identity == identity) {
+                found.push(number);
             }
         }
-        found.sort_by_key(|generation| generation.number);
+        found.sort_unstable_by(|a, b| b.cmp(a));
         Ok(found)
     }
 
@@ -212,78 +281,8 @@ impl Store {
                 last = last.max(number);
             }
         }
-        Ok(last + 1)
-    }
-
-    fn read(&self, number: u64) -> Result<Option<Generation>, StoreError> {
-        let directory = self.root.join("generations").join(number.to_string());
-        if manifest::check(&directory, false).is_err() {
-            return Ok(None);
-        }
-        for entry in fs::read_dir(&directory)? {
-            let path = entry?.path();
-            let wanted = ["frameworks_game_", &number.to_string()].concat();
-            let named = path
-                .file_stem()
-                .is_some_and(|stem| stem.to_string_lossy() == wanted);
-            if named {
-                return Ok(Some(Generation {
-                    number,
-                    library: path,
-                }));
-            }
-        }
-        Ok(None)
-    }
-
-    /// The generation that is active: the one the pointer names, or when
-    /// that one is gone, the newest complete generation.
-    pub fn active(&self) -> Result<Option<Generation>, StoreError> {
-        let pointer = fs::read_to_string(self.root.join("active")).ok();
-        let named = pointer.and_then(|text| text.trim().parse().ok());
-        if let Some(number) = named
-            && let Some(found) = self.read(number)?
-        {
-            return Ok(Some(found));
-        }
-        Ok(self.generations()?.pop())
-    }
-
-    /// Make `generation` the active one, after checking that it is whole.
-    pub fn activate(&self, generation: &Generation) -> Result<(), StoreError> {
-        generation.verify()?;
-        let staged = self.root.join("active.tmp");
-        fs::write(&staged, generation.number.to_string())?;
-        fs::rename(staged, self.root.join("active"))?;
-        Ok(())
-    }
-
-    /// Write the generated files under the directory of their crate. A file
-    /// goes where its path says only when the path is relative, names no
-    /// parent, and what it resolves to is inside the directory: a directory
-    /// that was replaced by a link or a junction is refused, not followed.
-    fn write(&self, generated: &Generated, source: u64) -> Result<PathBuf, StoreError> {
-        let directory = self.root.join("crates").join(hex(source));
-        fs::create_dir_all(&directory)?;
-        let inside = fs::canonicalize(&directory)?;
-        for file in &generated.files {
-            let relative = Path::new(&file.path);
-            let plain = relative
-                .components()
-                .all(|part| matches!(part, Component::Normal(_)));
-            if !plain || file.path.is_empty() {
-                return Err(StoreError::Refused("a generated file outside its crate"));
-            }
-            let path = directory.join(relative);
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent)?;
-                if !fs::canonicalize(parent)?.starts_with(&inside) {
-                    return Err(StoreError::Refused("a generated file outside its crate"));
-                }
-            }
-            fs::write(path, &file.text)?;
-        }
-        Ok(directory)
+        last.checked_add(1)
+            .ok_or(StoreError::Refused("the generation numbers are exhausted"))
     }
 
     /// The directory the generated crate of `generated` is written to when it
@@ -291,125 +290,8 @@ impl Store {
     pub fn crate_dir(&self, generated: &Generated, profile: Profile) -> PathBuf {
         self.root
             .join("crates")
-            .join(hex(source_identity(generated, profile)))
+            .join(manifest::hex(source_identity(generated, profile)))
     }
-
-    /// Build `generated` and keep the result as a new, complete generation.
-    /// The generation is not activated: that is the caller's decision.
-    pub fn build(
-        &self,
-        generated: &Generated,
-        profile: Profile,
-        cancel: &AtomicBool,
-    ) -> Result<Built, StoreError> {
-        let source = source_identity(generated, profile);
-        let directory = self.write(generated, source)?;
-        let target = self.root.join("target");
-        if !directory.join("Cargo.lock").is_file() {
-            // The one deliberate resolution of the generated crate: later
-            // builds are `--locked` against this file.
-            let locked = run(
-                &directory,
-                &target,
-                &["generate-lockfile", "--offline"],
-                self.engine.as_deref(),
-                cancel,
-            )?;
-            if !locked.exited || !directory.join("Cargo.lock").is_file() {
-                return Err(StoreError::Failed {
-                    report: locked.report,
-                    stderr: locked.stderr,
-                });
-            }
-        }
-        let lock = fs::read_to_string(directory.join("Cargo.lock"))?;
-        let wanted = identity(
-            source,
-            &lock,
-            &environment::fingerprint(&directory, self.engine.as_deref())?,
-        );
-        for generation in self.generations()? {
-            let held = manifest::identity(generation_dir(&generation)?);
-            if held.is_ok_and(|text| text == wanted) && generation.verify().is_ok() {
-                return Ok(Built {
-                    generation,
-                    report: Report::default(),
-                    reused: true,
-                });
-            }
-        }
-        let mut arguments = vec!["build", "--locked", "--message-format=json"];
-        if profile == Profile::Release {
-            arguments.push("--release");
-        }
-        let built = run(
-            &directory,
-            &target,
-            &arguments,
-            self.engine.as_deref(),
-            cancel,
-        )?;
-        // The process, its own final message and the artifact must agree.
-        let Some(artifact) = built
-            .report
-            .library
-            .clone()
-            .filter(|_| built.report.success && built.exited)
-        else {
-            return Err(StoreError::Failed {
-                report: built.report,
-                stderr: built.stderr,
-            });
-        };
-        if !fs::canonicalize(&artifact)?.starts_with(fs::canonicalize(&target)?) {
-            return Err(StoreError::Refused("a library outside the build directory"));
-        }
-        let generation = self.publish(&artifact, &wanted)?;
-        Ok(Built {
-            generation,
-            report: built.report,
-            reused: false,
-        })
-    }
-
-    fn publish(&self, artifact: &Path, wanted: &str) -> Result<Generation, StoreError> {
-        let _alone = self.exclusive()?;
-        let number = self.next_number()?;
-        let generations = self.root.join("generations");
-        let staging = generations.join([number.to_string(), ".tmp".into()].concat());
-        fs::create_dir_all(&staging)?;
-        let extension = artifact
-            .extension()
-            .map_or_else(String::new, |held| held.to_string_lossy().into_owned());
-        let name = ["frameworks_game_", &number.to_string(), ".", &extension].concat();
-        fs::copy(artifact, staging.join(&name))?;
-        let mut names = vec![name.clone()];
-        // The debug symbols belong to the library they were made with; keeping
-        // them beside it is what lets a generation be debugged later, after
-        // newer builds have replaced the files Cargo keeps.
-        let symbols = artifact.with_extension("pdb");
-        if symbols.is_file()
-            && let Some(held) = symbols.file_name()
-        {
-            fs::copy(&symbols, staging.join(held))?;
-            names.push(held.to_string_lossy().into_owned());
-        }
-        let text = manifest::describe(&staging, wanted, &names)?;
-        fs::write(staging.join(manifest::FILE), text)?;
-        let kept = generations.join(number.to_string());
-        fs::rename(&staging, &kept)?;
-        Ok(Generation {
-            number,
-            library: kept.join(name),
-        })
-    }
-}
-
-fn generation_dir(generation: &Generation) -> io::Result<&Path> {
-    generation
-        .library
-        .parent()
-        .ok_or_else(|| io::Error::other("a library without a directory"))
 }
 
 impl std::fmt::Display for StoreError {
@@ -417,12 +299,19 @@ impl std::fmt::Display for StoreError {
         match self {
             Self::Io(error) => out.write_str(&error.to_string()),
             Self::Refused(reason) => out.write_str(reason),
+            Self::Rejected(said) => {
+                out.write_str("the engine did not accept the built library\n")?;
+                out.write_str(said)
+            }
             Self::Cargo(Failure::Cancelled) => out.write_str("the build was cancelled"),
             Self::Cargo(Failure::Process(error)) => out.write_str(&error.to_string()),
             Self::Failed { report, stderr } => {
                 out.write_str("the generated crate did not build\n")?;
                 for found in &report.diagnostics {
                     out.write_str(&found.rendered)?;
+                }
+                if report.incomplete {
+                    out.write_str("[diagnostics truncated]\n")?;
                 }
                 out.write_str(stderr)
             }

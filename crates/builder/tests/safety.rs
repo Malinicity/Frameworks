@@ -9,6 +9,7 @@ mod support;
 use builder::{Profile, Store, StoreError, install};
 use compiler::{Generated, SourceFile};
 use engine::{generated, repository};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -34,17 +35,28 @@ fn copy_directory(from: &Path, to: &Path) -> Outcome {
     Ok(())
 }
 
-/// A good generation of the corpus, copied into a store of its own that the
-/// test may damage. The build itself reuses the cache of the shared store.
+/// A good generation of the corpus, copied with its activation into a store of
+/// its own that the test may damage. The build reuses the shared cache.
 fn copied(name: &str) -> Made<(Store, builder::Generation)> {
-    let shared = Store::open(&repository().join("target/game-store-debug"))?;
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+    let shared_root = repository().join("target/game-store-debug");
+    let shared = Store::open(&shared_root)?;
     let built = shared.build(&generated()?, Profile::Debug, &AtomicBool::new(false))?;
-    let source = built.generation.library.parent().ok_or("no directory")?;
+    shared.activate(&built.generation)?;
+    let source = built.generation.library().parent().ok_or("no directory")?;
     let root = fresh(name)?;
-    let store = Store::open(&root)?;
-    let number = built.generation.number.to_string();
+    Store::open(&root)?;
+    let number = built.generation.number().to_string();
     copy_directory(source, &root.join("generations").join(&number))?;
+    for receipt in ["active.0", "active.1"] {
+        if shared_root.join(receipt).is_file() {
+            fs::copy(shared_root.join(receipt), root.join(receipt))?;
+        }
+    }
+    let store = Store::open(&root)?;
     let generation = store.active()?.ok_or("the copy is not a generation")?;
+    assert_eq!(generation.number(), built.generation.number());
     generation.verify()?;
     Ok((store, generation))
 }
@@ -115,19 +127,15 @@ fn a_crate_directory_replaced_by_a_junction_is_not_followed() -> Outcome {
 fn a_modified_or_truncated_library_is_not_trusted_activated_or_installed() -> Outcome {
     let (store, generation) = copied("game-integrity")?;
     let project = fresh("game-integrity-project")?;
-    install(&generation, &project)?;
-    assert!(
-        project
-            .join("bin")
-            .join(generation.library.file_name().ok_or("name")?)
-            .is_file()
-    );
+    let installed = install(&generation, &project)?;
+    assert!(installed.starts_with(project.join("frameworks_generated")));
+    assert!(installed.is_file());
 
-    let mut bytes = fs::read(&generation.library)?;
+    let mut bytes = fs::read(generation.library())?;
     let middle = bytes.len() / 2;
     let held = bytes.get_mut(middle).ok_or("empty library")?;
     *held ^= 0xff;
-    fs::write(&generation.library, &bytes)?;
+    fs::write(generation.library(), &bytes)?;
     assert!(generation.verify().is_err(), "an edited library passed");
     assert!(
         store.activate(&generation).is_err(),
@@ -138,9 +146,9 @@ fn a_modified_or_truncated_library_is_not_trusted_activated_or_installed() -> Ou
         install(&generation, &other).is_err(),
         "an edited library was installed"
     );
-    assert!(!other.join("frameworks_game.gdextension").exists());
+    assert!(!other.join("frameworks_generated").exists());
 
-    fs::write(&generation.library, &bytes[..middle])?;
+    fs::write(generation.library(), &bytes[..middle])?;
     assert_eq!(
         store.active()?,
         None,
@@ -149,34 +157,183 @@ fn a_modified_or_truncated_library_is_not_trusted_activated_or_installed() -> Ou
     Ok(())
 }
 
-#[test]
-fn an_installation_that_cannot_complete_leaves_the_project_as_it_was() -> Outcome {
-    let (store, generation) = copied("game-install")?;
-    let project = fresh("game-install-project")?;
-    install(&generation, &project)?;
-    let manifest = fs::read_to_string(project.join("frameworks_game.gdextension"))?;
-    let library = project
-        .join("bin")
-        .join(generation.library.file_name().ok_or("name")?);
+/// Everything in `project` that is not the installer's, with its bytes.
+fn foreign(project: &Path) -> Made<BTreeMap<std::path::PathBuf, Vec<u8>>> {
+    let mut found = BTreeMap::new();
+    let mut open = vec![project.to_path_buf()];
+    while let Some(directory) = open.pop() {
+        for entry in fs::read_dir(directory)? {
+            let path = entry?.path();
+            let name = path.strip_prefix(project)?.to_path_buf();
+            let ours = name.starts_with("frameworks_generated")
+                || name == Path::new(".godot/extension_list.cfg");
+            if ours {
+                continue;
+            }
+            if path.is_dir() {
+                found.insert(name, Vec::new());
+                open.push(path);
+            } else {
+                found.insert(name, fs::read(&path)?);
+            }
+        }
+    }
+    Ok(found)
+}
 
-    // A second generation whose library is gone: it fails before touching
-    // the project.
-    let broken = store.active()?.ok_or("nothing active")?;
-    let mut missing = broken.clone();
-    missing.library = broken.library.with_file_name("frameworks_game_0.dll");
-    assert!(install(&missing, &project).is_err());
-    assert_eq!(
-        fs::read_to_string(project.join("frameworks_game.gdextension"))?,
-        manifest
-    );
-    assert!(
-        library.is_file(),
-        "the installed library was removed by a failed install"
-    );
-    assert_eq!(
-        fs::read_dir(project.join("bin"))?.count(),
-        1,
-        "a temporary file was left"
-    );
+#[test]
+fn an_installation_keeps_every_file_of_the_project() -> Outcome {
+    let (store, generation) = copied("game-keep")?;
+    let project = fresh("game-keep-project")?;
+    let bin = project.join("bin");
+    fs::create_dir_all(bin.join("keep"))?;
+    for name in ["other.dll", "other.pdb", "frameworks_game_999.dll", "plain"] {
+        fs::write(bin.join(name), name.as_bytes())?;
+    }
+    fs::write(project.join("project.godot"), "config_version=5\n")?;
+    fs::create_dir_all(project.join(".godot"))?;
+    let list = project.join(".godot/extension_list.cfg");
+    fs::write(&list, "res://other.gdextension")?;
+    let before = foreign(&project)?;
+
+    let installed = install(&generation, &project)?;
+    assert_eq!(foreign(&project)?, before);
+    assert!(installed.starts_with(project.join("frameworks_generated")));
+    let registered = ["res://other.gdextension\n", builder::RESOURCE, "\n"].concat();
+    assert_eq!(fs::read_to_string(&list)?, registered);
+    assert_eq!(install(&generation, &project)?, installed);
+    assert_eq!(foreign(&project)?, before);
+    assert_eq!(fs::read_to_string(&list)?, registered);
+
+    // A second generation goes beside the first, which may still be open.
+    let second = store.build(&broken_free()?, Profile::Debug, &AtomicBool::new(false))?;
+    let next = install(&second.generation, &project)?;
+    assert_ne!(next, installed);
+    assert!(installed.is_file());
+    assert_eq!(foreign(&project)?, before);
+    assert_eq!(fs::read_to_string(&list)?, registered);
+    Ok(())
+}
+
+/// The corpus with one more line of source, so that it is another library.
+fn broken_free() -> Made<Generated> {
+    let mut program = generated()?;
+    let file = program
+        .files
+        .iter_mut()
+        .find(|item| item.path.ends_with("functions.rs"))
+        .ok_or("no functions file")?;
+    file.text.push_str("\n// a second generation\n");
+    Ok(program)
+}
+
+fn junction(at: &Path, to: &Path) -> Outcome {
+    let made = Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(std::path::absolute(at)?)
+        .arg(to)
+        .output()?;
+    if !made.status.success() {
+        return Err(String::from_utf8_lossy(&made.stderr).into_owned().into());
+    }
+    Ok(())
+}
+
+#[test]
+fn an_installation_refuses_what_it_does_not_own_and_changes_nothing() -> Outcome {
+    let (_store, generation) = copied("game-refuse")?;
+    let outside = fresh("game-refuse-outside")?;
+    fs::create_dir_all(&outside)?;
+    let outside = fs::canonicalize(&outside)?;
+    let outside = std::path::PathBuf::from(outside.to_string_lossy().replace(r"\\?\", ""));
+
+    type Setup = fn(&Path, &Path) -> Outcome;
+    let cases: [(&str, Setup); 6] = [
+        ("legacy-file", |project, _| {
+            fs::write(project.join("frameworks_game.gdextension"), "old")?;
+            Ok(())
+        }),
+        ("legacy-line", |project, _| {
+            fs::create_dir_all(project.join(".godot"))?;
+            fs::write(
+                project.join(".godot/extension_list.cfg"),
+                "res://frameworks_game.gdextension\n",
+            )?;
+            Ok(())
+        }),
+        ("unmarked", |project, _| {
+            fs::create_dir_all(project.join("frameworks_generated"))?;
+            fs::write(project.join("frameworks_generated/mine.txt"), "mine")?;
+            Ok(())
+        }),
+        ("registered-without-owner", |project, _| {
+            fs::create_dir_all(project.join(".godot"))?;
+            fs::write(
+                project.join(".godot/extension_list.cfg"),
+                [builder::RESOURCE, "\n"].concat(),
+            )?;
+            Ok(())
+        }),
+        ("root-junction", |project, outside| {
+            junction(&project.join("frameworks_generated"), outside)
+        }),
+        ("engine-junction", |project, outside| {
+            junction(&project.join(".godot"), outside)
+        }),
+    ];
+    for (name, setup) in cases {
+        let project = fresh(&["game-refuse-", name].concat())?;
+        fs::create_dir_all(&project)?;
+        setup(&project, &outside)?;
+        let before = foreign(&project)?;
+        let list = fs::read(project.join(".godot/extension_list.cfg")).ok();
+        let outcome = install(&generation, &project);
+        assert!(outcome.is_err(), "{name} was accepted");
+        assert_eq!(foreign(&project)?, before, "{name} changed a file");
+        assert_eq!(
+            fs::read(project.join(".godot/extension_list.cfg")).ok(),
+            list,
+            "{name} changed the list"
+        );
+        assert_eq!(fs::read_dir(&outside)?.count(), 0, "{name} wrote outside");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_installation_never_writes_through_a_link_and_refuses_a_changed_file() -> Outcome {
+    let (store, generation) = copied("game-change")?;
+    let project = fresh("game-change-project")?;
+    let sentinel = fresh("game-change-sentinel")?;
+    fs::create_dir_all(&sentinel)?;
+    let sentinel = sentinel.join("list");
+    fs::write(&sentinel, "res://other.gdextension\n")?;
+    fs::create_dir_all(project.join(".godot"))?;
+    let list = project.join(".godot/extension_list.cfg");
+    fs::hard_link(&sentinel, &list)?;
+    install(&generation, &project)?;
+    assert_eq!(fs::read_to_string(&sentinel)?, "res://other.gdextension\n");
+
+    // A list that cannot be replaced leaves the previous installation.
+    let descriptor = project.join("frameworks_generated/frameworks_game.gdextension");
+    let before = fs::read(&descriptor)?;
+    fs::write(&list, "res://other.gdextension\n")?;
+    let second = store.build(&broken_free()?, Profile::Debug, &AtomicBool::new(false))?;
+    let held = {
+        use std::os::windows::fs::OpenOptionsExt;
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&list)?
+    };
+    assert!(install(&second.generation, &project).is_err());
+    drop(held);
+    assert_eq!(fs::read(&descriptor)?, before);
+    assert_eq!(fs::read_to_string(&list)?, "res://other.gdextension\n");
+
+    // A descriptor the user edited is theirs now.
+    fs::write(&descriptor, "edited")?;
+    assert!(install(&second.generation, &project).is_err());
+    assert_eq!(fs::read_to_string(&descriptor)?, "edited");
     Ok(())
 }

@@ -54,8 +54,12 @@ fn form(studio: &Studio) -> Result<&super::Form, &'static str> {
     }
 }
 
+/// Save as the interface does, without waiting on a thread for the check.
 fn save(studio: &mut Studio) {
-    drop(studio.update(Message::File(Action::Submit)));
+    if let Some(check) = studio.begin_check() {
+        let answer = check.run();
+        drop(studio.update(Message::File(Action::Checked(check.token, answer))));
+    }
 }
 
 #[test]
@@ -164,4 +168,30 @@ fn a_choice_that_stopped_being_true_is_never_replaced_by_the_environment() {
     let gone = PathBuf::from(r"C:\frameworks-no-such-folder\godot.exe");
     let why = project::engine(Some(&gone));
     assert!(why.is_err_and(|text| text.contains("chosen in Settings")));
+}
+
+#[test]
+fn an_answer_for_a_form_that_was_edited_or_closed_is_not_taken() -> Outcome {
+    let (mut studio, dir) = opened("late")?;
+    type_in(
+        &mut studio,
+        Field::Engine,
+        &engine(&dir, "4.8.stable.test")?,
+    );
+    let check = studio.begin_check().ok_or("no check was started")?;
+    assert!(studio.begin_check().is_none(), "a second check was started");
+    let answer = check.run();
+    type_in(&mut studio, Field::Project, &project_folder(&dir, true)?);
+    drop(studio.update(Message::File(Action::Checked(check.token, answer))));
+    assert!(studio.files.dialog.is_some(), "an edited form was applied");
+    assert_eq!(studio.prefs.engine, None);
+
+    let check = studio.begin_check().ok_or("no check was started")?;
+    let answer = check.run();
+    drop(studio.update(Message::File(Action::Cancel)));
+    drop(studio.update(Message::File(Action::Command(FileCommand::Preferences))));
+    drop(studio.update(Message::File(Action::Checked(check.token, answer))));
+    assert!(studio.files.dialog.is_some());
+    assert_eq!(studio.prefs.engine, None);
+    Ok(())
 }

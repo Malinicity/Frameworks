@@ -35,12 +35,18 @@ pub enum Ty {
     List(Box<Ty>),
     Set(Box<Ty>),
     Map(Box<Ty>, Box<Ty>),
+    /// A cell of the compiler's own that may hold a value; only a temporary
+    /// ever has this type.
+    Maybe(Box<Ty>),
 }
 
 impl Ty {
     /// Whether a value of this type is copied by the processor and never needs
     /// an explicit duplicate.
     pub fn is_plain(&self) -> bool {
+        if let Self::Maybe(held) = self {
+            return held.is_plain();
+        }
         matches!(
             self,
             Self::Int | Self::Float | Self::Bool | Self::Enum(_) | Self::Object(_)
@@ -116,6 +122,15 @@ pub enum Rvalue {
     With(Qual, SymbolId, Atom, Atom),
     /// A member of the object the atom refers to; a fault when it is null or gone.
     Member(Qual, SymbolId, Atom),
+    /// A cell that holds nothing, of the type it could hold.
+    Empty(Ty),
+    /// A cell that holds the value.
+    Wrap(Atom),
+    /// Whether a cell holds a value.
+    Present(Atom),
+    /// What a cell holds; a fault when it holds nothing, which no program the
+    /// compiler writes does.
+    ReadPresent(Atom),
 }
 
 /// What a wait is for.

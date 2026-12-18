@@ -9,11 +9,13 @@ impl Action {
     pub(in crate::studio) const fn is_report(&self) -> bool {
         matches!(
             self,
-            Self::Draft(
-                recovery::Event::Due(_)
-                    | recovery::Event::Written(..)
-                    | recovery::Event::Removed(..)
-            ) | Self::Recent(recent::Event::Loaded(_) | recent::Event::Stored(_))
+            Self::Checked(..)
+                | Self::Draft(
+                    recovery::Event::Due(_)
+                        | recovery::Event::Written(..)
+                        | recovery::Event::Removed(..)
+                )
+                | Self::Recent(recent::Event::Loaded(_) | recent::Event::Stored(_))
         )
     }
 }

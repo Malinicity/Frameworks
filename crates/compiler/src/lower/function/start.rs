@@ -4,6 +4,7 @@
 use super::{At, Builder, Start};
 use crate::ir::{Atom, Block, Function, Role, Ty, Variant};
 use crate::lower::frames::Frames;
+use crate::origin::Origin;
 use crate::refusal::Refusal;
 use visual::graph::{Kind, Node, Pin};
 
@@ -35,7 +36,7 @@ impl Builder<'_, '_> {
         let mut params = Vec::new();
         let owner = self.declared.owner.map(|class| self.doc.qual(class));
         if let Some(class) = owner {
-            let local = self.new_local(Ty::Object(class), Role::Param);
+            let local = self.new_local(Ty::Object(class), Role::Param)?;
             self.receiver_local = Some(local);
             params.push(local);
         }
@@ -47,7 +48,7 @@ impl Builder<'_, '_> {
             _ => self.declared.inputs.clone(),
         };
         for port in &ports {
-            let local = self.new_local(self.doc.ty(port.ty()), Role::Param);
+            let local = self.new_local(self.doc.ty(port.ty()), Role::Param)?;
             self.bound
                 .insert((root, first, Pin::Port(port.id)), Atom::Local(local));
             params.push(local);
@@ -56,7 +57,7 @@ impl Builder<'_, '_> {
         for variable in symbols.locals(self.declared.id) {
             let ty = self.doc.ty(variable.ty());
             let role = Role::Variable(self.doc.qual(variable.id));
-            let local = self.new_local(ty, role);
+            let local = self.new_local(ty, role)?;
             self.variables.insert(variable.id, local);
             if symbols.is_complete(&variable.default) {
                 let value = crate::lower::consts::constant(&self.doc, &variable.default)?;
@@ -102,6 +103,7 @@ impl Builder<'_, '_> {
             Variant::Handler { index, .. } => index,
             _ => 0,
         };
-        crate::lower::split::cut(function, &resumes, index)
+        let origin = Origin::declaration(self.doc.authoring.id(), self.declared.id);
+        crate::lower::split::cut(function, &resumes, index, self.budget, &origin)
     }
 }

@@ -1,9 +1,10 @@
 //! Reading what Cargo says: tolerant of what it adds, strict about what a
 //! build needs as evidence.
 
+use crate::environment::Engine;
 use crate::json::{Json, parse};
 use crate::report::{Level, Report};
-use crate::store::{Store, identity};
+use crate::store::{Profile, Store, identity};
 use std::sync::atomic::AtomicBool;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
@@ -151,30 +152,29 @@ fn secondary_spans_and_children_are_kept_with_their_own_places() -> Outcome {
 }
 
 #[test]
-fn a_build_is_identified_by_its_lockfile_toolchain_and_options() {
-    let same = identity(7, "lock", "rustc 1\nengine 4.8\n");
-    assert_eq!(same, identity(7, "lock", "rustc 1\nengine 4.8\n"));
-    assert_ne!(same, identity(8, "lock", "rustc 1\nengine 4.8\n"), "source");
+fn a_build_is_identified_by_its_meaning_contract_profile_lockfile_and_environment() {
+    let of = |semantic, contract, profile, lock: &str, environment: &str| {
+        identity(semantic, contract, profile, lock.as_bytes(), environment)
+    };
+    let same = of(7, 3, Profile::Debug, "lock", "rustc 1");
+    assert_eq!(same, of(7, 3, Profile::Debug, "lock", "rustc 1"));
+    assert_ne!(same, of(8, 3, Profile::Debug, "lock", "rustc 1"), "meaning");
     assert_ne!(
         same,
-        identity(7, "other", "rustc 1\nengine 4.8\n"),
+        of(7, 4, Profile::Debug, "lock", "rustc 1"),
+        "contract"
+    );
+    assert_ne!(
+        same,
+        of(7, 3, Profile::Release, "lock", "rustc 1"),
+        "profile"
+    );
+    assert_ne!(
+        same,
+        of(7, 3, Profile::Debug, "other", "rustc 1"),
         "lockfile"
     );
-    assert_ne!(
-        same,
-        identity(7, "lock", "rustc 2\nengine 4.8\n"),
-        "toolchain"
-    );
-    assert_ne!(same, identity(7, "lock", "rustc 1\nengine 4.9\n"), "engine");
-    assert_ne!(
-        same,
-        identity(7, "lock", "rustc 1\nengine 4.8\nRUSTFLAGS=-C x\n"),
-        "options"
-    );
-    assert!(
-        crate::environment::fingerprint(&std::env::temp_dir(), None)
-            .is_ok_and(|text| text.contains("rustc"))
-    );
+    assert_ne!(same, of(7, 3, Profile::Debug, "lock", "rustc 2"), "tools");
 }
 
 fn scratch(name: &str) -> Made<std::path::PathBuf> {
@@ -192,11 +192,17 @@ fn scratch(name: &str) -> Made<std::path::PathBuf> {
 type Made<T> = Result<T, Box<dyn std::error::Error>>;
 
 #[test]
-fn opening_a_store_leaves_the_staging_of_a_live_publication_alone() -> Outcome {
+fn opening_a_store_discards_only_its_own_abandoned_staging() -> Outcome {
     let root = scratch("builder-unit-staging")?;
     let store = Store::open(&root)?;
     let staging = root.join("generations/77.tmp");
+    let unknown = root.join("generations/9999.tmp");
     std::fs::create_dir_all(&staging)?;
+    std::fs::create_dir_all(&unknown)?;
+    std::fs::write(
+        staging.join(crate::manifest::MARKER),
+        "frameworks-staging 1\n",
+    )?;
     {
         let _publishing = store.exclusive()?;
         Store::open(&root)?;
@@ -204,10 +210,11 @@ fn opening_a_store_leaves_the_staging_of_a_live_publication_alone() -> Outcome {
             staging.exists(),
             "a publication in progress lost its staging"
         );
-        assert_eq!(store.next_number()?, 78, "staging must keep its number");
+        assert_eq!(store.next_number()?, 10_000, "staging keeps its number");
     }
     Store::open(&root)?;
     assert!(!staging.exists(), "an abandoned staging was kept");
+    assert!(unknown.exists(), "an unmarked directory was removed");
     Ok(())
 }
 
@@ -215,13 +222,9 @@ fn opening_a_store_leaves_the_staging_of_a_live_publication_alone() -> Outcome {
 fn a_process_that_failed_is_not_a_success_even_without_an_error_message() -> Outcome {
     let root = scratch("builder-unit-exit")?;
     std::fs::create_dir_all(&root)?;
-    let ran = crate::run::run(
-        &root,
-        &root,
-        &["metadata", "--offline"],
-        None,
-        &AtomicBool::new(false),
-    );
+    let mut command = std::process::Command::new("cargo");
+    command.args(["metadata", "--offline"]).current_dir(&root);
+    let ran = crate::run::run(command, &AtomicBool::new(false));
     let output = ran.map_err(|_| "cargo could not be run")?;
     assert!(
         !output.exited,
@@ -232,7 +235,7 @@ fn a_process_that_failed_is_not_a_success_even_without_an_error_message() -> Out
 }
 
 #[test]
-fn the_engine_a_caller_names_is_the_engine_the_build_is_identified_by() -> Outcome {
+fn an_engine_is_identified_by_its_bytes_and_must_be_4_8() -> Outcome {
     let root = scratch("builder-unit-engine")?;
     std::fs::create_dir_all(&root)?;
     let engine = |name: &str, says: &str| -> Made<std::path::PathBuf> {
@@ -240,18 +243,18 @@ fn the_engine_a_caller_names_is_the_engine_the_build_is_identified_by() -> Outco
         std::fs::write(&file, ["@echo ", says, "\r\n"].concat())?;
         Ok(file)
     };
-    let (old, new) = (
-        engine("old.cmd", "4.7.stable")?,
-        engine("new.cmd", "4.8.stable")?,
-    );
-    let of = |path: &std::path::Path| crate::environment::fingerprint(&root, Some(path));
-    let (old, new) = (of(&old)?, of(&new)?);
-    assert!(old.contains("engine 4.7.stable"), "{old}");
-    assert!(new.contains("engine 4.8.stable"), "{new}");
+    let idle = AtomicBool::new(false);
+    let of = |path: &std::path::Path| Engine::capture(Some(path), &idle);
+    let one = of(&engine("one.cmd", "4.8.stable.a")?).map_err(|_| "4.8 refused")?;
+    let two = of(&engine("two.cmd", "4.8.stable.b")?).map_err(|_| "4.8 refused")?;
     assert_ne!(
-        identity(1, "lock", &old),
-        identity(1, "lock", &new),
+        one.text(),
+        two.text(),
         "another engine is another generation"
     );
+    for refused in ["4.7.stable", "4.80.stable", "14.8"] {
+        let old = engine("old.cmd", refused)?;
+        assert!(of(&old).is_err(), "{refused} was accepted");
+    }
     Ok(())
 }

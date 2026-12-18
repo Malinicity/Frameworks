@@ -309,3 +309,116 @@ fn a_signal_named_otherwise_than_in_snake_case_is_refused() -> Outcome {
     assert!(origin.is_some());
     Ok(())
 }
+
+#[test]
+fn a_handler_of_a_signal_of_the_document_has_no_instance_to_run_as() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let signal = fixture.declare(&Refactor::CreateSignal { owner: None })?;
+    let f = fixture.function("hear", vec![], vec![])?;
+    let handler = fixture.place_in(f.graph, Kind::Handler(signal))?;
+    let print = fixture.place_in(f.graph, Kind::Print)?;
+    let text = fixture.literal_in(f.graph, Literal::Text("heard".into()))?;
+    fixture.connect_in(f.graph, (text, Pin::Value), (print, Pin::Message))?;
+    fixture.connect_in(f.graph, (handler, Pin::Next), (print, Pin::Enter))?;
+    // The document itself already says so: it never reaches the lowering.
+    assert_eq!(refused(&fixture)?.0, "FW0025");
+    Ok(())
+}
+
+/// A class whose generated methods are a handler (`handler_0`), the wake of a
+/// signal wait (`wake_0`), `resume_due` and `cancel_waits`, plus one method of
+/// the author's called `name` or one signal of theirs.
+fn waiting_class(name: &str, as_signal: bool) -> Made<Fixture> {
+    let mut fixture = Fixture::new(3)?;
+    let class = fixture.class("Actor")?;
+    let begin = fixture.signal(class, "begin", vec![])?;
+    let open = fixture.signal(class, "open", vec![])?;
+    let listen = fixture.method(class, "listen", vec![], vec![])?;
+    let handler = fixture.place_in(listen.graph, Kind::Handler(begin))?;
+    let wait = fixture.place_in(listen.graph, Kind::Await(open))?;
+    let print = fixture.place_in(listen.graph, Kind::Print)?;
+    let graph = listen.graph;
+    fixture.connect_in(graph, (handler, Pin::Next), (wait, Pin::Enter))?;
+    fixture.connect_in(graph, (wait, Pin::Completed), (print, Pin::Enter))?;
+    if as_signal {
+        fixture.signal(class, name, vec![])?;
+    } else {
+        let own = fixture.method(class, name, vec![], vec![])?;
+        let print = fixture.place_in(own.graph, Kind::Print)?;
+        fixture.connect_in(own.graph, (own.entry, Pin::Next), (print, Pin::Enter))?;
+    }
+    Ok(fixture)
+}
+
+#[test]
+fn a_name_the_generated_class_defines_itself_is_refused_at_its_declaration() -> Outcome {
+    let taken = [
+        "ready",
+        "process",
+        "resume_due",
+        "cancel_waits",
+        "handler_0",
+        "wake_0",
+    ];
+    for name in taken {
+        for as_signal in [false, true] {
+            let fixture = waiting_class(name, as_signal)?;
+            let (id, origin) = refused(&fixture)?;
+            assert_eq!(id, "FC0015", "{name} {as_signal}");
+            assert!(origin.is_some(), "{name} should say which declaration");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_name_like_a_generated_one_is_the_authors_where_nothing_is_generated_for_it() -> Outcome {
+    // One handler and one wait: there is no second of either.
+    for name in ["handler_1", "wake_1", "handler", "resume"] {
+        let fixture = waiting_class(name, false)?;
+        compile(&Input::capture(&fixture.authoring, |_| None)?)?;
+    }
+    // A class that waits for nothing has no wake and no handler method.
+    let mut fixture = Fixture::new(3)?;
+    let class = fixture.class("Quiet")?;
+    for name in ["handler_0", "wake_0"] {
+        let own = fixture.method(class, name, vec![], vec![])?;
+        let print = fixture.place_in(own.graph, Kind::Print)?;
+        fixture.connect_in(own.graph, (own.entry, Pin::Next), (print, Pin::Enter))?;
+    }
+    compile(&Input::capture(&fixture.authoring, |_| None)?)?;
+    Ok(())
+}
+
+#[test]
+fn a_class_cannot_take_the_name_of_the_class_of_the_functions() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    fixture.class("Functions")?;
+    let (id, origin) = refused(&fixture)?;
+    assert_eq!(id, "FC0015");
+    assert!(origin.is_some());
+    Ok(())
+}
+
+#[test]
+fn a_signal_parameter_spelled_by_its_place_never_repeats_an_authored_label() -> Outcome {
+    // The document itself refuses an empty name, so the label that needs the
+    // place is one that is not spelled as Rust would.
+    let mut fixture = Fixture::new(3)?;
+    let class = fixture.class("Hero")?;
+    let zero = Literal::Integer(0);
+    let ports = vec![port("Total", zero.clone()), port("arg0", zero.clone())];
+    fixture.signal(class, "counted", ports)?;
+    let generated = compile(&Input::capture(&fixture.authoring, |_| None)?)?;
+    let classes = generated
+        .files
+        .iter()
+        .find(|file| file.path == "src/classes.rs")
+        .ok_or("classes.rs was not generated")?;
+    assert!(
+        classes.text.contains("fn counted(arg0_: i64, arg0: i64);"),
+        "{}",
+        classes.text
+    );
+    Ok(())
+}

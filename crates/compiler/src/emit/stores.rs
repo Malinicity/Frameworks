@@ -8,6 +8,7 @@
 
 use super::fuse::{self, Push};
 use crate::ir::{BlockId, Function, LocalId, Rvalue, Stmt, Term};
+use crate::limits::{DATA, Left};
 use crate::live::{Live, Set, Skip, atoms_of, captured, defs_of, term_atoms};
 use crate::refusal::Refusal;
 use crate::structure::successors;
@@ -81,7 +82,9 @@ impl Plan {
     ) -> Result<Self, Refusal> {
         let reach = reachable(function);
         let mut skip = Skip::new();
-        let mut live = Live::without(function, &skip)?;
+        // One bound for every pass this plan makes over the function.
+        let mut data = Left(DATA);
+        let mut live = Live::within(function, &skip, &mut data)?;
         loop {
             let mut grew = false;
             for (number, block) in function.blocks.iter().enumerate() {
@@ -102,7 +105,7 @@ impl Plan {
             if !grew {
                 break;
             }
-            live = Live::without(function, &skip)?;
+            live = Live::within(function, &skip, &mut data)?;
         }
         let mut plan = Self {
             live,
@@ -132,6 +135,11 @@ impl Plan {
             }
             for atom in term_atoms(&block.term) {
                 self.read.extend(crate::live::local_of(atom));
+            }
+            // A method checks its receiver after it calls or emits.
+            let leaves = |stmt: &Stmt| matches!(stmt, Stmt::Call { .. } | Stmt::Emit { .. });
+            if function.owner.is_some() && block.stmts.iter().any(leaves) {
+                self.read.extend(function.params.first().copied());
             }
             self.read.extend(captured(&block.term));
             if matches!(block.term, Term::Wait { .. }) {

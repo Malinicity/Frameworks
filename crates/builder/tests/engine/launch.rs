@@ -9,17 +9,35 @@ pub fn godot() -> Made<PathBuf> {
     Ok(PathBuf::from(configured))
 }
 
+/// Start from nothing: a project left by an earlier run is not reused.
+pub fn clear(project: &Path) -> Outcome {
+    let entries = match fs::read_dir(project) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.into()),
+    };
+    // What Cargo built in a store stays: compiling its dependencies again
+    // costs minutes and proves nothing.
+    for entry in entries {
+        let entry = entry?;
+        if entry.file_name() == "target" {
+            continue;
+        }
+        if entry.file_type()?.is_dir() {
+            fs::remove_dir_all(entry.path())?;
+        } else {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
 /// Make `project` an engine project that loads the installed library and
 /// runs `script` when started with `--script res://check.gd`.
 pub fn prepare(project: &Path, script: &str) -> Outcome {
     fs::write(
         project.join("project.godot"),
         "config_version=5\n\n[application]\nconfig/name=\"generated\"\n",
-    )?;
-    fs::create_dir_all(project.join(".godot"))?;
-    fs::write(
-        project.join(".godot/extension_list.cfg"),
-        "res://frameworks_game.gdextension\n",
     )?;
     fs::write(project.join("check.gd"), script)?;
     Ok(())

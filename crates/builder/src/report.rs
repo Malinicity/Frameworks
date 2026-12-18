@@ -49,7 +49,15 @@ pub struct Report {
     /// The shared library the build produced, when it produced one.
     pub library: Option<PathBuf>,
     pub diagnostics: Vec<Diagnostic>,
+    /// Messages were too large or too many to keep, or two different
+    /// libraries were reported: the report cannot prove a build.
+    pub incomplete: bool,
 }
+
+/// The most diagnostics one report keeps.
+const DIAGNOSTICS: usize = 500;
+/// The most rendered diagnostic text one report keeps.
+const TEXT: usize = 4 << 20;
 
 /// The name of the crate the compiler generates.
 const CRATE: &str = "frameworks_game";
@@ -141,12 +149,18 @@ impl Report {
         match message.get("reason").and_then(Json::text) {
             Some("compiler-artifact") => {
                 if let Some(path) = library(&message) {
+                    self.incomplete |= self.library.as_ref().is_some_and(|held| *held != path);
                     self.library = Some(path);
                 }
             }
             Some("compiler-message") => {
                 if let Some(found) = message.get("message").and_then(diagnostic) {
-                    self.diagnostics.push(found);
+                    let held: usize = self.diagnostics.iter().map(|d| d.rendered.len()).sum();
+                    if self.diagnostics.len() < DIAGNOSTICS && held + found.rendered.len() <= TEXT {
+                        self.diagnostics.push(found);
+                    } else {
+                        self.incomplete = true;
+                    }
                 }
             }
             Some("build-finished") => {

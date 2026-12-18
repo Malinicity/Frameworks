@@ -3,22 +3,36 @@
 use super::names::Names;
 use crate::ir::{Const, Ty};
 
+/// `ty` as a module other than the one that declares the types writes it.
 pub(super) fn ty(names: &Names<'_>, ty: &Ty) -> String {
+    spelled(names, ty, false)
+}
+
+/// `ty` as the module that declares the structures and enumerations writes it.
+pub(super) fn declared(names: &Names<'_>, ty: &Ty) -> String {
+    spelled(names, ty, true)
+}
+
+fn spelled(names: &Names<'_>, ty: &Ty, local: bool) -> String {
+    let held = |ty: &Ty| spelled(names, ty, local);
     match ty {
         Ty::Int => String::from("i64"),
         Ty::Float => String::from("f32"),
         Ty::Bool => String::from("bool"),
         Ty::Text => String::from("String"),
-        Ty::Struct(of) => names.structure(*of),
-        Ty::Enum(of) => names.enumeration(*of),
-        Ty::Object(_) => String::from("Ref"),
-        Ty::List(of) => ["Vec<", &self::ty(names, of), ">"].concat(),
-        Ty::Set(of) => ["OrderedSet<", &self::ty(names, of), ">"].concat(),
+        Ty::Struct(of) if local => names.structure(*of),
+        Ty::Enum(of) if local => names.enumeration(*of),
+        Ty::Struct(of) => names.structure_path(*of),
+        Ty::Enum(of) => names.enumeration_path(*of),
+        Ty::Object(_) => String::from("crate::support::Ref"),
+        Ty::List(of) => ["Vec<", &held(of), ">"].concat(),
+        Ty::Set(of) => ["crate::collections::OrderedSet<", &held(of), ">"].concat(),
+        Ty::Maybe(of) => ["Option<", &held(of), ">"].concat(),
         Ty::Map(by, of) => [
-            "OrderedMap<",
-            &self::ty(names, by),
+            "crate::collections::OrderedMap<",
+            &held(by),
             ", ",
-            &self::ty(names, of),
+            &held(of),
             ">",
         ]
         .concat(),
@@ -72,10 +86,12 @@ pub(super) fn constant(names: &Names<'_>, value: &Const) -> String {
         Const::Float(held) => float(*held),
         Const::Bool(held) => held.to_string(),
         Const::Text(held) => text(held),
-        Const::Case(of, case) => [&names.enumeration(*of), "::", &names.case(*of, *case)].concat(),
-        Const::Null(_) => String::from("Ref::null()"),
+        Const::Case(of, case) => {
+            [&names.enumeration_path(*of), "::", &names.case(*of, *case)].concat()
+        }
+        Const::Null(_) => String::from("crate::support::Ref::null()"),
         Const::Record(of, fields) => {
-            let mut out = names.structure(*of);
+            let mut out = names.structure_path(*of);
             out.push_str(" { ");
             let declared = names.fields_of(*of);
             for (field, held) in declared.iter().zip(fields) {
@@ -93,7 +109,12 @@ pub(super) fn constant(names: &Names<'_>, value: &Const) -> String {
         }
         Const::Set(_, items) => {
             let items: Vec<String> = items.iter().map(|item| constant(names, item)).collect();
-            ["OrderedSet::from_items(vec![", &items.join(", "), "])"].concat()
+            [
+                "crate::collections::OrderedSet::from_items(vec![",
+                &items.join(", "),
+                "])",
+            ]
+            .concat()
         }
         Const::Map(_, _, entries) => {
             let entries: Vec<String> = entries
@@ -109,7 +130,12 @@ pub(super) fn constant(names: &Names<'_>, value: &Const) -> String {
                     .concat()
                 })
                 .collect();
-            ["OrderedMap::from_entries(vec![", &entries.join(", "), "])"].concat()
+            [
+                "crate::collections::OrderedMap::from_entries(vec![",
+                &entries.join(", "),
+                "])",
+            ]
+            .concat()
         }
     }
 }

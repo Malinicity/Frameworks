@@ -28,7 +28,7 @@ impl Builder<'_, '_> {
                     dst,
                     value: Rvalue::Use(value),
                     site,
-                });
+                })?;
             }
             Scope::Class(_) => self.member_write(variable, frame, id, site)?,
             Scope::Member => return Err(self.refuse(frame, id, Unsupported::DocumentState)),
@@ -69,7 +69,7 @@ impl Builder<'_, '_> {
     pub(super) fn enter(&mut self, at: At, used: visual::graph::SymbolId) -> Result<Term, Refusal> {
         let item = self.doc.symbols().expansion(used);
         let item = item.ok_or(Refusal::internal("use of an unknown macro"))?;
-        let child = self.frames.child(at.frame, at.node, item.graph);
+        let child = self.frame_of(at.frame, at.node, item.graph)?;
         let body = self.doc.graph(item.graph)?;
         let inputs = body
             .nodes()
@@ -118,14 +118,19 @@ impl Builder<'_, '_> {
                 args.push(self.demand(frame, node, spec.pin)?);
             }
         }
+        // A pure result holds for this arrival only: a later one calls again.
+        // What an impure call produced stays until it runs again.
+        let pure = self.calls_pure(callee);
         let mut dsts = Vec::new();
         for spec in declared.outputs() {
             if let (Pin::Port(_), visual::graph::ValueType::Data(ty)) = (spec.pin, spec.ty) {
-                let local = self.temp(self.doc.ty(ty));
-                self.bound
-                    .insert((frame, node, spec.pin), Atom::Local(local));
-                self.memo
-                    .insert((frame, node, spec.pin), Atom::Local(local));
+                let local = self.temp(self.doc.ty(ty))?;
+                let key = (frame, node, spec.pin);
+                if pure {
+                    self.memo.insert(key, Atom::Local(local));
+                } else {
+                    self.bound.insert(key, Atom::Local(local));
+                }
                 dsts.push(Some(local));
             }
         }
@@ -134,7 +139,7 @@ impl Builder<'_, '_> {
             callee: Callee::Function(target),
             args,
             site,
-        });
+        })?;
         Ok(())
     }
 

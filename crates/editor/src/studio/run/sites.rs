@@ -1,0 +1,214 @@
+//! The generated lines of the game that is running, the nodes each stands for,
+//! and the other way round.
+
+use super::super::build::Target;
+use compiler::{Generated, Origin, ReceiverRole};
+use debugger::Breakpoint;
+use std::collections::BTreeMap;
+use std::path::Path;
+
+/// One breakpoint: for every time the node's code was written, its lines in
+/// order. The game stops at the first of them that holds code.
+pub(super) type Group = Vec<Vec<Breakpoint>>;
+
+/// A node a line was written for.
+#[derive(Clone, Copy, Debug)]
+struct Destination {
+    document: u128,
+    graph: visual::document::GraphId,
+    node: visual::graph::NodeId,
+    /// Which writing of its statement the line belongs to.
+    occurrence: u32,
+    /// Whether the line is where a use of a macro or a collapsed graph, and
+    /// not a node inside it, is stopped at.
+    invocation: bool,
+    /// Which expansion: two uses of one macro are never one.
+    expansion: usize,
+}
+
+#[derive(Debug)]
+struct Line {
+    role: debugger::ReceiverRole,
+    destinations: Vec<Destination>,
+}
+
+/// The lines of one compilation where execution can stop.
+#[derive(Debug, Default)]
+pub(super) struct Sites {
+    /// The generated files that hold the code of nodes, as the compiler names
+    /// them.
+    files: Vec<String>,
+    /// The full path of each, as the debugger is told and reports it.
+    paths: Vec<String>,
+    lines: BTreeMap<(usize, u32), Line>,
+}
+
+fn role(held: ReceiverRole) -> debugger::ReceiverRole {
+    match held {
+        ReceiverRole::Free => debugger::ReceiverRole::Free,
+        ReceiverRole::Receiver => debugger::ReceiverRole::Receiver,
+        ReceiverRole::Unavailable => debugger::ReceiverRole::Unavailable,
+    }
+}
+
+/// The names of a path, so that two spellings of it compare: either
+/// separator, any case, no extended-length prefix.
+fn parts(path: &str) -> Vec<String> {
+    let path = path.strip_prefix(r"\\?\").map_or(path, |held| held);
+    path.split(['/', '\\'])
+        .filter(|part| !part.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+impl Sites {
+    pub(super) fn new(generated: &Generated, crate_dir: &Path) -> Self {
+        let mut sites = Self::default();
+        let mut expansions = BTreeMap::new();
+        for position in generated.positions() {
+            if !position.stop {
+                continue;
+            }
+            let file = sites.file(position.file, crate_dir);
+            let line = sites.lines.entry((file, position.line));
+            let line = line.or_insert_with(|| Line {
+                role: role(position.role),
+                destinations: Vec::new(),
+            });
+            if line.role != role(position.role) {
+                line.role = debugger::ReceiverRole::Unavailable;
+            }
+            let Some(Origin::Node {
+                document,
+                graph,
+                node,
+                through,
+            }) = generated.map.sites.get(position.site)
+            else {
+                continue;
+            };
+            let next = expansions.len();
+            let expansion = *expansions.entry(through.clone()).or_insert(next);
+            let used = through.iter().map(|step| (step.graph, step.node, true));
+            for (graph, node, invocation) in used.chain([(*graph, *node, false)]) {
+                line.destinations.push(Destination {
+                    document: *document,
+                    graph,
+                    node,
+                    occurrence: position.occurrence,
+                    invocation,
+                    expansion,
+                });
+            }
+        }
+        sites
+    }
+
+    fn file(&mut self, name: &str, crate_dir: &Path) -> usize {
+        if let Some(at) = self.files.iter().position(|held| held == name) {
+            return at;
+        }
+        let path = crate_dir.join(name.replace('/', "\\"));
+        self.files.push(name.to_owned());
+        self.paths.push(path.to_string_lossy().into_owned());
+        self.files.len() - 1
+    }
+
+    /// The generated files a stop is wanted in.
+    pub(super) fn files(&self) -> &[String] {
+        &self.files
+    }
+
+    /// The file the debugger reports. A full path must be that of a generated
+    /// file; a tail of one is taken only when no other file ends so.
+    fn found(&self, reported: &str) -> Option<usize> {
+        let wanted = parts(reported);
+        if wanted.is_empty() {
+            return None;
+        }
+        let same = |path: &String| parts(path) == wanted;
+        if let Some(at) = self.paths.iter().position(same) {
+            return Some(at);
+        }
+        let ends = |path: &String| parts(path).ends_with(&wanted);
+        let mut held = self.paths.iter().enumerate().filter(|(_, path)| ends(path));
+        let first = held.next()?;
+        held.next().is_none().then_some(first.0)
+    }
+
+    fn line(&self, reported: &str, line: u32) -> Option<&Line> {
+        self.lines.get(&(self.found(reported)?, line))
+    }
+
+    /// What the frame at a line keeps of the instance it runs for.
+    pub(super) fn role(&self, reported: &str, line: u32) -> debugger::ReceiverRole {
+        match self.line(reported, line) {
+            Some(held) => held.role,
+            None => debugger::ReceiverRole::Unavailable,
+        }
+    }
+
+    /// The nodes whose code is at a line the debugger reports, each once.
+    pub(super) fn targets(&self, reported: &str, line: u32) -> Vec<Target> {
+        let mut targets: Vec<Target> = Vec::new();
+        let held = self.line(reported, line);
+        for held in held.into_iter().flat_map(|line| &line.destinations) {
+            let target = Target::Node {
+                document: held.document,
+                graph: held.graph,
+                node: held.node,
+            };
+            if !held.invocation && !targets.contains(&target) {
+                targets.push(target);
+            }
+        }
+        targets
+    }
+
+    /// The breakpoints of the nodes `marked` answers for.
+    pub(super) fn groups(&self, marked: impl Fn(Target) -> bool) -> Vec<Group> {
+        // By node, then by writing of its code.
+        type Writing = (usize, usize, u32);
+        let mut nodes: BTreeMap<_, BTreeMap<Writing, Vec<Breakpoint>>> = BTreeMap::new();
+        for ((file, line), held) in &self.lines {
+            let Some(path) = self.paths.get(*file) else {
+                continue;
+            };
+            for destination in &held.destinations {
+                let target = Target::Node {
+                    document: destination.document,
+                    graph: destination.graph,
+                    node: destination.node,
+                };
+                if !marked(target) {
+                    continue;
+                }
+                // A use of a macro is stopped at where its expansion begins,
+                // and not again for each statement of it.
+                let occurrence = if destination.invocation {
+                    0
+                } else {
+                    destination.occurrence
+                };
+                let node = (destination.document, destination.graph, destination.node);
+                let writing = (destination.expansion, *file, occurrence);
+                let lines = nodes.entry(node).or_default().entry(writing).or_default();
+                let point = Breakpoint {
+                    file: path.clone(),
+                    line: *line,
+                    role: held.role,
+                };
+                if !lines.contains(&point) {
+                    lines.push(point);
+                }
+            }
+        }
+        nodes
+            .into_values()
+            .map(|writings| writings.into_values().collect())
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests;

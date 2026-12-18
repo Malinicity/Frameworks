@@ -4,8 +4,17 @@
 use std::collections::HashMap;
 use std::hash::Hash;
 
+/// A length as the graph counts it. No collection of this platform is longer
+/// than `i64` holds; one that were would read as the most there is.
+fn length_i64(len: usize) -> i64 {
+    match i64::try_from(len) {
+        Ok(value) => value,
+        Err(_) => i64::MAX,
+    }
+}
+
 pub fn list_length<T>(list: &[T]) -> i64 {
-    i64::try_from(list.len()).unwrap_or(i64::MAX)
+    length_i64(list.len())
 }
 
 pub fn list_get<T: Clone>(list: &[T], index: &i64) -> Option<T> {
@@ -100,7 +109,7 @@ impl<K: Clone + Eq + Hash> PartialEq for OrderedSet<K> {
 }
 
 pub fn set_length<K>(set: &OrderedSet<K>) -> i64 {
-    i64::try_from(set.items.len()).unwrap_or(i64::MAX)
+    length_i64(set.items.len())
 }
 
 pub fn set_contains<K: Clone + Eq + Hash>(set: &OrderedSet<K>, item: &K) -> bool {
@@ -196,7 +205,7 @@ impl<K: Clone + Eq + Hash, V: PartialEq> PartialEq for OrderedMap<K, V> {
 }
 
 pub fn map_length<K, V>(map: &OrderedMap<K, V>) -> i64 {
-    i64::try_from(map.items.len()).unwrap_or(i64::MAX)
+    length_i64(map.items.len())
 }
 
 pub fn map_contains<K: Clone + Eq + Hash, V>(map: &OrderedMap<K, V>, key: &K) -> bool {

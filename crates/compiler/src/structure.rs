@@ -9,8 +9,15 @@
 //! block cannot be expressed this way and is refused.
 
 use crate::ir::{Atom, BlockId, Function, LocalId, Qual, Term};
+use crate::limits::{DATA, Left, TREE_DEPTH};
 use crate::origin::SiteId;
 use crate::refusal::{Reason, Refusal};
+mod dominance;
+mod prune;
+
+pub(crate) use dominance::reverse_postorder;
+use dominance::{dominates, dominators, rank};
+use prune::prune;
 use std::collections::{BTreeMap, BTreeSet};
 use visual::graph::SymbolId;
 
@@ -60,6 +67,8 @@ struct Shape<'f> {
     forward_in: BTreeMap<BlockId, usize>,
     headers: BTreeSet<BlockId>,
     labels: u32,
+    /// How deep the tree may nest.
+    depth: u32,
 }
 
 pub(crate) fn successors(term: &Term) -> Vec<BlockId> {
@@ -80,14 +89,25 @@ fn successors_of(function: &Function, block: BlockId) -> Result<Vec<BlockId>, Re
 }
 
 pub(crate) fn tree(function: &Function) -> Result<Tree, Refusal> {
-    let mut shape = Shape::of(function)?;
+    tree_within(function, TREE_DEPTH, &mut Left(DATA))
+}
+
+/// The same, nesting at most `depth` and spending at most `data` entries on
+/// dominators.
+pub(crate) fn tree_within(
+    function: &Function,
+    depth: u32,
+    data: &mut Left,
+) -> Result<Tree, Refusal> {
+    let mut shape = Shape::of(function, depth, data)?;
     let mut context = Vec::new();
-    let tree = shape.tree(function.entry, &mut context)?;
-    Ok(prune(tree))
+    let mut out = Vec::new();
+    shape.tree(function.entry, &mut context, &mut out, 0)?;
+    Ok(prune(sequence(out)))
 }
 
 impl<'f> Shape<'f> {
-    fn of(function: &'f Function) -> Result<Self, Refusal> {
+    fn of(function: &'f Function, depth: u32, data: &mut Left) -> Result<Self, Refusal> {
         let order = reverse_postorder(function)?;
         let rpo: BTreeMap<BlockId, usize> = order
             .iter()
@@ -100,7 +120,7 @@ impl<'f> Shape<'f> {
                 preds.entry(next).or_default().push(*block);
             }
         }
-        let idom = dominators(function.entry, &order, &rpo, &preds)?;
+        let idom = dominators(function.entry, &order, &rpo, &preds, data)?;
         let mut forward_in = BTreeMap::new();
         let mut headers = BTreeSet::new();
         for (target, sources) in &preds {
@@ -129,6 +149,7 @@ impl<'f> Shape<'f> {
             forward_in,
             headers,
             labels: 0,
+            depth,
         })
     }
 
@@ -145,7 +166,60 @@ impl<'f> Shape<'f> {
         rank(&self.rpo, block)
     }
 
-    fn tree(&mut self, block: BlockId, context: &mut Vec<Context>) -> Result<Tree, Refusal> {
+    /// Append to `out`, `level` deep, what `block` and everything it alone
+    /// leads to come to. Whatever follows in sequence is appended by going
+    /// round, so only nesting recurses and nesting is bounded.
+    fn tree(
+        &mut self,
+        block: BlockId,
+        context: &mut Vec<Context>,
+        out: &mut Vec<Tree>,
+        level: u32,
+    ) -> Result<(), Refusal> {
+        let mut block = block;
+        loop {
+            self.room(level)?;
+            let merges = self.merges(block);
+            if self.headers.contains(&block) {
+                let label = self.fresh();
+                context.push(Context::Headed {
+                    label,
+                    header: block,
+                });
+                let mut body = Vec::new();
+                let done = self.within(block, &merges, context, &mut body, level + 1);
+                context.pop();
+                done?;
+                out.push(Tree::Loop {
+                    label,
+                    body: Box::new(sequence(body)),
+                });
+                return Ok(());
+            }
+            let Some((last, rest)) = merges.split_last() else {
+                match self.code(block, context, out, level)? {
+                    Some(next) => {
+                        block = next;
+                        continue;
+                    }
+                    None => return Ok(()),
+                }
+            };
+            self.labelled(block, (*last, rest), context, out, level)?;
+            block = *last;
+        }
+    }
+
+    fn room(&self, level: u32) -> Result<(), Refusal> {
+        if level < self.depth {
+            Ok(())
+        } else {
+            Err(Refusal::new(Reason::TooLarge))
+        }
+    }
+
+    /// The joins `block` alone leads to, in the order they run.
+    fn merges(&self, block: BlockId) -> Vec<BlockId> {
         let mut merges: Vec<BlockId> = self
             .children
             .get(&block)
@@ -155,20 +229,33 @@ impl<'f> Shape<'f> {
             .filter(|child| self.is_merge(*child))
             .collect();
         merges.sort_by_key(|child| self.number(*child));
-        if !self.headers.contains(&block) {
-            return self.within(block, &merges, context);
-        }
+        merges
+    }
+
+    /// A labelled block that leaving reaches `last`, holding `block` and the
+    /// joins before it.
+    fn labelled(
+        &mut self,
+        block: BlockId,
+        (last, rest): (BlockId, &[BlockId]),
+        context: &mut Vec<Context>,
+        out: &mut Vec<Tree>,
+        level: u32,
+    ) -> Result<(), Refusal> {
         let label = self.fresh();
-        context.push(Context::Headed {
+        context.push(Context::Followed {
             label,
-            header: block,
+            target: last,
         });
-        let body = self.within(block, &merges, context);
+        let mut body = Vec::new();
+        let done = self.within(block, rest, context, &mut body, level + 1);
         context.pop();
-        Ok(Tree::Loop {
+        done?;
+        out.push(Tree::Labelled {
             label,
-            body: Box::new(body?),
-        })
+            body: Box::new(sequence(body)),
+        });
+        Ok(())
     }
 
     fn within(
@@ -176,46 +263,56 @@ impl<'f> Shape<'f> {
         block: BlockId,
         merges: &[BlockId],
         context: &mut Vec<Context>,
-    ) -> Result<Tree, Refusal> {
+        out: &mut Vec<Tree>,
+        level: u32,
+    ) -> Result<(), Refusal> {
+        self.room(level)?;
         let Some((last, rest)) = merges.split_last() else {
-            return self.code(block, context);
+            return match self.code(block, context, out, level)? {
+                Some(next) => self.tree(next, context, out, level),
+                None => Ok(()),
+            };
         };
-        let label = self.fresh();
-        context.push(Context::Followed {
-            label,
-            target: *last,
-        });
-        let inner = self.within(block, rest, context);
-        context.pop();
-        let after = self.tree(*last, context)?;
-        Ok(Tree::Seq(vec![
-            Tree::Labelled {
-                label,
-                body: Box::new(inner?),
-            },
-            after,
-        ]))
+        self.labelled(block, (*last, rest), context, out, level)?;
+        self.tree(*last, context, out, level)
     }
 
-    fn code(&mut self, block: BlockId, context: &mut Vec<Context>) -> Result<Tree, Refusal> {
+    /// The statements of `block` and how it leaves. The block it goes on to
+    /// in sequence, when it has only that one, is handed back.
+    fn code(
+        &mut self,
+        block: BlockId,
+        context: &mut Vec<Context>,
+        out: &mut Vec<Tree>,
+        level: u32,
+    ) -> Result<Option<BlockId>, Refusal> {
         let found = self.function.block(block);
         let found = found.ok_or(Refusal::internal("structuring a block that is gone"))?;
         let term = found.term.clone();
+        if !found.stmts.is_empty() {
+            out.push(Tree::Run(block));
+        }
         let exit = match term {
-            Term::Goto(target) => self.branch(block, target, context)?,
+            Term::Goto(target) => {
+                if let Some(jump) = self.jump(block, target, context)? {
+                    jump
+                } else {
+                    return Ok(Some(target));
+                }
+            }
             Term::Branch {
                 condition,
                 then,
                 otherwise,
             } => Tree::If {
                 condition,
-                then: Box::new(self.branch(block, then, context)?),
-                otherwise: Box::new(self.branch(block, otherwise, context)?),
+                then: Box::new(self.branch(block, then, context, level + 1)?),
+                otherwise: Box::new(self.branch(block, otherwise, context, level + 1)?),
             },
             Term::Switch { value, arms } => {
                 let mut cases = Vec::new();
                 for (of, case, target) in arms {
-                    cases.push((of, case, self.branch(block, target, context)?));
+                    cases.push((of, case, self.branch(block, target, context, level + 1)?));
                 }
                 Tree::Match { value, arms: cases }
             }
@@ -232,25 +329,24 @@ impl<'f> Shape<'f> {
                 site,
             },
         };
-        let runs = !found.stmts.is_empty();
-        Ok(match runs {
-            true => Tree::Seq(vec![Tree::Run(block), exit]),
-            false => exit,
-        })
+        out.push(exit);
+        Ok(None)
     }
 
-    fn branch(
-        &mut self,
+    /// The `continue` or `break` that going from `from` to `to` is; `None`
+    /// when `to` is simply written there.
+    fn jump(
+        &self,
         from: BlockId,
         to: BlockId,
-        context: &mut Vec<Context>,
-    ) -> Result<Tree, Refusal> {
+        context: &[Context],
+    ) -> Result<Option<Tree>, Refusal> {
         if self.number(to) <= self.number(from) {
             for entry in context.iter().rev() {
                 if let Context::Headed { label, header } = entry
                     && *header == to
                 {
-                    return Ok(Tree::Continue(*label));
+                    return Ok(Some(Tree::Continue(*label)));
                 }
             }
             return Err(Refusal::internal("back edge outside its loop"));
@@ -260,175 +356,38 @@ impl<'f> Shape<'f> {
                 if let Context::Followed { label, target } = entry
                     && *target == to
                 {
-                    return Ok(Tree::Break(*label));
+                    return Ok(Some(Tree::Break(*label)));
                 }
             }
             return Err(Refusal::internal("join with no block to leave"));
         }
-        self.tree(to, context)
+        Ok(None)
+    }
+
+    fn branch(
+        &mut self,
+        from: BlockId,
+        to: BlockId,
+        context: &mut Vec<Context>,
+        level: u32,
+    ) -> Result<Tree, Refusal> {
+        if let Some(jump) = self.jump(from, to, context)? {
+            return Ok(jump);
+        }
+        let mut out = Vec::new();
+        self.tree(to, context, &mut out, level)?;
+        Ok(sequence(out))
     }
 }
 
-fn reverse_postorder(function: &Function) -> Result<Vec<BlockId>, Refusal> {
-    let mut seen = BTreeSet::new();
-    let mut post = Vec::new();
-    // Depth-first search with an explicit stack: graphs may be deep.
-    let mut stack = vec![(
-        function.entry,
-        successors_of(function, function.entry)?,
-        0usize,
-    )];
-    seen.insert(function.entry);
-    while let Some((block, next, at)) = stack.pop() {
-        match next.get(at).copied() {
-            Some(target) => {
-                stack.push((block, next, at + 1));
-                if seen.insert(target) {
-                    let onward = successors_of(function, target)?;
-                    stack.push((target, onward, 0));
-                }
-            }
-            None => post.push(block),
+/// One tree for what runs one after another.
+fn sequence(mut items: Vec<Tree>) -> Tree {
+    match items.pop() {
+        Some(only) if items.is_empty() => only,
+        Some(last) => {
+            items.push(last);
+            Tree::Seq(items)
         }
+        None => Tree::Seq(items),
     }
-    post.reverse();
-    Ok(post)
-}
-
-/// Cooper, Harvey and Kennedy, "A Simple, Fast Dominance Algorithm".
-fn dominators(
-    entry: BlockId,
-    order: &[BlockId],
-    rpo: &BTreeMap<BlockId, usize>,
-    preds: &BTreeMap<BlockId, Vec<BlockId>>,
-) -> Result<BTreeMap<BlockId, BlockId>, Refusal> {
-    let mut idom: BTreeMap<BlockId, BlockId> = BTreeMap::new();
-    idom.insert(entry, entry);
-    let number = |block: &BlockId| rank(rpo, *block);
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for block in order.iter().filter(|block| **block != entry) {
-            let mut chosen: Option<BlockId> = None;
-            for pred in preds.get(block).into_iter().flatten() {
-                if !idom.contains_key(pred) {
-                    continue;
-                }
-                chosen = Some(match chosen {
-                    None => *pred,
-                    Some(current) => meet(&idom, &number, current, *pred)?,
-                });
-            }
-            let chosen =
-                chosen.ok_or(Refusal::internal("block without a processed predecessor"))?;
-            if idom.insert(*block, chosen) != Some(chosen) {
-                changed = true;
-            }
-        }
-    }
-    Ok(idom)
-}
-
-fn meet(
-    idom: &BTreeMap<BlockId, BlockId>,
-    number: &impl Fn(&BlockId) -> usize,
-    mut first: BlockId,
-    mut second: BlockId,
-) -> Result<BlockId, Refusal> {
-    while first != second {
-        while number(&first) > number(&second) {
-            first = *idom
-                .get(&first)
-                .ok_or(Refusal::internal("dominator chain broke"))?;
-        }
-        while number(&second) > number(&first) {
-            second = *idom
-                .get(&second)
-                .ok_or(Refusal::internal("dominator chain broke"))?;
-        }
-    }
-    Ok(first)
-}
-
-fn dominates(idom: &BTreeMap<BlockId, BlockId>, ancestor: BlockId, mut block: BlockId) -> bool {
-    loop {
-        if block == ancestor {
-            return true;
-        }
-        match idom.get(&block) {
-            Some(parent) if *parent != block => block = *parent,
-            _ => return false,
-        }
-    }
-}
-
-/// Drop the labels nothing leaves through, so emitted code has none that
-/// rustc would warn about.
-fn prune(tree: Tree) -> Tree {
-    let mut used = BTreeSet::new();
-    collect(&tree, &mut used);
-    strip(tree, &used)
-}
-
-fn collect(tree: &Tree, used: &mut BTreeSet<u32>) {
-    match tree {
-        Tree::Break(label) | Tree::Continue(label) => {
-            used.insert(*label);
-        }
-        Tree::Seq(items) => items.iter().for_each(|item| collect(item, used)),
-        Tree::If {
-            then, otherwise, ..
-        } => {
-            collect(then, used);
-            collect(otherwise, used);
-        }
-        Tree::Match { arms, .. } => arms.iter().for_each(|(_, _, arm)| collect(arm, used)),
-        Tree::Labelled { body, .. } | Tree::Loop { body, .. } => collect(body, used),
-        Tree::Run(_) | Tree::Return(_) | Tree::Wait { .. } => {}
-    }
-}
-
-fn strip(tree: Tree, used: &BTreeSet<u32>) -> Tree {
-    match tree {
-        Tree::Seq(items) => Tree::Seq(items.into_iter().map(|item| strip(item, used)).collect()),
-        Tree::If {
-            condition,
-            then,
-            otherwise,
-        } => Tree::If {
-            condition,
-            then: Box::new(strip(*then, used)),
-            otherwise: Box::new(strip(*otherwise, used)),
-        },
-        Tree::Match { value, arms } => Tree::Match {
-            value,
-            arms: arms
-                .into_iter()
-                .map(|(of, case, arm)| (of, case, strip(arm, used)))
-                .collect(),
-        },
-        Tree::Labelled { label, body } => {
-            let body = strip(*body, used);
-            match used.contains(&label) {
-                true => Tree::Labelled {
-                    label,
-                    body: Box::new(body),
-                },
-                false => body,
-            }
-        }
-        Tree::Loop { label, body } => Tree::Loop {
-            label,
-            body: Box::new(strip(*body, used)),
-        },
-        other => other,
-    }
-}
-
-/// Position in reverse postorder; blocks that were never reached sort last.
-fn rank(order: &BTreeMap<BlockId, usize>, block: BlockId) -> usize {
-    let Some(number) = order.get(&block) else {
-        return usize::MAX;
-    };
-    *number
 }

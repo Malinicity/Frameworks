@@ -66,7 +66,6 @@ impl Studio {
                 .on_scroll(scroll(DockTab::Source, self.workspace.active))
                 .height(Fill)
                 .width(Fill);
-        let revision = self.workspace.build_stamp();
         let side = column![
             text("Generated Rust").size(13),
             property("Language", "Rust (GDExtension)"),
@@ -83,7 +82,7 @@ impl Studio {
             row![
                 text("State").size(12).color(theme::colors().muted),
                 space::horizontal(),
-                text(self.build.label(revision))
+                text(self.build_label())
                     .size(12)
                     .color(theme::colors().accent)
             ],
