@@ -4,7 +4,8 @@
 //! Pausing and ending are flags, because the thread is busy while the game
 //! runs.
 
-use debugger::{Breakpoint, Launch, Local, Session, Stop};
+use super::sites::{Group, Sites};
+use debugger::{Launch, Session, Stop};
 use iced::futures::channel::oneshot;
 use std::io;
 use std::sync::Arc;
@@ -13,9 +14,6 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 /// A run has no time limit of its own: only a stop, an exit or a pause ends it.
-/// The parameter that holds the instance a handler or method runs for.
-const RECEIVER: &str = "p0";
-
 const UNBOUNDED: Duration = Duration::from_secs(60 * 60 * 24 * 365);
 
 #[derive(Clone, Copy, Debug)]
@@ -60,8 +58,8 @@ impl Handle {
     /// the first `Resume`.
     pub(super) fn start(
         mut launch: Launch,
-        points: Vec<Breakpoint>,
-        scope: Vec<String>,
+        points: Vec<Group>,
+        sites: Arc<Sites>,
     ) -> io::Result<Self> {
         let pause = Arc::new(AtomicBool::new(false));
         launch.pause = Arc::clone(&pause);
@@ -76,7 +74,7 @@ impl Handle {
                 work(&Work {
                     launch,
                     points,
-                    scope,
+                    sites,
                     requests: receive,
                     ending: flag,
                     only: filter,
@@ -115,25 +113,29 @@ impl Handle {
 /// What the thread of a session is given when it starts.
 struct Work {
     launch: Launch,
-    points: Vec<Breakpoint>,
-    /// The generated files a stop is wanted in.
-    scope: Vec<String>,
+    points: Vec<Group>,
+    /// The generated lines of the game that is running.
+    sites: Arc<Sites>,
     requests: mpsc::Receiver<Request>,
     ending: Arc<AtomicBool>,
     only: Arc<AtomicU64>,
 }
 
-fn instance_of(session: &Session) -> Option<u64> {
-    match session.local(RECEIVER) {
-        Local::Known(id) => Some(id),
-        Local::Unavailable => None,
-    }
+/// The instance the code at the stop runs for, judged by where the stop is
+/// and not by any breakpoint that was reached before.
+fn instance_of(session: &Session, sites: &Sites, stop: &Stop) -> Option<u64> {
+    let frame = match stop {
+        Stop::Breakpoint { frame, .. } | Stop::Stepped { frame } | Stop::Paused { frame } => frame,
+        Stop::Exited(_) => return None,
+    };
+    let (file, line) = frame.file.as_deref().zip(frame.line)?;
+    session.instance(sites.role(file, line))
 }
 
 fn work(job: &Work) {
     let started = Session::launch(&job.launch).and_then(|mut session| {
-        for point in &job.points {
-            session.add_breakpoint(point.clone())?;
+        for group in &job.points {
+            session.add_group(group.clone())?;
         }
         Ok(session)
     });
@@ -149,16 +151,15 @@ fn work(job: &Work) {
     while let Ok(request) = job.requests.recv() {
         let first = match request.command {
             Command::Resume => session.run(UNBOUNDED),
-            Command::Over => session.step(&job.scope),
-            Command::Into => session.step_into(&job.scope),
-            Command::Out => session.step_out(&job.scope),
+            Command::Over => session.step(job.sites.files()),
+            Command::Into => session.step_into(job.sites.files()),
+            Command::Out => session.step_out(job.sites.files()),
         };
         // A breakpoint reached by an instance that is not the selected one is
         // passed over: the game goes on as if it were not there.
         let mut passed = Vec::new();
-        let outcome = first.and_then(|stop| {
-            session.only_instance(stop, UNBOUNDED, &job.only, RECEIVER, &mut passed)
-        });
+        let outcome =
+            first.and_then(|stop| session.only_instance(stop, UNBOUNDED, &job.only, &mut passed));
         let (event, over) = match outcome {
             Ok(Stop::Exited(code)) => (
                 Event::Stopped {
@@ -169,7 +170,7 @@ fn work(job: &Work) {
                 true,
             ),
             Ok(stop) => {
-                let instance = instance_of(&session);
+                let instance = instance_of(&session, &job.sites, &stop);
                 (
                     Event::Stopped {
                         stop,

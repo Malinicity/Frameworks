@@ -1,0 +1,16 @@
+Editor check on two disposable projects, A and B, with a temporary state folder (2026-12-18).
+Editor: target/debug/editor.exe built from this tree. Engine: Godot 4.8.stable.steam, Vulkan, RTX 4080 SUPER.
+Compiler 0.1.0, output schema 3, catalog 1, rustc 1.100.1, target x86_64-pc-windows-msvc.
+Installed generation 1 (debug): identity 0c0846b8b05ec311, DLL 3,038,720 bytes (dbef1fef3473b605), PDB 70,021,120 bytes (d83409b62cb7ec93).
+
+Preferences: game project set to A, saved ("they apply to the next Build and Run").
+Run (own project A): OWN_PROJECT_A, FIRST_PRINT, SECOND_PRINT. A/addons/own/keep.txt kept its content; the library was installed under A/frameworks_generated.
+Stop: the game ended.
+Breakpoint on the second Print node (F9). Target changed to B: label "Stale".
+Run under the debugger in B: stopped by breakpoint in frameworks_game::functions::start_0_0, functions.rs:12; the log held FIRST_PRINT and not SECOND_PRINT.
+Compile of the sample document: label "Refused", FC0014; clicking it from another graph opened Event Graph and selected the node.
+Build in Release, then Cancel build: "Build canceled - the last good generation is unchanged"; no cargo or rustc left; the active generation was still 1.
+Run with no project chosen (sandbox): FIRST_PRINT, SECOND_PRINT; Stop ended the game; no engine process left.
+
+Not covered by this check: a document with imports, and the Compile label of an accepted document.
+Observation: while the game was held at a breakpoint, a screen-control call of the automation tool hung until its 300 s timeout. The editor's log and the engine's log showed nothing wrong; the cause was not investigated.

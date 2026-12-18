@@ -49,7 +49,11 @@ pub(super) struct Transaction {
 
 pub(super) enum Step {
     /// One edit recorded in the session of this graph.
-    Graph(GraphId),
+    Graph {
+        graph: GraphId,
+        /// Whether the edit changed what the program means.
+        semantic: bool,
+    },
     Transaction(Box<Transaction>),
 }
 
@@ -67,7 +71,7 @@ impl Authoring {
     pub fn newest_change(&self) -> Option<u64> {
         match self.history.get(self.cursor.checked_sub(1)?)? {
             Step::Transaction(transaction) => Some(transaction.after),
-            Step::Graph(_) => None,
+            Step::Graph { .. } => None,
         }
     }
 
@@ -88,7 +92,7 @@ impl Authoring {
                 }
             };
             match step {
-                Step::Graph(graph) => release(graph),
+                Step::Graph { graph, .. } => release(graph),
                 Step::Transaction(transaction) => {
                     transaction.sessions.iter().copied().for_each(release);
                 }
@@ -138,6 +142,7 @@ impl Authoring {
         self.structure = after;
         self.next_token = after;
         self.stamp += 1;
+        self.semantic_stamp = self.stamp;
     }
 
     /// Undo the newest step of this document. Returns the graph it left
@@ -145,18 +150,37 @@ impl Authoring {
     pub fn undo(&mut self) -> Result<Option<GraphId>, GraphError> {
         let index = self.cursor.checked_sub(1).ok_or(GraphError::NoChange)?;
         let stamp = self.stamp.checked_add(1).ok_or(GraphError::Exhausted)?;
+        let semantic = self.means_something(index);
         let touched = self.travel(index, true)?;
         self.cursor = index;
         self.stamp = stamp;
+        if semantic {
+            self.semantic_stamp = stamp;
+        }
         Ok(touched)
     }
 
     pub fn redo(&mut self) -> Result<Option<GraphId>, GraphError> {
         let stamp = self.stamp.checked_add(1).ok_or(GraphError::Exhausted)?;
+        let semantic = self.means_something(self.cursor);
         let touched = self.travel(self.cursor, false)?;
         self.cursor += 1;
         self.stamp = stamp;
+        if semantic {
+            self.semantic_stamp = stamp;
+        }
         Ok(touched)
+    }
+
+    /// Whether the step at `index` changes what the program means.
+    fn means_something(&self, index: usize) -> bool {
+        !matches!(
+            self.history.get(index),
+            Some(Step::Graph {
+                semantic: false,
+                ..
+            })
+        )
     }
 
     /// Every session of `graph`, whether it is part of the document or held
@@ -164,7 +188,7 @@ impl Authoring {
     fn sessions_of(&self, graph: GraphId) -> impl Iterator<Item = &Session> {
         let held = self.history.iter().filter_map(|step| match step {
             Step::Transaction(transaction) => Some(&transaction.changes),
-            Step::Graph(_) => None,
+            Step::Graph { .. } => None,
         });
         let absent = held.flatten().filter_map(|change| match change {
             Change::Presence {
@@ -261,7 +285,7 @@ impl Authoring {
         let slots = &mut self.slots;
         let step = self.history.get_mut(index).ok_or(GraphError::NoChange)?;
         let transaction = match step {
-            Step::Graph(graph) => {
+            Step::Graph { graph, .. } => {
                 let graph = *graph;
                 let slot = slots.iter_mut().find(|slot| slot.id == graph);
                 let session = &mut slot.ok_or(GraphError::StaleRevision)?.session;

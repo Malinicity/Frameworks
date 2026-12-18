@@ -1,14 +1,13 @@
-use super::project::{self, Site};
+use super::project;
+use super::sites::Sites;
 use super::worker::{Command, Event, Handle};
 use super::{Msg, Standing};
-use crate::studio::build::Target;
 use crate::studio::{Message, Studio};
 use debugger::{Launch, Stop};
 use iced::futures::channel::oneshot;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use visual::document::GraphId;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -17,7 +16,7 @@ fn launch(program: &str, arguments: &[&str]) -> Launch {
         program: PathBuf::from(program),
         arguments: arguments.iter().map(Into::into).collect(),
         log: std::env::temp_dir().join("frameworks-run-worker.log"),
-        library: String::from("frameworks_game_"),
+        library: None,
         symbols: Vec::new(),
         pause: Arc::new(AtomicBool::new(false)),
     }
@@ -33,7 +32,11 @@ fn answer(handle: &Handle, command: Command) -> Option<Event> {
 
 #[test]
 fn a_game_that_ends_is_reported_with_its_exit_code_and_the_session_closes() -> Outcome {
-    let handle = Handle::start(launch("cmd", &["/c", "exit 3"]), Vec::new(), Vec::new())?;
+    let handle = Handle::start(
+        launch("cmd", &["/c", "exit 3"]),
+        Vec::new(),
+        Arc::<Sites>::default(),
+    )?;
     let event = answer(&handle, Command::Resume);
     assert!(
         matches!(
@@ -55,7 +58,7 @@ fn a_program_that_cannot_start_is_reported_as_a_failure() -> Outcome {
     let handle = Handle::start(
         launch("no-such-program-for-the-game", &[]),
         Vec::new(),
-        Vec::new(),
+        Arc::<Sites>::default(),
     )?;
     let event = answer(&handle, Command::Resume);
     assert!(matches!(event, Some(Event::Failed(_))), "{event:?}");
@@ -63,43 +66,19 @@ fn a_program_that_cannot_start_is_reported_as_a_failure() -> Outcome {
 }
 
 #[test]
-fn a_stop_is_found_at_the_node_whose_generated_line_it_is_in() -> Outcome {
-    let studio = Studio::new().map_err(|error| error.message())?;
-    let node = studio
-        .session()
-        .graph()
-        .nodes()
-        .next()
-        .map(visual::graph::Node::id)
-        .ok_or("the sample document has no node")?;
-    let at = |file: &str, line: u32| Site {
-        file: file.to_owned(),
-        line,
-        target: Target::Node {
-            document: 0,
-            graph: GraphId::default(),
-            node,
-        },
-        path: String::new(),
-    };
-    let sites = [at("src/functions.rs", 18), at("src/classes.rs", 18)];
-    assert!(project::node_at(&sites, r"C:\Work\Game\src\Functions.rs", 18).is_some());
-    assert!(project::node_at(&sites, r"C:\Work\Game\src\functions.rs", 19).is_none());
-    assert!(project::node_at(&sites, r"C:\Work\Game\src\support.rs", 18).is_none());
-    Ok(())
-}
-
-#[test]
 fn run_without_a_compilable_document_gives_up_instead_of_waiting_for_a_build() -> Outcome {
     let mut studio = Studio::new().map_err(|error| error.message())?;
-    drop(studio.update(Message::Run(Msg::Start)));
+    let engine = std::env::temp_dir().join("frameworks-run-refused.cmd");
+    std::fs::write(&engine, "@exit /b 1\r\n")?;
+    studio.prefs.engine = Some(engine);
+    studio.run.start_waiting();
+    let work = studio.admit(true).ok_or("no request was taken")?;
+    let token = work.token();
+    drop(studio.conclude(token, work.run()));
     // The sample document is refused by the compiler, so no build begins.
     assert_eq!(studio.run.standing, Standing::Idle);
     assert!(!studio.build.building());
-    assert_eq!(
-        studio.build.label(studio.workspace.build_stamp()),
-        "Refused"
-    );
+    assert_eq!(studio.build_label(), "Refused");
     drop(studio.update(Message::Run(Msg::Stop)));
     drop(studio.update(Message::Run(Msg::Resume)));
     for step in [Msg::StepOver, Msg::StepInto, Msg::StepOut] {
@@ -146,16 +125,29 @@ fn run_starts_the_project_that_is_named_and_the_sandbox_only_when_none_is() -> O
 }
 
 #[test]
-fn registering_the_library_keeps_what_the_project_already_listed_and_does_it_once() -> Outcome {
-    let dir = folder("listed", Some(""))?;
-    let file = dir.join(".godot/extension_list.cfg");
-    std::fs::write(&file, "res://other.gdextension")?;
-    project::list(&dir)?;
-    project::list(&dir)?;
-    assert_eq!(
-        std::fs::read_to_string(file)?,
-        "res://other.gdextension\nres://frameworks_game.gdextension\n"
-    );
+fn a_main_scene_counts_only_when_the_application_section_names_one() -> Outcome {
+    let sandbox = PathBuf::from("sandbox");
+    for (name, settings) in [
+        ("empty", "[application]\nrun/main_scene=\"\"\n"),
+        (
+            "elsewhere",
+            "[rendering]\nrun/main_scene=\"res://main.tscn\"\n",
+        ),
+        (
+            "comment",
+            "[application]\n; run/main_scene=\"res://main.tscn\"\n",
+        ),
+        ("scheme", "[application]\nrun/main_scene=\"res://\"\n"),
+    ] {
+        let dir = folder(name, Some(settings))?;
+        let answer = project::game_of(Some(dir.into_os_string()), sandbox.clone());
+        assert!(answer.is_err(), "{name} was accepted");
+    }
+    let text = "[application]\r\nrun/main_scene=\"uid://c8y2\"\r\n";
+    let dir = folder("uid", Some(text))?;
+    let answer = project::game_of(Some(dir.clone().into_os_string()), sandbox);
+    assert_eq!(answer, Ok(project::Game::Own(dir.clone())));
+    assert_eq!(std::fs::read_to_string(dir.join("project.godot"))?, text);
     Ok(())
 }
 

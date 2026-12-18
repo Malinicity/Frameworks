@@ -5,6 +5,7 @@ use super::writer::Writer;
 use crate::ir::{Atom, LocalId, Rvalue, Stmt, Ty};
 use crate::live::{Set, atoms_of};
 use crate::origin::SiteId;
+use crate::refusal::Refusal;
 use visual::graph::Operation;
 
 /// An append and the store of its result that are written as one push.
@@ -55,14 +56,20 @@ pub(super) fn pair(stmts: &[Stmt], at: usize, live_after_set: &Set) -> Option<Pu
     })
 }
 
-/// The push is written on the line of the `Set`, so a breakpoint on it stops
-/// before the list grows; the line of the append stands empty.
-pub(super) fn write(w: &mut Writer, cx: &Cx<'_>, first: &Stmt, push: &Push, live_after_set: &Set) {
+/// The push is written as one line that stands for both nodes, so a breakpoint
+/// on either stops before the list grows.
+pub(super) fn write(
+    w: &mut Writer,
+    cx: &Cx<'_>,
+    first: &Stmt,
+    push: &Push,
+    live_after_set: &Set,
+) -> Result<(), Refusal> {
     let atoms = atoms_of(first);
     let pushed = cx.read(&atoms, 1, live_after_set);
-    w.site_line(push.append, "();");
     w.site_line(
         push.store,
         &[&cx.local(push.list), ".push(", &pushed, ");"].concat(),
     );
+    w.alias_previous(push.append)
 }

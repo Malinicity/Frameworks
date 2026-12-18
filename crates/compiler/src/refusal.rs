@@ -157,6 +157,14 @@ impl Refusal {
         }
     }
 
+    /// The same, at `origin` when it does not already say where.
+    pub(crate) fn found_at(mut self, origin: Option<&Origin>) -> Self {
+        if self.origin.is_none() {
+            self.origin = origin.cloned();
+        }
+        self
+    }
+
     pub const fn internal(what: &'static str) -> Self {
         Self::new(Reason::Internal(what))
     }

@@ -1,6 +1,7 @@
 //! The names the engine sees: they are the names the author wrote, so two
 //! of them must not be the same and none may be rewritten on the way.
 
+use super::contract::auxiliaries;
 use super::facade::exposed;
 use super::names::{ident, is_snake};
 use crate::ir::{Program, Variant};
@@ -8,7 +9,8 @@ use crate::origin::SiteId;
 use crate::refusal::{Reason, Refusal, Unsupported};
 use std::collections::BTreeSet;
 
-/// What the generated classes define themselves, whatever the author names.
+/// What a generated class takes from the engine, or may, whatever the author
+/// names. Its other methods are listed by `auxiliaries`.
 const RESERVED: [&str; 3] = ["ready", "process", "resume_due"];
 
 fn refuse(program: &Program, site: SiteId) -> Refusal {
@@ -48,6 +50,11 @@ pub(super) fn check(program: &Program) -> Result<(), Refusal> {
     }
     for class in &program.classes {
         let mut scope: BTreeSet<String> = RESERVED.iter().map(|name| String::from(*name)).collect();
+        scope.extend(
+            auxiliaries(program, class)
+                .into_iter()
+                .map(|held| held.name()),
+        );
         for signal in &class.signals {
             // A signal is named in the engine by the name of its Rust function.
             if !is_snake(&ident(&signal.name)) || !claim(&mut scope, &signal.name) {

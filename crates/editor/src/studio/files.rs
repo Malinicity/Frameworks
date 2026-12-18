@@ -99,6 +99,8 @@ pub enum Action {
     MergeShow(usize),
     OfferConnections,
     Connect(usize),
+    /// What the engine named in the preferences answered.
+    Checked(u64, Result<Option<std::path::PathBuf>, String>),
 }
 
 #[derive(Clone, Debug)]
@@ -295,9 +297,10 @@ impl Studio {
     fn dispatch(&mut self, action: Action) -> Task<Message> {
         // Focus belongs to the dialog as it was shown; any decision ends it.
         let focused = match action {
-            Action::Draft(_) | Action::Listed(..) | Action::Recent(recent::Event::Stored(_)) => {
-                None
-            }
+            Action::Draft(_)
+            | Action::Listed(..)
+            | Action::Checked(..)
+            | Action::Recent(recent::Event::Stored(_)) => None,
             _ => self.files.focused.take(),
         };
         if let (Action::Default, Some(control)) = (&action, focused) {
@@ -305,6 +308,10 @@ impl Studio {
         }
         match action {
             Action::Command(command) => self.file_command(command),
+            Action::Checked(token, engine) => {
+                self.settings_checked(token, engine);
+                Task::none()
+            }
             Action::Cancel => {
                 self.cancel_dialog();
                 Task::none()

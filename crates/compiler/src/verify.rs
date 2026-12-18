@@ -14,6 +14,7 @@ use crate::live::Live;
 use crate::refusal::Refusal;
 
 mod collect;
+mod resume;
 #[cfg(test)]
 mod tests;
 
@@ -21,7 +22,7 @@ pub(crate) fn program(program: &Program) -> Result<(), Refusal> {
     for function in &program.functions {
         check(program, function)?;
     }
-    Ok(())
+    resume::program(program)
 }
 
 fn bad(what: &'static str) -> Refusal {
@@ -63,15 +64,24 @@ fn check(program: &Program, function: &Function) -> Result<(), Refusal> {
         for stmt in &block.stmts {
             statement(program, function, stmt)?;
         }
-        terminator(function, &block.term)?;
+        terminator(program, function, &block.term)?;
     }
     // Nothing may be read on a path where it was not written first.
-    let live = Live::of(function)?;
+    let found_at = |refusal: Refusal| refusal.found_at(program.sites.get(function.site));
+    let live = Live::of(function).map_err(found_at)?;
     let entry = live.entry(function.entry);
     if entry.is_some_and(|read| read.iter().any(|id| !function.params.contains(id))) {
         return Err(bad("a local that is read before it is written"));
     }
     Ok(())
+}
+
+/// The type of what the cell `atom` can hold.
+fn held_by(function: &Function, atom: Atom) -> Result<Ty, Refusal> {
+    match atom_ty(function, atom)? {
+        Ty::Maybe(held) => Ok(*held),
+        _ => Err(bad("a value that is not a cell")),
+    }
 }
 
 fn assigned(function: &Function, dst: LocalId, ty: &Ty) -> Result<(), Refusal> {
@@ -165,6 +175,13 @@ fn statement(program: &Program, function: &Function, stmt: &Stmt) -> Result<(), 
                     expect(function, *receiver, &Ty::Object(*class))?;
                     member(program, *class, *field)?.ty.clone()
                 }
+                Rvalue::Empty(held) => Ty::Maybe(Box::new(held.clone())),
+                Rvalue::Wrap(atom) => Ty::Maybe(Box::new(atom_ty(function, *atom)?)),
+                Rvalue::Present(atom) => {
+                    held_by(function, *atom)?;
+                    Ty::Bool
+                }
+                Rvalue::ReadPresent(atom) => held_by(function, *atom)?,
             };
             assigned(function, *dst, &ty)
         }
@@ -230,7 +247,7 @@ fn statement(program: &Program, function: &Function, stmt: &Stmt) -> Result<(), 
     }
 }
 
-fn terminator(function: &Function, term: &Term) -> Result<(), Refusal> {
+fn terminator(program: &Program, function: &Function, term: &Term) -> Result<(), Refusal> {
     let exists = |id| {
         function
             .block(id)
@@ -248,10 +265,19 @@ fn terminator(function: &Function, term: &Term) -> Result<(), Refusal> {
             exists(*otherwise).map(|_| ())
         }
         Term::Switch { value, arms } => {
-            if !matches!(atom_ty(function, *value)?, Ty::Enum(_)) {
+            let Ty::Enum(of) = atom_ty(function, *value)? else {
                 return Err(bad("a switch on something that is not an enumeration"));
+            };
+            let declared = program.enumeration(of);
+            let declared = declared.ok_or(bad("an unknown enumeration"))?;
+            if arms.len() != declared.cases.len() {
+                return Err(bad("an incomplete switch"));
             }
-            for (_, _, target) in arms {
+            // One arm per case, in declaration order.
+            for ((owner, case, target), expected) in arms.iter().zip(&declared.cases) {
+                if *owner != of || *case != expected.id {
+                    return Err(bad("a switch arm that is not its case"));
+                }
                 exists(*target)?;
             }
             Ok(())

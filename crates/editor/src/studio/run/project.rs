@@ -1,9 +1,7 @@
 //! The engine project the game runs in, and the generated lines that belong
 //! to nodes.
 
-use super::super::build::Target;
 use builder::Generation;
-use compiler::{Generated, Origin};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -13,8 +11,6 @@ const ENGINE: &str = "GDRUST_GODOT_BIN";
 
 /// The variable that names the user's own engine project.
 const OWN: &str = "FRAMEWORKS_PROJECT";
-
-const LISTED: &str = "res://frameworks_game.gdextension";
 
 const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"Frameworks game\"\nrun/main_scene=\"res://run.tscn\"\n";
 
@@ -26,17 +22,6 @@ const SCRIPT: &str = "extends Node\n\nfunc _ready():\n\tfor name in ClassDB.get_
 
 /// Kept apart so that a document without `main` never parses it.
 const ENTRY: &str = "extends RefCounted\n\nfunc go():\n\tFunctions.start()\n";
-
-/// A line of generated source that a node produced.
-#[derive(Clone, Debug)]
-pub(super) struct Site {
-    /// The generated file, lowercase with `/`, as the compiler names it.
-    pub(super) file: String,
-    pub(super) line: u32,
-    pub(super) target: Target,
-    /// The file as the debugger is told, with the full path.
-    pub(super) path: String,
-}
 
 /// The engine executable: the one chosen in Settings, else the one the
 /// environment names. A choice that is wrong is never silently replaced by
@@ -59,7 +44,7 @@ pub(crate) fn engine(chosen: Option<&Path>) -> Result<PathBuf, &'static str> {
 }
 
 /// The engine project Run starts.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::studio) enum Game {
     /// The user's own project: its main scene runs, as it is.
     Own(PathBuf),
@@ -73,6 +58,14 @@ impl Game {
     pub(in crate::studio) fn dir(&self) -> &Path {
         match self {
             Self::Own(dir) | Self::Sandbox(dir) => dir,
+        }
+    }
+
+    /// The same kind of project at `dir`.
+    pub(in crate::studio) fn at(&self, dir: PathBuf) -> Self {
+        match self {
+            Self::Own(_) => Self::Own(dir),
+            Self::Sandbox(_) => Self::Sandbox(dir),
         }
     }
 }
@@ -99,96 +92,48 @@ pub(in crate::studio) fn game_of(
     let settings = fs::read_to_string(dir.join("project.godot")).map_err(|_| {
         String::from("The project folder does not hold an engine project (no project.godot)")
     })?;
-    let main = settings.lines().any(|line| {
-        line.trim_start().starts_with("run/main_scene=") && !line.trim_end().ends_with("=")
-    });
-    if main {
+    if has_main_scene(&settings) {
         Ok(Game::Own(dir))
     } else {
         Err(String::from("The project has no main scene to run"))
     }
 }
 
-/// Make the project load `generation`. The user's project gets the library
-/// and its registration and nothing else; the sandbox is written whole.
-pub(super) fn prepare(game: &Game, generation: &Generation) -> io::Result<()> {
-    let project = game.dir();
-    fs::create_dir_all(project.join(".godot"))?;
-    builder::install(generation, project)?;
-    list(project)?;
-    if let Game::Sandbox(_) = game {
-        fs::write(project.join("project.godot"), PROJECT)?;
-        fs::write(project.join("run.tscn"), SCENE)?;
-        fs::write(project.join("run.gd"), SCRIPT)?;
-        fs::write(project.join("entry.gd"), ENTRY)?;
-    }
-    Ok(())
-}
-
-/// Register the library with the engine without waiting for an import, and
-/// without disturbing what else the project registered.
-pub(super) fn list(project: &Path) -> io::Result<()> {
-    let file = project.join(".godot/extension_list.cfg");
-    let held = match fs::read_to_string(&file) {
-        Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(error),
-    };
-    if held.lines().any(|line| line.trim() == LISTED) {
-        return Ok(());
-    }
-    let mut text = held;
-    if !text.is_empty() && !text.ends_with('\n') {
-        text.push('\n');
-    }
-    text.push_str(LISTED);
-    text.push('\n');
-    fs::write(file, text)
-}
-
-/// Every line of generated source that a node produced, once.
-pub(super) fn sites(generated: &Generated, crate_dir: &Path) -> Vec<Site> {
-    let mut found: Vec<Site> = Vec::new();
-    for (id, origin) in generated.map.sites.iter() {
-        let Origin::Node {
-            document,
-            graph,
-            node,
-            ..
-        } = origin
-        else {
-            continue;
-        };
-        let Some((file, line)) = generated.position_of(id.number()) else {
-            continue;
-        };
-        let file = file.replace('\\', "/").to_lowercase();
-        if found
-            .iter()
-            .any(|held| held.file == file && held.line == line)
-        {
-            continue;
+/// Whether `[application]` names a main scene by path or unique id.
+fn has_main_scene(settings: &str) -> bool {
+    let mut application = false;
+    settings.lines().map(str::trim).any(|line| {
+        if line.starts_with('[') {
+            application = line == "[application]";
         }
-        let path = crate_dir.join(file.replace('/', "\\"));
-        found.push(Site {
-            path: path.to_string_lossy().into_owned(),
-            file,
-            line,
-            target: Target::Node {
-                document: *document,
-                graph: *graph,
-                node: *node,
-            },
-        });
-    }
-    found
+        application
+            && line
+                .strip_prefix("run/main_scene=")
+                .and_then(|value| value.strip_prefix('"')?.strip_suffix('"'))
+                .is_some_and(|scene| {
+                    ["res://", "uid://"].iter().any(|scheme| {
+                        scene
+                            .strip_prefix(scheme)
+                            .is_some_and(|rest| !rest.is_empty())
+                    })
+                })
+    })
 }
 
-/// The node whose code is at `line` of the file the debugger reports.
-pub(super) fn node_at(sites: &[Site], file: &str, line: u32) -> Option<Target> {
-    let file = file.replace('\\', "/").to_lowercase();
-    sites
-        .iter()
-        .find(|held| held.line == line && file.ends_with(&held.file))
-        .map(|held| held.target)
+/// Make the project load `generation` and return the installed library. The
+/// user's project gets the installation and nothing else; the sandbox, which
+/// this program owns, is written whole.
+pub(in crate::studio) fn prepare(game: &Game, generation: &Generation) -> io::Result<PathBuf> {
+    if let Game::Sandbox(dir) = game {
+        builder::sandbox(
+            dir,
+            &[
+                ("project.godot", PROJECT),
+                ("run.tscn", SCENE),
+                ("run.gd", SCRIPT),
+                ("entry.gd", ENTRY),
+            ],
+        )?;
+    }
+    builder::install(generation, game.dir())
 }

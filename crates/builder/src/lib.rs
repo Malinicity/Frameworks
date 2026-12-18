@@ -12,13 +12,15 @@ mod environment;
 mod install;
 mod json;
 mod manifest;
+mod paths;
+mod probe;
 mod report;
 mod run;
 mod store;
 #[cfg(test)]
 mod tests;
 
-pub use install::install;
+pub use install::{RESOURCE, install, sandbox};
 pub use report::{Diagnostic, Level, Located, Place, Report};
 pub use run::{Failure, Output};
-pub use store::{Built, Generation, Profile, Store, StoreError};
+pub use store::{Built, CommitGate, Generation, Profile, Recovery, Store, StoreError};

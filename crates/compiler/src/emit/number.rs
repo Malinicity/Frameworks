@@ -4,6 +4,7 @@
 //! program has no name for. A fault names the node it was raised at (ADR
 //! decisions 1 to 3).
 
+use super::imports::{Imports, Need};
 use super::stmt::Cx;
 use crate::ir::{Arithmetic, Atom, Rounding, Rvalue, Ty};
 use crate::live::Set;
@@ -12,23 +13,23 @@ use visual::graph::Relation;
 /// The Rust that computes `value`, when it is a numeric operation.
 pub(super) fn number(
     cx: &Cx<'_>,
-    value: &Rvalue,
-    atoms: &[Atom],
+    uses: &mut Imports,
+    (value, atoms): (&Rvalue, &[Atom]),
     live: &Set,
     site: u32,
 ) -> Option<String> {
     let read = |at: usize| cx.read(atoms, at, live);
     let site = site.to_string();
     Some(match value {
-        Rvalue::Int(op, _, _) => integer(*op, atoms, &read(0), &read(1), &site),
-        Rvalue::Float(op, _, _) => float(*op, atoms, &read(0), &read(1), &site),
+        Rvalue::Int(op, _, _) => integer(uses, (*op, atoms), (&read(0), &read(1)), &site),
+        Rvalue::Float(op, _, _) => float(uses, (*op, atoms), (&read(0), &read(1)), &site),
         Rvalue::DivideOr(_, _, _) => {
             let verb = if is_float(cx, atoms.first()) {
                 "divide_or_float"
             } else {
                 "divide_or"
             };
-            call(verb, &[&read(0), &read(1), &read(2), &site])
+            call(uses, verb, &[&read(0), &read(1), &read(2), &site])
         }
         Rvalue::ToFloat(_) => [&read(0), " as f32"].concat(),
         Rvalue::ToInt(rounding, _) => {
@@ -38,7 +39,7 @@ pub(super) fn number(
                 Rounding::Ceiling => ".ceil()",
                 Rounding::Nearest => ".round()",
             };
-            call("to_int", &[&[&read(0), rounded].concat(), &site])
+            call(uses, "to_int", &[&[&read(0), rounded].concat(), &site])
         }
         Rvalue::Not(_) => ["!", &read(0)].concat(),
         Rvalue::Compare(relation, _, _) => {
@@ -56,7 +57,9 @@ pub(super) fn number(
     })
 }
 
-fn call(verb: &str, args: &[&str]) -> String {
+/// A checked operation of the support module.
+fn call(uses: &mut Imports, verb: &str, args: &[&str]) -> String {
+    uses.require(Need::Support);
     ["support::", verb, "(", &args.join(", "), ")?"].concat()
 }
 
@@ -78,7 +81,12 @@ fn safe_divisor(atom: Option<&Atom>) -> bool {
     }
 }
 
-fn integer(op: Arithmetic, atoms: &[Atom], left: &str, right: &str, site: &str) -> String {
+fn integer(
+    uses: &mut Imports,
+    (op, atoms): (Arithmetic, &[Atom]),
+    (left, right): (&str, &str),
+    site: &str,
+) -> String {
     let divides = matches!(op, Arithmetic::Divide | Arithmetic::Remainder);
     if divides && safe_divisor(atoms.get(1)) {
         let sign = if op == Arithmetic::Divide { "/" } else { "%" };
@@ -91,10 +99,15 @@ fn integer(op: Arithmetic, atoms: &[Atom], left: &str, right: &str, site: &str) 
         Arithmetic::Divide => "divide",
         Arithmetic::Remainder => "remainder",
     };
-    call(verb, &[left, right, site])
+    call(uses, verb, &[left, right, site])
 }
 
-fn float(op: Arithmetic, atoms: &[Atom], left: &str, right: &str, site: &str) -> String {
+fn float(
+    uses: &mut Imports,
+    (op, atoms): (Arithmetic, &[Atom]),
+    (left, right): (&str, &str),
+    site: &str,
+) -> String {
     let symbol = crate::verify::symbol(op);
     let divides = matches!(op, Arithmetic::Divide | Arithmetic::Remainder);
     if divides && !safe_divisor(atoms.get(1)) {
@@ -103,7 +116,11 @@ fn float(op: Arithmetic, atoms: &[Atom], left: &str, right: &str, site: &str) ->
         } else {
             "remainder_float"
         };
-        return call(verb, &[left, right, site]);
+        return call(uses, verb, &[left, right, site]);
     }
-    call("finite", &[&[left, " ", symbol, " ", right].concat(), site])
+    call(
+        uses,
+        "finite",
+        &[&[left, " ", symbol, " ", right].concat(), site],
+    )
 }

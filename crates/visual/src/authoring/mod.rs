@@ -64,6 +64,19 @@ impl Mark {
     }
 }
 
+/// One opening of a document. It is never stored, and two openings of the same
+/// bytes are different.
+#[derive(Clone, Debug)]
+pub struct SessionIdentity(Arc<()>);
+
+impl PartialEq for SessionIdentity {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for SessionIdentity {}
+
 /// Exact identity of a document's persistable state. Two equal versions of one
 /// document serialize to the same bytes; a receipt or a draft of one says
 /// nothing about another. Temporal revisions and files are not part of it.
@@ -88,6 +101,8 @@ pub struct Authoring {
     /// only here. It is never stored, and whatever holds a clone keeps the
     /// address from being reused.
     instance: Arc<()>,
+    /// The stamp of the newest change to what the program means.
+    semantic_stamp: u64,
     slots: Vec<Slot>,
     symbols: Symbols,
     /// The next graph identity. It only grows, so identities are never reused.
@@ -132,6 +147,7 @@ impl Authoring {
         Ok(Self {
             id,
             instance: Arc::new(()),
+            semantic_stamp: 0,
             slots: Vec::new(),
             symbols: Symbols::default(),
             next_graph: 0,
@@ -194,6 +210,15 @@ impl Authoring {
     /// changed, since this value was built.
     pub const fn restructured(&self) -> bool {
         self.structure != 0
+    }
+
+    /// This opening of the document and the newest change to what it means.
+    /// Moving nodes, titles, frames and breakpoints change neither.
+    pub fn build_identity(&self) -> (SessionIdentity, u64) {
+        (
+            SessionIdentity(Arc::clone(&self.instance)),
+            self.semantic_stamp,
+        )
     }
 
     /// Changes whenever anything about the document may have changed. Cached

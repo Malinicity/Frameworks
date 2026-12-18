@@ -55,10 +55,8 @@ impl Builder<'_, '_> {
     ///
     /// A condition that is a constant needs no branch: the arm that is not
     /// chosen is never worked out and cannot fault. Otherwise nothing worked
-    /// out inside an arm is known after the arms meet, so a node an arm shared
-    /// with a later input is worked out again there. That is unobservable: a
-    /// pure node gives the same value twice, and a fault in it would already
-    /// have stopped the arm.
+    /// out inside an arm is at hand after the arms meet; what an arm made is
+    /// kept in a cell, so that a later demand does not work it out again.
     fn choose(
         &mut self,
         frame: FrameId,
@@ -73,8 +71,20 @@ impl Builder<'_, '_> {
             let chosen = if decided { then } else { otherwise };
             return self.arm(frame, from, chosen);
         }
-        let result = self.temp(ty);
-        let (first, second, join) = (self.reserve(), self.reserve(), self.reserve());
+        if let (Arm::Input(first), Arm::Input(second)) = (then, otherwise) {
+            // One wire on both sides is needed whichever is taken. Two
+            // inputs without a wire may hold different values.
+            let view = self.view(frame)?;
+            let first = view.source.get(&(from, first)).copied();
+            let second = view.source.get(&(from, second)).copied();
+            if let (Some(one), Some(other)) = (first, second)
+                && one == other
+            {
+                return self.value(frame, one.0, one.1);
+            }
+        }
+        let result = self.temp(ty)?;
+        let (first, second, join) = (self.reserve()?, self.reserve()?, self.reserve()?);
         let head = self.here;
         let stmts = std::mem::take(&mut self.cur);
         let term = Term::Branch {
@@ -83,19 +93,22 @@ impl Builder<'_, '_> {
             otherwise: second,
         };
         self.fill(head, Block { stmts, term, site })?;
-        let known = self.memo.clone();
+        let known = self.copy_memo()?;
         // Whatever a side that is not certain to run would fault on is only a
         // warning there (ADR decision 4, rule 6).
         self.guarded += 1;
+        self.shared.sides += 1;
         for (block, side) in [(first, then), (second, otherwise)] {
             self.here = block;
+            let paid = self.budget.visits.take(known.len());
+            self.paid(paid)?;
             self.memo = known.clone();
             let value = self.arm(frame, from, side)?;
             self.emit(Stmt::Assign {
                 dst: result,
                 value: Rvalue::Use(value),
                 site,
-            });
+            })?;
             let stmts = std::mem::take(&mut self.cur);
             let tail = self.here;
             self.fill(
@@ -108,6 +121,7 @@ impl Builder<'_, '_> {
             )?;
         }
         self.guarded -= 1;
+        self.shared.sides -= 1;
         self.memo = known;
         self.here = join;
         Ok(Atom::Local(result))

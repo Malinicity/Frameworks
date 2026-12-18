@@ -5,9 +5,9 @@
 //! being entered is run to its return, and what is called is never assumed
 //! to be generated code: code the PDB has no line for is not stepped through.
 
-use super::{Ev, Point, Session, same_directory};
+use super::{Ev, Session, same_directory};
 use crate::sys::{self, Registers};
-use crate::{Breakpoint, Error, Stop};
+use crate::{Error, Stop};
 use std::time::{Duration, Instant};
 
 const STEP_LIMIT: usize = 500_000;
@@ -33,8 +33,12 @@ fn wanted(file: &str, from: &str, scope: &[String]) -> bool {
     if scope.is_empty() {
         return same_directory(file, from);
     }
+    // Whole names only: `functions.rs` is not the end of `my_functions.rs`.
     let held = normal(file);
-    scope.iter().any(|name| held.ends_with(&normal(name)))
+    scope.iter().any(|name| {
+        let rest = held.strip_suffix(&normal(name));
+        rest.is_some_and(|rest| rest.is_empty() || rest.ends_with('/'))
+    })
 }
 
 impl Session {
@@ -87,7 +91,7 @@ impl Session {
                     Some(stop) => return Ok(stop),
                 }
             }
-            if let Some(index) = self.point_at(after.rip) {
+            if let Some(index) = self.asked_at(after.rip) {
                 return Ok(Stop::Breakpoint {
                     index,
                     frame: self.frame()?,
@@ -118,15 +122,14 @@ impl Session {
     }
 
     /// Whether the instruction at `address` returns from its function. A
-    /// breakpoint there hides the first byte; the saved one is what counts.
+    /// trap there hides the first byte; the saved one is what counts.
     fn is_return(&self, address: u64) -> Result<bool, Error> {
         let mut code = [0u8; 2];
         sys::read(self.process, address, &mut code)?;
-        if let Some(index) = self.point_at(address)
-            && let Some(Point { original, .. }) = self.points.get(index)
+        if let Some(original) = self.hidden(address)
             && let Some(first) = code.first_mut()
         {
-            *first = *original;
+            *first = original;
         }
         Ok(matches!(code, [RET | RET_POP, _] | [REPEAT, RET]))
     }
@@ -135,40 +138,38 @@ impl Session {
     /// call, by the thread that is being stepped, or another stop
     /// intervenes. `None` means the call returned. The stack tells the
     /// return of this call from that of a deeper one of the same function,
-    /// and from another thread's.
+    /// and from another thread's. A breakpoint asked for at the same address
+    /// comes first.
     fn run_to(&mut self, address: u64, sp: u64, deadline: Instant) -> Result<Option<Stop>, Error> {
-        let process = self.process;
-        let mut byte = 0u8;
-        sys::read(process, address, std::slice::from_mut(&mut byte))?;
-        sys::write(process, address, &[super::INT3])?;
-        self.points.push(Point {
-            at: Breakpoint {
-                file: String::new(),
-                line: 0,
-            },
-            address: Some(address),
-            original: byte,
-            armed: true,
-        });
-        let index = self.points.len() - 1;
-        let outcome = loop {
-            let event = self.go(false, deadline)?;
-            match event {
-                Ev::Hit(hit) if hit == index => {
+        self.borrow_trap(address)?;
+        let outcome = self.run_to_trap(address, sp, deadline);
+        // Given back however the run ended.
+        let released = self.return_trap(address);
+        let stop = outcome?;
+        released?;
+        Ok(stop)
+    }
+
+    fn run_to_trap(
+        &mut self,
+        address: u64,
+        sp: u64,
+        deadline: Instant,
+    ) -> Result<Option<Stop>, Error> {
+        loop {
+            match self.go(false, deadline)? {
+                Ev::Hit(hit) if hit == address && self.asked_at(hit).is_none() => {
                     if self.registers()?.rsp == sp {
-                        break None;
+                        return Ok(None);
                     }
                 }
                 other => {
                     if let Some(stop) = self.stop_of(other, true)? {
-                        break Some(stop);
+                        return Ok(Some(stop));
                     }
                 }
             }
-        };
-        self.set_armed(index, false)?;
-        self.points.remove(index);
-        Ok(outcome)
+        }
     }
 
     /// The return address, when the last instruction was a call.
@@ -181,5 +182,20 @@ impl Session {
         let target = u64::from_le_bytes(word);
         let near = target > before.rip && target <= before.rip + 16;
         Ok(near.then_some(target))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wanted;
+
+    #[test]
+    fn a_file_of_the_scope_is_one_whose_whole_names_end_the_path() {
+        let scope = [String::from("src/functions.rs")];
+        let found = |file: &str| wanted(file, "", &scope);
+        assert!(found(r"C:\crate\src\Functions.rs"));
+        assert!(found("src/functions.rs"));
+        assert!(!found(r"C:\crate\othersrc\functions.rs"));
+        assert!(!found(r"C:\crate\src\my_functions.rs"));
     }
 }

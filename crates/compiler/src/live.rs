@@ -6,8 +6,9 @@
 //! dataflow over the blocks of the function.
 
 use crate::ir::{Atom, Awaited, BlockId, Function, LocalId, Rvalue, Stmt, Term};
-use crate::refusal::Refusal;
-use crate::structure::successors;
+use crate::limits::{DATA, Left};
+use crate::refusal::{Reason, Refusal};
+use crate::structure::{reverse_postorder, successors};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) type Set = BTreeSet<LocalId>;
@@ -25,12 +26,15 @@ pub(crate) struct Live {
 pub(crate) fn atoms_of(stmt: &Stmt) -> Vec<Atom> {
     match stmt {
         Stmt::Assign { value, .. } => match value {
-            Rvalue::Const(_) => Vec::new(),
+            Rvalue::Const(_) | Rvalue::Empty(_) => Vec::new(),
             Rvalue::Use(atom)
             | Rvalue::ToFloat(atom)
             | Rvalue::ToInt(_, atom)
             | Rvalue::Not(atom)
-            | Rvalue::Field(_, _, atom) => vec![*atom],
+            | Rvalue::Field(_, _, atom)
+            | Rvalue::Wrap(atom)
+            | Rvalue::Present(atom)
+            | Rvalue::ReadPresent(atom) => vec![*atom],
             Rvalue::DivideOr(left, right, fallback) => vec![*left, *right, *fallback],
             Rvalue::Int(_, left, right)
             | Rvalue::Float(_, left, right)
@@ -94,14 +98,39 @@ impl Live {
 
     /// The same, as if the statements in `skip` were not there.
     pub fn without(function: &Function, skip: &Skip) -> Result<Self, Refusal> {
+        Self::within(function, skip, &mut Left(DATA))
+    }
+
+    /// The same, paying for every entry of every set from `data`.
+    pub fn within(function: &Function, skip: &Skip, data: &mut Left) -> Result<Self, Refusal> {
+        Self::solve(function, skip, None, data)
+    }
+
+    /// Before a handler is cut at its waits, what a later part reads is
+    /// still needed at the wait that leads to it: `resumes` are the blocks
+    /// each part continues from.
+    pub fn before_split(function: &Function, resumes: &[BlockId]) -> Result<Self, Refusal> {
+        Self::solve(function, &Skip::new(), Some(resumes), &mut Left(DATA))
+    }
+
+    fn solve(
+        function: &Function,
+        skip: &Skip,
+        resumes: Option<&[BlockId]>,
+        data: &mut Left,
+    ) -> Result<Self, Refusal> {
         let mut live_in: BTreeMap<BlockId, Set> = BTreeMap::new();
+        let order = settling(function)?;
         let mut changed = true;
         while changed {
             changed = false;
-            for (number, block) in function.blocks.iter().enumerate() {
-                let id = BlockId(crate::origin::number(number));
-                let mut live = Self::out(&live_in, &block.term);
-                Self::walk(id, block, skip, &mut live, &mut Vec::new());
+            for &id in &order {
+                let block = function
+                    .block(id)
+                    .ok_or(Refusal::internal("liveness of a block that is gone"))?;
+                let mut live = Self::out(&live_in, &block.term, data)?;
+                Self::resumed(function, &live_in, &block.term, resumes, &mut live, data)?;
+                Self::walk(id, block, skip, &mut live, None, data)?;
                 if live_in.get(&id) != Some(&live) {
                     live_in.insert(id, live);
                     changed = true;
@@ -111,9 +140,10 @@ impl Live {
         let mut after = BTreeMap::new();
         for (number, block) in function.blocks.iter().enumerate() {
             let id = BlockId(crate::origin::number(number));
-            let mut live = Self::out(&live_in, &block.term);
+            let mut live = Self::out(&live_in, &block.term, data)?;
+            Self::resumed(function, &live_in, &block.term, resumes, &mut live, data)?;
             let mut sets = Vec::new();
-            Self::walk(id, block, skip, &mut live, &mut sets);
+            Self::walk(id, block, skip, &mut live, Some(&mut sets), data)?;
             sets.reverse();
             after.insert(id, sets);
         }
@@ -123,29 +153,61 @@ impl Live {
         })
     }
 
-    fn out(live_in: &BTreeMap<BlockId, Set>, term: &Term) -> Set {
+    fn out(live_in: &BTreeMap<BlockId, Set>, term: &Term, data: &mut Left) -> Result<Set, Refusal> {
         let mut out = Set::new();
         for next in successors(term) {
             if let Some(found) = live_in.get(&next) {
+                pay(data, found.len())?;
                 out.extend(found.iter().copied());
             }
         }
-        out
+        Ok(out)
+    }
+
+    /// The edge a wait adds to its resume while the handler is still whole.
+    fn resumed(
+        function: &Function,
+        live_in: &BTreeMap<BlockId, Set>,
+        term: &Term,
+        resumes: Option<&[BlockId]>,
+        out: &mut Set,
+        data: &mut Left,
+    ) -> Result<(), Refusal> {
+        let (Term::Wait { part, .. }, Some(entries)) = (term, resumes) else {
+            return Ok(());
+        };
+        let next = part
+            .checked_sub(1)
+            .and_then(|at| usize::try_from(at).ok())
+            .and_then(|at| entries.get(at).copied())
+            .filter(|next| function.block(*next).is_some())
+            .ok_or(Refusal::internal("a wait without a resume"))?;
+        if let Some(found) = live_in.get(&next) {
+            pay(data, found.len())?;
+            out.extend(found.iter().copied());
+        }
+        Ok(())
     }
 
     /// Step backward over a block from the live-out set `live`, collecting
-    /// the set live after each statement (last statement first).
+    /// into `sets`, when asked, the set live after each statement (last
+    /// statement first).
     fn walk(
         id: BlockId,
         block: &crate::ir::Block,
         skip: &Skip,
         live: &mut Set,
-        sets: &mut Vec<Set>,
-    ) {
+        mut sets: Option<&mut Vec<Set>>,
+        data: &mut Left,
+    ) -> Result<(), Refusal> {
         live.extend(locals(&term_atoms(&block.term)));
         live.extend(captured(&block.term));
         for (at, stmt) in block.stmts.iter().enumerate().rev() {
-            sets.push(live.clone());
+            pay(data, 1)?;
+            if let Some(sets) = sets.as_deref_mut() {
+                pay(data, live.len())?;
+                sets.push(live.clone());
+            }
             if skip.contains(&(id, at)) {
                 continue;
             }
@@ -154,6 +216,7 @@ impl Live {
             }
             live.extend(locals(&atoms_of(stmt)));
         }
+        Ok(())
     }
 
     pub fn entry(&self, block: BlockId) -> Option<&Set> {
@@ -163,6 +226,30 @@ impl Live {
     /// The locals live after statement `index` of `block`.
     pub fn after(&self, block: BlockId, index: usize) -> Option<&Set> {
         self.after.get(&block)?.get(index)
+    }
+}
+
+/// Every block, those execution reaches with what they lead to first. A
+/// backward analysis in this order settles in a few passes however long the
+/// chains are; in the order the blocks were made it takes one pass per block.
+fn settling(function: &Function) -> Result<Vec<BlockId>, Refusal> {
+    let mut order = reverse_postorder(function)?;
+    order.reverse();
+    let reached: BTreeSet<BlockId> = order.iter().copied().collect();
+    let every = (0..function.blocks.len()).rev();
+    order.extend(
+        every
+            .map(|number| BlockId(crate::origin::number(number)))
+            .filter(|id| !reached.contains(id)),
+    );
+    Ok(order)
+}
+
+fn pay(data: &mut Left, entries: usize) -> Result<(), Refusal> {
+    if data.take(entries) {
+        Ok(())
+    } else {
+        Err(Refusal::new(Reason::TooLarge))
     }
 }
 

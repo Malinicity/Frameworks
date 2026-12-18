@@ -8,17 +8,19 @@
 
 pub(super) mod project;
 mod report;
+mod sites;
 #[cfg(test)]
 mod tests;
 mod worker;
 
-use super::build::{Line, Target};
+use super::build::{Destination, Line, Source, Target};
+use super::workspace::Workspace;
 use super::{Message, Studio};
 use builder::Level;
 use debugger::{Launch, Stop};
 use iced::Task;
 use iced::futures::channel::oneshot;
-use project::Site;
+use sites::Sites;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -55,16 +57,18 @@ pub struct Place {
     pub(in crate::studio) function: Option<String>,
     pub(in crate::studio) position: Option<String>,
     pub(in crate::studio) instance: Option<u64>,
-    pub(in crate::studio) target: Option<Target>,
+    /// The nodes the stopped line stands for; one, except where the code of
+    /// two nodes was written as one line.
+    pub(in crate::studio) targets: Vec<Target>,
 }
 
 pub struct State {
     standing: Standing,
     token: u64,
     worker: Option<Handle>,
-    sites: Vec<Site>,
-    /// The revision of the document the running game was built from.
-    revision: u64,
+    sites: Arc<Sites>,
+    /// What the running game was built from.
+    built: Option<Source>,
     pub(in crate::studio) stopped: Option<Place>,
     /// Instances that reached a breakpoint of this run, oldest first.
     pub(in crate::studio) instances: Vec<u64>,
@@ -82,8 +86,8 @@ impl State {
             standing: Standing::Idle,
             token: 0,
             worker: None,
-            sites: Vec::new(),
-            revision: 0,
+            sites: Arc::default(),
+            built: None,
             stopped: None,
             instances: Vec::new(),
             only: None,
@@ -113,8 +117,12 @@ impl State {
     }
 
     /// Whether the running game was built from an earlier document.
-    pub(in crate::studio) fn stale(&self, revision: u64) -> bool {
-        self.worker.is_some() && self.revision != revision
+    pub(in crate::studio) fn stale(&self, workspace: &Workspace) -> bool {
+        self.worker.is_some()
+            && self
+                .built
+                .as_ref()
+                .is_some_and(|source| !workspace.unchanged(source))
     }
 
     #[cfg(test)]
@@ -141,18 +149,6 @@ impl State {
             Standing::Running => "Godot 4.8 (Running)",
             Standing::Stopped => "Godot 4.8 (Stopped)",
         }
-    }
-
-    /// The generated files that hold the code of nodes: the only places a
-    /// stop is of any use.
-    fn scope(&self) -> Vec<String> {
-        let mut files: Vec<String> = Vec::new();
-        for site in &self.sites {
-            if !files.contains(&site.file) {
-                files.push(site.file.clone());
-            }
-        }
-        files
     }
 
     fn end(&mut self) {
@@ -233,9 +229,9 @@ impl Studio {
         }
     }
 
-    /// Run the build that was just made.
-    pub(super) fn launch_run(&mut self) -> Task<Message> {
-        let launched = self.start_session();
+    /// Run the build that was just installed as `library`.
+    pub(super) fn launch_run(&mut self, library: PathBuf) -> Task<Message> {
+        let launched = self.start_session(library);
         match launched {
             Ok(task) => task,
             Err(why) => {
@@ -251,21 +247,28 @@ impl Studio {
         }
     }
 
-    fn start_session(&mut self) -> Result<Task<Message>, String> {
-        let engine = project::engine(self.prefs.engine.as_deref()).map_err(String::from)?;
-        let state = super::build::store_root()
-            .and_then(|root| root.parent().map(std::path::Path::to_path_buf))
-            .ok_or("There is no state folder to run in")?;
-        let game = project::game(self.prefs.project.as_deref(), state.join("run"))?;
+    /// Start the engine on the project the build was asked for, with what was
+    /// resolved then: nothing is looked up again here.
+    fn start_session(&mut self, library: PathBuf) -> Result<Task<Message>, String> {
         let product = self
             .build
             .product
             .clone()
             .ok_or("There is no built library to run")?;
-        project::prepare(&game, &product.generation).map_err(|error| error.to_string())?;
-        self.run.sites = project::sites(&product.generated, &product.crate_dir);
+        let settings = &product.settings;
+        let Destination::Run(game) = &settings.destination else {
+            return Err(String::from("The build was not made to be run"));
+        };
+        let state = self
+            .build
+            .store
+            .as_deref()
+            .and_then(std::path::Path::parent)
+            .map(std::path::Path::to_path_buf)
+            .ok_or("There is no state folder to run in")?;
+        self.run.sites = Arc::new(Sites::new(&product.generated, &product.crate_dir));
         // A release library keeps public symbols only: no line can be resolved.
-        let debug = product.profile == builder::Profile::Debug;
+        let debug = settings.profile == builder::Profile::Debug;
         let points = if debug {
             self.breakpoints()
         } else {
@@ -274,25 +277,25 @@ impl Studio {
         self.run.log = state.join("engine.log");
         let symbols = product
             .generation
-            .library
+            .library()
             .parent()
             .map(std::path::Path::to_path_buf)
             .ok_or("The library has no folder")?;
         let launch = Launch {
-            program: engine,
+            program: settings.engine.clone(),
             arguments: vec!["--path".into(), game.dir().as_os_str().to_owned()],
             log: self.run.log.clone(),
-            library: String::from("frameworks_game_"),
+            library: Some(library),
             symbols: vec![symbols],
             pause: Arc::new(AtomicBool::new(false)),
         };
-        let worker =
-            Handle::start(launch, points, self.run.scope()).map_err(|error| error.to_string())?;
+        let sites = Arc::clone(&self.run.sites);
+        let worker = Handle::start(launch, points, sites).map_err(|error| error.to_string())?;
         self.run.token += 1;
         self.run.worker = Some(worker);
-        self.run.revision = self.build.stamp;
+        self.run.built = Some(product.source.clone());
         self.run.stopped = None;
-        self.status = match (debug, &game) {
+        self.status = match (debug, game) {
             (false, _) => "Running a release build · breakpoints need a debug build",
             (true, project::Game::Own(_)) => "Running your project · its main scene was started",
             (true, project::Game::Sandbox(_)) => {
@@ -354,7 +357,7 @@ impl Studio {
                     Stop::Exited(_) => return Task::none(),
                 };
                 let place = self.place_of(reason, &frame, instance);
-                let go = place.target.map(Target::message);
+                let go = place.targets.first().copied().map(Target::message);
                 self.run.standing = Standing::Stopped;
                 self.status = "Stopped · the game is held before the node acts";
                 self.dock = super::DockTab::Debugger;

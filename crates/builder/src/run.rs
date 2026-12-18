@@ -1,18 +1,18 @@
-//! Cargo as a subprocess that can be cancelled and never blocks on a pipe.
+//! Cargo and the tools as subprocesses that can be cancelled, never block on a
+//! pipe and never keep more of their output than they can report.
 
 use crate::report::Report;
 use std::io::{self, BufRead, BufReader, Read};
-use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Debug)]
 pub enum Failure {
-    /// Cargo could not be started or waited for.
+    /// The process could not be started or waited for, or took too long.
     Process(io::Error),
-    /// The request was cancelled before Cargo finished.
+    /// The request was cancelled before the process finished.
     Cancelled,
 }
 
@@ -33,40 +33,114 @@ pub struct Output {
     pub exited: bool,
 }
 
-fn cargo() -> Command {
-    match std::env::var_os("CARGO") {
-        Some(program) => Command::new(program),
-        None => Command::new("cargo"),
+/// The most of the unstructured stream that is kept.
+const STDERR: usize = 1 << 20;
+/// The longest message line that is read; a longer one is not a message.
+const LINE: usize = 1 << 20;
+/// The longest a build may run.
+pub const BUILD: Duration = Duration::from_secs(30 * 60);
+
+/// Read `reader` to its end, keeping at most `limit` bytes.
+fn drain(mut reader: impl Read, limit: usize) -> io::Result<String> {
+    let mut kept = Vec::new();
+    let mut buf = [0_u8; 8192];
+    let mut cut = false;
+    loop {
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        let take = n.min(limit.saturating_sub(kept.len()));
+        if let Some(bytes) = buf.get(..take) {
+            kept.extend_from_slice(bytes);
+        }
+        cut |= take < n;
+    }
+    let mut text = String::from_utf8_lossy(&kept).into_owned();
+    if cut {
+        text.push_str("\n[stderr truncated]\n");
+    }
+    Ok(text)
+}
+
+/// Fold Cargo's JSON stream into a report, line by line, to its end.
+fn messages(reader: impl Read) -> io::Result<Report> {
+    let mut reader = BufReader::new(reader);
+    let mut report = Report::default();
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let read = (&mut reader)
+            .take(LINE as u64 + 1)
+            .read_until(b'\n', &mut line)?;
+        if read == 0 {
+            return Ok(report);
+        }
+        if line.len() > LINE {
+            report.incomplete = true;
+            while line.last() != Some(&b'\n') && !line.is_empty() {
+                line.clear();
+                (&mut reader)
+                    .take(LINE as u64)
+                    .read_until(b'\n', &mut line)?;
+            }
+            continue;
+        }
+        report.line(String::from_utf8_lossy(&line).trim_end());
     }
 }
 
-/// Run `cargo` with `arguments` in `dir`, parsing its JSON stream. `engine`,
-/// when given, is the executable the engine bindings are generated from:
-/// it stands in for the environment variable that otherwise names it.
-///
-/// Both streams are drained while the process runs, so a chatty build cannot
-/// fill a pipe and stall. `cancel` is looked at between short waits; when it
-/// is set the process is killed and reaped before this returns.
-pub fn run(
-    dir: &Path,
-    target: &Path,
-    arguments: &[&str],
-    engine: Option<&Path>,
-    cancel: &AtomicBool,
-) -> Result<Output, Failure> {
-    let mut command = cargo();
-    if let Some(engine) = engine {
-        command.env(crate::environment::ENGINE, engine);
+fn stop(child: &mut Child) -> io::Result<()> {
+    // A process that already ended cannot be killed, and needs no kill; one
+    // still running after a refused kill is not stopped, and the caller says
+    // so instead of claiming it.
+    if let Err(error) = child.kill()
+        && child.try_wait()?.is_none()
+    {
+        return Err(error);
     }
+    child.wait()?;
+    Ok(())
+}
+
+/// Wait for `child`, looking at `cancel` and the clock between short waits.
+/// It is killed and reaped before this returns an error.
+fn supervise(child: &mut Child, cancel: &AtomicBool, limit: Duration) -> Result<bool, Failure> {
+    let started = Instant::now();
+    loop {
+        if cancel.load(Ordering::Acquire) {
+            stop(child)?;
+            return Err(Failure::Cancelled);
+        }
+        if started.elapsed() > limit {
+            stop(child)?;
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "a process took too long").into());
+        }
+        match child.try_wait()? {
+            Some(status) => return Ok(status.success()),
+            None => thread::sleep(Duration::from_millis(20)),
+        }
+    }
+}
+
+fn joined<T>(reader: thread::JoinHandle<io::Result<T>>) -> io::Result<T> {
+    reader
+        .join()
+        .map_err(|_| io::Error::other("stream reader failed"))?
+}
+
+fn piped(command: &mut Command) -> io::Result<Child> {
     command
-        .args(arguments)
-        .current_dir(dir)
-        .env("CARGO_TARGET_DIR", target)
-        .env("CARGO_TERM_COLOR", "never")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn()?;
+        .stderr(Stdio::piped())
+        .spawn()
+}
+
+/// Run a Cargo command, parsing its JSON stream. Both streams are drained
+/// while the process runs, so a chatty build cannot fill a pipe and stall.
+pub fn run(mut command: Command, cancel: &AtomicBool) -> Result<Output, Failure> {
+    let mut child = piped(&mut command)?;
     let stdout = child
         .stdout
         .take()
@@ -75,47 +149,49 @@ pub fn run(
         .stderr
         .take()
         .ok_or_else(|| io::Error::other("no stderr"))?;
-    let messages = thread::spawn(move || {
-        let mut report = Report::default();
-        for line in BufReader::new(stdout).lines() {
-            report.line(&line?);
-        }
-        Ok::<Report, io::Error>(report)
-    });
-    let errors = thread::spawn(move || {
-        let mut text = String::new();
-        if let Err(error) = BufReader::new(stderr).read_to_string(&mut text) {
-            text.push_str(&error.to_string());
-        }
-        text
-    });
-    let outcome = loop {
-        if cancel.load(Ordering::Acquire) {
-            // A process that already ended cannot be killed, and needs no kill; one
-            // that is still running after a refused kill is not canceled, and the
-            // build says so instead of claiming it.
-            if let Err(error) = child.kill()
-                && child.try_wait()?.is_none()
-            {
-                return Err(error.into());
-            }
-            child.wait()?;
-            break Err(Failure::Cancelled);
-        }
-        match child.try_wait()? {
-            Some(status) => break Ok(status.success()),
-            None => thread::sleep(Duration::from_millis(20)),
-        }
-    };
-    let report = messages
-        .join()
-        .map_err(|_| io::Error::other("stream reader failed"))??;
-    let stderr = errors
-        .join()
-        .map_err(|_| io::Error::other("stream reader failed"))?;
-    outcome.map(|exited| Output {
-        report,
-        stderr,
-        exited,
+    let report = thread::spawn(move || messages(stdout));
+    let errors = thread::spawn(move || drain(stderr, STDERR));
+    let outcome = supervise(&mut child, cancel, BUILD);
+    let report = joined(report);
+    let stderr = joined(errors);
+    Ok(Output {
+        exited: outcome?,
+        report: report?,
+        stderr: stderr?,
+    })
+}
+
+/// What a tool answered: whether it exited successfully and both streams.
+pub struct Answer {
+    pub success: bool,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+/// Run a tool that answers on its standard streams, within `limit`.
+pub fn capture(
+    mut command: Command,
+    cancel: &AtomicBool,
+    limit: Duration,
+) -> Result<Answer, Failure> {
+    let mut child = piped(&mut command)?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| io::Error::other("no stdout"))?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| io::Error::other("no stderr"))?;
+    let answer = thread::spawn(move || drain(stdout, STDERR));
+    let errors = thread::spawn(move || drain(stderr, STDERR));
+    let outcome = supervise(&mut child, cancel, limit);
+    let answer = joined(answer);
+    let errors = joined(errors);
+    let success = outcome?;
+    Ok(Answer {
+        success,
+        stdout: answer?,
+        stderr: errors?,
     })
 }

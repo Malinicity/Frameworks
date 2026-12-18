@@ -1587,3 +1587,83 @@ Audit 17, final tree: `cargo test --locked --workspace --no-fail-fast` with the 
 Audit 18 (the generated-code lint allowances, a canon 3.1 gap carried into step 5): the Audit 17 paragraph above called the allowances a known limit outside the exit. Re-reading canon 3.1 ("do not alter warnings or lints to make generated code compile or load; build it under strict policies and fix causes") and 13.1 step 9 ("warnings as errors") shows that it was a gap, and it is fixed here instead of being recorded. Causes confirmed and fixed: every local was written `let mut` and every store kept (`unused_mut`, `unused_assignments`, `unused_variables`); fixed `use` lines and uncalled helpers in the support and collection templates (`unused_imports`, `dead_code`); mangled names such as `Gate_0_526` (`non_camel_case_types`, `non_snake_case`). Changes: `crates/compiler/src/emit/stores.rs` (plan of stores, reads and mutability over the liveness of `live.rs`, which now also treats the locals a wait captures as read at the wait), `emit/imports.rs` (imports chosen from the text of each module), `emit/names.rs` (cased names), `emit/fuse.rs` (the in-place push split into detection and writing so the plan can see it), public `collections` and `support` modules, `[lints.rust] warnings = "deny"` in the generated manifest, and `#[func(rename = ...)]` for engine names that are not snake case. A signal whose name is not snake case is now refused with `FC0015` (a limit, tested). Evidence: before the fix the strict debug build failed with 3 `unused_imports` errors and 6 naming errors after the per-function ones were already gone; after it `the_debug_library_runs_in_the_engine_as_the_graph_says` passes under `warnings = "deny"`. The fix removed 400 never-read locals from the `heavy` fixture's frames, so `recursion_with_large_frames_faults_on_the_stack_margin_and_the_engine_keeps_running` failed with a depth fault instead of a stack fault (an honest result: unread locals are no longer in the frame); the fixture now reads each of its 400 variables after the recursive call and the test passes again. New tests: `the_generated_crate_is_built_with_warnings_denied_and_relaxes_no_lint`, `a_signal_named_otherwise_than_in_snake_case_is_refused`, and the corpus carries a function named `Loud` that is built under the strict policy. Gates on this tree: `cargo fmt --all -- --check` clean, `cargo lint` exit 0, `cargo xtask visual` exit 0.
 
 Audit 18, final tree: `cargo build --locked -p editor` exit 0; `cargo test --locked --workspace --no-fail-fast` with the engine binary set: exit 0, 35 suites, 954 passed, 0 failed, no `FAILED` or `panicked` line (`artifacts/retest/aot/audit18-workspace.log`). The two extra tests are the ones added in Audit 18; the paired performance test (generated code against handwritten Rust) ran on the new emitted shape and passed. The three gates of Audit 18 (`cargo fmt --all -- --check`, `cargo lint`, `cargo xtask visual`) ran before the documentation edits only. Still open and unchanged: Watches, Call Stack and Profiler (canon phase 9), inheritance and document-level state and signals (FC0010 to FC0012), the other limits listed in Audit 17.
+
+## AOT fixes specification (2026-12-18)
+
+Base revision: `6433c10`. Scope: the twelve stages of the AOT fixes specification. This section is updated as each stage closes.
+
+### Stages 1 to 6
+
+- Stages 1 to 4: installation is transactional and refuses links; publication and activation check the generation again; the engine loads a copy of each library and must see the surface it promises before it is published or activated; a build carries its request identity.
+- Stage 5: pure results are recomputed per arrival and shared within one; a producer shared with a deferred side is kept in a `Maybe` cell. `a_producer_shared_with_a_side_runs_exactly_once` counts the runs in the engine.
+- Stage 6: compilation budgets (`compiler/src/limits.rs`), iterative structuring, a bounded output, and a frame estimate asked for before every call. Edge tests are in `compiler/src/limits/tests.rs`; `deep_recursions_of_every_shape_fault_and_the_next_call_is_served` covers four hundred live integers, a structure by value and a reentrant signal.
+
+Frame limit: the specification proposes 128 KiB. The corpus keeps a recursion with 400 live texts, which the model counts as 221,888 bytes, so the limit is 256 KiB, a quarter of the stack margin. Measured prologues against the estimate, in bytes:
+
+| Function | Estimate | Debug prologue | Release prologue |
+|---|---|---|---|
+| `heavy` (400 texts) | 221,888 | 29,440 | under 1 KiB |
+| `spread` (400 integers) | 68,544 | 21,104 | under 1 KiB |
+| `carry` (512-byte structure) | 37,120 | 2,352 | 576 |
+
+The estimate is a model with a wide margin, not a bound that rustc promises.
+
+### Defects found while closing these stages
+
+- A store's programs share one target directory and one library name, and Cargo decides what to rebuild by file age. Building program A again after program B published B's library as A. Reproduced by `a_program_built_again_after_another_is_built_from_its_own_sources` (`ADD 1005` instead of `ADD 5`); fixed by making the sources about to be built the newest and by keeping intermediates inside the store's own target directory.
+- Liveness iterated blocks forwards and needed about 400 passes over the largest function; it now follows postorder.
+
+### Test run time
+
+Before: the compiler suite took 256 s and the builder native suite about 1,240 s, mostly compiling the same document in every test and `gdext` once per test store. Changes: the corpus is declared and compiled once per test process, `visual` and `compiler` are optimized in the dev profile, engine tests share one store per profile and keep what Cargo built, and engines run side by side.
+
+### Stages 7 to 10
+
+- Stage 7: the verifier checks waits against their resumption parts and switches against their cases (`compiler/src/verify/resume.rs`, `verify/tests/waits.rs`); what a continuation needs is captured through every branch (`a_value_saved_before_two_waits_is_the_one_read_after_them`).
+- Stage 8: a wait is paid only by advances of its owner, a signal wakes what waits for it once, receivers and owners are checked after a call, and the engine can ask what became of the call that just returned (`compiler/tests/waits.rs`, five native tests in `builder/tests/native.rs`).
+- Stage 9: generated modules import what their code needs and nothing their literals mention, authored names that collide with generated ones are refused at the declaration, and the 450-line limit and the lint searches cover `.rs.tmpl`.
+- Stage 10: the map keeps byte spans, receiver role, stop flag and occurrence (output schema 3); breakpoints group every place a node was written, macro nodes stop in every expansion, only the installed library is debugged, a step reports a breakpoint it runs over, and compiler diagnostics keep secondary places and children.
+
+### Stage 11: cost, allocations and export
+
+The harness writes raw samples; the outer test reads them strictly (31 rounds per series, 279 rows, equal results, positive times) and computes the percentiles. Parser tests refuse a repeated, missing or cut row and keep a single allocation visible. Raw samples: `artifacts/retest/aot/perf-samples.tsv`; summary: `perf-summary.txt`. i7-14700F, Windows "Balanced" power plan, the desktop applications in use left running, one run.
+
+| Series | p50 generated / handwritten | p95 ratio | p99 ratio |
+|---|---|---|---|
+| poly | 1.137 / 1.145 ns, 0.993 | 0.985 | 0.986 |
+| count | 0.191 / 0.190 ns, 1.002 | 0.993 | 0.986 |
+| calls | 2.721 / 2.662 ns, 1.022 | 1.028 | 1.052 |
+| fill 1k | 0.880 / 0.887 ns, 0.992 | 0.880 | 0.932 |
+| fill 10k | 0.611 / 0.612 ns, 0.999 | **1.134** | 2.394 |
+| control: calls without the contract | 2.737 / 0.843 ns, 3.248 | 3.125 | 3.061 |
+| control: fill 10k same error type | 0.611 / 0.614 ns, 0.996 | 0.986 | 1.279 |
+| control: fill 1k without the checks | 0.880 / 0.896 ns, 0.982 | 1.002 | 0.556 |
+| control: fill 10k without the checks | 0.632 / 0.618 ns, 1.023 | 0.992 | 0.386 |
+
+This is the run of the full suite (`perf-samples.tsv`). Every median is within +5 %. `fill 10k` is over the p95 goal of +10 % in this run: three of its 31 generated samples were slow (rounds 7, 8 and 28). An earlier full run of the same harness gave p95 ratio 1.018, and three runs of that series alone (`perf-fill10k-alone-*.tsv`, never accepted as the measurement) gave 0.928, 1.024 and 1.011. The difference is not reproduced, and the goal is not claimed as met in every run. p99 is the slowest of 31 samples. Allocations are equal on both sides: none for `poly`, `count` and `calls`; 9 per call of `fill 1k` and 13 per call of `fill 10k`.
+
+Stage times of the behaviour corpus (dev profile, throwaway test, not kept): capture 2.5 ms, lowering 28 ms, verification 24 ms, emission 67 ms, indexing 0.17 ms. A new one-function program: Cargo and load proof 2.1 s, cached 0.46 s, installation 85 ms, engine run to exit 0.16 s.
+
+Export (`builder/tests/export.rs`, official 4.8.stable templates): the corpus is built, installed and exported in debug and release, the packaged library is byte for byte the built one, the project is moved away, and the game prints the expected lines with exactly one `Overflow` whose site is a node of the graph. Import 1.9 s, export 2.1 s, run under 1 s, in each profile.
+
+### Editor check on disposable projects
+
+`artifacts/retest/aot/gui-check.log`: run in project A (its other addon kept), breakpoint after changing the target to B, navigation from a diagnostic, cancellation of a Release build, sandbox run and Stop. Not covered: a document with imports and the label of an accepted Compile. While the game was held at a breakpoint a screen-control call of the automation tool hung; the cause was not investigated.
+
+### Corrections to the closure matrix above (made against `6433c10`)
+
+- Symbols: the PDB stays in the store and is given to the debugger; only the DLL is copied into the game.
+- `cargo xtask visual` runs the tests of `visual`, `editor` and `xtask`. For `compiler`, `builder` and `debugger` it only checks the size of the sources; their behaviour is proven by the workspace suite.
+- The load proof shows that a copy of the library loads in a private project and exposes the promised surface. It does not show how the user's game behaves, where another plugin can still conflict.
+- Allocations: the "0 vs 0" of the `fill` rows was wrong. The list allocates equally on both sides, the figures above.
+- Percentiles: the tables above this section are earlier runs; the current ones are those of stage 11.
+- Re-evaluation: a pure node is worked out once per arrival. A producer shared with a skipped operand is kept in a cell, not worked out again because it is pure.
+
+### Known limits
+
+- A breakpoint on a `Branch` node has no line of its own in the generated code and is ignored without a message. This predates this work.
+- The positions of a launch are those of the generation that was launched; editing the document while it runs is not tested separately.
+
+### Gates
+
+`artifacts/retest/aot/final-gates.log`: `git diff --check`, `cargo fmt --all -- --check`, `cargo xtask visual`, `cargo lint` and `cargo build --locked -p editor` exit 0. `cargo test --locked --workspace --all-features`: 38 suites, 286 s, 1020 passed and 5 failed, all in `builder/tests/store.rs`, whose helper searched for a generated line that is now written differently. Only that file changed afterwards; run alone it passes 7 of 7, and lint and format still pass. The source digest before and after the suite was the same.

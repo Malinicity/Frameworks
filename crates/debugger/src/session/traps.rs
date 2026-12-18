@@ -1,0 +1,178 @@
+//! The bytes patched into the process: one trap for each address, whoever
+//! asked for it.
+
+use super::{INT3, Session};
+use crate::sys;
+use crate::{Breakpoint, Error, ReceiverRole};
+use std::ops::Range;
+
+/// One patched instruction.
+pub(super) struct Trap {
+    /// The byte the trap covers.
+    original: u8,
+    armed: bool,
+    /// The breakpoints that stand here, in the order they were resolved.
+    logical: Vec<usize>,
+    /// Steps that are running to here.
+    borrowed: u32,
+    /// What the positions that stand here agree the frame keeps.
+    role: ReceiverRole,
+}
+
+impl Session {
+    /// Whether a trap is in place at `address`.
+    pub(super) fn armed(&self, address: u64) -> bool {
+        self.traps.get(&address).is_some_and(|trap| trap.armed)
+    }
+
+    /// The first breakpoint asked for at the armed trap at `address`.
+    pub(super) fn asked_at(&self, address: u64) -> Option<usize> {
+        let trap = self.traps.get(&address).filter(|trap| trap.armed)?;
+        trap.logical.first().copied()
+    }
+
+    /// The byte a trap at `address` hides.
+    pub(super) fn hidden(&self, address: u64) -> Option<u8> {
+        let trap = self.traps.get(&address).filter(|trap| trap.armed)?;
+        Some(trap.original)
+    }
+
+    pub(super) fn role_at(&self, address: u64) -> ReceiverRole {
+        match self.traps.get(&address) {
+            Some(trap) => trap.role,
+            None => ReceiverRole::Unavailable,
+        }
+    }
+
+    /// Put the breakpoints of `indices` into the code. Every address is found
+    /// before any is patched, and a failure lifts what was patched here.
+    pub(super) fn resolve(&mut self, indices: Range<usize>) -> Result<(), Error> {
+        let mut found: Vec<(u64, usize, ReceiverRole)> = Vec::new();
+        for index in indices {
+            let Some(writings) = self.points.get(index) else {
+                continue;
+            };
+            let before = found.len();
+            for places in writings {
+                let first = places.iter().find_map(|place| {
+                    let address = self.address_of(place)?;
+                    Some((address, index, place.role))
+                });
+                found.extend(first);
+            }
+            let asked = writings.first().and_then(|places| places.first());
+            if let Some(first) = asked.filter(|_| found.len() == before) {
+                return Err(Error::NotExecutable(first.clone()));
+            }
+        }
+        let mut patched = Vec::new();
+        for (address, index, role) in found {
+            match self.claim(address, index, role) {
+                Ok(true) => patched.push(address),
+                Ok(false) => {}
+                Err(error) => {
+                    for address in patched {
+                        drop(self.set_armed(address, false));
+                        self.traps.remove(&address);
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The address of the code on exactly this line of the loaded library.
+    fn address_of(&self, place: &Breakpoint) -> Option<u64> {
+        let found = sys::address_of(self.process, &place.file, place.line);
+        let exact = found.filter(|(_, line)| *line == place.line);
+        exact.map(|(address, _)| address)
+    }
+
+    /// Note that breakpoint `index` stands at `address`, patching it when it
+    /// is the first to ask; whether it was patched now.
+    fn claim(&mut self, address: u64, index: usize, role: ReceiverRole) -> Result<bool, Error> {
+        if let Some(trap) = self.traps.get_mut(&address) {
+            // A step's own trap takes the role of the first to ask for it.
+            let first = trap.logical.is_empty();
+            trap.role = match (first, trap.role == role) {
+                (true, _) => role,
+                (false, true) => role,
+                (false, false) => ReceiverRole::Unavailable,
+            };
+            if !trap.logical.contains(&index) {
+                trap.logical.push(index);
+            }
+            return Ok(false);
+        }
+        let trap = self.patch(address)?;
+        let held = Trap {
+            logical: vec![index],
+            role,
+            ..trap
+        };
+        self.traps.insert(address, held);
+        Ok(true)
+    }
+
+    /// Write a trap over the instruction at `address`. One that is already a
+    /// trap belongs to someone else and is not claimed.
+    fn patch(&self, address: u64) -> Result<Trap, Error> {
+        let mut byte = 0u8;
+        sys::read(self.process, address, std::slice::from_mut(&mut byte))?;
+        if byte == INT3 {
+            let why = String::from("the code already holds a trap of its own");
+            return Err(Error::NoSymbols(why));
+        }
+        sys::write(self.process, address, &[INT3])?;
+        Ok(Trap {
+            original: byte,
+            armed: true,
+            logical: Vec::new(),
+            borrowed: 0,
+            role: ReceiverRole::Unavailable,
+        })
+    }
+
+    pub(super) fn set_armed(&mut self, address: u64, armed: bool) -> Result<(), Error> {
+        let process = self.process;
+        let Some(trap) = self.traps.get_mut(&address) else {
+            return Ok(());
+        };
+        let byte = if armed { INT3 } else { trap.original };
+        sys::write(process, address, &[byte])?;
+        trap.armed = armed;
+        Ok(())
+    }
+
+    /// A trap at `address` for the time of one step.
+    pub(super) fn borrow_trap(&mut self, address: u64) -> Result<(), Error> {
+        if !self.traps.contains_key(&address) {
+            let trap = self.patch(address)?;
+            self.traps.insert(address, trap);
+        }
+        if let Some(trap) = self.traps.get_mut(&address) {
+            trap.borrowed = trap.borrowed.saturating_add(1);
+        }
+        Ok(())
+    }
+
+    /// The step is over: the byte goes back when nobody else stands there.
+    pub(super) fn return_trap(&mut self, address: u64) -> Result<(), Error> {
+        let Some(trap) = self.traps.get_mut(&address) else {
+            return Ok(());
+        };
+        trap.borrowed = trap.borrowed.saturating_sub(1);
+        if trap.borrowed > 0 || !trap.logical.is_empty() {
+            return Ok(());
+        }
+        if self.ended.is_none() {
+            self.set_armed(address, false)?;
+        }
+        self.traps.remove(&address);
+        if self.rearm == Some(address) {
+            self.rearm = None;
+        }
+        Ok(())
+    }
+}

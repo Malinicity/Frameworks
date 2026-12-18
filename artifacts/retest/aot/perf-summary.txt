@@ -1,0 +1,54 @@
+poly
+  p50: generated 1.137 ns, handwritten 1.145 ns, ratio 0.993
+  p95: generated 1.202 ns, handwritten 1.221 ns, ratio 0.985
+  p99: generated 1.219 ns, handwritten 1.236 ns, ratio 0.986
+  allocations generated: sum 0 min 0 max 0 per call 0 per unit 0 raw 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+  allocations handwritten: sum 0 min 0 max 0 per call 0 per unit 0 raw 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+count
+  p50: generated 0.191 ns, handwritten 0.190 ns, ratio 1.002
+  p95: generated 0.206 ns, handwritten 0.208 ns, ratio 0.993
+  p99: generated 0.208 ns, handwritten 0.211 ns, ratio 0.986
+  allocations generated: sum 0 min 0 max 0 per call 0 per unit 0 raw 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+  allocations handwritten: sum 0 min 0 max 0 per call 0 per unit 0 raw 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+calls
+  p50: generated 2.721 ns, handwritten 2.662 ns, ratio 1.022
+  p95: generated 2.799 ns, handwritten 2.722 ns, ratio 1.028
+  p99: generated 2.893 ns, handwritten 2.751 ns, ratio 1.052
+  allocations generated: sum 0 min 0 max 0 per call 0 per unit 0 raw 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+  allocations handwritten: sum 0 min 0 max 0 per call 0 per unit 0 raw 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+calls without the contract
+  p50: generated 2.737 ns, handwritten 0.843 ns, ratio 3.248
+  p95: generated 2.819 ns, handwritten 0.902 ns, ratio 3.125
+  p99: generated 2.834 ns, handwritten 0.926 ns, ratio 3.061
+  allocations generated: sum 0 min 0 max 0 per call 0 per unit 0 raw 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+  allocations handwritten: sum 0 min 0 max 0 per call 0 per unit 0 raw 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+fill 1k
+  p50: generated 0.880 ns, handwritten 0.887 ns, ratio 0.992
+  p95: generated 0.905 ns, handwritten 1.028 ns, ratio 0.880
+  p99: generated 0.966 ns, handwritten 1.036 ns, ratio 0.932
+  allocations generated: sum 55800 min 1800 max 1800 per call 9 per unit 0.009 raw 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800
+  allocations handwritten: sum 55800 min 1800 max 1800 per call 9 per unit 0.009 raw 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800
+fill 10k
+  p50: generated 0.611 ns, handwritten 0.612 ns, ratio 0.999
+  p95: generated 0.767 ns, handwritten 0.676 ns, ratio 1.134
+  p99: generated 1.870 ns, handwritten 0.781 ns, ratio 2.394
+  allocations generated: sum 8060 min 260 max 260 per call 13 per unit 0.0013 raw 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260
+  allocations handwritten: sum 8060 min 260 max 260 per call 13 per unit 0.0013 raw 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260
+fill 10k same error type
+  p50: generated 0.611 ns, handwritten 0.614 ns, ratio 0.996
+  p95: generated 0.636 ns, handwritten 0.645 ns, ratio 0.986
+  p99: generated 0.828 ns, handwritten 0.648 ns, ratio 1.279
+  allocations generated: sum 8060 min 260 max 260 per call 13 per unit 0.0013 raw 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260
+  allocations handwritten: sum 8060 min 260 max 260 per call 13 per unit 0.0013 raw 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260
+fill 1k without the checks
+  p50: generated 0.880 ns, handwritten 0.896 ns, ratio 0.982
+  p95: generated 1.102 ns, handwritten 1.099 ns, ratio 1.002
+  p99: generated 1.115 ns, handwritten 2.005 ns, ratio 0.556
+  allocations generated: sum 55800 min 1800 max 1800 per call 9 per unit 0.009 raw 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800
+  allocations handwritten: sum 55800 min 1800 max 1800 per call 9 per unit 0.009 raw 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800
+fill 10k without the checks
+  p50: generated 0.632 ns, handwritten 0.618 ns, ratio 1.023
+  p95: generated 0.650 ns, handwritten 0.655 ns, ratio 0.992
+  p99: generated 0.665 ns, handwritten 1.723 ns, ratio 0.386
+  allocations generated: sum 8060 min 260 max 260 per call 13 per unit 0.0013 raw 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260
+  allocations handwritten: sum 8060 min 260 max 260 per call 13 per unit 0.0013 raw 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260 260

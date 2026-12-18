@@ -5,6 +5,7 @@
 //! it, through every macro use that expanded it. Code that stands for no node
 //! says what it stands for instead of borrowing a node's identity.
 
+use std::collections::BTreeMap;
 use visual::document::{DocumentId, GraphId};
 use visual::graph::{NodeId, SymbolId};
 
@@ -71,19 +72,20 @@ impl Origin {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Sites {
     origins: Vec<Origin>,
+    /// Where each origin is, so that asking again does not search. Its order
+    /// numbers nothing.
+    index: BTreeMap<Origin, SiteId>,
 }
 
 impl Sites {
     pub fn intern(&mut self, origin: Origin) -> SiteId {
-        let found = self.origins.iter().position(|known| *known == origin);
-        let index = match found {
-            Some(index) => index,
-            None => {
-                self.origins.push(origin);
-                self.origins.len() - 1
-            }
-        };
-        SiteId(number(index))
+        if let Some(id) = self.index.get(&origin) {
+            return *id;
+        }
+        let id = SiteId(number(self.origins.len()));
+        self.index.insert(origin.clone(), id);
+        self.origins.push(origin);
+        id
     }
 
     pub fn get(&self, site: SiteId) -> Option<&Origin> {
@@ -105,14 +107,32 @@ impl Sites {
     }
 }
 
+/// What the frame at a line keeps of the instance its function runs for.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ReceiverRole {
+    /// The function runs for no instance.
+    #[default]
+    Free,
+    /// The instance is in the parameter `p0` of the frame.
+    Receiver,
+    /// It runs for an instance the frame does not keep.
+    Unavailable,
+}
+
 /// One range of emitted text and the site that produced it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Span {
     pub file: u32,
-    /// UTF-8 byte offsets into the emitted file.
+    /// UTF-8 byte offsets into the emitted file: from `start` up to `end`,
+    /// which is not part of it.
     pub start: u32,
     pub end: u32,
     pub site: SiteId,
+    pub role: ReceiverRole,
+    /// Whether execution can be stopped here.
+    pub stop: bool,
+    /// Which emission of its statement this is, within its file.
+    pub occurrence: u32,
 }
 
 /// The map of one generated artifact. It belongs to the exact bytes it was
@@ -137,10 +157,7 @@ pub(crate) fn number(index: usize) -> u32 {
 impl Map {
     /// The origin of a site by the number generated code reports.
     pub fn origin(&self, site: u32) -> Option<&Origin> {
-        self.sites
-            .iter()
-            .find(|(id, _)| id.number() == site)
-            .map(|(_, origin)| origin)
+        self.sites.get(SiteId(site))
     }
 
     /// The site of the narrowest span of `file` that holds byte `offset`.
@@ -148,7 +165,7 @@ impl Map {
         let holding = self
             .spans
             .iter()
-            .filter(|span| span.file == file && span.start <= offset && offset <= span.end);
+            .filter(|span| span.file == file && span.start <= offset && offset < span.end);
         holding
             .min_by_key(|span| span.end - span.start)
             .map(|span| span.site)

@@ -1,0 +1,29 @@
+source digest before 923408EC939B19C48643C6AE46C460EF77AAED55D3E9D5DEC79E810546249D00
+## cargo test --locked --workspace --all-features
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.31s
+     Running unittests src\lib.rs (target\debug\build\builder/e92b18e702c607fe\out\builder-e92b18e702c607fe.exe)
+
+running 17 tests
+test tests::a_diagnostic_without_a_span_is_kept_and_unplaced ... ok
+test tests::a_build_is_identified_by_its_meaning_contract_profile_lockfile_and_environment ... ok
+test tests::a_build_is_not_a_success_without_its_finishing_evidence ... ok
+test install::tests::registration_keeps_foreign_lines_and_their_endings_and_happens_once ... ok
+test tests::escapes_decode_to_the_characters_they_name ... ok
+test tests::broken_text_is_refused_instead_of_guessed ... ok
+test tests::only_the_game_crates_own_library_is_the_artifact ... ok
+test tests::a_diagnostic_keeps_its_primary_span_in_utf8_bytes_and_its_full_text ... ok
+test tests::secondary_spans_and_children_are_kept_with_their_own_places ... ok
+test tests::what_cargo_adds_later_is_tolerated ... ok
+test tests::opening_a_store_discards_only_its_own_abandoned_staging ... ok
+test install::tests::a_list_someone_else_changes_during_an_installation_is_kept ... ok
+test probe::load::tests::an_engine_that_exits_without_a_receipt_proves_nothing ... ok
+test install::tests::a_first_installation_cut_anywhere_can_be_made_again ... ok
+test tests::an_engine_is_identified_by_its_bytes_and_must_be_4_8 ... ok
+test tests::a_process_that_failed_is_not_a_success_even_without_an_error_message ... ok
+test install::tests::a_cut_after_any_publication_is_repaired_by_the_next_installation ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+     Running tests\cancel.rs (target\debug\build\builder/f9f209818454a5e0\out\cancel-f9f209818454a5e0.exe)
+
+running 1 test

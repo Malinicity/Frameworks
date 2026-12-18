@@ -145,6 +145,19 @@ impl<'p> Names<'p> {
         self.camel_named(text(name), id)
     }
 
+    /// The names by which another module reaches a declared type or class.
+    pub fn structure_path(&self, id: Qual) -> String {
+        ["crate::types::", &self.structure(id)].concat()
+    }
+
+    pub fn enumeration_path(&self, id: Qual) -> String {
+        ["crate::types::", &self.enumeration(id)].concat()
+    }
+
+    pub fn class_path(&self, id: Qual) -> String {
+        ["crate::classes::", &self.class(id)].concat()
+    }
+
     pub fn field(&self, owner: Qual, field: visual::graph::SymbolId) -> String {
         let found = self.program.structure(owner);
         let found = found.and_then(|item| item.fields.iter().find(|held| held.id == field));

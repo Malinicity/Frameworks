@@ -8,7 +8,9 @@
 //! involved: each part is an ordinary function.
 
 use crate::ir::{Awaited, Block, BlockId, Function, LocalId, Term, Variant};
+use crate::limits::Budget;
 use crate::live::Live;
+use crate::origin::Origin;
 use crate::refusal::Refusal;
 use crate::structure::successors;
 use std::collections::BTreeMap;
@@ -19,6 +21,8 @@ pub(super) fn cut(
     mut function: Function,
     resumes: &[BlockId],
     handler: u32,
+    budget: &mut Budget,
+    origin: &Origin,
 ) -> Result<Vec<Function>, Refusal> {
     let mut signals = BTreeMap::new();
     for block in &function.blocks {
@@ -31,7 +35,8 @@ pub(super) fn cut(
             signals.insert(*part, *signal);
         }
     }
-    let live = Live::of(&function)?;
+    let found_at = |refusal: Refusal| refusal.found_at(Some(origin));
+    let live = Live::before_split(&function, resumes).map_err(found_at)?;
     let receiver = function.params.first().copied();
     let mut captured: Vec<Vec<LocalId>> = Vec::new();
     for block in resumes {
@@ -49,16 +54,20 @@ pub(super) fn cut(
             ..
         } = &mut block.term
         {
-            let found = usize::try_from(*part)
-                .ok()
-                .and_then(|at| captured.get(at.wrapping_sub(1)));
+            let found = part
+                .checked_sub(1)
+                .and_then(|at| usize::try_from(at).ok())
+                .and_then(|at| captured.get(at));
             *list = found
                 .ok_or(Refusal::internal("a wait without a resume"))?
                 .clone();
         }
     }
-    let mut parts = vec![extract(
-        &function,
+    let mut copy = |entry, params, variant| {
+        let part = extract(&function, entry, params, variant, budget, origin)?;
+        Ok::<_, Refusal>(part)
+    };
+    let mut parts = vec![copy(
         function.entry,
         function.params.clone(),
         function.variant,
@@ -76,7 +85,7 @@ pub(super) fn cut(
             part,
             signal,
         };
-        parts.push(extract(&function, *block, params, variant)?);
+        parts.push(copy(*block, params, variant)?);
     }
     Ok(parts)
 }
@@ -87,7 +96,11 @@ fn extract(
     entry: BlockId,
     params: Vec<LocalId>,
     variant: Variant,
+    budget: &mut Budget,
+    origin: &Origin,
 ) -> Result<Function, Refusal> {
+    // Every part is a copy, and a copy is paid for like what it copies.
+    budget.locals.spend(whole.locals.len(), origin)?;
     let mut order = vec![entry];
     let mut seen: BTreeMap<BlockId, BlockId> = BTreeMap::new();
     seen.insert(entry, BlockId(0));
@@ -137,6 +150,8 @@ fn extract(
             }
             other => other.clone(),
         };
+        budget.blocks.spend(1, origin)?;
+        budget.statements.spend(found.stmts.len(), origin)?;
         blocks.push(Block {
             stmts: found.stmts.clone(),
             term,
@@ -149,11 +164,15 @@ fn extract(
         whole.results.clone()
     };
     Ok(Function {
+        id: whole.id,
         variant,
+        owner: whole.owner,
+        name: whole.name.clone(),
         params,
         results,
+        locals: whole.locals.clone(),
         blocks,
         entry: BlockId(0),
-        ..whole.clone()
+        site: whole.site,
     })
 }

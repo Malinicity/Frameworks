@@ -10,10 +10,12 @@ mod function;
 mod lazy;
 mod number;
 mod object;
+mod shared;
 mod split;
 
 use crate::input::Input;
 use crate::ir::{Case, Enumeration, Field, Program, Structure};
+use crate::limits::Budget;
 use crate::origin::Origin;
 use crate::refusal::{Reason, Refusal, Unsupported};
 use doc::Doc;
@@ -22,6 +24,11 @@ use visual::graph::Kind;
 
 /// Every declaration and function body of the closure, lowered.
 pub(crate) fn program(input: &Input<'_>) -> Result<Program, Refusal> {
+    program_within(input, &mut Budget::default())
+}
+
+/// The same within bounds of the caller's choosing.
+pub(crate) fn program_within(input: &Input<'_>, budget: &mut Budget) -> Result<Program, Refusal> {
     let mut program = Program::default();
     for authoring in input.documents() {
         let doc = Doc::new(authoring);
@@ -82,15 +89,26 @@ pub(crate) fn program(input: &Input<'_>) -> Result<Program, Refusal> {
                 let why = Reason::Unsupported(Unsupported::Inheritance);
                 return Err(Refusal::at(why, origin));
             }
-            let builder = Builder::new(doc, &mut program.sites, &mut program.warnings, declared);
+            let builder = Builder::new(
+                doc,
+                &mut program.sites,
+                budget,
+                &mut program.warnings,
+                declared,
+            );
             program.functions.extend(builder.function(Start::Entry)?);
             let graph = doc.graph(declared.graph)?;
             let roots = graph
                 .nodes()
                 .filter(|node| matches!(node.kind(), Kind::Handler(_)));
             for (index, node) in roots.enumerate() {
-                let builder =
-                    Builder::new(doc, &mut program.sites, &mut program.warnings, declared);
+                let builder = Builder::new(
+                    doc,
+                    &mut program.sites,
+                    budget,
+                    &mut program.warnings,
+                    declared,
+                );
                 let start = Start::Handler(node.id(), crate::origin::number(index));
                 program.functions.extend(builder.function(start)?);
             }

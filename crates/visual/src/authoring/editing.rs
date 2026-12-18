@@ -51,6 +51,17 @@ impl Authoring {
         graph: GraphId,
         run: impl FnOnce(&mut Session) -> Result<T, GraphError>,
     ) -> Result<T, GraphError> {
+        self.record_edit_with(graph, true, run)
+    }
+
+    /// [`Authoring::record_edit`]; `semantic` says whether what was edited is
+    /// part of what the program means, or only how it is shown.
+    fn record_edit_with<T>(
+        &mut self,
+        graph: GraphId,
+        semantic: bool,
+        run: impl FnOnce(&mut Session) -> Result<T, GraphError>,
+    ) -> Result<T, GraphError> {
         self.admit_step()?;
         let session = &mut self.slot_mut(graph)?.session;
         let before = session.content();
@@ -63,11 +74,30 @@ impl Authoring {
         });
         if session.content() != before {
             self.branch();
-            self.history.push(Step::Graph(graph));
+            self.history.push(Step::Graph { graph, semantic });
             self.cursor += 1;
             self.stamp += 1;
+            if semantic {
+                self.semantic_stamp = self.stamp;
+            }
         }
         result
+    }
+
+    /// Whether `edit` changes what the program means. A position, a node's
+    /// title and a breakpoint only change how it is shown or debugged.
+    fn means(&self, graph: GraphId, edit: &Edit) -> bool {
+        match edit {
+            Edit::Move(..) | Edit::Rename(..) => false,
+            Edit::Properties(id, wanted) => self
+                .session(graph)
+                .and_then(|session| session.graph().node(*id))
+                .is_none_or(|node| {
+                    let held = node.properties();
+                    held.target != wanted.target || held.enabled != wanted.enabled
+                }),
+            _ => true,
+        }
     }
 
     /// An edit as the document admits it. A node that refers to a declaration
@@ -108,8 +138,11 @@ impl Authoring {
 impl Editing<'_> {
     pub fn apply(self, expected: Revision, edit: Edit) -> Result<Option<NodeId>, GraphError> {
         let edit = self.authoring.admit_edit(self.graph, edit)?;
+        let semantic = self.authoring.means(self.graph, &edit);
         self.authoring
-            .record_edit(self.graph, |session| session.apply(expected, edit))
+            .record_edit_with(self.graph, semantic, |session| {
+                session.apply(expected, edit)
+            })
     }
 
     /// Place a node of `place`, if one is given, and change connections with
@@ -135,7 +168,9 @@ impl Editing<'_> {
         moves: Vec<(NodeId, Position)>,
     ) -> Result<(), GraphError> {
         self.authoring
-            .record_edit(self.graph, |session| session.move_nodes(expected, moves))
+            .record_edit_with(self.graph, false, |session| {
+                session.move_nodes(expected, moves)
+            })
     }
 
     pub fn delete_nodes(self, expected: Revision, ids: &[NodeId]) -> Result<(), GraphError> {
@@ -156,14 +191,17 @@ impl Editing<'_> {
         rect: FrameRect,
         members: &[NodeId],
     ) -> Result<FrameId, GraphError> {
-        self.authoring.record_edit(self.graph, |session| {
-            session.add_frame(expected, title, rect, members)
-        })
+        self.authoring
+            .record_edit_with(self.graph, false, |session| {
+                session.add_frame(expected, title, rect, members)
+            })
     }
 
     pub fn delete_frame(self, expected: Revision, id: FrameId) -> Result<(), GraphError> {
         self.authoring
-            .record_edit(self.graph, |session| session.delete_frame(expected, id))
+            .record_edit_with(self.graph, false, |session| {
+                session.delete_frame(expected, id)
+            })
     }
 
     pub fn rename_frame(
@@ -172,9 +210,10 @@ impl Editing<'_> {
         id: FrameId,
         title: &str,
     ) -> Result<(), GraphError> {
-        self.authoring.record_edit(self.graph, |session| {
-            session.rename_frame(expected, id, title)
-        })
+        self.authoring
+            .record_edit_with(self.graph, false, |session| {
+                session.rename_frame(expected, id, title)
+            })
     }
 
     pub fn edit_frame_members(
@@ -184,9 +223,10 @@ impl Editing<'_> {
         edit: MembershipEdit,
         selection: &[NodeId],
     ) -> Result<(), GraphError> {
-        self.authoring.record_edit(self.graph, |session| {
-            session.edit_frame_members(expected, id, edit, selection)
-        })
+        self.authoring
+            .record_edit_with(self.graph, false, |session| {
+                session.edit_frame_members(expected, id, edit, selection)
+            })
     }
 
     pub fn layout_frame(
@@ -195,8 +235,9 @@ impl Editing<'_> {
         id: FrameId,
         rect: FrameRect,
     ) -> Result<(), GraphError> {
-        self.authoring.record_edit(self.graph, |session| {
-            session.layout_frame(expected, id, rect)
-        })
+        self.authoring
+            .record_edit_with(self.graph, false, |session| {
+                session.layout_frame(expected, id, rect)
+            })
     }
 }

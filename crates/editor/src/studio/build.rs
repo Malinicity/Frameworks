@@ -1,19 +1,34 @@
 //! Compiling and building the document in front.
 //!
-//! Compile is the pure step and runs at once; Build runs Cargo away from the
-//! interface and can be canceled. Both report in the Output listing, whose
-//! lines lead to the node that produced what they describe, and the generated
-//! source is shown as it was emitted. Nothing here runs the result.
+//! A request is taken whole: what the documents say, and for a build the
+//! engine, the profile and where the result goes. The work runs away from the
+//! interface and its answer is accepted only while the request is still the
+//! one that would be made now. Both report in the Output listing, whose lines
+//! lead to the node that produced what they describe.
 
 use super::{Message, Studio};
-use builder::{Generation, Level, Profile, Store, StoreError};
-use compiler::{Generated, Input, compile};
+use builder::{CommitGate, Level, Profile};
+use compiler::Generated;
 use iced::Task;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+mod admit;
+mod answer;
+mod diagnostics;
+mod request;
 mod target;
+mod worker;
+
+pub use request::{Request, Source};
 pub use target::Target;
-use target::target_of;
+pub use worker::Finished;
+
+pub(in crate::studio) use request::Destination;
+use request::Settings;
+use worker::{Committal, Installation};
+pub(in crate::studio) use worker::{Work, spawn};
 
 #[derive(Clone, Debug)]
 pub enum Msg {
@@ -24,8 +39,12 @@ pub enum Msg {
     File(usize),
     /// Show what a line of output, or a stop of the game, points at.
     Goto(Target),
-    /// The outcome of the build with this token.
+    /// What the compiler and Cargo made of the request with this token.
     Done(u64, Box<Finished>),
+    /// Whether its library became the active one.
+    Committed(u64, Result<(), String>),
+    /// Where it was installed to be run.
+    Installed(u64, Result<PathBuf, String>),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -33,11 +52,11 @@ enum Progress {
     Idle,
     Compiled,
     Refused,
-    Building,
     Built(u64),
+    Uninstalled,
     Failed,
     Canceled,
-    /// Built, but the document changed meanwhile: the result was not kept.
+    /// What was asked stopped being what would be asked now.
     Superseded,
 }
 
@@ -48,39 +67,69 @@ pub struct Line {
     pub(in crate::studio) target: Option<Target>,
 }
 
-/// What a successful build left: the library and where its source is.
+/// What an admitted build left: the library and what it was made from.
 #[derive(Clone, Debug)]
 pub struct Product {
-    pub(in crate::studio) generation: Generation,
-    pub(in crate::studio) crate_dir: std::path::PathBuf,
+    pub(in crate::studio) source: Source,
+    pub(in crate::studio) settings: Settings,
+    pub(in crate::studio) generation: builder::Generation,
+    pub(in crate::studio) crate_dir: PathBuf,
     /// The source this library was built from: the lines a debugger reports
     /// are read against it and against no other.
     pub(in crate::studio) generated: Arc<Generated>,
-    pub(in crate::studio) profile: Profile,
 }
 
-#[derive(Clone, Debug)]
-pub struct Finished {
-    product: Option<Product>,
-    lines: Vec<Line>,
+enum Stage {
+    Working,
+    Committing(Box<Product>),
+    Installing,
+}
+
+/// The one request in progress.
+struct Job {
+    request: Request,
+    cancel: Arc<AtomicBool>,
+    gate: Arc<CommitGate>,
     canceled: bool,
+    superseded: bool,
+    stage: Stage,
+}
+
+impl Job {
+    /// Ask the work to stop, unless its activation was already decided.
+    fn interrupt(&mut self) -> bool {
+        let won = self.gate.cancel();
+        if won {
+            self.cancel.store(true, Ordering::Release);
+        }
+        won
+    }
+}
+
+/// What the answer of a worker leads to.
+pub(in crate::studio) enum Next {
+    Nothing,
+    Commit(Committal),
+    Install(Installation),
+    Launch(PathBuf),
 }
 
 pub struct State {
     profile: Profile,
     progress: Progress,
+    job: Option<Job>,
     pub(in crate::studio) generated: Option<Arc<Generated>>,
-    /// `Workspace::build_stamp` when the generated source was made: the
-    /// document and what it imports, as they were.
-    pub(in crate::studio) stamp: u64,
-    /// The newest successful build, whatever document it came from.
+    /// What `generated` was made from.
+    compiled: Option<Source>,
+    /// The newest admitted build, whatever document it came from.
     pub(in crate::studio) product: Option<Product>,
     pub(in crate::studio) file: usize,
     pub(in crate::studio) lines: Vec<Line>,
-    /// What the compiler accepted with a remark; they lead the lines of every build of it.
-    warnings: Vec<Line>,
+    /// Where generations are kept, when there is a state folder.
+    pub(in crate::studio) store: Option<PathBuf>,
     token: u64,
-    cancel: Arc<AtomicBool>,
+    /// Counts changes of profile and preferences.
+    pub(in crate::studio) epoch: u64,
 }
 
 impl State {
@@ -88,14 +137,15 @@ impl State {
         Self {
             profile: Profile::Debug,
             progress: Progress::Idle,
+            job: None,
             generated: None,
-            stamp: 0,
+            compiled: None,
             product: None,
             file: 0,
             lines: Vec::new(),
-            warnings: Vec::new(),
+            store: store_root(),
             token: 0,
-            cancel: Arc::new(AtomicBool::new(false)),
+            epoch: 0,
         }
     }
 
@@ -113,317 +163,124 @@ impl State {
         }
     }
 
-    /// What the build state is, for the toolbar and the source panel.
-    pub(in crate::studio) fn label(&self, stamp: u64) -> &'static str {
-        let current = self.stamp == stamp;
-        match self.progress {
-            Progress::Idle => "Not compiled",
-            Progress::Refused => "Refused",
-            Progress::Building => "Building…",
-            Progress::Canceled => "Build canceled",
-            Progress::Superseded => "Superseded",
-            Progress::Failed => "Build failed",
-            Progress::Compiled if current => "Compiled",
-            Progress::Built(_) if current => "Built",
-            Progress::Compiled | Progress::Built(_) => "Stale",
-        }
+    pub(in crate::studio) fn building(&self) -> bool {
+        self.job.is_some()
     }
 
-    pub(in crate::studio) fn building(&self) -> bool {
-        self.progress == Progress::Building
+    /// Whether a library is being activated or installed: nothing it was made
+    /// from, and nothing it depends on, may change until that is over.
+    pub(in crate::studio) fn holding(&self) -> bool {
+        self.job
+            .as_ref()
+            .is_some_and(|job| !matches!(job.stage, Stage::Working))
     }
 }
 
 /// The store of built libraries, beside the recovery folder.
-pub(in crate::studio) fn store_root() -> Option<std::path::PathBuf> {
+fn store_root() -> Option<PathBuf> {
     let recovery = crate::storage::draft::directory()?;
     Some(recovery.parent()?.join("build"))
-}
-
-/// Everything Cargo and rustc said, with each message tied to the node whose
-/// generated code it points into, when it points into any.
-fn lines_of(generated: &Generated, error: &StoreError) -> Vec<Line> {
-    match error {
-        StoreError::Failed { report, stderr } => {
-            let mut lines: Vec<Line> = report
-                .diagnostics
-                .iter()
-                .filter(|item| !matches!(item.level, Level::Note | Level::Help))
-                .map(|item| {
-                    let at = item.file.as_deref().zip(item.place);
-                    let origin =
-                        at.and_then(|(file, place)| generated.origin_at(file, place.start));
-                    Line {
-                        level: item.level,
-                        text: item.rendered.trim_end().to_owned(),
-                        target: origin.and_then(target_of),
-                    }
-                })
-                .collect();
-            if lines.is_empty() {
-                lines.push(Line {
-                    level: Level::Error,
-                    text: stderr.trim_end().to_owned(),
-                    target: None,
-                });
-            }
-            lines
-        }
-        other => vec![Line {
-            level: Level::Error,
-            text: other.to_string(),
-            target: None,
-        }],
-    }
 }
 
 #[cfg(test)]
 mod tests;
 
 impl Studio {
-    pub(super) fn build_message(&mut self, message: Msg) -> Task<Message> {
-        match message {
-            Msg::Compile if self.build.building() => {
-                self.status = "A build is running · compile again when it is done";
+    /// What the build state is, for every place that shows it.
+    pub(in crate::studio) fn build_label(&self) -> &'static str {
+        if let Some(job) = &self.build.job {
+            return match job.stage {
+                Stage::Working if job.request.settings.is_none() => "Compiling…",
+                Stage::Working => "Building…",
+                Stage::Committing(_) => "Activating…",
+                Stage::Installing => "Installing…",
+            };
+        }
+        let compiled = self.build.compiled.as_ref();
+        match self.build.progress {
+            Progress::Idle => "Not compiled",
+            Progress::Refused => "Refused",
+            Progress::Canceled => "Build canceled",
+            Progress::Superseded => "Superseded",
+            Progress::Failed => "Build failed",
+            Progress::Uninstalled => "Built · installation failed",
+            Progress::Compiled if compiled.is_some_and(|source| self.workspace.matches(source)) => {
+                "Compiled"
             }
-            Msg::Compile => drop(self.compile_front()),
+            Progress::Built(_) if self.product_current() => "Built",
+            Progress::Compiled | Progress::Built(_) => "Stale",
+        }
+    }
+
+    /// Whether the admitted library is what a build would make now.
+    fn product_current(&self) -> bool {
+        self.build.product.as_ref().is_some_and(|product| {
+            let (engine, project) = &product.settings.chosen;
+            self.workspace.matches(&product.source)
+                && product.settings.profile == self.build.profile
+                && *engine == self.prefs.engine
+                && *project == self.prefs.project
+        })
+    }
+
+    fn matches_request(&self, request: &Request) -> bool {
+        self.workspace.matches(&request.source)
+            && (request.settings.is_none() || request.epoch == self.build.epoch)
+    }
+
+    /// Run after every message: a request that stopped being current stays so
+    /// even if what changed is changed back.
+    pub(super) fn watch_request(&mut self) {
+        let outdated = self
+            .build
+            .job
+            .as_ref()
+            .is_some_and(|job| !job.superseded && !self.matches_request(&job.request));
+        if outdated && let Some(job) = &mut self.build.job {
+            job.superseded = true;
+            job.interrupt();
+        }
+    }
+
+    fn cancel_build(&mut self) {
+        self.run.give_up();
+        if let Some(job) = &mut self.build.job
+            && job.interrupt()
+        {
+            job.canceled = true;
+        }
+    }
+
+    pub(super) fn build_message(&mut self, message: Msg) -> Task<Message> {
+        let next = match message {
+            Msg::Compile => return self.start(false),
             Msg::Build => return self.build_front(),
             Msg::Cancel => {
-                if self.build.building() {
-                    self.build.cancel.store(true, Ordering::SeqCst);
-                }
+                self.cancel_build();
+                Next::Nothing
             }
             Msg::Profile => {
                 self.build.profile = match self.build.profile {
                     Profile::Debug => Profile::Release,
                     Profile::Release => Profile::Debug,
                 };
+                self.build.epoch = self.build.epoch.wrapping_add(1);
+                Next::Nothing
             }
-            Msg::File(index) => self.build.file = index,
+            Msg::File(index) => {
+                self.build.file = index;
+                Next::Nothing
+            }
             Msg::Goto(target) => return self.goto(target),
-            Msg::Done(token, finished) => {
-                if token == self.build.token && self.build.building() {
-                    // Only the request that is still the current one may keep its
-                    // result: the document, or something it imports, may have
-                    // changed while Cargo worked.
-                    let current = self.build.stamp == self.workspace.build_stamp();
-                    let built = self.finish_build(*finished, current);
-                    if self.run.waiting() {
-                        if built {
-                            return self.launch_run();
-                        }
-                        self.run.give_up();
-                    }
-                }
-            }
+            Msg::Done(token, finished) => self.conclude(token, *finished),
+            Msg::Committed(token, result) => self.committed(token, result),
+            Msg::Installed(token, result) => self.installed(token, result),
+        };
+        match next {
+            Next::Nothing => Task::none(),
+            Next::Commit(committal) => committal.spawn(),
+            Next::Install(installation) => installation.spawn(),
+            Next::Launch(library) => self.launch_run(library),
         }
-        Task::none()
-    }
-
-    /// Compile the document in front; `None` when it was refused.
-    fn compile_front(&mut self) -> Option<Arc<Generated>> {
-        self.dock = super::DockTab::Output;
-        let document = self.workspace.document()?;
-        // The documents it imports are the ones open beside it.
-        let open = self.workspace.documents();
-        let compiled = Input::capture(document.authoring(), |id| {
-            open.iter()
-                .find(|other| other.id() == id)
-                .map(|other| other.authoring())
-        })
-        .and_then(|input| compile(&input));
-        self.build.stamp = self.workspace.build_stamp();
-        self.build.file = 0;
-        match compiled {
-            Ok(generated) => {
-                let made = Arc::new(generated);
-                self.build.generated = Some(Arc::clone(&made));
-                self.build.progress = Progress::Compiled;
-                self.build.warnings = made
-                    .warnings
-                    .iter()
-                    .map(|warning| Line {
-                        level: Level::Warning,
-                        text: [warning.id, ": ", warning.message].concat(),
-                        target: target_of(&warning.origin),
-                    })
-                    .collect();
-                self.build.lines = self.build.warnings.clone();
-                self.status = "Compiled · generated source is in Generated Rust";
-                Some(made)
-            }
-            Err(refusal) => {
-                self.build.generated = None;
-                self.build.progress = Progress::Refused;
-                self.build.lines = vec![Line {
-                    level: Level::Error,
-                    text: refusal.to_string(),
-                    target: refusal.origin.as_ref().and_then(target_of),
-                }];
-                self.status = "The document was refused by the compiler · see Output";
-                None
-            }
-        }
-    }
-
-    pub(in crate::studio) fn build_front(&mut self) -> Task<Message> {
-        if self.build.building() {
-            return Task::none();
-        }
-        let Some(generated) = self.compile_front() else {
-            self.run.give_up();
-            return Task::none();
-        };
-        let Some(root) = store_root() else {
-            self.build.progress = Progress::Failed;
-            self.run.give_up();
-            self.status = "No state folder to build in";
-            return Task::none();
-        };
-        let engine = match super::run::project::engine(self.prefs.engine.as_deref()) {
-            Ok(engine) => engine,
-            Err(why) => {
-                self.build.progress = Progress::Failed;
-                self.build.lines.insert(
-                    0,
-                    Line {
-                        level: Level::Error,
-                        text: why.to_owned(),
-                        target: None,
-                    },
-                );
-                self.run.give_up();
-                self.status = why;
-                return Task::none();
-            }
-        };
-        self.build.token += 1;
-        self.build.cancel = Arc::new(AtomicBool::new(false));
-        self.build.progress = Progress::Building;
-        self.status = "Building the native library…";
-        let (token, profile, cancel) = (
-            self.build.token,
-            self.build.profile,
-            Arc::clone(&self.build.cancel),
-        );
-        let (send, receive) = iced::futures::channel::oneshot::channel();
-        let spawned = std::thread::Builder::new().spawn(move || {
-            drop(send.send(run_build(&root, &generated, profile, engine, &cancel)));
-        });
-        let lost = Finished {
-            product: None,
-            lines: Vec::new(),
-            canceled: true,
-        };
-        match spawned {
-            Ok(_worker) => Task::perform(receive, move |result| {
-                let finished = match result {
-                    Ok(done) => done,
-                    Err(_canceled) => lost.clone(),
-                };
-                Message::Build(Msg::Done(token, Box::new(finished)))
-            }),
-            Err(_unspawned) => Task::done(Message::Build(Msg::Done(token, Box::new(lost)))),
-        }
-    }
-
-    fn activate(&self, product: &Product) -> Result<(), StoreError> {
-        let root = store_root().ok_or(StoreError::Refused("there is no state folder"))?;
-        Store::open(&root)?.activate(&product.generation)
-    }
-
-    /// Record what a build did; whether its library is now the one in use.
-    /// The worker only produced a candidate: it becomes the active generation
-    /// here, and only when the request is still the current one.
-    fn finish_build(&mut self, finished: Finished, current: bool) -> bool {
-        self.build.lines = [self.build.warnings.clone(), finished.lines].concat();
-        let mut built = false;
-        let (progress, status) = match (finished.product, finished.canceled) {
-            (Some(_), _) if !current => (
-                Progress::Superseded,
-                "The document changed while it was building · the result was not kept; build again",
-            ),
-            (Some(product), _) => match self.activate(&product) {
-                Ok(()) => {
-                    let number = product.generation.number;
-                    self.build.product = Some(product);
-                    built = true;
-                    (
-                        Progress::Built(number),
-                        "Built · the library is a new generation",
-                    )
-                }
-                Err(error) => {
-                    self.build.lines.push(Line {
-                        level: Level::Error,
-                        text: error.to_string(),
-                        target: None,
-                    });
-                    (
-                        Progress::Failed,
-                        "The library could not be activated · see Output",
-                    )
-                }
-            },
-            (None, true) => (
-                Progress::Canceled,
-                "Build canceled · the last good generation is unchanged",
-            ),
-            (None, false) => (
-                Progress::Failed,
-                "Build failed · see Output; the last good generation is unchanged",
-            ),
-        };
-        self.build.progress = progress;
-        self.status = status;
-        built
-    }
-}
-
-fn run_build(
-    root: &std::path::Path,
-    generated: &Arc<Generated>,
-    profile: Profile,
-    engine: std::path::PathBuf,
-    cancel: &AtomicBool,
-) -> Finished {
-    let built = Store::open(root)
-        .map(|store| store.with_engine(engine))
-        .and_then(|store| {
-            let built = store.build(generated, profile, cancel)?;
-            let crate_dir = store.crate_dir(generated, profile);
-            Ok((built, crate_dir))
-        });
-    match built {
-        Ok((built, crate_dir)) => Finished {
-            product: Some(Product {
-                generation: built.generation.clone(),
-                crate_dir,
-                generated: Arc::clone(generated),
-                profile,
-            }),
-            lines: built
-                .report
-                .diagnostics
-                .iter()
-                .filter(|item| item.level == Level::Warning)
-                .map(|item| Line {
-                    level: item.level,
-                    text: item.rendered.trim_end().to_owned(),
-                    target: None,
-                })
-                .collect(),
-            canceled: false,
-        },
-        Err(StoreError::Cargo(builder::Failure::Cancelled)) => Finished {
-            product: None,
-            lines: Vec::new(),
-            canceled: true,
-        },
-        Err(error) => Finished {
-            product: None,
-            lines: lines_of(generated, &error),
-            canceled: false,
-        },
     }
 }

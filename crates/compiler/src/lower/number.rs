@@ -87,7 +87,7 @@ impl Builder<'_, '_> {
         if both || zero_divisor(op, right) {
             self.always_faults(frame, from)?;
         }
-        Ok(self.assign(Ty::Int, Rvalue::Int(op, left, right), site))
+        self.assign(Ty::Int, Rvalue::Int(op, left, right), site)
     }
 
     pub(super) fn real(
@@ -104,7 +104,7 @@ impl Builder<'_, '_> {
         if both || zero_divisor(op, right) {
             self.always_faults(frame, from)?;
         }
-        Ok(self.assign(Ty::Float, Rvalue::Float(op, left, right), site))
+        self.assign(Ty::Float, Rvalue::Float(op, left, right), site)
     }
 
     /// `Divide or`: the quotient, or the fallback for a zero divisor.
@@ -128,7 +128,7 @@ impl Builder<'_, '_> {
             self.always_faults(frame, from)?;
         }
         let ty = self.doc.ty(ty);
-        Ok(self.assign(ty, Rvalue::DivideOr(left, right, fallback), site))
+        self.assign(ty, Rvalue::DivideOr(left, right, fallback), site)
     }
 
     pub(super) fn whole(
@@ -142,7 +142,7 @@ impl Builder<'_, '_> {
         if matches!(value, Atom::Float(held) if !fits(rounded(rounding, held))) {
             self.always_faults(frame, from)?;
         }
-        Ok(self.assign(Ty::Int, Rvalue::ToInt(rounding, value), site))
+        self.assign(Ty::Int, Rvalue::ToInt(rounding, value), site)
     }
 
     pub(super) fn not(
@@ -152,7 +152,7 @@ impl Builder<'_, '_> {
         site: SiteId,
     ) -> Result<Atom, Refusal> {
         let value = self.demand(frame, from, Pin::Value)?;
-        Ok(self.assign(Ty::Bool, Rvalue::Not(value), site))
+        self.assign(Ty::Bool, Rvalue::Not(value), site)
     }
 
     pub(super) fn compare(
@@ -164,6 +164,6 @@ impl Builder<'_, '_> {
     ) -> Result<Atom, Refusal> {
         let left = self.demand(frame, from, Pin::Left)?;
         let right = self.demand(frame, from, Pin::Right)?;
-        Ok(self.assign(Ty::Bool, Rvalue::Compare(relation, left, right), site))
+        self.assign(Ty::Bool, Rvalue::Compare(relation, left, right), site)
     }
 }

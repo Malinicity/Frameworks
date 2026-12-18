@@ -10,11 +10,9 @@ mod functions;
 mod native;
 pub mod support;
 mod types;
+mod waits;
 
-pub use functions::*;
-pub use classes::*;
-pub use support::{Fault, FaultKind, Ref};
-pub use types::*;
+// @exports
 
 // The engine requires the registration of the library to be an `unsafe` trait
 // implementation; it is the only one, and it is here.

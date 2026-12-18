@@ -333,3 +333,56 @@ fn the_conversion_refuses_exactly_from_two_to_the_63_up_and_not_before() -> Outc
     }
     Ok(())
 }
+
+/// `if <condition> { return number / 0 } return number`.
+fn branching(constant: Option<bool>) -> Made<(Body, NodeId)> {
+    let mut body = Body::new()?;
+    let zero = body.value(Literal::Integer(0))?;
+    let divide = body.node(Kind::DivideInteger)?;
+    body.link((body.function.entry, body.number), (divide, Pin::Left))?;
+    body.link((zero, Pin::Value), (divide, Pin::Right))?;
+    let branch = body.node(Kind::Branch)?;
+    match constant {
+        Some(value) => {
+            let literal = body.value(Literal::Boolean(value))?;
+            body.link((literal, Pin::Value), (branch, Pin::Condition))?;
+        }
+        None => body.link((body.function.entry, body.flag), (branch, Pin::Condition))?,
+    }
+    body.link((body.function.entry, Pin::Next), (branch, Pin::Enter))?;
+    let faulty = body.node(Kind::Return(body.function.id))?;
+    body.link((branch, Pin::True), (faulty, Pin::Enter))?;
+    body.link((divide, Pin::Result), (faulty, body.result))?;
+    body.link((branch, Pin::False), (body.ret, Pin::Enter))?;
+    body.link((body.function.entry, body.number), (body.ret, body.result))?;
+    Ok((body, divide))
+}
+
+#[test]
+fn a_path_a_constant_branch_never_takes_is_not_lowered() -> Outcome {
+    let (body, _) = branching(Some(false))?;
+    let generated = compiled(&body.fixture)?.map_err(|refusal| refusal.to_string())?;
+    assert!(generated.warnings.is_empty());
+    assert!(!functions(&generated)?.contains("support::divide("));
+    for constant in [Some(true), None] {
+        let (body, divide) = branching(constant)?;
+        let (reason, origin) = refusal_at(compiled(&body.fixture))?;
+        assert_eq!(reason, Reason::AlwaysFaults, "{constant:?}");
+        assert!(matches!(origin, Some(Origin::Node { node, .. }) if node == divide));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_choice_between_one_wire_and_itself_always_needs_it() -> Outcome {
+    let mut body = Body::new()?;
+    let zero = body.value(Literal::Integer(0))?;
+    let divide = body.node(Kind::DivideInteger)?;
+    body.link((body.function.entry, body.number), (divide, Pin::Left))?;
+    body.link((zero, Pin::Value), (divide, Pin::Right))?;
+    let condition = (body.function.entry, body.flag);
+    let select = body.select(condition, (divide, Pin::Result), (divide, Pin::Result))?;
+    body.returns(select)?;
+    assert_eq!(refusal_at(compiled(&body.fixture))?.0, Reason::AlwaysFaults);
+    Ok(())
+}

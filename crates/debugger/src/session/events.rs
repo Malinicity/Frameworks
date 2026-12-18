@@ -43,11 +43,10 @@ impl Session {
                     .as_ref()
                     .is_some_and(|module| module.base == word(0))
                 {
+                    // The code went away with the bytes that were patched.
                     self.module = None;
-                    for point in &mut self.points {
-                        point.armed = false;
-                        point.address = None;
-                    }
+                    self.traps.clear();
+                    self.rearm = None;
                 }
             }
             EXIT_PROCESS => {
@@ -55,6 +54,9 @@ impl Session {
                 self.ended = Some(code);
                 sys::resume(event.process, event.thread, true)?;
                 let _ = self.child.wait();
+                if let Some(library) = self.library.as_ref().filter(|_| !self.seen) {
+                    return Err(Error::NotLoaded(library.clone()));
+                }
                 return Ok(Some(Ev::Exited(code)));
             }
             EXCEPTION => {
@@ -62,21 +64,21 @@ impl Session {
                 let address = word(2);
                 match code {
                     SINGLE_STEP => {
-                        if let Some(index) = self.rearm.take() {
-                            self.set_armed(index, true)?;
+                        if let Some(address) = self.rearm.take() {
+                            self.set_armed(address, true)?;
                         }
                         self.hold(event, event.thread);
                         return Ok(Some(Ev::Step));
                     }
                     BREAKPOINT => {
-                        if let Some(index) = self.point_at(address) {
+                        if self.armed(address) {
                             sys::jump(
                                 event.thread,
                                 address,
                                 self.registers_of(event.thread)?.eflags,
                             )?;
                             self.hold(event, event.thread);
-                            return Ok(Some(Ev::Hit(index)));
+                            return Ok(Some(Ev::Hit(address)));
                         }
                         if self.breaking {
                             self.breaking = false;
@@ -104,26 +106,45 @@ impl Session {
         });
     }
 
+    /// A library was mapped. The handle of its file is closed whatever came
+    /// of it.
     fn loaded(&mut self, file: u64, base: u64) -> Result<(), Error> {
         let file = file as usize;
-        let path = sys::path_of(file);
-        let ours = path
-            .as_ref()
-            .and_then(|found| found.file_name())
-            .is_some_and(|name| {
-                let name = name.to_string_lossy().to_lowercase();
-                name.starts_with(&self.library) && name.ends_with(".dll")
-            });
-        if ours && let Some(path) = path {
-            sys::symbols_load(self.process, file, base)
-                .map_err(|error| Error::NoSymbols(error.to_string()))?;
-            self.module = Some(Module { base, path });
-            for index in 0..self.points.len() {
-                self.resolve(index)?;
-            }
-        }
+        let outcome = self.loaded_inner(file, base);
         sys::close(file);
-        Ok(())
+        outcome
+    }
+
+    fn loaded_inner(&mut self, file: usize, base: u64) -> Result<(), Error> {
+        let Some(expected) = &self.library else {
+            return Ok(());
+        };
+        // Both names are resolved, so that two spellings of one file, the
+        // extended-length prefix included, are one and no other file is.
+        let Some(path) = sys::path_of(file) else {
+            return Ok(());
+        };
+        let same = match (path.canonicalize(), expected.canonicalize()) {
+            (Ok(found), Ok(wanted)) => found == wanted,
+            _ => false,
+        };
+        if !same {
+            return Ok(());
+        }
+        self.seen = true;
+        let loaded = sys::symbols_load(self.process, file, base);
+        match loaded {
+            Ok(()) => {
+                self.module = Some(Module { base, path });
+                self.resolve(0..self.points.len())
+            }
+            // A build that keeps no lines runs as long as nobody asks for one.
+            Err(_) if self.points.is_empty() => {
+                self.module = Some(Module { base, path });
+                Ok(())
+            }
+            Err(error) => Err(Error::NoSymbols(error.to_string())),
+        }
     }
 }
 

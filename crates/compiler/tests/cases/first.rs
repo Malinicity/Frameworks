@@ -1,8 +1,8 @@
 //! A function through the whole pipeline: source and the map that explains it.
 
 use super::support::{Fixture, Outcome, port};
-use compiler::{Input, Origin, compile};
-use visual::graph::{Kind, Literal, Pin};
+use compiler::{Input, Origin, ReceiverRole, compile};
+use visual::graph::{DataType, Kind, Literal, Pin};
 
 #[test]
 fn a_sum_is_checked_and_its_fault_site_leads_back_to_the_node() -> Outcome {
@@ -59,6 +59,7 @@ fn the_behaviour_corpus_compiles_to_every_generated_file() -> Outcome {
         .map(|file| file.path.as_str())
         .collect();
     assert!(paths.contains(&"src/facade.rs") && paths.contains(&"Cargo.toml"));
+    assert!(paths.contains(&"src/waits.rs"));
     Ok(())
 }
 
@@ -220,5 +221,159 @@ fn a_value_that_is_assigned_is_not_wrapped_in_parentheses_rustc_warns_about() ->
             assert!(!wrapped, "{name}: {line}\n{text}");
         }
     }
+    Ok(())
+}
+
+#[test]
+fn a_module_with_nothing_to_show_is_not_re_exported() -> Outcome {
+    let empty = Fixture::new(9)?;
+    let generated = compile(&Input::capture(&empty.authoring, |_| None)?)?;
+    let lib = generated
+        .files
+        .iter()
+        .find(|file| file.path == "src/lib.rs")
+        .ok_or("no library root")?;
+    for module in ["functions", "classes", "types"] {
+        let exported = ["pub use ", module, "::*;"].concat();
+        assert!(!lib.text.contains(&exported), "{}", lib.text);
+    }
+    assert!(lib.text.contains("pub use support::"), "{}", lib.text);
+    Ok(())
+}
+
+#[test]
+fn a_pure_result_is_worked_out_again_in_a_later_arrival_and_once_within_one() -> Outcome {
+    let text = function_text("reread")?;
+    // Before the write and after it; the two pins of the sum share one call.
+    assert_eq!(text.matches("read_life_").count(), 2, "{text}");
+    Ok(())
+}
+
+#[test]
+fn a_producer_shared_with_a_side_is_kept_in_a_cell_and_no_other_is() -> Outcome {
+    let text = function_text("shared_choice")?;
+    // One call on the side, one for when the side did not run.
+    assert_eq!(text.matches("traced_").count(), 2, "{text}");
+    assert!(text.contains(".is_some()"), "{text}");
+    assert!(text.contains("FaultKind::Invariant"), "{text}");
+    for name in ["pick", "choose", "poly"] {
+        let text = function_text(name)?;
+        assert!(!text.contains("Option<"), "{text}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_owners_document_compiles() -> Outcome {
+    let authoring = crate::owners::document()?;
+    let generated = compile(&Input::capture(&authoring, |_| None)?)?;
+    let classes = generated
+        .files
+        .iter()
+        .find(|file| file.path == "src/classes.rs")
+        .ok_or("classes.rs was not generated")?;
+    assert!(
+        classes
+            .text
+            .contains("if !this.is_instance_valid() { return; }")
+    );
+    Ok(())
+}
+
+/// The `use` lines of the generated file `path`.
+fn uses<'g>(generated: &'g compiler::Generated, path: &str) -> Vec<&'g str> {
+    let file = generated.files.iter().find(|file| file.path == path);
+    let text = file.map_or("", |file| file.text.as_str());
+    text.lines()
+        .filter(|line| line.starts_with("use "))
+        .collect()
+}
+
+/// What a text says never decides what a module imports.
+#[test]
+fn a_module_imports_what_its_code_needs_whatever_its_literals_say() -> Outcome {
+    for term in crate::terms::TERMS {
+        let authoring = crate::terms::returning(term)?;
+        let generated = compile(&Input::capture(&authoring, |_| None)?)?;
+        for path in ["src/types.rs", "src/functions.rs", "src/classes.rs"] {
+            assert_eq!(uses(&generated, path), Vec::<&str>::new(), "{term} {path}");
+        }
+        let facade = [
+            "use godot::prelude::*;",
+            "use crate::support;",
+            "use crate::functions;",
+        ];
+        assert_eq!(uses(&generated, "src/facade.rs"), facade, "{term}");
+    }
+    let generated = compile(&Input::capture(&crate::terms::every()?, |_| None)?)?;
+    let needs = ["use crate::collections;"];
+    assert_eq!(uses(&generated, "src/functions.rs"), needs);
+    Ok(())
+}
+
+/// What a debugger may read of each line: the instance only where the frame
+/// keeps it, and no stop outside a body.
+#[test]
+fn the_map_says_what_a_frame_keeps_and_where_execution_can_stop() -> Outcome {
+    let mut fixture = Fixture::new(8)?;
+    let class = fixture.class("Speaker")?;
+    let count = fixture.member(class, "count", DataType::Integer, Literal::Integer(1))?;
+    // A function of no instance, a method that reads its instance and one
+    // that never does.
+    let free = fixture.function("free", vec![port("given", Literal::Integer(0))], Vec::new())?;
+    let reads = fixture.method(class, "reads", Vec::new(), Vec::new())?;
+    let ignores = fixture.method(class, "ignores", Vec::new(), Vec::new())?;
+    for (function, set) in [(&free, false), (&reads, true), (&ignores, false)] {
+        let print = fixture.place_in(function.graph, Kind::Print)?;
+        fixture.connect_in(
+            function.graph,
+            (function.entry, Pin::Next),
+            (print, Pin::Enter),
+        )?;
+        if set {
+            let write = fixture.place_in(function.graph, Kind::Set(count))?;
+            let two = fixture.literal_in(function.graph, Literal::Integer(2))?;
+            fixture.connect_in(function.graph, (two, Pin::Value), (write, Pin::Value))?;
+            fixture.connect_in(function.graph, (print, Pin::Next), (write, Pin::Enter))?;
+        }
+    }
+    let generated = compile(&Input::capture(&fixture.authoring, |_| None)?)?;
+
+    let mut facade = 0;
+    let mut roles = Vec::new();
+    for position in generated.positions() {
+        if position.file == "src/facade.rs" {
+            assert!(!position.stop, "{position:?}");
+            facade += 1;
+        }
+        if position.file != "src/functions.rs" || !position.stop {
+            continue;
+        }
+        let file = generated
+            .files
+            .iter()
+            .find(|held| held.path == position.file);
+        let at = usize::try_from(position.line)?;
+        let lines = file.ok_or("no file")?.text.lines().take(at);
+        let head = lines.filter(|held| held.starts_with("pub fn ")).last();
+        let head = head.ok_or("a line outside a function")?;
+        let name = ["free", "reads", "ignores"]
+            .into_iter()
+            .find(|name| head.contains(&["pub fn ", name, "_"].concat()));
+        let held = (name.ok_or("another function")?, position.role);
+        if !roles.contains(&held) {
+            roles.push(held);
+        }
+    }
+    roles.sort_by_key(|held| held.0);
+    assert_eq!(
+        roles,
+        [
+            ("free", ReceiverRole::Free),
+            ("ignores", ReceiverRole::Unavailable),
+            ("reads", ReceiverRole::Receiver),
+        ]
+    );
+    assert!(facade > 0, "the facade has no spans for its diagnostics");
     Ok(())
 }

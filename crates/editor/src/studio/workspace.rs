@@ -316,38 +316,6 @@ impl Workspace {
         name
     }
 
-    /// What a build of the document in front depends on: the stamps of that
-    /// document and of every document it imports, directly or not. Anything
-    /// that can change the generated source changes it.
-    pub fn build_stamp(&self) -> u64 {
-        let Some(main) = self.document() else {
-            return 0;
-        };
-        let mut closure: Vec<&Document> = Vec::new();
-        let mut pending = vec![main];
-        while let Some(current) = pending.pop() {
-            if closure.iter().any(|held| held.key() == current.key()) {
-                continue;
-            }
-            closure.push(current);
-            for import in &current.authoring().symbols().imports {
-                let found = self
-                    .documents
-                    .iter()
-                    .find(|other| other.id() == import.document);
-                pending.extend(found);
-            }
-        }
-        closure.sort_by_key(|held| held.key());
-        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-        for held in closure {
-            for part in [held.key(), held.authoring().stamp()] {
-                hash = (hash ^ part).wrapping_mul(0x0100_0000_01b3);
-            }
-        }
-        hash
-    }
-
     pub fn revision(&self) -> u64 {
         self.document()
             .map_or(0, |document| document.revision(self.active.graph))

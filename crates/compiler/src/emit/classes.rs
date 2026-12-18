@@ -8,45 +8,33 @@
 //! the continuations of their waits are advanced by the instance's own
 //! processing step, so they follow its scene time.
 
-use super::facade::{crossing, engine_ty, method};
-use super::imports::{Imports, PRELUDE};
+use super::contract::{Auxiliary, auxiliaries, callable};
+use super::facade::{engine_ty, method};
+use super::frame::Needs;
+use super::imports::Need;
 use super::names::{Names, ident, is_snake};
 use super::ty;
 use super::writer::Writer;
 use crate::ir::{Class, Function, Program, Variant};
+use crate::refusal::Refusal;
+use std::collections::BTreeSet;
 
-pub(super) fn write(w: &mut Writer, program: &Program, names: &Names<'_>) {
+pub(super) fn write(
+    w: &mut Writer,
+    program: &Program,
+    names: &Names<'_>,
+    needs: &Needs,
+) -> Result<(), Refusal> {
     for class in &program.classes {
-        one(w, program, names, class);
+        one(w, (program, names, needs), class)?;
     }
-    let uses = Imports::new(&w.text)
-        .module("crate::functions")
-        .module("crate::support")
-        .name("crate::collections", "OrderedMap")
-        .name("crate::collections", "OrderedSet")
-        .name("crate::support", "Ref")
-        .when("crate::types", "*", types_of(program, names))
-        .when("godot::prelude", "*", PRELUDE)
-        .text();
-    w.head("Classes of the documents.", &uses);
-}
-
-/// The names of the structures and enumerations a module may use.
-pub(super) fn types_of(program: &Program, names: &Names<'_>) -> Vec<String> {
-    let structures = program
-        .structures
-        .iter()
-        .map(|item| names.structure(item.id));
-    let enumerations = program
-        .enumerations
-        .iter()
-        .map(|item| names.enumeration(item.id));
-    structures.chain(enumerations).collect()
+    w.head("Classes of the documents.");
+    Ok(())
 }
 
 /// The handlers of a class in the order they are connected: by the order
 /// their signals are declared and, for one signal, by where they are stored.
-fn handlers<'p>(program: &'p Program, class: &Class) -> Vec<&'p Function> {
+pub(super) fn handlers<'p>(program: &'p Program, class: &Class) -> Vec<&'p Function> {
     let mut found: Vec<&Function> = program
         .functions
         .iter()
@@ -63,16 +51,18 @@ fn handlers<'p>(program: &'p Program, class: &Class) -> Vec<&'p Function> {
 }
 
 /// The parts that continue a handler after a wait, with their storage.
-fn resumes<'p>(program: &'p Program, class: &Class) -> Vec<&'p Function> {
+pub(super) fn resumes<'p>(program: &'p Program, class: &Class) -> Vec<&'p Function> {
     let belongs = |held: &&Function| {
         held.owner == Some(class.id) && matches!(held.variant, Variant::Resume { .. })
     };
     program.functions.iter().filter(belongs).collect()
 }
 
-fn one(w: &mut Writer, program: &Program, names: &Names<'_>, class: &Class) {
+fn one(w: &mut Writer, held: (&Program, &Names<'_>, &Needs), class: &Class) -> Result<(), Refusal> {
+    let (program, names, needs) = held;
     let name = names.class(class.id);
     let (events, waiting) = (handlers(program, class), resumes(program, class));
+    w.require(Need::Godot);
     w.block("#[derive(GodotClass)]");
     w.block(
         &[
@@ -103,6 +93,7 @@ fn one(w: &mut Writer, program: &Program, names: &Names<'_>, class: &Class) {
             .filter_map(|id| part.local(*id))
             .map(|local| ty::ty(names, &local.ty))
             .collect();
+        w.require(Need::Support);
         w.line("#[init(val = support::Waits::new())]");
         let field = names.waits_of(part);
         w.line(
@@ -119,7 +110,7 @@ fn one(w: &mut Writer, program: &Program, names: &Names<'_>, class: &Class) {
     w.close("}");
     w.line("");
     w.open(&["impl ", &name, " {"].concat());
-    w.open("pub fn cancel_waits(&mut self) {");
+    w.open(&["pub fn ", &Auxiliary::Cancel.name(), "(&mut self) {"].concat());
     for part in &waiting {
         w.line(&["self.", &names.waits_of(part), ".cancel();"].concat());
     }
@@ -132,71 +123,57 @@ fn one(w: &mut Writer, program: &Program, names: &Names<'_>, class: &Class) {
     w.block("#[godot_api]");
     w.open(&["impl ", &name, " {"].concat());
     for signal in &class.signals {
-        let params: Vec<String> = signal
+        let labels: Vec<&str> = signal
             .params
             .iter()
-            .enumerate()
-            .map(|(at, (label, ty))| {
-                [
-                    signal_param(label, at),
-                    String::from(": "),
-                    String::from(engine_ty(ty)),
-                ]
-                .concat()
-            })
+            .map(|(label, _)| label.as_str())
+            .collect();
+        let params: Vec<String> = signal_params(&labels)
+            .into_iter()
+            .zip(&signal.params)
+            .map(|(label, (_, ty))| [label.as_str(), ": ", engine_ty(ty)].concat())
             .collect();
         w.block("#[signal]");
         w.line(&["fn ", &ident(&signal.name), "(", &params.join(", "), ");"].concat());
     }
-    let methods = program
-        .functions
-        .iter()
-        .filter(|held| held.owner == Some(class.id) && held.variant == Variant::Plain);
-    for function in methods {
-        let params = function.params.iter().skip(1);
-        let callable = params
-            .clone()
-            .all(|id| function.local(*id).is_some_and(|held| crossing(&held.ty)));
-        if callable && function.results.iter().all(crossing) {
-            let engine = ident(&function.name);
-            let rust = if is_snake(&engine) {
-                engine.clone()
-            } else {
-                names.of(function)
-            };
-            method(w, program, names, function, true, [&engine, &rust]);
-        }
+    for function in callable(program, class) {
+        let engine = ident(&function.name);
+        let rust = if is_snake(&engine) {
+            engine.clone()
+        } else {
+            names.of(function)
+        };
+        method(w, held, function, true, [&engine, &rust])?;
     }
-    for (at, function) in events.iter().enumerate() {
-        method(
-            w,
-            program,
-            names,
-            function,
-            true,
-            [&["handler_", &at.to_string()].concat(); 2],
-        );
-    }
-    for (at, part) in waiting.iter().enumerate() {
-        if signal_of(part).is_some() {
-            let ring = names.waits_of(part);
-            w.block("#[func]");
-            w.open(&["fn wake_", &at.to_string(), "(&mut self) {"].concat());
-            w.line(&["if self.", &ring, ".wake() {"].concat());
-            w.line("    self.base_mut().call_deferred(\"resume_due\", &[]);");
-            w.line("}");
-            w.close("}");
+    for auxiliary in auxiliaries(program, class) {
+        match auxiliary {
+            Auxiliary::Handler(_, function) => {
+                method(w, held, function, true, [&auxiliary.name(); 2])?;
+            }
+            Auxiliary::Wake(_, part) => {
+                let ring = names.waits_of(part);
+                w.block("#[func]");
+                w.open(&["fn ", &auxiliary.name(), "(&mut self) {"].concat());
+                w.line(&["if self.", &ring, ".wake() {"].concat());
+                let due = Auxiliary::Resume.name();
+                w.line(&["    self.base_mut().call_deferred(\"", &due, "\", &[]);"].concat());
+                w.line("}");
+                w.close("}");
+            }
+            // Written around these.
+            Auxiliary::Resume | Auxiliary::Cancel => {}
         }
     }
     if !waiting.is_empty() {
-        resume_due(w, names, &waiting);
+        resume_due(w, (program, names, needs), &waiting)?;
     }
     w.close("}");
     w.line("");
+    Ok(())
 }
 
 /// The signal a resume part waits for, when it waits for one.
-fn signal_of(part: &Function) -> Option<visual::graph::SymbolId> {
+pub(super) fn signal_of(part: &Function) -> Option<visual::graph::SymbolId> {
     match part.variant {
         Variant::Resume { signal, .. } => signal,
         _ => None,
@@ -216,14 +193,20 @@ fn wake_connection(
         .iter()
         .find(|held| held.id == signal)
         .map_or(0, |held| held.params.len());
+    w.require(Need::Support);
     let name = names.signal(class.id, signal);
-    let method = ["wake_", &at.to_string()].concat();
+    let method = Auxiliary::Wake(at, part).name();
+    // The wake takes nothing of what the signal carries. The engine refuses to
+    // unbind no argument, so a signal that carries none is connected as it is.
+    let unbound = match arity {
+        0 => String::new(),
+        _ => [".unbind(", &arity.to_string(), ")"].concat(),
+    };
     let handler = [
         "Callable::from_object_method(&this, \"",
         &method,
-        "\").unbind(",
-        &arity.to_string(),
-        ")",
+        "\")",
+        &unbound,
     ]
     .concat();
     let connect = [
@@ -266,14 +249,15 @@ fn lifecycle(
     for (at, function) in events.iter().enumerate() {
         if let Variant::Handler { signal, .. } = function.variant {
             let callable = [
-                "Callable::from_object_method(&this, \"handler_",
-                &at.to_string(),
+                "Callable::from_object_method(&this, \"",
+                &Auxiliary::Handler(at, function).name(),
                 "\")",
             ]
             .concat();
             // A node that is made ready again keeps the connection it has; one
             // the engine refuses is a fault, not something to ignore.
             let name = names.signal(class.id, signal);
+            w.require(Need::Support);
             let connect = [
                 "{ let handler = ",
                 &callable,
@@ -291,19 +275,24 @@ fn lifecycle(
     w.close("}");
     if !waiting.is_empty() {
         w.open("fn process(&mut self, delta: f64) {");
+        // A step the engine could not have meant advances no timer.
+        w.line("let delta = delta as f32;");
+        w.open("if !(0.0..=f32::MAX).contains(&delta) {");
+        let refused = [
+            "support::report(support::Fault { site: ",
+            &class.site.number().to_string(),
+            ", kind: support::FaultKind::NotFinite });",
+        ];
+        w.line(&refused.concat());
+        w.line("return;");
+        w.close("}");
         w.line("let mut due = false;");
         for part in waiting {
-            w.line(
-                &[
-                    "due |= self.",
-                    &names.waits_of(part),
-                    ".advance(delta as f32);",
-                ]
-                .concat(),
-            );
+            w.line(&["due |= self.", &names.waits_of(part), ".advance(delta);"].concat());
         }
         w.line("if due {");
-        w.line("    self.base_mut().call_deferred(\"resume_due\", &[]);");
+        let due = Auxiliary::Resume.name();
+        w.line(&["    self.base_mut().call_deferred(\"", &due, "\", &[]);"].concat());
         w.line("}");
         w.close("}");
     }
@@ -313,11 +302,19 @@ fn lifecycle(
 
 /// Resume continuations that are due, earliest first, holding no borrow of
 /// the instance while one runs.
-fn resume_due(w: &mut Writer, names: &Names<'_>, waiting: &[&Function]) {
+fn resume_due(
+    w: &mut Writer,
+    (_, names, needs): (&Program, &Names<'_>, &Needs),
+    waiting: &[&Function],
+) -> Result<(), Refusal> {
+    w.require(Need::Support);
+    w.require(Need::Functions);
     w.block("#[func(gd_self)]");
-    w.open("fn resume_due(mut this: Gd<Self>) {");
+    w.open(&["fn ", &Auxiliary::Resume.name(), "(mut this: Gd<Self>) {"].concat());
     w.line("let horizon = support::horizon();");
     w.open("loop {");
+    // What a continuation ran may have freed the instance.
+    w.line("if !this.is_instance_valid() { return; }");
     w.open("let next = {");
     w.line("let object = this.bind();");
     w.line("let mut best: Option<(u64, usize)> = None;");
@@ -352,36 +349,59 @@ fn resume_due(w: &mut Writer, names: &Names<'_>, waiting: &[&Function]) {
         let items: Vec<String> = (0..count)
             .map(|index| ["held.", &index.to_string()].concat())
             .collect();
-        let mut args = vec![String::from("Ref::of(&this)")];
+        let mut args = vec![String::from("crate::support::Ref::of(&this)")];
         args.extend(items);
-        let call = ["functions::", &names.of(part), "(", &args.join(", "), ")"].concat();
-        w.line(
-            &[
-                if count == 0 {
-                    "if let Some(_) = taken { if let Err(fault) = "
-                } else {
-                    "if let Some(held) = taken { if let Err(fault) = "
-                },
-                &call,
-                " { support::report(fault); } }",
-            ]
-            .concat(),
-        );
+        let call = [
+            "support::probe(",
+            &needs.of(names, part)?.to_string(),
+            ", ",
+            &part.site.number().to_string(),
+            ").and_then(|()| functions::",
+            &names.of(part),
+            "(",
+            &args.join(", "),
+            "))",
+        ]
+        .concat();
+        w.open(if count == 0 {
+            "if let Some(_) = taken {"
+        } else {
+            "if let Some(held) = taken {"
+        });
+        w.line("support::clear_fault();");
+        w.open(&["match ", &call, " {"].concat());
+        w.line("Ok(()) => support::clear_fault(),");
+        w.line("Err(fault) => support::report(fault),");
+        w.close("}");
+        w.close("}");
         w.close("}");
     }
     w.line("_ => break,");
     w.close("}");
     w.close("}");
     w.close("}");
+    Ok(())
 }
 
-/// How a signal's parameter is spelled in Rust; the engine does not see it
-/// as anything but a position.
-fn signal_param(label: &str, at: usize) -> String {
-    let name = ident(label);
-    if is_snake(&name) {
+/// How a signal's parameters are spelled in Rust: by their own label where it
+/// is one, else by their place, never twice the same. The engine sees them as
+/// positions only.
+fn signal_params(labels: &[&str]) -> Vec<String> {
+    let kept: Vec<Option<String>> = labels
+        .iter()
+        .map(|label| Some(ident(label)).filter(|name| is_snake(name)))
+        .collect();
+    let mut taken: BTreeSet<String> = kept.iter().flatten().cloned().collect();
+    let mut used = BTreeSet::new();
+    let spell = |(at, own): (usize, Option<String>)| {
+        if let Some(name) = own.filter(|name| used.insert(name.clone())) {
+            return name;
+        }
+        let mut name = ["arg", &at.to_string()].concat();
+        while !taken.insert(name.clone()) {
+            name.push('_');
+        }
         name
-    } else {
-        ["arg", &at.to_string()].concat()
-    }
+    };
+    kept.into_iter().enumerate().map(spell).collect()
 }
