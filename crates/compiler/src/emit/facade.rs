@@ -10,7 +10,8 @@
 //! declaration order. Structures, collections and references have no engine
 //! form yet, so a function that takes or returns one stays Rust-only.
 
-use super::names::{Names, ident, local};
+use super::imports::{Imports, PRELUDE};
+use super::names::{Names, ident, is_snake, local};
 use super::writer::Writer;
 use crate::ir::{Function, Program, Ty};
 
@@ -74,12 +75,6 @@ fn outgoing(ty: &Ty, value: &str) -> String {
 }
 
 pub(super) fn write(w: &mut Writer, program: &Program, names: &Names<'_>) {
-    w.block("//! Engine surface of the main document.");
-    w.block("#![allow(dead_code, unused_imports)]");
-    w.block("use godot::prelude::*;");
-    w.block("use crate::{functions, support};\nuse crate::support::Ref;");
-    w.block("use crate::types::*;");
-    w.line("");
     w.block("#[derive(GodotClass)]");
     w.block("#[class(init)]");
     w.block("pub struct Functions;");
@@ -93,9 +88,27 @@ pub(super) fn write(w: &mut Writer, program: &Program, names: &Names<'_>) {
         .iter()
         .filter(|held| exposed(held, program))
     {
-        method(w, program, names, function, false, &ident(&function.name));
+        let engine = ident(&function.name);
+        let rust = if is_snake(&engine) {
+            engine.clone()
+        } else {
+            names.of(function)
+        };
+        method(w, program, names, function, false, [&engine, &rust]);
     }
     w.close("}");
+    let uses = Imports::new(&w.text)
+        .module("crate::functions")
+        .module("crate::support")
+        .name("crate::support", "Ref")
+        .when(
+            "crate::types",
+            "*",
+            super::classes::types_of(program, names),
+        )
+        .when("godot::prelude", "*", PRELUDE)
+        .text();
+    w.head("Engine surface of the main document.", &uses);
 }
 
 pub(super) fn method(
@@ -104,7 +117,7 @@ pub(super) fn method(
     names: &Names<'_>,
     function: &Function,
     in_class: bool,
-    engine: &str,
+    [engine, rust]: [&str; 2],
 ) {
     let mut params = Vec::new();
     let mut args = Vec::new();
@@ -129,12 +142,15 @@ pub(super) fn method(
         [only] => [" -> ", engine_ty(only)].concat(),
         _ => String::from(" -> VarArray"),
     };
-    w.block(if in_class {
-        "#[func(gd_self)]"
-    } else {
-        "#[func]"
-    });
-    w.open(&["fn ", engine, "(", &params.join(", "), ")", &returns, " {"].concat());
+    let gd_self = if in_class { "gd_self" } else { "" };
+    let attribute = match (in_class, engine == rust) {
+        (false, true) => String::from("#[func]"),
+        (true, true) => ["#[func(", gd_self, ")]"].concat(),
+        (false, false) => ["#[func(rename = ", engine, ")]"].concat(),
+        (true, false) => ["#[func(", gd_self, ", rename = ", engine, ")]"].concat(),
+    };
+    w.block(&attribute);
+    w.open(&["fn ", rust, "(", &params.join(", "), ")", &returns, " {"].concat());
     let default = match function.results.as_slice() {
         [] => "return",
         [_] => "return Default::default()",

@@ -12,6 +12,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) type Set = BTreeSet<LocalId>;
 
+/// Statements that emit nothing, by block and position: a store nobody reads.
+pub(crate) type Skip = BTreeSet<(BlockId, usize)>;
+
 pub(crate) struct Live {
     /// Per block, the locals live when execution arrives at it.
     entry: BTreeMap<BlockId, Set>,
@@ -86,6 +89,11 @@ pub(crate) fn term_atoms(term: &Term) -> Vec<Atom> {
 
 impl Live {
     pub fn of(function: &Function) -> Result<Self, Refusal> {
+        Self::without(function, &Skip::new())
+    }
+
+    /// The same, as if the statements in `skip` were not there.
+    pub fn without(function: &Function, skip: &Skip) -> Result<Self, Refusal> {
         let mut live_in: BTreeMap<BlockId, Set> = BTreeMap::new();
         let mut changed = true;
         while changed {
@@ -93,7 +101,7 @@ impl Live {
             for (number, block) in function.blocks.iter().enumerate() {
                 let id = BlockId(crate::origin::number(number));
                 let mut live = Self::out(&live_in, &block.term);
-                Self::walk(block, &mut live, &mut Vec::new());
+                Self::walk(id, block, skip, &mut live, &mut Vec::new());
                 if live_in.get(&id) != Some(&live) {
                     live_in.insert(id, live);
                     changed = true;
@@ -105,7 +113,7 @@ impl Live {
             let id = BlockId(crate::origin::number(number));
             let mut live = Self::out(&live_in, &block.term);
             let mut sets = Vec::new();
-            Self::walk(block, &mut live, &mut sets);
+            Self::walk(id, block, skip, &mut live, &mut sets);
             sets.reverse();
             after.insert(id, sets);
         }
@@ -127,10 +135,20 @@ impl Live {
 
     /// Step backward over a block from the live-out set `live`, collecting
     /// the set live after each statement (last statement first).
-    fn walk(block: &crate::ir::Block, live: &mut Set, sets: &mut Vec<Set>) {
+    fn walk(
+        id: BlockId,
+        block: &crate::ir::Block,
+        skip: &Skip,
+        live: &mut Set,
+        sets: &mut Vec<Set>,
+    ) {
         live.extend(locals(&term_atoms(&block.term)));
-        for stmt in block.stmts.iter().rev() {
+        live.extend(captured(&block.term));
+        for (at, stmt) in block.stmts.iter().enumerate().rev() {
             sets.push(live.clone());
+            if skip.contains(&(id, at)) {
+                continue;
+            }
             for def in defs_of(stmt) {
                 live.remove(&def);
             }
@@ -145,5 +163,22 @@ impl Live {
     /// The locals live after statement `index` of `block`.
     pub fn after(&self, block: BlockId, index: usize) -> Option<&Set> {
         self.after.get(&block)?.get(index)
+    }
+}
+
+/// The locals a wait hands to the function that continues it: they are read
+/// when the activation suspends, so they stay live up to it.
+pub(crate) fn captured(term: &Term) -> Vec<LocalId> {
+    match term {
+        Term::Wait { captured, .. } => captured.clone(),
+        _ => Vec::new(),
+    }
+}
+
+/// The local an atom reads, if it reads one.
+pub(crate) fn local_of(atom: Atom) -> Option<LocalId> {
+    match atom {
+        Atom::Local(id) => Some(id),
+        _ => None,
     }
 }

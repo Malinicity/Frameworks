@@ -295,3 +295,17 @@ fn a_signal_parameter_the_engine_cannot_carry_as_one_word_is_refused_at_its_decl
     assert!(matches!(origin, Some(Origin::Declaration { symbol, .. }) if symbol == signal));
     Ok(())
 }
+
+/// The engine knows a signal by the name of its Rust function, which is
+/// spelled in snake case, so a signal named otherwise is refused instead of
+/// being spelled differently from what the author wrote.
+#[test]
+fn a_signal_named_otherwise_than_in_snake_case_is_refused() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let class = fixture.class("Actor")?;
+    fixture.signal(class, "Hit", vec![])?;
+    let (id, origin) = refused(&fixture)?;
+    assert_eq!(id, "FC0015");
+    assert!(origin.is_some());
+    Ok(())
+}

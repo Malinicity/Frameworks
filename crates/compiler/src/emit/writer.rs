@@ -68,6 +68,22 @@ impl Writer {
         self.line(text);
     }
 
+    /// Put the module documentation and the imports before everything written,
+    /// moving the spans with the text they stand for.
+    pub fn head(&mut self, doc: &str, uses: &str) {
+        let mut head = [&["//! ", doc, "\n"].concat(), "\n"].concat();
+        if !uses.is_empty() {
+            head.push_str(uses);
+            head.push('\n');
+        }
+        self.text.insert_str(0, &head);
+        let shift = crate::origin::number(head.len());
+        for span in &mut self.spans {
+            span.start += shift;
+            span.end += shift;
+        }
+    }
+
     /// Several lines of text written as they are, indented to the block.
     pub fn block(&mut self, text: &str) {
         for line in text.lines() {

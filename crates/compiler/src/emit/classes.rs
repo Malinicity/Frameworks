@@ -9,23 +9,39 @@
 //! processing step, so they follow its scene time.
 
 use super::facade::{crossing, engine_ty, method};
-use super::names::{Names, ident};
+use super::imports::{Imports, PRELUDE};
+use super::names::{Names, ident, is_snake};
 use super::ty;
 use super::writer::Writer;
 use crate::ir::{Class, Function, Program, Variant};
 
 pub(super) fn write(w: &mut Writer, program: &Program, names: &Names<'_>) {
-    w.block("//! Classes of the documents.");
-    w.block("#![allow(dead_code, unused_imports)]");
-    w.block("use godot::prelude::*;");
-    w.block("use crate::collections::{OrderedMap, OrderedSet};");
-    w.block("use crate::support::{self, Ref};");
-    w.block("use crate::types::*;");
-    w.block("use crate::functions;");
-    w.line("");
     for class in &program.classes {
         one(w, program, names, class);
     }
+    let uses = Imports::new(&w.text)
+        .module("crate::functions")
+        .module("crate::support")
+        .name("crate::collections", "OrderedMap")
+        .name("crate::collections", "OrderedSet")
+        .name("crate::support", "Ref")
+        .when("crate::types", "*", types_of(program, names))
+        .when("godot::prelude", "*", PRELUDE)
+        .text();
+    w.head("Classes of the documents.", &uses);
+}
+
+/// The names of the structures and enumerations a module may use.
+pub(super) fn types_of(program: &Program, names: &Names<'_>) -> Vec<String> {
+    let structures = program
+        .structures
+        .iter()
+        .map(|item| names.structure(item.id));
+    let enumerations = program
+        .enumerations
+        .iter()
+        .map(|item| names.enumeration(item.id));
+    structures.chain(enumerations).collect()
 }
 
 /// The handlers of a class in the order they are connected: by the order
@@ -119,9 +135,10 @@ fn one(w: &mut Writer, program: &Program, names: &Names<'_>, class: &Class) {
         let params: Vec<String> = signal
             .params
             .iter()
-            .map(|(label, ty)| {
+            .enumerate()
+            .map(|(at, (label, ty))| {
                 [
-                    ident(label),
+                    signal_param(label, at),
                     String::from(": "),
                     String::from(engine_ty(ty)),
                 ]
@@ -141,7 +158,13 @@ fn one(w: &mut Writer, program: &Program, names: &Names<'_>, class: &Class) {
             .clone()
             .all(|id| function.local(*id).is_some_and(|held| crossing(&held.ty)));
         if callable && function.results.iter().all(crossing) {
-            method(w, program, names, function, true, &ident(&function.name));
+            let engine = ident(&function.name);
+            let rust = if is_snake(&engine) {
+                engine.clone()
+            } else {
+                names.of(function)
+            };
+            method(w, program, names, function, true, [&engine, &rust]);
         }
     }
     for (at, function) in events.iter().enumerate() {
@@ -151,7 +174,7 @@ fn one(w: &mut Writer, program: &Program, names: &Names<'_>, class: &Class) {
             names,
             function,
             true,
-            &["handler_", &at.to_string()].concat(),
+            [&["handler_", &at.to_string()].concat(); 2],
         );
     }
     for (at, part) in waiting.iter().enumerate() {
@@ -350,4 +373,15 @@ fn resume_due(w: &mut Writer, names: &Names<'_>, waiting: &[&Function]) {
     w.close("}");
     w.close("}");
     w.close("}");
+}
+
+/// How a signal's parameter is spelled in Rust; the engine does not see it
+/// as anything but a position.
+fn signal_param(label: &str, at: usize) -> String {
+    let name = ident(label);
+    if is_snake(&name) {
+        name
+    } else {
+        ["arg", &at.to_string()].concat()
+    }
 }

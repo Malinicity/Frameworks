@@ -17,6 +17,15 @@ const KEYWORDS: [&str; 52] = [
     "unsafe", "unsized", "use", "virtual", "where", "while", "yield",
 ];
 
+/// Whether `name` is already how Rust spells a function or a parameter, so
+/// that the engine name can be the Rust name.
+pub(super) fn is_snake(name: &str) -> bool {
+    let body = name.trim_matches('_');
+    !body.contains("__")
+        && !body.is_empty()
+        && !body.chars().any(|character| character.is_ascii_uppercase())
+}
+
 pub(super) fn ident(name: &str) -> String {
     let mut out = String::new();
     for character in name.chars() {
@@ -28,6 +37,55 @@ pub(super) fn ident(name: &str) -> String {
     }
     if KEYWORDS.contains(&out.as_str()) {
         out.push('_');
+    }
+    out
+}
+
+/// The words of `name`: its runs of letters and digits.
+fn words(name: &str) -> impl Iterator<Item = &str> {
+    name.split(|character: char| !character.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+}
+
+/// `name` as the words of an UpperCamelCase type or variant name. One that
+/// would not start with a letter gets an `N` first.
+fn camel(name: &str) -> String {
+    let mut out = String::new();
+    for word in words(name) {
+        let mut characters = word.chars();
+        if let Some(first) = characters.next() {
+            out.push(first.to_ascii_uppercase());
+            out.push_str(characters.as_str());
+        }
+    }
+    if !out.starts_with(|first: char| first.is_ascii_alphabetic()) {
+        out.insert(0, 'N');
+    }
+    out
+}
+
+/// `name` as snake_case words, split where a lower case letter or a digit is
+/// followed by an upper case one. One that would not start with a letter
+/// gets an `n` first.
+fn snake(name: &str) -> String {
+    let mut out = String::new();
+    for word in words(name) {
+        if !out.is_empty() {
+            out.push('_');
+        }
+        let mut before = ' ';
+        for character in word.chars() {
+            if character.is_ascii_uppercase()
+                && (before.is_ascii_lowercase() || before.is_ascii_digit())
+            {
+                out.push('_');
+            }
+            out.push(character.to_ascii_lowercase());
+            before = character;
+        }
+    }
+    if !out.starts_with(|first: char| first.is_ascii_alphabetic()) {
+        out.insert(0, 'n');
     }
     out
 }
@@ -53,9 +111,24 @@ impl<'p> Names<'p> {
         found
     }
 
-    fn named(&self, name: &str, id: Qual) -> String {
-        let mut out = ident(name);
+    /// A function name: the words, then where the declaration is.
+    fn snake_named(&self, name: &str, id: Qual) -> String {
+        let mut out = snake(name);
         out.push('_');
+        out.push_str(&self.document(id).to_string());
+        out.push('_');
+        out.push_str(&id.id.number().to_string());
+        out
+    }
+
+    /// A type name. The identity follows the words directly, joined by an
+    /// underscore only where the words end in a digit, so that it can always be
+    /// read back and no underscore touches a letter.
+    fn camel_named(&self, name: &str, id: Qual) -> String {
+        let mut out = camel(name);
+        if out.ends_with(|last: char| last.is_ascii_digit()) {
+            out.push('_');
+        }
         out.push_str(&self.document(id).to_string());
         out.push('_');
         out.push_str(&id.id.number().to_string());
@@ -64,18 +137,18 @@ impl<'p> Names<'p> {
 
     pub fn structure(&self, id: Qual) -> String {
         let name = self.program.structure(id).map(|item| item.name.as_str());
-        self.named(text(name), id)
+        self.camel_named(text(name), id)
     }
 
     pub fn enumeration(&self, id: Qual) -> String {
         let name = self.program.enumeration(id).map(|item| item.name.as_str());
-        self.named(text(name), id)
+        self.camel_named(text(name), id)
     }
 
     pub fn field(&self, owner: Qual, field: visual::graph::SymbolId) -> String {
         let found = self.program.structure(owner);
         let found = found.and_then(|item| item.fields.iter().find(|held| held.id == field));
-        let mut out = ident(text(found.map(|held| held.name.as_str())));
+        let mut out = snake(text(found.map(|held| held.name.as_str())));
         out.push('_');
         out.push_str(&field.number().to_string());
         out
@@ -84,15 +157,17 @@ impl<'p> Names<'p> {
     pub fn case(&self, owner: Qual, case: visual::graph::SymbolId) -> String {
         let found = self.program.enumeration(owner);
         let found = found.and_then(|item| item.cases.iter().find(|held| held.id == case));
-        let mut out = ident(text(found.map(|held| held.name.as_str())));
-        out.push('_');
+        let mut out = camel(text(found.map(|held| held.name.as_str())));
+        if out.ends_with(|last: char| last.is_ascii_digit()) {
+            out.push('_');
+        }
         out.push_str(&case.number().to_string());
         out
     }
 
     pub fn function(&self, id: Qual) -> String {
         let name = self.program.function(id).map(|item| item.name.as_str());
-        self.named(text(name), id)
+        self.snake_named(text(name), id)
     }
 }
 
@@ -128,14 +203,14 @@ fn text(found: Option<&str>) -> &str {
 impl Names<'_> {
     pub fn class(&self, id: Qual) -> String {
         let name = self.program.class(id).map(|item| item.name.as_str());
-        self.named(text(name), id)
+        self.camel_named(text(name), id)
     }
 
     pub fn member(&self, class: Qual, member: visual::graph::SymbolId) -> String {
         let found = self.program.class(class);
         let found = found.and_then(|item| item.members.iter().find(|held| held.id == member));
         let mut out = String::from("m_");
-        out.push_str(&ident(text(found.map(|held| held.name.as_str()))));
+        out.push_str(&snake(text(found.map(|held| held.name.as_str()))));
         out.push('_');
         out.push_str(&member.number().to_string());
         out
