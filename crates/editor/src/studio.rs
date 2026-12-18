@@ -7,6 +7,7 @@ mod frames;
 mod keys;
 mod menu;
 mod run;
+mod settings;
 pub use selection::{Combine, Reach};
 pub use wires::{Place, WireAct};
 mod navigate;
@@ -195,7 +196,8 @@ impl App {
                     .and_then(std::path::Path::parent)
                     .map(|state| state.join("preferences.txt"));
                 if let Some(file) = &studio.preferences {
-                    crate::theme::set_contrast(crate::storage::preferences::read(file));
+                    studio.prefs = crate::storage::preferences::read(file);
+                    crate::theme::set_contrast(studio.prefs.contrast);
                 }
                 studio.files = files::Files::new(folder, drafts);
                 let recent = studio.load_recent();
@@ -277,6 +279,8 @@ pub struct Studio {
     paste_offset: i32,
     /// Where interface preferences are kept, when there is a state folder.
     preferences: Option<std::path::PathBuf>,
+    /// What the user chose, as stored there.
+    prefs: crate::storage::preferences::Preferences,
     add_position: Option<Position>,
     /// The graph whose Explorer actions are unfolded.
     graph_menu: Option<GraphTab>,
@@ -333,6 +337,7 @@ impl Studio {
             clipboard: None,
             paste_offset: commands::PASTE_STEP,
             preferences: None,
+            prefs: crate::storage::preferences::Preferences::default(),
             add_position: None,
             graph_menu: None,
             submenu: None,

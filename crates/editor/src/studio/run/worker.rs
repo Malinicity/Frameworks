@@ -8,17 +8,25 @@ use debugger::{Breakpoint, Launch, Local, Session, Stop};
 use iced::futures::channel::oneshot;
 use std::io;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
 /// A run has no time limit of its own: only a stop, an exit or a pause ends it.
+/// The parameter that holds the instance a handler or method runs for.
+const RECEIVER: &str = "p0";
+
 const UNBOUNDED: Duration = Duration::from_secs(60 * 60 * 24 * 365);
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Command {
     Resume,
-    Step,
+    /// To the next line of the function that is stopped.
+    Over,
+    /// Into the call the stop is at, when it calls generated code.
+    Into,
+    /// Until the function that is stopped returns.
+    Out,
 }
 
 #[derive(Clone, Debug)]
@@ -27,6 +35,9 @@ pub enum Event {
         stop: Stop,
         /// The instance the stopped code runs for, when the frame holds it.
         instance: Option<u64>,
+        /// Instances that reached a breakpoint during this run and were passed
+        /// over because another one was selected.
+        passed: Vec<u64>,
     },
     Failed(String),
 }
@@ -40,30 +51,54 @@ pub(super) struct Handle {
     requests: mpsc::Sender<Request>,
     pause: Arc<AtomicBool>,
     ending: Arc<AtomicBool>,
+    /// The one instance whose breakpoints stop the game; 0 is all of them.
+    only: Arc<AtomicU64>,
 }
 
 impl Handle {
     /// Launch the engine under the debugger. Nothing of the game runs until
     /// the first `Resume`.
-    pub(super) fn start(mut launch: Launch, points: Vec<Breakpoint>) -> io::Result<Self> {
+    pub(super) fn start(
+        mut launch: Launch,
+        points: Vec<Breakpoint>,
+        scope: Vec<String>,
+    ) -> io::Result<Self> {
         let pause = Arc::new(AtomicBool::new(false));
         launch.pause = Arc::clone(&pause);
         let ending = Arc::new(AtomicBool::new(false));
         let (send, receive) = mpsc::channel();
         let flag = Arc::clone(&ending);
+        let only = Arc::new(AtomicU64::new(0));
+        let filter = Arc::clone(&only);
         std::thread::Builder::new()
             .name(String::from("debug session"))
-            .spawn(move || work(&launch, &points, &receive, &flag))?;
+            .spawn(move || {
+                work(&Work {
+                    launch,
+                    points,
+                    scope,
+                    requests: receive,
+                    ending: flag,
+                    only: filter,
+                });
+            })?;
         Ok(Self {
             requests: send,
             pause,
             ending,
+            only,
         })
     }
 
     /// Ask for the next stop. `false` when the session is gone.
     pub(super) fn ask(&self, command: Command, reply: oneshot::Sender<Event>) -> bool {
         self.requests.send(Request { command, reply }).is_ok()
+    }
+
+    /// Stop only for breakpoints reached by `instance`; none is all of them.
+    pub(super) fn select(&self, instance: Option<u64>) {
+        self.only
+            .store(instance.map_or(0, |held| held.max(1)), Ordering::Release);
     }
 
     pub(super) fn pause(&self) {
@@ -77,14 +112,27 @@ impl Handle {
     }
 }
 
-fn work(
-    launch: &Launch,
-    points: &[Breakpoint],
-    requests: &mpsc::Receiver<Request>,
-    ending: &AtomicBool,
-) {
-    let started = Session::launch(launch).and_then(|mut session| {
-        for point in points {
+/// What the thread of a session is given when it starts.
+struct Work {
+    launch: Launch,
+    points: Vec<Breakpoint>,
+    /// The generated files a stop is wanted in.
+    scope: Vec<String>,
+    requests: mpsc::Receiver<Request>,
+    ending: Arc<AtomicBool>,
+    only: Arc<AtomicU64>,
+}
+
+fn instance_of(session: &Session) -> Option<u64> {
+    match session.local(RECEIVER) {
+        Local::Known(id) => Some(id),
+        Local::Unavailable => None,
+    }
+}
+
+fn work(job: &Work) {
+    let started = Session::launch(&job.launch).and_then(|mut session| {
+        for point in &job.points {
             session.add_breakpoint(point.clone())?;
         }
         Ok(session)
@@ -92,36 +140,49 @@ fn work(
     let mut session = match started {
         Ok(session) => session,
         Err(error) => {
-            if let Ok(request) = requests.recv() {
+            if let Ok(request) = job.requests.recv() {
                 drop(request.reply.send(Event::Failed(error.to_string())));
             }
             return;
         }
     };
-    while let Ok(request) = requests.recv() {
-        let outcome = match request.command {
+    while let Ok(request) = job.requests.recv() {
+        let first = match request.command {
             Command::Resume => session.run(UNBOUNDED),
-            Command::Step => session.step(),
+            Command::Over => session.step(&job.scope),
+            Command::Into => session.step_into(&job.scope),
+            Command::Out => session.step_out(&job.scope),
         };
+        // A breakpoint reached by an instance that is not the selected one is
+        // passed over: the game goes on as if it were not there.
+        let mut passed = Vec::new();
+        let outcome = first.and_then(|stop| {
+            session.only_instance(stop, UNBOUNDED, &job.only, RECEIVER, &mut passed)
+        });
         let (event, over) = match outcome {
             Ok(Stop::Exited(code)) => (
                 Event::Stopped {
                     stop: Stop::Exited(code),
                     instance: None,
+                    passed,
                 },
                 true,
             ),
             Ok(stop) => {
-                let instance = match session.local("p0") {
-                    Local::Known(id) => Some(id),
-                    Local::Unavailable => None,
-                };
-                (Event::Stopped { stop, instance }, false)
+                let instance = instance_of(&session);
+                (
+                    Event::Stopped {
+                        stop,
+                        instance,
+                        passed,
+                    },
+                    false,
+                )
             }
             Err(error) => (Event::Failed(error.to_string()), true),
         };
         drop(request.reply.send(event));
-        if over || ending.load(Ordering::Acquire) {
+        if over || job.ending.load(Ordering::Acquire) {
             break;
         }
     }

@@ -70,7 +70,9 @@ impl Nominals {
             {
                 Ok(output)
             }
-            (ValueType::INTEGER, ValueType::FLOAT) => Err(GraphError::NeedsConversion),
+            (ValueType::INTEGER, ValueType::FLOAT) | (ValueType::FLOAT, ValueType::INTEGER) => {
+                Err(GraphError::NeedsConversion)
+            }
             _ => Err(GraphError::IncompatibleType),
         }
     }

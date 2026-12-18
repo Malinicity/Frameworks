@@ -1,0 +1,15 @@
+   Compiling builder v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\builder)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.78s
+     Running tests\native.rs (target\debug\build\builder/7c63ed41b83adf60\out\native-7c63ed41b83adf60.exe)
+
+running 4 tests
+test a_handler_waits_for_a_signal_of_its_instance_in_the_debug_library ... ok
+test a_handler_waits_for_a_signal_of_its_instance_in_the_release_library ... ok
+test numbers_behave_as_the_decisions_say_in_the_debug_library has been running for over 60 seconds
+test numbers_behave_as_the_decisions_say_in_the_release_library has been running for over 60 seconds
+test numbers_behave_as_the_decisions_say_in_the_debug_library ... ok
+test numbers_behave_as_the_decisions_say_in_the_release_library ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 85.20s
+
+exit 0

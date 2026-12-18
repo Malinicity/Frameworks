@@ -46,6 +46,9 @@ pub enum Reason {
     StaleInterface,
     Unsupported(Unsupported),
     /// The control flow has a loop that can be entered at more than one node.
+    /// An operation on constants that has no value, evaluated every time
+    /// execution reaches the node that needs it.
+    AlwaysFaults,
     Irreducible,
     /// The program is larger than the compiler admits.
     TooLarge,
@@ -72,6 +75,7 @@ impl Reason {
             Self::Unsupported(Unsupported::FreeGraph) => "FC0014",
             Self::Unsupported(Unsupported::EngineName) => "FC0015",
             Self::Irreducible => "FC0008",
+            Self::AlwaysFaults => "FC0016",
             Self::TooLarge => "FC0009",
             Self::Internal(_) => "FC0099",
         }
@@ -116,6 +120,9 @@ impl Reason {
             }
             Self::Unsupported(Unsupported::EngineName) => {
                 "The engine sees this name twice, or it is not made of ASCII letters, digits and _. Rename it."
+            }
+            Self::AlwaysFaults => {
+                "This operation has no value for its constant operands: it always faults, so the nodes after it could never run."
             }
             Self::Irreducible => {
                 "A loop here can be entered at more than one node, and structured code cannot express that."
@@ -174,3 +181,23 @@ impl std::fmt::Display for Refusal {
 }
 
 impl std::error::Error for Refusal {}
+
+/// Something the compiler accepts and the author should look at.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Warning {
+    pub id: &'static str,
+    pub message: &'static str,
+    pub origin: Origin,
+}
+
+impl Warning {
+    /// An operation on constants that faults whenever a side that is not
+    /// certain to run does evaluate it.
+    pub(crate) fn may_always_fault(origin: Origin) -> Self {
+        Self {
+            id: "FW0001",
+            message: "This operation always faults when it is evaluated: its operands are constants. It runs only if the choice that guards it takes that side.",
+            origin,
+        }
+    }
+}

@@ -4,7 +4,7 @@
 //! hold one resolved from that declaration; it is derived data and is never
 //! persisted. Ports are identified by [`Pin`], never by position or name.
 
-use super::{DataType, Kind, ValueType};
+use super::{DataType, Kind, Relation, ValueType};
 use std::borrow::Cow;
 use std::sync::Arc;
 
@@ -46,6 +46,8 @@ pub enum Pin {
     Key,
     Found,
     Item,
+    /// What a division gives when its divisor is zero.
+    Fallback,
     /// The object whose member a node uses.
     Target,
     /// A parameter or result of a declared function.
@@ -74,6 +76,7 @@ impl Pin {
             Self::Key => "Key",
             Self::Found => "Found",
             Self::Item => "Item",
+            Self::Fallback => "Fallback",
             Self::Target => "Target",
             Self::Port(_) => "Port",
         }
@@ -254,6 +257,88 @@ impl Kind {
                 contract!("Multiply i64 (Pure)", [Left: INTEGER, Right: INTEGER], [Result: INTEGER])
             }
             Self::ToFloat => contract!("To f32 (Pure)", [Value: INTEGER], [Result: FLOAT]),
+            Self::DivideInteger => {
+                contract!("Divide i64 (Pure)", [Left: INTEGER, Right: INTEGER], [Result: INTEGER])
+            }
+            Self::RemainderInteger => {
+                contract!("Remainder i64 (Pure)", [Left: INTEGER, Right: INTEGER], [Result: INTEGER])
+            }
+            Self::Divide => {
+                contract!("Divide f32 (Pure)", [Left: FLOAT, Right: FLOAT], [Result: FLOAT])
+            }
+            Self::Remainder => {
+                contract!("Remainder f32 (Pure)", [Left: FLOAT, Right: FLOAT], [Result: FLOAT])
+            }
+            Self::DivideOrInteger => {
+                contract!("Divide i64 or (Pure)", [Left: INTEGER, Right: INTEGER, Fallback: INTEGER], [Result: INTEGER])
+            }
+            Self::DivideOr => {
+                contract!("Divide f32 or (Pure)", [Left: FLOAT, Right: FLOAT, Fallback: FLOAT], [Result: FLOAT])
+            }
+            Self::Truncate => {
+                contract!("To i64 · truncate (Pure)", [Value: FLOAT], [Result: INTEGER])
+            }
+            Self::Floor => contract!("To i64 · floor (Pure)", [Value: FLOAT], [Result: INTEGER]),
+            Self::Ceiling => {
+                contract!("To i64 · ceiling (Pure)", [Value: FLOAT], [Result: INTEGER])
+            }
+            Self::Round => contract!("To i64 · round (Pure)", [Value: FLOAT], [Result: INTEGER]),
+            Self::Not => contract!("Not (Pure)", [Value: BOOLEAN], [Result: BOOLEAN]),
+            Self::And => {
+                contract!("And (Lazy)", [Left: BOOLEAN, Right: BOOLEAN], [Result: BOOLEAN])
+            }
+            Self::Or => contract!("Or (Lazy)", [Left: BOOLEAN, Right: BOOLEAN], [Result: BOOLEAN]),
+            Self::Select(DataType::Integer) => {
+                contract!("Select i64 (Lazy)", [Condition: BOOLEAN, True: INTEGER, False: INTEGER], [Result: INTEGER])
+            }
+            Self::Select(DataType::Float) => {
+                contract!("Select f32 (Lazy)", [Condition: BOOLEAN, True: FLOAT, False: FLOAT], [Result: FLOAT])
+            }
+            Self::Select(DataType::Boolean) => {
+                contract!("Select bool (Lazy)", [Condition: BOOLEAN, True: BOOLEAN, False: BOOLEAN], [Result: BOOLEAN])
+            }
+            Self::Select(DataType::Text) => {
+                contract!("Select string (Lazy)", [Condition: BOOLEAN, True: TEXT, False: TEXT], [Result: TEXT])
+            }
+            Self::Select(_) => contract!("Select", [], []),
+            Self::Relate(Relation::Equal, DataType::Integer) => {
+                contract!("A = B · i64 (Pure)", [Left: INTEGER, Right: INTEGER], [Result: BOOLEAN])
+            }
+            Self::Relate(Relation::NotEqual, DataType::Integer) => {
+                contract!("A ≠ B · i64 (Pure)", [Left: INTEGER, Right: INTEGER], [Result: BOOLEAN])
+            }
+            Self::Relate(Relation::Less, DataType::Integer) => {
+                contract!("A < B · i64 (Pure)", [Left: INTEGER, Right: INTEGER], [Result: BOOLEAN])
+            }
+            Self::Relate(Relation::LessOrEqual, DataType::Integer) => {
+                contract!("A ≤ B · i64 (Pure)", [Left: INTEGER, Right: INTEGER], [Result: BOOLEAN])
+            }
+            Self::Relate(Relation::Greater, DataType::Integer) => {
+                contract!("A > B · i64 (Pure)", [Left: INTEGER, Right: INTEGER], [Result: BOOLEAN])
+            }
+            Self::Relate(Relation::GreaterOrEqual, DataType::Integer) => {
+                contract!("A ≥ B · i64 (Pure)", [Left: INTEGER, Right: INTEGER], [Result: BOOLEAN])
+            }
+            Self::Relate(Relation::Equal, DataType::Float) => {
+                contract!("A = B · f32 (Pure)", [Left: FLOAT, Right: FLOAT], [Result: BOOLEAN])
+            }
+            Self::Relate(Relation::NotEqual, DataType::Float) => {
+                contract!("A ≠ B · f32 (Pure)", [Left: FLOAT, Right: FLOAT], [Result: BOOLEAN])
+            }
+            Self::Relate(Relation::Less, DataType::Float) => {
+                contract!("A < B · f32 (Pure)", [Left: FLOAT, Right: FLOAT], [Result: BOOLEAN])
+            }
+            Self::Relate(Relation::LessOrEqual, DataType::Float) => {
+                contract!("A ≤ B · f32 (Pure)", [Left: FLOAT, Right: FLOAT], [Result: BOOLEAN])
+            }
+            Self::Relate(Relation::Greater, DataType::Float) => {
+                contract!("A > B · f32 (Pure)", [Left: FLOAT, Right: FLOAT], [Result: BOOLEAN])
+            }
+            Self::Relate(Relation::GreaterOrEqual, DataType::Float) => {
+                contract!("A ≥ B · f32 (Pure)", [Left: FLOAT, Right: FLOAT], [Result: BOOLEAN])
+            }
+            Self::Relate(..) => contract!("Compare", [], []),
+            Self::CancelWaits => contract!("Cancel Waits", [Enter: Execution], [Next: Execution]),
             Self::Merge => {
                 contract!("Merge", [Left: Execution, Right: Execution], [Next: Execution])
             }
@@ -272,6 +357,7 @@ impl Kind {
             Self::Collection(..) => contract!("Collection", [], []),
             Self::Emit(_) => contract!("Emit signal", [], []),
             Self::Handler(_) => contract!("On signal", [], []),
+            Self::Await(_) => contract!("Await signal", [], []),
             Self::Expand(_) => contract!("Macro", [], []),
             Self::Inputs(_) => contract!("Inputs", [], []),
             Self::Outputs(_) => contract!("Outputs", [], []),

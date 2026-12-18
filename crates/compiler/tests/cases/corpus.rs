@@ -5,9 +5,14 @@ use visual::authoring::Authoring;
 use visual::document::GraphId;
 use visual::graph::{DataType, Element, Key, Kind, Literal, NodeId, Operation, Pin, SymbolId};
 
-type End = (NodeId, Pin);
+#[path = "gate.rs"]
+mod gate;
+#[path = "numeric.rs"]
+mod numeric;
 
-struct Wire<'a> {
+pub(crate) type End = (NodeId, Pin);
+
+pub(crate) struct Wire<'a> {
     fixture: &'a mut Fixture,
     graph: GraphId,
 }
@@ -26,7 +31,7 @@ impl Wire<'_> {
     }
 }
 
-fn int(name: &str) -> visual::authoring::PortDraft {
+pub(crate) fn int(name: &str) -> visual::authoring::PortDraft {
     port(name, Literal::Integer(0))
 }
 
@@ -535,6 +540,8 @@ pub fn document() -> Made<Authoring> {
     named("heavy", heavy(&mut fixture))?;
     named("type", quoted(&mut fixture, "type"))?;
     named("actor", actor(&mut fixture))?;
+    numeric::add_to(&mut fixture)?;
+    gate::add_to(&mut fixture)?;
     Ok(fixture.authoring)
 }
 

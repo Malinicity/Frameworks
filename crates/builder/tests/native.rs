@@ -279,6 +279,7 @@ func _initialize():
 	print("EDGE ", Functions.descend(1023), " [", Functions.fault_kind(), "] ", Functions.fault_site() >= 0)
 	print("SHALLOW ", Functions.descend(5), " [", Functions.fault_kind(), "]")
 	print("NAN ", Functions.scale(3, NAN), " [", Functions.fault_kind(), "]")
+	print("WIDE ", Functions.scale(3, 1.0e39), " [", Functions.fault_kind(), "]")
 	print("INF ", Functions.scale(3, INF), " [", Functions.fault_kind(), "]")
 	print("ZERO ", Functions.scale(0, 1.5), " [", Functions.fault_kind(), "]")
 	print("BIG ", Functions.square(4294967296), " [", Functions.fault_kind(), "]")
@@ -299,6 +300,8 @@ fn the_boundary_keeps_the_depth_limit_for_leaf_calls_refuses_non_finite_floats_a
         "EDGE 0 [Depth] true",
         "SHALLOW 1 []",
         "NAN 0.0 [NotFinite]",
+        // Finite as a double, not as an f32: narrowed at the boundary.
+        "WIDE 0.0 [NotFinite]",
         "INF 0.0 [NotFinite]",
         // A real zero is not a failure.
         "ZERO 0.0 []",
@@ -432,4 +435,287 @@ fn the_main_scene_of_a_project_of_its_own_runs_against_the_installed_library() -
     assert!(printed.contains("MAIN ADD 42"), "{printed}");
     assert!(printed.contains("MAIN HURT 8.0"), "{printed}");
     Ok(())
+}
+
+const NUMBERS: &str = r#"extends SceneTree
+func show(label, value):
+	print(label, " ", value, " [", Functions.fault_kind(), "]")
+func _initialize():
+	var low = -9223372036854775807 - 1
+	show("DIV", Functions.divide(-7, 2))
+	show("REM", Functions.rest(-7, 2))
+	show("DIVZERO", Functions.divide(7, 0))
+	show("REMZERO", Functions.rest(7, 0))
+	show("MINDIV", Functions.divide(low, -1))
+	show("MINREM", Functions.rest(low, -1))
+	show("OR_ZERO", Functions.divide_or(7, 0, 1))
+	show("OR_REAL", Functions.divide_or(7, 2, 1))
+	show("OR_MIN", Functions.divide_or(low, -1, 1))
+	show("RATIO", Functions.ratio(3.0, 2.0))
+	show("RATIO_ZERO", Functions.ratio(1.0, 0.0))
+	show("RATIO_NEGZERO", Functions.ratio(1.0, -0.0))
+	show("RATIO_NOTHING", Functions.ratio(0.0, 0.0))
+	show("RATIO_WIDE", Functions.ratio(3.0e38, 0.01))
+	show("TRUNC", Functions.truncate(-1.9))
+	show("FLOOR", Functions.floor(-1.9))
+	show("CEIL", Functions.ceiling(-1.9))
+	show("ROUND_UP", Functions.round(2.5))
+	show("ROUND_DOWN", Functions.round(-2.5))
+	show("TRUNC_NEGZERO", Functions.truncate(-0.0))
+	show("TRUNC_HUGE", Functions.truncate(9.3e18))
+	show("FLOOR_HUGE", Functions.floor(-9.3e18))
+	show("EDGE_BELOW", Functions.truncate(9223371487098961920.0))
+	show("EDGE", Functions.truncate(9223372036854775808.0))
+	show("EDGE_LOW", Functions.truncate(-9223372036854775808.0))
+	show("GUARD_ZERO", Functions.guarded(7, 0))
+	show("GUARD_REAL", Functions.guarded(7, 2))
+	show("LENIENT_ZERO", Functions.lenient(0))
+	show("LENIENT_FIVE", Functions.lenient(2))
+	show("LENIENT_NO", Functions.lenient(3))
+	show("STRICT_ZERO", Functions.strict(0))
+	show("STRICT_FIVE", Functions.strict(2))
+	show("STRICT_NO", Functions.strict(3))
+	quit()
+"#;
+
+/// Division, conversions and lazy choices, built with `profile` and run in the
+/// engine. Both profiles must say the same.
+fn numbers(profile: Profile, name: &str) -> Outcome {
+    let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+    let generated = generated()?;
+    let store = Store::open(&repository().join(["target/game-store-", name].concat()))?;
+    let built = store.build(&generated, profile, &AtomicBool::new(false))?;
+    let project = repository().join(["target/game-project-", name].concat());
+    fs::create_dir_all(&project)?;
+    install(&built.generation, &project)?;
+    let printed = run(&project, NUMBERS)?;
+    for expected in [
+        // Toward zero, and the remainder takes the sign of the dividend.
+        "DIV -3 []",
+        "REM -1 []",
+        "DIVZERO 0 [DivideByZero]",
+        "REMZERO 0 [DivideByZero]",
+        "MINDIV 0 [Overflow]",
+        "MINREM 0 []",
+        // The fallback is for a zero divisor and for nothing else.
+        "OR_ZERO 1 []",
+        "OR_REAL 3 []",
+        "OR_MIN 0 [Overflow]",
+        "RATIO 1.5 []",
+        "RATIO_ZERO 0.0 [DivideByZero]",
+        "RATIO_NEGZERO 0.0 [DivideByZero]",
+        "RATIO_NOTHING 0.0 [DivideByZero]",
+        "RATIO_WIDE 0.0 [NotFinite]",
+        "TRUNC -1 []",
+        "FLOOR -2 []",
+        "CEIL -1 []",
+        "ROUND_UP 3 []",
+        "ROUND_DOWN -3 []",
+        "TRUNC_NEGZERO 0 []",
+        "TRUNC_HUGE 0 [OutOfRange]",
+        "FLOOR_HUGE 0 [OutOfRange]",
+        "EDGE_BELOW 9223371487098961920 []",
+        "EDGE 0 [OutOfRange]",
+        "EDGE_LOW -9223372036854775808 []",
+        // The division is not worked out for the divisor that would fault it.
+        "GUARD_ZERO -1 []",
+        "GUARD_REAL 3 []",
+        "LENIENT_ZERO true []",
+        "LENIENT_FIVE true []",
+        "LENIENT_NO false []",
+        "STRICT_ZERO false []",
+        "STRICT_FIVE true []",
+        "STRICT_NO false []",
+    ] {
+        assert!(
+            printed.contains(expected),
+            "missing `{expected}` in:\n{printed}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn numbers_behave_as_the_decisions_say_in_the_debug_library() -> Outcome {
+    numbers(Profile::Debug, "numbers-debug")
+}
+
+#[test]
+fn numbers_behave_as_the_decisions_say_in_the_release_library() -> Outcome {
+    numbers(Profile::Release, "numbers-release")
+}
+
+const GATE: &str = r#"extends SceneTree
+var gate
+var step = 0
+func _initialize():
+	gate = Gate.new()
+	root.add_child(gate)
+func _process(_delta):
+	step += 1
+	if step == 1:
+		gate.knock()
+		gate.knock()
+	elif step == 2:
+		print("RELEASE_TWICE")
+		gate.release()
+		gate.release()
+	elif step == 5:
+		print("CANCEL")
+		gate.knock()
+		gate.drop_all()
+		gate.release()
+	elif step == 8:
+		print("SAME_STEP")
+		gate.knock_open()
+	elif step == 10:
+		print("OWNER_FREED")
+		gate.knock()
+		gate.free()
+	elif step == 12:
+		print("END")
+	return step > 13
+"#;
+
+/// A handler that waits for a signal of its own instance, built with `profile`.
+fn gate(profile: Profile, name: &str) -> Outcome {
+    let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+    let generated = generated()?;
+    let store = Store::open(&repository().join(["target/game-store-", name].concat()))?;
+    let built = store.build(&generated, profile, &AtomicBool::new(false))?;
+    let project = repository().join(["target/game-project-", name].concat());
+    fs::create_dir_all(&project)?;
+    install(&built.generation, &project)?;
+    let printed = run(&project, GATE)?;
+    let section = |from: &str, to: &str| -> Made<String> {
+        let start = printed.find(from).ok_or("a phase never started")?;
+        let end = printed.find(to).ok_or("a phase never ended")?;
+        Ok(printed
+            .get(start..end)
+            .ok_or("no text between phases")?
+            .to_string())
+    };
+    // Two arrivals wait; one emission wakes both, once each, in arrival order,
+    // and the second emission finds nothing waiting.
+    let twice = section("RELEASE_TWICE", "CANCEL")?;
+    assert_eq!(twice.matches("opened").count(), 2, "{printed}");
+    assert_eq!(printed.matches("knocked").count(), 5, "{printed}");
+    // Canceled continuations never run and nothing is reported.
+    let canceled = section("CANCEL", "SAME_STEP")?;
+    assert_eq!(canceled.matches("opened").count(), 0, "{printed}");
+    // Registered before the emission that completes it: not missed, and never
+    // resumed inside the node that emitted.
+    let same = section("SAME_STEP", "OWNER_FREED")?;
+    assert_eq!(same.matches("opened").count(), 1, "{printed}");
+    let (knocked, opened) = (same.find("knocked"), same.find("opened"));
+    assert!(knocked < opened, "{printed}");
+    // An owner freed while it waits never resumes, and nothing is reported.
+    let freed = section("OWNER_FREED", "END")?;
+    assert_eq!(freed.matches("knocked").count(), 1, "{printed}");
+    assert_eq!(freed.matches("opened").count(), 0, "{printed}");
+    assert!(!printed.contains("Frameworks fault"), "{printed}");
+    Ok(())
+}
+
+#[test]
+fn a_handler_waits_for_a_signal_of_its_instance_in_the_debug_library() -> Outcome {
+    gate(Profile::Debug, "gate-debug")
+}
+
+#[test]
+fn a_handler_waits_for_a_signal_of_its_instance_in_the_release_library() -> Outcome {
+    gate(Profile::Release, "gate-release")
+}
+
+/// A class written by hand, built into the same library: the engine refuses
+/// to free an emitting node from a script, so a listener that frees its
+/// argument must be native code.
+const KILLER: &str = r#"//! A listener that frees the object it is given.
+use godot::prelude::*;
+
+#[derive(GodotClass)]
+#[class(init, base=Node)]
+pub struct Killer {
+    base: Base<Node>,
+}
+
+#[godot_api]
+impl Killer {
+    #[func]
+    fn kill(&mut self, _amount: f64, victim: Gd<Node>) {
+        victim.free();
+    }
+}
+"#;
+
+const REFUSED: &str = r#"extends SceneTree
+func _initialize():
+	var actor = Actor.new()
+	var killer = Killer.new()
+	actor.hit.connect(Callable(killer, "kill").bind(actor))
+	print("GONE ", actor.hurt(4.0), " [", Functions.fault_kind(), "] ", is_instance_valid(actor))
+	var other = Actor.new()
+	other.set_block_signals(true)
+	print("BLOCKED ", other.hurt(4.0), " [", Functions.fault_kind(), "]")
+	other.set_block_signals(false)
+	print("AFTER ", other.hurt(1.0), " [", Functions.fault_kind(), "]")
+	quit()
+"#;
+
+/// The two ways an emission can end an activation: the engine refuses it
+/// (a fault) or a listener frees the emitter (a quiet end).
+fn emission(profile: Profile, name: &str) -> Outcome {
+    let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+    let mut generated = generated()?;
+    generated.files.push(compiler::SourceFile {
+        path: String::from("src/killer.rs"),
+        text: String::from(KILLER),
+    });
+    let lib = generated
+        .files
+        .iter_mut()
+        .find(|file| file.path == "src/lib.rs")
+        .ok_or("no lib.rs")?;
+    lib.text = lib
+        .text
+        .replace("mod functions;\n", "mod functions;\nmod killer;\n");
+    let store = Store::open(&repository().join(["target/game-store-", name].concat()))?;
+    let built = store.build(&generated, profile, &AtomicBool::new(false))?;
+    let project = repository().join(["target/game-project-", name].concat());
+    fs::create_dir_all(&project)?;
+    install(&built.generation, &project)?;
+    let printed = run(&project, REFUSED)?;
+    for expected in [
+        // Freed by a listener: the rest of the method never runs, so the
+        // result is the default, and nothing is reported (ADR decision 7).
+        "GONE 0.0 [] false",
+        // Refused by the engine: a fault at the emit node. What was done
+        // before it stays done.
+        "BLOCKED 0.0 [Signal]",
+        // Nobody listens: the engine answers "unavailable", which is no fault.
+        "AFTER 5.0 []",
+    ] {
+        assert!(
+            printed.contains(expected),
+            "missing `{expected}` in:\n{printed}"
+        );
+    }
+    assert_eq!(
+        printed.matches("Frameworks fault").count(),
+        1,
+        "only the refused emission is reported:\n{printed}"
+    );
+    Ok(())
+}
+
+#[test]
+fn an_emission_the_engine_refuses_faults_and_one_that_frees_the_emitter_ends_quietly_in_the_debug_library()
+-> Outcome {
+    emission(Profile::Debug, "emission-debug")
+}
+
+#[test]
+fn an_emission_the_engine_refuses_faults_and_one_that_frees_the_emitter_ends_quietly_in_the_release_library()
+-> Outcome {
+    emission(Profile::Release, "emission-release")
 }

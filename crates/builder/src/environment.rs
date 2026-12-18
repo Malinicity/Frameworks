@@ -7,6 +7,9 @@ use std::io;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+/// The variable the engine bindings read to find the executable.
+pub(crate) const ENGINE: &str = "GDRUST_GODOT_BIN";
+
 /// What a tool says about itself, run where the build runs so that a toolchain
 /// override of the directory counts.
 fn said(program: &str, arguments: &[&str], dir: &Path) -> io::Result<String> {
@@ -44,10 +47,13 @@ fn counts(name: &str) -> bool {
 /// The text that stands for the toolchain (compiler, Cargo and the target it
 /// builds for, which `rustc -vV` states as the host), the engine the bindings
 /// are generated from, and the options Cargo reads from the environment.
-pub(crate) fn fingerprint(dir: &Path) -> io::Result<String> {
+pub(crate) fn fingerprint(dir: &Path, engine: Option<&Path>) -> io::Result<String> {
     let mut text = said(&tool("RUSTC", "rustc"), &["-vV"], dir)?;
     text.push_str(&said(&tool("CARGO", "cargo"), &["-vV"], dir)?);
-    match std::env::var_os("GDRUST_GODOT_BIN") {
+    match engine
+        .map(|path| path.as_os_str().to_owned())
+        .or_else(|| std::env::var_os(ENGINE))
+    {
         Some(engine) => {
             let size = std::fs::metadata(&engine)?.len();
             let version = said(&engine.to_string_lossy(), &["--version"], dir)?;

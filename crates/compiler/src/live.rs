@@ -5,7 +5,7 @@
 //! "Read again" is a property of every path that follows, which is a backward
 //! dataflow over the blocks of the function.
 
-use crate::ir::{Atom, BlockId, Function, LocalId, Rvalue, Stmt, Term};
+use crate::ir::{Atom, Awaited, BlockId, Function, LocalId, Rvalue, Stmt, Term};
 use crate::refusal::Refusal;
 use crate::structure::successors;
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,9 +23,15 @@ pub(crate) fn atoms_of(stmt: &Stmt) -> Vec<Atom> {
     match stmt {
         Stmt::Assign { value, .. } => match value {
             Rvalue::Const(_) => Vec::new(),
-            Rvalue::Use(atom) | Rvalue::ToFloat(atom) | Rvalue::Field(_, _, atom) => vec![*atom],
+            Rvalue::Use(atom)
+            | Rvalue::ToFloat(atom)
+            | Rvalue::ToInt(_, atom)
+            | Rvalue::Not(atom)
+            | Rvalue::Field(_, _, atom) => vec![*atom],
+            Rvalue::DivideOr(left, right, fallback) => vec![*left, *right, *fallback],
             Rvalue::Int(_, left, right)
             | Rvalue::Float(_, left, right)
+            | Rvalue::Compare(_, left, right)
             | Rvalue::EnumEqual(left, right)
             | Rvalue::With(_, _, left, right) => vec![*left, *right],
             Rvalue::Make(_, fields) => fields.clone(),
@@ -41,6 +47,7 @@ pub(crate) fn atoms_of(stmt: &Stmt) -> Vec<Atom> {
             all.extend(args.iter().copied());
             all
         }
+        Stmt::CancelWaits { receiver, .. } => vec![*receiver],
     }
 }
 
@@ -49,7 +56,10 @@ pub(crate) fn defs_of(stmt: &Stmt) -> Vec<LocalId> {
         Stmt::Assign { dst, .. } => vec![*dst],
         Stmt::Collect { dsts, .. } => dsts.iter().flatten().copied().collect(),
         Stmt::Call { dsts, .. } => dsts.iter().flatten().copied().collect(),
-        Stmt::Print { .. } | Stmt::SetMember { .. } | Stmt::Emit { .. } => Vec::new(),
+        Stmt::Print { .. }
+        | Stmt::SetMember { .. }
+        | Stmt::Emit { .. }
+        | Stmt::CancelWaits { .. } => Vec::new(),
     }
 }
 
@@ -66,7 +76,11 @@ pub(crate) fn term_atoms(term: &Term) -> Vec<Atom> {
         Term::Branch { condition, .. } => vec![*condition],
         Term::Switch { value, .. } => vec![*value],
         Term::Return(results) => results.clone(),
-        Term::Wait { seconds, .. } => vec![*seconds],
+        Term::Wait {
+            awaited: Awaited::Time(seconds),
+            ..
+        } => vec![*seconds],
+        Term::Wait { .. } => Vec::new(),
     }
 }
 

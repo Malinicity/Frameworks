@@ -205,7 +205,9 @@ fn reaches_one(document: &Authoring, kind: Kind, direct: impl Fn(Kind) -> bool) 
 
 /// Whether running a node of `kind` suspends the activation it runs in.
 pub(in crate::authoring) fn suspends(document: &Authoring, kind: Kind) -> bool {
-    reaches_one(document, kind, |held| held == Kind::Delay)
+    reaches_one(document, kind, |held| {
+        matches!(held, Kind::Delay | Kind::Await(_))
+    })
 }
 
 /// Whether running a node of `kind` can change something other than a local
@@ -213,7 +215,13 @@ pub(in crate::authoring) fn suspends(document: &Authoring, kind: Kind) -> bool {
 pub(in crate::authoring) fn changes(document: &Authoring, kind: Kind) -> bool {
     let symbols = &document.symbols;
     reaches_one(document, kind, |held| match held {
-        Kind::SetHealth | Kind::Print | Kind::Death | Kind::Delay | Kind::Emit(_) => true,
+        Kind::SetHealth
+        | Kind::Print
+        | Kind::Death
+        | Kind::Delay
+        | Kind::CancelWaits
+        | Kind::Await(_)
+        | Kind::Emit(_) => true,
         Kind::Set(id) => {
             let variable = symbols.variable(id);
             variable.is_none_or(|found| !matches!(found.scope, Scope::Local(_)))

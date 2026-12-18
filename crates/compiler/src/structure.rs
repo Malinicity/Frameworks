@@ -40,7 +40,7 @@ pub(crate) enum Tree {
     Continue(u32),
     Return(Vec<Atom>),
     Wait {
-        seconds: Atom,
+        awaited: crate::ir::Awaited,
         part: u32,
         captured: Vec<LocalId>,
         site: SiteId,
@@ -221,12 +221,12 @@ impl<'f> Shape<'f> {
             }
             Term::Return(results) => Tree::Return(results),
             Term::Wait {
-                seconds,
+                awaited,
                 part,
                 captured,
                 site,
             } => Tree::Wait {
-                seconds,
+                awaited,
                 part,
                 captured,
                 site,

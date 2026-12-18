@@ -61,6 +61,8 @@ pub enum Command {
     PauseRun,
     ContinueRun,
     StepOver,
+    StepInto,
+    StepOut,
     Palette,
     Explorer,
     Inspector,
@@ -190,6 +192,14 @@ impl Command {
                 .run
                 .stopped_now()
                 .then_some(Message::Run(run::Msg::StepOver)),
+            Self::StepInto => studio
+                .run
+                .stopped_now()
+                .then_some(Message::Run(run::Msg::StepInto)),
+            Self::StepOut => studio
+                .run
+                .stopped_now()
+                .then_some(Message::Run(run::Msg::StepOut)),
             Self::Palette => Some(Message::Right(RightTab::Palette)),
             Self::Explorer => Some(Message::Explorer),
             Self::Inspector => Some(Message::Inspector),

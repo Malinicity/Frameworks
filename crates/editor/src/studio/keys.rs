@@ -84,6 +84,7 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
             Some('n') if modifiers.shift() => Some(Command::Graph(GraphCommand::New)),
             Some('n') => Some(Command::File(FileCommand::New)),
             Some('o') => Some(Command::File(FileCommand::Open)),
+            Some(',') => Some(Command::File(FileCommand::Preferences)),
             Some('s') if modifiers.shift() => Some(Command::File(FileCommand::SaveAll)),
             Some('s') => Some(Command::File(FileCommand::Save)),
             Some('p') if modifiers.shift() => Some(Command::SearchPalette),
@@ -127,6 +128,8 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
         keyboard::Key::Named(Named::F6) => Some(Command::PauseRun),
         keyboard::Key::Named(Named::F7) => Some(Command::Validate),
         keyboard::Key::Named(Named::F8) => Some(Command::StepOver),
+        keyboard::Key::Named(Named::F11) if modifiers.shift() => Some(Command::StepOut),
+        keyboard::Key::Named(Named::F11) => Some(Command::StepInto),
         keyboard::Key::Named(Named::F9) => Some(Command::ToggleBreakpoint),
         keyboard::Key::Named(Named::F12) if !modifiers.shift() => Some(Command::Definition),
         keyboard::Key::Named(Named::F12) if modifiers.shift() => {

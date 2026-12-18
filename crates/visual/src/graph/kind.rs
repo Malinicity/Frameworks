@@ -1,83 +1,7 @@
 //! What a node is. Catalog kinds carry their own contract; the others are
 //! resolved against the declarations and types they name.
 
-use super::{DataType, Pin, PinSpec, SymbolId, ValueType};
-
-/// An operation on a collection value. Each one is pure: it reads its inputs
-/// and produces a new value.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub enum Operation {
-    Length,
-    Get,
-    Replace,
-    Insert,
-    Append,
-    Remove,
-    Contains,
-    Union,
-    Intersection,
-    Difference,
-}
-
-impl Operation {
-    pub const ALL: [Self; 10] = [
-        Self::Length,
-        Self::Get,
-        Self::Replace,
-        Self::Insert,
-        Self::Append,
-        Self::Remove,
-        Self::Contains,
-        Self::Union,
-        Self::Intersection,
-        Self::Difference,
-    ];
-
-    /// Whether the operation exists for values of `ty`.
-    pub const fn admits(self, ty: DataType) -> bool {
-        match ty {
-            DataType::List(_) => matches!(
-                self,
-                Self::Length
-                    | Self::Get
-                    | Self::Replace
-                    | Self::Append
-                    | Self::Remove
-                    | Self::Contains
-            ),
-            DataType::Set(_) => matches!(
-                self,
-                Self::Length
-                    | Self::Insert
-                    | Self::Remove
-                    | Self::Contains
-                    | Self::Union
-                    | Self::Intersection
-                    | Self::Difference
-            ),
-            DataType::Map(..) => matches!(
-                self,
-                Self::Length | Self::Get | Self::Insert | Self::Remove | Self::Contains
-            ),
-            _ => false,
-        }
-    }
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Length => "Length",
-            Self::Get => "Get",
-            Self::Replace => "Set at",
-            Self::Insert => "Insert",
-            Self::Append => "Append",
-            Self::Remove => "Remove",
-            Self::Contains => "Contains",
-            Self::Union => "Union",
-            Self::Intersection => "Intersection",
-            Self::Difference => "Difference",
-        }
-    }
-}
+use super::{DataType, Operation, Pin, PinSpec, Relation, SymbolId, ValueType};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Kind {
@@ -105,6 +29,38 @@ pub enum Kind {
     SubtractInteger,
     MultiplyInteger,
     ToFloat,
+    /// Quotient of two i64 values; a zero divisor and `MIN / -1` fault.
+    DivideInteger,
+    /// Remainder of two i64 values; a zero divisor faults, `MIN % -1` is zero.
+    RemainderInteger,
+    /// Quotient of two f32 values; a zero divisor or a result that is not finite faults.
+    Divide,
+    /// Remainder of two f32 values; a zero divisor faults.
+    Remainder,
+    /// Quotient that yields the fallback for a zero divisor (i64).
+    DivideOrInteger,
+    /// Quotient that yields the fallback for a zero divisor (f32).
+    DivideOr,
+    /// f32 to i64, toward zero; a value that does not fit faults.
+    Truncate,
+    /// f32 to i64, rounded down; a value that does not fit faults.
+    Floor,
+    /// f32 to i64, rounded up; a value that does not fit faults.
+    Ceiling,
+    /// f32 to i64, to the nearest, halves away from zero; a value that does not fit faults.
+    Round,
+    /// Negates a Boolean.
+    Not,
+    /// True when both are; B is evaluated only when A is true.
+    And,
+    /// True when either is; B is evaluated only when A is false.
+    Or,
+    /// One of two values; only the chosen one is evaluated. Primitive types only.
+    Select(DataType),
+    /// Compares two numbers of the type (`i64` or `f32`).
+    Relate(Relation, DataType),
+    /// Cancels every continuation this instance has waiting.
+    CancelWaits,
     /// Joins two execution paths into one. Continues once per arrival.
     Merge,
     /// Reads the declared variable.
@@ -136,6 +92,9 @@ pub enum Kind {
     Emit(SymbolId),
     /// Where execution begins when the declared signal is received.
     Handler(SymbolId),
+    /// Continues when the declared signal of this instance is next emitted. Each
+    /// arrival waits for its own emission.
+    Await(SymbolId),
     /// One use of the declared macro or collapsed graph.
     Expand(SymbolId),
     /// The input tunnels of the declared macro, inside its body.
@@ -166,7 +125,7 @@ impl Kind {
     ];
 
     /// Typed literals, operators and flow nodes available in any graph.
-    pub const GENERAL: [Self; 9] = [
+    pub const GENERAL: [Self; 39] = [
         Self::Literal(DataType::Integer),
         Self::Literal(DataType::Float),
         Self::Literal(DataType::Boolean),
@@ -174,8 +133,38 @@ impl Kind {
         Self::AddInteger,
         Self::SubtractInteger,
         Self::MultiplyInteger,
+        Self::DivideInteger,
+        Self::RemainderInteger,
+        Self::DivideOrInteger,
+        Self::Divide,
+        Self::Remainder,
+        Self::DivideOr,
         Self::ToFloat,
+        Self::Truncate,
+        Self::Floor,
+        Self::Ceiling,
+        Self::Round,
+        Self::Relate(Relation::Equal, DataType::Integer),
+        Self::Relate(Relation::NotEqual, DataType::Integer),
+        Self::Relate(Relation::Less, DataType::Integer),
+        Self::Relate(Relation::LessOrEqual, DataType::Integer),
+        Self::Relate(Relation::Greater, DataType::Integer),
+        Self::Relate(Relation::GreaterOrEqual, DataType::Integer),
+        Self::Relate(Relation::Equal, DataType::Float),
+        Self::Relate(Relation::NotEqual, DataType::Float),
+        Self::Relate(Relation::Less, DataType::Float),
+        Self::Relate(Relation::LessOrEqual, DataType::Float),
+        Self::Relate(Relation::Greater, DataType::Float),
+        Self::Relate(Relation::GreaterOrEqual, DataType::Float),
+        Self::Not,
+        Self::And,
+        Self::Or,
+        Self::Select(DataType::Integer),
+        Self::Select(DataType::Float),
+        Self::Select(DataType::Boolean),
+        Self::Select(DataType::Text),
         Self::Merge,
+        Self::CancelWaits,
     ];
 
     /// The declaration this kind is about, if it names one. A node whose
@@ -195,6 +184,7 @@ impl Kind {
             | Self::Equal(id)
             | Self::Emit(id)
             | Self::Handler(id)
+            | Self::Await(id)
             | Self::Expand(id)
             | Self::Inputs(id)
             | Self::Outputs(id) => Some(id),
@@ -242,6 +232,7 @@ impl Kind {
             Self::Equal(id) => Self::Equal(rename(id)),
             Self::Emit(id) => Self::Emit(rename(id)),
             Self::Handler(id) => Self::Handler(rename(id)),
+            Self::Await(id) => Self::Await(rename(id)),
             Self::Expand(id) => Self::Expand(rename(id)),
             Self::Inputs(id) => Self::Inputs(rename(id)),
             Self::Outputs(id) => Self::Outputs(rename(id)),
@@ -278,7 +269,18 @@ impl Kind {
             Self::Damage | Self::Handler(_) => "Event",
             Self::Health => "Variable",
             Self::Subtract | Self::Add | Self::Multiply | Self::Constant => "Math",
-            Self::AddInteger | Self::SubtractInteger | Self::MultiplyInteger => "Math",
+            Self::AddInteger
+            | Self::SubtractInteger
+            | Self::MultiplyInteger
+            | Self::DivideInteger
+            | Self::RemainderInteger
+            | Self::Divide
+            | Self::Remainder
+            | Self::DivideOrInteger
+            | Self::DivideOr => "Math",
+            Self::Truncate | Self::Floor | Self::Ceiling | Self::Round => "Conversion",
+            Self::Not | Self::And | Self::Or | Self::Select(_) | Self::Relate(..) => "Logic",
+            Self::CancelWaits => "Async",
             Self::ToFloat => "Conversion",
             Self::Literal(_) => "Literal",
             Self::SetHealth | Self::Death | Self::Function => "Function",
@@ -294,6 +296,7 @@ impl Kind {
             Self::Switch(_) | Self::Equal(_) => "Enumeration",
             Self::Collection(..) => "Collection",
             Self::Emit(_) => "Signal",
+            Self::Await(_) => "Async",
         }
     }
 
@@ -319,6 +322,38 @@ impl Kind {
             Self::AddInteger => "Adds two i64 values.",
             Self::SubtractInteger => "Subtracts B from A, both i64.",
             Self::MultiplyInteger => "Multiplies two i64 values.",
+            Self::DivideInteger => {
+                "Divides A by B, rounding toward zero. Faults when B is zero or the result overflows."
+            }
+            Self::RemainderInteger => {
+                "Remainder of A divided by B, with the sign of A. Faults when B is zero."
+            }
+            Self::Divide => "Divides A by B. Faults when B is zero or the result is not finite.",
+            Self::Remainder => {
+                "Remainder of A divided by B, with the sign of A. Faults when B is zero."
+            }
+            Self::DivideOrInteger => {
+                "Divides A by B; gives Fallback when B is zero. Faults only on overflow."
+            }
+            Self::DivideOr => {
+                "Divides A by B; gives Fallback when B is zero. Faults only when the result is not finite."
+            }
+            Self::Truncate => "Converts an f32 to i64, toward zero. Faults when it does not fit.",
+            Self::Floor => "Converts an f32 to i64, rounding down. Faults when it does not fit.",
+            Self::Ceiling => "Converts an f32 to i64, rounding up. Faults when it does not fit.",
+            Self::Round => {
+                "Converts an f32 to i64, to the nearest, halves away from zero. Faults when it does not fit."
+            }
+            Self::Not => "True when the Boolean is false.",
+            Self::And => "True when A and B are. B is evaluated only when A is true.",
+            Self::Or => "True when A or B is. B is evaluated only when A is false.",
+            Self::Select(_) => {
+                "Gives True or False according to the condition. Only the chosen one is evaluated."
+            }
+            Self::Relate(..) => "Compares A with B and gives a Boolean.",
+            Self::CancelWaits => {
+                "Cancels every continuation this instance has waiting, then continues."
+            }
             Self::ToFloat => "Converts an i64 to f32. Large magnitudes lose precision.",
             Self::Merge => "Continues when execution arrives through either input.",
             Self::Get(_) => "Reads a declared variable.",
@@ -337,6 +372,9 @@ impl Kind {
             }
             Self::Emit(_) => "Emits a declared signal and continues execution.",
             Self::Handler(_) => "Starts here each time the declared signal is received.",
+            Self::Await(_) => {
+                "Continues when the declared signal is next emitted on this instance."
+            }
             Self::Expand(_) => "One use of a macro. Its body is expanded in place when compiled.",
             Self::Inputs(_) => "The values and execution paths that enter the macro.",
             Self::Outputs(_) => "The values and execution paths that leave the macro.",

@@ -47,6 +47,7 @@ fn finished_with_a_library() -> Finished {
             generated: std::sync::Arc::new(compiler::Generated {
                 files: Vec::new(),
                 map: compiler::Map::default(),
+                warnings: Vec::new(),
             }),
             profile: Profile::Debug,
         }),
@@ -103,5 +104,24 @@ fn compile_is_not_taken_while_a_build_is_running() -> Result<(), GraphError> {
     drop(studio.update(Message::Build(Msg::Compile)));
     assert_eq!(studio.build.progress, Progress::Building);
     assert!(studio.status.contains("build is running"));
+    Ok(())
+}
+
+#[test]
+fn a_build_without_the_engine_that_was_chosen_says_so_and_starts_nothing() -> Result<(), GraphError>
+{
+    let mut studio = Studio::new()?;
+    studio.workspace.create()?;
+    studio.prefs.engine = Some(std::path::PathBuf::from(
+        r"C:\frameworks-no-such-folder\godot.exe",
+    ));
+    drop(studio.build_front());
+    assert_eq!(studio.build.progress, Progress::Failed);
+    assert!(!studio.build.building());
+    let first = studio.build.lines.first().map(|line| line.text.as_str());
+    assert!(
+        first.is_some_and(|text| text.contains("chosen in Settings")),
+        "{first:?}"
+    );
     Ok(())
 }

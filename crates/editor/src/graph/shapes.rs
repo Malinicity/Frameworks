@@ -331,7 +331,10 @@ pub(super) fn header_color(kind: Kind) -> Color {
         Kind::Branch => Color::from_rgb8(57, 57, 57),
         Kind::Print => Color::from_rgb8(70, 64, 51),
         Kind::Boolean => Color::from_rgb8(71, 57, 53),
-        Kind::Delay => Color::from_rgb8(71, 64, 53),
+        Kind::Delay | Kind::CancelWaits => Color::from_rgb8(71, 64, 53),
+        Kind::Not | Kind::And | Kind::Or | Kind::Select(_) | Kind::Relate(..) => {
+            Color::from_rgb8(55, 55, 55)
+        }
         Kind::Reroute | Kind::Relay(_) => Color::from_rgb8(56, 56, 56),
         Kind::Macro => Color::from_rgb8(76, 65, 79),
         Kind::Literal(DataType::Boolean) => Color::from_rgb8(71, 57, 53),
@@ -340,10 +343,21 @@ pub(super) fn header_color(kind: Kind) -> Color {
         | Kind::AddInteger
         | Kind::SubtractInteger
         | Kind::MultiplyInteger
+        | Kind::DivideInteger
+        | Kind::RemainderInteger
+        | Kind::Divide
+        | Kind::Remainder
+        | Kind::DivideOrInteger
+        | Kind::DivideOr
+        | Kind::Truncate
+        | Kind::Floor
+        | Kind::Ceiling
+        | Kind::Round
         | Kind::ToFloat => Color::from_rgb8(53, 62, 53),
         Kind::Get(_) => Color::from_rgb8(48, 70, 55),
         Kind::Set(_) | Kind::Call(_) => Color::from_rgb8(52, 71, 55),
         Kind::Entry(_) | Kind::Return(_) | Kind::Handler(_) => Color::from_rgb8(87, 53, 59),
+        Kind::Await(_) => Color::from_rgb8(71, 64, 53),
         Kind::Emit(_) => Color::from_rgb8(52, 71, 55),
         Kind::Make(_) | Kind::Break(_) | Kind::Field(_) | Kind::With(_) => {
             Color::from_rgb8(46, 62, 78)

@@ -129,6 +129,14 @@ impl Symbols {
                     pins(Some(Pin::Next), &signal.parameters),
                 )
             }
+            Kind::Await(id) => {
+                let signal = self.signal(id)?;
+                Contract::resolved(
+                    &title("Await ", &signal.name),
+                    Vec::from([execution(Pin::Enter)]),
+                    Vec::from([execution(Pin::Completed)]),
+                )
+            }
             Kind::Expand(id) => {
                 let item = self.expansion(id)?;
                 Contract::resolved(
@@ -284,6 +292,10 @@ impl Symbols {
             }
             Kind::Emit(id) | Kind::Handler(id) => {
                 declared(self.signal(id).is_some() || self.takes(kind))?;
+                member(id)
+            }
+            Kind::Await(id) => {
+                declared(self.signal(id).is_some())?;
                 member(id)
             }
             Kind::Entry(id) | Kind::Return(id) => body(id),

@@ -1,0 +1,185 @@
+//! Moving through generated code a line at a time: to the next line, into a
+//! call, or out of the function.
+//!
+//! Everything is built from single steps of the processor. A call that is not
+//! being entered is run to its return, and what is called is never assumed
+//! to be generated code: code the PDB has no line for is not stepped through.
+
+use super::{Ev, Point, Session, same_directory};
+use crate::sys::{self, Registers};
+use crate::{Breakpoint, Error, Stop};
+use std::time::{Duration, Instant};
+
+const STEP_LIMIT: usize = 500_000;
+const PATIENCE: Duration = Duration::from_secs(60);
+const RET: u8 = 0xc3;
+const RET_POP: u8 = 0xc2;
+const REPEAT: u8 = 0xf3;
+
+#[derive(Clone, Copy)]
+enum Step {
+    Over,
+    Into,
+    Out,
+}
+
+fn normal(path: &str) -> String {
+    path.replace('\\', "/").to_lowercase()
+}
+
+/// Whether a stop is wanted in `file`: in one of the files of `scope`, or when
+/// there are none, in any file of the directory the step started in.
+fn wanted(file: &str, from: &str, scope: &[String]) -> bool {
+    if scope.is_empty() {
+        return same_directory(file, from);
+    }
+    let held = normal(file);
+    scope.iter().any(|name| held.ends_with(&normal(name)))
+}
+
+impl Session {
+    /// Run to the next source line. Calls are stepped over; arriving in code
+    /// that is out of `scope` (the generated files a stop is wanted in, as the
+    /// sites name them, e.g. `src/functions.rs`; none means any file of the
+    /// directory the step started in) continues until the next stop.
+    pub fn step(&mut self, scope: &[String]) -> Result<Stop, Error> {
+        self.advance(Step::Over, scope)
+    }
+
+    /// As [`Session::step`], but a call into code of `scope` is entered: the
+    /// step ends on the first line of the callee. A call into anything else
+    /// is stepped over.
+    pub fn step_into(&mut self, scope: &[String]) -> Result<Stop, Error> {
+        self.advance(Step::Into, scope)
+    }
+
+    /// Run until the function that is stopped returns, and stop in its
+    /// caller. When the caller is out of `scope` the game continues, as it
+    /// does when a step leaves generated code.
+    pub fn step_out(&mut self, scope: &[String]) -> Result<Stop, Error> {
+        self.advance(Step::Out, scope)
+    }
+
+    fn advance(&mut self, how: Step, scope: &[String]) -> Result<Stop, Error> {
+        let deadline = Instant::now() + PATIENCE;
+        let focus = self.held.ok_or(Error::NotStopped)?.focus;
+        let regs = sys::registers(focus)?;
+        let mut start = sys::line_at(self.process, regs.rip)
+            .ok_or_else(|| Error::NoSymbols(String::from("the stop is not in generated code")))?;
+        for _ in 0..STEP_LIMIT {
+            let before = self.registers()?;
+            let leaving = matches!(how, Step::Out) && self.is_return(before.rip)?;
+            let event = self.go(true, deadline)?;
+            if !matches!(event, Ev::Step) {
+                return self.stop_of(event, true)?.ok_or(Error::Ended);
+            }
+            let after = self.registers()?;
+            if let Some(back) = self.returns_to(&before, &after)? {
+                if matches!(how, Step::Into)
+                    && let Some(entry) = self.entered(after.rip, &start.0, scope)
+                {
+                    // Inside the callee: the step ends at its first line.
+                    start = entry;
+                    continue;
+                }
+                match self.run_to(back, before.rsp, deadline)? {
+                    None => continue,
+                    Some(stop) => return Ok(stop),
+                }
+            }
+            if let Some(index) = self.point_at(after.rip) {
+                return Ok(Stop::Breakpoint {
+                    index,
+                    frame: self.frame()?,
+                });
+            }
+            match sys::line_at(self.process, after.rip) {
+                Some((file, line)) if wanted(&file, &start.0, scope) => {
+                    let done = match how {
+                        Step::Out => leaving,
+                        Step::Over | Step::Into => line != start.1 || file != start.0,
+                    };
+                    if done {
+                        return Ok(Stop::Stepped {
+                            frame: self.frame()?,
+                        });
+                    }
+                }
+                _ => return self.run(PATIENCE),
+            }
+        }
+        Err(Error::Timeout(PATIENCE))
+    }
+
+    /// The line of a callee that is code of the scope.
+    fn entered(&self, address: u64, from: &str, scope: &[String]) -> Option<(String, u32)> {
+        let (file, line) = sys::line_at(self.process, address)?;
+        wanted(&file, from, scope).then_some((file, line))
+    }
+
+    /// Whether the instruction at `address` returns from its function. A
+    /// breakpoint there hides the first byte; the saved one is what counts.
+    fn is_return(&self, address: u64) -> Result<bool, Error> {
+        let mut code = [0u8; 2];
+        sys::read(self.process, address, &mut code)?;
+        if let Some(index) = self.point_at(address)
+            && let Some(Point { original, .. }) = self.points.get(index)
+            && let Some(first) = code.first_mut()
+        {
+            *first = *original;
+        }
+        Ok(matches!(code, [RET | RET_POP, _] | [REPEAT, RET]))
+    }
+
+    /// Run until `address` is reached with the stack as it was before the
+    /// call, by the thread that is being stepped, or another stop
+    /// intervenes. `None` means the call returned. The stack tells the
+    /// return of this call from that of a deeper one of the same function,
+    /// and from another thread's.
+    fn run_to(&mut self, address: u64, sp: u64, deadline: Instant) -> Result<Option<Stop>, Error> {
+        let process = self.process;
+        let mut byte = 0u8;
+        sys::read(process, address, std::slice::from_mut(&mut byte))?;
+        sys::write(process, address, &[super::INT3])?;
+        self.points.push(Point {
+            at: Breakpoint {
+                file: String::new(),
+                line: 0,
+            },
+            address: Some(address),
+            original: byte,
+            armed: true,
+        });
+        let index = self.points.len() - 1;
+        let outcome = loop {
+            let event = self.go(false, deadline)?;
+            match event {
+                Ev::Hit(hit) if hit == index => {
+                    if self.registers()?.rsp == sp {
+                        break None;
+                    }
+                }
+                other => {
+                    if let Some(stop) = self.stop_of(other, true)? {
+                        break Some(stop);
+                    }
+                }
+            }
+        };
+        self.set_armed(index, false)?;
+        self.points.remove(index);
+        Ok(outcome)
+    }
+
+    /// The return address, when the last instruction was a call.
+    fn returns_to(&self, before: &Registers, after: &Registers) -> Result<Option<u64>, Error> {
+        if after.rsp != before.rsp.wrapping_sub(8) {
+            return Ok(None);
+        }
+        let mut word = [0u8; 8];
+        sys::read(self.process, after.rsp, &mut word)?;
+        let target = u64::from_le_bytes(word);
+        let near = target > before.rip && target <= before.rip + 16;
+        Ok(near.then_some(target))
+    }
+}

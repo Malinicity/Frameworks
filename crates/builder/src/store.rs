@@ -65,6 +65,9 @@ pub enum Profile {
 
 pub struct Store {
     root: PathBuf,
+    /// The engine executable the bindings are generated from, when the caller
+    /// names one; otherwise the environment decides, as for any Cargo build.
+    engine: Option<PathBuf>,
 }
 
 const LOCK: &str = "store.lock";
@@ -122,6 +125,15 @@ impl Generation {
 }
 
 impl Store {
+    /// Build against the engine at `engine` instead of the one the environment
+    /// names. The path belongs to the identity of what is built: another
+    /// engine is another generation.
+    #[must_use]
+    pub fn with_engine(mut self, engine: PathBuf) -> Self {
+        self.engine = Some(engine);
+        self
+    }
+
     /// Open the store at `root`, discarding what an interrupted publication
     /// left behind. Only when no other process is publishing: what a live
     /// publication holds in staging is not left behind.
@@ -137,7 +149,7 @@ impl Store {
             Some(plain) => PathBuf::from(plain),
             None => canonical.clone(),
         };
-        let store = Self { root };
+        let store = Self { root, engine: None };
         if let Some(_publishing) = store.try_exclusive()? {
             for entry in fs::read_dir(store.root.join("generations"))? {
                 let entry = entry?;
@@ -300,6 +312,7 @@ impl Store {
                 &directory,
                 &target,
                 &["generate-lockfile", "--offline"],
+                self.engine.as_deref(),
                 cancel,
             )?;
             if !locked.exited || !directory.join("Cargo.lock").is_file() {
@@ -310,7 +323,11 @@ impl Store {
             }
         }
         let lock = fs::read_to_string(directory.join("Cargo.lock"))?;
-        let wanted = identity(source, &lock, &environment::fingerprint(&directory)?);
+        let wanted = identity(
+            source,
+            &lock,
+            &environment::fingerprint(&directory, self.engine.as_deref())?,
+        );
         for generation in self.generations()? {
             let held = manifest::identity(generation_dir(&generation)?);
             if held.is_ok_and(|text| text == wanted) && generation.verify().is_ok() {
@@ -325,7 +342,13 @@ impl Store {
         if profile == Profile::Release {
             arguments.push("--release");
         }
-        let built = run(&directory, &target, &arguments, cancel)?;
+        let built = run(
+            &directory,
+            &target,
+            &arguments,
+            self.engine.as_deref(),
+            cancel,
+        )?;
         // The process, its own final message and the artifact must agree.
         let Some(artifact) = built
             .report

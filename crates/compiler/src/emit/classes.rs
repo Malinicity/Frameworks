@@ -102,6 +102,14 @@ fn one(w: &mut Writer, program: &Program, names: &Names<'_>, class: &Class) {
     }
     w.close("}");
     w.line("");
+    w.open(&["impl ", &name, " {"].concat());
+    w.open("pub fn cancel_waits(&mut self) {");
+    for part in &waiting {
+        w.line(&["self.", &names.waits_of(part), ".cancel();"].concat());
+    }
+    w.close("}");
+    w.close("}");
+    w.line("");
     if !events.is_empty() || !waiting.is_empty() {
         lifecycle(w, names, class, &events, &waiting);
     }
@@ -146,11 +154,67 @@ fn one(w: &mut Writer, program: &Program, names: &Names<'_>, class: &Class) {
             &["handler_", &at.to_string()].concat(),
         );
     }
+    for (at, part) in waiting.iter().enumerate() {
+        if signal_of(part).is_some() {
+            let ring = names.waits_of(part);
+            w.block("#[func]");
+            w.open(&["fn wake_", &at.to_string(), "(&mut self) {"].concat());
+            w.line(&["if self.", &ring, ".wake() {"].concat());
+            w.line("    self.base_mut().call_deferred(\"resume_due\", &[]);");
+            w.line("}");
+            w.close("}");
+        }
+    }
     if !waiting.is_empty() {
         resume_due(w, names, &waiting);
     }
     w.close("}");
     w.line("");
+}
+
+/// The signal a resume part waits for, when it waits for one.
+fn signal_of(part: &Function) -> Option<visual::graph::SymbolId> {
+    match part.variant {
+        Variant::Resume { signal, .. } => signal,
+        _ => None,
+    }
+}
+
+/// Connect the signal an instance waits for to the method that wakes its waits.
+fn wake_connection(
+    w: &mut Writer,
+    names: &Names<'_>,
+    class: &Class,
+    (at, part): (usize, &Function),
+    signal: visual::graph::SymbolId,
+) {
+    let arity = class
+        .signals
+        .iter()
+        .find(|held| held.id == signal)
+        .map_or(0, |held| held.params.len());
+    let name = names.signal(class.id, signal);
+    let method = ["wake_", &at.to_string()].concat();
+    let handler = [
+        "Callable::from_object_method(&this, \"",
+        &method,
+        "\").unbind(",
+        &arity.to_string(),
+        ")",
+    ]
+    .concat();
+    let connect = [
+        "{ let wake = ",
+        &handler,
+        "; if !self.base().is_connected(\"",
+        &name,
+        "\", &wake) && self.base_mut().connect(\"",
+        &name,
+        "\", &wake) != godot::global::Error::OK { support::report(support::Fault { site: ",
+        &part.site.number().to_string(),
+        ", kind: support::FaultKind::Signal }); } }",
+    ];
+    w.line(&connect.concat());
 }
 
 fn lifecycle(
@@ -166,8 +230,15 @@ fn lifecycle(
     if !waiting.is_empty() {
         w.line("self.base_mut().set_process(true);");
     }
-    if !events.is_empty() {
+    if !events.is_empty() || waiting.iter().any(|part| signal_of(part).is_some()) {
         w.line("let this = self.to_gd();");
+    }
+    // A wake is connected before any handler, so a wait that a handler arms
+    // while a signal is delivered is not woken by that same delivery.
+    for (at, part) in waiting.iter().enumerate() {
+        if let Some(signal) = signal_of(part) {
+            wake_connection(w, names, class, (at, part), signal);
+        }
     }
     for (at, function) in events.iter().enumerate() {
         if let Variant::Handler { signal, .. } = function.variant {

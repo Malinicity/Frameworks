@@ -22,7 +22,7 @@ mod verify;
 pub use emit::{Generated, SourceFile};
 pub use input::Input;
 pub use origin::{Map, Origin, Site, SiteId};
-pub use refusal::{Reason, Refusal};
+pub use refusal::{Reason, Refusal, Warning};
 
 /// The stack the compilation works on. Lowering follows chains of nodes by
 /// recursion, bounded by the document; a thread of its own makes the bound a

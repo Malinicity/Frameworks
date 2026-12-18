@@ -7,6 +7,8 @@ mod demand;
 mod doc;
 mod frames;
 mod function;
+mod lazy;
+mod number;
 mod object;
 mod split;
 
@@ -80,14 +82,15 @@ pub(crate) fn program(input: &Input<'_>) -> Result<Program, Refusal> {
                 let why = Reason::Unsupported(Unsupported::Inheritance);
                 return Err(Refusal::at(why, origin));
             }
-            let builder = Builder::new(doc, &mut program.sites, declared);
+            let builder = Builder::new(doc, &mut program.sites, &mut program.warnings, declared);
             program.functions.extend(builder.function(Start::Entry)?);
             let graph = doc.graph(declared.graph)?;
             let roots = graph
                 .nodes()
                 .filter(|node| matches!(node.kind(), Kind::Handler(_)));
             for (index, node) in roots.enumerate() {
-                let builder = Builder::new(doc, &mut program.sites, declared);
+                let builder =
+                    Builder::new(doc, &mut program.sites, &mut program.warnings, declared);
                 let start = Start::Handler(node.id(), crate::origin::number(index));
                 program.functions.extend(builder.function(start)?);
             }
