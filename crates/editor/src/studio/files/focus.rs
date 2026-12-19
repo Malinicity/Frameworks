@@ -59,6 +59,8 @@ impl Dialog {
             Self::Trust(question) if question.has_other_way() => {
                 Vec::from([Control::Discard, Control::Cancel, Control::Confirm])
             }
+            // What could not be read cannot be migrated over.
+            Self::Migrate(made) if made.blocked() => Vec::from([Control::Cancel]),
             Self::Trust(_) | Self::Migrate(_) | Self::Spread(_) | Self::Bridge(_) => {
                 Vec::from([Control::Cancel, Control::Confirm])
             }

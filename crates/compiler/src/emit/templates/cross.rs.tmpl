@@ -297,6 +297,17 @@ pub fn invoke(object: Gd<Object>, name: &str, args: &[Variant], site: u32) -> Ou
         .map_err(|_| fault(site, FaultKind::WrongType))
 }
 
+/// A function of a script that no instance of it is asked.
+pub fn invoke_static(path: &str, name: &str, args: &[Variant], site: u32) -> Outcome<Variant> {
+    let script = godot::classes::ResourceLoader::singleton()
+        .load(path)
+        .ok_or_else(|| fault(site, FaultKind::MissingMethod))?;
+    let script = script
+        .try_cast::<godot::classes::Script>()
+        .map_err(|_| fault(site, FaultKind::WrongType))?;
+    invoke(script.upcast::<Object>(), name, args, site)
+}
+
 /// A property by its name. Only a value that is nothing leaves open whether
 /// there is such a property, which is slower to ask.
 pub fn read(object: Gd<Object>, name: &str, site: u32) -> Outcome<Variant> {

@@ -34,7 +34,7 @@ func _initialize():
 	Input.action_press("right")
 	print("COST\tcase\tunit\tside\tsamples\tp50\tp95\tallocations")
 	var pair = [Worker.new(), HandWorker.new()]
-	var turns = {"mix": 400000, "walk": 20000}
+	var turns = {"mix": 400000, "walk": 20000, "label": 20000}
 	for of in turns:
 		var spent = [[], []]
 		var made = [0, 0]

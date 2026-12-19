@@ -1,7 +1,7 @@
 //! What the tests of whole games build their graphs with.
 
 use crate::support::{Fixture, Made, Outcome};
-use crate::{TURN, catalog, launch, repository, run, store_of};
+use crate::{catalog, launch, repository, run, store_of, turn};
 use builder::{Profile, install};
 use compiler::{Generated, Input, compile};
 use std::fs;
@@ -174,7 +174,7 @@ impl Desk {
     ) -> Made<String> {
         let project = repository().join("target").join(name);
         {
-            let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+            let _turn = turn(profile)?;
             let store = store_of(profile)?;
             let built = store.build(made, profile, &AtomicBool::new(false))?;
             launch::clear(&project)?;

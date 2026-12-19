@@ -95,14 +95,34 @@ fn run(project: &Path, script: &str) -> Made<String> {
         .stderr(sink)
         .spawn()?;
     let started = Instant::now();
-    while child.try_wait()?.is_none() {
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
         if started.elapsed() > Duration::from_secs(120) {
-            child.kill()?;
-            return Err("the engine did not finish".into());
+            // The console wrapper starts the engine as a process of its own.
+            #[cfg(windows)]
+            {
+                let pid = child.id().to_string();
+                let _ended = Command::new("taskkill.exe")
+                    .args(["/PID", &pid, "/T", "/F"])
+                    .status();
+            }
+            let _killed = child.kill();
+            child.wait()?;
+            let log = log.to_string_lossy();
+            return Err(["the engine did not finish; see ", &log].concat().into());
         }
         std::thread::sleep(Duration::from_millis(50));
+    };
+    let said = fs::read_to_string(&log)?.replace("\r\n", "\n");
+    if !status.success() {
+        let status = status.to_string();
+        return Err(["the engine ended with ", &status, "\n", &said]
+            .concat()
+            .into());
     }
-    Ok(fs::read_to_string(log)?.replace("\r\n", "\n"))
+    Ok(said)
 }
 
 const SCRIPT: &str = r#"extends SceneTree
@@ -147,7 +167,19 @@ func _process(delta):
 "#;
 
 /// Tests that build into the same store take turns; running them is parallel.
+/// This one is of the store built for debugging, which most tests use.
 static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static RELEASE_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The turn of the store of `profile`.
+fn turn(profile: Profile) -> Made<std::sync::MutexGuard<'static, ()>> {
+    let lock = match profile {
+        Profile::Debug => &TURN,
+        Profile::Release => &RELEASE_TURN,
+    };
+    lock.lock()
+        .map_err(|_| "the store lock was poisoned".into())
+}
 
 /// The store every engine test of one profile builds into, so that its
 /// dependencies are compiled once.
@@ -174,7 +206,7 @@ fn installed(name: &str) -> Made<PathBuf> {
 /// Build the corpus with `profile`, load it in the engine and check what the
 /// graphs say. Both profiles must print exactly the same.
 fn check(profile: Profile, name: &str) -> Outcome {
-    let turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+    let turn = turn(profile)?;
     let generated = generated()?;
     let store = store_of(profile)?;
     let built = store.build(&generated, profile, &AtomicBool::new(false))?;
@@ -890,7 +922,7 @@ func _initialize():
 /// Division, conversions and lazy choices, built with `profile` and run in the
 /// engine. Both profiles must say the same.
 fn numbers(profile: Profile, name: &str) -> Outcome {
-    let turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+    let turn = turn(profile)?;
     let generated = generated()?;
     let store = store_of(profile)?;
     let built = store.build(&generated, profile, &AtomicBool::new(false))?;
@@ -990,7 +1022,7 @@ func _process(_delta):
 
 /// A handler that waits for a signal of its own instance, built with `profile`.
 fn gate(profile: Profile, name: &str) -> Outcome {
-    let turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+    let turn = turn(profile)?;
     let generated = generated()?;
     let store = store_of(profile)?;
     let built = store.build(&generated, profile, &AtomicBool::new(false))?;
@@ -1083,7 +1115,7 @@ func _initialize():
 /// The two ways an emission can end an activation: the engine refuses it
 /// (a fault) or a listener frees the emitter (a quiet end).
 fn emission(profile: Profile, name: &str) -> Outcome {
-    let turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+    let turn = turn(profile)?;
     let generated = with_killer(generated()?)?;
     let store = store_of(profile)?;
     let built = store.build(&generated, profile, &AtomicBool::new(false))?;

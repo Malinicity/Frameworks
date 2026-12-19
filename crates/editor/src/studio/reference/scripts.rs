@@ -107,3 +107,22 @@ pub(super) fn read(
         Err(why) => (kept(root, Some(folder), engine).0, Reading::Failed(why)),
     }
 }
+
+/// `engine` with what the project in `folder` says its scripts declare now, or
+/// why it could not be asked. Nothing known from before stands in for it.
+pub(in crate::studio) fn exact_project(
+    root: &Path,
+    program: &Path,
+    (folder, ours): (&Folder, &[String]),
+    cancel: &AtomicBool,
+) -> Result<Catalog, String> {
+    let known = builder::stored(root, Some(program), cancel).filter(|held| held.current);
+    let known = match known {
+        Some(held) => held.catalog,
+        None => builder::refresh(root, Some(program), cancel).map_err(|error| error.to_string())?,
+    };
+    let place = (folder.path(), ours);
+    let found = builder::refresh_scripts(root, Some(program), place, &known, cancel);
+    let found = found.map_err(|error| error.to_string())?;
+    Ok(known.joined(&found.catalog))
+}

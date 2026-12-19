@@ -7,7 +7,7 @@ use builder::{Profile, install};
 use compiler::{Input, Origin, compile};
 use std::sync::atomic::AtomicBool;
 use visual::authoring::Refactor;
-use visual::catalog::{Catalog, Form};
+use visual::catalog::{Catalog, Form, GLOBAL};
 use visual::graph::{Kind, Literal, NodeId, Pin, Refer, Service, SymbolId, ValueType};
 
 const PLAY: &str = r#"extends SceneTree
@@ -90,6 +90,93 @@ impl Maker<'_> {
     }
 }
 
+/// Declare `Body`, a physics body whose construction gives itself a shape:
+/// neither draws anything, and the preview still has to show them.
+fn bodied(make: &mut Maker<'_>, add: SymbolId) -> Made<()> {
+    let base = make.taken("CharacterBody3D")?;
+    let shape = make.taken("CollisionShape3D")?;
+    let class = make.fixture.class("Body")?;
+    make.fixture.commit(&Refactor::Reparent {
+        class,
+        base: Some(base),
+    })?;
+    let mut body = make.construction(class)?;
+    let made = make.then(
+        &body,
+        body.entry,
+        Kind::Service(Service::Create, Some(shape)),
+    )?;
+    let added = make.then(&body, made, Kind::Call(add))?;
+    let this = make
+        .fixture
+        .place_in(body.graph, Kind::Refer(Refer::Itself(class)))?;
+    let call = make.given(&body, added)?;
+    make.fixture
+        .connect_in(body.graph, (this, Pin::Value), (added, Pin::Target))?;
+    make.fixture
+        .connect_in(body.graph, (made, Pin::Slot(0)), (added, call))?;
+    let ret = make.fixture.returns(&mut body)?;
+    make.fixture
+        .connect_in(body.graph, (added, Pin::Next), (ret, Pin::Enter))?;
+    Ok(())
+}
+
+/// Declare `Broken`, a class whose construction divides by zero.
+fn broken(make: &mut Maker<'_>, base: SymbolId) -> Made<()> {
+    let class = make.fixture.class("Broken")?;
+    make.fixture.commit(&Refactor::Reparent {
+        class,
+        base: Some(base),
+    })?;
+    let none = make.fixture.member(
+        class,
+        "none",
+        visual::graph::DataType::Integer,
+        Literal::Integer(0),
+    )?;
+    let mut body = make.construction(class)?;
+    let set = make.then(&body, body.entry, Kind::Set(none))?;
+    let get = make.fixture.place_in(body.graph, Kind::Get(none))?;
+    let divide = make.fixture.place_in(body.graph, Kind::DivideInteger)?;
+    let one = make.fixture.literal_in(body.graph, Literal::Integer(1))?;
+    let own = make
+        .fixture
+        .place_in(body.graph, Kind::Refer(Refer::Itself(class)))?;
+    let wires = [
+        ((own, Pin::Value), (get, Pin::Target)),
+        ((own, Pin::Value), (set, Pin::Target)),
+        ((one, Pin::Value), (divide, Pin::Left)),
+        ((get, Pin::Value), (divide, Pin::Right)),
+        ((divide, Pin::Result), (set, Pin::Value)),
+    ];
+    for (from, to) in wires {
+        make.fixture.connect_in(body.graph, from, to)?;
+    }
+    let ret = make.fixture.returns(&mut body)?;
+    make.fixture
+        .connect_in(body.graph, (set, Pin::Next), (ret, Pin::Enter))?;
+    Ok(())
+}
+
+/// The preview of `class` in `project`: whether it ended well, and what it
+/// printed.
+fn shown(project: &std::path::Path, class: &str) -> Made<(bool, String, String)> {
+    let script = repository().join("crates/editor/src/studio/run/preview.gd");
+    let shown = std::process::Command::new(launch::godot()?)
+        .args(["--headless", "--quit-after", "5", "--path"])
+        .arg(project)
+        .arg("--script")
+        .arg(script)
+        .args(["--", class])
+        .output()?;
+    let text = |held: &[u8]| String::from_utf8_lossy(held).into_owned();
+    Ok((
+        shown.status.success(),
+        text(&shown.stdout),
+        text(&shown.stderr),
+    ))
+}
+
 #[test]
 fn a_class_makes_itself_before_it_is_ready_and_again_without_leftovers() -> Outcome {
     let engine = catalog::catalog()?;
@@ -149,6 +236,9 @@ fn a_class_makes_itself_before_it_is_ready_and_again_without_leftovers() -> Outc
     let ret = make.fixture.returns(&mut body)?;
     make.fixture
         .connect_in(body.graph, (set, Pin::Next), (ret, Pin::Enter))?;
+    // One whose construction faults: it divides by the member it starts with.
+    broken(&mut make, node)?;
+    bodied(&mut make, add)?;
     let heir = make.fixture.class("Heir")?;
     make.fixture.commit(&Refactor::Reparent {
         class: heir,
@@ -179,21 +269,26 @@ fn a_class_makes_itself_before_it_is_ready_and_again_without_leftovers() -> Outc
     }
     assert_eq!(printed.matches("READY ").count(), 2, "{printed}");
     // What the editor runs to show it, with the script outside the project.
-    let script = repository().join("crates/editor/src/studio/run/preview.gd");
-    let shown = std::process::Command::new(launch::godot()?)
-        .args(["--headless", "--quit-after", "5", "--path"])
-        .arg(&project)
-        .arg("--script")
-        .arg(script)
-        .args(["--", "Maker"])
-        .output()?;
-    let told = String::from_utf8_lossy(&shown.stdout);
-    let errors = String::from_utf8_lossy(&shown.stderr);
+    let (ended, told, errors) = shown(&project, "Maker")?;
+    assert!(ended, "{told}{errors}");
     assert!(
         told.contains("Construction of Maker made 1 nodes"),
         "{told}{errors}"
     );
     assert!(!errors.contains("ERROR"), "{errors}");
+    let (ended, told, errors) = shown(&project, "Body")?;
+    assert!(ended, "{told}{errors}");
+    assert!(
+        told.contains("Construction of Body made 1 nodes"),
+        "{told}{errors}"
+    );
+    assert!(told.contains("(CollisionShape3D)"), "{told}{errors}");
+    assert!(!errors.contains("ERROR"), "{errors}");
+    // A construction that faults is not shown as one that made nothing.
+    let (ended, told, errors) = shown(&project, "Broken")?;
+    assert!(!ended, "{told}{errors}");
+    assert!(errors.contains("it faulted"), "{told}{errors}");
+    assert!(!told.contains("Construction of Broken made"), "{told}");
     expect(&printed, &["BEFORE [\"Node:Mine\"]", "LEFT 0"]);
     Ok(())
 }
@@ -201,14 +296,14 @@ fn a_class_makes_itself_before_it_is_ready_and_again_without_leftovers() -> Outc
 #[test]
 fn a_construction_that_reaches_the_game_is_refused_where_it_does() -> Outcome {
     let engine = catalog::catalog()?;
-    let refused = |kind: Reaching<'_>| -> Outcome {
+    let refused_on = |base: &str, kind: Reaching<'_>| -> Outcome {
         let mut fixture = Fixture::new(0xc06)?;
         let maker = fixture.class("Maker")?;
         let mut make = Maker {
             fixture: &mut fixture,
             engine: &engine,
         };
-        let node = make.taken("Node2D")?;
+        let node = make.taken(base)?;
         make.fixture.commit(&Refactor::Reparent {
             class: maker,
             base: Some(node),
@@ -232,6 +327,7 @@ fn a_construction_that_reaches_the_game_is_refused_where_it_does() -> Outcome {
         assert_eq!(refusal.origin, Some(expected));
         Ok(())
     };
+    let refused = |kind: Reaching<'_>| refused_on("Node2D", kind);
     refused(&|_| Ok((Kind::Service(Service::Measure, None), None)))?;
     refused(&|make| {
         let curve = make.taken("Curve")?;
@@ -240,5 +336,14 @@ fn a_construction_that_reaches_the_game_is_refused_where_it_does() -> Outcome {
     refused(&|make| {
         let free = make.method("Node", "print_tree")?;
         Ok((Kind::Call(free), Some(free)))
+    })?;
+    // What makes an object from data, and what starts to sound by itself.
+    refused(&|make| {
+        let read = make.method(GLOBAL, "str_to_var")?;
+        Ok((Kind::Call(read), None))
+    })?;
+    refused_on("AudioStreamPlayer", &|make| {
+        let play = make.method("AudioStreamPlayer", "play")?;
+        Ok((Kind::Call(play), Some(play)))
     })
 }

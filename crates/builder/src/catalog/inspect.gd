@@ -44,7 +44,7 @@ func _initialize() -> void:
 		found.append(of_class(name))
 	var file := FileAccess.open(said[0], FileAccess.WRITE)
 	if file != null:
-		var all := {"frameworks": 1, "classes": found, "broken": broken}
+		var all := {"frameworks": 2, "classes": found, "broken": broken}
 		file.store_string(JSON.stringify(all))
 		file.close()
 
@@ -141,6 +141,8 @@ func method(of: Dictionary) -> Dictionary:
 	if gives != "":
 		said["return_value"] = {"type": gives}
 	said["is_virtual"] = bool(of.flags & METHOD_FLAG_VIRTUAL) and String(of.name).begins_with("_")
+	said["is_static"] = bool(of.flags & METHOD_FLAG_STATIC)
+	said["is_vararg"] = bool(of.flags & METHOD_FLAG_VARARG)
 	return said
 
 

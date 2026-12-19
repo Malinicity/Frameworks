@@ -2,7 +2,7 @@ use super::GraphView;
 use super::frames::{frame_bounds, handle};
 use super::geometry::{CORNER_RADIUS, bounds as node_bounds, paint_bounds, text_bounds};
 use super::gesture::Interaction;
-use super::shapes::{Detail, NodePaint, WireShape, node_geometry};
+use super::shapes::{Detail, FULL_DETAIL, NodePaint, WireShape, node_geometry};
 use crate::{studio::GraphTab, theme};
 use iced::advanced::Renderer as _;
 use iced::advanced::graphics::geometry::Renderer as _;
@@ -334,7 +334,7 @@ impl Scene {
             let paint = self.nodes.get(&item.id).ok_or(GraphError::MissingNode)?;
             let detail = match item.text {
                 layers::Text::Covered => Detail::Bare,
-                layers::Text::Shown if camera.zoom > 0.65 => Detail::Full,
+                layers::Text::Shown if camera.zoom > FULL_DETAIL => Detail::Full,
                 layers::Text::Shown => Detail::Plain,
             };
             let area = paint_bounds(node);

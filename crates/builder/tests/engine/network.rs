@@ -7,10 +7,11 @@ use crate::{TURN, expect, launch, pack, repository, store_of};
 use builder::{Profile, install};
 use compiler::{Input, compile};
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::AtomicBool;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use visual::authoring::{Refactor, Usage};
 use visual::document::GraphId;
 use visual::graph::{
@@ -51,7 +52,12 @@ func _ready():
 
 func host():
 	match_.score = 7
-	print("OPEN ", match_.open(port), " ", match_.who(), " ", match_.decides())
+	var opened: bool = match_.open(port)
+	print("OPEN ", opened, " ", match_.who(), " ", match_.decides())
+	if not opened:
+		get_tree().quit(1)
+		return
+	print("HOST_READY")
 	print("TWICE ", match_.open(70000))
 	print("OPEN ", match_.open(port))
 	await until(func(): return match_.score == 11)
@@ -499,7 +505,34 @@ fn an_exported_game_of_two_agrees_and_refuses_what_is_not_allowed() -> Outcome {
         .stdout(quiet())
         .stderr(quiet())
         .spawn()?;
-    std::thread::sleep(Duration::from_secs(1));
+    // Nobody joins before the host said that it listens.
+    let listens = out.join("host.log");
+    let began = Instant::now();
+    let ready = loop {
+        if host.try_wait()?.is_some() {
+            break false;
+        }
+        match fs::read_to_string(&listens) {
+            Ok(said) if said.contains("HOST_READY") => break true,
+            Ok(_) => {}
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => {
+                let _killed = host.kill();
+                host.wait()?;
+                return Err(error.into());
+            }
+        }
+        if began.elapsed() >= Duration::from_secs(20) {
+            break false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    if !ready {
+        let _killed = host.kill();
+        host.wait()?;
+        let listens = listens.to_string_lossy();
+        return Err(["the host was not ready; see ", &listens].concat().into());
+    }
     let joined = pack::run(
         &mut play("join"),
         &out.join("join.txt"),
@@ -510,7 +543,8 @@ fn an_exported_game_of_two_agrees_and_refuses_what_is_not_allowed() -> Outcome {
         std::thread::sleep(Duration::from_millis(100));
         waits += 1;
     }
-    if host.try_wait()?.is_none() {
+    let ended = host.try_wait()?;
+    if ended.is_none() {
         host.kill()?;
         host.wait()?;
     }
@@ -520,6 +554,7 @@ fn an_exported_game_of_two_agrees_and_refuses_what_is_not_allowed() -> Outcome {
     };
     let (hosted, joins) = (said("host")?, said("join")?);
     joined.map_err(|error| [&error.to_string(), "\n", &hosted].concat())?;
+    assert!(ended.is_some_and(|status| status.success()), "{hosted}");
     let both = [&hosted, "\n---- joins\n", &joins].concat();
     assert!(!both.contains("LATE"), "{both}");
     for wanted in [

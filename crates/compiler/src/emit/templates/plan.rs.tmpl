@@ -48,8 +48,14 @@ pub fn selected<L: FromIterator<Ref>>(known: impl Fn(&Ref) -> bool, site: u32) -
 
 /// Set a property of a node or a resource.
 pub fn set(object: Gd<Object>, name: &'static str, value: &Variant, site: u32) -> Outcome<()> {
-    let before = crate::support::read(object.clone(), name, site)?;
-    let after = value.clone();
+    // A script that takes over properties would run on every read and write,
+    // and what it does cannot be undone.
+    if object.has_method("_set") || object.has_method("_get") {
+        let why = "The object has a script that takes over its properties";
+        return Err(crate::support::failed(why, site));
+    }
+    let before = kept(&crate::support::read(object.clone(), name, site)?);
+    let after = kept(value);
     PLAN.with_borrow_mut(|plan| {
         // The last one said is what stays.
         plan.changes.retain(|held| {
@@ -64,6 +70,17 @@ pub fn set(object: Gd<Object>, name: &'static str, value: &Variant, site: u32) -
         });
     });
     Ok(())
+}
+
+/// A value as it is now. A list or a dictionary is shared until it is copied,
+/// and what was planned would change with it.
+fn kept(value: &Variant) -> Variant {
+    match value.get_type() {
+        VariantType::ARRAY | VariantType::DICTIONARY => {
+            value.call("duplicate", &[true.to_variant()])
+        }
+        _ => value.clone(),
+    }
 }
 
 /// Give a file another name or folder.

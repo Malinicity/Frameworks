@@ -148,10 +148,10 @@ impl Reason {
                 "A taken interface no longer matches its source. Update the import first."
             }
             Self::NativeChanged => {
-                "The engine in use states this member otherwise than when the document took it. Use Tools · Update Engine Members, and look at its pins."
+                "The engine or the project now states this otherwise than when the document took it. Use Tools · Update Engine Members, and look at its pins."
             }
             Self::NativeGone => {
-                "The engine in use does not have this member. Use another, or build with the engine it was taken from."
+                "The engine or the project no longer has this as it is used. Use another, or build with what it was taken from."
             }
             Self::Unsupported(Unsupported::SampleGameplay) => {
                 "This sample character node has no executable contract. Use declared variables, functions and signals."

@@ -21,7 +21,9 @@ pub(super) fn changes(made: &Migration, buttons: Buttons) -> Element<'static, Me
         };
         list = list.push(
             column![
-                text(held.place.clone()).size(11).color(muted),
+                text([&held.file, " · ", &held.place].concat())
+                    .size(11)
+                    .color(muted),
                 row![
                     text(held.held.clone()).size(12).width(Fill),
                     text("→").size(12).color(muted),
@@ -46,19 +48,39 @@ pub(super) fn changes(made: &Migration, buttons: Buttons) -> Element<'static, Me
             list = list.push(text(line.clone()).size(12));
         }
     }
+    let counts = [
+        "Uses: ",
+        &made.uses.len().to_string(),
+        " · Mentions: ",
+        &made.mentions.len().to_string(),
+        " · Files not read: ",
+        &made.unread.len().to_string(),
+    ]
+    .concat();
+    let mut decide = row![
+        space::horizontal(),
+        buttons.secondary("Keep the old library", Control::Cancel),
+    ]
+    .spacing(8);
+    let (title, said) = if made.blocked() {
+        (
+            "The new library cannot be installed",
+            "These scenes or resources could not be inspected. Convert or repair them in Godot and build again. The installed library has not changed.",
+        )
+    } else {
+        decide = decide.push(buttons.primary("Migrate", Control::Confirm));
+        (
+            "Scenes of your project use what changed",
+            "Save and close these files in Godot first. Migrate changes them and puts the new library in your project; what they say now is kept in the folder of the editor.",
+        )
+    };
     card(
-        "Scenes of your project use what changed",
+        title,
         column![
-            message_text(
-                "Save and close these files in Godot first. Migrate changes them and puts the new library in your project; what they say now is kept in the folder of the editor."
-            ),
+            message_text(said),
+            text(counts).size(11).color(muted),
             container(scrollable(list).width(Fill)).max_height(360),
-            row![
-                space::horizontal(),
-                buttons.secondary("Keep the old library", Control::Cancel),
-                buttons.primary("Migrate", Control::Confirm),
-            ]
-            .spacing(8),
+            decide,
         ]
         .spacing(12),
     )

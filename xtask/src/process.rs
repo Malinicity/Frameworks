@@ -46,6 +46,13 @@ impl Runner {
         write_line(&mut self.report, message)
     }
 
+    /// Say how one stage ended and how long it took.
+    fn stage(&mut self, name: &str, outcome: &str, start: Instant, log: &Path) -> io::Result<()> {
+        let taken = start.elapsed().as_millis().to_string();
+        let log = log.to_string_lossy();
+        self.note(&["STAGE ", name, " ", outcome, " ", &taken, " ms; log=", &log].concat())
+    }
+
     pub fn cargo(&mut self, name: &str, args: &[&str]) -> io::Result<String> {
         let cargo = self.cargo.clone();
         let mut locked = args.to_vec();
@@ -94,13 +101,21 @@ impl Runner {
         if let Some(engine) = &self.godot {
             command.env("GDRUST_GODOT_BIN", engine);
         }
-        let mut child = command
+        command
             .args(args)
             .stdin(stdin)
             .stdout(Stdio::from(output.try_clone()?))
-            .stderr(Stdio::from(output))
-            .spawn()?;
+            .stderr(Stdio::from(output));
         let start = Instant::now();
+        let mut child = match command.spawn() {
+            Ok(child) => child,
+            Err(error) => {
+                // The launch error is what is returned, whether or not it
+                // could also be written down.
+                let _noted = self.stage(name, "FAIL", start, &path);
+                return Err(error);
+            }
+        };
         let status = loop {
             if let Some(status) = child.try_wait()? {
                 break status;
@@ -119,6 +134,7 @@ impl Runner {
                 child.wait()?;
                 let captured = String::from_utf8_lossy(&fs::read(&path)?).into_owned();
                 self.note(&captured)?;
+                self.stage(name, "TIMEOUT", start, &path)?;
                 return Err(failure(
                     [name, ": timed out after ", &seconds.to_string(), "s"].concat(),
                 ));
@@ -127,6 +143,8 @@ impl Runner {
         };
         let captured = String::from_utf8_lossy(&fs::read(&path)?).into_owned();
         self.note(&captured)?;
+        let outcome = if status.success() { "PASS" } else { "FAIL" };
+        self.stage(name, outcome, start, &path)?;
         if !status.success() {
             return Err(failure(
                 [

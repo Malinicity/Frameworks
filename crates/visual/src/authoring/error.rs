@@ -64,6 +64,8 @@ pub enum FormulaError {
     NotNumber,
     /// A number or a name alone.
     Nothing,
+    /// A whole number no signed 64-bit integer holds.
+    IntegerRange,
 }
 
 impl FormulaError {
@@ -73,6 +75,7 @@ impl FormulaError {
             Self::Unknown => "A name in the formula is no variable or parameter here.",
             Self::NotNumber => "A formula reads whole and real numbers only.",
             Self::Nothing => "The formula computes nothing: it needs an operator.",
+            Self::IntegerRange => "This whole number is outside the signed 64-bit range.",
         }
     }
 }

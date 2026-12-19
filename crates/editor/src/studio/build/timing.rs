@@ -3,8 +3,8 @@
 //!
 //! One row per stage, tab separated: the token of the request, the stage and
 //! its microseconds, or `N/A` for a stage that did not happen. `work` runs from
-//! admission to the answer of the worker, so it holds `compile`, `prepare`,
-//! `cargo` and `proof`; the other stages do not overlap. A row of the stage
+//! admission to the answer of the worker, so it holds `compile`, `inspect`,
+//! `prepare`, `cargo` and `proof`; the other stages do not overlap. A row of the stage
 //! `end` says how the request ended.
 
 use crate::studio::Studio;
@@ -25,6 +25,7 @@ pub(in crate::studio) enum Timed {
     Deferred,
     Work,
     Compile,
+    Inspect,
     Prepare,
     Cargo,
     Proof,
@@ -40,6 +41,7 @@ impl Timed {
             Self::Deferred => "deferred",
             Self::Work => "work",
             Self::Compile => "compile",
+            Self::Inspect => "inspect",
             Self::Prepare => "prepare",
             Self::Cargo => "cargo",
             Self::Proof => "proof",

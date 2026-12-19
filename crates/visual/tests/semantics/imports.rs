@@ -1,6 +1,7 @@
 //! Classes declared by another document, resolved against the documents that
 //! are available when they are looked at.
 
+use crate::engine::catalog;
 use crate::support::{Fixture, Made, Outcome};
 use visual::authoring::{Authoring, Code, ImportedClass, MemberKind, Refactor};
 use visual::document::DocumentId;
@@ -188,5 +189,61 @@ fn an_import_whose_base_cannot_be_resolved_is_reported() -> Outcome {
     let found = document.diagnostics_with(|id| open.iter().copied().find(|other| other.id() == id));
     let found: Vec<_> = found.iter().map(|f| (f.code, f.symbol)).collect();
     assert_eq!(found, [(Code::UnavailableImport, Some(import))]);
+    Ok(())
+}
+
+/// Takes `class` of `other` into `fixture`, with the engine class it extends.
+fn taking(fixture: &mut Fixture, other: &Fixture, class: SymbolId) -> Made<SymbolId> {
+    let id = fixture.declare(&Refactor::Import {
+        document: other.authoring.id(),
+        symbol: class,
+        name: "Other".into(),
+    })?;
+    let source = &other.authoring;
+    let interface = fixture
+        .authoring
+        .interface_of(id, |of| (of == source.id()).then_some(source));
+    let interface = interface.ok_or("the import did not resolve")?;
+    fixture.plan_commit(&Refactor::UpdateImport { id, interface })?;
+    Ok(id)
+}
+
+fn counted_class(fixture: &mut Fixture) -> Made<SymbolId> {
+    let engine = catalog().ok_or("the engine is not well formed")?;
+    let offer = engine.offer_class("RefCounted").ok_or("no class")?;
+    let base = Some(fixture.declare(&Refactor::Take(Box::new(offer)))?);
+    let class = fixture.declare(&Refactor::CreateClass)?;
+    fixture.plan_commit(&Refactor::Reparent { class, base })?;
+    Ok(class)
+}
+
+#[test]
+fn members_of_two_documents_that_keep_each_other_are_said() -> Outcome {
+    let mut here = Fixture::new()?;
+    let mut there = Fixture::numbered(99)?;
+    let mine = counted_class(&mut here)?;
+    let theirs = counted_class(&mut there)?;
+    let taken = taking(&mut here, &there, theirs)?;
+    here.declare(&Refactor::CreateVariable {
+        scope: Scope::Class(mine),
+        ty: DataType::Object(taken),
+    })?;
+    let said = |of: &Fixture, other: Option<&Fixture>| {
+        let open = other.map(|other| &other.authoring);
+        let found = of
+            .authoring
+            .diagnostics_with(|id| open.filter(|held| held.id() == id));
+        found.iter().any(|held| held.code == Code::CountedCycle)
+    };
+    assert!(!said(&here, Some(&there)));
+    let back = taking(&mut there, &here, mine)?;
+    there.declare(&Refactor::CreateVariable {
+        scope: Scope::Class(theirs),
+        ty: DataType::Object(back),
+    })?;
+    assert!(said(&here, Some(&there)));
+    assert!(said(&there, Some(&here)));
+    // What the other document declares is not guessed.
+    assert!(!said(&here, None));
     Ok(())
 }

@@ -209,7 +209,9 @@ impl Builder<'_> {
                 let part = self.build(inner)?;
                 match part.from {
                     From::Written(Literal::Integer(whole)) => Part {
-                        from: From::Written(Literal::Integer(whole.saturating_neg())),
+                        from: From::Written(Literal::Integer(
+                            whole.checked_neg().ok_or(FormulaError::IntegerRange)?,
+                        )),
                         ..part
                     },
                     From::Written(Literal::Float(real)) => {

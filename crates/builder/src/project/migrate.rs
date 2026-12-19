@@ -46,9 +46,15 @@ pub struct Migration {
 }
 
 impl Migration {
-    /// Whether no scene or resource uses anything that changed.
+    /// Whether nothing of the project is in the way of the new library.
     pub fn is_empty(&self) -> bool {
-        self.uses.is_empty()
+        self.uses.is_empty() && self.edits.is_empty() && self.unread.is_empty()
+    }
+
+    /// Whether a file that may use what changed was not looked into. Nothing
+    /// can then be said of it, so nothing is migrated.
+    pub fn blocked(&self) -> bool {
+        !self.unread.is_empty()
     }
 }
 
@@ -63,6 +69,19 @@ enum Fate<'c> {
     /// What it is called now and how its value is written.
     Turned(&'c str, Option<String>),
     Lost,
+}
+
+/// Whether something the published library offers is no longer as it was.
+/// What is only added asks nothing of the files of the project.
+fn incompatible(change: &Change<'_>) -> bool {
+    let Some(new) = change.new else { return true };
+    new.name != change.old.name
+        || new.base != change.old.base
+        || change
+            .old
+            .members
+            .iter()
+            .any(|old| !new.members.contains(old))
 }
 
 /// `value`, kept as `from`, as one of `to`.
@@ -318,7 +337,11 @@ fn gone<'c>(changes: &[Change<'c>]) -> Vec<&'c str> {
         let members = change.old.members.iter();
         let members = members.filter(|old| {
             let news = change.new.map_or(&[][..], |new| &new.members);
-            !news.iter().any(|new| new.name == old.name)
+            // A property that keeps another kind of value is not the same.
+            !news.iter().any(|new| {
+                new.name == old.name
+                    && (!matches!(old.sort, Sort::Property(_)) || new.sort == old.sort)
+            })
         });
         names.extend(members.map(|old| old.name.as_str()));
     }
@@ -357,9 +380,7 @@ pub fn migration(
         old,
         new: new.classes.iter().find(|new| new.id == old.id),
     });
-    let changes: Vec<Change<'_>> = changes
-        .filter(|change| change.new.is_none_or(|new| new != change.old))
-        .collect();
+    let changes: Vec<Change<'_>> = changes.filter(incompatible).collect();
     let mut made = Migration::default();
     if changes.is_empty() {
         return Ok(made);
@@ -402,13 +423,17 @@ pub fn migration(
         let name = place(root, &path);
         match crate::paths::read(&path, LARGEST).map(|held| held.map(String::from_utf8)) {
             Ok(Some(Ok(text))) => mentions(&name, &text, &names, &mut made.mentions),
-            Ok(None) => {}
-            Ok(Some(Err(_))) | Err(_) => made.unread.push(name),
+            // One that went while the project was read says nothing either.
+            Ok(None) | Ok(Some(Err(_))) | Err(_) => made.unread.push(name),
         }
     }
     made.unread.extend(scenes.binary);
     let broken = scenes.broken.into_iter();
     made.unread
         .extend(broken.map(|(file, why)| [&file, ": ", &why].concat()));
+    for held in [&mut made.mentions, &mut made.unread] {
+        held.sort();
+        held.dedup();
+    }
     Ok(made)
 }

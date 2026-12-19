@@ -12,6 +12,7 @@ use crate::semantic::{Access, Purity};
 
 mod calls;
 mod code;
+mod cycles;
 mod declarations;
 mod flow;
 

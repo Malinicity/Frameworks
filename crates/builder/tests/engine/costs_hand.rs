@@ -126,6 +126,15 @@ impl HandWorker {
         }
         f64::from(self.base().get_position().x)
     }
+
+    #[func]
+    fn label(&mut self, times: i64) -> i64 {
+        for _ in 0..times {
+            self.base_mut()
+                .set_editor_description("a label that stays the same");
+        }
+        1
+    }
 }
 
 fn mixed(times: i64) -> Option<i64> {

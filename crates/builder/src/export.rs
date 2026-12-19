@@ -5,6 +5,10 @@
 //! word is not enough: what it wrote is looked at before it takes the place of
 //! the game that was there.
 
+mod place;
+#[cfg(test)]
+mod tests;
+
 use crate::environment::{Engine, Finding, Refusal, last_words, missing_template};
 use crate::paths;
 use crate::project::{Preset, presets};
@@ -14,13 +18,17 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+
+use place::Staged;
 
 /// How long the engine may take to import and package a project.
 const LIMIT: Duration = Duration::from_secs(30 * 60);
 /// The library of what runs in Godot's editor, which no game carries.
 const TOOLS: &str = "frameworks_tools";
+/// Every library Frameworks builds for a game starts with this.
+const LIBRARY: &str = "frameworks_game";
 /// What the engine says of a library it has no file for.
 const LACKING: &str = "library found for GDExtension";
 
@@ -97,7 +105,7 @@ impl std::fmt::Display for ExportError {
             }
             Self::Present(path) => {
                 f.write_str("There is a file already at ")?;
-                f.write_str(&path.to_string_lossy())
+                f.write_str(&place::named(path))
             }
             Self::Refused(why) => f.write_str(why),
             Self::Io(error) => error.fmt(f),
@@ -149,64 +157,49 @@ fn listed(folder: &Path, inside: &Path, found: &mut Vec<PathBuf>) -> io::Result<
     Ok(())
 }
 
-/// The folder a game is made in, beside where it goes, removed with what is
-/// left in it.
-struct Staged(PathBuf);
-
-impl Drop for Staged {
-    fn drop(&mut self) {
-        // What cannot be removed stays in a folder that says what it is.
-        match fs::remove_dir_all(&self.0) {
-            Ok(()) | Err(_) => {}
-        }
-    }
-}
-
-impl Staged {
-    fn beside(output: &Path) -> Result<Self, ExportError> {
-        let folder = output
-            .parent()
-            .ok_or_else(|| refused(&["Choose a file to export to"]))?;
-        fs::create_dir_all(folder)?;
-        let name = [".frameworks-export-", &std::process::id().to_string()].concat();
-        let staged = folder.join(name);
-        fs::create_dir(&staged)?;
-        Ok(Self(staged))
-    }
-}
-
 /// Whether the game in `folder` holds the library of `generation`, when there
-/// is one, and no other of Frameworks.
+/// is one, no other of Frameworks and nothing of the editor.
 fn check(
     folder: &Path,
     files: &[PathBuf],
     generation: Option<&Generation>,
 ) -> Result<(), ExportError> {
     let wanted = match generation {
-        Some(generation) => Some((generation.library(), fs::read(generation.library())?)),
+        Some(held) => Some((held.library(), fs::read(held.library())?)),
         None => None,
     };
-    let mut held = 0;
+    let mut held = 0_usize;
     for file in files {
-        let name = file
-            .file_name()
-            .map_or_else(Default::default, |name| name.to_string_lossy());
-        if name.starts_with(TOOLS) {
+        paths::plain(file)?;
+        paths::ordinary(&folder.join(file), false)?;
+        let name = file.file_name().and_then(|name| name.to_str());
+        let name = name.ok_or_else(|| refused(&["The game has a file without a readable name"]))?;
+        let lower = name.to_ascii_lowercase();
+        if lower.starts_with(TOOLS) {
             return Err(refused(&[
                 "The game holds the library of the editor: ",
-                &name,
+                name,
             ]));
         }
-        if let Some((library, bytes)) = &wanted
-            && library.file_name() == file.file_name()
-        {
-            if fs::read(folder.join(file))? != *bytes {
-                return Err(refused(&[
-                    "The game holds another library than the one that was built",
-                ]));
-            }
-            held += 1;
+        if !(lower.ends_with(".dll") && lower.starts_with(LIBRARY)) {
+            continue;
         }
+        let Some((library, bytes)) = &wanted else {
+            return Err(refused(&[
+                "The game must have no Frameworks library: ",
+                name,
+            ]));
+        };
+        let expected = library.file_name().and_then(|name| name.to_str());
+        if expected.is_none_or(|expected| !name.eq_ignore_ascii_case(expected))
+            || fs::read(folder.join(file))? != *bytes
+        {
+            return Err(refused(&[
+                "The game holds another library than the one that was built: ",
+                name,
+            ]));
+        }
+        held += 1;
     }
     if held == usize::from(generation.is_some()) {
         Ok(())
@@ -217,41 +210,6 @@ fn check(
     }
 }
 
-/// Put the files of `staged` in the place of those of the same name, or leave
-/// every one that was there.
-fn place(staged: &Path, files: &[PathBuf], target: &Path) -> io::Result<()> {
-    let aside = staged.join(".previous");
-    let mut moved: Vec<(&PathBuf, bool)> = Vec::new();
-    let placed = files.iter().try_for_each(|file| {
-        let to = target.join(file);
-        for folder in [to.parent(), aside.join(file).parent()]
-            .into_iter()
-            .flatten()
-        {
-            fs::create_dir_all(folder)?;
-        }
-        let there = paths::present(&to)?;
-        if there {
-            fs::rename(&to, aside.join(file))?;
-        }
-        moved.push((file, there));
-        fs::rename(staged.join(file), &to)
-    });
-    let Err(error) = placed else {
-        return Ok(());
-    };
-    for (file, there) in moved.into_iter().rev() {
-        let to = target.join(file);
-        if paths::present(&to)? {
-            fs::remove_file(&to)?;
-        }
-        if there {
-            fs::rename(aside.join(file), &to)?;
-        }
-    }
-    Err(error)
-}
-
 /// Export the project of `order` with the library of `generation`, which must
 /// be the one installed in it for its profile. A project without documents has
 /// none.
@@ -260,6 +218,20 @@ pub fn export(
     generation: Option<&Generation>,
     engine: &Path,
     cancel: &AtomicBool,
+) -> Result<Receipt, ExportError> {
+    export_checked(order, generation, engine, cancel, &|_| Ok(()))
+}
+
+/// [`export`], asking `still` whether what the game is made from is as it was:
+/// before the engine starts and before the first file is replaced, with `false`,
+/// and once more with all in place, with `true`. A refusal then puts back what
+/// was there; it must not be a cancellation, which is past by then.
+pub fn export_checked(
+    order: &Order,
+    generation: Option<&Generation>,
+    engine: &Path,
+    cancel: &AtomicBool,
+    still: &dyn Fn(bool) -> Result<(), ExportError>,
 ) -> Result<Receipt, ExportError> {
     let preset = chosen(order)?;
     if order
@@ -282,19 +254,24 @@ pub fn export(
     if let Some(lack) = missing_template(&engine, profile, template) {
         return Err(ExportError::Lacks(vec![lack]));
     }
-    let staged = Staged::beside(&order.output)?;
-    let name = order
-        .output
-        .file_name()
+    let target = order.output.parent();
+    let name = order.output.file_name();
+    let (target, name) = target
+        .zip(name)
         .ok_or_else(|| refused(&["Choose a file to export to"]))?;
+    still(false)?;
+    let mut staged = Staged::beside(target)?;
     let mut command = Command::new(&engine.path);
     command.arg("--headless").arg("--path").arg(&order.project);
-    command.arg(flag).arg(&preset.name).arg(staged.0.join(name));
+    command
+        .arg(flag)
+        .arg(&preset.name)
+        .arg(staged.path.join(name));
     command.current_dir(&order.project);
     let answer = capture(command, cancel, LIMIT)?;
     let said = [answer.stdout.as_str(), &answer.stderr].concat();
     let mut files = Vec::new();
-    listed(&staged.0, Path::new(""), &mut files)?;
+    listed(&staged.path, Path::new(""), &mut files)?;
     if !answer.success || !files.iter().any(|file| file.as_os_str() == name) {
         return Err(refused(&[
             "Godot could not export the project:\n",
@@ -307,12 +284,17 @@ pub fn export(
             last_words(&said),
         ]));
     }
-    check(&staged.0, &files, generation)?;
-    let target = order
-        .output
-        .parent()
-        .ok_or_else(|| refused(&["Choose a file to export to"]))?;
-    place(&staged.0, &files, target)?;
+    check(&staged.path, &files, generation)?;
+    let confirm = |placed: bool| {
+        if placed {
+            check(target, &files, generation)?;
+        } else if cancel.load(Ordering::Acquire) {
+            return Err(ExportError::Cancelled);
+        }
+        still(placed)
+    };
+    let to = (name, order.replace);
+    place::publish(&mut staged, target, to, &files, &confirm, &|_| Ok(()))?;
     Ok(Receipt {
         profile,
         preset: preset.name,

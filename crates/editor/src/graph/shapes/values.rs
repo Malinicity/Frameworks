@@ -139,7 +139,8 @@ pub(in crate::graph) fn hit(
 ) -> Option<(Slot, Rectangle)> {
     view.symbols?;
     let corner = super::super::geometry::origin(node) - Point::ORIGIN;
-    let literal = literal_place(node).map(|area| (Slot::Literal(node.id()), area));
+    let written = Slot::editable_literal(node).and_then(|_| literal_place(node));
+    let literal = written.map(|area| (Slot::Literal(node.id()), area));
     let inputs = node
         .inputs()
         .iter()

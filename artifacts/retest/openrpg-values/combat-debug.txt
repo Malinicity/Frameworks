@@ -16,7 +16,7 @@ FRAMEWORKS_BLOW
 FAIL a sweep takes the caster's attack plus its own bite              health 30.0, expected 70
 FAIL the battler says it was hurt, once, by that much                 [70.0]
   ok  the turn says it is over exactly once                            1
-  ok  and the caster is no longer acting                               
+  ok  and the caster is no longer acting
   ok  an attack buff lands on the caster                               attack 20.0
 FAIL and the next blow is read at that attack                         health 0.0, expected 30
   ok  and taking the buff away returns the attack exactly              attack 10.0
@@ -55,10 +55,10 @@ FAIL it is downed once, and tagged so                                 downed 0
   ok  a swing cancelled in its windup never lands                      health 100.0
   ok  its turn still ends, once                                        1
   ok  and the caster is where it started                               (0.0, 0.0) -> (0.0, 0.0)
-  ok  the caster sets off toward its target                            
+  ok  the caster sets off toward its target
   ok  a swing cancelled on its way never lands                         health 100.0
   ok  its turn still ends, once                                        1
   ok  and the caster comes home rather than staying out there          (0.0, 0.0) -> (0.0, 0.0)
-  ok  every case ran to its last line                                  stopped part way: 
+  ok  every case ran to its last line                                  stopped part way:
 47 checks, 42 passed, 5 to look at
 GAS_CONTRACT_RESULT: FAIL passed=42 failed=5

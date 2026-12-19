@@ -171,3 +171,55 @@ fn a_variable_is_read_once_however_often_it_is_named() -> Outcome {
     assert_eq!(count(&authoring, graph, Kind::Multiply), 1);
     Ok(())
 }
+
+#[test]
+fn a_whole_number_keeps_every_digit_to_the_limits_of_its_type() -> Outcome {
+    for (formula, stored) in [
+        ("9223372036854775807 + 0", i64::MAX),
+        ("-9223372036854775808 + 0", i64::MIN),
+        ("- 9223372036854775807 + 0", -i64::MAX),
+    ] {
+        let (mut authoring, graph) = function()?;
+        express(&mut authoring, graph, formula)?;
+        let session = authoring.session(graph).ok_or(MISSING)?;
+        let mut nodes = session.graph().nodes();
+        let sum = nodes.find(|node| node.kind() == Kind::AddInteger);
+        let written = sum.ok_or(MISSING)?.given(Pin::Left);
+        assert_eq!(written, Some(&Literal::Integer(stored)), "{formula}");
+    }
+    // Each is a whole number; their sum overflows where it runs.
+    let (mut authoring, graph) = function()?;
+    express(&mut authoring, graph, "9223372036854775807 + 1")?;
+    assert_eq!(count(&authoring, graph, Kind::AddInteger), 1);
+    Ok(())
+}
+
+#[test]
+fn a_number_outside_the_whole_range_is_refused_and_a_point_asks_for_a_real() -> Outcome {
+    let (mut authoring, graph) = function()?;
+    let before = encode(&authoring.snapshot()?)?;
+    for (formula, expected) in [
+        ("9223372036854775808 + 0", FormulaError::IntegerRange),
+        ("-9223372036854775809 + 0", FormulaError::IntegerRange),
+        ("--9223372036854775808 + 0", FormulaError::IntegerRange),
+        ("(9223372036854775808) + 0", FormulaError::IntegerRange),
+        ("1e + 0", FormulaError::Syntax),
+        ("1e+ + 0", FormulaError::Syntax),
+        ("-5", FormulaError::Nothing),
+    ] {
+        let refused = express(&mut authoring, graph, formula);
+        assert_eq!(refused, Err(StructureError::Formula(expected)), "{formula}");
+    }
+    assert_eq!(encode(&authoring.snapshot()?)?, before);
+    for formula in [
+        "2.0 + 0",
+        "2e3 + 0",
+        "2E-3 + 0",
+        "9223372036854775808.0 + 0",
+    ] {
+        let (mut authoring, graph) = function()?;
+        express(&mut authoring, graph, formula)?;
+        assert_eq!(count(&authoring, graph, Kind::Add), 1, "{formula}");
+    }
+    Ok(())
+}

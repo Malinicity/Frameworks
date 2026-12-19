@@ -12,7 +12,7 @@ use visual::authoring::{Authoring, Code, Drift, MAX_DOCUMENTS, Severity};
 use visual::catalog::{Availability, Catalog};
 use visual::document::DocumentId;
 use visual::graph::SymbolId;
-use visual::semantic::NativeSort;
+use visual::semantic::{Native, NativeSort, Route};
 
 pub struct Input<'a> {
     /// Those whose functions the engine sees, then those they need.
@@ -128,11 +128,43 @@ impl<'a> Input<'a> {
     /// of the engine it will be built with, states it. What scripts declare is
     /// found while the game runs, and changes with the project.
     pub fn agreeing(self, catalog: &Catalog) -> Result<Self, Refusal> {
+        self.agreeing_with(catalog, false)
+    }
+
+    /// Whether building needs what the project says now that its scripts
+    /// declare: a member of one is used, or one is taken as a type.
+    pub fn needs_project_catalog(&self) -> bool {
+        self.documents()
+            .any(|document| relied(document).next().is_some())
+    }
+
+    /// [`Input::agreeing`], where `catalog` also says what the scripts of the
+    /// project declare now.
+    pub fn agreeing_project(self, catalog: &Catalog) -> Result<Self, Refusal> {
+        self.agreeing_with(catalog, true)
+    }
+
+    fn agreeing_with(self, catalog: &Catalog, project: bool) -> Result<Self, Refusal> {
         for document in self.documents() {
             let symbols = document.symbols();
+            for (owner, origin) in relied(document).filter(|_| project) {
+                // Another class of the same name is not the one that was taken.
+                let reason = match catalog.owner(&owner.name) {
+                    None => Reason::NativeGone,
+                    Some(found)
+                        if found.sort != owner.sort
+                            || found.holding != owner.holding
+                            || found.lineage != owner.lineage =>
+                    {
+                        Reason::NativeChanged
+                    }
+                    Some(_) => continue,
+                };
+                return Err(Refusal::at(reason, origin));
+            }
             for (id, drift) in document.drifted(catalog) {
                 let owner = symbols.native_member(id).map(|(native, _)| &native.sort);
-                if matches!(owner, Some(NativeSort::Script { .. })) {
+                if !project && matches!(owner, Some(NativeSort::Script { .. })) {
                     continue;
                 }
                 let Some(origin) = user(document, id) else {
@@ -242,6 +274,38 @@ fn user(document: &Authoring, id: SymbolId) -> Option<Origin> {
         let mut functions = document.symbols().functions.iter();
         let own = functions.find(|function| function.overrides == Some(id))?;
         Some(Origin::declaration(document.id(), own.id))
+    })
+}
+
+/// The classes of scripts `document` relies on, each with where: a node that
+/// uses a member of it, or what states that something is one.
+fn relied(document: &Authoring) -> impl Iterator<Item = (&Native, Origin)> {
+    let natives = document.symbols().natives.iter();
+    let scripts = natives.filter(|owner| matches!(owner.sort, NativeSort::Script { .. }));
+    scripts.filter_map(|owner| {
+        // What is stated of a node is found while the game runs.
+        let members = owner.members.iter();
+        let typed = members.filter(|member| member.route != Route::Stated);
+        let used = { typed }.find_map(|member| user(document, member.id));
+        let used = used.or_else(|| typed_as(document, owner.id));
+        used.map(|origin| (owner, origin))
+    })
+}
+
+/// Where `document` takes something to be of the class `id`.
+fn typed_as(document: &Authoring, id: SymbolId) -> Option<Origin> {
+    let based = document.symbols().classes.iter();
+    let based = { based }.any(|class| class.base == Some(id) || class.implements.contains(&id));
+    // The first is the declaration of the class itself.
+    let found = document.references(id);
+    let mut uses = found.iter().skip(1).peekable();
+    if !based && uses.peek().is_none() {
+        return None;
+    }
+    let node = uses.find_map(|held| Some((held.graph?, held.node?)));
+    Some(match node {
+        Some((graph, node)) => Origin::node(document.id(), graph, node, &[]),
+        None => Origin::declaration(document.id(), id),
     })
 }
 

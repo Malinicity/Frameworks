@@ -58,6 +58,27 @@ const OUTSIDE: [&str; 8] = [
     "Viewport",
 ];
 
+/// Utility functions that reach an object or make one from data.
+const REACHING: [&str; 4] = [
+    "instance_from_id",
+    "str_to_var",
+    "bytes_to_var_with_objects",
+    "rid_from_int64",
+];
+
+/// Value types whose functions call or signal whatever they name.
+const INDIRECT: [&str; 2] = ["Callable", "Signal"];
+
+/// Nodes that sound or move by themselves once they are told to.
+const PLAYING: [&str; 6] = [
+    "AudioStreamPlayer",
+    "AudioStreamPlayer2D",
+    "AudioStreamPlayer3D",
+    "AnimationMixer",
+    "AnimatedSprite2D",
+    "AnimatedSprite3D",
+];
+
 /// Objects that are neither, and only work on what they are given.
 const PLAIN: [&str; 4] = [
     "RandomNumberGenerator",
@@ -104,13 +125,22 @@ fn native(program: &Program, used: &Native, path: Option<&Const>, own: bool) -> 
     let Some(owner) = program.native(used.owner) else {
         return false;
     };
-    let by_name = matches!(used.act, Act::Invoke | Act::Call { dynamic: true, .. });
+    let by_name = matches!(
+        used.act,
+        Act::Invoke { .. } | Act::Call { dynamic: true, .. }
+    );
     match owner.sort {
-        NativeSort::Builtin | NativeSort::Utility => return !by_name,
+        NativeSort::Utility => return !by_name && !REACHING.contains(&&*used.name),
+        NativeSort::Builtin => return !by_name && !INDIRECT.contains(&&*owner.name),
         NativeSort::Singleton | NativeSort::Script { .. } => return false,
         NativeSort::Class => {}
     }
     if by_name || OUTSIDE.iter().any(|name| is_a(owner, name)) {
+        return false;
+    }
+    // They are set up, not started.
+    let starts = used.name.starts_with("play") || matches!(&*used.name, "seek" | "advance");
+    if starts && PLAYING.iter().any(|name| is_a(owner, name)) {
         return false;
     }
     if matches!(&*owner.name, NODE | "Object" | "RefCounted") {

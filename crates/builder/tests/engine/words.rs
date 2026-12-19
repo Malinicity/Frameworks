@@ -1,12 +1,15 @@
 //! Operations over texts and lists, functions over a list, values put
 //! together from several and functions as values, as the engine sees them.
 
+use crate::desk::Desk;
 use crate::promises::play;
 use crate::support::{Fixture, Made, Outcome, port};
+use builder::Profile;
 use compiler::{Input, compile};
-use visual::authoring::Refactor;
+use visual::authoring::{Refactor, Usage};
 use visual::graph::{
-    Builtin, DataType, Element, Gather, Kind, Literal, Operation, Pin, Several, SymbolId, ValueType,
+    Builtin, DataType, Element, Gather, Kind, Literal, Operation, Parts, Pin, Several, SymbolId,
+    ValueType,
 };
 use visual::semantic::{Purity, Receiver};
 
@@ -291,4 +294,118 @@ fn texts_lists_and_functions_over_them_give_what_they_say() -> Outcome {
         "GONE false",
     ];
     play(&generated, "words", (PLAY, &lines))
+}
+
+const SAY: &str = r#"extends SceneTree
+func _initialize():
+	var l = Labels.new()
+	l.say_fixed()
+	print("FIXED ", l.editor_description == "a \"quoted\" \\ line\nnext", " ", l.get_meta("held"))
+	l.say_given("from outside")
+	print("GIVEN ", l.editor_description)
+	print("BOTH ", l.say_both(), " ", l.editor_description)
+	print("KEPT ", l.say_kept(), " ", l.editor_description)
+	l.say_fixed()
+	l.say_fixed()
+	print("AGAIN ", l.editor_description.ends_with("next"), " ", l.say_there())
+	l.free()
+	quit()
+"#;
+
+/// A text of the source reaches the engine as the one it keeps; any other
+/// text is made for each use.
+#[test]
+fn a_constant_text_is_given_to_the_engine_once_made() -> Outcome {
+    let mut desk = Desk::new(0x7e87)?;
+    let class = desk.class("Labels", "Node")?;
+    let long = || Literal::Text("a \"quoted\" \\ line\nnext".into());
+    let text = |held: &str| Literal::Text(held.into());
+
+    let mut body = desk.fixture.method(class, "say_fixed", vec![], vec![])?;
+    let graph = body.graph;
+    let said = desk.uses(graph, ("Node", "editor_description"), Usage::Set)?;
+    desk.fixed(graph, long(), said, 0)?;
+    let meta = desk.uses(graph, ("Object", "set_meta"), Usage::Call)?;
+    desk.fixed(
+        graph,
+        Literal::Builtin(Builtin::StringName, Parts::Text("held".into())),
+        meta,
+        0,
+    )?;
+    desk.fixed(graph, text("held text"), meta, 1)?;
+    let ret = desk.fixture.returns(&mut body)?;
+    desk.chain(graph, &[body.entry, said, meta, ret])?;
+
+    let takes = vec![port("held", text(""))];
+    let mut body = desk.fixture.method(class, "say_given", takes, vec![])?;
+    let graph = body.graph;
+    let said = desk.uses(graph, ("Node", "editor_description"), Usage::Set)?;
+    let held = desk.pin(graph, body.entry, true, 0)?;
+    desk.give(graph, held, said, 0)?;
+    let ret = desk.fixture.returns(&mut body)?;
+    desk.chain(graph, &[body.entry, said, ret])?;
+
+    // One value that the engine and the program both read.
+    let gives = vec![port("held", text(""))];
+    let mut body = desk.fixture.method(class, "say_both", vec![], gives)?;
+    let graph = body.graph;
+    let value = desk.value(graph, text("both ways"))?;
+    let said = desk.uses(graph, ("Node", "editor_description"), Usage::Set)?;
+    desk.give(graph, value, said, 0)?;
+    let ret = desk.fixture.returns(&mut body)?;
+    desk.give(graph, value, ret, 0)?;
+    desk.chain(graph, &[body.entry, said, ret])?;
+
+    let gives = vec![port("held", text(""))];
+    let mut body = desk.fixture.method(class, "say_kept", vec![], gives)?;
+    let kept = desk.fixture.variable(body.id, "word", DataType::Text)?;
+    let graph = body.graph;
+    let write = desk.put(graph, Kind::Set(kept))?;
+    let value = desk.value(graph, text("held in a variable"))?;
+    desk.wire(graph, value, (write, Pin::Value))?;
+    let read = desk.put(graph, Kind::Get(kept))?;
+    let said = desk.uses(graph, ("Node", "editor_description"), Usage::Set)?;
+    desk.give(graph, (read, Pin::Value), said, 0)?;
+    let ret = desk.fixture.returns(&mut body)?;
+    desk.give(graph, (read, Pin::Value), ret, 0)?;
+    desk.chain(graph, &[body.entry, write, said, ret])?;
+
+    let gives = vec![port("there", Literal::Boolean(false))];
+    let mut body = desk.fixture.method(class, "say_there", vec![], gives)?;
+    let graph = body.graph;
+    let exists = desk.uses(graph, ("ResourceLoader", "exists"), Usage::Call)?;
+    desk.fixed(graph, text("res://none.tres"), exists, 0)?;
+    let ret = desk.fixture.returns(&mut body)?;
+    let found = desk.pin(graph, exists, true, 0)?;
+    desk.give(graph, found, ret, 0)?;
+    desk.chain(graph, &[body.entry, exists, ret])?;
+
+    let made = desk.made()?;
+    let source: String = made.files.iter().map(|file| file.text.as_str()).collect();
+    for (part, times) in [
+        (r#"support::gstring("a \"quoted\" \\ line\nnext")"#, 1),
+        (r#"support::gstring("held text").to_variant()"#, 1),
+        (r#"support::gstring("both ways")"#, 1),
+        (r#"support::gstring("res://none.tres")"#, 1),
+        ("support::gstring(\"held in a variable\")", 0),
+        // Not built where only the engine reads it.
+        (r#"String::from("held text")"#, 0),
+        (r#"String::from("res://none.tres")"#, 0),
+        (r#"String::from("both ways")"#, 1),
+    ] {
+        assert_eq!(source.matches(part).count(), times, "{part}\n{source}");
+    }
+    for profile in [Profile::Debug, Profile::Release] {
+        let printed = desk.run_of(&made, "game-project-texts", SAY, &[], profile)?;
+        for line in [
+            "FIXED true held text",
+            "GIVEN from outside",
+            "BOTH both ways both ways",
+            "KEPT held in a variable held in a variable",
+            "AGAIN true false",
+        ] {
+            assert!(printed.contains(line), "{line}\n{printed}");
+        }
+    }
+    Ok(())
 }

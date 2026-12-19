@@ -17,15 +17,23 @@ func put(path, held):
 	var file = FileAccess.open(path, FileAccess.WRITE)
 	file.store_buffer(held)
 	file.close()
+func clear(path):
+	for name in DirAccess.get_directories_at(path):
+		clear(path.path_join(name))
+	for name in DirAccess.get_files_at(path):
+		DirAccess.remove_absolute(path.path_join(name))
+	DirAccess.remove_absolute(path)
 func _initialize():
 	var slot = Slots.new()
-	for name in DirAccess.get_files_at("user://saves"):
-		DirAccess.remove_absolute("user://saves/" + name)
+	clear("user://saves/.frameworks-save")
+	clear("user://saves")
 	print("MISSING ", slot.load("user://saves/one"))
 	print("SAVED ", slot.save("user://saves/one", 12, "Ana"), " ", slot.load("user://saves/one"))
 	print("COPY ", slot.copy("user://saves/one", "user://saves/two"), " ", bytes("user://saves/one") == bytes("user://saves/two"))
+	put("user://saves/one.bak", "mine".to_utf8_buffer())
+	put("user://saves/one.tmp", "temp".to_utf8_buffer())
 	slot.save("user://saves/one", 30, "Bea")
-	print("AGAIN ", slot.load("user://saves/one"), " ", slot.load("user://saves/one.bak"))
+	print("AGAIN ", slot.load("user://saves/one"), " ", bytes("user://saves/one.bak").get_string_from_utf8(), " ", bytes("user://saves/one.tmp").get_string_from_utf8())
 	var held = bytes("user://saves/one")
 	var torn = held.slice(0, held.size() - 9)
 	put("user://saves/torn", torn)
@@ -35,12 +43,19 @@ func _initialize():
 	print("BAD ", slot.load("user://saves/bad"))
 	put("user://saves/empty", PackedByteArray())
 	print("EMPTY ", slot.load("user://saves/empty"))
-	put("user://saves/one.tmp", torn)
+	put("user://saves/one", torn)
+	print("REPLACED ", slot.save("user://saves/one", 40, "Cal"), " ", slot.load("user://saves/one"))
 	DirAccess.remove_absolute("user://saves/one")
 	print("HALF ", slot.load("user://saves/one"))
+	put("user://saves/old.bak", bytes("user://saves/two"))
+	print("LEGACY ", slot.load("user://saves/old"), " ", FileAccess.file_exists("user://saves/old"))
 	DirAccess.make_dir_absolute("user://saves/folder")
-	print("REFUSED ", slot.save("user://saves/folder", 1, "Cid"), " ", FileAccess.file_exists("user://saves/folder.tmp"))
-	for path in ["res://one", "user://../one", "user://saves/../../one", "user://", "C:/one", "one", "user://a:b"]:
+	print("REFUSED ", slot.save("user://saves/folder", 1, "Cid"))
+	var real = ProjectSettings.globalize_path("user://saves/")
+	OS.execute("cmd.exe", ["/c", "mklink", "/J", (real + "linked").replace("/", "\\"), real.replace("/", "\\")])
+	print("LINKED ", DirAccess.dir_exists_absolute("user://saves/linked"), " ", slot.save("user://saves/linked/x", 1, "Cid"))
+	DirAccess.remove_absolute("user://saves/linked")
+	for path in ["res://one", "user://../one", "user://saves/../../one", "user://", "C:/one", "one", "user://a:b", "user://saves/con", "user://saves/a.", "user://saves/.frameworks-save/one/previous"]:
 		print("OUT ", slot.save(path, 1, "Cid"))
 	slot.free()
 	quit()
@@ -59,6 +74,7 @@ const BACK: &str = r#"extends SceneTree
 func _initialize():
 	var slot = Slots.new()
 	print("NEWER ", slot.load("user://saves/three"))
+	print("KEPT ", slot.save("user://saves/three", 1, "Eve"), " ", slot.load("user://saves/three"))
 	slot.free()
 	quit()
 "#;
@@ -282,21 +298,108 @@ fn a_saved_game_is_read_whole_or_not_at_all() -> Outcome {
             "MISSING [\"missing\", 5, \"\"]",
             "SAVED true [\"loaded\", 12, \"Ana\"]",
             "COPY true true",
-            "AGAIN [\"loaded\", 30, \"Bea\"] [\"loaded\", 12, \"Ana\"]",
+            "AGAIN [\"loaded\", 30, \"Bea\"] mine temp",
             "TORN [\"damaged\", 5, \"\"]",
             "BAD [\"damaged\", 5, \"\"]",
             "EMPTY [\"damaged\", 5, \"\"]",
+            "REPLACED true [\"loaded\", 40, \"Cal\"]",
             "HALF [\"loaded\", 12, \"Ana\"]",
-            "REFUSED false false",
+            "LEGACY [\"loaded\", 12, \"Ana\"] false",
+            "REFUSED false",
+            "LINKED true false",
         ],
     );
     let said = |text: &str| printed.matches(text).count();
-    assert_eq!(said("OUT false"), 7, "{printed}");
-    assert_eq!(said("ERROR: Frameworks fault OutsidePlace"), 7, "{printed}");
+    assert_eq!(said("OUT false"), 10, "{printed}");
+    assert_eq!(
+        said("ERROR: Frameworks fault OutsidePlace"),
+        11,
+        "{printed}"
+    );
     let printed = slots(true)?.play(NAME, NEXT, &[])?;
     let older = "OLDER [\"loaded\", 12, \"Ana\"] [\"loaded\", 77]";
     expect(&printed, &[older, "SAVED true"]);
     let printed = first.play(NAME, BACK, &[])?;
-    expect(&printed, &["NEWER [\"newer\", 5, \"\"]"]);
+    expect(
+        &printed,
+        &[
+            "NEWER [\"newer\", 5, \"\"]",
+            "KEPT false [\"newer\", 5, \"\"]",
+        ],
+    );
+    Ok(())
+}
+
+/// The code of a generated crate that keeps the files of the player.
+#[path = "../../../compiler/src/emit/templates/save_files.rs.tmpl"]
+mod save_files;
+
+const MOST: u64 = 64 << 20;
+
+#[test]
+fn a_file_of_the_player_is_replaced_whole_or_left() -> std::io::Result<()> {
+    use save_files::{PREVIOUS, PRIVATE, bounded, located, publish, slot, steps};
+    use std::fs;
+    use std::io::ErrorKind;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/save-files");
+    match fs::remove_dir_all(&root) {
+        Ok(()) => {}
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    fs::create_dir_all(&root)?;
+    assert_eq!(steps("a/./../b//c"), Some(vec!["b", "c"]));
+    for refused in ["..", "", "a\\b", "Con.txt", "lpt¹", "a.", "a ", "a|b"] {
+        assert_eq!(steps(refused), None, "{refused}");
+    }
+    assert_eq!(steps(&[PRIVATE, "x"].join("/")), None);
+
+    let large = root.join("large");
+    fs::File::create(&large)?.set_len(MOST)?;
+    assert!(bounded(&large, MOST)?.is_some_and(|held| held.len() as u64 == MOST));
+    fs::File::create(&large)?.set_len(MOST + 1)?;
+    let over = bounded(&large, MOST).map_err(|error| error.kind());
+    assert_eq!(over, Err(ErrorKind::InvalidData));
+
+    // Looking makes nothing.
+    assert!(located(&root, &["none", "one"], false)?.is_none());
+    assert!(!root.join("none").exists());
+    let gone = || std::io::Error::from(ErrorKind::NotFound);
+    let (parent, target) = located(&root, &["deep", "one"], true)?.ok_or_else(gone)?;
+    assert!(slot(&parent, &target, false)?.is_none());
+    assert!(!parent.join(PRIVATE).exists());
+
+    let held = slot(&parent, &target, true)?.ok_or_else(gone)?;
+    publish(&target, &held, b"one", MOST, false)?;
+    // One writer at a time, and none reads while one writes.
+    assert!(slot(&parent, &target, true).is_err());
+    assert!(slot(&parent, &target, false).is_err());
+    // What a writer that ended part way left goes.
+    fs::write(held.dir.join("pending"), "half")?;
+    publish(&target, &held, b"two", MOST, true)?;
+    assert_eq!(fs::read(&target)?, b"two");
+    assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"one");
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let open = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&target)?;
+        assert!(publish(&target, &held, b"three", MOST, false).is_err());
+        drop(open);
+        assert_eq!(fs::read(&target)?, b"two");
+        // Another way to write the name is the same file.
+        let dir = fs::canonicalize(&held.dir)?;
+        drop(held);
+        let other = slot(&parent, &parent.join("ONE"), false)?.ok_or_else(gone)?;
+        assert_eq!(fs::canonicalize(&other.dir)?, dir);
+    }
+    // A folder that took the name kept for saves is left as it is.
+    let (foreign, target) = located(&root, &["other", "one"], true)?.ok_or_else(gone)?;
+    fs::create_dir(foreign.join(PRIVATE))?;
+    fs::write(foreign.join(PRIVATE).join("mine"), "x")?;
+    assert!(slot(&foreign, &target, true).is_err());
+    assert_eq!(fs::read_dir(foreign.join(PRIVATE))?.count(), 1);
     Ok(())
 }

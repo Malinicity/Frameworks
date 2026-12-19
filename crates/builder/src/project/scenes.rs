@@ -190,7 +190,7 @@ impl Scenes {
             let name = place(root, &path);
             let read = match paths::read(&path, LARGEST) {
                 Ok(Some(bytes)) => String::from_utf8(bytes).map_err(|_| String::from("not text")),
-                Ok(None) => continue,
+                Ok(None) => Err(String::from("it went while the project was read")),
                 Err(error) => Err(error.to_string()),
             };
             let file = read.and_then(|source| {

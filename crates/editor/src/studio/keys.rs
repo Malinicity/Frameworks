@@ -212,7 +212,7 @@ pub(super) fn unhandled(
             key: keyboard::Key::Named(Named::Escape),
             repeat: false,
             ..
-        }) => Some(Message::DismissPopup),
+        }) => Some(Message::Escape),
         Event::Keyboard(keyboard::Event::KeyPressed {
             key: keyboard::Key::Named(Named::Enter),
             modifiers,

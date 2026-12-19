@@ -131,7 +131,7 @@ impl Studio {
                 self.offer = None;
             }
             if !matches!(message, Message::Given(_) | Message::FocusStep(_)) {
-                self.leave_value(matches!(message, Message::DismissPopup));
+                self.leave_value(&message);
             }
         }
         if self.files.dialog.is_some() {
@@ -245,7 +245,8 @@ impl Studio {
             | Message::Authoring(_)
             | Message::Assets(_)
             | Message::Bridge(_)
-            | Message::DismissPopup => {}
+            | Message::DismissPopup
+            | Message::Escape => {}
             Message::Contrast => {
                 let chosen = crate::theme::contrast().toggled();
                 crate::theme::set_contrast(chosen);

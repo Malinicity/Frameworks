@@ -18,6 +18,7 @@ pub(super) enum Sign {
 #[derive(Debug)]
 pub(super) enum Term {
     /// A number as written: whole when it has no point and no exponent.
+    /// Its sign is part of it, so that every whole number can be written.
     Number(Option<i64>, Float),
     Name(Box<str>),
     Negate(Box<Term>),
@@ -85,6 +86,9 @@ impl<'a> Reader<'a> {
 
     fn factor(&mut self) -> Result<Term, FormulaError> {
         if self.takes('-') {
+            if self.peek().is_some_and(|held| held.is_ascii_digit()) {
+                return self.number(true);
+            }
             return Ok(Term::Negate(Box::new(self.factor()?)));
         }
         if self.takes('(') {
@@ -96,7 +100,7 @@ impl<'a> Reader<'a> {
             };
         }
         match self.peek() {
-            Some(first) if first.is_ascii_digit() => self.number(),
+            Some(first) if first.is_ascii_digit() => self.number(false),
             Some(first) if first.is_alphabetic() || first == '_' => {
                 let name = self.word(|held| held.is_alphanumeric() || held == '_');
                 Ok(Term::Name(name.into()))
@@ -105,11 +109,33 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn number(&mut self) -> Result<Term, FormulaError> {
-        let word = self.word(|held| held.is_ascii_digit() || held == '.');
-        let real = word.parse().ok().and_then(Float::new);
-        let real = real.ok_or(FormulaError::Syntax)?;
-        Ok(Term::Number(word.parse().ok(), real))
+    fn number(&mut self, negative: bool) -> Result<Term, FormulaError> {
+        let mut token = String::new();
+        if negative {
+            token.push('-');
+        }
+        token.push_str(self.word(|held| held.is_ascii_digit() || held == '.'));
+        if let Some(rest) = self.rest.strip_prefix(['e', 'E']) {
+            token.push('e');
+            self.rest = rest;
+            if let Some(sign) = ['+', '-'].into_iter().find(|sign| rest.starts_with(*sign)) {
+                token.push(sign);
+                self.rest = rest.get(1..).ok_or(FormulaError::Syntax)?;
+            }
+            let exponent = self.word(|held| held.is_ascii_digit());
+            if exponent.is_empty() {
+                return Err(FormulaError::Syntax);
+            }
+            token.push_str(exponent);
+        }
+        let real = token.parse().ok().and_then(Float::new);
+        // A point or an exponent asks for a real number. A whole one that does
+        // not fit is refused rather than turned into one.
+        let whole = match token.contains(['.', 'e']) {
+            true => None,
+            false => Some(token.parse().map_err(|_| FormulaError::IntegerRange)?),
+        };
+        Ok(Term::Number(whole, real.ok_or(FormulaError::Syntax)?))
     }
 }
 

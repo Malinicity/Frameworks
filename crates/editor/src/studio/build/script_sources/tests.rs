@@ -1,0 +1,44 @@
+use super::Sources;
+use std::fs;
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
+
+#[test]
+fn what_the_classes_of_a_project_are_read_from_is_known_to_change() -> Result<(), String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/script-sources");
+    let told = |error: std::io::Error| error.to_string();
+    match fs::remove_dir_all(&root) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(told(error)),
+    }
+    fs::create_dir_all(root.join("addons/a")).map_err(told)?;
+    let write = |name: &str, text: &str| fs::write(root.join(name), text).map_err(told);
+    write("project.godot", "config_version=5\n")?;
+    write("hero.gd", "extends Node\n")?;
+    let libraries = "[libraries]\nwindows.x86_64 = \"res://addons/a/a.dll\"\n\
+                     windows.debug.x86_64 = \"b.dll\"\nwindows.arm64 = \"arm.dll\"\n";
+    write("addons/a/a.gdextension", libraries)?;
+    write("addons/a/a.dll", "one")?;
+    let cancel = AtomicBool::new(false);
+    let held = Sources::capture(&root, &cancel)?;
+    assert_eq!(held.holds(&cancel), Ok(()));
+    // A body, a new script, a library and one that only now is there.
+    for (name, text) in [
+        ("hero.gd", "extends Node2D\n"),
+        ("new.gd", ""),
+        ("hero.gd.uid", "uid://a"),
+        ("addons/a/a.dll", "two"),
+        ("addons/a/b.dll", "came"),
+    ] {
+        let before = Sources::capture(&root, &cancel)?;
+        write(name, text)?;
+        assert!(before.holds(&cancel).is_err(), "{name}");
+    }
+    // What no class is read from, and a library for another machine.
+    let before = Sources::capture(&root, &cancel)?;
+    write("notes.txt", "")?;
+    write("addons/a/arm.dll", "other")?;
+    assert_eq!(before.holds(&cancel), Ok(()));
+    Ok(())
+}

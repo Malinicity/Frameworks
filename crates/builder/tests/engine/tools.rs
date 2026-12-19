@@ -2,7 +2,7 @@
 //! change, and the editor does it as one action it can undo.
 
 use crate::desk::Desk;
-use crate::support::{Made, Outcome};
+use crate::support::{Made, Outcome, port};
 use crate::{TURN, catalog, expect, launch, repository, store_of};
 use builder::{Profile, connect, install_tools};
 use compiler::{Input, Origin, compile};
@@ -13,7 +13,8 @@ use std::time::{Duration, Instant};
 use visual::authoring::{Refactor, TunnelDraft, Usage};
 use visual::document::GraphId;
 use visual::graph::{
-    Builtin, DataType, Element, Float, Flow, Kind, Literal, NodeId, Parts, Pin, Service,
+    Builtin, DataType, Element, Float, Flow, Kind, Literal, NodeId, Parts, Pin, Service, SymbolId,
+    ValueType,
 };
 use visual::semantic::{Carries, Settings};
 
@@ -76,7 +77,66 @@ func _probe():
 	print("UNDO ", FileAccess.file_exists("res://kept/thing.tres"), FileAccess.file_exists("res://thing.tres"))
 	history.redo()
 	print("TWICE '", tools.plan("Tidy", "rename").why, "'")
+	history.undo()
+	await _moves(history)
 	print("PROBED")
+	# The editor ends as it does when a person closes it.
+	get_tree().quit()
+
+func have(path):
+	return FileAccess.file_exists("res://" + path)
+
+# Files that move together or not at all.
+func _moves(history):
+	var root = EditorInterface.get_edited_scene_root()
+	var one = root.get_node("One")
+	var held = tools.plan("Tidy", "rename")
+	_write("res://thing.tres.uid", "uid://btools1thing")
+	print("LATE '", tools.apply(held), "' ", have("thing.tres"), have("kept/thing.tres"))
+	held = tools.plan("Tidy", "rename")
+	for line in tools.shown(held): print("BOTH ", line)
+	var version = history.get_version()
+	var open = FileAccess.open("res://thing.tres.uid", FileAccess.READ)
+	print("LOCKED '", tools.apply(held), "' ", have("thing.tres"), have("kept/thing.tres"), " ", history.get_version() == version)
+	# A property and a move: neither stays when one file does not move.
+	var mixed = {"why": "", "title": "Mixed", "chosen": null, "changes": [["set", one, "position", one.position, Vector2(7, 7)], ["move", "res://thing.tres", "res://kept/thing.tres"]]}
+	mixed.moves = tools._expand([mixed.changes[1]]).rows
+	version = history.get_version()
+	print("MIXED '", tools.apply(mixed), "' ", one.position, " ", have("thing.tres"), have("kept/thing.tres"), " ", history.get_version() == version)
+	open.close()
+	# The first file moves, the second does not, and the first cannot go back.
+	var kept = []
+	tools.moved = func(row):
+		kept.append(FileAccess.open(row[1], FileAccess.READ))
+		kept.append(FileAccess.open("res://thing.tres.uid", FileAccess.READ))
+	held = tools.plan("Tidy", "rename")
+	print("STUCK '", tools.apply(held), "'")
+	tools.moved = Callable()
+	for file in kept:
+		if file: file.close()
+	DirAccess.rename_absolute("res://kept/thing.tres", "res://thing.tres")
+	held = tools.plan("Tidy", "rename")
+	version = history.get_version()
+	print("WHOLE '", tools.apply(held), "' ", have("thing.tres.uid"), have("kept/thing.tres.uid"), " ", history.get_version() == version + 1)
+	_write("res://thing.tres", "in the way")
+	history.undo()
+	print("BLOCKED ", have("thing.tres"), have("kept/thing.tres"), " ", ResourceUID.get_id_path(ResourceUID.text_to_id("uid://btools1thing")))
+	DirAccess.remove_absolute("res://thing.tres")
+	history.redo()
+	history.undo()
+	print("BACK ", have("thing.tres"), have("thing.tres.uid"), have("kept/thing.tres"), " ", ResourceUID.get_id_path(ResourceUID.text_to_id("uid://btools1thing")))
+	OS.execute("cmd", ["/c", "mklink", "/J", ProjectSettings.globalize_path("res://linked").replace("/", "\\"), ProjectSettings.globalize_path("res://kept").replace("/", "\\")])
+	print("LINKED ", DirAccess.dir_exists_absolute("res://linked"), " ", tools._expand([["move", "res://thing.tres", "res://linked/thing.tres"]]).why)
+	DirAccess.remove_absolute("res://linked")
+	print("CASED ", tools._expand([["move", "res://thing.tres", "res://Thing.tres"]]).why)
+	print("TWICE OVER ", tools._expand([["move", "res://thing.tres", "res://kept/a.tres"], ["move", "res://thing.tres", "res://kept/b.tres"]]).why)
+	print("SAME PLACE ", tools._expand([["move", "res://thing.tres", "res://kept/a.tres"], ["move", "res://top.tscn", "res://kept/a.tres"]]).why)
+	print("SIDECAR ", tools._expand([["move", "res://thing.tres.uid", "res://kept/a.uid"]]).why)
+
+func _write(path, text):
+	var file = FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
 "#;
 
 fn node_of(origin: &Origin) -> Option<(GraphId, NodeId)> {
@@ -177,16 +237,32 @@ fn the_editor_shows_applies_and_undoes_what_a_tool_plans() -> Outcome {
         .stderr(sink)
         .spawn()?;
     let began = Instant::now();
-    let mut said = String::new();
-    while !said.contains("PROBED") && began.elapsed() < Duration::from_secs(90) {
-        std::thread::sleep(Duration::from_millis(100));
-        said = fs::read_to_string(&log)?;
-        if editor.try_wait()?.is_some() {
-            break;
+    let ended = loop {
+        if let Some(status) = editor.try_wait()? {
+            break Some(status);
         }
+        if began.elapsed() >= Duration::from_secs(90) {
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    if ended.is_none() {
+        #[cfg(windows)]
+        {
+            let pid = editor.id().to_string();
+            let _ended = Command::new("taskkill.exe")
+                .args(["/PID", &pid, "/T", "/F"])
+                .status();
+        }
+        drop(editor.kill());
+        editor.wait()?;
     }
-    drop(editor.kill());
-    editor.wait()?;
+    let said = fs::read_to_string(&log)?;
+    assert!(said.contains("PROBED"), "{said}");
+    assert!(
+        ended.is_some_and(|status| status.success()),
+        "{ended:?}\n{said}"
+    );
     expect(
         &said,
         &[
@@ -206,6 +282,24 @@ fn the_editor_shows_applies_and_undoes_what_a_tool_plans() -> Outcome {
             "APPLY '' truefalse res://kept/thing.tres",
             "UNDO falsetrue",
             "TWICE 'The project has no file res://thing.tres'",
+            "LATE 'The files changed since the plan",
+            "BOTH res://thing.tres.uid → res://kept/thing.tres.uid",
+            "LOCKED 'Cannot move res://thing.tres.uid",
+            "All completed moves were reversed.' truefalse true",
+            "MIXED 'Cannot move res://thing.tres.uid",
+            "reversed.' (5.0, 5.0) truefalse true",
+            "STUCK 'Cannot move res://thing.tres.uid",
+            "Recovery required; files preserved at:",
+            "res://kept/thing.tres → res://thing.tres'",
+            "WHOLE '' falsetrue true",
+            "Rename was not undone. There is already res://thing.tres",
+            "BLOCKED truetrue res://kept/thing.tres",
+            "BACK truetruefalse res://thing.tres",
+            "LINKED true Not a file Frameworks can move",
+            "CASED Only the case differs",
+            "TWICE OVER The plan moves res://thing.tres twice",
+            "SAME PLACE Two files would be called res://kept/a.tres",
+            "SIDECAR Move the primary resource",
         ],
     );
     // Nothing of it is where the engine looks or what it exports.
@@ -259,5 +353,175 @@ fn a_game_that_reaches_the_editor_through_a_macro_is_refused_with_the_way() -> O
     assert_eq!(at, Some((body, stop)));
     let way: Vec<_> = refused.others.iter().filter_map(node_of).collect();
     assert_eq!(way, [(outer.graph, call)]);
+    Ok(())
+}
+
+/// A document of one tool, whose body is what `write` puts after its entry.
+fn tool(
+    write: &dyn Fn(&mut Desk, GraphId, NodeId) -> Made<NodeId>,
+) -> Made<(Desk, GraphId, NodeId)> {
+    let mut desk = Desk::new(0x184)?;
+    let settings = Settings {
+        library: Some("Tidy".into()),
+        tool: true,
+        ..Settings::default()
+    };
+    desk.fixture.commit(&Refactor::Configure(settings))?;
+    let body = desk.fixture.function("act", Vec::new(), Vec::new())?;
+    let used = write(&mut desk, body.graph, body.entry)?;
+    Ok((desk, body.graph, used))
+}
+
+/// The one node `kind`, run when the tool is, with a value for every input that
+/// one can be written for.
+fn after(desk: &mut Desk, graph: GraphId, entry: NodeId, node: NodeId) -> Made<NodeId> {
+    let session = desk.fixture.authoring.session(graph).ok_or("no body")?;
+    let held = session.graph().node(node).ok_or("no node")?;
+    let runs = held.inputs().iter().any(|spec| spec.pin == Pin::Enter);
+    let data: Vec<_> = held
+        .inputs()
+        .iter()
+        .filter_map(|spec| match spec.ty {
+            ValueType::Data(ty) if spec.pin != Pin::Target => Some((spec.pin, ty)),
+            _ => None,
+        })
+        .collect();
+    if runs {
+        desk.chain(graph, &[entry, node])?;
+    } else {
+        // One that only answers is run by what uses its answer.
+        let branch = desk.put(graph, Kind::Branch)?;
+        let answer = desk.pin(graph, node, true, 0)?;
+        desk.give(graph, answer, branch, 0)?;
+        desk.chain(graph, &[entry, branch])?;
+    }
+    for (pin, ty) in data {
+        // An object is given as none.
+        let value = match ty {
+            DataType::Object(of) => Literal::Null(of),
+            _ => Literal::default_of(ty),
+        };
+        if !matches!(value, Literal::Absent(_)) {
+            let value = desk.value(graph, value)?;
+            desk.wire(graph, value, (node, pin))?;
+        }
+    }
+    Ok(node)
+}
+
+/// A macro whose body calls `of`, entered by the pin given back with it, and
+/// the node of the call.
+fn running_in_a_macro(desk: &mut Desk, of: (&str, &str)) -> Made<((SymbolId, Pin), NodeId)> {
+    let made = desk.fixture.commit(&Refactor::CreateMacro)?;
+    let (used, body) = made.symbol.zip(made.graph).ok_or("no macro")?;
+    let tunnel = |name: &str| TunnelDraft {
+        id: None,
+        name: name.into(),
+        carries: Carries::Execution,
+    };
+    desk.fixture.commit(&Refactor::SetTunnels {
+        id: used,
+        inputs: vec![tunnel("in")],
+        outputs: vec![tunnel("out")],
+    })?;
+    let declared = desk.fixture.authoring.symbols().expansion(used);
+    let declared = declared.ok_or("no declaration")?;
+    let enter = Pin::Port(declared.inputs.first().ok_or("no input")?.id);
+    let leave = Pin::Port(declared.outputs.first().ok_or("no output")?.id);
+    let call = desk.uses(body, of, Usage::Call)?;
+    let inputs = desk.node(body, |kind| kind == Kind::Inputs(used))?;
+    let outputs = desk.node(body, |kind| kind == Kind::Outputs(used))?;
+    desk.wire(body, (inputs, enter), (call, Pin::Enter))?;
+    desk.wire(body, (call, Pin::Next), (outputs, leave))?;
+    let text = desk.value(body, Literal::Text("res://".into()))?;
+    let session = desk.fixture.authoring.session(body).ok_or("no body")?;
+    let held = session.graph().node(call).ok_or("no node")?;
+    let first = held
+        .inputs()
+        .iter()
+        .find(|spec| spec.pin != Pin::Target && matches!(spec.ty, ValueType::Data(DataType::Text)));
+    let first = first.ok_or("it takes no text")?.pin;
+    desk.wire(body, text, (call, first))?;
+    Ok(((used, enter), call))
+}
+
+#[test]
+fn a_tool_that_would_change_something_at_once_is_refused_there() -> Outcome {
+    let catalog = catalog::catalog()?;
+    let compiled = |desk: &Desk| -> Made<_> {
+        let input = Input::tools([&desk.fixture.authoring]).ok_or("no tools")??;
+        Ok(compile(&input.against(Some(&catalog))).map(|_| ()))
+    };
+    // What writes, runs a program or changes what every script reads.
+    for of in [
+        ("FileAccess", "open"),
+        ("DirAccess", "rename_absolute"),
+        ("ResourceSaver", "save"),
+        ("OS", "execute"),
+        ("ProjectSettings", "set_setting"),
+        ("Engine", "set_max_fps"),
+    ] {
+        let (desk, graph, used) = tool(&|desk, graph, entry| {
+            let call = desk.uses(graph, of, Usage::Call)?;
+            after(desk, graph, entry, call)
+        })?;
+        let refused = compiled(&desk)?.err().ok_or(of.1)?;
+        assert_eq!(refused.reason.id(), "FC0028", "{of:?} {refused:?}");
+        let at = refused.origin.as_ref().and_then(node_of);
+        assert_eq!(at, Some((graph, used)), "{of:?}");
+    }
+    let (desk, graph, used) = tool(&|desk, graph, entry| {
+        let kept = desk.fixture.declare(&Refactor::CreateStructure)?;
+        let fields = vec![port("gold", Literal::Integer(0))];
+        desk.fixture
+            .commit(&Refactor::SetFields { id: kept, fields })?;
+        let save = desk.put(graph, Kind::Service(Service::Save, Some(kept)))?;
+        let make = desk.put(graph, Kind::Make(kept))?;
+        desk.fixed(graph, Literal::Integer(1), make, 0)?;
+        let held = desk.fixture.authoring.session(graph).ok_or("no body")?;
+        let inputs = held.graph().node(save).ok_or("no node")?.inputs();
+        let inputs: Vec<_> = inputs.iter().map(|spec| (spec.pin, spec.ty)).collect();
+        for (pin, ty) in inputs {
+            let from = match ty {
+                ValueType::Data(DataType::Struct(_)) => desk.pin(graph, make, true, 0)?,
+                ValueType::Data(ty) => desk.value(graph, Literal::default_of(ty))?,
+                _ => continue,
+            };
+            desk.wire(graph, from, (save, pin))?;
+        }
+        desk.chain(graph, &[entry, save])?;
+        Ok(save)
+    })?;
+    let refused = compiled(&desk)?.err().ok_or("a save was accepted")?;
+    assert_eq!(refused.reason.id(), "FC0028", "{refused:?}");
+    assert_eq!(
+        refused.origin.as_ref().and_then(node_of),
+        Some((graph, used))
+    );
+    // Neither a function nor a macro hides it: it is refused where it is.
+    let (desk, inner, used) = tool(&|desk, graph, entry| {
+        let (held, body) = running_in_a_macro(desk, ("OS", "shell_open"))?;
+        let inner = desk.fixture.function("inner", Vec::new(), Vec::new())?;
+        let expand = desk.put(inner.graph, Kind::Expand(held.0))?;
+        desk.wire(inner.graph, (inner.entry, Pin::Next), (expand, held.1))?;
+        let call = desk.put(graph, Kind::Call(inner.id))?;
+        desk.chain(graph, &[entry, call])?;
+        Ok(body)
+    })?;
+    let refused = compiled(&desk)?.err().ok_or("a macro hid it")?;
+    assert_eq!(refused.reason.id(), "FC0028", "{refused:?}");
+    let at = refused.origin.as_ref().and_then(node_of);
+    assert_eq!(at.map(|(_, node)| node), Some(used), "{inner:?}");
+    // What only asks is admitted.
+    for of in [
+        ("FileAccess", "file_exists"),
+        ("ProjectSettings", "has_setting"),
+    ] {
+        let (desk, ..) = tool(&|desk, graph, entry| {
+            let call = desk.uses(graph, of, Usage::Call)?;
+            after(desk, graph, entry, call)
+        })?;
+        assert_eq!(compiled(&desk)?.err(), None, "{of:?}");
+    }
     Ok(())
 }

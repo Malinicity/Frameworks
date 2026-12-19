@@ -20,6 +20,8 @@ pub(super) struct Cx<'p> {
     pub function: &'p Function,
     /// Constant collections that are read, not built (see `fold`).
     pub folded: BTreeMap<LocalId, Vec<Const>>,
+    /// The temporaries that hold one text of the source.
+    pub texts: BTreeMap<LocalId, super::fold::Text>,
     /// What entering each function needs.
     pub needs: &'p Needs,
     /// Whether anything written asks for the instance the method runs for.
@@ -29,6 +31,11 @@ pub(super) struct Cx<'p> {
 impl Cx<'_> {
     pub fn local(&self, id: LocalId) -> String {
         names::local(self.function, id)
+    }
+
+    /// Whether no value is made for `id`: what reads it takes another form.
+    pub(super) fn is_unbuilt(&self, id: LocalId) -> bool {
+        self.folded.contains_key(&id) || self.texts.get(&id).is_some_and(|held| held.unbuilt)
     }
 
     pub(super) fn ty_of(&self, id: LocalId) -> Option<&Ty> {
@@ -215,7 +222,7 @@ pub(super) fn statement(
     }
     match stmt {
         Stmt::Assign { dst, value, .. } => {
-            if cx.folded.contains_key(dst) {
+            if cx.is_unbuilt(*dst) {
                 return Ok(());
             }
             let text = assign(cx, w.uses(), (value, &atoms), live, site.number());

@@ -30,6 +30,8 @@ pub(super) fn check(
         Act::Call {
             receiver: Receiver::Static,
             ..
+        } | Act::Invoke {
+            receiver: Receiver::Static,
         }
     );
     match (&owner.sort, receiver) {

@@ -5,7 +5,7 @@ use super::request::{Destination, Request, Settings};
 use super::timing::Timed;
 use super::worker::{self, Native};
 use super::{Finished, Job, Level, Line, Msg, Progress, Stage, Work};
-use crate::studio::run::project;
+use crate::studio::run::{self, project};
 use crate::studio::{DockTab, Message, Studio};
 use builder::CommitGate;
 use iced::Task;
@@ -21,8 +21,9 @@ impl Studio {
     pub(super) fn start(&mut self, native: bool) -> Task<Message> {
         if native && let Some(project) = self.stranger() {
             let then = if self.run.waiting() {
+                let shown = self.run.previewing().map(str::to_owned);
                 self.run.give_up();
-                Message::Run(crate::studio::run::Msg::Start)
+                Message::Run(shown.map_or(run::Msg::Start, run::Msg::Preview))
             } else {
                 Message::Build(Msg::Build)
             };
@@ -49,6 +50,18 @@ impl Studio {
         let engine = project::engine(self.prefs.engine.as_deref()).map_err(String::from)?;
         let engine = std::path::absolute(engine).map_err(|error| error.to_string())?;
         let state = root.parent().ok_or("There is no state folder to run in")?;
+        let chosen = (self.prefs.engine.clone(), self.prefs.project.clone());
+        // A preview asks nothing of the project: not even that it can run.
+        if self.run.waiting() && self.run.previewing().is_some() {
+            let dir = project::preview_dir(state, self.build.token.saturating_add(1))?;
+            let dir = std::path::absolute(dir).map_err(|error| error.to_string())?;
+            return Ok(Settings {
+                profile: self.build.profile,
+                engine,
+                destination: Destination::Run(project::Game::Preview(dir)),
+                chosen,
+            });
+        }
         let game = project::game(self.prefs.project.as_deref(), state.join("sandbox"))?;
         let dir = std::path::absolute(game.dir()).map_err(|error| error.to_string())?;
         let destination = match game {
@@ -57,13 +70,13 @@ impl Studio {
                 None => Destination::Run(game.at(dir)),
             },
             project::Game::Own(_) => Destination::Install(game.at(dir)),
-            project::Game::Sandbox(_) => Destination::BuildOnly,
+            project::Game::Sandbox(_) | project::Game::Preview(_) => Destination::BuildOnly,
         };
         Ok(Settings {
             profile: self.build.profile,
             engine,
             destination,
-            chosen: (self.prefs.engine.clone(), self.prefs.project.clone()),
+            chosen,
         })
     }
 
@@ -138,6 +151,14 @@ impl Studio {
                 whole: source.folder().is_some(),
                 folder,
                 reference: self.reference.shared(),
+                // A preview asks nothing of the project, and compiling alone
+                // runs nothing of it.
+                inspect_project: settings.as_ref().is_some_and(|held| {
+                    !matches!(
+                        held.destination,
+                        Destination::Run(project::Game::Preview(_))
+                    )
+                }),
             },
             Err(why) => {
                 self.refuse_request(String::from(why));

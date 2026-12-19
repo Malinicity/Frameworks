@@ -178,7 +178,7 @@ they do not say.
 | BP-03 | Spawn with values, deferred, parent (VA, CO) | `Spawn` with its exported scene | B; engine `services::the_frequent_jobs…` | verified | values are set after making it and before it enters the tree | 3 = |
 | BP-03 | Open level, wait until it loads (not documented here) | `get_tree`, then `change_scene_to_file`; its signal `scene_changed` tells when it is there | engine `travel::a_game_changes_its_scene_and_closes` | verified | names of Godot; outside of the tree it is a `Null` fault | 3 · |
 | BP-04 | Construction script (CS) | the function `Construction` of a class of nodes | F; engine `construct::a_class_makes_itself…` | verified | runs once before `_ready`; what reaches the game is refused (FC0025) | 2 = |
-| BP-04 | See it without playing (CS) | preview in a process of its own | engine, the same test | verified | not live in the viewport | 1 · |
+| BP-04 | See it without playing (CS) | preview in a process and folder of its own, without the game's autoloads | engine, the same test | verified | not live in the viewport; engine classes only | 1 · |
 
 ### BP-05 to BP-10: variables, functions, macros, interfaces, dispatchers
 
@@ -250,7 +250,7 @@ they do not say.
 | BP-21 | Error of the running game leads to its node | fault named with document, node, input and count | `run::faults`, engine | verified | not in the pages read | 1 · |
 | BP-21 | Watches, value of a pin, call stack, execution trace (DB) | — | — | pending | later delivery; no value is shown meanwhile | — |
 | BP-22 | Find in Blueprints, find references (ME) | find in all graphs, open or not; uses in the project | I; `navigate::` | verified | none | 2 = |
-| BP-22 | Diff (ME) | compare with the saved file or another version | I; `files::comparing` | verified | a list, not two columns | 2 = |
+| BP-22 | Diff (ME) | compare with the saved file or another version, before and after side by side | I; `files::comparing` | verified | the graphs are listed, not drawn | 2 = |
 | BP-22 | Bookmarks (not listed in ME) | on a node or a place, personal or shared | I; `semantics settings`, `preferences::` | verified | none | 2 · |
 | BP-22 | Merge, recovery | three way merge, drafts, journal | I; `merging::`, `recovery::`, `files::` | verified | not in the pages read | · |
 | BP-23 | Every function of the engine (ME) | 23,356 members of Godot, checked one by one against the binding | I; engine `catalog::every_offered_member…` | verified | 134 not offered, each with its reason | 3 = |
@@ -262,7 +262,7 @@ they do not say.
 | BP-24 | Distribution of Frameworks | — | — | pending | §21.2 | — |
 | BP-25 | Data table: CSV, rows by name, references (DT) | table of a structure; import from a spreadsheet, refused cell by cell | K; engine `moving::a_table_gives…`, `contents::` | verified | no JSON; the grid of the Data Table panel is read and the chosen row edited in the Inspector | 3 = |
 | BP-25 | Curve table (DT) | a timeline with a curve | G | accepted difference | no table of curves | · |
-| BP-25 | Save and load (not inspected) | a structure saved whole, with its version | D; engine `saving::a_saved_game…` | verified | fields added later take their default | 3 · |
+| BP-25 | Save and load (not inspected) | a structure saved whole, with its version; the previous whole value is kept | D; engine `saving::` | verified | fields added later take their default | 3 · |
 | BP-26 | Materials, Niagara, behavior trees, PCG, Control Rig (not inspected) | shared graph contracts only | — | pending | all of them | — |
 
 The differences marked *accepted difference* outside §2 and §21.2 of

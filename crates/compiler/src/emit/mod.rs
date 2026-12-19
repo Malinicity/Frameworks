@@ -44,7 +44,7 @@ use names::Names;
 use writer::Writer;
 
 /// The files every generated crate has.
-pub const SOURCES: [&str; 24] = [
+pub const SOURCES: [&str; 25] = [
     "Cargo.toml",
     "src/classes.rs",
     "src/collections.rs",
@@ -61,6 +61,7 @@ pub const SOURCES: [&str; 24] = [
     "src/plan.rs",
     "src/refs.rs",
     "src/saves.rs",
+    "src/save_files.rs",
     "src/scenes.rs",
     "src/space.rs",
     "src/support.rs",
@@ -82,6 +83,7 @@ const ONGOING: &str = include_str!("templates/ongoing.rs.tmpl");
 const REFS: &str = include_str!("templates/refs.rs.tmpl");
 const CONSTRUCT: &str = include_str!("templates/construct.rs.tmpl");
 const SAVES: &str = include_str!("templates/saves.rs.tmpl");
+const SAVE_FILES: &str = include_str!("templates/save_files.rs.tmpl");
 const SCENES: &str = include_str!("templates/scenes.rs.tmpl");
 const SPACE: &str = include_str!("templates/space.rs.tmpl");
 const TIMELINES: &str = include_str!("templates/timelines.rs.tmpl");
@@ -239,6 +241,7 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
     files.push(file("src/ongoing.rs", ONGOING));
     files.push(file("src/refs.rs", REFS));
     files.push(file("src/saves.rs", SAVES));
+    files.push(file("src/save_files.rs", SAVE_FILES));
     files.push(file("src/scenes.rs", SCENES));
     files.push(file("src/construct.rs", CONSTRUCT));
     files.push(file("src/space.rs", SPACE));

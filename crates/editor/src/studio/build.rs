@@ -25,6 +25,7 @@ pub(super) mod project;
 mod publish;
 mod release;
 mod request;
+mod script_sources;
 mod target;
 mod timing;
 mod tools;
@@ -32,7 +33,7 @@ pub(in crate::studio) use timing::{End, Timed};
 mod worker;
 
 pub use export::{Event, Form};
-pub use publish::Outcome;
+pub use publish::{Library, Outcome};
 pub(crate) use release::{Making, told};
 pub use request::{Request, Source};
 pub use target::Target;
@@ -72,6 +73,8 @@ enum Progress {
     Refused,
     Built(u64),
     Uninstalled,
+    /// Built, and the author kept what the project had.
+    Declined,
     Failed,
     Canceled,
     /// What was asked stopped being what would be asked now.
@@ -133,7 +136,7 @@ pub(in crate::studio) enum Next {
     Nothing,
     Commit(Committal),
     Install(Installation),
-    Launch(Arc<builder::Installed>),
+    Launch(Arc<Library>),
     /// The project has it, and an open Godot editor should know.
     Told,
 }
@@ -271,6 +274,7 @@ impl Studio {
             Progress::Superseded => "Superseded",
             Progress::Failed => "Build failed",
             Progress::Uninstalled => "Built · installation failed",
+            Progress::Declined => "Built · not installed",
             Progress::Compiled if compiled.is_some_and(|source| self.workspace.matches(source)) => {
                 "Compiled"
             }

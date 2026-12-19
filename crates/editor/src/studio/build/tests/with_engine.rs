@@ -2,6 +2,7 @@
 //! run Godot and leaves this module out; `test` and `verify` run it.
 
 mod moved;
+mod scripted;
 
 use super::{Outcome, settle, studio};
 use crate::studio::Message;
@@ -51,8 +52,12 @@ fn a_run_is_activated_installed_and_only_then_launched() -> Outcome {
     let Next::Launch(library) = studio.installed(token, installation.run()) else {
         return Err("not launching");
     };
-    assert!(library.library().is_file() && library.library().starts_with(state.join("sandbox")));
-    library.check().map_err(|_| "unexpected installed bytes")?;
+    let held = library.installed.library();
+    assert!(held.is_file() && held.starts_with(state.join("sandbox")));
+    library
+        .installed
+        .check()
+        .map_err(|_| "unexpected installed bytes")?;
     drop(library);
     assert_eq!(studio.build_label(), "Built");
     let active = active(&store)?;
@@ -93,6 +98,79 @@ fn a_run_is_activated_installed_and_only_then_launched() -> Outcome {
     assert_eq!(studio.build_label(), "Built · installation failed");
     let kept = std::fs::read_to_string(foreign.join("notes.txt"));
     assert_eq!(kept.ok().as_deref(), Some("mine"));
+    Ok(())
+}
+
+/// A preview loads nothing of the project: it is built into a folder of its
+/// own, which goes with the library.
+#[test]
+fn a_preview_runs_in_a_project_of_its_own_and_leaves_nothing() -> Outcome {
+    let state = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/editor-preview");
+    let state = std::path::absolute(state).map_err(|_| "no state folder")?;
+    let own = state.join("own-project");
+    remove(&own)?;
+    std::fs::create_dir_all(&own).map_err(|_| "no project")?;
+    // No main scene, and a script of its own that says when the project ran.
+    let settings = "config_version=5\n\n[autoload]\nWitness=\"*res://witness.gd\"\n";
+    let witness = "extends Node\nfunc _init():\n\tFileAccess.open(\"res://ran.txt\", FileAccess.WRITE).store_string(\"ran\")\n";
+    std::fs::write(own.join("project.godot"), settings).map_err(|_| "no project")?;
+    std::fs::write(own.join("witness.gd"), witness).map_err(|_| "no project")?;
+    let mut studio = studio()?;
+    studio.build.store = Some(state.join("build"));
+    studio.prefs.project = Some(own.clone());
+    studio.allow_project();
+
+    studio.run.preview_waiting("Nothing");
+    let work = studio.admit(true).ok_or("no request was taken")?;
+    let token = work.token();
+    let Next::Commit(committal) = settle(&mut studio, work) else {
+        return Err("not committing the preview");
+    };
+    let activated = committal.run();
+    let Next::Install(installation) = studio.committed(token, activated) else {
+        return Err("not installing the preview");
+    };
+    let Next::Launch(library) = studio.installed(token, installation.run()) else {
+        return Err("not launching the preview");
+    };
+    let beside = |held: &Path| held.parent() == Some(&state);
+    let folder = library.installed.library().ancestors();
+    let folder = folder
+        .into_iter()
+        .find(|held| beside(held))
+        .map(Path::to_path_buf)
+        .ok_or("the preview is not in the state folder")?;
+    assert_ne!(folder, own);
+    assert!(folder.join("preview.gd").is_file());
+    let engine = std::env::var_os("GDRUST_GODOT_BIN").ok_or("GDRUST_GODOT_BIN is not set")?;
+    let shown = std::process::Command::new(&engine)
+        .args(["--headless", "--path"])
+        .arg(&folder)
+        .args(["--script", "preview.gd", "--", "Nothing"])
+        .output()
+        .map_err(|_| "the engine did not start")?;
+    let errors = String::from_utf8_lossy(&shown.stderr);
+    assert!(errors.contains("has no instances to preview"), "{errors}");
+    assert!(!own.join("ran.txt").exists(), "the project was started");
+    assert!(!own.join("frameworks_generated").exists());
+    // The same engine does run the script, when the project is what it starts.
+    // It is given a main scene first: without one the engine stops to say so.
+    let scene = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node\"]\n";
+    let settings = [
+        settings,
+        "\n[application]\nrun/main_scene=\"res://main.tscn\"\n",
+    ]
+    .concat();
+    std::fs::write(own.join("main.tscn"), scene).map_err(|_| "no scene")?;
+    std::fs::write(own.join("project.godot"), settings).map_err(|_| "no project")?;
+    std::process::Command::new(&engine)
+        .args(["--headless", "--quit", "--path"])
+        .arg(&own)
+        .output()
+        .map_err(|_| "the engine did not start")?;
+    assert!(own.join("ran.txt").exists(), "the witness does not work");
+    drop(library);
+    assert!(!folder.exists(), "{}", folder.display());
     Ok(())
 }
 

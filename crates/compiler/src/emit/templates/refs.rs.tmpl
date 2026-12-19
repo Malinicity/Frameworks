@@ -216,6 +216,7 @@ pub fn optional<T: Inherits<Object>>(
 struct Words {
     names: HashMap<&'static str, StringName>,
     paths: HashMap<&'static str, NodePath>,
+    texts: HashMap<&'static str, GString>,
 }
 
 thread_local! {
@@ -233,6 +234,15 @@ pub fn path(text: &'static str) -> NodePath {
     WORDS.with_borrow_mut(|held| {
         let path = held.paths.entry(text);
         path.or_insert_with(|| NodePath::from(text)).clone()
+    })
+}
+
+/// A text of the source as the engine holds it: made once, and each use shares
+/// it.
+pub fn gstring(text: &'static str) -> GString {
+    WORDS.with_borrow_mut(|held| {
+        let made = held.texts.entry(text);
+        made.or_insert_with(|| GString::from(text)).clone()
     })
 }
 

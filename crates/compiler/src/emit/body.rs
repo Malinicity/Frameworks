@@ -67,12 +67,17 @@ pub(super) fn function(
     needs: &Needs,
 ) -> Result<(), Refusal> {
     let found_at = |refusal: Refusal| refusal.found_at(program.sites.get(function.site));
-    let Prepared { folded, plan } = prepared;
+    let Prepared {
+        folded,
+        texts,
+        plan,
+    } = prepared;
     let cx = Cx {
         program,
         names,
         function,
         folded,
+        texts,
         needs,
         own: Cell::new(false),
     };
@@ -138,7 +143,7 @@ pub(super) fn function(
     for (number, local) in function.locals.iter().enumerate() {
         let id = crate::ir::LocalId(crate::origin::number(number));
         let used = plan.stored.contains(&id) || plan.read.contains(&id);
-        if function.params.contains(&id) || cx.folded.contains_key(&id) || !used {
+        if function.params.contains(&id) || cx.is_unbuilt(id) || !used {
             continue;
         }
         let keyword = if plan.mutable.contains(&id) {

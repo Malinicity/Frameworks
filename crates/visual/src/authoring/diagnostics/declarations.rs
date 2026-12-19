@@ -1,10 +1,11 @@
 //! Findings about declarations themselves and about macro bodies.
 
+use super::cycles::Keeping;
 use super::{Code, Diagnostic};
 use crate::authoring::{Authoring, ImportedClass};
 use crate::document::{DocumentId, GraphId};
-use crate::graph::{DataType, Flow, Kind, Pin, SymbolId, ValueType};
-use crate::semantic::{Carries, ClassSort, Holding, Purity, Scope, Symbols};
+use crate::graph::{Flow, Kind, Pin, SymbolId, ValueType};
+use crate::semantic::{Carries, ClassSort, Holding, Purity, Scope};
 
 /// What a node of `kind` puts in its place: a macro, or a function that waits.
 fn placed(document: &Authoring, kind: Kind) -> Option<SymbolId> {
@@ -21,52 +22,6 @@ fn body_of(document: &Authoring, id: SymbolId) -> Option<GraphId> {
         Some(item) => Some(item.graph),
         None => symbols.function(id).map(|held| held.graph),
     }
-}
-
-/// The classes a value of `ty` keeps alive by holding it.
-fn kept(symbols: &Symbols, ty: DataType) -> Vec<SymbolId> {
-    let mut next = Vec::from([ty]);
-    let mut found = Vec::new();
-    while let Some(ty) = next.pop() {
-        match ty {
-            DataType::Object(class) if symbols.holding(class) == Holding::Counted => {
-                found.push(class);
-            }
-            DataType::List(of) | DataType::Map(_, of) => next.push(of.ty()),
-            DataType::Struct(id) => {
-                let fields = symbols.structures.iter().filter(|held| held.id == id);
-                next.extend(fields.flat_map(|held| &held.fields).map(|field| field.ty()));
-            }
-            _ => {}
-        }
-    }
-    found
-}
-
-/// Whether what an instance of `from` keeps alive can keep one of `owner`.
-fn leads_back(symbols: &Symbols, from: SymbolId, owner: SymbolId) -> bool {
-    let mut seen = Vec::from([from]);
-    let mut next = 0;
-    while let Some(class) = seen.get(next).copied() {
-        next += 1;
-        if symbols.inherits(owner, class) {
-            return true;
-        }
-        for variable in &symbols.variables {
-            let Scope::Class(declaring) = variable.scope else {
-                continue;
-            };
-            if !symbols.inherits(class, declaring) {
-                continue;
-            }
-            for held in kept(symbols, variable.ty()) {
-                if !seen.contains(&held) {
-                    seen.push(held);
-                }
-            }
-        }
-    }
-    false
 }
 
 /// Whether a use of `used` expands, directly or through other macros, into a
@@ -100,7 +55,7 @@ pub(in crate::authoring) fn expands(
 
 impl Authoring {
     pub(super) fn check_declarations<'a>(
-        &self,
+        &'a self,
         open: &impl Fn(DocumentId) -> Option<&'a Authoring>,
         found: &mut Vec<Diagnostic>,
     ) {
@@ -117,6 +72,12 @@ impl Authoring {
                 symbol: Some(symbol),
             });
         };
+        let held = |scope| matches!(scope, Scope::Class(_));
+        let keeping = symbols
+            .variables
+            .iter()
+            .any(|variable| held(variable.scope))
+            .then(|| Keeping::of(self, open));
         for variable in &symbols.variables {
             if !symbols.declares_type(variable.ty()) {
                 let graph = match variable.scope {
@@ -134,9 +95,9 @@ impl Authoring {
             }
             if let Scope::Class(owner) = variable.scope
                 && symbols.holding(owner) == Holding::Counted
-                && kept(symbols, variable.ty())
-                    .into_iter()
-                    .any(|held| leads_back(symbols, held, owner))
+                && keeping
+                    .as_ref()
+                    .is_some_and(|keeping| keeping.closes(owner, variable.ty()))
             {
                 report(Code::CountedCycle, first, variable.id);
             }

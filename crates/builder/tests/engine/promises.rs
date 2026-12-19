@@ -3,7 +3,7 @@
 //! it.
 
 use crate::support::{Fixture, Function, Made, Outcome, port};
-use crate::{TURN, catalog, expect, launch, repository, run, store_of};
+use crate::{catalog, expect, launch, repository, run, store_of, turn};
 use builder::{Profile, install};
 use compiler::{Generated, Input, compile};
 use std::sync::atomic::AtomicBool;
@@ -48,7 +48,7 @@ fn play_in(generated: &Generated, name: &str, (profile, script): (Profile, &str)
     };
     let project = repository().join(["target/game-project-", name, built].concat());
     {
-        let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+        let _turn = turn(profile)?;
         let store = store_of(profile)?;
         let built = store.build(generated, profile, &AtomicBool::new(false))?;
         launch::clear(&project)?;

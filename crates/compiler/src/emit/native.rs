@@ -6,7 +6,7 @@ use super::stmt::Cx;
 use super::writer::Writer;
 use crate::ir::{Atom, LocalId, Ty};
 use crate::live::Set;
-use crate::native::{Act, Native, NativeClass, Slot, method};
+use crate::native::{Act, Native, NativeClass, Slot, method, method_of};
 use crate::origin::SiteId;
 use crate::refusal::Refusal;
 use visual::graph::{Builtin, Pin};
@@ -38,7 +38,12 @@ fn index(index: Option<Index>, site: &str) -> Vec<String> {
 
 /// The arguments of a typed call and how the function is named: one that is
 /// given a value the engine has a default for goes through its builder.
-fn typed(name: &str, slots: &[Slot], given: Vec<Option<String>>, chooses: bool) -> String {
+fn typed(
+    (owner, name): (&NativeClass, &str),
+    slots: &[Slot],
+    given: Vec<Option<String>>,
+    chooses: bool,
+) -> String {
     let (mut sent, mut chosen) = (Vec::new(), String::new());
     for (slot, value) in slots.iter().zip(given) {
         match value {
@@ -51,7 +56,7 @@ fn typed(name: &str, slots: &[Slot], given: Vec<Option<String>>, chooses: bool) 
     }
     let sent = sent.join(", ");
     if chosen.is_empty() {
-        return [&method(name), "(", &sent, ")"].concat();
+        return [&method_of(owner, name), "(", &sent, ")"].concat();
     }
     [name, "_ex(", &sent, ")", &chosen, ".done()"].concat()
 }
@@ -180,9 +185,26 @@ fn text(cx: &Cx<'_>, owner: &NativeClass, held: &Use<'_>, site: &str) -> (String
         edge: Edge::Engine,
         site,
     });
-    let slots = what.args.iter().zip(places).zip(crossing);
+    // A text of the source is the one the engine already has.
+    let kept: Vec<Option<String>> = what
+        .args
+        .iter()
+        .zip(held.args)
+        .map(|(slot, atom)| {
+            let Some(Atom::Local(id)) = atom else {
+                return None;
+            };
+            let text = cx.texts.get(id)?;
+            super::fold::is_given(cx.program, what, slot)
+                .then(|| ["support::gstring(", &super::ty::quoted(&text.literal), ")"].concat())
+        })
+        .collect();
+    let slots = what.args.iter().zip(places).zip(crossing).zip(&kept);
     let loose = || -> Vec<String> {
-        let each = slots.clone().filter_map(|((slot, place), cross)| {
+        let each = slots.clone().filter_map(|(((slot, place), cross), kept)| {
+            if let Some(kept) = kept {
+                return Some([kept, ".to_variant()"].concat());
+            }
             Some(cross.value((&slot.ty, Passing::Variant), &place?))
         });
         each.collect()
@@ -190,29 +212,35 @@ fn text(cx: &Cx<'_>, owner: &NativeClass, held: &Use<'_>, site: &str) -> (String
     let name = ["\"", &what.name, "\""].concat();
     let scripted = matches!(owner.sort, NativeSort::Script { .. });
     match &what.act {
-        Act::Invoke => {
-            let object = anything(cx, held);
-            let given = slots.clone().filter_map(|((slot, place), cross)| {
+        Act::Invoke { .. } => {
+            let given = slots.clone().filter_map(|(((slot, place), cross), kept)| {
+                if let Some(kept) = kept {
+                    return Some([kept, ".to_variant()"].concat());
+                }
                 Some(named(&cross, (&slot.ty, slot.passing), &place?))
             });
             let given: Vec<String> = given.collect();
             let args = ["&[", &given.join(", "), "]"].concat();
+            // Without an instance the script itself is what is called.
+            let (function, object) = match (&owner.sort, &what.act) {
+                (
+                    NativeSort::Script { path, .. },
+                    Act::Invoke {
+                        receiver: Receiver::Static,
+                    },
+                ) => ("support::invoke_static(", super::ty::quoted(path)),
+                _ => ("support::invoke(", anything(cx, held)),
+            };
             let call = [&object, ", ", &name, ", ", &args, ", ", site].concat();
-            (
-                ["support::invoke(", &call, ")?"].concat(),
-                Some(Passing::Variant),
-            )
+            ([function, &call, ")?"].concat(), Some(Passing::Variant))
         }
         Act::Call { dynamic, .. } => {
-            let given = slots.clone().map(|((slot, place), cross)| {
-                Some(cross.argument((&slot.ty, slot.passing), &place?))
-            });
-            let given: Vec<Option<String>> = given.collect();
+            let given: Vec<Option<String>> = slots.clone().map(typed_argument).collect();
             let chooses = is_exposed(owner, &what.name);
             if let (NativeSort::Builtin, Some(atom)) = (&owner.sort, held.receiver) {
                 let place = cx.seen(atom);
                 if of_vector(owner) {
-                    let call = typed(&what.name, &what.args, given, chooses);
+                    let call = typed((owner, &what.name), &what.args, given, chooses);
                     let inner = inner(&owner.name);
                     let path = ["godot::builtin::inner::Inner", inner, "::from_outer(&"].concat();
                     return ([&path, &place, ").", &call].concat(), None);
@@ -229,7 +257,7 @@ fn text(cx: &Cx<'_>, owner: &NativeClass, held: &Use<'_>, site: &str) -> (String
                 let subject = subject(cx, owner, held);
                 return ([&subject, name.as_str(), &args].concat(), None);
             }
-            let mut call = typed(&what.name, &what.args, given, chooses);
+            let mut call = typed((owner, &what.name), &what.args, given, chooses);
             if *dynamic {
                 // A function of any number of arguments takes the rest as a list.
                 call.pop();
@@ -265,9 +293,7 @@ fn text(cx: &Cx<'_>, owner: &NativeClass, held: &Use<'_>, site: &str) -> (String
         }
         Act::Write { setter, index: at } => {
             let mut args = index(*at, site);
-            args.extend(slots.clone().filter_map(|((slot, place), cross)| {
-                Some(cross.argument((&slot.ty, slot.passing), &place?))
-            }));
+            args.extend(slots.clone().filter_map(typed_argument));
             let subject = subject(cx, owner, held);
             (
                 [&subject, &method(setter), "(", &args.join(", "), ")"].concat(),
@@ -277,13 +303,26 @@ fn text(cx: &Cx<'_>, owner: &NativeClass, held: &Use<'_>, site: &str) -> (String
     }
 }
 
+/// A slot of a call: where its value is, how it crosses and, for a text of
+/// the source, what the engine already has.
+type Given<'a> = (((&'a Slot, Option<String>), Cross<'a>), &'a Option<String>);
+
+/// The argument a typed call of the binding takes for one slot.
+fn typed_argument((((slot, place), cross), kept): Given<'_>) -> Option<String> {
+    Some(match kept {
+        Some(kept) if slot.passing == Passing::Variant => ["&", kept, ".to_variant()"].concat(),
+        Some(kept) => ["&", kept].concat(),
+        None => cross.argument((&slot.ty, slot.passing), &place?),
+    })
+}
+
 /// Whether the text of a use calls a method of a trait of the binding.
 fn needs_traits(tools: bool, owner: &NativeClass, held: &Use<'_>) -> bool {
     let what = held.what;
     let planned = tools && crate::tools::is_kept(owner);
     let (free, mut loose) = match &what.act {
         Act::Call { receiver, dynamic } => (*receiver == Receiver::Static, *dynamic),
-        Act::Invoke => (false, true),
+        Act::Invoke { .. } => (false, true),
         Act::Read { .. } => (false, false),
         Act::Write { setter, .. } => (false, setter.is_empty() || planned),
     };

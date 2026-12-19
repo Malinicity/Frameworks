@@ -2,16 +2,17 @@
 //! of the menu and the commands without a window are the same work.
 
 use super::compile::Asked;
-use super::project::Folder;
-use super::publish::Outcome;
+use super::project::{Closed, Folder};
+use super::publish::{Library, Outcome};
+use super::script_sources::Sources;
 use super::worker::{Finished, Installation, Native, Work};
 use super::{Level, Line};
 use crate::studio::reference;
 use crate::studio::run::project::{self, Game};
-use builder::{CommitGate, Generation, Order, Profile, Receipt, Store};
+use builder::{CommitGate, ExportError, Generation, Order, Profile, Project, Receipt, Store};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// What is built, with what and how.
 #[derive(Clone, Debug)]
@@ -29,11 +30,20 @@ pub(crate) struct Made {
     pub generation: Option<Generation>,
     /// What there is to know about a library that was made.
     pub notes: Vec<String>,
+    /// The library as installed, held while the game is made from it.
+    installed: Option<Arc<Library>>,
+    folder: Folder,
+    /// The documents of the folder as they were built.
+    closed: Vec<Closed>,
+    /// The scripts the project was asked about to build it.
+    scripts: Option<Arc<Sources>>,
 }
 
 const NO_PROJECT: &str = "Name the folder of a Godot project";
 const LEFT: &str = "The project has no documents, and still has a library made of some. Delete its frameworks_generated folder to export the game without it.";
 const CHANGED: &str = "A document of the project changed while it was building. Try again.";
+const SUPERSEDED: &str =
+    "The project changed while the game was being made, so nothing was replaced. Try again.";
 const BROKEN: &str = "Scenes of the project use something this library changes. Build the project in the editor, which shows what would change and asks. They are:";
 
 fn said(lines: Vec<Line>) -> String {
@@ -54,6 +64,7 @@ impl Making {
                 root: 0,
                 open: Vec::new(),
                 reference: reference::offered(&store, &self.engine, folder, cancel),
+                inspect_project: true,
                 folder: Some(folder.clone()),
                 whole: true,
             },
@@ -81,6 +92,10 @@ impl Making {
             return Ok(Made {
                 generation: None,
                 notes: vec![String::from("The project has no documents")],
+                installed: None,
+                folder,
+                closed: Vec::new(),
+                scripts: None,
             });
         }
         let finished = self.built(&folder, cancel)?;
@@ -93,6 +108,9 @@ impl Making {
         };
         if !folder.unchanged(&[], &finished.closed, cancel)? {
             return Err(String::from(CHANGED));
+        }
+        if let Some(scripts) = &finished.scripts {
+            scripts.holds(cancel)?;
         }
         Store::open(&self.state.join("build"))
             .map(|store| store.with_engine(self.engine.clone()))
@@ -108,20 +126,31 @@ impl Making {
             tools: finished.tools,
             state: self.state.clone(),
             allowed: None,
+            scripts: finished.scripts.clone(),
         };
         match installation.run()? {
-            Outcome::Ready(_, more) => {
+            Outcome::Ready(library, more) => {
                 let mut notes: Vec<_> = finished.lines.into_iter().map(|line| line.text).collect();
                 notes.extend(more);
                 Ok(Made {
                     generation: Some(candidate.generation),
                     notes,
+                    installed: Some(library),
+                    folder,
+                    closed: finished.closed,
+                    scripts: finished.scripts,
                 })
             }
             Outcome::Asks(made) => {
                 let mut text = String::from(BROKEN);
                 for held in &made.uses {
-                    text.extend(["\n", &held.place, " · ", &held.held]);
+                    text.extend(["\n", &held.file, " · ", &held.place, " · ", &held.held]);
+                }
+                let others = [("Named in ", &made.mentions), ("Not read: ", &made.unread)];
+                for (title, held) in others {
+                    for line in held {
+                        text.extend(["\n", title, line]);
+                    }
                 }
                 Err(text)
             }
@@ -134,7 +163,9 @@ impl Making {
         (preset, output, replace): (&str, &Path, bool),
         cancel: &Arc<AtomicBool>,
     ) -> Result<(Made, Receipt), String> {
-        let made = self.run(cancel)?;
+        // What the game is made of besides the documents, as it is now.
+        let settings = Settings::of(&self.project)?;
+        let mut made = self.run(cancel)?;
         let order = Order {
             project: self.project.clone(),
             profile: self.profile,
@@ -142,8 +173,75 @@ impl Making {
             output: output.to_path_buf(),
             replace,
         };
-        let receipt = builder::export(&order, made.generation.as_ref(), &self.engine, cancel);
-        Ok((made, receipt.map_err(|error| error.to_string())?))
+        let still = |placed: bool| made.unchanged(&settings, placed, cancel);
+        let generation = made.generation.as_ref();
+        let receipt = builder::export_checked(&order, generation, &self.engine, cancel, &still);
+        let receipt = receipt.map_err(|error| error.to_string())?;
+        // The project is not kept locked past the game it was made into.
+        made.installed = None;
+        Ok((made, receipt))
+    }
+}
+
+/// The files of a project that say how its game is made.
+#[derive(Eq, PartialEq)]
+struct Settings {
+    /// Read again at the same place: what names a project counts too.
+    dir: PathBuf,
+    project: Project,
+    presets: Vec<u8>,
+}
+
+impl Settings {
+    fn of(dir: &Path) -> Result<Self, String> {
+        let read =
+            |error: std::io::Error| ["Cannot read the project: ", &error.to_string()].concat();
+        let project = Project::capture(dir).map_err(read)?;
+        let presets = match std::fs::read(dir.join("export_presets.cfg")) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(error) => return Err(read(error)),
+        };
+        Ok(Self {
+            dir: dir.to_path_buf(),
+            project,
+            presets,
+        })
+    }
+}
+
+impl Made {
+    /// Whether the game is still made from what was built. With the files in
+    /// place (`placed`) a cancellation comes too late to count.
+    fn unchanged(
+        &self,
+        settings: &Settings,
+        placed: bool,
+        cancel: &AtomicBool,
+    ) -> Result<(), ExportError> {
+        if !placed && cancel.load(Ordering::Acquire) {
+            return Err(ExportError::Cancelled);
+        }
+        if let Some(library) = &self.installed {
+            library.installed.check()?;
+        }
+        let never = AtomicBool::new(false);
+        let cancel = if placed { &never } else { cancel };
+        if let Some(scripts) = &self.scripts {
+            scripts.holds(cancel).map_err(ExportError::Refused)?;
+        }
+        let documents = match &self.generation {
+            Some(_) => self.folder.unchanged(&[], &self.closed, cancel),
+            None => (self.folder.files(cancel)).map(|held| {
+                held.is_empty() && !self.folder.path().join("frameworks_generated").exists()
+            }),
+        };
+        let now = Settings::of(&settings.dir).map_err(ExportError::Refused)?;
+        if documents.map_err(ExportError::Refused)? && now == *settings {
+            Ok(())
+        } else {
+            Err(ExportError::Refused(String::from(SUPERSEDED)))
+        }
     }
 }
 
@@ -176,3 +274,6 @@ pub(crate) fn told(receipt: &Receipt) -> String {
     ]
     .concat()
 }
+
+#[cfg(test)]
+mod tests;

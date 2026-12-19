@@ -2,8 +2,8 @@
 
 use super::sites::Sites;
 use super::worker::{Command, Handle};
-use super::{Msg, PREVIEW, project, tail};
-use crate::studio::build::{Destination, End, Line, Timed};
+use super::{Msg, project, tail};
+use crate::studio::build::{Destination, End, Library, Line, Timed};
 use crate::studio::{Message, Studio};
 use builder::Level;
 use debugger::Launch;
@@ -14,10 +14,7 @@ use std::time::Instant;
 
 impl Studio {
     /// Run the build that was just installed as `library`.
-    pub(in crate::studio) fn launch_run(
-        &mut self,
-        library: Arc<builder::Installed>,
-    ) -> Task<Message> {
+    pub(in crate::studio) fn launch_run(&mut self, library: Arc<Library>) -> Task<Message> {
         // No request is admitted between an installation and its launch.
         let request = self.build.request();
         let started = Instant::now();
@@ -44,7 +41,7 @@ impl Studio {
 
     /// Start the engine on the project the build was asked for, with what was
     /// resolved then: nothing is looked up again here.
-    fn start_session(&mut self, library: Arc<builder::Installed>) -> Result<Task<Message>, String> {
+    fn start_session(&mut self, library: Arc<Library>) -> Result<Task<Message>, String> {
         let product = self
             .build
             .product
@@ -79,16 +76,26 @@ impl Studio {
             .ok_or("The library has no folder")?;
         let mut arguments = vec!["--path".into(), game.dir().as_os_str().to_owned()];
         let preview = self.run.preview.take();
-        if let Some(class) = &preview {
-            let script = state.join("preview.gd");
-            std::fs::write(&script, PREVIEW).map_err(|error| error.to_string())?;
-            arguments.extend(["--script".into(), script.into(), "--".into(), class.into()]);
+        // The class shown and the project it is shown in were asked together.
+        match (game, &preview) {
+            (project::Game::Preview(dir), Some(class)) => arguments.extend([
+                "--script".into(),
+                dir.join(project::PREVIEW_SCRIPT).into_os_string(),
+                "--".into(),
+                class.into(),
+            ]),
+            (project::Game::Preview(_), None) | (_, Some(_)) => {
+                return Err(String::from(
+                    "The preview asked is not the one that was built",
+                ));
+            }
+            _ => {}
         }
         let launch = Launch {
             program: settings.engine.clone(),
             arguments,
             log: self.run.log.clone(),
-            library: Some(library.library().to_path_buf()),
+            library: Some(library.installed.library().to_path_buf()),
             symbols: vec![symbols],
             pause: Arc::new(AtomicBool::new(false)),
         };
@@ -100,6 +107,7 @@ impl Studio {
             }
             _ => {}
         }
+        let kept = library.scratch.as_ref().and_then(project::Scratch::watch);
         let worker = Handle::start(launch, points, sites, Some(library))
             .map_err(|error| error.to_string())?;
         self.run.token += 1;
@@ -109,10 +117,18 @@ impl Studio {
         let follow = self.follow_log()?;
         if preview.is_some() {
             self.status = "Showing what the class makes · see Output";
-            return Ok(Task::batch([follow, self.ask(Command::Resume)]));
+            let kept = match kept {
+                Some(kept) => {
+                    let told = Task::future(async { kept.await.ok() });
+                    told.and_then(|dir| Task::done(Message::Run(Msg::Kept(dir))))
+                }
+                None => Task::none(),
+            };
+            return Ok(Task::batch([follow, kept, self.ask(Command::Resume)]));
         }
         self.status = match (debug, game) {
             (false, _) => "Running a release build · breakpoints need a debug build",
+            (true, project::Game::Preview(_)) => "Showing what the class makes · see Output",
             (true, project::Game::Own(_)) => "Running your project · its main scene was started",
             (true, project::Game::Sandbox(_)) => {
                 "Running the sandbox · choose your project in File > Preferences to run it instead"

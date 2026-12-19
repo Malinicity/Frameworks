@@ -217,7 +217,7 @@ impl Code {
                 "This placeholder is not a call. Replace it with a declared function or macro."
             }
             Self::CountedCycle => {
-                "These members keep each other's objects alive, so they are never freed. Make one of them a weak reference."
+                "These member types can form a strong reference cycle and keep objects alive. Use a weak reference or explicitly clear a link."
             }
             Self::MissingValue => {
                 "This has no value yet. Give it a default, or connect the value it needs."

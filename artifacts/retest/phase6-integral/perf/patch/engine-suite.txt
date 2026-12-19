@@ -1,0 +1,12 @@
+Engine tests (cargo test --locked -p builder --test native), audited revision against the patched tree.
+Runs alternated on one machine, warm (generated libraries already stored), nothing else building.
+The baseline is an extracted copy of 80a1cd6 with its own target directory.
+
+baseline run=warm exit=0 wall_ms=73020 | ok. 51 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 72.85s
+patched run=warm exit=0 wall_ms=52150 | ok. 54 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 51.99s
+baseline run=1 exit=0 wall_ms=72145 | ok. 51 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 71.98s
+patched run=1 exit=0 wall_ms=52094 | ok. 54 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 51.94s
+baseline run=2 exit=0 wall_ms=72056 | ok. 51 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 71.89s
+patched run=2 exit=0 wall_ms=52002 | ok. 54 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 51.84s
+baseline run=3 exit=0 wall_ms=72033 | ok. 51 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 71.87s
+patched run=3 exit=0 wall_ms=52187 | ok. 54 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 52.02s

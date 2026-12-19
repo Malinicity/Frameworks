@@ -5,7 +5,7 @@ use super::{Names, Reader, is, items, named};
 use crate::catalog::notes::Notes;
 use crate::json::Json;
 use std::collections::{BTreeMap, BTreeSet};
-use visual::catalog::{Availability, Catalog, Entry, Form, Owner};
+use visual::catalog::{Availability, Catalog, Entry, Form, Owner, Unavailable};
 use visual::semantic::NativeSort;
 
 /// What was read of a project.
@@ -18,7 +18,9 @@ pub(in crate::catalog) struct Found {
 /// The classes of the project `dump` describes, whose types are its own and
 /// those of `engine`. `None` if it is not such a description.
 pub(in crate::catalog) fn project(dump: &Json, engine: &Catalog) -> Option<Found> {
-    dump.get("frameworks")?;
+    if dump.get("frameworks")?.whole()? != 2 {
+        return None;
+    }
     let classes = items(dump, "classes");
     let held = engine
         .owners()
@@ -66,7 +68,29 @@ impl Reader<'_> {
         let methods = items(of, "methods").iter();
         // What the engine calls by itself is not for others to call.
         let methods = methods.filter(|held| !is(held, "is_virtual"));
-        members.extend(methods.map(|held| self.method(name, held, None)));
+        // A static function is called on the script it is written in.
+        let pathless = named(of, "path").is_empty();
+        members.extend(methods.map(|held| {
+            let unreachable = is(held, "is_static") && pathless;
+            let unavailable = if unreachable {
+                Some(Unavailable::Absent)
+            } else if is(held, "is_vararg") {
+                // No typed node takes any number of values of a script.
+                Some(Unavailable::Untyped)
+            } else {
+                None
+            };
+            let mut entry = self.method(name, held, unavailable);
+            // Nothing says that a function of a project changes nothing.
+            if let Form::Method { reads, .. } = &mut entry.form {
+                *reads = false;
+            }
+            if unreachable {
+                entry.help =
+                    "A static method of an extension class has no script to be called on.".into();
+            }
+            entry
+        }));
         members.extend(
             items(of, "properties")
                 .iter()
@@ -117,3 +141,6 @@ impl Reader<'_> {
         self.entry((owner, name), held, reason, form)
     }
 }
+
+#[cfg(test)]
+mod tests;

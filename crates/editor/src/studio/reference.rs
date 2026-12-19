@@ -4,6 +4,8 @@
 mod drift;
 mod pick;
 mod scripts;
+
+pub(in crate::studio) use scripts::exact_project;
 #[cfg(test)]
 pub(super) mod tests;
 

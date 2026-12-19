@@ -46,8 +46,9 @@ pub enum Act {
         /// Called by name with checked arguments.
         dynamic: bool,
     },
-    /// By its name, whatever the binding knows.
-    Invoke,
+    /// By its name, whatever the binding knows: of an instance, or of the
+    /// script itself when the function needs none.
+    Invoke { receiver: Receiver },
     /// Through `getter`, or by name when it has none to call.
     Read {
         getter: String,
@@ -75,17 +76,25 @@ pub struct Native {
 
 /// The name the binding gives the method or parameter `name`.
 pub fn method(name: &str) -> String {
-    match name {
-        "new" => return String::from("instantiate"),
-        // The plain one ends the game for a node that is in no tree.
-        "get_tree" => return String::from("get_tree_or_null"),
-        _ => {}
+    if name == "new" {
+        return String::from("instantiate");
     }
     let mut out = String::from(name);
     if RESERVED.contains(&name) {
         out.push('_');
     }
     out
+}
+
+/// The name the binding gives the method `name` of `owner`.
+pub fn method_of(owner: &NativeClass, name: &str) -> String {
+    let node = owner.name == "Node" || owner.lineage.iter().any(|held| held == "Node");
+    // The plain one ends the game for a node that is in no tree. Other
+    // classes have a method of this name that is not that one.
+    if node && name == "get_tree" {
+        return String::from("get_tree_or_null");
+    }
+    method(name)
 }
 
 /// Words the binding writes with an underscore after them.

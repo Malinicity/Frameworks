@@ -1,7 +1,7 @@
 //! A scene that uses what a new library calls another way.
 
 use super::{Outcome, remove, settle, studio};
-use crate::studio::build::{Msg, Next, Progress};
+use crate::studio::build::{Msg, Next};
 use crate::studio::declare::{Act, Change, NewSymbol, Part};
 use crate::studio::files::{Action, Dialog};
 use crate::studio::{Message, Studio};
@@ -83,7 +83,7 @@ fn a_renamed_property_is_followed_into_the_scenes_or_nothing_changes() -> Outcom
     // The author says no: the scene and the library stay as they were.
     drop(desk.update(Message::File(Action::Cancel)));
     assert!(desk.files.dialog.is_none());
-    assert_eq!(desk.build.progress, Progress::Uninstalled);
+    assert_eq!(desk.build_label(), "Built · not installed");
     assert!(!desk.build.building());
     let old = builder::published(&game).map_err(|_| "no contract")?;
     let old = old.ok_or("the library does not say what it offers")?;

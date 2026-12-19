@@ -85,7 +85,7 @@ impl Field {
 }
 
 /// What arrives by itself, or does not take its author from the field.
-const fn passes(message: &Message) -> bool {
+pub(super) const fn arrives(message: &Message) -> bool {
     match message {
         Message::Access(_)
         | Message::Assets(_)
@@ -106,10 +106,40 @@ const fn passes(message: &Message) -> bool {
     }
 }
 
+/// What acts on the document as it stands, and so would leave out a value
+/// that was refused.
+const fn acts(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::Run(run::Msg::Start | run::Msg::Preview(_))
+            | Message::Build(build::Msg::Compile | build::Msg::Build | build::Msg::Export(_))
+            | Message::File(Action::Command(_))
+    )
+}
+
+/// What may be the way to one of those, or does not leave the field.
+pub(super) const fn keeps(message: &Message) -> bool {
+    arrives(message)
+        || acts(message)
+        || matches!(
+            message,
+            Message::Menu(_) | Message::Submenu(_) | Message::MenuKey(_) | Message::Shortcut(_)
+        )
+}
+
 impl Studio {
     /// Carry out `message`, and before it what was written in another field.
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
-        if passes(&message) || self.build.holding() {
+        // Escape with no field holding the keyboard still gives up what was
+        // refused.
+        let message = match message {
+            Message::Escape if self.written.is_some_and(|field| self.refused(field)) => {
+                Message::Reference(Msg::Leave)
+            }
+            Message::Escape => Message::DismissPopup,
+            other => other,
+        };
+        if arrives(&message) || self.build.holding() {
             return self.advance(message);
         }
         let about = Field::of(&message);
@@ -117,7 +147,14 @@ impl Studio {
         let before = std::mem::replace(&mut self.written, now);
         let before = before.filter(|held| about.is_none_or(|(field, _)| field != *held));
         let Some(before) = before else {
-            return self.advance(message);
+            let task = self.advance(message);
+            // What Enter could not apply is still pending.
+            if let Some((field, true)) = about
+                && self.refused(field)
+            {
+                self.written = Some(field);
+            }
+            return task;
         };
         if matches!(message, Message::Reference(Msg::Leave)) {
             self.declarations.forget_buffers();
@@ -126,8 +163,14 @@ impl Studio {
             return self.advance(message);
         }
         let applied = self.advance(before.applied());
-        let refused =
-            self.declarations.error.is_some() || self.name_error.is_some() || self.value_refused();
+        let refused = self.refused(before);
+        if refused && keeps(&message) {
+            self.written = Some(before);
+            // It waits until the value is corrected or given up.
+            if acts(&message) {
+                return applied;
+            }
+        }
         let why = refused.then_some(self.status);
         let task = Task::batch([applied, self.advance(message)]);
         // The text is gone with its field; why it was not taken is not.
@@ -135,6 +178,15 @@ impl Studio {
             self.status = why;
         }
         task
+    }
+
+    /// Whether what `field` held was not taken.
+    fn refused(&self, field: Field) -> bool {
+        match field {
+            Field::Name => self.name_error.is_some(),
+            Field::Given => self.value_refused(),
+            _ => self.declarations.error.is_some(),
+        }
     }
 }
 

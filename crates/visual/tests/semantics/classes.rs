@@ -6,8 +6,8 @@ use crate::support::{Fixture, Made, Outcome, field, port};
 use visual::authoring::{Code, Inherited, Refactor, StructureError};
 use visual::document::DocumentId;
 use visual::graph::{
-    DataType, Element, Gather, GraphError, Kind, Listen, Literal, Pin, Position, Refer, Several,
-    SymbolId,
+    DataType, Element, Gather, GraphError, Key, Kind, Listen, Literal, Pin, Position, Refer,
+    Several, SymbolId,
 };
 use visual::semantic::{Purity, Receiver, Scope, SymbolError, Visibility};
 
@@ -571,5 +571,106 @@ fn members_that_keep_each_other_are_said() -> Outcome {
         ty: DataType::Weak(one),
     })?;
     assert!(!said(&fixture));
+    Ok(())
+}
+
+/// A document whose classes can extend the engine's counted class.
+fn counting() -> Made<(Fixture, Option<SymbolId>)> {
+    let mut fixture = Fixture::new()?;
+    let engine = catalog().ok_or("the engine is not well formed")?;
+    let offer = engine.offer_class("RefCounted").ok_or("no class")?;
+    let counted = Some(fixture.declare(&Refactor::Take(Box::new(offer)))?);
+    Ok((fixture, counted))
+}
+
+fn heir(fixture: &mut Fixture, base: Option<SymbolId>) -> Made<SymbolId> {
+    let class = fixture.declare(&Refactor::CreateClass)?;
+    fixture.plan_commit(&Refactor::Reparent { class, base })?;
+    Ok(class)
+}
+
+fn kept_by(fixture: &mut Fixture, class: SymbolId, ty: DataType) -> Made<SymbolId> {
+    let scope = Scope::Class(class);
+    fixture.declare(&Refactor::CreateVariable { scope, ty })
+}
+
+fn circles(fixture: &Fixture) -> Vec<Option<SymbolId>> {
+    let found = fixture.authoring.diagnostics().into_iter();
+    let said = found.filter(|held| held.code == Code::CountedCycle);
+    said.map(|held| held.symbol).collect()
+}
+
+#[test]
+fn a_record_that_holds_itself_is_looked_through() -> Outcome {
+    let (mut fixture, counted) = counting()?;
+    let owner = heir(&mut fixture, counted)?;
+    let tree = fixture.declare(&Refactor::CreateStructure)?;
+    let other = fixture.declare(&Refactor::CreateStructure)?;
+    let many = DataType::List(Element::Struct(tree));
+    fixture.plan_commit(&Refactor::SetFields {
+        id: tree,
+        fields: Vec::from([field("children", Literal::default_of(many))]),
+    })?;
+    let member = kept_by(&mut fixture, owner, DataType::Struct(tree))?;
+    assert_eq!(circles(&fixture), []);
+    // Each through the other, and behind a map inside a list.
+    let lists = DataType::List(Element::Struct(other));
+    let tables = DataType::Map(Key::Integer, Element::of(lists).ok_or("nested")?);
+    let deep = DataType::List(Element::of(tables).ok_or("nested")?);
+    fixture.plan_commit(&Refactor::SetFields {
+        id: tree,
+        fields: Vec::from([field("children", Literal::default_of(deep))]),
+    })?;
+    let back = DataType::List(Element::Struct(tree));
+    fixture.plan_commit(&Refactor::SetFields {
+        id: other,
+        fields: Vec::from([field("back", Literal::default_of(back))]),
+    })?;
+    assert_eq!(circles(&fixture), []);
+    let fields = |last| {
+        Vec::from([
+            field("back", Literal::default_of(back)),
+            field("who", Literal::default_of(last)),
+        ])
+    };
+    fixture.plan_commit(&Refactor::SetFields {
+        id: other,
+        fields: fields(DataType::Object(owner)),
+    })?;
+    assert_eq!(circles(&fixture), [Some(member)]);
+    fixture.undo()?;
+    fixture.plan_commit(&Refactor::SetFields {
+        id: other,
+        fields: fields(DataType::Weak(owner)),
+    })?;
+    assert_eq!(circles(&fixture), []);
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
+    Ok(())
+}
+
+#[test]
+fn a_member_of_a_base_can_hold_any_of_its_heirs() -> Outcome {
+    let (mut fixture, counted) = counting()?;
+    let first = heir(&mut fixture, counted)?;
+    let second = heir(&mut fixture, counted)?;
+    let one = heir(&mut fixture, Some(first))?;
+    let two = heir(&mut fixture, Some(second))?;
+    let from_first = kept_by(&mut fixture, first, DataType::Object(second))?;
+    assert_eq!(circles(&fixture), []);
+    // Only the heirs name each other: a `second` that is a `two` holds a
+    // `first` that may be a `one`, which holds a `second`.
+    let from_two = kept_by(&mut fixture, two, DataType::Object(first))?;
+    let mut said = circles(&fixture);
+    said.sort();
+    assert_eq!(said, [Some(from_first), Some(from_two)]);
+    fixture.plan_commit(&Refactor::RetypeVariable {
+        id: from_two,
+        ty: DataType::Object(one),
+    })?;
+    assert_eq!(circles(&fixture).len(), 2);
+    // A class of its own holds itself without any other.
+    let alone = heir(&mut fixture, counted)?;
+    let itself = kept_by(&mut fixture, alone, DataType::Object(alone))?;
+    assert!(circles(&fixture).contains(&Some(itself)));
     Ok(())
 }

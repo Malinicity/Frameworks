@@ -8,6 +8,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::time::Instant;
 
 /// Rust sources, the templates of generated crates included.
 fn rust_owned(path: &Path) -> bool {
@@ -157,7 +158,9 @@ fn run(runner: &mut Runner) -> io::Result<()> {
         Some("test") if !open => {
             native::prepare(runner, godot)?;
             test(runner, false)?;
-            runner.note("FRAMEWORKS_TEST_PASS (native tests NOT_RUN)")
+            runner.note(
+                "FRAMEWORKS_TEST_PASS (standalone native verification, consumer, GUI and export NOT_RUN)",
+            )
         }
         Some("verify" | "export") if !open => {
             let engine = native::prepare(runner, godot)?;
@@ -195,11 +198,16 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let began = Instant::now();
     let result = runner
         .run("revision", Path::new("git"), &["rev-parse", "HEAD"], 30)
         .and_then(|_| runner.run("worktree", Path::new("git"), &["status", "--short"], 30))
         .and_then(|_| run(&mut runner));
-    match result {
+    let outcome = if result.is_ok() { "PASS" } else { "FAIL" };
+    let taken = began.elapsed().as_millis().to_string();
+    let total = runner.note(&["TOTAL ", outcome, " ", &taken, " ms"].concat());
+    // What failed is said even when the time of it could not be written.
+    match result.and(total) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             let message = ["FRAMEWORKS_LOCAL_FAIL: ", &error.to_string()].concat();

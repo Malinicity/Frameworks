@@ -10,6 +10,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 use visual::authoring::{Inherited, Refactor, Usage, Use};
@@ -31,8 +32,17 @@ fn fresh() -> Made<Catalog> {
     Ok(catalog?)
 }
 
-/// The last snapshot, taken first when there is none of this engine.
+/// The catalog the tests of one process share: the configured engine does not
+/// change while they run, and reading it again is the same work each time.
+/// What tests the snapshot itself uses [`fresh`].
 pub fn catalog() -> Made<Catalog> {
+    static CATALOG: OnceLock<Result<Catalog, String>> = OnceLock::new();
+    let held = CATALOG.get_or_init(|| uncached_catalog().map_err(|error| error.to_string()));
+    held.as_ref().cloned().map_err(|error| error.clone().into())
+}
+
+/// The last snapshot, taken first when there is none of this engine.
+fn uncached_catalog() -> Made<Catalog> {
     let cancel = AtomicBool::new(false);
     match stored(&root(), None, &cancel).filter(|held| held.current) {
         Some(held) => Ok(held.catalog),

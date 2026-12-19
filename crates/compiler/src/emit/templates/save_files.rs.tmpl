@@ -1,0 +1,242 @@
+//! Where the files of the player are and how one takes the place of another:
+//! what was there stays until the new one is whole, and nothing that is not a
+//! plain file in its own folder is read or written.
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+
+/// Where what belongs to a file while it is replaced is kept, beside it.
+pub(super) const PRIVATE: &str = ".frameworks-save";
+const MARKER: &str = "owner";
+const OWNED: &[u8] = b"Frameworks save slot 1\n";
+const LOCK: &str = "lock";
+const PENDING: &str = "pending";
+pub(super) const PREVIOUS: &str = "previous";
+const PREVIOUS_NEXT: &str = "previous-next";
+
+/// A path that is not a file of the player.
+fn outside() -> io::Error {
+    io::Error::from(io::ErrorKind::InvalidInput)
+}
+
+fn linked(held: &fs::Metadata) -> bool {
+    let linked = held.file_type().is_symlink();
+    #[cfg(windows)]
+    let linked = {
+        use std::os::windows::fs::MetadataExt;
+        linked || held.file_attributes() & 0x400 != 0
+    };
+    linked
+}
+
+/// Whether there is a plain file at `path`. Anything else there is refused.
+pub(super) fn ordinary(path: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(held) if linked(&held) => Err(outside()),
+        Ok(held) if !held.is_file() => Err(io::Error::other("that name is not a file")),
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// Whether there is a folder at `path`, made when `create`.
+fn folder(path: &Path, create: bool) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(held) if linked(&held) => Err(outside()),
+        Ok(held) if !held.is_dir() => Err(io::Error::other("that name is not a folder")),
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        Err(_) if !create => Ok(false),
+        Err(_) => {
+            match fs::create_dir(path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
+            folder(path, false)
+        }
+    }
+}
+
+/// The bytes of a file of at most `most`. `None` when there is none, and
+/// `InvalidData` when it is larger.
+pub(super) fn bounded(path: &Path, most: u64) -> io::Result<Option<Vec<u8>>> {
+    if !ordinary(path)? {
+        return Ok(None);
+    }
+    let mut bytes = Vec::new();
+    File::open(path)?.take(most + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > most {
+        return Err(io::Error::from(io::ErrorKind::InvalidData));
+    }
+    Ok(Some(bytes))
+}
+
+fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
+/// Whether the engine and the system would both take `step` as a name.
+fn ordinary_name(step: &str) -> bool {
+    let strange = ['\\', ':', '<', '>', '"', '|', '?', '*'];
+    if step.contains(strange)
+        || step.chars().any(char::is_control)
+        || step.ends_with(['.', ' '])
+        || step.eq_ignore_ascii_case(PRIVATE)
+    {
+        return false;
+    }
+    let stem = step.split_once('.').map_or(step, |(stem, _)| stem);
+    let stem = stem.trim_end().to_ascii_uppercase();
+    let numbered = |prefix| {
+        let rest = stem.strip_prefix(prefix);
+        rest.is_some_and(|rest| {
+            matches!(
+                rest,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+    };
+    let devices = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"];
+    !devices.contains(&stem.as_str()) && !numbered("COM") && !numbered("LPT")
+}
+
+/// The steps of `path`, under the folder of the player, without its detours.
+/// `None` when it leads out of it or names what is no file of the player.
+pub(super) fn steps(path: &str) -> Option<Vec<&str>> {
+    let mut steps = Vec::new();
+    for step in path.split('/') {
+        match step {
+            "" | "." => {}
+            ".." => drop(steps.pop()?),
+            step if !ordinary_name(step) => return None,
+            step => steps.push(step),
+        }
+    }
+    (!steps.is_empty()).then_some(steps)
+}
+
+/// The folder of the last of `steps` under `root`, made when `create`, and the
+/// path of the file. `None` when there is no such folder.
+pub(super) fn located(
+    root: &Path,
+    steps: &[&str],
+    create: bool,
+) -> io::Result<Option<(PathBuf, PathBuf)>> {
+    let (leaf, folders) = steps.split_last().ok_or_else(outside)?;
+    let mut parent = root.to_path_buf();
+    for step in folders {
+        parent.push(step);
+        if !folder(&parent, create)? {
+            return Ok(None);
+        }
+    }
+    // A short name of the system must not lead into what is private.
+    let (whole, base) = (fs::canonicalize(&parent)?, fs::canonicalize(root)?);
+    let private = |step: std::path::Component<'_>| step.as_os_str().eq_ignore_ascii_case(PRIVATE);
+    if !whole.starts_with(&base) || whole.components().any(private) {
+        return Err(outside());
+    }
+    let target = parent.join(leaf);
+    Ok(Some((parent, target)))
+}
+
+/// Whether the folder at `path` is one this code made, made when `create`.
+fn owned(path: &Path, create: bool) -> io::Result<bool> {
+    let marker = path.join(MARKER);
+    let there = folder(path, false)?;
+    if !there {
+        if !folder(path, create)? {
+            return Ok(false);
+        }
+        write_new(&marker, OWNED)?;
+    }
+    match bounded(&marker, OWNED.len() as u64)? {
+        Some(held) if held == OWNED => Ok(true),
+        _ => Err(io::Error::other(
+            "a folder of another kind has the name kept for saves",
+        )),
+    }
+}
+
+/// What belongs to one file while it is replaced, held by one writer or reader
+/// at a time.
+pub(super) struct Slot {
+    pub(super) dir: PathBuf,
+    _lock: Option<File>,
+}
+
+/// The slot of the file at `target`, made when `create`. `None` when it has
+/// none.
+pub(super) fn slot(parent: &Path, target: &Path, create: bool) -> io::Result<Option<Slot>> {
+    let private = parent.join(PRIVATE);
+    if !owned(&private, create)? {
+        return Ok(None);
+    }
+    // A file that is there is one, however the name asked for is written.
+    let named = if ordinary(target)? {
+        fs::canonicalize(target)?
+    } else {
+        target.to_path_buf()
+    };
+    let dir = private.join(named.file_name().ok_or_else(outside)?);
+    if !owned(&dir, create)? {
+        return Ok(None);
+    }
+    let lock = dir.join(LOCK);
+    if !ordinary(&lock)? && !create {
+        return Ok(Some(Slot { dir, _lock: None }));
+    }
+    let file = OpenOptions::new()
+        .read(true)
+        .write(create)
+        .create(create)
+        .truncate(false)
+        .open(&lock)?;
+    file.try_lock()
+        .map_err(|_| io::Error::other("another writer or reader has the save"))?;
+    Ok(Some(Slot {
+        dir,
+        _lock: Some(file),
+    }))
+}
+
+/// Put `bytes` at `target`. With `rotate`, what is there is first kept as the
+/// previous one of the slot. A failure leaves `target` as it was.
+pub(super) fn publish(
+    target: &Path,
+    slot: &Slot,
+    bytes: &[u8],
+    most: u64,
+    rotate: bool,
+) -> io::Result<()> {
+    let next = slot.dir.join(PENDING);
+    let previous = slot.dir.join(PREVIOUS);
+    let previous_next = slot.dir.join(PREVIOUS_NEXT);
+    // What a writer that ended part way left is its slot's to remove.
+    for left in [&next, &previous_next] {
+        if ordinary(left)? {
+            fs::remove_file(left)?;
+        }
+    }
+    write_new(&next, bytes)?;
+    if bounded(&next, most)?.as_deref() != Some(bytes) {
+        return Err(io::Error::other("the save did not keep what was written"));
+    }
+    if rotate && ordinary(target)? {
+        // The target stays until the new one is renamed over it.
+        if fs::hard_link(target, &previous_next).is_err() {
+            let before = bounded(target, most)?;
+            let before = before.ok_or_else(|| io::Error::other("the save went"))?;
+            write_new(&previous_next, &before)?;
+        }
+        ordinary(&previous)?;
+        fs::rename(&previous_next, &previous)?;
+    }
+    ordinary(target)?;
+    fs::rename(&next, target)
+}

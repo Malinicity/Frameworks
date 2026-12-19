@@ -143,6 +143,8 @@ pub enum Message {
     Reject(GraphError),
     OpenContext(crate::graph::ContextRequest),
     DismissPopup,
+    /// The Escape key, pressed where no field takes it.
+    Escape,
     OpenGraph(GraphTab),
     GraphMenu(Option<GraphTab>),
     CloseGraph(GraphTab),

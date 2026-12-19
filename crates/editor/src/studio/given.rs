@@ -1,7 +1,7 @@
 //! Writing the value of an unconnected input or of a literal: where its node
 //! shows it, or in the Inspector.
 
-use super::{GraphTab, Message, Studio, keys};
+use super::{GraphTab, Message, Studio, fields, keys};
 use crate::access::button;
 use crate::theme;
 use iced::widget::{
@@ -9,7 +9,7 @@ use iced::widget::{
 };
 use iced::{Element, Fill, Rectangle, Task};
 use visual::graph::{
-    Builtin, DataType, Edit, Endpoint, Given, Kind, Literal, Node, NodeId, PinSpec, Revision,
+    DataType, Edit, Endpoint, Form, Given, Kind, Literal, Node, NodeId, PinSpec, Revision,
     ValueType,
 };
 use visual::semantic::Symbols;
@@ -30,6 +30,14 @@ pub enum Slot {
 }
 
 impl Slot {
+    /// The type of the value of `node`, if it is a literal that can be written.
+    pub(crate) fn editable_literal(node: &Node) -> Option<DataType> {
+        match node.kind() {
+            Kind::Literal(ty) if Given::admits(ValueType::Data(ty)) => Some(ty),
+            _ => None,
+        }
+    }
+
     const fn node(self) -> NodeId {
         match self {
             Self::Input(input) => input.node,
@@ -185,11 +193,18 @@ impl Studio {
 
     /// Close the field as its author goes elsewhere. Pressing outside of it
     /// writes what it says, as leaving any other field does.
-    pub(super) fn leave_value(&mut self, write: bool) {
-        if write {
+    /// A value that was refused stays where `keeps` says its author has not
+    /// gone elsewhere, so that it is corrected or given up.
+    pub(super) fn leave_value(&mut self, message: &Message) {
+        let outside = matches!(message, Message::DismissPopup);
+        if outside {
             self.give_text();
         }
-        self.given = None;
+        let stays = fields::arrives(message) && !outside;
+        let refused = self.value_refused() && fields::keeps(message);
+        if !stays && !refused {
+            self.given = None;
+        }
     }
 
     /// Whether what was written in the field of a value was refused.
@@ -202,15 +217,13 @@ impl Studio {
             return;
         };
         let symbols = authoring.symbols();
-        let texts = matches!(
-            open.ty,
-            DataType::Text | DataType::Builtin(Builtin::StringName)
-        );
-        // An emptied field leaves the input to its default. A text can be empty.
-        let parsed = if open.text.trim().is_empty() && !texts {
-            Ok(None)
-        } else {
-            symbols.parse_value(open.ty, &open.text).map(Some)
+        let texts = open.ty == DataType::Text
+            || matches!(open.ty, DataType::Builtin(of) if of.form() == Form::Text);
+        // An emptied field leaves an input to its default. A literal is its
+        // value, so what is written has to be one. A text can be empty.
+        let parsed = match open.asked.slot {
+            Slot::Input(_) if open.text.trim().is_empty() && !texts => Ok(None),
+            _ => symbols.parse_value(open.ty, &open.text).map(Some),
         };
         match parsed {
             Ok(value) => {
@@ -239,8 +252,10 @@ impl Studio {
         let edit = match (slot, value) {
             (Slot::Input(input), value) => Edit::Give(input, value),
             (Slot::Literal(node), Some(value)) => Edit::Literal(node, value),
-            // A literal is its value: an emptied field leaves it as it was.
-            (Slot::Literal(_), None) => return,
+            (Slot::Literal(_), None) => {
+                self.status = "A literal needs a value";
+                return;
+            }
         };
         self.commit(revision, edit);
     }
@@ -317,12 +332,7 @@ fn value_of(symbols: &Symbols, node: &Node, slot: Slot) -> Option<(DataType, Opt
             };
             Some((ty, symbols.resting(node, input.pin)))
         }
-        Slot::Literal(_) => match node.kind() {
-            Kind::Literal(ty) if Given::admits(ValueType::Data(ty)) => {
-                Some((ty, node.literal().cloned()))
-            }
-            _ => None,
-        },
+        Slot::Literal(_) => Slot::editable_literal(node).map(|ty| (ty, node.literal().cloned())),
     }
 }
 

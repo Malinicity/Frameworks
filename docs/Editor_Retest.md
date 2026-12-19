@@ -2973,3 +2973,221 @@ specialized graphs and the interface designer (phase 9), and a colour of their o
 for macros (BP-07), since the canon gives each family one colour.
 
 This review was made by the author; there was no second reviewer.
+
+## Phase 6 integral corrective patch (F01–F16, S1–S5)
+
+Specification: `Frameworks_Phase6_Integral_Patch.md`, given by the owner. Initial
+revision `80a1cd6`, clean tree. Baseline timings: `artifacts/retest/phase6-integral/perf/baseline/`.
+
+### Progress
+
+- **F13, F15.** Red first: the recursive record hung the test (stopped at 45 s), the
+  warning of heirs showed on one side only, two documents gave none. The traversal is
+  now `authoring/diagnostics/cycles.rs`: visited types and classes, classes named the
+  same from every open document, heirs and interfaces included. A separate file of the
+  diagnostics module, since `declarations.rs` would pass 450 lines. `visual`: 392 of 392.
+- **F11.** A whole number keeps its sign while it is read, so both limits are written;
+  one outside them is refused (`IntegerRange`). Exponents ask for a real.
+- **F14.** The literal reads the same text in the canvas and the Inspector; a refused
+  value stays until corrected or given up with Escape, and holds back Run, Build and
+  file commands, also through a menu and after Enter. A value box is pressed only where
+  it is drawn. Editor tests of values, fields and gestures pass.
+- **F01.** A preview is built into a folder of its own (`preview-<pid>-<request>-<nonce>`,
+  with the sandbox marker) holding only the library and `preview.gd`; the game project is
+  neither read nor written, and the folder goes with the library, after the engine ended.
+  The script shows a copy made of engine types only. Rulings: a fault is heard with a
+  `Logger` on the report the generated code already makes, instead of adding observers to
+  node classes, which would reserve names in every contract; a node with no name keeps
+  none (the script as specified logged an engine error). Construction also refuses
+  `str_to_var`, `instance_from_id` and the like, `Callable` and `Signal` functions, and
+  starting sound or animation. Engine tests: a faulting construction ends the preview with
+  an error; an autoload witness runs when the project is started and not in a preview.
+- **F03.** A tool may only look and plan. Refused at its node: engine calls that are not
+  known queries, script and by-name calls, writes of objects that are not planned, saving,
+  loading, signals, waits and callables; `DirAccess` is no longer planned as a property.
+  A planned list or dictionary is copied, and an object whose script takes over `_set` or
+  `_get` is refused. Ruling: `Make` is admitted for meshes and shapes only. Engine test:
+  nine ways of changing something at once are refused, among them inside a macro.
+- **F02.** `tools.gd` settles and shows every file that moves before asking, performs the
+  whole plan or puts it back, registers one history action, and keeps its place when an
+  undo or redo cannot be done. Probe in the Godot editor: late and locked sidecars, a
+  property with a failing move, a move back that fails (files listed for recovery),
+  blocked undo, unique ids, junction, case alias and repeated names. Limitation: two hard
+  links to one file are not told apart. A `move` of one row is observable to tests through
+  `tools.moved`.
+- **F05.** A migration is blocked when any scene, resource or script that may use what
+  changed was not read (binary, broken, gone while read): no edit is offered, the dialog
+  has only the way back, and the headless build lists uses, mentions and unread files.
+  Only a change that takes something away or alters it asks; added classes and members do
+  not. The question is asked again when any part of it differs at confirmation.
+- **F04/F10.** An export replaces only files its record
+  (`<program>.frameworks-export`: size and hash of each) says an earlier export wrote and
+  nobody changed since; a game without a record is never overwritten, and another
+  Frameworks library beside it refuses the export. Files are set aside, linked into place
+  without overwriting, checked, and put back on any failure; if one cannot be put back the
+  stage folder is kept and named. Tests inject a failure after several real moves and
+  hold a published file open so it cannot be removed.
+- **F06.** The export keeps the installed library locked and compares documents,
+  `project.godot` and `export_presets.cfg` before the engine starts, before the first
+  file moves and with all in place. Found with the real engine and fixed before any
+  delivery: the two readings named the project differently, so every export was refused
+  as superseded. With Godot 4.8 and the release template, `editor export` then made a
+  project without documents and one with a document (generation 1, its DLL, record).
+- **F07.** A project description is version 2 and says `is_static` and `is_vararg`
+  (snapshot `4`). A static function of a script is called on the script resource
+  (`twice(21)` = 42 in Godot, an instance call beside it = 22); variadic script functions
+  and static methods of an extension without a script are shown unavailable, and the
+  compiler refuses them in a document. `Act::Invoke` states whether it needs an instance,
+  so the verifier refuses an instance call without one. No function of a script is taken
+  to change nothing.
+- **F08.** When a document uses a member of a script class, or takes something to be of
+  one, a native Build, Run or Export asks the project what its scripts declare now (not a
+  preview, a plain compile or anything opened), checks the owner's script, ancestry and
+  holding, and every member, and refuses at the node with no stored answer as fallback.
+  The files the answer came from (scripts, `.uid`, descriptors and the Windows libraries
+  they name, `project.godot`) are compared again before activation, installation and
+  export. Ruling: a library a descriptor names that is not there is recorded as absent,
+  since the engine loads only the one for where it runs. `inspect` is a stage of its own
+  in the timings. Tests: agreement against changed catalogs in Godot (moved, removed
+  member, removed class, type-only use), the stamp on real files, and an editor build of
+  a project whose script lost the function (`FC0031` at the calling function).
+- **F09.** Saving writes beside the file in a slot of its own (`.frameworks-save/<name>/` with an
+  owner marker and a lock), verifies what it wrote, keeps the previous whole value of the
+  same record, and renames over the file; a newer or another record is not written over,
+  a damaged one is replaced without losing the previous. Restoring writes nothing, reads
+  the slot when the file is gone and `.bak` of earlier builds only when there is no slot.
+  Links, junctions, device names and the reserved folder fault as outside. The player's
+  own `.bak` and `.tmp` files are no longer used. Tests: Godot (junction, legacy, damaged
+  and newer files) and the same template run on the disk (64 MiB limit, held lock,
+  abandoned writes, a file that cannot be replaced, case aliases, a foreign folder).
+- **F16.** A constant text given to the engine is made once per thread (`support::gstring`,
+  released with the names at extension teardown) and shared by each use; a temporary that
+  only the engine reads is no longer built as a Rust `String`. Measured in the engine
+  (release, same probe before and after, one run each; raw files under
+  `artifacts/retest/phase6-integral/perf/costs-{before,after}.tsv`): 20,000 sets of one text
+  went from p50 2,930 µs and 20,000 blocks asked of the Rust allocator to 2,168 µs and 0.
+  Blocks the engine asks for itself are not counted by the probe. The other cases did not
+  change beyond run noise. Canon words the cache of names as per instance; this cache, like
+  the one of names and paths, lives per thread and is bounded by the literals of the source.
+  Test `words::a_constant_text_is_given_to_the_engine_once_made` (both profiles).
+- **S1–S5.** Each xtask stage now says PASS, FAIL or TIMEOUT with its milliseconds and log,
+  and the whole run one TOTAL; the marker of `xtask test` says what it did not run. The
+  engine tests read the catalog once per process (`fresh()` is still a new probe), take
+  turns per profile store instead of one for both, wait for the host to say it listens
+  instead of one second, let the editor close itself, and fail on a nonzero exit of the
+  engine. Measured, alternated warm runs, median of 3 each
+  (`artifacts/retest/phase6-integral/perf/patch/engine-suite.txt`): 72.06 s to 52.09 s
+  (−19.96 s) with 3 tests more (51 to 54). The effects of the four changes were not
+  measured apart, and no percentile is claimed. A first attempt is not counted: the
+  extracted baseline had no export templates and failed the network test.
+- **Found by the ignored catalog test**, present since `c6f21ed`: `get_tree` was written as
+  `get_tree_or_null` for every class, so a graph that used `TreeItem.get_tree` did not
+  compile. The name changes only for nodes now; all offered members compile.
+
+### Manual verification (2026-12-19)
+
+Actual Iced editor (debug build of this tree) and Godot 4.8.stable.steam, on disposable copies
+with their own state folder and projects. Screens were read during the run and not stored.
+
+| Case | Result | Witness |
+|---|---|---|
+| Preview of a class in a game with an autoload | PASS | The autoload's file was absent after the preview and written after Run |
+| Preview of a 3D root, closed and opened again | PASS | `Preview · Hero` window, exit code 0, no process left |
+| Preview of 2D and 3D children | NOT RUN by hand | Real-engine construction test |
+| Tool: preview, apply, undo, redo | PASS | Godot editor: (2, 2) unchanged until Apply, then (9, 4), (2, 2), (9, 4) |
+| Tool: conflict after the plan, recovery message | NOT RUN by hand | Real-engine tool test |
+| Migration refused | PASS | `main.tscn` byte-identical |
+| Migration accepted | PASS | `Hero` became `Champion` in the scene, previous text kept, game started |
+| Migration with an unreadable or incompatible file | NOT RUN by hand | Automated migration tests |
+| Export over a foreign `game.exe` | PASS | Refused; the file was unchanged |
+| Export over an earlier export, unrelated file beside it | PASS | Old library removed, `notes.txt` unchanged |
+| Exported Debug and Release games start | PASS | Exit code 0, no process left |
+| Cancel while an export is being staged | NOT RUN by hand | The release build ended in under 4 s; `release/tests.rs` covers the cancel |
+| Static project method, then a changed signature | PASS | FC0030 naming the graph; a click opened it at the node |
+| Integer expression, Inspector and canvas, undo, save, reopen | PASS | `-9223372036854775808` and `-42` in the saved document |
+| Out-of-range integer and non-number text | PASS | Refused with their message, nothing changed |
+| Save and restore in a running game | NOT RUN by hand | Real-engine saving tests |
+| Edit, Compile, Play reusing one generation | NOT RUN by hand | Not measured again |
+
+Found by hand and corrected, each with a test seen failing first unless said:
+
+- **The preview refused a physics body.** A class extending `CharacterBody3D`, and a
+  `CollisionShape3D` child, were rejected, where `80a1cd6` showed what was built. Ruling:
+  collision nodes draw nothing in a game, so each is shown as the `Node2D` or `Node3D` that
+  places it; every other type outside the list is still refused. Test: `Body` in
+  `builder/tests/engine/construct.rs`.
+- **Export refusals showed the extended path** (`\\?\C:\...`). Messages now write paths as their
+  author does. Test: `builder/src/export/tests.rs`.
+- **A refused migration read "installation failed".** It is now its own state, "Built · not
+  installed". Test: `editor/.../with_engine/moved.rs`.
+- The migration dialog wrote "1 uses"; the counts are now labelled. Text only, no test.
+
+Not defects: the disposable project defines no input actions, so its game reported the missing
+`left`, `right`, `up` and `down`.
+
+### Evidence of the closed patch
+
+```text
+Revision: working tree over 80a1cd654bc8, not committed. Tested source trees:
+          crates e62457dce70ba7f88590ecf298e366dba84672d2
+          xtask  bd3cd91c9e3dac2a85056e1a7a40d19e1860df21
+          After the commit, `git rev-parse HEAD:crates HEAD:xtask` must give the same.
+Environment: Windows 11 10.0.26300, RTX 4080 SUPER, Balanced power plan;
+          Godot 4.8.stable.steam.6b1d9928d; rustc 1.100.1; cargo 1.100.1;
+          MSVC 14.44.35207; Windows SDK 10.0.26100.0
+Gate:     cargo xtask export --godot <Godot> --templates target/templates
+          exit 0, 318.5 s wall (xtask total 318.3 s), FRAMEWORKS_LOCAL_VERIFY_PASS
+          (GUI NOT_RUN); log artifacts/local/tests.log (not committed)
+          cargo build --locked -p editor: exit 0
+          git diff --check 80a1cd6: exit 0
+Normal tests: 1,316 passed, 0 failed, 8 ignored in 41 binaries; by binary in
+          artifacts/retest/phase6-integral/gate-tests.tsv
+Ignored catalog contract tests: 4 passed, 0 failed (catalog:: with --ignored, 17.0 s)
+          The other 4 ignored tests are measurements and were not run by the gate.
+Manual:   the table above
+Performance: same machine. Engine tests, median of 3 alternated warm runs,
+          72.06 s -> 52.09 s. Full gate, one sample each with warm dependency
+          caches, 595 s (1,291 tests) -> 318 s (1,316 tests); one sample is not a
+          measured rate of improvement. A text constant given to the engine
+          20,000 times: p50 2,930 us and 20,000 Rust allocations -> 2,168 us and 0.
+Remaining: the cases marked NOT RUN by hand. The catalog captures, lock waits and
+          readiness waits of S5 were not timed apart.
+```
+
+#### The game: OpenRPG with the closed patch (2026-12-19)
+
+The tree of the evidence above was copied to the sandbox after its simulation (the two
+EXTRA items are `sandbox-docs` and `.gdignore`, which the copy keeps) and its editor was
+built there. Nothing in the sandbox was changed by hand.
+
+| Tried | Seen |
+|---|---|
+| `combat.fwdoc` opened in the sandbox editor, *Run* | **PASS**: the library is built and installed, the game runs and prints `blow(50)=150.0`; *Stop* ends it |
+| The combat check of the game with that library | **PASS**: 42 of 47, the same five lines as before (`combat-debug.txt`) |
+| Export of a copy of the game, debug and release, to clean folders, and both games run | **PASS**: both print `blow(50)=150.0` (`export-*.log`, `exported-*.txt`) |
+| Export over the game an earlier editor had exported, with `--replace` | **PASS**: refused, "was not written by an earlier export here"; the folder was unchanged |
+| The game afterwards | `git status` as before, the same SHA-256 over every file of its addons, the test documents unchanged |
+
+Evidence in `artifacts/retest/phase6-integral/openrpg/`.
+
+**A change the owner will meet.** An export made before this patch has no ownership
+record, so it is not overwritten, with or without `--replace`: export to another folder
+or empty the old one once. The specification asks for this (F04).
+
+### A shorter suite (2026-12-19)
+
+Of the 362 s of the gate, 340 s were the test binaries, which Cargo runs one after another.
+Each slow binary was timed by test.
+
+| Finding | Action |
+|---|---|
+| Two tests of `safety.rs` removed their store with what Cargo had built in it, and compiled gdext again each run (61 s; the other four 11-17 s) | The store is emptied by `clear`, which keeps `target`, now in `builder/tests/engine/clear.rs` and shared with `launch.rs`. Project folders are still removed whole. `safety`: 57.9 s -> 18.2 s, 6 passed |
+| Running the binaries in two lanes at once: 1,316 passed, 281 s for the tests against about 300 s in order, and the performance test took 85 s instead of 26 s | Not done: little to gain for a runner of our own in `xtask` |
+| The other slow binaries build and export real games, mostly one build at a time | Left as they are; nothing to cut without covering less |
+
+Full gate on the final tree: exit 0, 1,316 passed, 0 failed, 8 ignored, 318 s (tests 299 s);
+the 4 catalog tests passed. A run between these, right after the measurements, took 471 s:
+gdext was compiled again for another environment. It passed and is not used as a time.
+
+The deviation of §9.5 recorded in the review against `General_Language.md` (a constant text
+given to a `GString` parameter converted at each call) is closed by F16.

@@ -7,7 +7,7 @@ use iced::advanced::Shell;
 use iced::advanced::widget::operation::Focusable;
 use iced::{Event, Point, Rectangle, Size, Vector, mouse, window};
 use std::cell::Cell;
-use visual::graph::{Edit, GraphError, Kind, NodeId, Pin, Position, Session};
+use visual::graph::{Edit, GraphError, Kind, Node, NodeId, Pin, Position, Session};
 use visual::semantic::Symbols;
 
 const BOUNDS: Rectangle = Rectangle {
@@ -302,18 +302,22 @@ mod hover;
 mod selection;
 mod wiring;
 
-#[test]
-fn a_press_on_the_value_of_an_input_asks_for_it() -> Result<(), GraphError> {
-    let (session, id) = session(Kind::Subtract, Position::new(0, 0))?;
+/// What a press on `area` of a node of `kind` asks to write, at `zoom`.
+fn asked_at(
+    kind: Kind,
+    zoom: f32,
+    area: impl Fn(&Node) -> Option<Rectangle>,
+) -> Result<Option<Slot>, GraphError> {
+    let (session, id) = session(kind, Position::new(0, 0))?;
     let node = session.graph().node(id).ok_or(GraphError::MissingNode)?;
-    let area = values::place(node, 0).ok_or(GraphError::InvalidPin)?;
+    let area = area(node).ok_or(GraphError::InvalidPin)?;
     let corner = origin(node) + (area.center() - Point::ORIGIN);
     let symbols = Symbols::default();
-    let zoom = Cell::new(100);
+    let cell = Cell::new(100);
     let view = GraphView {
         graph: session.graph(),
         tab: GraphTab::default(),
-        zoom: &zoom,
+        zoom: &cell,
         snap: false,
         revision: session.revision(),
         selected: &[],
@@ -326,18 +330,33 @@ fn a_press_on_the_value_of_an_input_asks_for_it() -> Result<(), GraphError> {
         declared: 0,
     };
     let mut messages = Vec::new();
-    let screen = Point::new(BOUNDS.x + corner.x, BOUNDS.y + corner.y);
-    interaction().update(
+    let screen = Point::new(BOUNDS.x + corner.x * zoom, BOUNDS.y + corner.y * zoom);
+    let mut state = interaction();
+    state.zoom = zoom;
+    state.update(
         &view,
         &Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
         BOUNDS,
         mouse::Cursor::Available(screen),
         &mut Shell::new(&mut messages),
     );
-    let asked = messages.iter().any(|message| {
-        matches!(message, Message::Given(ValueMsg::Ask(asked))
-            if matches!(asked.slot, Slot::Input(input) if input.pin == Pin::Left))
-    });
-    assert!(asked);
+    Ok(messages.iter().find_map(|message| match message {
+        Message::Given(ValueMsg::Ask(asked)) => Some(asked.slot),
+        _ => None,
+    }))
+}
+
+#[test]
+fn a_press_on_a_value_that_is_drawn_asks_for_it() -> Result<(), GraphError> {
+    let input = |node: &Node| values::place(node, 0);
+    let asked = asked_at(Kind::Subtract, 1.0, input)?;
+    assert!(matches!(asked, Some(Slot::Input(input)) if input.pin == Pin::Left));
+    // From far away the value of an input is not drawn, so nothing hides there.
+    assert_eq!(asked_at(Kind::Subtract, 0.5, input)?, None);
+    let kind = Kind::Literal(visual::graph::DataType::Float);
+    for zoom in [1.0, 0.5, 2.0] {
+        let asked = asked_at(kind, zoom, values::literal_place)?;
+        assert!(matches!(asked, Some(Slot::Literal(_))), "{zoom}");
+    }
     Ok(())
 }

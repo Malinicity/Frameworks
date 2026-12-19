@@ -6,9 +6,11 @@ use crate::ir::{
     Arithmetic, Atom, Block, BlockId, Function, Local, LocalId, Program, Qual, Role, Rvalue, Stmt,
     Term, Ty, Variant,
 };
+use crate::native::{Act, Native, NativeClass};
 use crate::origin::SiteId;
 use crate::refusal::Reason;
 use visual::graph::SymbolId;
+use visual::semantic::{Holding, NativeSort, Receiver};
 
 mod waits;
 
@@ -298,4 +300,51 @@ fn a_local_read_before_any_path_wrote_it_is_refused() {
         refused(function(vec![body])),
         "a local that is read before it is written"
     );
+}
+
+/// A program that calls `twice` of a script by its name, on nothing.
+fn invoking(receiver: Receiver) -> Program {
+    let script = NativeClass {
+        id: qual(),
+        name: String::from("Enemy"),
+        editor: false,
+        sort: NativeSort::Script {
+            uid: "".into(),
+            path: "res://enemy.gd".into(),
+            engine: "Node".into(),
+        },
+        holding: Holding::Identity,
+        lineage: vec![String::from("Node")],
+        signals: Vec::new(),
+    };
+    let call = Stmt::Native {
+        dst: None,
+        what: Box::new(Native {
+            owner: qual(),
+            name: String::from("twice"),
+            act: Act::Invoke { receiver },
+            args: Vec::new(),
+            result: None,
+            reads: false,
+        }),
+        receiver: None,
+        args: Vec::new(),
+        site: SITE,
+    };
+    let body = block(vec![call], Term::Return(vec![Atom::Int(0)]));
+    Program {
+        functions: vec![function(vec![body])],
+        natives: vec![script],
+        ..Program::default()
+    }
+}
+
+#[test]
+fn a_call_by_name_without_an_instance_is_only_of_a_static_function() {
+    assert!(program(&invoking(Receiver::Static)).is_ok());
+    let refused = program(&invoking(Receiver::Instance));
+    assert!(matches!(
+        refused.map_err(|refusal| refusal.reason),
+        Err(Reason::Internal("a native member without what it works on"))
+    ));
 }

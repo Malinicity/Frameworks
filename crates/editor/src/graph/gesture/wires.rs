@@ -3,9 +3,9 @@
 
 use super::super::context::hit_wire;
 use super::super::geometry::{Minimap, NodeHit, hit_node};
-use super::super::shapes::values;
+use super::super::shapes::{FULL_DETAIL, values};
 use super::{GraphView, Interaction};
-use crate::studio::{Asked, Command, Message, Place, ValueMsg, WireAct};
+use crate::studio::{Asked, Command, Message, Place, Slot, ValueMsg, WireAct};
 use iced::advanced::Shell;
 use iced::advanced::mouse::{Click, click};
 use iced::{Point, Rectangle, mouse};
@@ -143,6 +143,10 @@ pub(super) fn value_at(
     let Some((slot, area)) = values::hit(view, node, point) else {
         return false;
     };
+    // The value of an input is not drawn from far away, so it is not pressed.
+    if matches!(slot, Slot::Input(_)) && state.zoom <= FULL_DETAIL {
+        return false;
+    }
     let corner = area.position() - Point::ORIGIN;
     let screen = Point::new(bounds.x, bounds.y) + state.offset + corner * state.zoom;
     shell.publish(Message::Given(ValueMsg::Ask(Asked {

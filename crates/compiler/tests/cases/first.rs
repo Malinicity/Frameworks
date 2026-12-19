@@ -2,7 +2,8 @@
 
 use super::support::{Fixture, Outcome, port};
 use compiler::{Input, Origin, ReceiverRole, compile};
-use visual::graph::{DataType, Kind, Literal, Pin};
+use visual::authoring::Refactor;
+use visual::graph::{DataType, Element, Kind, Literal, Pin};
 
 #[test]
 fn a_sum_is_checked_and_its_fault_site_leads_back_to_the_node() -> Outcome {
@@ -392,5 +393,28 @@ fn the_map_says_what_a_frame_keeps_and_where_execution_can_stop() -> Outcome {
         ]
     );
     assert!(facade > 0, "the facade has no spans for its diagnostics");
+    Ok(())
+}
+
+/// A record that holds more of itself is one finite set of types.
+#[test]
+fn a_recursive_record_is_captured_and_compiled() -> Outcome {
+    let mut fixture = Fixture::new(9)?;
+    let tree = fixture.declare(&Refactor::CreateStructure)?;
+    let many = DataType::List(Element::Struct(tree));
+    let fields = vec![port("children", Literal::default_of(many))];
+    fixture.commit(&Refactor::SetFields { id: tree, fields })?;
+    let empty = Literal::default_of(DataType::Struct(tree));
+    let mut same = fixture.function(
+        "same",
+        vec![port("given", empty.clone())],
+        vec![port("kept", empty)],
+    )?;
+    let ret = fixture.returns(&mut same)?;
+    let from = fixture.port_of(same.id, true, 0)?;
+    let to = fixture.port_of(same.id, false, 0)?;
+    fixture.connect_in(same.graph, (same.entry, from), (ret, to))?;
+    fixture.connect_in(same.graph, (same.entry, Pin::Next), (ret, Pin::Enter))?;
+    compile(&Input::capture(&fixture.authoring, |_| None)?)?;
     Ok(())
 }

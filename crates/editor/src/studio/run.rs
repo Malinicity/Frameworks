@@ -38,6 +38,8 @@ pub enum Msg {
     Start,
     /// Show what this class makes of itself, apart from the game.
     Preview(String),
+    /// The folder of a preview could not be removed.
+    Kept(PathBuf),
     Stop,
     Pause,
     Resume,
@@ -150,6 +152,17 @@ impl State {
         self.standing = Standing::Building;
     }
 
+    /// The class the waiting run is to show, when it is a preview.
+    pub(super) fn previewing(&self) -> Option<&str> {
+        self.preview.as_deref()
+    }
+
+    #[cfg(test)]
+    pub(super) fn preview_waiting(&mut self, class: &str) {
+        self.preview = Some(String::from(class));
+        self.start_waiting();
+    }
+
     /// Whether Run was asked and is waiting for the build.
     pub(super) fn waiting(&self) -> bool {
         self.standing == Standing::Building
@@ -204,6 +217,12 @@ impl Studio {
                 }
                 self.run.preview = Some(class);
                 self.run_message(Msg::Start)
+            }
+            Msg::Kept(dir) => {
+                self.status = "A preview folder could not be removed · see Output";
+                let held = crate::storage::display(&dir);
+                self.said(&["A preview folder was left at ", &held].concat());
+                Task::none()
             }
             Msg::Start => match self.run.standing {
                 Standing::Idle if self.build.building() => {

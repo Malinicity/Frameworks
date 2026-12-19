@@ -289,7 +289,7 @@ impl Builder<'_, '_> {
             let within = last.is_some_and(|last| at <= last);
             let asked = !taken.optional
                 || owner.sort == NativeSort::Builtin
-                || (what.act == Act::Invoke && within);
+                || (matches!(what.act, Act::Invoke { .. }) && within);
             let given = given.get(at) == Some(&true);
             args.push(if given || asked {
                 Some(self.demand(frame, node, pin)?)

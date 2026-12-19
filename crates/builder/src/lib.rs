@@ -30,10 +30,10 @@ pub use environment::{
     CheckReport, Component, Finding, FindingKind, Purpose, Step, check, ignored_variables, prove,
     set_up, tools_in_use,
 };
-pub use export::{ExportError, Order, Receipt, export};
+pub use export::{ExportError, Order, Receipt, export, export_checked};
 pub use install::{
-    Installed, Project, RESOURCE, install, install_for_run, install_tools, published, remove_tools,
-    sandbox,
+    Installed, Project, RESOURCE, discard, install, install_for_run, install_tools, published,
+    remove_tools, sandbox,
 };
 pub use project::{
     Asset, Edit, Held, IGNORED, Migration, Preset, SceneNode, Scenes, Use, actions, imported,

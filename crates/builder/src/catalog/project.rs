@@ -12,11 +12,13 @@ use compiler::Fnv;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use visual::catalog::{Catalog, READER, read, write};
+use visual::catalog::{Catalog, read, write};
 
 const INSPECT: &str = include_str!("inspect.gd");
 const EXTENSION: &str = "fwproject";
 const SETTINGS: &str = "project.godot";
+/// The way what a project says is read. Another one asks it again.
+const PROJECT_READER: &str = "4";
 
 /// The classes a project adds, with the scripts that could not be read.
 #[derive(Clone, Debug)]
@@ -33,7 +35,14 @@ fn place(root: &Path, project: &Path) -> PathBuf {
         Err(_) => project.to_path_buf(),
     };
     hash.blob(whole.as_os_str().as_encoded_bytes());
-    let name = [&hash.finish().to_string(), "-", READER, ".", EXTENSION].concat();
+    let name = [
+        &hash.finish().to_string(),
+        "-",
+        PROJECT_READER,
+        ".",
+        EXTENSION,
+    ]
+    .concat();
     root.join(FOLDER).join(name)
 }
 

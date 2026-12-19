@@ -49,6 +49,10 @@ pub(super) fn export(form: &Form) -> Element<'_, Message> {
     if let Some(error) = form.error {
         body = body.push(text(error).size(12).color(colors.red));
     }
+    if form.replaces {
+        let asked = "Replace files belonging to this earlier Frameworks export? Unrecognized or changed files will not be overwritten.";
+        body = body.push(text(asked).size(12));
+    }
     let start = if form.replaces {
         "Replace the game that is there"
     } else {

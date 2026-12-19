@@ -46,6 +46,7 @@ impl Studio {
         self.note_stage(token, Timed::Work, Some(job.since.elapsed()));
         let build = finished.spent.build;
         self.note_stage(token, Timed::Compile, finished.spent.compile);
+        self.note_stage(token, Timed::Inspect, finished.spent.inspect);
         self.note_stage(token, Timed::Prepare, build.map(|spent| spent.prepare));
         self.note_stage(token, Timed::Cargo, build.and_then(|spent| spent.cargo));
         self.note_stage(token, Timed::Proof, build.and_then(|spent| spent.proof));
@@ -63,7 +64,7 @@ impl Studio {
         }
         let mut job = job;
         self.build.closed.clone_from(&finished.closed);
-        job.request.source.read(finished.closed);
+        job.request.source.read(finished.closed, finished.scripts);
         if finished.elsewhere {
             self.send_elsewhere(&mut job);
         }
@@ -121,7 +122,7 @@ impl Studio {
             .as_deref()
             .and_then(std::path::Path::parent);
         let why = match (&mut settings.destination, state) {
-            (Destination::Run(game), Some(state)) => {
+            (Destination::Run(game), Some(state)) if !matches!(game, Game::Preview(_)) => {
                 *game = Game::Sandbox(state.join("sandbox"));
                 "This document is not saved in the project chosen in Preferences, which has documents of its own. It runs alone."
             }
@@ -276,6 +277,7 @@ impl Studio {
             generation,
             generated: Arc::clone(&product.generated),
             tools: product.tools.clone(),
+            scripts: product.source.scripts().cloned(),
             state: state.to_path_buf(),
             allowed,
         })
@@ -299,13 +301,13 @@ impl Studio {
         let product = self.build.product.as_ref();
         let held = product.map(|held| (held.settings.destination.clone(), held.generation.clone()));
         if let Some((Destination::Run(game) | Destination::Install(game), generation)) =
-            held.filter(|_| allowed)
+            held.filter(|_| allowed && !made.blocked())
         {
             return self.installation(token, game, (generation, Some(made)));
         }
         self.build.job = None;
         self.run.give_up();
-        self.build.progress = Progress::Uninstalled;
+        self.build.progress = Progress::Declined;
         self.status = "Built · your project keeps the library and the scenes it had";
         self.note_end(token, End::Uninstalled);
         Next::Nothing

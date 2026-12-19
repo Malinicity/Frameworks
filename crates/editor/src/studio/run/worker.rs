@@ -5,6 +5,7 @@
 //! runs.
 
 use super::sites::{Group, Sites};
+use crate::studio::build::Library;
 use debugger::{Launch, Session, Stop};
 use iced::futures::channel::oneshot;
 use std::io;
@@ -61,7 +62,7 @@ impl Handle {
         mut launch: Launch,
         points: Vec<Group>,
         sites: Arc<Sites>,
-        installed: Option<Arc<builder::Installed>>,
+        installed: Option<Arc<Library>>,
     ) -> io::Result<Self> {
         let pause = Arc::new(AtomicBool::new(false));
         launch.pause = Arc::clone(&pause);
@@ -115,7 +116,7 @@ impl Handle {
 
 /// What the thread of a session is given when it starts.
 struct Work {
-    installed: Option<Arc<builder::Installed>>,
+    installed: Option<Arc<Library>>,
     launch: Launch,
     points: Vec<Group>,
     /// The generated lines of the game that is running.
@@ -138,7 +139,7 @@ fn instance_of(session: &Session, sites: &Sites, stop: &Stop) -> Option<u64> {
 
 fn work(job: &Work) {
     let validated = match (&job.installed, &job.launch.library) {
-        (Some(ready), Some(path)) if ready.library() == path => ready.check(),
+        (Some(ready), Some(path)) if ready.installed.library() == path => ready.installed.check(),
         (None, None) => Ok(()),
         _ => Err(io::Error::other("missing project lease")),
     };

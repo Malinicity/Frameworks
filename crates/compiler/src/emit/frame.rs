@@ -94,6 +94,7 @@ impl Needs {
 /// What one body is emitted from.
 pub(super) struct Prepared {
     pub folded: BTreeMap<LocalId, Vec<Const>>,
+    pub texts: BTreeMap<LocalId, super::fold::Text>,
     pub plan: Plan,
 }
 
@@ -111,7 +112,12 @@ pub(super) fn prepare(
         let plan = Plan::of(function, &folded).map_err(found_at)?;
         let bytes = need(program, function, &plan, &folded).map_err(found_at)?;
         needs.insert(names.of(function), bytes);
-        all.push(Prepared { folded, plan });
+        let texts = super::fold::texts(program, function);
+        all.push(Prepared {
+            folded,
+            texts,
+            plan,
+        });
     }
     Ok((all, Needs(needs)))
 }

@@ -1,0 +1,16 @@
+case	unit	side	samples	p50	p95	allocations
+mix 400000 turns	us	generated	100	253	259	6.0
+mix 400000 turns	us	hand	100	311	314	6.0
+walk 20000 turns	us	generated	100	3104	3359	0.0
+walk 20000 turns	us	hand	100	5291	5679	0.0
+label 20000 turns	us	generated	100	2930	3214	20000.0
+label 20000 turns	us	hand	100	4440	4744	0.0
+hero tick of 500	us	generated	2000	517	662	1.0
+hero tick of 500	us	hand	2000	579	723	2.0
+projectile tick of 500	us	generated	2000	182	290	0.0
+projectile tick of 500	us	hand	2000	180	286	0.0
+scene made and freed 200 times	blocks held	generated	1	83	1537.0	48027621.0
+scene made and freed 400 times	blocks held	generated	1	83	1537.0	48027621.0
+scene made and freed 600 times	blocks held	generated	1	83	1537.0	48027621.0
+scene made and freed 800 times	blocks held	generated	1	83	1537.0	48027621.0
+scene made and freed 1000 times	blocks held	generated	1	83	1537.0	48027621.0

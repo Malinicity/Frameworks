@@ -4,6 +4,7 @@
 use super::compile::Asked;
 use super::project::Closed;
 use super::publish::{Outcome, Publication};
+use super::script_sources::Sources;
 use super::tools::{ALONE, Kit};
 use super::{Line, Msg, Source, Target, diagnostics, target::target_of};
 use crate::studio::Message;
@@ -70,6 +71,8 @@ pub(super) struct Candidate {
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Durations {
     pub(super) compile: Option<Duration>,
+    /// Asking the project what its scripts declare.
+    pub(super) inspect: Option<Duration>,
     pub(super) build: Option<builder::Spent>,
 }
 
@@ -83,6 +86,8 @@ pub struct Finished {
     pub(super) lines: Vec<Line>,
     /// The documents of the project that were read from their files.
     pub(super) closed: Vec<Closed>,
+    /// The scripts the classes were read from, when the project was asked.
+    pub(super) scripts: Option<Arc<Sources>>,
     /// The project of the preferences is made of other documents, so this
     /// library is not for it.
     pub(super) elsewhere: bool,
@@ -185,13 +190,27 @@ impl Work {
 
     pub(in crate::studio) fn run(self) -> Finished {
         let started = Instant::now();
-        let outcome = self.asked.compiled(&self.cancel);
-        let spent = Durations {
+        let outcome = self.asked.compiled(&self.cancel, self.native.as_ref());
+        let mut spent = Durations {
             compile: Some(started.elapsed()),
+            inspect: None,
             build: None,
         };
-        let (generated, tools, closed, notes) = match outcome {
-            Ok(held) => (held.generated, held.tools, held.closed, held.notes),
+        let (generated, tools, closed, notes, scripts) = match outcome {
+            Ok(held) => {
+                spent.inspect = held.inspected;
+                // What the project was asked is a stage of its own.
+                if let Some(asked) = held.inspected {
+                    spent.compile = spent.compile.map(|took| took.saturating_sub(asked));
+                }
+                (
+                    held.generated,
+                    held.tools,
+                    held.closed,
+                    held.notes,
+                    held.scripts,
+                )
+            }
             Err(mut refused) => {
                 refused.spent = spent;
                 refused.canceled = self.cancel.load(Ordering::Acquire);
@@ -220,6 +239,7 @@ impl Work {
                 .collect(),
             generated: Some(Arc::clone(&generated)),
             closed,
+            scripts,
             ..Finished::default()
         };
         let Some(native) = self.native else {
@@ -317,6 +337,9 @@ impl Committal {
                 return Err(String::from(CHANGED));
             }
         }
+        if let Some(scripts) = self.source.scripts() {
+            scripts.holds(&self.cancel)?;
+        }
         Store::open(&self.root)
             .map(|store| store.with_engine(self.engine.clone()))
             .and_then(|store| store.activate_checked(&self.generation, &self.cancel, &self.gate))
@@ -346,10 +369,16 @@ pub(in crate::studio) struct Installation {
     pub(super) state: PathBuf,
     /// What its author allowed to be changed in the scenes.
     pub(super) allowed: Option<Arc<Migration>>,
+    /// The scripts the library was made with, which must still be as they
+    /// were.
+    pub(super) scripts: Option<Arc<Sources>>,
 }
 
 impl Installation {
     pub(super) fn run(&self) -> Result<Outcome, String> {
+        if let Some(scripts) = &self.scripts {
+            scripts.holds(&AtomicBool::new(false))?;
+        }
         let publication = Publication {
             game: &self.game,
             generation: &self.generation,

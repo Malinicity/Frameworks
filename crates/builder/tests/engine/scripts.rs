@@ -5,18 +5,18 @@
 use crate::support::{Fixture, Made, Outcome, port};
 use crate::{TURN, catalog, expect, launch, repository, run, store_of};
 use builder::{Profile, install, refresh_scripts, stored_scripts};
-use compiler::{Input, compile};
+use compiler::{Input, Reason, compile};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use visual::authoring::{Refactor, Usage, Use};
-use visual::catalog::{Availability, Catalog, Form};
+use visual::catalog::{Availability, Catalog, Form, Owner};
 use visual::document::GraphId;
 use visual::graph::{
     DataType, Kind, Listen, Literal, NodeId, Pin, Position, Refer, SymbolId, Tie, ValueType,
 };
-use visual::semantic::Dispatch;
+use visual::semantic::{Dispatch, NativeSort};
 
 const ENEMY: &str = r#"class_name Enemy
 extends Node2D
@@ -46,6 +46,12 @@ func lies():
 func friend(other: Enemy) -> Enemy:
 	return other
 
+static func twice(value: int) -> int:
+	return value * 2
+
+func increment(value: int) -> int:
+	return value + 1
+
 func _ready():
 	pass
 "#;
@@ -66,6 +72,7 @@ func _initialize():
 	var boss = load("res://foes/boss.gd").new()
 	var plain = Node2D.new()
 	var hunter = load("res://hunter.gd").new()
+	print("STATIC ", hunter.doubles(21), " ", hunter.bumps(21, enemy))
 	print("STRIKE ", hunter.hunt(enemy, 3), " ", hunter.hunt(boss, 4), " ", hunter.hunt(plain, 4), " ", hunter.hunt(null, 4))
 	print("IS ", hunter.knows(enemy), hunter.knows(boss), hunter.knows(plain))
 	hunter.heal(99, boss)
@@ -327,6 +334,76 @@ fn retype(fixture: &mut Fixture, kind: Kind, types: (&[DataType], Option<DataTyp
     Ok(())
 }
 
+/// `catalog` with the class `name` changed by `change`, or without it.
+fn with_class(catalog: &Catalog, name: &str, change: Option<&dyn Fn(&mut Owner)>) -> Made<Catalog> {
+    let mut owners = catalog.owners().to_vec();
+    let at = owners.iter().position(|held| &*held.name == name);
+    let at = at.ok_or("no such class")?;
+    match (change, owners.get_mut(at)) {
+        (Some(change), Some(owner)) => change(owner),
+        _ => drop(owners.remove(at)),
+    }
+    let domains = catalog.domains().to_vec();
+    let changed = Catalog::new(catalog.engine(), owners, domains);
+    Ok(changed.ok_or("not a catalog")?)
+}
+
+/// What a graph relies on of a script is compared with what the project says
+/// when it is built.
+fn checked_against_the_project(work: &Work) -> Outcome {
+    let capture = || Input::capture(&work.fixture.authoring, |_| None);
+    let refused = |catalog: &Catalog| {
+        let input = capture().map_err(|refusal| refusal.reason)?;
+        input
+            .agreeing_project(catalog)
+            .map(drop)
+            .map_err(|refusal| refusal.reason)
+    };
+    assert!(capture()?.needs_project_catalog());
+    assert_eq!(refused(&work.catalog), Ok(()));
+    let moved = with_class(
+        &work.catalog,
+        "Enemy",
+        Some(&|owner| {
+            if let NativeSort::Script { path, .. } = &mut owner.sort {
+                *path = "res://other.gd".into();
+            }
+        }),
+    )?;
+    assert_eq!(refused(&moved), Err(Reason::NativeChanged));
+    let without: &dyn Fn(&mut Owner) =
+        &|owner| owner.members.retain(|held| &*held.name != "strike");
+    let lost = with_class(&work.catalog, "Enemy", Some(without))?;
+    assert_eq!(refused(&lost), Err(Reason::NativeGone));
+    let gone = with_class(&work.catalog, "Enemy", None)?;
+    assert_eq!(refused(&gone), Err(Reason::NativeGone));
+    typed_only(&work.catalog, &gone)
+}
+
+/// One that only asks what something is relies on the class too.
+fn typed_only(catalog: &Catalog, gone: &Catalog) -> Outcome {
+    let mut fixture = Fixture::new(0x9a3)?;
+    let mut taken = |name| -> Made<SymbolId> {
+        let offer = catalog.offer_class(name).ok_or("no class")?;
+        fixture.declare(&Refactor::Take(Box::new(offer)))
+    };
+    let (node, enemy) = (taken("Node2D")?, taken("Enemy")?);
+    let hunter = fixture.class("Guard")?;
+    let mut work = Work {
+        fixture,
+        catalog: catalog.clone(),
+        hunter,
+    };
+    work.wrap("knows", Kind::Refer(Refer::Is(node, enemy)))?;
+    let capture = || Input::capture(&work.fixture.authoring, |_| None);
+    assert!(capture()?.needs_project_catalog());
+    assert!(capture()?.agreeing_project(catalog).is_ok());
+    let refused = capture()?.agreeing_project(gone);
+    let refused = refused.map(drop).map_err(|refusal| refusal.reason);
+    assert_eq!(refused, Err(Reason::NativeGone));
+    Ok(())
+}
+
 #[test]
 fn a_graph_and_a_script_use_each_other() -> Outcome {
     let engine = catalog::catalog()?;
@@ -365,6 +442,9 @@ fn a_graph_and_a_script_use_each_other() -> Outcome {
         ("turns", "turn", Usage::Call),
         ("friends", "friend", Usage::Call),
         ("lied", "lies", Usage::Call),
+        // Called on the script, and on an instance of it.
+        ("doubles", "twice", Usage::Call),
+        ("bumps", "increment", Usage::Call),
     ] {
         let kind = work.uses(("Enemy", member), usage)?;
         work.wrap(name, kind)?;
@@ -402,6 +482,7 @@ fn a_graph_and_a_script_use_each_other() -> Outcome {
     let method = Some(hear.id);
     work.wrap("join", Kind::Listen(Listen { method, ..link }))?;
 
+    checked_against_the_project(&work)?;
     let input = Input::capture(&work.fixture.authoring, |_| None)?;
     let made = compile(&input.against(None))?;
     let project = repository().join("target/game-project-scripts");
@@ -425,6 +506,7 @@ fn a_graph_and_a_script_use_each_other() -> Outcome {
     expect(
         &printed,
         &[
+            "STATIC 42 22",
             "STRIKE 24 22 -1 -1",
             "IS truetruefalse",
             "HEALTH 99 99",

@@ -1,0 +1,64 @@
+Initialize godot-rust (API v4.8.stable.steam, runtime v4.8.stable.steam, safeguards strict)
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+
+FIRST_PRINT
+SECOND_PRINT
+FRAMEWORKS_BLOW
+FRAMEWORKS blow(50)=150.0
+FRAMEWORKS probe=1
+FRAMEWORKS_BLOW
+FRAMEWORKS_BLOW
+FRAMEWORKS_BLOW
+FRAMEWORKS_BLOW
+FRAMEWORKS_BLOW
+
+===== GAS CONTRACTS on THIS GAME =====
+FAIL a sweep takes the caster's attack plus its own bite              health 30.0, expected 70
+FAIL the battler says it was hurt, once, by that much                 [70.0]
+  ok  the turn says it is over exactly once                            1
+  ok  and the caster is no longer acting
+  ok  an attack buff lands on the caster                               attack 20.0
+FAIL and the next blow is read at that attack                         health 0.0, expected 30
+  ok  and taking the buff away returns the attack exactly              attack 10.0
+  ok  two battlers from one attributes file are two pools              target 0.0, twin 100.0
+  ok  an overkill blow stops at zero                                   health 0.0
+  ok  and the base is not left below it                                base 0.0
+FAIL the battler reports what it actually lost                        []
+FAIL it is downed once, and tagged so                                 downed 0
+  ok  a blow at a downed battler lands nothing                         damaged [] downed 0
+  ok  and a heal does not raise it                                     health 0.0 healed []
+  ok  a heal past the maximum stops at the maximum                     health 100.0
+  ok  and the battler reports the twenty it got, not the fifty         [20.0]
+  ok  a heal at full health announces no change                        0 changes, healed []
+  ok  with no energy, Punch is refused for resources                   INSUFFICIENT_RESOURCES
+  ok  and asking to activate it anyway says why                        INSUFFICIENT_RESOURCES
+  ok  a turn spent on it ends at once                                  1
+  ok  and charges nothing, starts no cooldown, hurts nobody            energy 0.0 cooldown false dummy 100.0
+  ok  with six energy, Punch may be used                               NONE
+  ok  using it charges its three                                       energy 3.0
+  ok  and puts it on cooldown for four turns                           tag true turns 4
+  ok  where the engine refuses it for the cooldown                     ON_COOLDOWN
+  ok  three turns later it is still cooling down                       turns left 1, ON_COOLDOWN
+  ok  and on the fourth it lifts                                       tag false, NONE
+  ok  the round's energy tick stops at the maximum                     energy 6.0
+  ok  two Focus stack onto attack                                      attack 30.0
+  ok  while hit chance stays at its ceiling                            hit 100.0
+  ok  as two effects of their own                                      2
+  ok  taking one away leaves the other's ten                           attack 20.0
+  ok  and taking both away lands exactly on the base                   attack 10.0 hit 100.0
+  ok  Focus on 95 hit chance stops at 100                              hit 100.0
+  ok  and when it ends, the 95 comes back rather than the ceiling      hit 95.0
+  ok  with max health raised to 150, health may reach 150              health 150.0 max 150.0
+  ok  when the raise ends, max health is 100 again                     max 100.0
+  ok  and health is not left standing above it                         health 100.0, base 100.0
+  ok  and the next hit of thirty takes thirty off what is shown        health 70.0, base 70.0
+  ok  a swing cancelled in its windup never lands                      health 100.0
+  ok  its turn still ends, once                                        1
+  ok  and the caster is where it started                               (0.0, 0.0) -> (0.0, 0.0)
+  ok  the caster sets off toward its target
+  ok  a swing cancelled on its way never lands                         health 100.0
+  ok  its turn still ends, once                                        1
+  ok  and the caster comes home rather than staying out there          (0.0, 0.0) -> (0.0, 0.0)
+  ok  every case ran to its last line                                  stopped part way:
+47 checks, 42 passed, 5 to look at
+GAS_CONTRACT_RESULT: FAIL passed=42 failed=5

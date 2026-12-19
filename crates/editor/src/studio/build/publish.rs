@@ -2,19 +2,29 @@
 //! resources that name what changed in it.
 
 use crate::storage::{Base, migration};
-use crate::studio::run::project::{self as game, Game};
+use crate::studio::run::project::{self as game, Game, Scratch};
 use builder::{Generation, Installed, Migration};
 use compiler::Contract;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+/// An installed library, with the folder it is alone in when it was made for
+/// a preview.
+#[derive(Debug)]
+pub struct Library {
+    // Fields are dropped in order: the library is let go of before its folder
+    // is removed.
+    pub installed: Installed,
+    pub(in crate::studio) scratch: Option<Scratch>,
+}
+
 /// What became of it.
 #[derive(Clone, Debug)]
 pub enum Outcome {
     /// The project has the library. Scripts may still name something that is
     /// gone.
-    Ready(Arc<Installed>, Vec<String>),
+    Ready(Arc<Library>, Vec<String>),
     /// Its scenes use something that changed. Nothing was published.
     Asks(Arc<Migration>),
 }
@@ -43,10 +53,15 @@ fn scripts(made: &Migration) -> Vec<String> {
 }
 
 impl Publication<'_> {
-    fn install(&self) -> Result<Arc<Installed>, String> {
-        game::prepare(self.game, self.generation, self.contract)
-            .map(Arc::new)
-            .map_err(|error| error.to_string())
+    fn install(&self) -> Result<Arc<Library>, String> {
+        // Held from here on, so a preview that fails leaves no folder either.
+        let scratch = match self.game {
+            Game::Preview(dir) => Some(Scratch::new(dir.clone())),
+            Game::Own(_) | Game::Sandbox(_) => None,
+        };
+        let installed = game::prepare(self.game, self.generation, self.contract)
+            .map_err(|error| error.to_string())?;
+        Ok(Arc::new(Library { installed, scratch }))
     }
 
     pub fn run(&self) -> Result<Outcome, String> {
@@ -75,8 +90,13 @@ impl Publication<'_> {
             None => Ok(Migration::default()),
         };
         let made = made.map_err(|error| error.to_string())?;
+        // What was not looked into cannot be allowed.
+        if made.blocked() {
+            return Ok(Outcome::Asks(Arc::new(made)));
+        }
         if !made.is_empty() {
-            if self.allowed.is_none_or(|held| held.edits != made.edits) {
+            // Its edits say every file as it was, so a change asks again.
+            if self.allowed.is_none_or(|held| held != &made) {
                 return Ok(Outcome::Asks(Arc::new(made)));
             }
             let target = sum(self.contract);

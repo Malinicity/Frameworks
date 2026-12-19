@@ -19,6 +19,7 @@ var lines: ItemList
 var held := {}
 
 func _enter_tree() -> void:
+	tools.tell = _say
 	dialog = ConfirmationDialog.new()
 	dialog.title = "Frameworks"
 	dialog.dialog_text = "Frameworks built a new library for this project.\nThis editor keeps the old one until it restarts."

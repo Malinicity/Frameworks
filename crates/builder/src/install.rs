@@ -198,6 +198,20 @@ pub fn sandbox(dir: &Path, files: &[(&str, &str)]) -> io::Result<()> {
     Ok(())
 }
 
+/// Remove a folder [`sandbox`] made, and only one it made.
+pub fn discard(dir: &Path) -> io::Result<()> {
+    if !dir.try_exists()? {
+        return Ok(());
+    }
+    paths::ordinary(dir, true)?;
+    if paths::read(&dir.join(SANDBOX), TEXT)?.as_deref() != Some(SANDBOX_OWNER) {
+        return Err(io::Error::other(
+            "the sandbox folder was not made by Frameworks",
+        ));
+    }
+    fs::remove_dir_all(dir)
+}
+
 /// Copy the library of `generation` into `project` and point the project's
 /// extension at it, as one recoverable change. Returns the installed library.
 ///

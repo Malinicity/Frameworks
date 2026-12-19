@@ -116,6 +116,21 @@ fn walk(desk: &mut Desk, class: visual::graph::SymbolId) -> Outcome {
     desk.wire(graph, along, (ret, out))
 }
 
+/// Gives the engine the same text again and again.
+fn label(desk: &mut Desk, class: visual::graph::SymbolId) -> Outcome {
+    let given = vec![port("times", Literal::Integer(0))];
+    let gives = vec![port("total", Literal::Integer(0))];
+    let mut body = desk.fixture.method(class, "label", given, gives)?;
+    let graph = body.graph;
+    let ret = desk.fixture.returns(&mut body)?;
+    let say = desk.uses(graph, ("Node", "editor_description"), Usage::Set)?;
+    let text = Literal::Text("a label that stays the same".into());
+    desk.fixed(graph, text, say, 0)?;
+    let turn = turns(desk, &body, (say, ret))?;
+    desk.wire(graph, (body.entry, Pin::Next), (turn, Pin::Enter))?;
+    desk.fixed(graph, Literal::Integer(1), ret, 0)
+}
+
 fn with_hand(mut made: Generated) -> Made<Generated> {
     made.files.push(SourceFile {
         path: String::from("src/hand.rs"),
@@ -139,6 +154,7 @@ fn generated_classes_are_measured_in_the_engine() -> Outcome {
     let class = desk.class("Worker", "Node2D")?;
     mix(&mut desk, class)?;
     walk(&mut desk, class)?;
+    label(&mut desk, class)?;
     let made = with_hand(desk.made()?)?;
     let printed = desk.run_of(&made, "game-project-costs", PLAY, &[], Profile::Release)?;
     assert!(printed.contains("END"), "{printed}");

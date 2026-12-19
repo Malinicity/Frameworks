@@ -3,12 +3,15 @@
 #[path = "../../compiler/tests/cases/corpus.rs"]
 mod corpus;
 mod engine;
+#[path = "engine/clear.rs"]
+mod reuse;
 #[path = "../../compiler/tests/cases/support.rs"]
 mod support;
 
 use builder::{Profile, Store, StoreError, install};
 use compiler::{Generated, SourceFile};
 use engine::{generated, repository};
+use reuse::clear;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -45,7 +48,10 @@ fn copied(name: &str) -> Made<(Store, builder::Generation)> {
     let built = shared.build(&generated()?, Profile::Debug, &AtomicBool::new(false))?;
     shared.activate(&built.generation)?;
     let source = built.generation.library().parent().ok_or("no directory")?;
-    let root = fresh(name)?;
+    // A store of an earlier run is emptied, not removed: the tests that build a
+    // second generation in it would compile every dependency again.
+    let root = repository().join("target").join(name);
+    clear(&root)?;
     Store::open(&root)?;
     let number = built.generation.number().to_string();
     copy_directory(source, &root.join("generations").join(&number))?;

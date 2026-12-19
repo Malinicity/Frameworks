@@ -255,6 +255,9 @@ pub(super) fn node_geometry(
     }
 }
 
+/// The zoom above which a node shows the values of its inputs.
+pub(super) const FULL_DETAIL: f32 = 0.65;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Detail {
     /// Meshes only, for a node whose text an opaque body covers completely.

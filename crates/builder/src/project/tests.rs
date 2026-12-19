@@ -217,3 +217,31 @@ fn the_settings_of_a_project_say_its_actions_and_its_windows_presets() -> Outcom
     assert_eq!(game.templates, ["C:/t.exe", ""]);
     Ok(())
 }
+
+#[test]
+fn what_could_not_be_read_stops_a_change_that_is_not_compatible_and_only_that() -> Outcome {
+    let root = folder("migration-unread")?;
+    fs::write(root.join("art.res"), [0_u8, 1, 2])?;
+    let cancel = AtomicBool::new(false);
+    // Nothing changed: a file in a form that cannot be read asks nothing.
+    assert!(migration(&root, (&before(), &before()), &cancel)?.is_empty());
+    // What is only added leaves every file as it was.
+    let mut grown = before();
+    let added = grown.classes.first().cloned().ok_or("no class")?;
+    grown.classes.push(Relied {
+        id: (1, 9_999),
+        name: "Added".into(),
+        ..added
+    });
+    assert!(migration(&root, (&before(), &grown), &cancel)?.is_empty());
+    let made = migration(&root, (&before(), &after()), &cancel)?;
+    assert!(made.blocked() && !made.is_empty(), "{made:?}");
+    assert_eq!(made.unread, ["res://art.res"]);
+    assert!(made.edits.is_empty());
+    // A scene Godot did not write is as unknown as a binary one.
+    fs::remove_file(root.join("art.res"))?;
+    fs::write(root.join("broken.tscn"), "[gd_scene format=3]\n[node name=")?;
+    let made = migration(&root, (&before(), &after()), &cancel)?;
+    assert!(made.blocked(), "{made:?}");
+    Ok(())
+}
