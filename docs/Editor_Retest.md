@@ -2910,3 +2910,66 @@ command): 125, 150 and 200 %. **PASS**: layout, menus, command palette, shortcut
 math expression card, value written on a node with the pointer, two-column
 comparison and table grid (`scale-*.jpg`). Not covered: starting on a display
 already set above 100 %.
+
+### Closing: verification, OpenRPG and the review against `General_Language.md` (2026-12-19)
+
+Initial revision `c6f21ed`. The work up to the scale check is the owner's commit
+`e1d245f`; what follows it is in the working tree, not committed.
+
+**Verification of `e1d245f`.** `cargo fmt --all -- --check`, `git diff --check`,
+`cargo lint`, `cargo xtask visual` and `cargo build --locked -p editor` passed.
+`cargo xtask export` passed: 1,288 tests, 0 failed, 8 ignored (the measures and the
+catalog tests run on request). Before that, lint refused calls of `unwrap_or*` in
+`express.rs`, `formula.rs`, `facts.rs` and `tail.rs`, and two files were over 450
+lines (`ir.rs`, `verify.rs`); they were rewritten and divided
+(`ir/constant.rs`, `verify/operated.rs`).
+
+**Redeploy of `e1d245f`.** The simulation showed one EXTRA file,
+`editor/src/graph/shapes/defaults.rs`, which `e1d245f` removes. Robocopy ended with
+code 3 and the editor built in the sandbox.
+
+| Tried on OpenRPG | Seen |
+|---|---|
+| Export from the command line, debug and release, of a copy of the game with both documents | **PASS**, and both exported games print `blow(50)=150.0` (`exported-debug.txt`, `exported-release.txt`, `export.log`) |
+| The exported release game with the scene of Fight as its first | It starts and ends with 0 with its classes loaded. Its steps need the keyboard and were **not** replayed |
+| The literal of `blow` changed from 3 to 4, *Compare with saved* | **PASS**: two columns, the node chosen in both, the value marked |
+| Saving a document of an older format | **PASS**: asks first and keeps a copy of the file |
+| *Run* with the output shown | **PASS**: the lines arrive while the game runs, `blow(50)=200.0` (`live-output.jpg`); *Stop* ends it |
+| The test document put back, the library built again, the combat check | **PASS**: 42 of 47, the same five lines as before (`combat-debug.txt`) |
+| The sandbox afterwards | `git status` of the game as before, and the same SHA-256 over every file of its addons |
+
+Evidence in `artifacts/retest/openrpg-values/`.
+
+During this walk *Close* of the comparison and a triple click seemed to fail on the
+maximized window. A window of the assistant's own application, left out of its
+captures, lay over that corner of the screen. With the editor restored both work.
+
+**Found and corrected in the original:**
+
+| What | Cause and correction |
+|---|---|
+| The value a literal node is could be read in the node and written only in the Inspector | The box of the value was only of inputs. A literal has one too: `Slot` says what is written into (`given.rs`, `shapes/values.rs`). Tests `the_value_of_a_literal_is_written_on_its_node`, `a_literal_has_a_box_clear_of_its_output`; walked by hand (`literal-on-node.jpg`) |
+| §9.5: *Raycast 2D* and *3D* made a `Dictionary` on each call | They ask with `intersect_ray_into` and keep the object that answers, next to the query (`space.rs.tmpl`). The engine test of the services covers hit and result. No gain was measured |
+| §10.6: nothing warned of counted references that keep each other | Warning `FW0045` at the member, through lists, maps, structures and inherited members; weak and stored references end the chain. It names the change to make, it does not apply it. Test `members_that_keep_each_other_are_said` |
+
+**Verification of the corrected tree.** `cargo fmt --all -- --check`, `git diff --check`,
+`cargo lint`, `cargo xtask visual` and `cargo xtask export` passed: 1,291 tests, 0
+failed, 8 ignored. The simulation of the redeploy showed no EXTRA file. In the sandbox:
+the editor built, both exports of the copy of the game printed `blow(50)=150.0`, the
+library was built again from the editor, the literal of `blow` showed its box
+(`literal-in-the-game.jpg`), the combat check read 42 of 47 as before, and the game and
+its addons were as they had been.
+
+The note of the decision record that called every reference an instance id was
+replaced, as §10 asks, after that verification; only documentation changed.
+
+**Known deviation, not changed.** §9.5 also asks that constant `GString` arguments be
+converted once. `StringName` and `NodePath` are; a constant text given to a `GString`
+parameter of the engine is converted at each call.
+
+**Not implemented, outside phase 6 or ruled out by the canon:** the menu entries of
+the advanced debugger (*Watches*, *Call Stack*, *Profiler*) and of GAS_Core, the
+specialized graphs and the interface designer (phase 9), and a colour of their own
+for macros (BP-07), since the canon gives each family one colour.
+
+This review was made by the author; there was no second reviewer.

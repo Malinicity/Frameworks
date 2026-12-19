@@ -1,5 +1,5 @@
-//! Writing the value of an unconnected input: where its node shows it, or in
-//! the Inspector.
+//! Writing the value of an unconnected input or of a literal: where its node
+//! shows it, or in the Inspector.
 
 use super::{GraphTab, Message, Studio, keys};
 use crate::access::button;
@@ -9,8 +9,10 @@ use iced::widget::{
 };
 use iced::{Element, Fill, Rectangle, Task};
 use visual::graph::{
-    Builtin, DataType, Edit, Endpoint, Given, Literal, Node, PinSpec, Revision, ValueType,
+    Builtin, DataType, Edit, Endpoint, Given, Kind, Literal, Node, NodeId, PinSpec, Revision,
+    ValueType,
 };
+use visual::semantic::Symbols;
 
 /// The least room the field takes, however small the graph is drawn.
 const WIDTH: f32 = 132.0;
@@ -18,13 +20,31 @@ const HEIGHT: f32 = 24.0;
 const ROW: f32 = 26.0;
 const LIST_LIMIT: f32 = 220.0;
 
-/// An input whose value is asked for, and where it is on the screen if it was
+/// What a value is written into.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Slot {
+    /// An input nothing is connected to.
+    Input(Endpoint),
+    /// The value a literal node is.
+    Literal(NodeId),
+}
+
+impl Slot {
+    const fn node(self) -> NodeId {
+        match self {
+            Self::Input(input) => input.node,
+            Self::Literal(node) => node,
+        }
+    }
+}
+
+/// A value that is asked for, and where it is on the screen if it was
 /// asked for on the graph.
 #[derive(Clone, Copy, Debug)]
 pub struct Asked {
     pub tab: GraphTab,
     pub revision: Revision,
-    pub input: Endpoint,
+    pub slot: Slot,
     pub area: Option<Rectangle>,
 }
 
@@ -64,7 +84,7 @@ impl Open {
             .padding([3, 5])
             .size(12)
             .width(width);
-        let mut content = column![crate::access::field("Value of the input", field)].spacing(2);
+        let mut content = column![crate::access::field("Value", field)].spacing(2);
         if let Some(error) = self.error {
             let error = text(error).size(11).color(theme::colors().red);
             content = content.push(container(error).padding(5).width(width).style(theme::popup));
@@ -122,18 +142,17 @@ impl Studio {
             self.status = visual::graph::GraphError::StaleRevision.message();
             return Task::none();
         }
-        let node = self.session().graph().node(asked.input.node);
+        let node = self.session().graph().node(asked.slot.node());
         let Some((node, authoring)) = node.zip(self.authoring()) else {
             return Task::none();
         };
-        let Some(ValueType::Data(ty)) = node.input_type(asked.input.pin) else {
+        let symbols = authoring.symbols();
+        let Some((ty, held)) = value_of(symbols, node, asked.slot) else {
             return Task::none();
         };
-        let symbols = authoring.symbols();
-        let held = symbols.resting(node, asked.input.pin);
         if ty == DataType::Boolean {
             let value = Literal::Boolean(held != Some(Literal::Boolean(true)));
-            self.commit(asked.revision, Edit::Give(asked.input, Some(value)));
+            self.write_value(asked.revision, asked.slot, Some(value));
             return Task::none();
         }
         let offered = match ty {
@@ -142,7 +161,8 @@ impl Studio {
                 let cases = cases.into_iter().flatten();
                 cases.map(|case| case.name.clone()).collect()
             }
-            _ if symbols.takes_action(node.kind(), asked.input.pin) => {
+            _ if matches!(asked.slot, Slot::Input(input) if symbols.takes_action(node.kind(), input.pin)) =>
+            {
                 let actions = self.reference.held().map(|held| held.actions.iter());
                 let actions = actions.into_iter().flatten();
                 actions.map(|name| Box::from(name.as_str())).collect()
@@ -194,17 +214,16 @@ impl Studio {
         };
         match parsed {
             Ok(value) => {
-                let Asked {
-                    input, revision, ..
-                } = open.asked;
-                let node = self.session().graph().node(input.node);
-                let same = node.is_some_and(|node| match &value {
-                    Some(_) => symbols.resting(node, input.pin) == value,
-                    None => node.given(input.pin).is_none(),
+                let Asked { slot, revision, .. } = open.asked;
+                let node = self.session().graph().node(slot.node());
+                let same = node.is_some_and(|node| match (slot, &value) {
+                    (Slot::Input(input), Some(_)) => symbols.resting(node, input.pin) == value,
+                    (Slot::Input(input), None) => node.given(input.pin).is_none(),
+                    (Slot::Literal(_), value) => node.literal() == value.as_ref(),
                 });
                 self.given = None;
                 if !same {
-                    self.commit(revision, Edit::Give(input, value));
+                    self.write_value(revision, slot, value);
                 }
             }
             Err(error) => {
@@ -214,6 +233,16 @@ impl Studio {
                 }
             }
         }
+    }
+
+    fn write_value(&mut self, revision: Revision, slot: Slot, value: Option<Literal>) {
+        let edit = match (slot, value) {
+            (Slot::Input(input), value) => Edit::Give(input, value),
+            (Slot::Literal(node), Some(value)) => Edit::Literal(node, value),
+            // A literal is its value: an emptied field leaves it as it was.
+            (Slot::Literal(_), None) => return,
+        };
+        self.commit(revision, edit);
     }
 
     /// The field over the graph, where the value was pressed.
@@ -248,7 +277,8 @@ impl Studio {
             pin: spec.pin,
         };
         let open = self.given.as_ref();
-        if let Some(open) = open.filter(|open| !open.floats() && open.asked.input == input) {
+        let slot = Slot::Input(input);
+        if let Some(open) = open.filter(|open| !open.floats() && open.asked.slot == slot) {
             return Some(row![space::horizontal(), open.view(WIDTH)].into());
         }
         let tab = self.workspace.active;
@@ -258,7 +288,7 @@ impl Studio {
         let ask = Message::Given(Msg::Ask(Asked {
             tab,
             revision,
-            input,
+            slot,
             area: None,
         }));
         let write = button(text(shown).size(12).wrapping(text::Wrapping::None))
@@ -275,6 +305,24 @@ impl Studio {
         });
         let row = row![space::horizontal(), reset, write].spacing(4);
         Some(row.align_y(iced::alignment::Vertical::Center).into())
+    }
+}
+
+/// The type written into `slot` of `node`, and what it holds now.
+fn value_of(symbols: &Symbols, node: &Node, slot: Slot) -> Option<(DataType, Option<Literal>)> {
+    match slot {
+        Slot::Input(input) => {
+            let Some(ValueType::Data(ty)) = node.input_type(input.pin) else {
+                return None;
+            };
+            Some((ty, symbols.resting(node, input.pin)))
+        }
+        Slot::Literal(_) => match node.kind() {
+            Kind::Literal(ty) if Given::admits(ValueType::Data(ty)) => {
+                Some((ty, node.literal().cloned()))
+            }
+            _ => None,
+        },
     }
 }
 

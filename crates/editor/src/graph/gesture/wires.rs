@@ -131,7 +131,7 @@ fn double_click(
     }
 }
 
-/// Ask to write the value of the input at `point`, if one is shown there.
+/// Ask to write the value at `point`, if one is shown there.
 pub(super) fn value_at(
     state: &Interaction,
     view: &GraphView<'_>,
@@ -140,7 +140,7 @@ pub(super) fn value_at(
     bounds: Rectangle,
     shell: &mut Shell<'_, Message>,
 ) -> bool {
-    let Some((pin, area)) = values::hit(view, node, point) else {
+    let Some((slot, area)) = values::hit(view, node, point) else {
         return false;
     };
     let corner = area.position() - Point::ORIGIN;
@@ -148,10 +148,7 @@ pub(super) fn value_at(
     shell.publish(Message::Given(ValueMsg::Ask(Asked {
         tab: view.tab,
         revision: view.revision,
-        input: Endpoint {
-            node: node.id(),
-            pin,
-        },
+        slot,
         area: Some(Rectangle::new(screen, area.size() * state.zoom)),
     })));
     shell.capture_event();

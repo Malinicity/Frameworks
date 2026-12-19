@@ -18,7 +18,7 @@ mod keys;
 mod menu;
 mod run;
 mod settings;
-pub use given::{Asked, Msg as ValueMsg};
+pub use given::{Asked, Msg as ValueMsg, Slot};
 pub use selection::{Combine, Reach};
 pub use wires::{Place, WireAct};
 mod navigate;

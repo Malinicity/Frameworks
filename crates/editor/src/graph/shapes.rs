@@ -161,15 +161,8 @@ pub(super) fn node_geometry(
             theme::colors().text.scale_alpha(opacity),
         );
     }
-    if let Some(literal) = node.literal().filter(|_| text) {
-        let room = (metrics.width - 112.0).max(24.0);
-        label(
-            frame,
-            &fitted_title(values::text(symbols, literal), room, values::SIZE),
-            Point::new(point.x + 12.0, point.y + 39.0),
-            values::SIZE,
-            theme::colors().muted.scale_alpha(opacity),
-        );
+    if text {
+        values::paint_literal(frame, symbols, node, point, opacity);
     }
     for (output, pins) in [(false, node.inputs()), (true, node.outputs())] {
         for (index, spec) in pins.iter().enumerate() {

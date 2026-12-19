@@ -2,7 +2,7 @@ use super::Interaction;
 use crate::graph::GraphView;
 use crate::graph::geometry::{Minimap, NodeHit, anchor, bounds, hit_node, origin};
 use crate::graph::shapes::values;
-use crate::studio::{GraphTab, Message, ValueMsg};
+use crate::studio::{GraphTab, Message, Slot, ValueMsg};
 use iced::advanced::Shell;
 use iced::advanced::widget::operation::Focusable;
 use iced::{Event, Point, Rectangle, Size, Vector, mouse, window};
@@ -335,7 +335,8 @@ fn a_press_on_the_value_of_an_input_asks_for_it() -> Result<(), GraphError> {
         &mut Shell::new(&mut messages),
     );
     let asked = messages.iter().any(|message| {
-        matches!(message, Message::Given(ValueMsg::Ask(asked)) if asked.input.pin == Pin::Left)
+        matches!(message, Message::Given(ValueMsg::Ask(asked))
+            if matches!(asked.slot, Slot::Input(input) if input.pin == Pin::Left))
     });
     assert!(asked);
     Ok(())

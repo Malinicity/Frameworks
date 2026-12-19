@@ -14,10 +14,10 @@ fn ask(studio: &mut Studio, node: NodeId) {
     let asked = Asked {
         tab: studio.workspace.active,
         revision: studio.session().revision(),
-        input: Endpoint {
+        slot: Slot::Input(Endpoint {
             node,
             pin: Pin::Left,
-        },
+        }),
         area: None,
     };
     let _ = studio.update(Message::Given(Msg::Ask(asked)));
@@ -124,15 +124,35 @@ fn a_value_asked_over_an_older_graph_is_refused() -> Result<(), GraphError> {
     let stale = Asked {
         tab: studio.workspace.active,
         revision: studio.session().revision(),
-        input: Endpoint {
+        slot: Slot::Input(Endpoint {
             node,
             pin: Pin::Left,
-        },
+        }),
         area: None,
     };
     let _ = studio.update(Message::Declare(Act::Create(NewSymbol::Member)));
     let _ = studio.update(Message::Add(Kind::Branch));
     let _ = studio.update(Message::Given(Msg::Ask(stale)));
     assert!(studio.given.is_none());
+    Ok(())
+}
+
+#[test]
+fn the_value_of_a_literal_is_written_on_its_node() -> Result<(), GraphError> {
+    let (mut studio, node) = placed(Kind::Literal(DataType::Float))?;
+    let asked = Asked {
+        tab: studio.workspace.active,
+        revision: studio.session().revision(),
+        slot: Slot::Literal(node),
+        area: None,
+    };
+    let _ = studio.update(Message::Given(Msg::Ask(asked)));
+    write(&mut studio, "4");
+    let _ = studio.update(Message::Given(Msg::Commit));
+    assert!(studio.given.is_none());
+    let literal = |studio: &Studio| studio.session().graph().node(node)?.literal().cloned();
+    assert_eq!(literal(&studio), number("4"));
+    let _ = studio.update(Message::Undo);
+    assert_eq!(literal(&studio), number("0"));
     Ok(())
 }
