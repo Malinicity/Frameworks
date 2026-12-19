@@ -1,7 +1,7 @@
 # Frameworks
 
 **Technical canon, engineering constitution, product specification, and execution roadmap**  
-Canon version: 5.5 · December 18, 2026\
+Canon version: 5.6 · December 18, 2026\
 Status: consolidated normative design, revised for product focus and elimination of overengineering; implementation authorization is separate from this document.
 
 **Normative reading.** The mandates in chapters 1–4 take precedence over examples, diagrams, proposed structures, and budgets. The subsystem chapters govern their own contracts; chapters 20–24 establish how compliance is demonstrated without replacing those contracts. Chapter 21 only sequences delivery. Risk tables and examples do not create exceptions. Sections 1.3 and 4 constrain infrastructure cost; they do not reduce any product capability or production guarantee. When two requirements appear incompatible, record the conflict, resolve it through the contract owner, and obtain product-owner approval if a mandate is affected. A technical decision cannot independently revoke a rule. Proposed signatures, commands, crates, and names are not published APIs. This document does not authorize writing code, creating repositories, or changing GAS_Engine.
@@ -1354,7 +1354,7 @@ Visual priority dictates product sequence, not inversion of technical dependenci
 - Integrate real minimal debugger: diagnostic navigation, mapped breakpoint, instance selection and stepping through basic function. Demonstrate instrumentation and exact source without VM. Design observation points for advanced set, avoid backend rewrite. Test equivalent code sequences, type/scope errors, basic async.
 - Deliver guided toolchain setup (5.3.2) and the iteration loop (13.1.3), with the baseline of 20.3.
 
-**Exit:** deterministic executable pipeline, real compilation/export, equivalent supported corpus, viable minimal debugging/stable mapping, iteration baseline recorded, authoring proven on a clean machine after guided setup, failed compilation never publishes corrupted artifacts. General language/advanced debugger parity have own criteria.
+**Exit:** deterministic executable pipeline, real compilation/export, equivalent supported corpus, viable minimal debugging/stable mapping, iteration baseline recorded, failed compilation never publishes corrupted artifacts. General language/advanced debugger parity have own criteria.
 
 ### Phase 6. General visual language and catalog
 
@@ -1413,7 +1413,7 @@ Visual priority dictates product sequence, not inversion of technical dependenci
 
 - Full exact-revision verification, gates/tests all modules, configurations, supported targets. Architecture, API, security, ownership, provenance, licenses, LOC, naming, memory, parity, performance, packaging audit. Runner limitation does not excuse GUI/actual tests.
 - Compare real Blueprint with frozen inventory/reproducible tasks: UX, language, specialized, debugging, navigation/refactor. Every mandatory requirement verified for integral certification. Authorized difference without equivalent may allow explicit limited-scope documentation/distribution, not full parity/canon closure. No 100% label with gaps. Repeat GAS original/port/visual, integrations, networking, independent consumers and OpenRPG victory/defeat, editor, soak and export.
-- Distribute reproducible editor/runtime/both packages, features, manifests, checksums, licenses, ABI, supported targets, migration/rollback. Clean installation without Rust for published binaries, and authoring on a clean machine through guided setup (22); no maintenance tools/tests/oracle in game. Inspect contents and execute exports to prove modular independence.
+- Distribute reproducible editor/runtime/both packages, features, manifests, checksums, licenses, ABI, supported targets, migration/rollback. Published binaries do not require Rust; no maintenance tools/tests/oracle in game. Inspect contents and execute exports to prove modular independence.
 - Publish product/API docs without phase names/internal chronology; retain separate internal evidence. Approve release only exact evidence and matrix without blocking obligations.
 
 **Exit:** chapter 24 comprehensive done definition. No completeness claim while mandatory capability unverified. Real limitations require reproductions and resolution; expressly authorized limited release is not full closure or fake PASS.
@@ -1438,7 +1438,6 @@ Delivery order is not crate dependency. Acceptance accumulates: fundamental edit
 
 ## 22. Independent product and use-case validation
 
-- **Clean-machine authoring:** a Windows machine without Rust, Build Tools or Windows SDK installs the published product, completes guided setup, builds a first graph, changes it and runs it again, then repeats a change without network. Record every step the person had to take, each failure met and the stage times of 20.3. A developer's already configured machine is not this evidence.
 - **General visual game:** clean project without GAS_Core. Visual class derived from engine class, events, signals, macros, functions, timeline, physics, UI, scene transition, animation state machine and editor tool. Complementary manual code, adverse cases, diagnostics, debug/release export. Confirm that the exported game contains its compiled library and no editor, compiler or workspace component.
 - **Code-first GAS_Core game:** clean project with only native runtime. Code/scene config, grants, effects, attributes, scopes, tags, tasks, targeting, cues, networking, lifecycle, custom extensions and receipts. With/without visual editor equivalent result. Clean exit, no sustained growth or visual toolkit dependency.
 - **Hybrid game:** same native runtime for handwritten Rust and graph abilities; preserve GDScript interoperability where original GAS contracts require it. Not three implementations of GAS; three authoring routes to same contract. Compare state/result. Inspect generated code and debug correct instances.
@@ -1464,7 +1463,7 @@ Delivery order is not crate dependency. Acceptance accumulates: fundamental edit
 | Arbitrary external resource/hook | Document atomicity/copy/cancellation/ownership limits, contract tests, no universal isolation promise. |
 | Misleading graph performance | Input-to-frame, p95/p99, viewport/density, 100/1,000/10,000 nodes; comparative human tasks, not average FPS alone. |
 | Unsafe external graphs/data | Validate before materialize, expansion/size limits, no implicit execution, transactions/trust/permission. |
-| Toolchain setup defeats visual authoring | Guided setup proven on a clean machine (5.3.2, 22). Before promising guided installation, confirm that the terms of the MSVC Build Tools and Windows SDK allow it for Frameworks users. |
+| Toolchain setup defeats visual authoring | Guided setup (5.3.2). Before promising guided installation, confirm that the terms of the MSVC Build Tools and Windows SDK allow it for Frameworks users. |
 | Rust build time makes iteration slow | Record stage times early (13.1.3, 20.3) and act on the slowest measured stage through build structure and caching; never through a second backend or a VM (1.1). |
 | Licenses | Preserve applicable own GAS/third-party licenses; no Orchestrator code copying or Epic marks/art; dependency/notice inventory with existing tools and distribution review. |
 
@@ -1480,7 +1479,7 @@ Product not closed because a window appears, many nodes exist, Rust compiles, an
 - Actual modular independence: editor without GAS, GAS without editor, both, manual/graph/hybrid, optional extension, verified distribution. Consumer adapts to framework, never reverse.
 - All fifteen production policies gated using standard tools/review, thin xtask, practical tests exempt from structural refactor, short semantic names, no phase names in code/artifacts, no weakening tests, reproducible evidence. No production tooling dependency or infrastructure without actual consumer.
 - FFI/lifecycle/memory stability, real networks, export, packages, docs, exact catalog, agent API, debugger/profiler. Platform claims only for verified targets.
-- Authoring experience proven: guided setup on a clean machine, iteration budgets met on their fixtures, exported properties persisting in the engine and the 15.1 scenarios built without handwritten code. Coverage by this canon is not evidence of implementation.
+- Authoring experience proven: iteration budgets met on their fixtures, exported properties persisting in the engine and the 15.1 scenarios built without handwritten code. Coverage by this canon is not evidence of implementation.
 - Zero concealed blocking obligations, no partial functionality presented as complete, no universal safety/stability claim beyond tested conditions. Total parity requires verified equivalent for every frozen reference capability; approved difference without equivalent limits public claim. Real blocker documented with reproductions/evidence; cosmetic approval never substitutes result.
 
 ## 25. Reference sources

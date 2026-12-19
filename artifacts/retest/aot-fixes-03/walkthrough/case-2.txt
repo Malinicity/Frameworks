@@ -1,0 +1,12 @@
+Case 2: a provider and a consumer (the consumer imports class Stats), both open
+
+1. Consumer compiled: "Compiled".
+2. Provider's Boolean literal changed from true to false, not saved: provider
+   "Modified", consumer "Stale".
+3. Run from the consumer: built from the open documents, game output ARMED=false
+   (the new value).
+4. Provider saved and closed, consumer compiled: "Refused",
+   FC0001: A class is imported from a document that was not supplied to the compiler.
+5. Run in that state: refused with the same error; no build or Godot process was
+   started, so the previous result was not activated (case-2-import-missing.jpg).
+6. Provider reopened, consumer compiled and run: game output ARMED=false.

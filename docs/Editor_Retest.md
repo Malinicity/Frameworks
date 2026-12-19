@@ -1,5 +1,7 @@
 # Native editor remediation — evidence and acceptance ledger
 
+**Evidence removed (2026-12-18).** At the owner's request, everything under `artifacts/` except `artifacts/retest/aot-fixes-03/` was deleted. The paths that earlier sections name are still in git history at revision `54a7051`.
+
 **Status: stabilization closed on the local tree (2026-12-16).** See [Closing stabilization session](#closing-stabilization-session-2026-12-16) for the current results, gates and open items. Sections above it are the historical ledger and describe earlier trees.
 
 ## Baseline and environment
@@ -1816,3 +1818,234 @@ State of the implementation against them, looked at while writing and not audite
 - A warm debug Cargo build of the generated performance crate (6,069 lines) took 1.25–1.29 s after a one-literal change and 36 s the first time with release dependencies present (`followup/iteration.txt`). This is Cargo alone: no generation, load proof, activation or engine start, and not the baseline 20.3 asks for.
 
 Next action: record the iteration baseline of 20.3 before any work on those obligations.
+
+## AOT fixes 03: authoring environment, diagnostics and measurement (2026-12-18)
+
+Initial revision: `54a70511328a71562d3e04f4dc43b836a6ce9d58`, the design base of the order, with a clean tree. Evidence: `artifacts/retest/aot-fixes-03/`. Nothing is committed.
+
+### Changes
+
+- **Instrumentation (order 2.1).** A build tells how long each of its parts took; the editor writes them by request when `FRAMEWORKS_TIMINGS` names a file. `studio/build/tests/iteration.rs` drives the editor's own pipeline until the game says it is ready (`#[ignore]`, run on request).
+- **Detection and effective environment (order 5).** `builder/src/environment/` resolves the engine, the pinned toolchain, the Microsoft linker and Windows SDK and proves them by linking a program. Cargo, rustc and the linker are absolute; a configuration that could change the library is refused; every game crate gets the approved lockfile byte for byte and builds `--locked --offline`.
+- **Guided setup (order 6).** Preferences has an *Authoring environment* section. The two commands the editor runs (`rustup toolchain install … --profile minimal`, `cargo fetch --locked`) need consent; the rest opens official pages. *Ready* is said only after a library was built, loaded and called by the engine under the same identity.
+- **Diagnostics (order 7).** A lack of the machine is a typed store error, told in the order's words without blaming a node. A native failure with nothing to point at checks the machine once. The Output panel offers *Set up authoring*. Copied diagnostics carry neither the user folder nor URL credentials.
+- **Paired performance protocol (order 3).** 100 samples per side in ABBA/BAAB blocks, at least 1 ms per sample, the pinned processor verified and recorded, a file per run and both ratios told against their limits. The harness compiles and pins (processor 2); it has not measured anything yet.
+
+### Defects reproduced and fixed
+
+- The cancellation test waited 300 s when the build ended before rustc started, and said only that it was not canceled. It now stops waiting when the build ends and prints why. The failure that showed it was `CARGO_BUILD_JOBS` set to an empty string by the shell that ran it, which Cargo refuses; no product code was wrong.
+- An answer that no longer counted (canceled build) still marked the operation as blocked by the machine.
+- A recheck that was canceled was told as a generic native failure.
+- `environment.rs` passed 450 lines during the work and was split (`tools.rs`; the configuration functions moved to `config.rs`).
+- The export test read its consumer fixtures from `artifacts/`; they are now under `crates/builder/tests/export/` with the personal template paths removed.
+- Preferences kept saying *Ready* after a build found the machine short.
+- The free disk space was warned about but never shown, against order 5.2 step 7.
+- Consent was not recorded: the log now keeps the agreed command, with its version, for that setup only.
+- The large iteration fixture could not be built (200 functions in a document that holds 64 graphs) and, once it fitted, filled all 64, so the structural change had no room. It now adds its nodes to the probe function.
+
+### Focused verification
+
+`cargo test -p editor` (`studio::authoring`, the lack tests and the fixture sizes): 21 passed. `cargo test -p builder --lib --test environment --test store`: 38, 3 and 7 passed. Real link, real offline resolution and real load proof on this machine; no mocks of them.
+
+### Iteration with the game window (exploratory)
+
+With the protocol's window (minimized, never focused) a warm logic change does not meet the 5 s target of canon 20.3: medium Debug took 11.9 s (one sample), of which the build, activation and installation are 3.0 s; the rest is the time from launching Godot to its `_ready`. An earlier small Debug run of five samples gave p95 10.5 s with the same shape. Headless runs of the same pipeline, taken while the machine was in use and outside the protocol, took 5.1 s. Evidence: `iteration/window-*.txt`, `iteration/reference-*`.
+
+Hypothesis, not confirmed: Run starts the game under the native debugger without `_NO_DEBUG_HEAP`, so Windows gives it the debug heap.
+
+**Confirmed.** The same single sample with `_NO_DEBUG_HEAP=1` in the environment took 3.85 s instead of 11.9 s: launch to `_ready` went from about 9 s to 0.8 s (`iteration/window-medium-logic-normal-heap.txt`). Run now starts the game with that variable (`debugger/src/session.rs`; test `the_debugged_process_keeps_the_normal_heap`, seen failing first). The debugger's breakpoints and stepping do not use the debug heap.
+
+### Allocations and strings
+
+Reviewed at the owner's request. The path from launch to `_ready` holds no avoidable work of consequence: the debugger returns on each event as it arrives (it resolves the expected library path again for every loaded DLL, a cost of milliseconds, left as it is). Fixed in this intervention's own code, with no change of behaviour: the Preferences section copied text on every redraw; the timing stages and request endings were loose strings that the harness compared; the validated Cargo environment was assembled in three places; two lists named the same kit variables.
+
+### Reuse, activation and recovery (order 9)
+
+| Scenario | Evidence |
+|---|---|
+| Same content and environment | `a_program_built_again_after_another_is_built_from_its_own_sources` (reused, no Cargo); iteration `none` |
+| Layout only | `showing_a_document_differently_keeps_it_compiled_and_changing_it_does_not`; iteration `layout` (no Cargo) |
+| Literal or import changed | iteration `logic`; `two_programs_built_at_once_in_one_store_keep_their_own_results` |
+| Back to earlier content (A, B, A) | `a_program_built_again_after_another_is_built_from_its_own_sources` |
+| Profile, engine, lockfile or toolchain changed | `a_build_is_identified_by_its_meaning_contract_profile_lockfile_and_environment` |
+| Damaged library or manifest | `a_modified_or_truncated_library_is_not_trusted_activated_or_installed`, `a_lost_or_damaged_receipt_falls_back_only_to_an_admitted_generation` |
+| Cancel before the gate | `a_cancelled_build_publishes_nothing`, `cancelling_a_build_that_is_compiling_leaves_no_compiler_running` |
+| Project or document changed during work | `an_answer_for_a_document_that_changed_is_not_kept_even_when_it_is_changed_back`, `a_build_asked_before_the_profile_or_the_engine_changed_is_superseded` |
+| Cut during publication or installation | `a_cut_after_any_publication_is_repaired_by_the_next_installation`, `a_first_installation_cut_anywhere_can_be_made_again` |
+| Two processes on one project | `project_replacement_is_rejected_and_the_session_owns_its_lock` |
+| A machine that cannot build | `a_program_built_again_after_another_is_built_from_its_own_sources` (environment error, active generation intact) |
+| Offline after setup | every build runs `--locked --offline`; iteration `logic` reads the new value from the game. A disconnected network was not tried |
+
+The row "cancel after the gate" (Cancel Build does not revert; Stop suppresses or ends the game) keeps the behaviour of the previous intervention and its tests; it was not exercised again on its own.
+
+### Residual walkthrough (order 3): first NOT_RUN, run later
+
+| Case | State when this was written |
+|---|---|
+| 2 import, 3 project change, 5 modal exit, 6 Branch/Switch, 7 macro and instances, 8 foreign addon, Continue shows Running | NOT_RUN: they are observed in the real interface, which needs the owner's permission to take control of the desktop |
+
+The owner gave that permission afterwards; the results are under *Walkthrough, second part*.
+
+### Clean machine (order 9, canon 22): NOT_RUN
+
+No second Windows machine without authoring tools is available. The development machine does not certify it.
+
+The product owner removed this requirement afterwards (canon 5.6); see *State at hand-over*.
+
+### Final gates, first run on the finished tree
+
+`cargo xtask visual` (engine variable removed), `cargo lint` and `cargo build --locked -p editor` exited 0. `cargo test --locked --workspace --all-features` exited 101: 1074 passed, 2 failed, 2 ignored.
+
+- `a_breakpoint_stops_before_the_node_acts_and_step_and_continue_follow`: `NoSymbols("... (os error 0)")`. A test reproduced that exact error: a process given the handle of an ended one, loading its library at the same address, was refused because the symbols of the first were never released. The session now releases them when it ends (`sys/symbols.rs`; test `a_handle_used_again_loads_the_library_as_the_first_time`, seen failing first). That this is what happened in the failed run is an inference from the identical error.
+- `a_cut_after_any_publication_is_repaired_by_the_next_installation`: `Access is denied (os error 5)`. The installation code is unchanged by this intervention and the test passed in the previous full run. Not yet explained.
+
+### Generated against handwritten Rust (order 2, canon 20.3/20.4 runtime): PASS
+
+Two full independent tables, one after the other, 100 rounds per series, Release, pinned to logical processor 2, i7-14700F, Windows "Balanced" plan. No editor, engine or other test was running. The League of Legends client of the owner was open and idle; it was not closed. Evidence: `artifacts/retest/aot-fixes-03/perf/`.
+
+| Series (limits p50 1.05, p95 1.10) | Table 1 p50 / p95 ratio | Table 2 p50 / p95 ratio |
+|---|---|---|
+| poly | 0.994 / 1.026 | 1.003 / 1.002 |
+| count | 1.007 / 0.962 | 1.000 / 1.003 |
+| calls | 1.021 / 1.005 | 1.024 / 1.050 |
+| fill 1k | 0.993 / 1.017 | 1.000 / 1.030 |
+| fill 10k | 1.003 / 1.053 | 0.998 / 1.012 |
+| control: calls without the contract | 3.213 / 3.191 | 3.217 / 3.140 |
+| control: fill 10k same error type | 1.004 / 1.006 | 1.015 / 0.978 |
+| control: fill 1k without the checks | 0.977 / 1.007 | 0.982 / 0.992 |
+| control: fill 10k without the checks | 1.017 / 1.062 | 1.016 / 1.025 |
+
+The five series that compare equivalent checks are within both limits in both tables, so no third table was taken. The four controls keep the unequal handwritten sides so that the price of the contract and of the checks stays visible; `calls without the contract` is that price. Allocations are equal on both sides: none for `poly`, `count` and `calls`; 9 per call of `fill 1k` and 13 per call of `fill 10k`.
+
+### Intermittent installation test
+
+Repeating `builder`'s unit tests 60 times failed once, in the same test, with `Cannot create a file when that file already exists (os error 183)`: the test names its temporary folder after the process id, never removes it, and 417 such folders had piled up, so a reused process id collided with one. The two helpers that did this now take the next free name (`install/tests.rs`, `probe/load/tests.rs`); no product code changed. The first failure, `Access is denied (os error 5)`, did not reappear and remains unexplained. The owner stopped further mass repetition.
+
+### Warm iteration with the game window (order 8, canon 20.3): within budget, reduced sample
+
+The maintainer set four samples in total instead of the 20 per class of the specification, so this shows the order of magnitude and is not a certified p95. Medium fixture, Debug, normal heap (`iteration/window-medium-four-samples.txt`):
+
+| Class | n | total p50 | slowest | Budget |
+|---|---:|---:|---:|---:|
+| logic | 2 | 3943 ms | 4029 ms | 5 s |
+| structural | 2 | 3885 ms | 3931 ms | 15 s |
+
+Only medium Debug is covered. Release and the large fixture have the exploratory headless figures above and no acceptance.
+
+### Memory and allocations
+
+One reading each (`memory.txt`), i7-14700F, RTX 4080 SUPER:
+
+| Process | Private bytes | Working set | Dedicated GPU |
+|---|---:|---:|---:|
+| Editor, debug build, sample document, 20 s idle | 292 MiB | 190 MiB | 124 MiB |
+| Game (medium fixture) in its window, Godot editor binary, 5 s | 735 MiB | 508 MiB (peak 529) | 96 MiB |
+| Godot headless, empty project | 60 MiB | 98 MiB | not measured |
+| Godot headless, medium fixture with its library | 60 MiB | 103 MiB | not measured |
+
+The library (3.9 MB on disk) added about 5 MiB of working set headless and nothing measurable to private bytes. That the rest of the windowed figure belongs to Godot and its renderer is an inference: an empty project was not run with a window. The canon sets no memory budget. Peak memory of the build (rustc) was not measured.
+
+Allocations: generated code allocates as much as the handwritten equivalent (none per call in `poly`, `count` and `calls`; 9 and 13 per call filling 1k and 10k items). Replaying frame history allocates nothing (`visual/tests/frame.rs`). Allocations of the editor's drawing and input paths were not measured.
+
+### A real game: OpenRPG
+
+A clone of the `godot-open-rpg_GAS_Engine` branch (GDScript, with the GAS_Engine and Dialogic addons) was used as a sandbox: Frameworks was copied into it, everything was run there, and nothing was fixed there.
+
+Before Frameworks, on Godot 4.8: the game's combat check passed 47/47, and its main scene reported five script errors inside the Dialogic addon (theirs, not ours).
+
+With Frameworks, from its editor:
+
+| Step | Result |
+|---|---|
+| Run, Debug | The library is built and installed; the game prints what the Rust function answers |
+| Breakpoint on a Print node, then Continue, then Stop | Stopped before the node (`functions.rs:10`); Running after Continue; both strings printed |
+| Files of the game | Only `frameworks_generated/` and the extension list were written; the addons are untouched (SHA-256 before and after) |
+| Export, Debug | The exported executable loads the library and runs, with no script error |
+| Run, Release | Built and run; the editor says breakpoints need a Debug build |
+| Recovery | After the editor was killed, it offered the unsaved document back (Recover, Keep both, Discard) |
+
+**Combat changed by a graph: PASS.** A function `blow(base)` answers `base * 3` and prints a line; the game's own damage ability asks it for the bite of every hit (three lines added to the game, none to an addon). The combat check then reads 42/47: a hit of 30 became 70 (attack 10 plus 20 × 3), and the five checks that fail are the ones that expect the old damage (`artifacts/retest/aot-fixes-03/openrpg/combat-with-blow.txt`). The graph was written with the model's authoring operations, not drawn by hand in the editor, which opened, compiled, installed and ran it.
+
+**Fixed: the linker's notice was shown as a warning.** Microsoft's linker names the import library it writes for every DLL, and rustc reports it under `linker_messages`. `builder/src/report.rs` now drops a message that is only that notice (one line naming the `.dll.lib` and the `.dll.exp`, in any language); anything else the linker says is still shown. The test `the_notice_of_an_import_library_is_not_a_warning` failed first; the builder's 40 library tests, format and Clippy for `builder` pass, and the Output panel no longer shows it.
+
+Limits found, not changed:
+
+- A breakpoint on a function's entry or Return node has no statement to stop at; Run says "no executable line for this node".
+- The installed descriptor names one library for both `windows.debug` and `windows.release`, so an export ships whichever profile was built last.
+- A graph cannot reach the game's objects: the game has to call the generated function.
+
+**Release export of this game: PASS.** Export exited 0, the exported library is byte-identical to the installed Release one, and the exported executable prints what the graph prints and answers `blow(50)=150.0`, with no script error.
+
+**The game again, on the final code: PASS.** After the last fix (CR LF exports) and the closing gates, the sandbox, whose sources equal these but for test aids, ran the game once more: breakpoint, Continue and Stop in Debug; the combat check (42/47, the same five); Run in Release; Debug and Release export, each run; the addons unchanged (`artifacts/retest/aot-fixes-03/openrpg/final-code.txt`).
+
+### Walkthrough, second part (order 3)
+
+Two disposable projects, A (with a GDExtension that is not ours and registers nothing) and B, and a document with branches, a switch, a macro expanded twice and a class. The preference names A and `FRAMEWORKS_PROJECT` names B.
+
+**Fixed: no class compiled in a checkout that ends lines with CR LF.** Found by the first Run of the class document: `error: method cancel_waits is never used`. `emit::library` replaced the marker `// @exports` together with a line feed; a template checked out as CR LF did not match, the generated crate had no `pub use`, and with warnings denied every class was dead code. The marker is now matched without its line end and `.gitattributes` pins `*.tmpl` to LF. `a_class_is_exported_by_the_generated_library` failed first in such a checkout; the compiler's tests, format and Clippy for `compiler` pass.
+
+| Case | Result |
+|---|---|
+| Continue after a stop | PASS: the status bar and the Debugger show Running |
+| 3, project changed while building | PASS: the request reads "Superseded" and nothing is installed or launched in A or in B; a new Run builds, installs and runs B only (`artifacts/retest/aot-fixes-03/walkthrough/case-3.txt`) |
+| 2, imports between two open documents | PASS: the consumer reads "Stale" after the provider changes, Run prints the new value, without the provider it is refused (FC0001) and nothing runs, and it works again once reopened (`case-2.txt`) |
+| 5, the game ends while Preferences is open | PASS: the dialog keeps the focus, the run state ends, and the next Run works (`case-5.txt`) |
+| 6, Branch and Switch | PASS: eight stops on heads and bodies, each on its own node, none false (`case-6.txt`) |
+| 7, macro and instances | PASS: both expansions stop with their origin; Step Over, Into and Out land where they should; a filtered breakpoint passes over the other instance (`case-7.txt`) |
+| 8, a GDExtension that is not ours | PASS: its entry is intact, only ours is added, no process is left, files unchanged (`case-8.txt`) |
+
+The evidence named above is under `artifacts/retest/aot-fixes-03/walkthrough/`. The breakpoints were driven without bringing the editor to the front, except once after it was relaunched, which the owner allowed.
+
+Debugger limits found, not changed:
+
+- A method that never reads its instance has no receiver to filter by: no instance is listed and its breakpoints stop for every instance.
+- While stopped, the instance list sits below the visible part of the Debugger panel. It was read while the game was running; scrolling the panel with a mouse was not tried.
+
+### Release editor for the clean machine (order 10): prepared, not walked
+
+`cargo build --locked -p editor --release` exited 0. The folder `target/package/frameworks-editor/` (ignored by git) holds the editor, the licence and third-party notices, the licence texts of 146 of the 173 crates it is built from, what it requires, and SHA-256 sums (`artifacts/retest/aot-fixes-03/release-editor.txt`). It needs the Visual C++ redistributable (`VCRUNTIME140.dll`).
+
+It is for the owner's own machines, not for distribution: 27 crates ship no licence text, the Chromium notice that `THIRD_PARTY.md` requires is missing, and the binary embeds this machine's source paths, user name included.
+
+The requirement it was built for no longer exists (below), so nothing is waiting on this folder.
+
+### State at hand-over (order 12)
+
+Sources, without `artifacts/` and this file: SHA-256 `0e989bc1e4d6506ad422e38ba6e4197f2bdc07fde054b35bc9fe7ce177e90f1b` of `git diff HEAD` (no line-end conversion) followed by the sums of the 26 untracked files; 37 tracked files changed (+947, -280). No Rust file passes 450 lines.
+
+**Closing gates of order 11: PASS on this tree** (`artifacts/retest/aot-fixes-03/gates.txt`). The one earlier full run had two failures (above) and production code changed after it, so each gate was run once more, when the owner authorized it: `cargo fmt --all -- --check`, `git diff --check`, `cargo xtask visual`, `cargo lint`, `cargo build --locked -p editor` and `cargo test --locked --workspace --all-features --no-fail-fast` all exited 0. The suite: 39 targets, 1080 passed, 0 failed, 2 ignored; it includes the Debug and Release export of the corpus.
+
+| Order | State |
+|---|---|
+| 1 Preparation | PASS (`preparation.md`) |
+| 2 Iteration baseline and acceptance | INCONCLUSIVE: 4 warm samples of medium Debug within budget, not the 20 per class; Release and large only exploratory |
+| 3 Runtime p95 | PASS, two tables |
+| 4 Residual walkthrough | PASS, cases 2, 3, 5, 6, 7, 8 and Continue |
+| 5 Toolchain detection | PASS on this machine |
+| 6 Guided setup | Implemented and tested; installing components that are really missing was never run (it belonged to order 10's machine) |
+| 7 Diagnostics | PASS by test |
+| 8 Optimization | PASS: debug heap, 11.9 s to 3.85 s, launch to `_ready` about 9 s to 0.8 s (one sample each) |
+| 9 Reuse, activation, recovery | PASS by test; a disconnected network was not tried |
+| 10 Clean machine and offline | REMOVED by the product owner; never run |
+
+| Canon | State |
+|---|---|
+| 5.3.2 | PASS for detection, consent, link and load; installing missing components never run |
+| 13.1.3 | PASS (walkthrough, OpenRPG) |
+| 20.3/20.4 runtime | PASS |
+| 20.3/20.4 iteration | INCONCLUSIVE, accepted as it is by the maintainer |
+| 21 compiler | PASS: pipeline and corpus in the full suite, export, debugger and recovery |
+| 22 clean authoring | REMOVED from the canon (5.6) by the product owner; never run |
+| 13.3.1 / 15.1 | PENDING |
+
+**Clean-machine requirement removed (2026-12-18).** The product owner: there is no second PC for now, so the requirement is eliminated. The canon is now 5.6: the proof on a clean machine is gone from the Phase 5 exit, the Phase 11 distribution, chapter 22, the risk table and the definition of done; guided setup and binaries that need no Rust stay as product requirements. Order 10 of the specification no longer applies. The specification asks not to change the canon; this later instruction of the owner supersedes it for this point.
+
+**CLOSED by the product owner's decision (2026-12-18)**, asked with these three limitations stated, which stay open as facts:
+
+- Item 2 is not a PASS. Iteration has the 4 samples the maintainer set, not the 20 per class of the specification, so it certifies no p95.
+- Installing components that are really missing was never run.
+- `Access is denied (os error 5)`, seen once, has no explanation.
+
+The specification reserves CLOSED for every mandatory criterion passing plus approval; this closure is the maintainer's exception to that for the first two points. The source identity above was taken before the canon edit; only documentation changed after the gates ran.
+
+Unexplained: `Access is denied (os error 5)`, seen once in `a_cut_after_any_publication_is_repaired_by_the_next_installation`; it passed in the last full run.

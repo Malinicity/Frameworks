@@ -3,7 +3,7 @@
 use super::dock::{scroll, visible_rows};
 use super::property;
 use crate::studio::build::{Line, Msg, Target};
-use crate::studio::view::{flat, icon_action};
+use crate::studio::view::{action, flat, icon_action};
 use crate::studio::{DOCK_SCROLL_ID, DockTab, Message, Studio};
 use crate::{icons::Icon, theme};
 use builder::Level;
@@ -115,6 +115,10 @@ impl Studio {
             ),
         ]
         .spacing(6);
+        if self.authoring.blocked.is_some() {
+            let open = Some(Message::Authoring(crate::studio::authoring::Msg::Open));
+            entries = entries.push(action("Set up authoring", open).padding([4, 10]));
+        }
         for held in &self.build.lines {
             entries = entries.push(output_line(held));
         }

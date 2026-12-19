@@ -1,0 +1,9 @@
+Case 5: the game ends on its own while Preferences is open
+
+The test project quits 20 s after start.
+1. Run; Preferences opened while the game was running.
+2. The game ended (exit code 0) with the dialog still open: the dialog kept the
+   focus, the editor showed "Not running", no Godot process was left
+   (case-5-game-ended-under-preferences.jpg).
+3. Dialog canceled, Run again: built, installed and started; game output
+   FOREIGN_LOADED and PROJECT A; the game quit on its own; no Godot process left.

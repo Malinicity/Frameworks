@@ -1,0 +1,25 @@
+frameworks-document 3
+catalog core 1
+document 00000000000000000000000000009001
+graphs next=2
+symbols next=2
+function 0 graph=1
+output 1 "value" i64 0
+end function
+graph 0 "Main"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 1 "probe"
+counters nodes=3 edges=2 frames=0
+node 0 entry=0 character
+node 1 return=0 character
+node 2 literal-i64 character value 7
+edge 1 2.value -> 1.p1
+edge 2 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 300 0
+place 2 600 0
+end graph
+end document

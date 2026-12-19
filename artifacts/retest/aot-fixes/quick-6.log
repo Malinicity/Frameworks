@@ -1,8 +1,0 @@
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
-     Running unittests src\lib.rs (target\debug\build\builder/1a97033f77452a65\out\builder-1a97033f77452a65.exe)
-
-running 1 test
-test probe::load::tests::a_variant_result_does_not_satisfy_a_void_contract ... ok
-
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 23 filtered out; finished in 1.02s
-

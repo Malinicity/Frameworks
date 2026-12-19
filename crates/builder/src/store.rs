@@ -9,6 +9,7 @@
 mod activation;
 mod build;
 
+use crate::environment::{Finding, Refusal};
 use crate::manifest::{self, Manifest};
 use crate::paths;
 use crate::report::Report;
@@ -17,6 +18,7 @@ use compiler::{Fnv, Generated};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 pub use activation::{CommitGate, Recovery};
 #[cfg(test)]
@@ -37,6 +39,17 @@ pub enum StoreError {
         report: Report,
         stderr: String,
     },
+    /// The machine lacks what a build needs; nothing was built.
+    Environment(Vec<Finding>),
+}
+
+impl From<Refusal> for StoreError {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::Lacks(findings) => Self::Environment(findings),
+            Refusal::Failed(failure) => Self::Cargo(failure),
+        }
+    }
 }
 
 impl From<io::Error> for StoreError {
@@ -126,12 +139,25 @@ impl Generation {
     }
 }
 
+/// How long the parts of one build took. A part that did not happen is absent.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Spent {
+    /// Checking the environment, writing the crate and looking for a
+    /// generation to reuse.
+    pub prepare: Duration,
+    /// Cargo's build; absent when a generation was reused.
+    pub cargo: Option<Duration>,
+    /// Loading the library in the engine and, for a new one, publishing it.
+    pub proof: Option<Duration>,
+}
+
 #[derive(Debug)]
 pub struct Built {
     pub generation: Generation,
     pub report: Report,
     /// Whether an identical source had already produced this generation.
     pub reused: bool,
+    pub spent: Spent,
 }
 
 pub struct Store {
@@ -145,6 +171,9 @@ pub struct Store {
 const LOCK: &str = "store.lock";
 /// Held by the one build that writes crates and fills the build directory.
 const BUILD_LOCK: &str = "build.lock";
+/// The dependencies of every generated crate, resolved once and shipped: no
+/// build resolves its own.
+pub(crate) const APPROVED_LOCK: &str = include_str!("environment/approved.lock");
 
 /// The identity of a source: what the directory of its crate is named by, and
 /// so what the debug symbols of its library say about their files.
@@ -345,6 +374,14 @@ impl std::fmt::Display for StoreError {
             Self::Rejected(said) => {
                 out.write_str("the engine did not accept the built library\n")?;
                 out.write_str(said)
+            }
+            Self::Environment(findings) => {
+                out.write_str("this machine cannot build the game library")?;
+                for finding in findings {
+                    out.write_str("\n")?;
+                    out.write_str(&finding.detail)?;
+                }
+                Ok(())
             }
             Self::Cargo(Failure::Cancelled) => out.write_str("the build was cancelled"),
             Self::Cargo(Failure::Process(error)) => out.write_str(&error.to_string()),

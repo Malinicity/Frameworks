@@ -15,7 +15,9 @@ use std::io;
 use std::path::PathBuf;
 
 mod symbols;
-pub use symbols::{address_of, function_at, line_at, local, symbols_load, symbols_start};
+pub use symbols::{
+    address_of, function_at, line_at, local, symbols_load, symbols_start, symbols_stop,
+};
 
 type Handle = *mut c_void;
 

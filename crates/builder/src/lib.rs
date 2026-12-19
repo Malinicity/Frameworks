@@ -20,7 +20,10 @@ mod store;
 #[cfg(test)]
 mod tests;
 
+pub use environment::{
+    CheckReport, Component, Finding, FindingKind, Purpose, Step, check, prove, set_up,
+};
 pub use install::{Installed, Project, RESOURCE, install, install_for_run, sandbox};
 pub use report::{Diagnostic, Level, Located, Place, Report};
 pub use run::{Failure, Output};
-pub use store::{Built, CommitGate, Generation, Profile, Recovery, Store, StoreError};
+pub use store::{Built, CommitGate, Generation, Profile, Recovery, Spent, Store, StoreError};

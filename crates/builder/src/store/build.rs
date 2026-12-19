@@ -1,7 +1,8 @@
 //! Writing a generated crate, building it and publishing the result.
 
 use super::{
-    BUILD_LOCK, Built, Generation, Profile, Store, StoreError, lock_file, source_identity,
+    APPROVED_LOCK, BUILD_LOCK, Built, Generation, Profile, Spent, Store, StoreError, lock_file,
+    source_identity,
 };
 use crate::environment::{BuildEnvironment, TARGET};
 use crate::manifest::{self, Manifest, Part, hex};
@@ -15,7 +16,7 @@ use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 fn checkpoint(cancel: &AtomicBool) -> Result<(), StoreError> {
     if cancel.load(Ordering::Acquire) {
@@ -164,8 +165,21 @@ impl Store {
         if managed(&directory, true)? && !pristine(&directory, &files)? {
             fs::rename(&directory, paths::sibling(&directory)?)?;
         }
+        let lock = directory.join("Cargo.lock");
+        if managed(&directory, true)?
+            && managed(&lock, false)?
+            && fs::read(&lock)? != APPROVED_LOCK.as_bytes()
+        {
+            fs::rename(&directory, paths::sibling(&directory)?)?;
+            return Err(StoreError::Refused(
+                "the generated crate held a lockfile that is not the approved one; it was set aside",
+            ));
+        }
         paths::descend(&crates, &hex(source))?;
         paths::descend(&directory, "src")?;
+        if !managed(&lock, false)? {
+            paths::new_file(&lock, APPROVED_LOCK.as_bytes())?;
+        }
         for (name, text) in files {
             let path = directory.join(name);
             if !managed(&path, false)? {
@@ -183,6 +197,7 @@ impl Store {
         profile: Profile,
         cancel: &AtomicBool,
     ) -> Result<Built, StoreError> {
+        let started = Instant::now();
         validate(generated)?;
         let rows = probe::rows(&generated.api)?;
         checkpoint(cancel)?;
@@ -191,23 +206,11 @@ impl Store {
 
         let directory = self.write(generated, source_identity(generated, profile))?;
         checkpoint(cancel)?;
-        let environment = BuildEnvironment::capture(&directory, self.engine.as_deref(), cancel)?;
+        let environment =
+            BuildEnvironment::capture(&directory, &self.root, self.engine.as_deref(), cancel)?;
         let targets = self.root.join("target");
         let manifest = directory.join("Cargo.lock");
-        if !managed(&manifest, false)? {
-            // The one deliberate resolution of the generated crate: later
-            // builds are `--locked` against this file.
-            let target = targets.join("resolve");
-            let command = environment.command(&target, &["generate-lockfile", "--offline"]);
-            let locked = run(command, cancel)?;
-            if !locked.exited || !managed(&manifest, false)? {
-                return Err(StoreError::Failed {
-                    report: locked.report,
-                    stderr: locked.stderr,
-                });
-            }
-        }
-        let held = fs::read(&manifest)?;
+        let held = APPROVED_LOCK.as_bytes();
         let mut contract = Fnv::new();
         contract.blob(rows.as_bytes());
         let contract = contract.finish();
@@ -215,52 +218,53 @@ impl Store {
             generated.identity(),
             contract,
             profile,
-            &held,
+            held,
             &environment.text,
         );
-        if environment.reusable {
-            for number in self.claiming(&wanted)? {
-                checkpoint(cancel)?;
-                // A damaged candidate is not accepted; it is built again.
-                let Ok(generation) = self.read(number) else {
-                    continue;
-                };
-                let loaded = self.check_load(
-                    generation.manifest(),
-                    generation.library(),
-                    &environment,
-                    &rows,
-                    cancel,
-                );
-                match loaded {
-                    Ok(()) => {
-                        return Ok(Built {
-                            generation,
-                            report: Report::default(),
-                            reused: true,
-                        });
-                    }
-                    // Rejected bytes are never accepted; they are built again.
-                    Err(StoreError::Rejected(_)) => {}
-                    Err(error) => return Err(error),
+        for number in self.claiming(&wanted)? {
+            checkpoint(cancel)?;
+            // A damaged candidate is not accepted; it is built again.
+            let Ok(generation) = self.read(number) else {
+                continue;
+            };
+            let proving = Instant::now();
+            let loaded = self.check_load(
+                generation.manifest(),
+                generation.library(),
+                &environment,
+                &rows,
+                cancel,
+            );
+            match loaded {
+                Ok(()) => {
+                    let spent = Spent {
+                        prepare: proving.duration_since(started),
+                        cargo: None,
+                        proof: Some(proving.elapsed()),
+                    };
+                    return Ok(Built {
+                        generation,
+                        report: Report::default(),
+                        reused: true,
+                        spent,
+                    });
                 }
+                // Rejected bytes are never accepted; they are built again.
+                Err(StoreError::Rejected(_)) => {}
+                Err(error) => return Err(error),
             }
         }
 
         // Bindings and objects made against other tools are never reused.
         let mut shared = Fnv::new();
         shared.blob(environment.text.as_bytes());
-        shared.blob(&held);
+        shared.blob(held);
         let target = targets.join(hex(shared.finish()));
-        let target = if environment.reusable {
-            target
-        } else {
-            paths::sibling(&target)?
-        };
         managed(&target, true)?;
         let mut arguments = vec![
             "build",
             "--locked",
+            "--offline",
             "--target",
             TARGET,
             "--message-format=json",
@@ -270,7 +274,9 @@ impl Store {
         }
         checkpoint(cancel)?;
         freshen(&directory, generated)?;
+        let compiling = Instant::now();
         let built = run(environment.command(&target, &arguments), cancel)?;
+        let compiled = Instant::now();
         // The process, its own final message and the artifact must agree.
         let proven = built.report.success && built.exited && !built.report.incomplete;
         let Some(artifact) = built.report.library.clone().filter(|_| proven) else {
@@ -282,7 +288,7 @@ impl Store {
         if !fs::canonicalize(&artifact)?.starts_with(fs::canonicalize(&target)?) {
             return Err(StoreError::Refused("a library outside the build directory"));
         }
-        if fs::read(&manifest)? != held || !environment.unchanged()? {
+        if fs::read(&manifest)? != held || !environment.unchanged() {
             return Err(StoreError::Refused(
                 "the engine or the build options changed while Cargo ran",
             ));
@@ -301,10 +307,16 @@ impl Store {
             symbols: None,
         };
         let generation = self.publish(&artifact, description, &environment, &rows, cancel)?;
+        let spent = Spent {
+            prepare: compiling.duration_since(started),
+            cargo: Some(compiled.duration_since(compiling)),
+            proof: Some(compiled.elapsed()),
+        };
         Ok(Built {
             generation,
             report: built.report,
             reused: false,
+            spent,
         })
     }
 

@@ -23,8 +23,8 @@ use support::{Made, Outcome};
 
 const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"AOT export\"\nrun/main_scene=\"res://main.tscn\"\n";
 const SCENE: &str = "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n";
-const FIXTURE: &str = include_str!("../../../artifacts/retest/aot/export-consumer-main.gd");
-const PRESETS: &str = include_str!("../../../artifacts/retest/aot/export_presets.cfg");
+const FIXTURE: &str = include_str!("export/export-consumer-main.gd");
+const PRESETS: &str = include_str!("export/export_presets.cfg");
 const VERSION: &str = "4.8.stable";
 
 fn godot() -> Made<PathBuf> {

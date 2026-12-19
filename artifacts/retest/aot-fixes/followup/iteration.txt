@@ -1,5 +1,0 @@
-Warm debug cargo build of the generated perf crate (6,069 lines), one machine, Cargo only.
-first debug build, release dependencies already built: 36445 ms
-after adding a function: 1292 ms
-after changing one literal (three times): 1285, 1248, 1257 ms
-nothing changed: 146 ms

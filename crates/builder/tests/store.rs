@@ -126,6 +126,20 @@ fn a_failed_build_keeps_the_last_good_generation_and_points_at_the_node() -> Out
     let again = build(&store, &good)?;
     assert!(again.reused, "an identical source is not built twice");
     assert_eq!(again.generation, built.generation);
+    // A reused generation is loaded again but never compiled again, and the
+    // time each part took is told as it happened.
+    assert!(again.spent.cargo.is_none(), "{:?}", again.spent);
+    assert!(again.spent.proof.is_some(), "{:?}", again.spent);
+    assert!(built.spent.proof.is_some(), "{:?}", built.spent);
+    assert!(again.spent.prepare > std::time::Duration::ZERO);
+    // A machine that cannot build says so and leaves what was active.
+    let lacking = Store::open(&root)?.with_engine(root.join("no-engine.exe"));
+    let refused = build(&lacking, &good);
+    assert!(
+        matches!(refused, Err(StoreError::Environment(_))),
+        "{refused:?}"
+    );
+    assert_eq!(store.active()?, Some(built.generation));
     Ok(())
 }
 
@@ -285,6 +299,14 @@ fn two_programs_built_at_once_in_one_store_keep_their_own_results() -> Outcome {
 fn a_program_built_again_after_another_is_built_from_its_own_sources() -> Outcome {
     let (_turn, root) = emptied()?;
     let (store, first, _) = two(&root)?;
+    // Going back to what was built before takes its generation, loaded again.
+    let back = build(&store, &generated()?)?;
+    assert!(
+        back.reused && back.spent.cargo.is_none(),
+        "{:?}",
+        back.spent
+    );
+    assert_eq!(back.generation, first);
     // Without its generation the first program has to be built again, where
     // the artifact of the second is the newest there is.
     fs::remove_dir_all(root.join("generations").join(first.number().to_string()))?;

@@ -1,9 +1,0 @@
-     Running tests\native.rs (target\debug\build\builder/7c63ed41b83adf60\out\native-7c63ed41b83adf60.exe)
-test the_debug_library_runs_in_the_engine_as_the_graph_says ... ok
-test the_release_library_runs_in_the_engine_as_the_graph_says ... ok
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.72s
-     Running tests\store.rs (target\debug\build\builder/1afa7a51cea1643d\out\store-1afa7a51cea1643d.exe)
-test a_cancelled_build_publishes_nothing ... ok
-test a_failed_build_keeps_the_last_good_generation_and_points_at_the_node ... ok
-test an_interrupted_publication_is_discarded_and_a_lost_pointer_falls_back ... ok
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s

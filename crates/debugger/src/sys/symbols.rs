@@ -58,6 +58,7 @@ struct StackFrame {
 unsafe extern "system" {
     fn SymSetOptions(options: u32) -> u32;
     fn SymInitializeW(process: Handle, path: *const u16, invade: i32) -> i32;
+    fn SymCleanup(process: Handle) -> i32;
     fn SymLoadModuleExW(
         process: Handle,
         file: Handle,
@@ -106,6 +107,13 @@ pub fn symbols_start(process: usize, search: &str) -> io::Result<()> {
     let path = wide(search);
     // SAFETY: `path` is a live, nul-terminated wide string.
     checked(unsafe { SymInitializeW(handle(process), path.as_ptr(), 0) })
+}
+
+/// Forget what was loaded for `process`. A process started later may be given
+/// the same handle and load its library at the same address.
+pub fn symbols_stop(process: usize) {
+    // SAFETY: plain integer; nothing read through it is kept.
+    let _ = unsafe { SymCleanup(handle(process)) };
 }
 
 pub fn symbols_load(process: usize, file: usize, base: u64) -> io::Result<()> {
@@ -290,5 +298,32 @@ mod tests {
         assert_eq!(std::mem::size_of::<LineW>(), 40);
         assert_eq!(std::mem::size_of::<StackFrame>(), 128);
         assert_eq!(std::mem::offset_of!(SymbolW, name), 84);
+    }
+
+    /// A process started later can be given the handle of one that ended, and
+    /// its library is mapped at the same address.
+    #[test]
+    fn a_handle_used_again_loads_the_library_as_the_first_time() -> io::Result<()> {
+        use std::os::windows::io::AsRawHandle;
+        let mut child = std::process::Command::new("cmd.exe")
+            .args(["/d", "/c", "pause"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()?;
+        let process = child.as_raw_handle() as usize;
+        let image = std::fs::File::open(std::env::current_exe()?)?;
+        let file = image.as_raw_handle() as usize;
+        let session = || {
+            symbols_start(process, "")?;
+            symbols_load(process, file, 0x7000_0000)
+        };
+        let first = session();
+        symbols_stop(process);
+        let second = session();
+        symbols_stop(process);
+        drop(child.stdin.take());
+        child.wait()?;
+        first?;
+        second
     }
 }

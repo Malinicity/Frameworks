@@ -120,6 +120,23 @@ fn a_node_with_two_outputs_is_worked_out_once_per_arrival_however_many_are_read(
     Ok(())
 }
 
+/// The generated crate denies warnings, so a class has to be exported: that is
+/// what keeps the methods nothing calls from being dead code.
+#[test]
+fn a_class_is_exported_by_the_generated_library() -> Outcome {
+    let mut fixture = Fixture::new(11)?;
+    let class = fixture.class("Walker")?;
+    fixture.method(class, "step", vec![], vec![])?;
+    let generated = compile(&Input::capture(&fixture.authoring, |_| None)?)?;
+    let lib = generated
+        .files
+        .iter()
+        .find(|file| file.path == "src/lib.rs")
+        .ok_or("no lib.rs")?;
+    assert!(lib.text.contains("pub use classes::*;"), "{}", lib.text);
+    Ok(())
+}
+
 #[test]
 fn nothing_a_node_produced_is_unsafe_and_the_two_unsafe_places_are_named() -> Outcome {
     let authoring = super::corpus::document()?;

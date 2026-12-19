@@ -1,11 +1,14 @@
 //! What the answers of the workers lead to: accept, activate, install, run.
 
 use super::request::{Decision, Destination, decide};
+use super::timing::{End, Timed};
 use super::worker::{Candidate, Committal, Installation};
 use super::{Finished, Job, Level, Line, Next, Product, Progress, Stage};
 use crate::studio::Studio;
+use crate::studio::authoring::Blocked;
 use compiler::Generated;
 use std::sync::Arc;
+use std::time::Instant;
 
 impl Studio {
     /// Accept or refuse what the compiler and Cargo made of a request.
@@ -35,18 +38,37 @@ impl Studio {
         let Some(job) = self.build.job.take() else {
             return Next::Nothing;
         };
+        self.note_stage(token, Timed::Work, Some(job.since.elapsed()));
+        let build = finished.spent.build;
+        self.note_stage(token, Timed::Compile, finished.spent.compile);
+        self.note_stage(token, Timed::Prepare, build.map(|spent| spent.prepare));
+        self.note_stage(token, Timed::Cargo, build.and_then(|spent| spent.cargo));
+        self.note_stage(token, Timed::Proof, build.and_then(|spent| spent.proof));
         self.build.lines = finished.lines;
-        let (progress, status) = match decision {
+        // Only an answer that counts says whether the machine stops it.
+        if decision == Decision::Failed
+            && let Some(settings) = &job.request.settings
+        {
+            self.authoring.lacked(&finished.lacks);
+            self.authoring.blocked =
+                (!finished.lacks.is_empty()).then_some(match settings.destination {
+                    Destination::Run(_) => Blocked::Run,
+                    Destination::BuildOnly => Blocked::Build,
+                });
+        }
+        let (progress, status, ended) = match decision {
             Decision::Accept => return self.accept(job, finished.generated, finished.candidate),
             Decision::Canceled => (
                 Progress::Canceled,
                 "Build canceled · the last good generation is unchanged",
+                End::Canceled,
             ),
             Decision::Failed if finished.refused => {
                 self.build.generated = None;
                 (
                     Progress::Refused,
                     "The document was refused by the compiler · see Output",
+                    End::Refused,
                 )
             }
             Decision::Failed => {
@@ -57,16 +79,19 @@ impl Studio {
                 (
                     Progress::Failed,
                     "Build failed · see Output; the last good generation is unchanged",
+                    End::Failed,
                 )
             }
             Decision::Superseded | Decision::Ignore => (
                 Progress::Superseded,
                 "What was asked changed while it was building · the result was not kept",
+                End::Superseded,
             ),
         };
         self.build.progress = progress;
         self.status = status;
         self.run.give_up();
+        self.note_end(token, ended);
         Next::Nothing
     }
 
@@ -79,6 +104,9 @@ impl Studio {
         let Some(generated) = generated else {
             return Next::Nothing;
         };
+        if job.request.settings.is_some() {
+            self.authoring.blocked = None;
+        }
         self.build.generated = Some(Arc::clone(&generated));
         self.build.compiled = Some(job.request.source.clone());
         let (Some(settings), Some(candidate), Some(root)) = (
@@ -88,6 +116,7 @@ impl Studio {
         ) else {
             self.build.progress = Progress::Compiled;
             self.status = "Compiled · generated source is in Generated Rust";
+            self.note_end(job.request.token, End::Compiled);
             return Next::Nothing;
         };
         let committal = Committal {
@@ -105,6 +134,7 @@ impl Studio {
             crate_dir: candidate.crate_dir,
             generated,
         }));
+        job.since = Instant::now();
         self.build.job = Some(job);
         self.status = "Activating the built library…";
         Next::Commit(committal)
@@ -123,16 +153,20 @@ impl Studio {
         else {
             return Next::Nothing;
         };
+        self.note_stage(token, Timed::Activate, Some(job.since.elapsed()));
+        job.since = Instant::now();
         if let Err(why) = result {
-            let (progress, status) = if job.canceled {
+            let (progress, status, ended) = if job.canceled {
                 (
                     Progress::Canceled,
                     "Build canceled · the last good generation is unchanged",
+                    End::Canceled,
                 )
             } else if job.superseded {
                 (
                     Progress::Superseded,
                     "What was asked changed while it was building · the result was not kept",
+                    End::Superseded,
                 )
             } else {
                 self.build.lines.push(Line {
@@ -143,11 +177,13 @@ impl Studio {
                 (
                     Progress::Failed,
                     "The library could not be activated · see Output",
+                    End::Failed,
                 )
             };
             self.build.progress = progress;
             self.status = status;
             self.run.give_up();
+            self.note_end(token, ended);
             return Next::Nothing;
         }
         self.build.progress = Progress::Built(product.generation.number());
@@ -170,6 +206,7 @@ impl Studio {
             }
             None => {
                 self.run.give_up();
+                self.note_end(token, End::Built);
                 Next::Nothing
             }
         }
@@ -188,6 +225,7 @@ impl Studio {
         let Some(job) = self.build.job.take() else {
             return Next::Nothing;
         };
+        self.note_stage(token, Timed::Install, Some(job.since.elapsed()));
         match result {
             Err(why) => {
                 self.build.progress = Progress::Uninstalled;
@@ -198,6 +236,7 @@ impl Studio {
                     target: None,
                 });
                 self.run.give_up();
+                self.note_end(token, End::Uninstalled);
                 Next::Nothing
             }
             Ok(library) if self.run.waiting() && self.matches_request(&job.request) => {
@@ -206,6 +245,7 @@ impl Studio {
             Ok(_) => {
                 self.run.give_up();
                 self.status = "Built · the game was not started";
+                self.note_end(token, End::NotStarted);
                 Next::Nothing
             }
         }

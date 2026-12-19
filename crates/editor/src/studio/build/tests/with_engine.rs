@@ -3,9 +3,11 @@
 
 use super::{Outcome, settle, studio};
 use crate::studio::Message;
-use crate::studio::build::{Msg, Next};
+use crate::studio::build::{Finished, Msg, Next, worker};
 use crate::studio::declare::{Act, NewSymbol};
+use builder::StoreError;
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 
 /// The whole admission with a real library: built and loaded by the engine,
 /// activated, installed, and only then launched.
@@ -104,4 +106,28 @@ fn active(store: &Path) -> Result<Option<u64>, &'static str> {
         .and_then(|store| store.active())
         .map_err(|_| "the store could not be read")?;
     Ok(active.map(|generation| generation.number()))
+}
+
+/// A build that failed with nothing to point at, on a machine that has all it
+/// needs: the machine is asked once and the failure is told as it is.
+#[test]
+fn an_unlocated_failure_on_a_ready_machine_is_told_as_unknown() -> Outcome {
+    let generated = crate::studio::authoring::proof().map_err(|_| "no proof program")?;
+    let engine = std::env::var_os("GDRUST_GODOT_BIN").ok_or("GDRUST_GODOT_BIN is not set")?;
+    let state = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/editor-recheck");
+    let root = std::path::absolute(state).map_err(|_| "no state folder")?;
+    let error = StoreError::Failed {
+        report: builder::Report::default(),
+        stderr: String::from("boom"),
+    };
+    let asked = (Path::new(&engine), root.as_path());
+    let mut finished = Finished::default();
+    let cancel = AtomicBool::new(false);
+    worker::unlocated(&generated, &error, asked, &cancel, &mut finished);
+    let lacked: Vec<_> = finished.lacks.iter().map(|held| &held.detail).collect();
+    assert!(lacked.is_empty(), "{lacked:?}");
+    let told = finished.lines.first().map(|line| line.text.as_str());
+    let expected = "The native build failed. Your last working library is unchanged.";
+    assert_eq!(told, Some(expected));
+    Ok(())
 }

@@ -1,0 +1,164 @@
+//! The compiler, linker and kit a game library is made with, proven by linking
+//! a program with them.
+
+use super::findings::{Component, Finding, FindingKind, Refusal};
+use super::{
+    LINKING, PATIENCE, Private, TARGET, config, digest, disown, last_words, msvc, system, toolchain,
+};
+use crate::manifest::hex;
+use crate::run::{Failure, capture};
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard};
+
+/// The compiler flags a build inherits, as Cargo takes them.
+fn flags() -> Vec<String> {
+    let inherited = |name: &str| {
+        std::env::var_os(name)
+            .filter(|value| !config::conflicting(name, value))
+            .map(|value| value.to_string_lossy().into_owned())
+    };
+    if let Some(held) = inherited("CARGO_ENCODED_RUSTFLAGS") {
+        return held
+            .split('\u{1f}')
+            .filter(|flag| !flag.is_empty())
+            .map(str::to_string)
+            .collect();
+    }
+    inherited("RUSTFLAGS").map_or_else(Vec::new, |held| {
+        held.split_whitespace().map(str::to_string).collect()
+    })
+}
+
+/// Compile, link and run an empty program with the validated tools, so that a
+/// failure of the compiler is told apart from one of the linker or the kit.
+fn link(
+    rust: &toolchain::Rust,
+    msvc: &msvc::Msvc,
+    dir: &Path,
+    cancel: &AtomicBool,
+) -> Result<(), Refusal> {
+    fs::write(dir.join("probe.rs"), "fn main() {}\n")?;
+    let flags = flags();
+    let compile = |arguments: &[&OsStr]| {
+        let mut command = Command::new(&rust.rustc);
+        command.current_dir(dir);
+        disown(&mut command);
+        command
+            .envs(msvc.vars.iter())
+            .args(["--target", TARGET])
+            .args(&flags)
+            .args(arguments)
+            .arg("probe.rs");
+        capture(command, cancel, LINKING)
+    };
+    let failed = |component: Component, what: &str, said: &str| -> Refusal {
+        let why = [what, ": ", last_words(said)].concat();
+        Finding::new(component, FindingKind::Unusable, why).into()
+    };
+    let object = compile(&["--emit=obj".as_ref(), "-o".as_ref(), "probe.obj".as_ref()])?;
+    if !object.success {
+        let what = "the compiler could not compile an empty program";
+        return Err(failed(Component::Rust, what, &object.stderr));
+    }
+    let mut linker = OsString::from("linker=");
+    linker.push(&msvc.linker);
+    let linked = compile(&["-C".as_ref(), &linker, "-o".as_ref(), "probe.exe".as_ref()])?;
+    if !linked.success {
+        let what = "the linker could not build a test program";
+        return Err(failed(Component::Msvc, what, &linked.stderr));
+    }
+    let ran = capture(Command::new(dir.join("probe.exe")), cancel, PATIENCE)?;
+    if !ran.success {
+        let what = "the test program did not run";
+        return Err(failed(Component::Msvc, what, &ran.stderr));
+    }
+    Ok(())
+}
+
+/// The validated tools of this machine and what identifies them.
+#[derive(Clone, Debug)]
+pub(super) struct Tools {
+    pub(super) rust: toolchain::Rust,
+    pub(super) msvc: msvc::Msvc,
+    /// The programs and libraries that decide the output, with their digests.
+    files: Vec<(PathBuf, u64)>,
+    pub(super) text: String,
+}
+
+fn held() -> MutexGuard<'static, Option<Tools>> {
+    static HELD: Mutex<Option<Tools>> = Mutex::new(None);
+    match HELD.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+impl Tools {
+    /// Cargo as the validated tools run it in `dir`. Nothing inherited can put
+    /// another program in the place of one of them.
+    pub(super) fn cargo(&self, dir: &Path, arguments: &[&str]) -> Command {
+        let mut command = Command::new(&self.rust.cargo);
+        command.current_dir(dir).args(arguments);
+        disown(&mut command);
+        command
+            .envs(self.msvc.vars.iter())
+            .env("RUSTC", &self.rust.rustc)
+            .env(toolchain::SELECTED, toolchain::name());
+        command
+    }
+
+    /// Look for the tools and prove that they link a program.
+    pub(super) fn detect(scratch: &Path, cancel: &AtomicBool) -> Result<Self, Refusal> {
+        let private = Private::new(scratch)?;
+        let rust = toolchain::resolve(&private.0, cancel)?;
+        let msvc = msvc::resolve(&system()?, cancel)?;
+        link(&rust, &msvc, &private.0, cancel)?;
+
+        let mut files = Vec::new();
+        let mut text = rust.text.clone();
+        for (label, path) in [
+            ("rustc", &rust.rustc),
+            ("cargo", &rust.cargo),
+            ("linker", &msvc.linker),
+        ]
+        .into_iter()
+        .chain(msvc.sdk.files.iter().map(|path| ("library", path)))
+        {
+            if cancel.load(Ordering::Acquire) {
+                return Err(Failure::Cancelled.into());
+            }
+            let sum = digest(path)?;
+            text.extend([label, " ", &path.to_string_lossy(), " ", &hex(sum), "\n"]);
+            files.push((path.clone(), sum));
+        }
+        text.extend(["sdk ", &msvc.sdk.version, "\n"]);
+        let found = Self {
+            rust,
+            msvc,
+            files,
+            text,
+        };
+        *held() = Some(found.clone());
+        Ok(found)
+    }
+
+    /// The tools validated earlier in this session while their files are still
+    /// the same bytes, else looked for again.
+    pub(super) fn current(scratch: &Path, cancel: &AtomicBool) -> Result<Self, Refusal> {
+        let known = held().clone();
+        match known {
+            Some(tools) if tools.unchanged() => Ok(tools),
+            _ => Self::detect(scratch, cancel),
+        }
+    }
+
+    pub(super) fn unchanged(&self) -> bool {
+        self.files
+            .iter()
+            .all(|(path, sum)| digest(path).is_ok_and(|held| held == *sum))
+    }
+}

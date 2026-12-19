@@ -13,12 +13,15 @@ use iced::Task;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 mod admit;
 mod answer;
 mod diagnostics;
 mod request;
 mod target;
+mod timing;
+pub(in crate::studio) use timing::{End, Timed};
 mod worker;
 
 pub use request::{Request, Source};
@@ -93,6 +96,8 @@ struct Job {
     canceled: bool,
     superseded: bool,
     stage: Stage,
+    /// When the current stage began.
+    since: Instant,
 }
 
 impl Job {
@@ -131,6 +136,8 @@ pub struct State {
     token: u64,
     /// Counts changes of profile and preferences.
     pub(in crate::studio) epoch: u64,
+    /// Where the durations of the stages go, when they are asked for.
+    pub(in crate::studio) timings: timing::Timings,
 }
 
 impl State {
@@ -148,6 +155,7 @@ impl State {
             store: store_root(),
             token: 0,
             epoch: 0,
+            timings: timing::Timings::from_environment(),
         }
     }
 
@@ -165,21 +173,30 @@ impl State {
         }
     }
 
-    pub(super) fn defer(&mut self, reply: Msg) {
-        let Some(job) = &self.job else { return };
+    /// Hold the reply of the stage in progress until the dialog is closed;
+    /// the token of its request when it was held.
+    pub(super) fn defer(&mut self, reply: Msg) -> Option<u64> {
+        let job = self.job.as_ref()?;
         let token = match (&job.stage, &reply) {
             (Stage::Working, Msg::Done(t, _))
             | (Stage::Committing(_), Msg::Committed(t, _))
             | (Stage::Installing, Msg::Installed(t, _)) => *t,
-            _ => return,
+            _ => return None,
         };
-        if token == job.request.token && self.deferred.is_none() {
-            self.deferred = Some(Box::new(reply));
+        if token != job.request.token || self.deferred.is_some() {
+            return None;
         }
+        self.deferred = Some(Box::new(reply));
+        Some(token)
     }
 
     pub(super) fn resume_reply(&mut self) -> Option<Msg> {
         self.deferred.take().map(|reply| *reply)
+    }
+
+    /// The token of the newest admitted request.
+    pub(in crate::studio) const fn request(&self) -> u64 {
+        self.token
     }
 
     pub(in crate::studio) fn building(&self) -> bool {

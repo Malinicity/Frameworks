@@ -1,9 +1,0 @@
-   Compiling compiler v0.1.0 (C:\Users\<user>\Documents\Projectos\Frameworks\crates\compiler)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.59s
-     Running unittests src\lib.rs (target\debug\build\compiler/2fc2f9a2c0b0bb9e\out\compiler-2fc2f9a2c0b0bb9e.exe)
-
-running 1 test
-test lower::shared::tests::each_cell_reset_costs_one_statement_before_moving_the_cells ... ok
-
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.00s
-

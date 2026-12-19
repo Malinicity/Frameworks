@@ -16,6 +16,7 @@ A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model,
 - **Compilation**: graphs become Rust source and a GDExtension library. There is no runtime VM. Arithmetic faults, evaluation order, signals, waits, references and collections behave as fixed in [docs/Compiler_Semantics_ADR.md](docs/Compiler_Semantics_ADR.md). What the compiler does not accept is reported at its node.
 - **Build and Run**: Compile, Build (Debug or Release) and Run, in your Godot project or in the editor's sandbox. A library is activated only after the engine has loaded it. Installation writes its own files under `frameworks_generated`, registers the extension in `.godot/extension_list.cfg`, and can be repeated after an interruption. One session owns a project at a time.
 - **Debugging**: breakpoints on nodes, pause, continue, step into, over and out, and an instance filter. A run-time fault names its node.
+- **Authoring environment**: Preferences checks Godot, Rust, the C++ build tools, the Windows SDK, the dependencies and the disk, installs the pinned toolchain and downloads the dependencies only after you agree, opens the official page for the rest, and says Ready only after a library has been built, loaded and called. Game builds run offline with a fixed lockfile. It has not been tried on a machine that lacks these tools.
 - **Verification**: more than 1,000 automated tests, a strict Clippy policy and a locked dependency graph.
 
 ## What does not work yet
@@ -25,7 +26,8 @@ A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model,
 - A node can have no executable line after optimization. A breakpoint there is reported as unavailable.
 - There is no live link to an open Godot editor: Run starts the game itself.
 - You export a finished game with Godot's exporter. The automated check covers a Windows debug and release export of a generated test game.
-- The canon's performance budget against handwritten Rust is not met on every workload in every run. See [docs/Editor_Retest.md](docs/Editor_Retest.md).
+- The instance filter works in a method that reads its instance. Breakpoints in one that does not stop for every instance.
+- Performance is measured on one machine. Generated code is within the canon's budget against handwritten Rust with the same checks; the time from a change to the running game has only a few samples. See [docs/Editor_Retest.md](docs/Editor_Retest.md).
 - Screen-reader support on Windows is provided through AccessKit and verified with UI Automation; no full evaluation with Narrator or NVDA has been made. Display scales of 125% and 150% are verified on a single display; two displays with different scales have not been tried. Known limits are listed in [docs/editor-design.md](docs/editor-design.md).
 - Windows x86_64 is the only platform. No parity with Unreal Blueprint is claimed.
 
@@ -61,6 +63,8 @@ cargo run --locked -p editor
 ```
 
 In **Edit > Preferences** choose the Godot executable and, to run inside a game, its project folder (the one with `project.godot`). Without a choice the editor takes the engine from `GDRUST_GODOT_BIN` and the project from `FRAMEWORKS_PROJECT`, and otherwise runs its own sandbox project. Stop the game before changing that project's settings on disk. The first build compiles the Godot bindings and takes much longer than the next ones.
+
+Game libraries are built offline. If a dependency has not been downloaded yet, or a tool is missing, the failed build offers **Set up authoring**, which opens the environment check in Preferences.
 
 ## Verification
 

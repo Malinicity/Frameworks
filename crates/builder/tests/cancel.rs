@@ -49,7 +49,10 @@ fn cancelling_a_build_that_is_compiling_leaves_no_compiler_running() -> Outcome 
     let outcome = thread::scope(|scope| {
         let build = scope.spawn(|| store.build(&program, Profile::Debug, &cancel));
         let started = Instant::now();
-        while seen.is_empty() && started.elapsed() < Duration::from_secs(300) {
+        while seen.is_empty()
+            && !build.is_finished()
+            && started.elapsed() < Duration::from_secs(300)
+        {
             if let Ok(now) = compilers() {
                 seen = now;
             }
@@ -61,7 +64,8 @@ fn cancelling_a_build_that_is_compiling_leaves_no_compiler_running() -> Outcome 
     let outcome = outcome.map_err(|_| "the build thread panicked")?;
     assert!(
         matches!(outcome, Err(StoreError::Cargo(Failure::Cancelled))),
-        "the build was not reported as cancelled"
+        "the build was not reported as cancelled: {:?}",
+        outcome.as_ref().err().map(ToString::to_string)
     );
     assert!(
         !seen.is_empty(),

@@ -1,6 +1,7 @@
 //! Taking a request: everything it depends on is resolved and copied here, once.
 
 use super::request::{Destination, Request, Settings};
+use super::timing::Timed;
 use super::worker::{self, Native};
 use super::{Finished, Job, Level, Line, Msg, Progress, Stage, Work};
 use crate::studio::run::project;
@@ -9,6 +10,7 @@ use builder::CommitGate;
 use iced::Task;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::time::Instant;
 
 impl Studio {
     pub(in crate::studio) fn build_front(&mut self) -> Task<Message> {
@@ -65,8 +67,14 @@ impl Studio {
 
     /// Take a request and the work it needs; `None` when there is none to do.
     pub(in crate::studio) fn admit(&mut self, native: bool) -> Option<Work> {
+        let started = Instant::now();
         if self.build.building() {
             self.status = "A build is running · wait until it is done";
+            return None;
+        }
+        if native && self.authoring.holds_builds() {
+            self.run.give_up();
+            self.status = "The authoring environment is being set up · build when it is done";
             return None;
         }
         self.dock = DockTab::Output;
@@ -145,7 +153,9 @@ impl Studio {
             canceled: false,
             superseded: false,
             stage: Stage::Working,
+            since: Instant::now(),
         });
+        self.note_stage(token, Timed::Capture, Some(started.elapsed()));
         Some(work)
     }
 }

@@ -13,7 +13,7 @@ mod sites;
 mod tests;
 mod worker;
 
-use super::build::{Destination, Line, Source, Target};
+use super::build::{Destination, End, Line, Source, Target, Timed};
 use super::workspace::Workspace;
 use super::{Message, Studio};
 use builder::Level;
@@ -24,6 +24,7 @@ use sites::Sites;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::time::Instant;
 use worker::{Command, Event, Handle};
 
 #[derive(Clone, Debug)]
@@ -231,9 +232,16 @@ impl Studio {
 
     /// Run the build that was just installed as `library`.
     pub(super) fn launch_run(&mut self, library: Arc<builder::Installed>) -> Task<Message> {
+        // No request is admitted between an installation and its launch.
+        let request = self.build.request();
+        let started = Instant::now();
         let launched = self.start_session(library);
+        self.note_stage(request, Timed::Launch, Some(started.elapsed()));
         match launched {
-            Ok(task) => task,
+            Ok(task) => {
+                self.note_end(request, End::Launched);
+                task
+            }
             Err(why) => {
                 self.run.end();
                 self.status = "The game could not be started · see Output";
@@ -242,6 +250,7 @@ impl Studio {
                     text: why,
                     target: None,
                 }];
+                self.note_end(request, End::NotLaunched);
                 Task::none()
             }
         }

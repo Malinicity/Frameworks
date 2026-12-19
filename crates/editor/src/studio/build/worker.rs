@@ -3,14 +3,16 @@
 
 use super::{Line, Msg, Target, diagnostics, target::target_of};
 use crate::studio::Message;
+use crate::studio::authoring;
 use crate::studio::run::project::{self, Game};
-use builder::{CommitGate, Generation, Level, Profile, Store, StoreError};
+use builder::{CommitGate, Finding, Generation, Level, Profile, Purpose, Store, StoreError};
 use compiler::{Generated, Input, compile};
 use iced::Task;
 use iced::futures::channel::oneshot;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::time::{Duration, Instant};
 use visual::authoring::Authoring;
 use visual::document::DocumentData;
 
@@ -58,8 +60,16 @@ pub(super) struct Candidate {
     pub(super) crate_dir: PathBuf,
 }
 
+/// How long the parts of the work took; what did not happen is absent.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Durations {
+    pub(super) compile: Option<Duration>,
+    pub(super) build: Option<builder::Spent>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Finished {
+    pub(super) spent: Durations,
     /// The source that was emitted, when the compiler accepted the document.
     pub(super) generated: Option<Arc<Generated>>,
     pub(super) candidate: Option<Candidate>,
@@ -67,6 +77,8 @@ pub struct Finished {
     /// The compiler refused the document.
     pub(super) refused: bool,
     pub(super) canceled: bool,
+    /// What the machine lacks, when that is why nothing was built.
+    pub(super) lacks: Vec<Finding>,
 }
 
 impl Finished {
@@ -107,11 +119,31 @@ fn compiled(root: u64, documents: &[(u64, DocumentData)]) -> Result<Generated, B
     })
 }
 
+/// What the machine lacks, each lack in the author's words and then in the
+/// tool's. No node is blamed for it.
+fn lacking(findings: &[Finding]) -> Vec<Line> {
+    let line = |level, text: &str| Line {
+        level,
+        text: text.to_owned(),
+        target: None,
+    };
+    findings
+        .iter()
+        .flat_map(|finding| {
+            [
+                line(Level::Error, authoring::message(finding)),
+                line(Level::Note, &finding.detail),
+            ]
+        })
+        .collect()
+}
+
 fn lines_of(generated: &Generated, error: &StoreError) -> Vec<Line> {
     match error {
         StoreError::Failed { report, stderr } => {
             diagnostics::failure(generated, &report.diagnostics, stderr)
         }
+        StoreError::Environment(findings) => lacking(findings),
         other => vec![Line {
             level: Level::Error,
             text: other.to_string(),
@@ -120,17 +152,66 @@ fn lines_of(generated: &Generated, error: &StoreError) -> Vec<Line> {
     }
 }
 
+/// A build that failed with nothing that leads to a node: the machine is asked
+/// once whether it is why. Nothing is built again.
+pub(super) fn unlocated(
+    generated: &Generated,
+    error: &StoreError,
+    native: (&Path, &Path),
+    cancel: &AtomicBool,
+    done: &mut Finished,
+) {
+    let lines = lines_of(generated, error);
+    match error {
+        StoreError::Environment(findings) => done.lacks.clone_from(findings),
+        StoreError::Failed { .. } if lines.iter().all(|line| line.target.is_none()) => {
+            let (engine, root) = native;
+            let report =
+                builder::check(Purpose::Build, Some(engine), root, Some(generated), cancel);
+            match report {
+                Ok(report) if !report.ready() => {
+                    done.lines.extend(lacking(&report.findings));
+                    done.lacks = report.findings;
+                }
+                Err(builder::Failure::Cancelled) => {
+                    done.canceled = true;
+                    return;
+                }
+                _ => done.lines.push(Line {
+                    level: Level::Error,
+                    text: String::from(
+                        "The native build failed. Your last working library is unchanged.",
+                    ),
+                    target: None,
+                }),
+            }
+        }
+        _ => {}
+    }
+    done.lines.extend(lines);
+}
+
 impl Work {
     pub(in crate::studio) fn token(&self) -> u64 {
         self.token
     }
 
     pub(in crate::studio) fn run(self) -> Finished {
-        let generated = match compiled(self.root, &self.documents) {
+        let started = Instant::now();
+        let outcome = compiled(self.root, &self.documents);
+        let spent = Durations {
+            compile: Some(started.elapsed()),
+            build: None,
+        };
+        let generated = match outcome {
             Ok(generated) => Arc::new(generated),
-            Err(refused) => return *refused,
+            Err(mut refused) => {
+                refused.spent = spent;
+                return *refused;
+            }
         };
         let mut done = Finished {
+            spent,
             lines: generated
                 .warnings
                 .iter()
@@ -147,7 +228,7 @@ impl Work {
             return done;
         };
         let built = Store::open(&native.root)
-            .map(|store| store.with_engine(native.engine))
+            .map(|store| store.with_engine(native.engine.clone()))
             .and_then(|store| {
                 for entry in store.retained() {
                     done.lines.push(Line {
@@ -165,6 +246,7 @@ impl Work {
             });
         match built {
             Ok((built, crate_dir)) => {
+                done.spent.build = Some(built.spent);
                 let warnings = built.report.diagnostics.iter();
                 let warnings = warnings.filter(|item| item.level == Level::Warning);
                 done.lines.extend(diagnostics::lines(&generated, warnings));
@@ -174,7 +256,10 @@ impl Work {
                 });
             }
             Err(StoreError::Cargo(builder::Failure::Cancelled)) => done.canceled = true,
-            Err(error) => done.lines.extend(lines_of(&generated, &error)),
+            Err(error) => {
+                let asked = (native.engine.as_path(), native.root.as_path());
+                unlocated(&generated, &error, asked, &self.cancel, &mut done);
+            }
         }
         done
     }
