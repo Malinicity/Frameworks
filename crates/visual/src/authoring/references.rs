@@ -76,10 +76,7 @@ fn holds_case(value: &Literal, case: SymbolId) -> bool {
 /// What `node` does with `symbol`, if it refers to it at all.
 fn role_of(symbols: &Symbols, node: &Node, symbol: SymbolId) -> Option<Role> {
     let kind = node.kind();
-    if node
-        .literal()
-        .is_some_and(|value| holds_case(value, symbol))
-    {
+    if node.values().any(|value| holds_case(value, symbol)) {
         return Some(Role::Value);
     }
     if let Kind::Switch(of) = kind {

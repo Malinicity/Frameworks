@@ -1,6 +1,6 @@
 //! Keyboard traversal of the buttons of a modal decision.
 
-use super::{Action, Choice, Dialog, Files, RecentChoice};
+use super::{Action, Choice, Dialog, DiffMsg, Files, RecentChoice};
 
 /// A dialog button that the keyboard can reach and activate.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -12,6 +12,7 @@ pub enum Control {
     Recovery(Choice),
     Recent(RecentChoice),
     Connect(usize),
+    Diff(super::diff::Msg),
     MergeSide(usize),
     MergeShow(usize),
 }
@@ -26,6 +27,7 @@ impl Control {
             Self::Recovery(choice) => Action::Recovery(choice),
             Self::Recent(choice) => Action::RecentChoice(choice),
             Self::Connect(index) => Action::Connect(index),
+            Self::Diff(message) => Action::Diff(message),
             Self::MergeSide(index) => Action::MergeSide(index),
             Self::MergeShow(index) => Action::MergeShow(index),
         }
@@ -40,6 +42,8 @@ impl Dialog {
             Self::Browse(_)
             | Self::GraphName(_)
             | Self::Settings(_)
+            | Self::Commands(_)
+            | Self::Formula { .. }
             | Self::Export(_)
             | Self::Assets(_) => Vec::new(),
             Self::Confirm { .. }
@@ -62,6 +66,15 @@ impl Dialog {
                 Vec::from([Control::Confirm, Control::Cancel, Control::SaveCopy])
             }
             Self::Notice { .. } => Vec::from([Control::Cancel]),
+            Self::Diff(diff) => {
+                let step = [DiffMsg::Previous, DiffMsg::Next];
+                let mut controls: Vec<_> = step.map(Control::Diff).into();
+                if diff.there().is_some() {
+                    controls.push(Control::Diff(DiffMsg::Go));
+                }
+                controls.push(Control::Cancel);
+                controls
+            }
             Self::Merge(review) => {
                 let mut controls = Vec::new();
                 for index in 0..review.clashes.len() {

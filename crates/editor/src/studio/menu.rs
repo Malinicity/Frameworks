@@ -1,10 +1,12 @@
 mod command;
 mod context;
 mod keyboard;
+mod palette;
 mod submenus;
 
 pub use command::Command;
 pub use keyboard::MenuKey;
+pub(in crate::studio) use palette::shortcuts;
 use submenus::subentries;
 
 use super::assets::Sort;
@@ -78,8 +80,8 @@ fn entries(menu: Menu) -> &'static [Entry] {
             G("Select", Submenu::Select),
             D,
             A("Find…", "Ctrl+F", Some(C::Find)),
-            A("Command Palette…", "", None),
-            A("Keyboard Shortcuts…", "", None),
+            A("Command Palette…", "", Some(C::Aid(Aid::Commands))),
+            A("Keyboard Shortcuts…", "", Some(C::Aid(Aid::Shortcuts))),
             A("Preferences…", "", Some(C::File(F::Preferences))),
         ],
         Menu::Graph => &[
@@ -89,6 +91,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Add Function…", "", Some(C::Declare(NewSymbol::Function))),
             A("Add Macro…", "", Some(C::Declare(NewSymbol::Macro))),
             A("Add Signal…", "", Some(C::Declare(NewSymbol::Signal(None)))),
+            A("Add Math Expression…", "", Some(C::Formula)),
             A("Add Comment Frame", "C", Some(C::AddFrame)),
             A("Insert Reroute", "R", None),
             D,
@@ -114,7 +117,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             G("Connections", Submenu::Connections),
             D,
             A("Validate Graph", "", Some(C::Validate)),
-            A("Graph Settings…", "", None),
+            A("Graph Settings…", "", Some(C::Graph(GC::Rename(None)))),
         ],
         Menu::Refactor => &[
             A(
@@ -186,13 +189,14 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Debugger", "", Some(C::Dock(DockTab::Debugger))),
             A("Output", "", Some(C::Dock(DockTab::Output))),
             A("Timeline", "", Some(C::Dock(DockTab::Timeline))),
+            A("Data Table", "", Some(C::Dock(DockTab::Table))),
             A("Bookmarks", "", Some(C::Go(Go::Marks))),
             A("Add Bookmark…", "", Some(C::Go(Go::Mark(None)))),
             A("Minimap", "", Some(C::Minimap)),
             A("Focus Mode", "", Some(C::Focus)),
             G("Zoom", Submenu::Zoom),
             A("Snap to Grid", "", Some(C::Snap)),
-            A("Reset Workspace", "", None),
+            A("Reset Workspace", "", Some(C::ResetWorkspace)),
             A("Dark High Contrast", "", Some(C::Contrast)),
         ],
         Menu::Tools => &[
@@ -208,7 +212,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
         ],
         Menu::Help => &[
             A("Documentation", "F1", Some(C::Aid(Aid::Node))),
-            A("Keyboard Shortcuts…", "", None),
+            A("Keyboard Shortcuts…", "", Some(C::Aid(Aid::Shortcuts))),
             A("Report Issue…", "", None),
             A("About Frameworks…", "", Some(C::Aid(Aid::About))),
             A("Environment Info…", "", Some(C::Aid(Aid::Environment))),

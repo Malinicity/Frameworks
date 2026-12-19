@@ -98,7 +98,10 @@ fn dismiss_area<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
 
 impl Studio {
     fn popup_open(&self) -> bool {
-        self.menu.is_some() || self.context.is_some() || self.offer.is_some()
+        self.menu.is_some()
+            || self.context.is_some()
+            || self.offer.is_some()
+            || self.given.as_ref().is_some_and(super::given::Open::floats)
     }
 
     fn zoom_button(&self) -> crate::access::Button<'_> {
@@ -297,8 +300,13 @@ impl Studio {
             selected: &self.selection,
             selected_frame: self.selected_frame,
             camera: self.camera,
+            symbols: self.authoring().map(visual::authoring::Authoring::symbols),
+            declared: self
+                .authoring()
+                .map_or(0, visual::authoring::Authoring::declared),
             minimap: self.minimap,
             popup_open: self.popup_open(),
+            read_only: false,
         }
         .into();
         let mut central = column![
@@ -360,6 +368,7 @@ impl Studio {
             Some(menu) => self.menu_panel(menu),
             None => match self.context {
                 Some(request) => self.context_panel(request, TITLE_HEIGHT as f32),
+                None if self.given.is_some() => self.given_panel(TITLE_HEIGHT as f32),
                 None => self.offer_panel(TITLE_HEIGHT as f32),
             },
         };

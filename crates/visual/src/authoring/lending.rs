@@ -102,7 +102,7 @@ impl Gather<'_> {
                 for mentioned in kind.mentions().filter(|held| *held != id) {
                     self.add(mentioned)?;
                 }
-                self.values(node.literal().into_iter())?;
+                self.values(node.values())?;
             }
             let name = self.from.name(item.graph);
             let body = Body::Macro {

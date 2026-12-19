@@ -91,6 +91,7 @@ fn node(id: usize, kind: Kind) -> NodeRecord {
         title: None,
         position: ORIGIN,
         properties: Properties::default(),
+        given: visual::graph::Given::default(),
         literal: match kind {
             Kind::Literal(ty) => Some(Literal::default_of(ty)),
             _ => None,

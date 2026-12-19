@@ -101,6 +101,11 @@ impl Authoring {
             return Err(StructureError::DeclaredElsewhere);
         }
         let draft = match refactor {
+            Refactor::Express {
+                graph,
+                formula,
+                position,
+            } => self.express(*graph, formula, *position)?,
             Refactor::CreateVariable { scope, ty } => self.create_variable(*scope, *ty)?,
             Refactor::CreateConstant(ty) => self.create_constant(*ty)?,
             Refactor::RenameVariable { id, name } => self.rename_variable(*id, name)?,

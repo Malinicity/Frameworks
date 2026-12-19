@@ -12,8 +12,8 @@ use super::plan::{Draft, Extraction};
 use super::{Authoring, SelectionError, StructureError};
 use crate::document::{GraphId, NamedGraph};
 use crate::graph::{
-    Counters, EdgeRecord, GraphData, GraphError, Kind, Literal, NodeId, NodeRecord, NodeTemplate,
-    Pin, Position, Properties, ValueType, Wire,
+    Counters, EdgeRecord, Given, GraphData, GraphError, Kind, Literal, NodeId, NodeRecord,
+    NodeTemplate, Pin, Position, Properties, ValueType, Wire,
 };
 use crate::semantic::{Carries, Function, Macro, Port, Receiver, Source, Tunnel};
 use cut::{Crossing, Cut};
@@ -342,6 +342,7 @@ fn body_data(
             position,
             properties: Properties::default(),
             literal: None,
+            given: Given::default(),
         });
     }
     let mut links: Vec<((usize, Pin), (usize, Pin))> = Vec::new();

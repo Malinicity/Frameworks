@@ -181,6 +181,7 @@ fn record(id: usize, kind: Kind) -> NodeRecord {
         position: ORIGIN,
         properties: Properties::default(),
         literal: None,
+        given: visual::graph::Given::default(),
     }
 }
 

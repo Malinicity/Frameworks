@@ -5,7 +5,7 @@ use super::types::proposed_ports;
 use super::{Authoring, StructureError};
 use crate::document::NamedGraph;
 use crate::graph::{
-    Counters, GraphData, GraphError, Kind, NodeRecord, Position, Properties, SymbolId,
+    Counters, Given, GraphData, GraphError, Kind, NodeRecord, Position, Properties, SymbolId,
 };
 use crate::semantic::{CONSTRUCTION, Dispatch, Function, Purity, Receiver, Remote};
 
@@ -22,6 +22,7 @@ impl Authoring {
             position: Position::new(80, 120),
             properties: Properties::default(),
             literal: None,
+            given: Given::default(),
         };
         let body = NamedGraph {
             id: graph,

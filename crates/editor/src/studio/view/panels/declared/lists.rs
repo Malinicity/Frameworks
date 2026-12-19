@@ -377,7 +377,12 @@ fn collection_types(symbols: &Symbols) -> Vec<DataType> {
 /// The nodes that wait for a signal of an object and join it to functions.
 fn listening(signal: SymbolId, path: &str, kinds: &mut Vec<(String, Kind)>) {
     kinds.push((labelled("Await ", path), Kind::Await(signal)));
-    let verbs = ["Connect ", "Disconnect ", "Is connected "];
+    let verbs = [
+        "Connect ",
+        "Disconnect ",
+        "Disconnect all ",
+        "Is connected ",
+    ];
     for (verb, link) in verbs.into_iter().zip(Listen::of(signal)) {
         kinds.push((labelled(verb, path), Kind::Listen(link)));
     }

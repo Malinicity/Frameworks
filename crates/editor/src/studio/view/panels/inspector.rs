@@ -157,7 +157,9 @@ impl Studio {
             column(switch),
             self.node_declaration(node),
             match (node.kind(), self.workspace.document()) {
-                (Kind::Listen(link), Some(held)) => joined(held.authoring(), link),
+                (Kind::Listen(link), Some(held)) if link.takes_method() => {
+                    joined(held.authoring(), link)
+                }
                 (kind, _) => shape(kind),
             },
             section("⌄  Inputs"),
@@ -205,6 +207,9 @@ impl Studio {
                 .spacing(6)
                 .align_y(iced::alignment::Vertical::Center),
             );
+            if let Some(value) = self.given_row(node, spec).filter(|_| !linked) {
+                fields = fields.push(value);
+            }
         }
         if node.inputs().is_empty() {
             fields = fields.push(text("No inputs").size(12).color(theme::colors().muted));

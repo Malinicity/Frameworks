@@ -85,6 +85,7 @@ impl Symbols {
             match link.tie {
                 Tie::Connect { .. } => "Connect ",
                 Tie::Disconnect => "Disconnect ",
+                Tie::DisconnectAll => "Disconnect all ",
                 Tie::Asks => "Is connected ",
             },
             &signal,

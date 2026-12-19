@@ -1,0 +1,42 @@
+//! The list of the commands of the menus, found by typing.
+
+use super::{card, file};
+use crate::access::{button, field};
+use crate::studio::files::{Action, COMMANDS_ID};
+use crate::studio::{Message, Studio};
+use crate::theme;
+use iced::widget::{column, row, scrollable, space, text, text_input};
+use iced::{Element, Fill};
+
+pub(super) fn palette<'a>(studio: &'a Studio, query: &'a str) -> Element<'a, Message> {
+    let typed = field(
+        "Search commands",
+        text_input("Search commands", query)
+            .id(COMMANDS_ID)
+            .on_input(|text| file(Action::Commands(text)))
+            .on_submit(file(Action::Submit))
+            .padding([6, 8])
+            .size(13),
+    );
+    let mut list = column![].spacing(1);
+    for held in studio.commands(query) {
+        let line = row![
+            text(held.label).size(13),
+            text(held.menu).size(11).color(theme::colors().muted),
+            space::horizontal(),
+            text(held.keys).size(11).color(theme::colors().muted),
+        ]
+        .spacing(8)
+        .align_y(iced::alignment::Vertical::Center);
+        list = list.push(
+            button(line)
+                .name(held.label)
+                .padding([4, 8])
+                .width(Fill)
+                .style(theme::flat)
+                .on_press(file(Action::Pick(held.command))),
+        );
+    }
+    let body = column![typed, scrollable(list).height(super::LIST_HEIGHT)].spacing(8);
+    card("Command Palette", body)
+}

@@ -72,8 +72,14 @@ pub struct GraphView<'a> {
     pub selected: &'a [NodeId],
     pub selected_frame: Option<visual::graph::FrameId>,
     pub camera: CameraRequest,
+    /// The declarations its nodes refer to, and what tells them from others.
+    pub symbols: Option<&'a visual::semantic::Symbols>,
+    pub declared: u64,
     pub minimap: bool,
     pub popup_open: bool,
+    /// Only looked at: it pans and zooms, and nothing on it is chosen or
+    /// changed.
+    pub read_only: bool,
 }
 
 #[derive(Default)]
@@ -116,6 +122,9 @@ impl Widget<Message, Theme, Renderer> for GraphView<'_> {
         _renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
+        if self.read_only {
+            return;
+        }
         let state = tree.state.downcast_mut::<State>();
         operation.focusable(Some(&CANVAS_ID), layout.bounds(), state.gesture.get_mut());
         if crate::access::active() {

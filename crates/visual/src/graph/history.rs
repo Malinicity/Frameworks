@@ -1,6 +1,6 @@
 use super::slots::{Held, Slot};
 use super::{
-    CommentFrame, FrameId, FrameRect, Graph, GraphError, Literal, Node, NodeId, Position,
+    CommentFrame, FrameId, FrameRect, Given, Graph, GraphError, Literal, Node, NodeId, Position,
     Properties, Revision,
 };
 
@@ -52,6 +52,10 @@ pub(super) enum Change {
     Literal {
         id: NodeId,
         alternate: Option<Box<Literal>>,
+    },
+    Given {
+        id: NodeId,
+        alternate: Given,
     },
     Disconnect(Vec<SlotChange>),
     Link(SlotChange),
@@ -124,6 +128,11 @@ impl Change {
             Self::Literal { id, alternate } => {
                 let node = graph.node_mut(*id)?;
                 std::mem::swap(&mut node.literal, alternate);
+                node.appearance = revision;
+            }
+            Self::Given { id, alternate } => {
+                let node = graph.node_mut(*id)?;
+                std::mem::swap(&mut node.given, alternate);
                 node.appearance = revision;
             }
             Self::Disconnect(slots) => {

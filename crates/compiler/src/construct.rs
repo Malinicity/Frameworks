@@ -186,9 +186,10 @@ fn statement(program: &Program, sources: &Sources<'_>, stmt: &Stmt) -> Found {
             };
             held(admitted, site)
         }
-        Stmt::Emit { site, .. } | Stmt::Listen { site, .. } | Stmt::CancelWaits { site, .. } => {
-            Err(refused(*site))
-        }
+        Stmt::Emit { site, .. }
+        | Stmt::Listen { site, .. }
+        | Stmt::Unbind { site, .. }
+        | Stmt::CancelWaits { site, .. } => Err(refused(*site)),
     }
 }
 

@@ -20,6 +20,9 @@ fn view<'a>(session: &'a Session, selected: &'a [NodeId], zoom: &'a Cell<u16>) -
         camera: Default::default(),
         minimap: true,
         popup_open: false,
+        read_only: false,
+        symbols: None,
+        declared: 0,
     }
 }
 

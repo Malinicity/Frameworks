@@ -75,6 +75,7 @@ pub(crate) fn atoms_of(stmt: &Stmt) -> Vec<Atom> {
             receiver.iter().chain(given).copied().collect()
         }
         Stmt::CancelWaits { receiver, .. } => vec![*receiver],
+        Stmt::Unbind { source, .. } => vec![*source],
         Stmt::Listen {
             source, receiver, ..
         } => vec![*source, *receiver],
@@ -90,6 +91,7 @@ pub(crate) fn defs_of(stmt: &Stmt) -> Vec<LocalId> {
             dsts.iter().flatten().copied().collect()
         }
         Stmt::Print { .. }
+        | Stmt::Unbind { .. }
         | Stmt::SetMember { .. }
         | Stmt::Emit { .. }
         | Stmt::CancelWaits { .. } => Vec::new(),

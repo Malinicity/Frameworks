@@ -1,5 +1,5 @@
 use super::slots::{self, Side, Slots};
-use super::{Contract, Kind, Literal, Pin, PinSpec, ValueType};
+use super::{Contract, Given, Kind, Literal, Pin, PinSpec, ValueType};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -89,6 +89,7 @@ pub struct NodeTemplate {
     pub(super) position: Position,
     pub(super) properties: Properties,
     pub(super) literal: Option<Literal>,
+    pub(super) given: Given,
     pub(super) resolved: Option<Arc<Contract>>,
 }
 
@@ -103,11 +104,18 @@ impl NodeTemplate {
                 Kind::Literal(ty) => Some(Literal::default_of(ty)),
                 _ => None,
             },
+            given: Given::default(),
             resolved: None,
         }
     }
 
     /// A node that refers to a declaration, with the contract resolved from it.
+    /// This node, with `value` written in the input `pin`.
+    pub(crate) fn giving(mut self, pin: Pin, value: Literal) -> Self {
+        self.given = self.given.with(pin, Some(value));
+        self
+    }
+
     pub(crate) fn resolved(kind: Kind, position: Position, contract: Arc<Contract>) -> Self {
         Self {
             resolved: Some(contract),
@@ -119,6 +127,7 @@ impl NodeTemplate {
     pub(crate) fn keep(&mut self, old: &Node) {
         self.properties = old.properties();
         self.title.clone_from(&old.title);
+        self.given = old.given.clone();
     }
 
     /// The stored data of a node, to be placed again at `position` as `kind`.
@@ -129,6 +138,7 @@ impl NodeTemplate {
             position,
             properties: record.properties,
             literal: record.literal.clone(),
+            given: record.given.clone(),
             resolved: None,
         }
     }
@@ -158,9 +168,10 @@ impl NodeTemplate {
         }
     }
 
-    /// The same node data with the identities in its value replaced.
+    /// The same node data with the identities in its values replaced.
     pub(crate) fn revalued(mut self, rename: &impl Fn(super::SymbolId) -> super::SymbolId) -> Self {
         self.literal = self.literal.map(|held| held.renamed(rename));
+        self.given = self.given.renamed(rename);
         self
     }
 
@@ -191,6 +202,8 @@ pub struct Node {
     pub(super) properties: Properties,
     /// Held apart: only literal nodes have one, and every node would pay for its size.
     pub(super) literal: Option<Box<Literal>>,
+    /// What its own inputs take while nothing is connected to them.
+    pub(super) given: Given,
     pub(super) resolved: Option<Arc<Contract>>,
     pub(super) slots: Slots,
 }
@@ -207,6 +220,13 @@ impl Node {
                 .admit()
                 .map_err(|_| super::GraphError::InvalidLiteral)?;
         }
+        let given = match &template.resolved {
+            Some(contract) => template.given.kept(contract.inputs()),
+            None => template.given.kept(template.kind.contract().inputs()),
+        };
+        given
+            .admit()
+            .map_err(|_| super::GraphError::InvalidLiteral)?;
         Ok(Self {
             id,
             kind: template.kind,
@@ -215,6 +235,7 @@ impl Node {
             position,
             properties: template.properties,
             literal: template.literal.map(Box::new),
+            given,
             resolved: template.resolved,
             slots: Slots::reserved(slots::widest(template.kind))?,
         })
@@ -295,6 +316,39 @@ impl Node {
         self.literal.as_deref()
     }
 
+    /// What the input `pin` takes while nothing is connected to it, if the
+    /// node itself says it. One of another type than the input has now says
+    /// nothing.
+    pub fn given(&self, pin: Pin) -> Option<&Literal> {
+        let held = self.given.get(pin)?;
+        let ty = self.input_type(pin)?;
+        (ty == ValueType::Data(held.data_type())).then_some(held)
+    }
+
+    /// The values written in the node: its constant, and those of its inputs.
+    pub fn values(&self) -> impl Iterator<Item = &Literal> {
+        let given = self.given.iter().map(|(_, value)| value);
+        self.literal().into_iter().chain(given)
+    }
+
+    /// What is worth keeping of the values of its inputs. Nothing is let go
+    /// while the declaration that says the inputs is missing.
+    pub(super) fn kept(&self) -> Given {
+        if self.is_missing() || matches!(self.kind, Kind::Unknown(_)) {
+            self.given.clone()
+        } else {
+            self.given.kept(self.inputs())
+        }
+    }
+
+    /// The values of its inputs after `conform`, and how many that changes.
+    pub(crate) fn conformed(&self, conform: impl Fn(&Literal) -> Literal) -> (Given, usize) {
+        let after = self.given.changed(conform);
+        let pairs = self.given.iter().zip(after.iter());
+        let changed = pairs.filter(|(old, new)| old != new).count();
+        (after, changed)
+    }
+
     pub const fn appearance_revision(&self) -> super::Revision {
         self.appearance
     }
@@ -306,6 +360,7 @@ impl Node {
             position: self.position,
             properties: self.properties,
             literal: self.literal().cloned(),
+            given: self.kept(),
             resolved: self.resolved.clone(),
         }
     }

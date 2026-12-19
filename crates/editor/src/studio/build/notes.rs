@@ -136,7 +136,7 @@ fn stored(authoring: &Authoring) -> impl Iterator<Item = Named<'_>> {
                 uid,
                 path,
             };
-            let values = node.literal().into_iter().flat_map(files);
+            let values = node.values().flat_map(files);
             values.map(named)
         })
     })

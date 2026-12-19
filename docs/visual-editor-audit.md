@@ -208,7 +208,7 @@ they do not say.
 | BP-09 | Replicated interface function (IN) | remote is of the function that implements it | — | accepted difference | see BP-17 | · |
 | BP-10 | Call, bind, unbind, assign (ED) | `Emit`, `Connect`, `Disconnect`, `Is connected`, handler | B, C, G; engine `listeners::signals_of…` | verified | a function is joined by name | 3 = |
 | BP-10 | Bind once, deferred | options of the same node | engine, the same test | verified | not in the pages read | 1 · |
-| BP-10 | Unbind all (not documented here) | `Disconnect` one by one | — | pending | a connection ends with either object | — |
+| BP-10 | Unbind all (not documented here) | `Disconnect all` of a signal | C; engine `listeners::signals_of…` | verified | a wait for the signal goes on waiting | 1 = |
 
 ### BP-11 to BP-16: flow, data, references, time
 
@@ -219,7 +219,7 @@ they do not say.
 | BP-11 | Gate, Do Once, Do N, Flip Flop, Multi Gate (FC) | the same; a state for each instance and use | E; engine `flow::` | verified | Multi Gate has no random order | 3 = |
 | BP-11 | Wait inside a loop or a sequence (not documented here) | allowed; the next turn waits | E, G; engine `flow::` | accepted difference | §13.1: Unreal goes on with the next turn at once | · |
 | BP-12 | Operators, conversions, autocast (NO) | operators by type; a wire offers the conversion and inserts it | A, E; engine `words::`, `player::` | verified | overflow and division by zero are faults, not silent | 1 = |
-| BP-12 | Math expression (not inspected in detail) | the operators as nodes, or a pure function | — | pending | a formula typed as text | — |
+| BP-12 | Math expression (not inspected in detail) | *Add Math Expression*: the formula typed becomes its operator nodes | E; `tests/expression.rs`, `studio::express::` | verified | nodes in the graph, not one node that holds them; operators and parentheses, no function calls | 2 = |
 | BP-12 | Random stream (not inspected in detail) | `RandomNumberGenerator`; `Shuffle` with a seed | engine `words::` | verified | none | 3 · |
 | BP-12 | Split and join the parts of a value (NO) | `Compose`, `Decompose` | engine `player::` | verified | nodes, not pins | 3 · |
 | BP-13 | Array, set, map and their operations (VA) | list, set, map; find, sort, slice, filter, map, reduce… | E; engine `words::texts_lists…` | verified | sets and maps keep the order things were added in | 3 · |
@@ -260,7 +260,7 @@ they do not say.
 | BP-24 | Compile, results that lead to the node (ME) | the same, with the input that caused it | `build::a_failed_build…`, `store::` | verified | needs Rust and the tools of Microsoft | 1 = |
 | BP-24 | Package a game | export from the menu or the command line | J; `delivery::games_are_delivered_whole…` | verified | Windows x86_64 only | 2 · |
 | BP-24 | Distribution of Frameworks | — | — | pending | §21.2 | — |
-| BP-25 | Data table: CSV, rows by name, references (DT) | table of a structure; import from a spreadsheet, refused cell by cell | K; engine `moving::a_table_gives…`, `contents::` | verified | no JSON; edited row by row, not in a grid | 3 = |
+| BP-25 | Data table: CSV, rows by name, references (DT) | table of a structure; import from a spreadsheet, refused cell by cell | K; engine `moving::a_table_gives…`, `contents::` | verified | no JSON; the grid of the Data Table panel is read and the chosen row edited in the Inspector | 3 = |
 | BP-25 | Curve table (DT) | a timeline with a curve | G | accepted difference | no table of curves | · |
 | BP-25 | Save and load (not inspected) | a structure saved whole, with its version | D; engine `saving::a_saved_game…` | verified | fields added later take their default | 3 · |
 | BP-26 | Materials, Niagara, behavior trees, PCG, Control Rig (not inspected) | shared graph contracts only | — | pending | all of them | — |

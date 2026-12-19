@@ -35,6 +35,9 @@ fn published(studio: &Studio) -> Snapshot {
         camera: studio.camera,
         minimap: studio.minimap,
         popup_open: false,
+        read_only: false,
+        symbols: None,
+        declared: 0,
     };
     let bounds = Rectangle::with_size(Size::new(900.0, 600.0));
     crate::graph::describe(&view, Vector::ZERO, 1.0, bounds, &mut black_box(&mut walk));

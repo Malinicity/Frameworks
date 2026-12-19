@@ -1,11 +1,8 @@
-//! The rows of a table, one of them open at a time.
+//! The rows of a table, one of them chosen at a time.
 
 use crate::studio::Studio;
 use visual::graph::{Literal, SymbolId};
 use visual::semantic::{Held, Row, Symbols, Table};
-
-/// Most rows a form lists. The others are found by typing part of a name.
-pub const SHOWN: usize = 60;
 
 /// A part of the open row that is typed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -17,11 +14,13 @@ pub enum Part {
 #[derive(Clone, Debug)]
 pub enum Msg {
     Filter(String),
-    Open(usize),
+    /// Choose the row the Inspector edits.
+    Select(usize),
     Add,
     Copy,
     Remove,
     Raise,
+    Lower,
     Type(Part, String),
     Commit(Part),
     Flag(SymbolId, bool),
@@ -112,8 +111,8 @@ impl Studio {
         let held = open.and_then(|open| table.rows.get(open));
         match message {
             Msg::Filter(text) => self.contents.rows.filter = text,
-            Msg::Open(at) => {
-                self.contents.rows.open = (open != Some(at)).then_some(at);
+            Msg::Select(at) => {
+                self.contents.rows.open = Some(at);
                 self.contents.rows.typed = None;
             }
             Msg::Type(part, text) => self.contents.rows.typed = Some((part, text)),
@@ -148,17 +147,13 @@ impl Studio {
                 }
             }
             Msg::Raise => {
-                let Some(above) = open.and_then(|open| open.checked_sub(1)) else {
-                    return;
-                };
-                let moved = self.alter("Row moved", |held| {
-                    if let Held::Table(table) = held {
-                        table.rows.swap(above, above + 1);
-                    }
-                    Ok(())
-                });
-                if moved {
-                    self.contents.rows.open = Some(above);
+                if let Some(above) = open.and_then(|open| open.checked_sub(1)) {
+                    self.swap_rows(above, above);
+                }
+            }
+            Msg::Lower => {
+                if let Some(open) = open.filter(|open| open + 1 < count) {
+                    self.swap_rows(open, open + 1);
                 }
             }
             Msg::Flag(field, value) => {
@@ -172,6 +167,19 @@ impl Studio {
             }
             Msg::Commit(part) => self.commit_part(of, part),
             Msg::Import => {}
+        }
+    }
+
+    /// Exchange the row at `at` with the next one, and keep `chosen` chosen.
+    fn swap_rows(&mut self, at: usize, chosen: usize) {
+        let moved = self.alter("Row moved", |held| {
+            if let Held::Table(table) = held {
+                table.rows.swap(at, at + 1);
+            }
+            Ok(())
+        });
+        if moved {
+            self.contents.rows.open = Some(chosen);
         }
     }
 

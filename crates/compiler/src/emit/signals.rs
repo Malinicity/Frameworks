@@ -93,6 +93,26 @@ pub(super) fn emit(
     cx.outlived(w, site)
 }
 
+/// Undo every connection of a signal of the first operand to a function.
+pub(super) fn unbind(
+    w: &mut Writer,
+    cx: &Cx<'_>,
+    signal: SignalId,
+    (atoms, site): Where<'_>,
+) -> Result<(), Refusal> {
+    w.require(Need::Godot);
+    let source = cx.shared(signal.owner, atoms, site.number());
+    let line = [
+        "{ let source = ",
+        &source,
+        "; support::part_all(&source, \"",
+        &cx.names.signal(signal),
+        "\"); }",
+    ];
+    w.site_line(site, &line.concat());
+    Ok(())
+}
+
 /// Join a signal of the first operand to `method` of the second.
 pub(super) fn listen(
     w: &mut Writer,
@@ -121,6 +141,7 @@ pub(super) fn listen(
             let ends = ["\"", &signal, "\", &callable, ", &number];
             ["support::part(&source, ", &ends.concat(), ");"].concat()
         }
+        Tie::DisconnectAll => return Err(Refusal::internal("every connection, one function")),
         Tie::Asks => {
             let ends = ["\"", &signal, "\", &callable"];
             let asks = ["support::is_joined(&source, ", &ends.concat(), ");"].concat();

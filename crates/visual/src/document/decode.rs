@@ -13,15 +13,15 @@ mod symbols;
 pub(in crate::document) use lines::{Line, Lines};
 
 use super::names::{KINDS, TARGETS, kind, pin, value};
-use super::values::read_body;
+use super::values::{read_body, read_typed};
 use super::{
     CATALOG_VERSION, Dialect, DocumentData, DocumentId, FormatError, GraphId,
     IMPLIED_COUNTER_SCHEMA, MAX_BYTES, MAX_EDGES, MAX_GRAPHS, MAX_NODES, NamedGraph, Problem,
     SCHEMA_VERSION, same_name, valid_graph_name,
 };
 use crate::graph::{
-    Counters, EdgeRecord, FrameRecord, FrameRect, GraphData, ImportError, Kind, NodeRecord, Pin,
-    Position, Properties,
+    Counters, EdgeRecord, FrameRecord, FrameRect, Given, GraphData, ImportError, Kind, MAX_PORTS,
+    NodeRecord, Pin, Position, Properties,
 };
 use crate::semantic::{Keeper, MAX_UNKNOWN, Symbols};
 use std::collections::BTreeMap;
@@ -283,6 +283,7 @@ fn node(line: &mut Line<'_>, dialect: Dialect) -> Result<NodeRecord, FormatError
     };
     let mut title = None;
     let mut literal = None;
+    let mut given = Vec::new();
     while !line.is_done() {
         if line.at_text() {
             title = Some(line.text()?.into_boxed_str());
@@ -300,9 +301,15 @@ fn node(line: &mut Line<'_>, dialect: Dialect) -> Result<NodeRecord, FormatError
                 };
                 literal = Some(read_body(line, ty, dialect)?);
             }
+            "with" if dialect.keeps() && given.len() < MAX_PORTS => {
+                let word = line.word()?;
+                let pin = self::pin(word).ok_or(line.fail(Problem::UnknownName))?;
+                given.push((pin, read_typed(line, dialect)?));
+            }
             _ => return Err(line.fail(Problem::Malformed)),
         }
     }
+    let given = Given::new(given).ok_or(line.fail(Problem::Malformed))?;
     if matches!(kind, Kind::Literal(_)) != literal.is_some() {
         return Err(line.fail(Problem::Malformed));
     }
@@ -313,6 +320,7 @@ fn node(line: &mut Line<'_>, dialect: Dialect) -> Result<NodeRecord, FormatError
         position: Position::new(0, 0),
         properties,
         literal,
+        given,
     })
 }
 
@@ -337,6 +345,7 @@ fn kept(
         position: Position::new(0, 0),
         properties: Properties::default(),
         literal: None,
+        given: Given::default(),
     })
 }
 

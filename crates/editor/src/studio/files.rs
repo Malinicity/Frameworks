@@ -10,6 +10,7 @@ mod compare;
 mod connect;
 mod decide;
 mod dialog;
+mod diff;
 mod focus;
 mod graphs;
 mod merge;
@@ -29,6 +30,7 @@ pub use browse::{Browser, Entry, Listing, Purpose};
 pub use close::After;
 pub use connect::Offers;
 pub use dialog::Dialog;
+pub use diff::{Diff, Msg as DiffMsg};
 pub use focus::Control;
 pub use graphs::{FIELD_ID as GRAPH_FIELD_ID, GraphCommand, NameForm, NameTarget};
 pub use merge::Review;
@@ -45,6 +47,8 @@ use iced::Task;
 use std::path::PathBuf;
 
 pub(super) const NAME_ID: &str = "frameworks-file-name";
+pub(super) const COMMANDS_ID: &str = "frameworks-command-search";
+pub(super) const FORMULA_ID: &str = "frameworks-formula";
 /// An id no widget carries: focusing it releases every text field.
 pub(super) const NO_FIELD_ID: &str = "frameworks-no-field";
 
@@ -108,6 +112,13 @@ pub enum Action {
     Reverted(revert::Request),
     /// The file that was asked to compare with.
     Compared(u64, Result<Loaded, StoreError>),
+    Diff(diff::Msg),
+    AskFormula,
+    /// The formula in its dialog, as it is typed.
+    Formula(String),
+    /// What is typed to find a command.
+    Commands(String),
+    Pick(crate::studio::Command),
     MergeRead(merge::Request),
     MergeCheck(merge::Recheck),
     MergeSide(usize),
@@ -238,7 +249,10 @@ impl Studio {
         let opened = self.files.dialog.as_ref().is_some_and(|dialog| {
             !matches!(
                 dialog,
-                Dialog::Browse(_) | Dialog::GraphName(_) | Dialog::Settings(_)
+                Dialog::Browse(_)
+                    | Dialog::GraphName(_)
+                    | Dialog::Settings(_)
+                    | Dialog::Formula { .. }
             ) && Some(std::mem::discriminant(dialog)) != before
         });
         if opened {
@@ -290,6 +304,11 @@ impl Studio {
             Action::Submit => match self.files.dialog {
                 Some(Dialog::GraphName(_)) => self.submit_graph_name(),
                 Some(Dialog::Settings(_)) => self.submit_settings(),
+                Some(Dialog::Formula { .. }) => self.express_formula(),
+                Some(Dialog::Commands(ref query)) => {
+                    let first = self.commands(query).first().map(|held| held.command);
+                    first.map_or_else(Task::none, |command| self.pick_command(command))
+                }
                 _ => self.submit_dialog(),
             },
             Action::Confirm => self.confirm_dialog(),
@@ -335,6 +354,21 @@ impl Studio {
             Action::RecentChoice(choice) => self.recent_choice(choice),
             Action::Reverted(request) => self.finish_revert(request),
             Action::Compared(operation, read) => self.finish_comparison(operation, read),
+            Action::Diff(message) => self.diff(message),
+            Action::Commands(query) => {
+                if let Some(Dialog::Commands(held)) = &mut self.files.dialog {
+                    *held = query;
+                }
+                Task::none()
+            }
+            Action::Pick(command) => self.pick_command(command),
+            Action::AskFormula => self.ask_formula(),
+            Action::Formula(typed) => {
+                if let Some(Dialog::Formula { text, error }) = &mut self.files.dialog {
+                    (*text, *error) = (typed, None);
+                }
+                Task::none()
+            }
             Action::MergeRead(request) => self.finish_merge_read(request),
             Action::MergeCheck(recheck) => self.finish_merge_check(recheck),
             Action::MergeSide(index) => self.choose_merge_side(index),
@@ -382,6 +416,18 @@ impl Studio {
             FileCommand::CompareWith => self.compare_with(),
             FileCommand::Preferences => self.open_settings(),
             FileCommand::Exit => self.request_exit(),
+        }
+    }
+
+    /// Close the list of commands and do the one that was picked.
+    fn pick_command(&mut self, command: crate::studio::Command) -> Task<Message> {
+        if !matches!(self.files.dialog, Some(Dialog::Commands(_))) {
+            return Task::none();
+        }
+        self.files.dialog = None;
+        match command.message(self) {
+            Some(message) => self.update(message),
+            None => Task::none(),
         }
     }
 

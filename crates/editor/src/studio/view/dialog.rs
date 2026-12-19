@@ -3,8 +3,11 @@
 mod assets;
 mod authoring;
 mod browse;
+mod commands;
+mod diff;
 mod documents;
 mod export;
+mod formula;
 mod graphs;
 mod merge;
 mod migrate;
@@ -98,6 +101,9 @@ impl Studio {
         let buttons = Buttons(self.files.focused());
         Some(match dialog {
             Dialog::Browse(browser) => browse::browse(browser),
+            Dialog::Commands(query) => commands::palette(self, query),
+            Dialog::Formula { text, error } => formula::formula(text, *error),
+            Dialog::Diff(held) => diff::sides(held, self.workspace.active, buttons),
             Dialog::Unsaved { key, after } => self.unsaved(*key, *after, buttons),
             Dialog::Conflict { key, .. } => self.conflict(*key, buttons),
             Dialog::Confirm {

@@ -1,0 +1,135 @@
+//! Starting the engine on the library that was just installed.
+
+use super::sites::Sites;
+use super::worker::{Command, Handle};
+use super::{Msg, PREVIEW, project, tail};
+use crate::studio::build::{Destination, End, Line, Timed};
+use crate::studio::{Message, Studio};
+use builder::Level;
+use debugger::Launch;
+use iced::Task;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::time::Instant;
+
+impl Studio {
+    /// Run the build that was just installed as `library`.
+    pub(in crate::studio) fn launch_run(
+        &mut self,
+        library: Arc<builder::Installed>,
+    ) -> Task<Message> {
+        // No request is admitted between an installation and its launch.
+        let request = self.build.request();
+        let started = Instant::now();
+        let launched = self.start_session(library);
+        self.note_stage(request, Timed::Launch, Some(started.elapsed()));
+        match launched {
+            Ok(task) => {
+                self.note_end(request, End::Launched);
+                task
+            }
+            Err(why) => {
+                self.run.end();
+                self.status = "The game could not be started · see Output";
+                self.build.lines = vec![Line {
+                    level: Level::Error,
+                    text: why,
+                    target: None,
+                }];
+                self.note_end(request, End::NotLaunched);
+                Task::none()
+            }
+        }
+    }
+
+    /// Start the engine on the project the build was asked for, with what was
+    /// resolved then: nothing is looked up again here.
+    fn start_session(&mut self, library: Arc<builder::Installed>) -> Result<Task<Message>, String> {
+        let product = self
+            .build
+            .product
+            .clone()
+            .ok_or("There is no built library to run")?;
+        let settings = &product.settings;
+        let Destination::Run(game) = &settings.destination else {
+            return Err(String::from("The build was not made to be run"));
+        };
+        let state = self
+            .build
+            .store
+            .as_deref()
+            .and_then(std::path::Path::parent)
+            .map(std::path::Path::to_path_buf)
+            .ok_or("There is no state folder to run in")?;
+        self.run.sites = Arc::new(Sites::new(&product.generated, &product.crate_dir));
+        // A release library keeps public symbols only: no line can be resolved.
+        let debug = settings.profile == builder::Profile::Debug;
+        let points = if debug {
+            self.report_missing_sites(&product.source);
+            self.breakpoints()
+        } else {
+            Vec::new()
+        };
+        self.run.log = state.join("engine.log");
+        let symbols = product
+            .generation
+            .library()
+            .parent()
+            .map(std::path::Path::to_path_buf)
+            .ok_or("The library has no folder")?;
+        let mut arguments = vec!["--path".into(), game.dir().as_os_str().to_owned()];
+        let preview = self.run.preview.take();
+        if let Some(class) = &preview {
+            let script = state.join("preview.gd");
+            std::fs::write(&script, PREVIEW).map_err(|error| error.to_string())?;
+            arguments.extend(["--script".into(), script.into(), "--".into(), class.into()]);
+        }
+        let launch = Launch {
+            program: settings.engine.clone(),
+            arguments,
+            log: self.run.log.clone(),
+            library: Some(library.library().to_path_buf()),
+            symbols: vec![symbols],
+            pause: Arc::new(AtomicBool::new(false)),
+        };
+        let sites = Arc::clone(&self.run.sites);
+        // The reader must not take what an earlier game left for this one.
+        match std::fs::remove_file(&self.run.log) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(error.to_string());
+            }
+            _ => {}
+        }
+        let worker = Handle::start(launch, points, sites, Some(library))
+            .map_err(|error| error.to_string())?;
+        self.run.token += 1;
+        self.run.worker = Some(worker);
+        self.run.built = Some(product.source.clone());
+        self.run.stopped = None;
+        let follow = self.follow_log()?;
+        if preview.is_some() {
+            self.status = "Showing what the class makes · see Output";
+            return Ok(Task::batch([follow, self.ask(Command::Resume)]));
+        }
+        self.status = match (debug, game) {
+            (false, _) => "Running a release build · breakpoints need a debug build",
+            (true, project::Game::Own(_)) => "Running your project · its main scene was started",
+            (true, project::Game::Sandbox(_)) => {
+                "Running the sandbox · choose your project in File > Preferences to run it instead"
+            }
+        };
+        Ok(Task::batch([follow, self.ask(Command::Resume)]))
+    }
+
+    /// Show what the game prints as it prints it.
+    fn follow_log(&mut self) -> Result<Task<Message>, String> {
+        self.run.live.clear();
+        self.run.ended = Arc::default();
+        let printed = tail::follow(self.run.log.clone(), Arc::clone(&self.run.ended))
+            .map_err(|error| error.to_string())?;
+        let token = self.run.token;
+        Ok(Task::run(printed, move |printed| {
+            Message::Run(Msg::Printed(token, printed))
+        }))
+    }
+}

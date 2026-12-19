@@ -8,7 +8,7 @@ mod strip;
 #[cfg(test)]
 mod tests;
 
-pub use rows::{Msg as RowMsg, Part as RowPart, SHOWN};
+pub use rows::{Msg as RowMsg, Part as RowPart};
 pub use sheet::{Sheet, read};
 pub use strip::{Bend, Move, Msg as TimeMsg, Part as TimePart, State as Strip, lane, moved};
 
@@ -87,12 +87,15 @@ impl Studio {
     }
 
     /// Forget what was said about another table or timeline, and show the
-    /// panel of a timeline when one is chosen.
+    /// panel of the one that is chosen.
     pub(super) fn follow_contents(&mut self) {
         let key = self.workspace.active.document();
         let content = self.content();
         let of = content.map(|held| (key, held.id));
-        let moving = content.is_some_and(|held| held.timeline().is_some());
+        let panel = content.map(|held| match held.what {
+            Held::Table(_) => DockTab::Table,
+            Held::Timeline(_) => DockTab::Timeline,
+        });
         if self.contents.of == of {
             return;
         }
@@ -100,8 +103,10 @@ impl Studio {
             of,
             ..State::default()
         };
-        if moving && self.dock != DockTab::References {
-            self.dock = DockTab::Timeline;
+        if let Some(panel) = panel
+            && self.dock != DockTab::References
+        {
+            self.dock = panel;
             self.diagnostics = true;
         }
     }

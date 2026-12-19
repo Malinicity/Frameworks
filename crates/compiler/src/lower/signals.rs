@@ -75,9 +75,16 @@ impl Builder<'_, '_> {
         dst: Option<LocalId>,
         site: SiteId,
     ) -> Result<(), Refusal> {
+        let (signal, source) = self.source((frame, node), link.signal, site)?;
+        if !link.takes_method() {
+            return self.emit(Stmt::Unbind {
+                signal,
+                source,
+                site,
+            });
+        }
         let method = link.method;
         let method = method.ok_or(Refusal::internal("a connection without a function"))?;
-        let (signal, source) = self.source((frame, node), link.signal, site)?;
         let symbols = self.doc.symbols();
         let class = symbols.membership(method).map(|(class, _)| class);
         let class = class.ok_or(Refusal::internal("a function without a class"))?;

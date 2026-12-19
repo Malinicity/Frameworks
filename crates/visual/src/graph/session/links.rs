@@ -2,9 +2,30 @@
 
 use super::{Change, DisconnectScope, GraphError, Session, SlotChange};
 use crate::graph::slots::{Held, Side, Slot};
-use crate::graph::{EdgeId, Endpoint, Link, MAX_EDGES, NodeId, ValueType};
+use crate::graph::{EdgeId, Endpoint, Given, Link, Literal, MAX_EDGES, NodeId, ValueType};
 
 impl Session {
+    /// What `input` takes while nothing is connected to it.
+    pub(super) fn give(
+        &self,
+        input: Endpoint,
+        value: Option<Literal>,
+    ) -> Result<Change, GraphError> {
+        let node = self.known(input.node)?;
+        let spec = node.contract().input(input.pin);
+        let spec = spec.ok_or(GraphError::InvalidPin)?;
+        if let Some(value) = &value {
+            Given::fits(spec, value)?;
+        }
+        if node.given(input.pin) == value.as_ref() {
+            return Err(GraphError::NoChange);
+        }
+        Ok(Change::Given {
+            id: input.node,
+            alternate: node.kept().with(input.pin, value),
+        })
+    }
+
     fn data_cycle(&mut self, from: NodeId, to: NodeId) -> Result<bool, GraphError> {
         self.visited.fill(false);
         self.pending.clear();

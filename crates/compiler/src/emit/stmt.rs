@@ -201,6 +201,7 @@ pub(super) fn statement(
         | Stmt::SetMember { site, .. }
         | Stmt::Emit { site, .. }
         | Stmt::Listen { site, .. }
+        | Stmt::Unbind { site, .. }
         | Stmt::Native { site, .. }
         | Stmt::CancelWaits { site, .. }
         | Stmt::Serve { site, .. }
@@ -279,6 +280,7 @@ pub(super) fn statement(
             let to = cx.target(*dst, live);
             super::signals::listen(w, cx, (*tie, *signal, method), (&atoms, site), &to)?;
         }
+        Stmt::Unbind { signal, .. } => super::signals::unbind(w, cx, *signal, (&atoms, site))?,
         Stmt::Serve {
             dsts, what, class, ..
         } => super::serve::write(w, cx, (*what, *class, dsts), (&atoms, live, site))?,

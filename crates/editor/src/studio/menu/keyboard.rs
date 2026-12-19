@@ -64,6 +64,7 @@ impl Studio {
     fn show_menu(&mut self, menu: Menu) {
         self.context = None;
         self.offer = None;
+        self.given = None;
         self.menu = Some(menu);
         self.submenu = None;
         self.menu_cursor = None;

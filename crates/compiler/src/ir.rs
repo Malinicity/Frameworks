@@ -7,9 +7,11 @@
 //! shape of an expression. No block ever names a graph: a [`SiteId`] is all
 //! that ties a statement to the node it came from.
 
+mod constant;
 mod contents;
 mod program;
 
+pub use constant::Const;
 pub use contents::{Moment, Table, Timeline};
 
 pub use program::{
@@ -20,7 +22,7 @@ pub use program::{
 use crate::aid::Aid;
 use crate::native::Native;
 use crate::origin::SiteId;
-use visual::graph::{Builtin, Operation, Operator, Parts, Relation, SymbolId};
+use visual::graph::{Builtin, Operation, Operator, Relation, SymbolId};
 use visual::semantic::{Holding, Remote};
 
 /// A declaration of one of the documents of the compilation.
@@ -85,24 +87,6 @@ pub enum Atom {
     Int(i64),
     Float(f64),
     Bool(bool),
-}
-
-/// A constant of any type, with every structure field spelled out.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Const {
-    Int(i64),
-    Float(f64),
-    Bool(bool),
-    Text(String),
-    Case(Qual, SymbolId),
-    Null(Qual, Holding),
-    Released(Qual),
-    Stored { of: Qual, uid: String, path: String },
-    Builtin(Builtin, Parts),
-    Record(Qual, Vec<Const>),
-    List(Ty, Vec<Const>),
-    Set(Ty, Vec<Const>),
-    Map(Ty, Ty, Vec<(Const, Const)>),
 }
 
 /// How an `f64` becomes whole before it is an `i64`.
@@ -282,6 +266,12 @@ pub enum Stmt {
         args: Vec<Option<Atom>>,
         site: SiteId,
     },
+    /// Undo every connection a signal of an object has to a function.
+    Unbind {
+        signal: SignalId,
+        source: Atom,
+        site: SiteId,
+    },
     /// Join a signal of an object to a method of another, undo it or ask.
     Listen {
         dst: Option<LocalId>,
@@ -423,25 +413,5 @@ impl Function {
 
     pub fn local(&self, id: LocalId) -> Option<&Local> {
         self.locals.get(usize::try_from(id.0).ok()?)
-    }
-}
-
-impl Const {
-    pub fn ty(&self) -> Ty {
-        match self {
-            Self::Int(_) => Ty::Int,
-            Self::Float(_) => Ty::Float,
-            Self::Bool(_) => Ty::Bool,
-            Self::Text(_) => Ty::Text,
-            Self::Case(of, _) => Ty::Enum(*of),
-            Self::Null(class, holding) => Ty::Object(*class, *holding),
-            Self::Released(class) => Ty::Weak(*class),
-            Self::Stored { of, .. } => Ty::Stored(*of),
-            Self::Builtin(of, _) => Ty::Builtin(*of),
-            Self::Record(of, _) => Ty::Struct(*of),
-            Self::List(of, _) => Ty::List(Box::new(of.clone())),
-            Self::Set(of, _) => Ty::Set(Box::new(of.clone())),
-            Self::Map(by, of, _) => Ty::Map(Box::new(by.clone()), Box::new(of.clone())),
-        }
     }
 }

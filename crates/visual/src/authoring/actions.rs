@@ -11,7 +11,7 @@ const ASKED: [&str; 2] = ["Input", "InputEvent"];
 impl Symbols {
     /// Whether the input `pin` of a node of `kind` takes the name of an
     /// input action.
-    fn takes_action(&self, kind: Kind, pin: Pin) -> bool {
+    pub fn takes_action(&self, kind: Kind, pin: Pin) -> bool {
         let (Kind::Call(id), Pin::Port(port)) = (kind, pin) else {
             return false;
         };

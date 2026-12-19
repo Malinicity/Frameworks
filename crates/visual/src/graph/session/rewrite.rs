@@ -7,7 +7,7 @@ use super::{Change, GraphError, Revision, Session, SlotChange};
 use crate::graph::fragment::FramePaste;
 use crate::graph::slots::Held;
 use crate::graph::{
-    Contract, EdgeId, Endpoint, Kind, Literal, Node, NodeId, NodeTemplate, Nominals, Pin,
+    Contract, EdgeId, Endpoint, Given, Kind, Literal, Node, NodeId, NodeTemplate, Nominals, Pin,
 };
 use std::sync::Arc;
 
@@ -32,6 +32,8 @@ pub(crate) struct Rewrite {
     pub moved: Vec<(Wire, Wire)>,
     /// Replacement values for surviving literal nodes.
     pub literals: Vec<(NodeId, Literal)>,
+    /// Replacement values for the inputs of surviving nodes.
+    pub given: Vec<(NodeId, Given)>,
     /// Comment frames around inserted nodes.
     pub frames: FramePaste,
     /// Nodes that leave, each with the index of the inserted one that takes
@@ -43,6 +45,7 @@ pub(crate) struct Rewrite {
 /// it is the only thing left, so a document can prepare every graph a change
 /// touches before it alters the first one.
 pub(crate) struct Staged {
+    /// What is changed beside the nodes that come and go.
     frames: Vec<Change>,
     change: Change,
     revision: Revision,
@@ -59,6 +62,7 @@ impl Rewrite {
             && self.connect.is_empty()
             && self.moved.is_empty()
             && self.literals.is_empty()
+            && self.given.is_empty()
             && self.frames.is_empty()
     }
 }
@@ -123,6 +127,8 @@ impl Session {
         nodes.extend(rewrite.delete.iter().map(|id| (*id, None)));
         let mut frames = self.pasted_frames(&rewrite.frames, &inserted, revision)?;
         frames.extend(self.inherited_frames(&rewrite.heirs, &inserted)?);
+        let given = rewrite.given.into_iter();
+        frames.extend(given.map(|(id, alternate)| Change::Given { id, alternate }));
         Ok(Staged {
             frames,
             change: Change::GroupPresence {

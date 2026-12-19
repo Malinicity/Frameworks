@@ -119,13 +119,18 @@ impl Studio {
             let open = Some(Message::Authoring(crate::studio::authoring::Msg::Open));
             entries = entries.push(action("Set up authoring", open).padding([4, 10]));
         }
-        for held in &self.build.lines {
+        for held in self.build.lines.iter().chain(&self.run.live) {
             entries = entries.push(output_line(held));
         }
-        scrollable(container(entries).padding([4, 10]))
+        let lines = scrollable(container(entries).padding([4, 10]))
             .height(Fill)
-            .width(Fill)
-            .into()
+            .width(Fill);
+        // While the game runs the newest line stays in view.
+        if self.run.live.is_empty() {
+            lines.into()
+        } else {
+            lines.anchor_bottom().into()
+        }
     }
 }
 

@@ -11,6 +11,7 @@ pub(super) const SEARCH_ID: &str = "frameworks-symbol-search";
 pub(super) const PALETTE_ID: &str = "frameworks-node-search";
 pub(super) const OFFER_ID: &str = "frameworks-offer-search";
 pub(super) const NAME_ID: &str = "frameworks-node-name";
+pub(super) const GIVEN_ID: &str = "frameworks-given-value";
 
 pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
     let keyboard::Event::KeyPressed {

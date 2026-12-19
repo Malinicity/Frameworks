@@ -100,6 +100,17 @@ func _initialize():
 	ear.turn_off(bell)
 	ring(bell, 5, [])
 	print("ON ", heard)
+	# Every function at once, and not the wait armed on the same signal.
+	heard = []
+	ear.turn_on(bell)
+	ear.begin.emit(bell)
+	print("HELD ", bell.get_signal_connection_list("rang").size())
+	ear.turn_all_off(bell)
+	ear.turn_all_off(bell)
+	print("CLEARED ", bell.get_signal_connection_list("rang").size())
+	ring(bell, 8, [])
+	await wait_for(0.1)
+	print("WAITED ", heard)
 	heard = []
 	ear.later(bell)
 	ring(bell, 6, [])
@@ -197,7 +208,7 @@ fn joins(work: &mut Work, name: &str, (tie, hear): (Tie, SymbolId)) -> Outcome {
     let link = Listen {
         tie,
         signal: work.rang,
-        method: Some(hear),
+        method: (tie != Tie::DisconnectAll).then_some(hear),
     };
     let node = work.fixture.place_in(graph, Kind::Listen(link))?;
     let bell = (body.entry, work.fixture.port_of(body.id, true, 0)?);
@@ -225,6 +236,7 @@ fn connections(work: &mut Work, thing: SymbolId) -> Outcome {
     joins(work, "turn_on", (connect(false, false), hear.id))?;
     joins(work, "later", (connect(true, true), hear.id))?;
     joins(work, "turn_off", (Tie::Disconnect, hear.id))?;
+    joins(work, "turn_all_off", (Tie::DisconnectAll, hear.id))?;
     joins(work, "is_on", (Tie::Asks, hear.id))
 }
 
@@ -338,6 +350,9 @@ fn signals_of_other_objects_are_awaited_and_joined() -> Outcome {
         "ASKS false",
         "ASKS true",
         "ON [4]",
+        "HELD 2",
+        "CLEARED 1",
+        "WAITED [8]",
         "SOON []",
         "LATER [6]",
         "TIMER [80, 70]",

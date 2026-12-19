@@ -13,7 +13,9 @@ mod diagnostics;
 mod editing;
 mod error;
 mod expand;
+mod express;
 mod extract;
+mod formula;
 mod functions;
 mod graphs;
 mod history;
@@ -39,7 +41,7 @@ mod variables;
 pub use carry::Copied;
 pub use diagnostics::{Code, Diagnostic, Severity};
 pub use editing::Editing;
-pub use error::{SelectionError, StructureError};
+pub use error::{FormulaError, SelectionError, StructureError};
 pub use history::{HISTORY_STEPS, STRUCTURE_STEPS};
 pub use imports::{ImportedClass, MAX_DOCUMENTS, Member, MemberKind};
 pub use interfaces::Interface;
@@ -396,6 +398,12 @@ impl Authoring {
             body = item.parent.and_then(|parent| self.symbols.macro_of(parent));
         }
         Ok(())
+    }
+
+    /// What tells one set of declarations, of the document as it is open, from
+    /// another. What is inside of the graphs does not change it.
+    pub const fn declared(&self) -> u64 {
+        self.structure
     }
 
     /// Re-derive the contracts of every node that refers to a declaration.

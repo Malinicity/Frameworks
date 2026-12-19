@@ -37,10 +37,15 @@ pub enum Command {
     Find,
     SearchPalette,
     AddFrame,
+    /// Nodes made from a formula typed as text.
+    Formula,
     Frame(visual::graph::FrameId, crate::studio::FrameAction),
     CycleTab(bool),
     CycleGraph(bool),
-    CycleNode { reverse: bool, extend: bool },
+    CycleNode {
+        reverse: bool,
+        extend: bool,
+    },
     ConnectPins,
     MenuBar,
     Nudge(crate::graph::Direction),
@@ -73,6 +78,7 @@ pub enum Command {
     Palette,
     Explorer,
     Inspector,
+    ResetWorkspace,
     Dock(DockTab),
     Minimap,
     Focus,
@@ -142,6 +148,7 @@ impl Command {
             Self::Find => Some(Message::FocusSearch),
             Self::SearchPalette => Some(Message::FocusPalette),
             Self::AddFrame => Some(Message::AddFrame),
+            Self::Formula => Some(Message::File(FileAction::AskFormula)),
             Self::Frame(id, action) => {
                 studio
                     .frame_action_available(id, action)
@@ -216,6 +223,7 @@ impl Command {
                 .then_some(Message::Run(run::Msg::StepOut)),
             Self::Palette => Some(Message::Right(RightTab::Palette)),
             Self::Explorer => Some(Message::Explorer),
+            Self::ResetWorkspace => Some(Message::ResetWorkspace),
             Self::Inspector => Some(Message::Inspector),
             Self::Dock(tab) => Some(Message::Dock(tab)),
             Self::Minimap => Some(Message::Minimap),

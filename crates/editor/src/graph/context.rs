@@ -241,6 +241,9 @@ mod layering_tests {
             camera: Default::default(),
             minimap: false,
             popup_open: false,
+            read_only: false,
+            symbols: None,
+            declared: 0,
         };
         let bounds = Rectangle::with_size(Size::new(1000.0, 800.0));
         let link = session

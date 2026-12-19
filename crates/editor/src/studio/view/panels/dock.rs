@@ -46,6 +46,7 @@ impl Studio {
             (DockTab::Debugger, "Debugger", Icon::Bug),
             (DockTab::Search, "Search", Icon::Search),
             (DockTab::Timeline, "Timeline", Icon::Layers),
+            (DockTab::Table, "Data Table", Icon::Grid),
             (DockTab::Output, "Output", Icon::File),
         ] {
             tabs = tabs.push(icon_action(
@@ -155,6 +156,7 @@ impl Studio {
             DockTab::Search => self.search_results(),
             DockTab::Output => self.output_view(),
             DockTab::Timeline => self.timeline_view(),
+            DockTab::Table => self.table_view(),
         };
         container(column![
             container(tabs)

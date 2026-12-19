@@ -12,6 +12,8 @@ pub enum Tie {
         once: bool,
     },
     Disconnect,
+    /// Undo every one the signal of the source has to a function.
+    DisconnectAll,
     /// Say whether it is made.
     Asks,
 }
@@ -25,8 +27,8 @@ pub struct Listen {
 }
 
 impl Listen {
-    /// The three things to do with connections of `signal`.
-    pub fn of(signal: SymbolId) -> [Self; 3] {
+    /// The four things to do with connections of `signal`.
+    pub fn of(signal: SymbolId) -> [Self; 4] {
         let connect = Tie::Connect {
             deferred: false,
             once: false,
@@ -36,7 +38,13 @@ impl Listen {
             signal,
             method: None,
         };
-        [on(connect), on(Tie::Disconnect), on(Tie::Asks)]
+        let parts = [on(Tie::Disconnect), on(Tie::DisconnectAll)];
+        [on(connect), parts[0], parts[1], on(Tie::Asks)]
+    }
+
+    /// Whether it is about the connection to one function.
+    pub const fn takes_method(self) -> bool {
+        !matches!(self.tie, Tie::DisconnectAll)
     }
 
     /// Whether it takes a place in execution.
@@ -59,6 +67,9 @@ impl Listen {
             }
             Tie::Disconnect => {
                 "The function no longer runs when Source emits the signal. A connection that does not exist is reported."
+            }
+            Tie::DisconnectAll => {
+                "No function runs any longer when Source emits the signal. A wait for it goes on waiting."
             }
             Tie::Asks => "Whether the function of Receiver runs when Source emits the signal.",
         }

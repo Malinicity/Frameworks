@@ -164,6 +164,7 @@ fn predecessors_of_one_input_share_the_connection_budget() -> Result<(), ImportE
         position: Position::new(0, 0),
         properties: Properties::default(),
         literal: None,
+        given: visual::graph::Given::default(),
     };
     let edge = |(from, id): (usize, u64)| EdgeRecord {
         id,

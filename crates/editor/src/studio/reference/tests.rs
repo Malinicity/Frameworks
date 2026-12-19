@@ -178,6 +178,28 @@ fn a_class_extends_one_of_the_engine_and_has_a_function_of_its_own() -> Outcome 
 }
 
 #[test]
+fn what_the_palette_shows_follows_the_class_that_is_looked_at() -> Outcome {
+    let mut studio = editor()?;
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Class))));
+    search(&mut studio, "body");
+    pick(&mut studio, "Extend Body")?;
+    let symbols = studio.authoring().ok_or("no document")?.symbols();
+    let class = symbols.classes.first().ok_or("no class")?.id;
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Signal(None)))));
+    assert!(!search(&mut studio, "process").contains(&String::from("Override _process")));
+
+    drop(studio.update(Message::Declare(Act::Select(class))));
+    let labels: Vec<&str> = studio
+        .reference
+        .picks
+        .iter()
+        .map(|p| p.label.as_str())
+        .collect();
+    assert_eq!(labels, ["Override _process"], "nothing was typed again");
+    Ok(())
+}
+
+#[test]
 fn a_wire_of_an_object_offers_what_that_object_has() -> Outcome {
     let mut studio = editor()?;
     search(&mut studio, "parent");

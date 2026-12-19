@@ -7,8 +7,9 @@ use iced::advanced::text::{self, Paragraph as _};
 use iced::widget::canvas::{self, Cache, Frame, Path, Stroke};
 use iced::{Color, Point, Size, Vector};
 use visual::graph::{CommentFrame, DataType, Flow, Kind, Node, Revision, ValueType};
+use visual::semantic::Symbols;
 
-mod defaults;
+pub(super) mod values;
 mod wire;
 
 pub(super) use wire::WireShape;
@@ -90,7 +91,12 @@ pub(super) fn pin_bit(output: bool, index: usize) -> u128 {
     1 << (index + if output { 64 } else { 0 })
 }
 
-pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, detail: Detail) {
+pub(super) fn node_geometry(
+    frame: &mut Frame,
+    (node, symbols): (&Node, Option<&Symbols>),
+    paint: &NodePaint,
+    detail: Detail,
+) {
     let opacity = if node.properties().enabled { 1.0 } else { 0.45 };
     let (body_box, paint_box) = (layout_bounds(node), paint_bounds(node));
     let point = Point::new(body_box.x - paint_box.x, body_box.y - paint_box.y);
@@ -159,16 +165,17 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, d
         let room = (metrics.width - 112.0).max(24.0);
         label(
             frame,
-            &fitted_title(literal.brief(), room, defaults::SIZE),
+            &fitted_title(values::text(symbols, literal), room, values::SIZE),
             Point::new(point.x + 12.0, point.y + 39.0),
-            defaults::SIZE,
+            values::SIZE,
             theme::colors().muted.scale_alpha(opacity),
         );
     }
     for (output, pins) in [(false, node.inputs()), (true, node.outputs())] {
         for (index, spec) in pins.iter().enumerate() {
             let ty = &spec.ty;
-            let point = anchor(node, point, output, index);
+            let corner = point;
+            let point = anchor(node, corner, output, index);
             let linked = paint.links & pin_bit(output, index) != 0;
             let pin_shape = if *ty == ValueType::Execution {
                 Path::new(|path| {
@@ -247,18 +254,8 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, d
                     },
                     ..Default::default()
                 });
-                let value = (!output && !linked && detail == Detail::Full)
-                    .then(|| defaults::right_edge(node, index, metrics.width))
-                    .flatten();
-                if let (Some(right), Some(content)) = (value, defaults::text(*ty)) {
-                    frame.fill_text(canvas::Text {
-                        content: content.to_owned(),
-                        position: Point::new(point.x + right, point.y - 5.0),
-                        size: defaults::SIZE.into(),
-                        color: theme::colors().muted.scale_alpha(opacity),
-                        align_x: iced::advanced::text::Alignment::Right,
-                        ..Default::default()
-                    });
+                if !output && !linked && detail == Detail::Full {
+                    values::paint(frame, symbols, (node, index), corner, opacity);
                 }
             }
         }

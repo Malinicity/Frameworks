@@ -30,10 +30,7 @@ fn what_is_written_is_applied_when_another_thing_is_chosen() -> Result<(), Graph
         Some(true)
     );
     let _ = studio.update(Message::Select(None));
-    let document = studio
-        .workspace
-        .document()
-        .ok_or(GraphError::MissingNode)?;
+    let document = studio.workspace.document().ok_or(GraphError::MissingNode)?;
     let variable = document.authoring().symbols().variable(id);
     assert!(variable.is_some_and(|variable| variable.name.contains("speed")));
     Ok(())

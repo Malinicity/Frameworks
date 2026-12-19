@@ -189,6 +189,9 @@ mod tests {
                 camera: CameraRequest { sequence, action },
                 minimap: true,
                 popup_open: false,
+                read_only: false,
+                symbols: None,
+                declared: 0,
             };
             canvas.apply_request(&view, bounds);
             (canvas.zoom, canvas.offset)

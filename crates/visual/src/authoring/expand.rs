@@ -52,7 +52,7 @@ impl Authoring {
                 offset(record.position.x(), origin.x(), at.x())?,
                 offset(record.position.y(), origin.y(), at.y())?,
             );
-            let mut template = NodeTemplate::recorded(record, kind, position);
+            let mut template = NodeTemplate::recorded(record, kind, position).revalued(&rename);
             if kind.is_resolved() {
                 let contract = draft.symbols.contract(kind, |id| {
                     let inserted = draft.insert.iter().find(|(_, named)| named.id == id);

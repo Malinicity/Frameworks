@@ -129,6 +129,12 @@ impl Authoring {
                     .map_err(|_| GraphError::InvalidLiteral)?;
                 Ok(Edit::Literal(id, value))
             }
+            Edit::Give(input, Some(value)) => {
+                self.symbols
+                    .admit_value(&value)
+                    .map_err(|_| GraphError::InvalidLiteral)?;
+                Ok(Edit::Give(input, Some(value)))
+            }
             Edit::Duplicate(id) => {
                 let session = self.session(graph).ok_or(GraphError::StaleRevision)?;
                 let node = session.graph().node(id).ok_or(GraphError::MissingNode)?;

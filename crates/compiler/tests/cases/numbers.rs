@@ -418,3 +418,24 @@ fn a_division_blames_its_divisor_and_an_addition_the_node() -> Outcome {
     assert_eq!(blamed("= support::add("), Some((sum, None)));
     Ok(())
 }
+
+#[test]
+fn an_input_takes_the_value_written_in_its_node() -> Outcome {
+    let mut body = Body::new()?;
+    let add = body.node(Kind::AddInteger)?;
+    let graph = body.function.graph;
+    for (pin, value) in [(Pin::Left, 4021), (Pin::Right, 17)] {
+        let input = visual::graph::Endpoint { node: add, pin };
+        let value = Some(Literal::Integer(value));
+        let session = body.fixture.authoring.session(graph);
+        let revision = session.ok_or("no graph")?.revision();
+        let edit = visual::graph::Edit::Give(input, value);
+        let given = body.fixture.authoring.edit(graph).apply(revision, edit);
+        given.map_err(visual::graph::GraphError::message)?;
+    }
+    body.returns(add)?;
+    let generated = compiled(&body.fixture)?.map_err(|refusal| refusal.reason.message())?;
+    let text = functions(&generated)?;
+    assert!(text.contains("4021") && text.contains("17"), "{text}");
+    Ok(())
+}

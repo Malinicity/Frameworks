@@ -360,8 +360,7 @@ impl Authoring {
         let mut data = slot.session.snapshot()?;
         let rename = |symbol: SymbolId| remap(renamed, symbol);
         for node in &mut data.nodes {
-            node.kind = node.kind.renamed(rename);
-            node.literal = node.literal.as_ref().map(|value| value.renamed(&rename));
+            node.rename(&rename);
         }
         let port = |pin: Pin| match pin {
             Pin::Port(symbol) => Pin::Port(remap(renamed, symbol)),

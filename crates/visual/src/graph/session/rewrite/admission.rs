@@ -84,6 +84,11 @@ impl<F: Fn(Kind) -> Option<Arc<Contract>>> View<'_, F> {
                 return Err(GraphError::InvalidLiteral);
             }
         }
+        for (id, given) in &self.rewrite.given {
+            let node = graph.node(*id).filter(|_| !self.gone(*id));
+            node.ok_or(GraphError::MissingNode)?;
+            given.admit().map_err(|_| GraphError::InvalidLiteral)?;
+        }
         let total = self.start.checked_add(self.rewrite.insert.len());
         if total.is_none_or(|total| total > self.session.node_limit) {
             return Err(GraphError::Capacity);

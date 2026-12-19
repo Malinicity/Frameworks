@@ -71,7 +71,7 @@ pub(super) fn subentries(menu: Submenu) -> &'static [Entry] {
                     extend: true,
                 }),
             ),
-            A("Disconnect Selection", "", None),
+            A("Disconnect Selection", "", Some(C::DisconnectSelected)),
             A(
                 "Disconnect All Selected Pins",
                 "",

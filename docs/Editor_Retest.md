@@ -2770,3 +2770,143 @@ the game.
 
 Evidence added since the gate: `interface::a_text_is_shown_in_the_language_of_the_player`
 and a replicated property in `network::` (two processes of an exported game), both PASS.
+
+**F25 What was written in a field was lost when something else was chosen.** Only Enter
+applied it. Unreal commits the text of a field when the field loses the focus, and
+Escape takes it back; so does Frameworks now (`studio/fields.rs`): the text of a field
+is applied before the next thing its author does, a refusal stays in the status, and
+the keys that mean nothing to a text (F1, F5, F6, F7, F8, F11) reach the editor from
+inside of a field. Seen while closing the block: `Nav::Rename` also settles the name,
+and two tests of `spread::` failed until it did. 326 tests of `studio::` PASS.
+
+**Scope set by the owner (2026-12-19).** This intervention completes phase 6 of the
+canon (21) and nothing of a later phase. Watches, pin values, the call stack and the
+specialized graphs, the widget designer among them, are phase 9, and GAS is phases
+7 and 8: they are recorded here and not built.
+
+**The value of an input, written where it is read.** A node keeps a value for each
+unconnected input that admits one (`visual::graph::Given`, in the document and in the
+compiled program). The canvas shows it beside the name of the input and a press on it
+opens a field there; the Inspector offers the same field and *Reset*. A boolean is
+turned by the press; an enumeration and an input action offer their names. Enter or
+going elsewhere writes it, Escape takes it back, a refused text stays with its reason,
+and a value asked over an older revision is refused. As in the default value box of a
+Blueprint pin, the value belongs to the node and one undo takes it back. Tests:
+`studio::given::tests` (6), `graph::shapes::values::tests` (3),
+`graph::gesture::tests::a_press_on_the_value_of_an_input_asks_for_it`,
+`semantics::given`. Editor suite: 480 passed, 2 ignored, none failed; `visual`: none
+failed.
+
+**What the game prints, while it runs.** The engine writes its log itself; a thread of
+its own now follows it and hands the new lines to the Output panel, which keeps the
+newest 200 with the count of those it replaced, follows the last one and shows the
+node a line was written by. When the game ends the panel shows the whole report as
+before. Unreal's Output Log does the same while Play In Editor runs. Tests:
+`studio::run::tail::tests` (3); the 15 of `studio::run` pass. `run.rs` was split
+(`run/launch.rs`) to stay under 450 lines.
+
+**The grid of a table, as the Data Table editor of Unreal 5.9 (approved by the owner).**
+A table opens the *Data Table* panel: one column for the row name and one for each
+field, a header that stays while the rows scroll, search, and New row, Duplicate,
+Delete, Move up, Move down and Import CSV. The cells are read in the grid and the
+chosen row is edited in the Inspector, which is Unreal's Row Editor; the Inspector no
+longer lists the rows a second time. A value left as its structure declares it is
+muted. Only the rows in view are built. Test:
+`contents::tests::a_table_opens_its_grid_and_the_chosen_row_moves_with_its_choice`;
+editor suite 484 passed, 2 ignored.
+
+**Manual pass of the three, in the editor on this machine (2026-12-19).**
+Value on the node: a press opens the field, Enter writes, Escape keeps what was there,
+a press elsewhere writes, a refused number states why in the Inspector, *Reset*
+returns the default. Grid: a structure with two fields and its table made in the
+interface; rows added, edited in the Row Editor, moved, duplicated and deleted.
+Defect found and fixed: *Find a row* searched the row name only and showed nothing
+when nothing matched; it now searches what the cells show too, as the Data Table
+editor of Unreal does, and says *No row matches*
+(`studio::view::panels::table::tests`, seen to fail first). Live output: a `start`
+function with a *Print* whose message was typed on the node, built and run with Godot
+4.8; the line was in Output while the game was running, and the whole report stood
+there after *Stop*.
+
+**Differences in two columns, as the Diff tool of Unreal 5.9 (approved by the owner).**
+*Compare with Saved* and *Compare with File* now open a view over the editor: the
+changes on the left, what the program means apart from what only moved; the graph as
+the file has it beside the graph as the document has it, each centered on the chosen
+change with its node selected, panning and zooming on its own and changing nothing;
+under them what each side says of it, the differing values marked. *Previous*, *Next*,
+*Go to it* and *Close* or Escape. While it is open nothing else acts on the document.
+Tests: `studio::files::tests::comparing` (4). Manual pass on the sample saved and then
+changed in three ways: defects found and fixed: a change named a node by its sort
+("Emit signal") instead of the title it is drawn with ("Emit died"), and an unwritten
+input read "default" where the node shows its value. Editor suite before those two
+corrections: 486 passed, 2 ignored, none failed.
+
+**Menu entries that were listed and did nothing (minor details).** Now they act, as
+the approved mockup draws them: *Disconnect Selection*; *Graph Settings…* (the name of
+the graph); *View > Reset Workspace* (the three panels come back); *Keyboard
+Shortcuts…* in Edit and Help (the keys, taken from the menus themselves); *Command
+Palette…* (every entry that can be done now, found by typing, Enter or a press runs
+it). Tests: `studio::menu::palette::tests` (2). Editor suite: 489 passed, 2 ignored.
+
+Still disabled, listed as pending: *Watches*, *Call Stack*, *Profiler* (advanced
+debugger, phase 9); *GAS_Core Browser* (phases 7-8); *Project Settings…*, *Build
+Settings…*, *Rust Source…* and *Graph Document…* export, *Report Issue…* (not
+required by this delivery: the name, the profile, the generated Rust and the saved
+document are already reached elsewhere); *Insert Reroute* (the editor keeps no chosen
+connection for a menu to act on; a double click or the menu of the connection does
+it); *Auto Arrange* (no layout engine yet; Align and Distribute act on a selection).
+
+Manual pass in the editor: Keyboard Shortcuts, the palette (*focus* + Enter), Reset
+Workspace, Graph Settings, Disconnect Selection and its Undo. An enumeration with two
+cases and its *Equal* node: the field on the node offers the cases and shows the one
+chosen. Escape in a dialog with a text field first leaves the field and then closes
+the dialog, the same in every dialog.
+
+**Debugging values, watches and the call stack (BP-21).** Not implemented: they are the
+advanced debugger, phase 9 (canon section 21; `General_Language.md` leaves them out of
+this delivery). Breakpoints and stepping, the basic debugging of phase 6, stay as
+verified.
+
+**Disconnect all, math expression, macro colour (parity rows BP-10, BP-12, BP-07).**
+*Disconnect all* of a signal is a new node: every function joined to it stops running
+and a wait armed on the same signal goes on waiting. Test:
+`listeners::signals_of_other_objects_are_awaited_and_joined` in the real engine
+(seen to fail first). *Graph > Add Math Expression…*: numbers, variables and
+parameters with `+ - * / %` and parentheses become operator nodes, whole numbers
+converted where a real one is used, in one step of Undo; a formula that cannot be
+read says why and changes nothing. Tests: `visual` `expression` (4),
+`studio::express` (1). Defects found by those tests and the manual pass and fixed: a
+variable read had no contract and was refused; the dialog opened without the keyboard
+in its field. Manual pass on the sample: the error, the nodes of
+`(health - amount) * 2 + amount`, *Compile*.
+Macro colour (BP-07) stays pending: the canon gives each family of nodes one colour,
+and a colour chosen per macro would take that away. It needs the owner's word.
+
+**Interface designer and specialized graphs (BP-18, BP-19, BP-20, BP-26).** Not
+implemented: canon section 21 puts the specialized graphs (Animation, Widget,
+Scene/Class/Construction, Editor Utility) in phase 9, and `General_Language.md` leaves
+those workspaces out of this delivery. What phase 6 covers of them (nodes for
+interface values, focus, animations and editor tools) is in the parity table as
+verified.
+
+**The 3D part of scenario A, by hand.** A `Hero` over `CharacterBody3D` made in the
+window of the editor: class, exported `speed`, `_physics_process` taken from the
+base, the graph made by dragging wires, the four action names written on the node,
+save and *Run*. The scene, the actions and a script that presses them were written
+as files, as Godot keeps them. **PASS** in the running game, read from the output
+panel while it ran: two heroes of the class at 200 and 320, a diagonal of 100 in
+half a second (not faster), both stopped by the same wall and sliding along it.
+Evidence: `artifacts/retest/walkthrough/character3d*`.
+
+Defect found by making it: the palette kept what it had found when the class looked
+at changed, so *Override* was not offered until the text was typed again. Its answers
+depend on the class and the graph in front and were only sought when the text
+changed. Test: `what_the_palette_shows_follows_the_class_that_is_looked_at` (failed
+first). Seen right in the window after the fix.
+
+**100 to 200 % scale**, the same way as A19 (`dpi-probe.ps1` statements sent to the
+running editor; this machine does not load script files, so they were passed as a
+command): 125, 150 and 200 %. **PASS**: layout, menus, command palette, shortcuts,
+math expression card, value written on a node with the pointer, two-column
+comparison and table grid (`scale-*.jpg`). Not covered: starting on a display
+already set above 100 %.

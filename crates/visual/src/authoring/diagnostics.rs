@@ -212,7 +212,9 @@ impl Authoring {
             let handles = kind.begins();
             report(Code::MissingTarget, (!handles).then_some(Pin::Target));
         }
-        if let Kind::Listen(link) = kind {
+        if let Kind::Listen(link) = kind
+            && link.takes_method()
+        {
             let Some(method) = link.method else {
                 return report(Code::UnsuitedListener, None);
             };
@@ -240,6 +242,8 @@ impl Authoring {
                 node: node.id(),
                 pin: spec.pin,
             };
+            let given = node.given(spec.pin);
+            let missing = given.map_or(missing, |value| !self.symbols.is_complete(value));
             if missing && !content.is_fed(input) {
                 report(Code::MissingValue, Some(spec.pin));
             }
@@ -249,13 +253,13 @@ impl Authoring {
                 if self.symbols.access(id) == Some(Access::ReadOnly) {
                     report(Code::ReadOnlyWrite, None);
                 }
-                if node.incoming_from(Pin::Value).is_none() {
+                if !answers(node, Pin::Value) {
                     report(Code::UnconnectedValue, Some(Pin::Value));
                 }
             }
             Kind::Return(_) => {
                 for spec in node.inputs() {
-                    if spec.ty != ValueType::Execution && node.incoming_from(spec.pin).is_none() {
+                    if spec.ty != ValueType::Execution && !answers(node, spec.pin) {
                         report(Code::UnconnectedResult, Some(spec.pin));
                     }
                 }
@@ -317,6 +321,11 @@ impl Authoring {
         let events = handles && function.is_some_and(|f| f.runs_for().is_some());
         !collapsed && !events && !may && function.is_some() && declarations::suspends(self, kind)
     }
+}
+
+/// Whether the input has a value, connected or written in the node.
+fn answers(node: &Node, pin: Pin) -> bool {
+    node.incoming_from(pin).is_some() || node.given(pin).is_some()
 }
 
 /// Whether an input of `kind` with nothing connected is the object that runs
