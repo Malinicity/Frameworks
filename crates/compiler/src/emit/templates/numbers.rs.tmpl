@@ -1,0 +1,166 @@
+//! Checked arithmetic: an operation without a result is a fault.
+
+use crate::support::{Fault, FaultKind, Outcome};
+
+pub fn add(left: i64, right: i64, site: u32) -> Outcome<i64> {
+    left.checked_add(right).ok_or(Fault {
+        site,
+        kind: FaultKind::Overflow,
+    })
+}
+
+pub fn subtract(left: i64, right: i64, site: u32) -> Outcome<i64> {
+    left.checked_sub(right).ok_or(Fault {
+        site,
+        kind: FaultKind::Overflow,
+    })
+}
+
+pub fn multiply(left: i64, right: i64, site: u32) -> Outcome<i64> {
+    left.checked_mul(right).ok_or(Fault {
+        site,
+        kind: FaultKind::Overflow,
+    })
+}
+
+const DIVIDE_BY_ZERO: FaultKind = FaultKind::DivideByZero;
+
+/// Integer division, rounding toward zero. `MIN / -1` overflows.
+pub fn divide(left: i64, right: i64, site: u32) -> Outcome<i64> {
+    if right == 0 {
+        return Err(Fault { site, kind: DIVIDE_BY_ZERO });
+    }
+    left.checked_div(right).ok_or(Fault {
+        site,
+        kind: FaultKind::Overflow,
+    })
+}
+
+/// Integer remainder with the sign of the dividend. `MIN % -1` is `0`.
+pub fn remainder(left: i64, right: i64, site: u32) -> Outcome<i64> {
+    if right == 0 {
+        return Err(Fault { site, kind: DIVIDE_BY_ZERO });
+    }
+    Ok(left.wrapping_rem(right))
+}
+
+/// The quotient, or `fallback` for a zero divisor and for that alone.
+pub fn divide_or(left: i64, right: i64, fallback: i64, site: u32) -> Outcome<i64> {
+    if right == 0 {
+        Ok(fallback)
+    } else {
+        divide(left, right, site)
+    }
+}
+
+pub fn divide_float(left: f64, right: f64, site: u32) -> Outcome<f64> {
+    if right == 0.0 {
+        return Err(Fault { site, kind: DIVIDE_BY_ZERO });
+    }
+    finite(left / right, site)
+}
+
+pub fn remainder_float(left: f64, right: f64, site: u32) -> Outcome<f64> {
+    if right == 0.0 {
+        return Err(Fault { site, kind: DIVIDE_BY_ZERO });
+    }
+    finite(left % right, site)
+}
+
+pub fn divide_or_float(left: f64, right: f64, fallback: f64, site: u32) -> Outcome<f64> {
+    if right == 0.0 {
+        Ok(fallback)
+    } else {
+        finite(left / right, site)
+    }
+}
+
+/// `value` is already whole. It fits when it is in `[-2^63, 2^63)`, both ends
+/// of which are exact `f64` values.
+pub fn to_int(value: f64, site: u32) -> Outcome<i64> {
+    if (-9_223_372_036_854_775_808.0_f64..9_223_372_036_854_775_808.0_f64).contains(&value) {
+        Ok(value as i64)
+    } else {
+        Err(Fault {
+            site,
+            kind: FaultKind::OutOfRange,
+        })
+    }
+}
+
+pub fn finite(value: f64, site: u32) -> Outcome<f64> {
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(Fault {
+            site,
+            kind: FaultKind::NotFinite,
+        })
+    }
+}
+
+/// How many turns a range takes from `first` up to `last`, without it.
+pub fn turns(first: i64, last: i64, step: i64, site: u32) -> Outcome<i64> {
+    let (first, last, step) = (i128::from(first), i128::from(last), i128::from(step));
+    let span = if step > 0 { last - first } else { first - last };
+    let step = step.abs();
+    if step == 0 {
+        return Err(Fault {
+            site,
+            kind: FaultKind::OutOfRange,
+        });
+    }
+    let turns = if span > 0 { (span + step - 1) / step } else { 0 };
+    i64::try_from(turns).map_err(|_| Fault {
+        site,
+        kind: FaultKind::Overflow,
+    })
+}
+
+/// What a gate of several outputs remembers: a bit for each output it has
+/// used, then the one it chose last plus one, then how many it has chosen.
+const CHOSEN: u32 = 32;
+const PICKS: u32 = 38;
+const USED: u64 = (1 << CHOSEN) - 1;
+const LAST: u64 = (1 << (PICKS - CHOSEN)) - 1;
+
+/// The next choice of a gate of `count` outputs. It uses each once, and none
+/// when all are used unless it begins `again`.
+pub fn route(count: u32, state: i64, again: bool, random: bool, start: i64, seed: i64) -> i64 {
+    let state = state.cast_unsigned();
+    let all = USED >> (CHOSEN - count);
+    let (mut used, last, picks) = (state & USED, (state >> CHOSEN) & LAST, state >> PICKS);
+    if used == all {
+        if !again {
+            return (picks << PICKS | used).cast_signed();
+        }
+        used = 0;
+    }
+    let count = u64::from(count);
+    let free = |at: &u64| used & (1 << *at) == 0;
+    let chosen = if random {
+        let left = u64::from((all ^ used).count_ones());
+        let roll = scramble(seed.cast_unsigned().wrapping_add(picks)) % left;
+        (0..count).filter(free).zip(0..).find(|(_, at)| *at == roll).map(|(at, _)| at)
+    } else {
+        let start = u64::try_from(start).map_or(0, |start| start % count);
+        let from = if last == 0 { start } else { last };
+        (0..count).map(|at| (from + at) % count).find(free)
+    };
+    let chosen = chosen.map_or(0, |at| at);
+    let next = (picks + 1) << PICKS | (chosen + 1) << CHOSEN | used | 1 << chosen;
+    (next & u64::MAX >> 1).cast_signed()
+}
+
+/// The output chosen last, or `-1` for none.
+pub const fn routed(state: i64) -> i64 {
+    ((state.cast_unsigned() >> CHOSEN) & LAST).cast_signed() - 1
+}
+
+/// A number that looks unrelated to `seed`: the finalizer of SplitMix64.
+const fn scramble(seed: u64) -> u64 {
+    let mixed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    let mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    let mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    mixed ^ (mixed >> 31)
+}

@@ -41,6 +41,8 @@ pub(super) struct Sites {
     /// The full path of each, as the debugger is told and reports it.
     paths: Vec<String>,
     lines: BTreeMap<(usize, u32), Line>,
+    /// What each numbered place of the game stands for.
+    origins: Vec<Origin>,
 }
 
 fn role(held: ReceiverRole) -> debugger::ReceiverRole {
@@ -63,7 +65,11 @@ fn parts(path: &str) -> Vec<String> {
 
 impl Sites {
     pub(super) fn new(generated: &Generated, crate_dir: &Path) -> Self {
-        let mut sites = Self::default();
+        let origins = generated.map.sites.iter();
+        let mut sites = Self {
+            origins: origins.map(|(_, origin)| origin.clone()).collect(),
+            ..Self::default()
+        };
         let mut expansions = BTreeMap::new();
         for position in generated.positions() {
             if !position.stop {
@@ -83,6 +89,7 @@ impl Sites {
                 graph,
                 node,
                 through,
+                ..
             }) = generated.map.sites.get(position.site)
             else {
                 continue;
@@ -112,6 +119,10 @@ impl Sites {
         self.files.push(name.to_owned());
         self.paths.push(path.to_string_lossy().into_owned());
         self.files.len() - 1
+    }
+
+    pub(super) fn origin(&self, site: u32) -> Option<&Origin> {
+        self.origins.get(usize::try_from(site).ok()?)
     }
 
     /// The generated files a stop is wanted in.

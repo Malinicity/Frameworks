@@ -387,7 +387,7 @@ fn the_map_says_what_a_frame_keeps_and_where_execution_can_stop() -> Outcome {
         roles,
         [
             ("free", ReceiverRole::Free),
-            ("ignores", ReceiverRole::Unavailable),
+            ("ignores", ReceiverRole::Receiver),
             ("reads", ReceiverRole::Receiver),
         ]
     );

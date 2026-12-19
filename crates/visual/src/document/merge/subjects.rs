@@ -14,13 +14,16 @@ use crate::graph::{
     Position, Properties, SymbolId, ValueType,
 };
 use crate::semantic::{
-    Class, Enumeration, Function, Import, Macro, Signal, Structure, Symbols, Variable,
+    Class, Content, Enumeration, Function, Import, Macro, Native, Settings, Signal, Structure,
+    Symbols, Variable,
 };
 use std::collections::BTreeMap;
 
 /// What a difference is about.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Subject {
+    /// What the document states about itself.
+    Settings,
     Declaration(SymbolId),
     Graph(GraphId),
     Node(GraphId, usize),
@@ -35,7 +38,7 @@ pub enum Subject {
 impl Subject {
     pub const fn graph(self) -> Option<GraphId> {
         match self {
-            Self::Declaration(_) => None,
+            Self::Settings | Self::Declaration(_) => None,
             Self::Graph(graph)
             | Self::Node(graph, _)
             | Self::Layout(graph, _)
@@ -56,10 +59,13 @@ pub(super) enum Declared {
     Class(Class),
     Import(Import),
     Macro(Macro),
+    Content(Content),
+    Native(Native),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum Value {
+    Settings(Settings),
     Declaration(Declared),
     Graph(Box<str>),
     Node {
@@ -113,6 +119,8 @@ fn is_execution(data: &DocumentData, graph: &GraphData, edge: &EdgeRecord) -> bo
 pub(super) fn take_apart(data: &DocumentData) -> Parts {
     let mut parts = Parts::new();
     let symbols = &data.symbols;
+    let settings = Value::Settings(symbols.settings.clone());
+    parts.insert(Subject::Settings, settings);
     let mut declare = |id: SymbolId, declared: Declared| {
         parts.insert(Subject::Declaration(id), Value::Declaration(declared));
     };
@@ -139,6 +147,12 @@ pub(super) fn take_apart(data: &DocumentData) -> Parts {
     }
     for item in &symbols.macros {
         declare(item.id, Declared::Macro(item.clone()));
+    }
+    for item in &symbols.contents {
+        declare(item.id, Declared::Content(item.clone()));
+    }
+    for item in &symbols.natives {
+        declare(item.id, Declared::Native(item.clone()));
     }
     for named in &data.graphs {
         let graph = named.id;
@@ -195,6 +209,8 @@ fn declare(symbols: &mut Symbols, declared: &Declared) {
         Declared::Class(item) => symbols.classes.push(item),
         Declared::Import(item) => symbols.imports.push(item),
         Declared::Macro(item) => symbols.macros.push(item),
+        Declared::Content(item) => symbols.contents.push(item),
+        Declared::Native(item) => symbols.natives.push(item),
     }
 }
 
@@ -212,11 +228,15 @@ pub(super) fn put_together(
         symbols: Symbols::default(),
         graphs: Vec::new(),
     };
+    // Both sides hold the same records of what is not known.
+    merged.symbols.unknown.clone_from(&local.symbols.unknown);
     // Subjects are ordered by identity, so every declaration list comes out
     // in the ascending order a document requires.
     for value in parts.values() {
-        if let Value::Declaration(declared) = value {
-            declare(&mut merged.symbols, declared);
+        match value {
+            Value::Declaration(declared) => declare(&mut merged.symbols, declared),
+            Value::Settings(settings) => merged.symbols.settings = settings.clone(),
+            _ => {}
         }
     }
     let both = local.graphs.iter().chain(

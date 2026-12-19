@@ -6,6 +6,7 @@
 //! the node. Nothing here interprets the graph: the game is the compiled
 //! library, and the debugger reads its real frames.
 
+mod faults;
 pub(super) mod project;
 mod report;
 mod sites;
@@ -27,9 +28,14 @@ use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 use worker::{Command, Event, Handle};
 
+/// Shows the construction of a class in a scene of its own.
+const PREVIEW: &str = include_str!("run/preview.gd");
+
 #[derive(Clone, Debug)]
 pub enum Msg {
     Start,
+    /// Show what this class makes of itself, apart from the game.
+    Preview(String),
     Stop,
     Pause,
     Resume,
@@ -76,6 +82,8 @@ pub struct State {
     /// The instance whose breakpoints are the only ones that stop the game.
     pub(in crate::studio) only: Option<u64>,
     log: PathBuf,
+    /// The class the next run shows instead of the game.
+    preview: Option<String>,
 }
 
 /// More than this many are not a list anyone chooses from.
@@ -93,6 +101,7 @@ impl State {
             instances: Vec::new(),
             only: None,
             log: PathBuf::new(),
+            preview: None,
         }
     }
 
@@ -139,6 +148,7 @@ impl State {
     pub(super) fn give_up(&mut self) {
         if self.waiting() {
             self.standing = Standing::Idle;
+            self.preview = None;
         }
     }
 
@@ -176,6 +186,14 @@ impl State {
 impl Studio {
     pub(super) fn run_message(&mut self, message: Msg) -> Task<Message> {
         match message {
+            Msg::Preview(class) => {
+                if self.run.active() || self.build.building() {
+                    self.status = "Stop the game to preview a construction";
+                    return Task::none();
+                }
+                self.run.preview = Some(class);
+                self.run_message(Msg::Start)
+            }
             Msg::Start => match self.run.standing {
                 Standing::Idle if self.build.building() => {
                     self.status = "A build is running · press Run when it is done";
@@ -196,7 +214,8 @@ impl Studio {
                 }
                 if self.run.active() {
                     self.run.end();
-                    self.status = "Stopped · the game was ended";
+                    self.status = "Stopped · the game was ended · see Output";
+                    self.said("The game was stopped");
                 }
                 Task::none()
             }
@@ -291,9 +310,16 @@ impl Studio {
             .parent()
             .map(std::path::Path::to_path_buf)
             .ok_or("The library has no folder")?;
+        let mut arguments = vec!["--path".into(), game.dir().as_os_str().to_owned()];
+        let preview = self.run.preview.take();
+        if let Some(class) = &preview {
+            let script = state.join("preview.gd");
+            std::fs::write(&script, PREVIEW).map_err(|error| error.to_string())?;
+            arguments.extend(["--script".into(), script.into(), "--".into(), class.into()]);
+        }
         let launch = Launch {
             program: settings.engine.clone(),
-            arguments: vec!["--path".into(), game.dir().as_os_str().to_owned()],
+            arguments,
             log: self.run.log.clone(),
             library: Some(library.library().to_path_buf()),
             symbols: vec![symbols],
@@ -306,6 +332,10 @@ impl Studio {
         self.run.worker = Some(worker);
         self.run.built = Some(product.source.clone());
         self.run.stopped = None;
+        if preview.is_some() {
+            self.status = "Showing what the class makes · see Output";
+            return Ok(self.ask(Command::Resume));
+        }
         self.status = match (debug, game) {
             (false, _) => "Running a release build · breakpoints need a debug build",
             (true, project::Game::Own(_)) => "Running your project · its main scene was started",
@@ -355,11 +385,7 @@ impl Studio {
             } => {
                 self.run.end();
                 self.status = "The game ended · see Output";
-                self.build
-                    .lines
-                    .retain(|line| matches!(line.level, Level::Warning));
-                let output = self.engine_lines(code);
-                self.build.lines.extend(output);
+                self.said(&["The game ended with exit code ", &code.to_string()].concat());
                 self.unresolved_lines(unresolved);
                 Task::none()
             }

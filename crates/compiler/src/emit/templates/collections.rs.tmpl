@@ -6,7 +6,7 @@ use std::hash::Hash;
 
 /// A length as the graph counts it. No collection of this platform is longer
 /// than `i64` holds; one that were would read as the most there is.
-fn length_i64(len: usize) -> i64 {
+pub fn length_i64(len: usize) -> i64 {
     match i64::try_from(len) {
         Ok(value) => value,
         Err(_) => i64::MAX,
@@ -52,6 +52,72 @@ pub fn list_remove<T>(mut list: Vec<T>, index: i64) -> (Vec<T>, bool) {
     }
 }
 
+pub fn list_find<T: PartialEq>(list: &[T], item: &T) -> (i64, bool) {
+    match list.iter().position(|held| held == item) {
+        Some(at) => (length_i64(at), true),
+        None => (0, false),
+    }
+}
+
+pub fn list_first<T: Clone>(list: &[T]) -> Option<T> {
+    list.first().cloned()
+}
+
+pub fn list_last<T: Clone>(list: &[T]) -> Option<T> {
+    list.last().cloned()
+}
+
+pub fn list_reverse<T>(mut list: Vec<T>) -> Vec<T> {
+    list.reverse();
+    list
+}
+
+pub fn list_slice<T: Clone>(list: &[T], from: i64, to: i64) -> Vec<T> {
+    let range = crate::texts::between(from, to, list.len());
+    list.get(range).map_or_else(Vec::new, <[T]>::to_vec)
+}
+
+pub fn list_concatenate<T>(mut left: Vec<T>, right: Vec<T>) -> Vec<T> {
+    left.extend(right);
+    left
+}
+
+/// Numbers here are finite and texts have one order, so any two compare.
+fn order<T: PartialOrd>(left: &T, right: &T) -> std::cmp::Ordering {
+    match left.partial_cmp(right) {
+        Some(order) => order,
+        None => std::cmp::Ordering::Equal,
+    }
+}
+
+pub fn list_sort<T: PartialOrd>(mut list: Vec<T>) -> Vec<T> {
+    list.sort_by(order);
+    list
+}
+
+/// The items in the order of their keys.
+pub fn list_arrange<T, K: PartialOrd>(list: Vec<T>, keys: Vec<K>) -> Vec<T> {
+    let mut held: Vec<(K, T)> = keys.into_iter().zip(list).collect();
+    held.sort_by(|left, right| order(&left.0, &right.0));
+    held.into_iter().map(|(_, item)| item).collect()
+}
+
+/// Every order is as likely as the numbers of `seed` make it.
+pub fn list_shuffle<T>(mut list: Vec<T>, seed: i64) -> Vec<T> {
+    let mut state = u64::from_ne_bytes(seed.to_ne_bytes());
+    for at in (1..list.len()).rev() {
+        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut mixed = (state ^ (state >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        mixed ^= mixed >> 31;
+        let places = u128::from(mixed) * (at as u128 + 1);
+        if let Ok(other) = usize::try_from(places >> 64) {
+            list.swap(at, other);
+        }
+    }
+    list
+}
+
 /// A set that remembers the order its items arrived in.
 #[derive(Clone, Debug)]
 pub struct OrderedSet<K> {
@@ -60,6 +126,11 @@ pub struct OrderedSet<K> {
 }
 
 impl<K: Clone + Eq + Hash> OrderedSet<K> {
+    /// The items in order.
+    pub fn items(&self) -> &[K] {
+        &self.items
+    }
+
     pub fn from_items(items: Vec<K>) -> Self {
         let mut set = Self::default();
         for item in items {
@@ -143,6 +214,10 @@ pub fn set_difference<K: Clone + Eq + Hash>(left: OrderedSet<K>, right: OrderedS
     OrderedSet::from_items(kept.collect())
 }
 
+pub fn set_items<K>(set: OrderedSet<K>) -> Vec<K> {
+    set.items
+}
+
 /// A map that remembers the order its keys arrived in.
 #[derive(Clone, Debug)]
 pub struct OrderedMap<K, V> {
@@ -151,6 +226,11 @@ pub struct OrderedMap<K, V> {
 }
 
 impl<K: Clone + Eq + Hash, V> OrderedMap<K, V> {
+    /// The entries in order.
+    pub fn entries(&self) -> impl Iterator<Item = (&K, &V)> {
+        self.items.iter().map(|(key, held)| (key, held))
+    }
+
     pub fn from_entries(entries: Vec<(K, V)>) -> Self {
         let mut map = Self::default();
         for (key, value) in entries {
@@ -225,4 +305,12 @@ pub fn map_insert<K: Clone + Eq + Hash, V>(mut map: OrderedMap<K, V>, key: K, va
 pub fn map_remove<K: Clone + Eq + Hash, V>(mut map: OrderedMap<K, V>, key: K) -> (OrderedMap<K, V>, bool) {
     let found = map.take(&key);
     (map, found)
+}
+
+pub fn map_keys<K, V>(map: OrderedMap<K, V>) -> Vec<K> {
+    map.items.into_iter().map(|(key, _)| key).collect()
+}
+
+pub fn map_values<K, V>(map: OrderedMap<K, V>) -> Vec<V> {
+    map.items.into_iter().map(|(_, held)| held).collect()
 }

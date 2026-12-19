@@ -1,91 +1,154 @@
 //! The continuations that are waiting, in storage made once with their
 //! instance.
 
-use crate::support::{Fault, FaultKind, Outcome};
-use std::sync::atomic::{AtomicU64, Ordering};
+use crate::support::{Fault, FaultKind, Outcome, Tie};
+use std::sync::atomic::{AtomicI64, Ordering};
 
 /// How many continuations one wait of one instance can hold at once.
 pub const WAITS: usize = 16;
 
-static NEXT: AtomicU64 = AtomicU64::new(0);
+static NEXT: AtomicI64 = AtomicI64::new(0);
 
 /// The creation order the next continuation will get: every continuation
 /// armed from now on is at or after it.
-pub fn horizon() -> u64 {
+pub fn horizon() -> i64 {
     NEXT.load(Ordering::Relaxed)
 }
 
-/// What a continuation is waiting for.
-#[derive(Clone, Copy)]
-enum Pending {
-    /// This many seconds of the owner's time.
-    Time(f32),
-    /// Its signal.
-    Signal,
-    /// Nothing: it resumes at the next dispatch that admits it.
-    Due,
+pub fn next_order(site: u32) -> Outcome<i64> {
+    let next = |held: i64| held.checked_add(1);
+    let taken = NEXT.try_update(Ordering::Relaxed, Ordering::Relaxed, next);
+    taken.map_err(|_| Fault {
+        site,
+        kind: FaultKind::Capacity,
+    })
 }
 
-struct Slot<T> {
-    pending: Pending,
-    order: u64,
+/// How a wait ended.
+pub enum End<P> {
+    /// The signal arrived, with what it carried.
+    Done(P),
+    /// The time ran out.
+    Late,
+    /// The object that has the signal is gone.
+    Lost,
+}
+
+impl<P: Default> End<P> {
+    /// Whether the signal arrived, whether the time ran out, and what was
+    /// carried, or the default of it.
+    pub fn parts(self) -> (bool, bool, P) {
+        match self {
+            Self::Done(given) => (true, false, given),
+            Self::Late => (false, true, P::default()),
+            Self::Lost => (false, false, P::default()),
+        }
+    }
+}
+
+struct Slot<T, P> {
+    /// The seconds of the owner's time that are left, where they are counted.
+    left: Option<f64>,
+    tie: Option<Tie>,
+    /// How it ended. It resumes at the next dispatch that admits it.
+    end: Option<End<P>>,
+    order: i64,
     value: T,
 }
 
-/// The pending continuations of one wait. Arming and resuming never allocate.
-pub struct Waits<T> {
-    slots: Vec<Option<Slot<T>>>,
+/// The pending continuations of one wait. What they hold is kept in places
+/// made with the instance; only a connection allocates.
+pub struct Waits<T, P = ()> {
+    slots: Vec<Option<Slot<T, P>>>,
 }
 
-impl<T> Waits<T> {
+impl<T, P> Waits<T, P> {
     pub fn new() -> Self {
         Self {
             slots: (0..WAITS).map(|_| None).collect(),
         }
     }
 
-    pub fn arm(&mut self, seconds: f32, value: T, site: u32) -> Outcome<()> {
-        if !seconds.is_finite() {
-            return Err(Fault {
-                site,
-                kind: FaultKind::NotFinite,
-            });
-        }
-        self.place(Pending::Time(seconds.max(0.0)), value, site)
+    pub fn arm(&mut self, seconds: f64, value: T, site: u32) -> Outcome<()> {
+        let left = Some(limited(seconds, site)?.max(0.0));
+        let order = next_order(site)?;
+        let end = None;
+        self.place(
+            Slot {
+                left,
+                tie: None,
+                end,
+                order,
+                value,
+            },
+            site,
+        )
     }
 
-    /// A continuation that waits for a signal: it never falls due by time.
-    pub fn arm_signal(&mut self, value: T, site: u32) -> Outcome<()> {
-        self.place(Pending::Signal, value, site)
-    }
-
-    /// The signal arrived: every continuation waiting for it is now due, in the
-    /// order it was armed. Whether there is any.
-    pub fn wake(&mut self) -> bool {
-        let mut woke = false;
-        for slot in self.slots.iter_mut().flatten() {
-            if matches!(slot.pending, Pending::Signal) {
-                slot.pending = Pending::Due;
-                woke = true;
+    /// A continuation that waits for a signal, for no longer than `seconds`
+    /// where they are above zero.
+    pub fn arm_signal(&mut self, tie: Tie, seconds: f64, value: T, site: u32) -> Outcome<()> {
+        let left = match limited(seconds, site) {
+            Ok(seconds) => Some(seconds).filter(|seconds| *seconds > 0.0),
+            Err(fault) => {
+                tie.cut();
+                return Err(fault);
             }
-        }
-        woke
+        };
+        let order = tie.order();
+        let end = None;
+        self.place(
+            Slot {
+                left,
+                tie: Some(tie),
+                end,
+                order,
+                value,
+            },
+            site,
+        )
+    }
+
+    /// A continuation that waits for the end of a job. One that was not
+    /// started is told so at the next step.
+    pub fn arm_end(&mut self, tie: Option<Tie>, value: T, site: u32) -> Outcome<()> {
+        let order = match &tie {
+            Some(tie) => tie.order(),
+            None => next_order(site)?,
+        };
+        let end = if tie.is_some() { None } else { Some(End::Lost) };
+        self.place(
+            Slot {
+                left: None,
+                tie,
+                end,
+                order,
+                value,
+            },
+            site,
+        )
+    }
+
+    /// The signal arrived for the continuation armed as `order`. Whether it
+    /// was still waiting for it.
+    pub fn wake(&mut self, order: i64, given: P) -> bool {
+        let mut slots = self.slots.iter_mut().flatten();
+        let Some(slot) = slots.find(|slot| slot.order == order && slot.end.is_none()) else {
+            return false;
+        };
+        slot.end = Some(End::Done(given));
+        true
     }
 
     /// Let `delta` seconds of the owner's time pass; whether any is now due.
     /// Only the owner's `process` asks for this.
-    pub fn advance(&mut self, delta: f32) -> bool {
+    pub fn advance(&mut self, delta: f64) -> bool {
         let mut due = false;
         for slot in self.slots.iter_mut().flatten() {
-            if let Pending::Time(left) = slot.pending {
-                let rest = left - delta;
-                slot.pending = if rest <= 0.0 {
-                    Pending::Due
-                } else {
-                    Pending::Time(rest)
-                };
+            if slot.end.is_none() {
+                slot.pass(delta);
             }
-            due |= matches!(slot.pending, Pending::Due);
+            due |= slot.end.is_some();
         }
         due
     }
@@ -93,51 +156,82 @@ impl<T> Waits<T> {
     /// The creation order of the earliest continuation that is due and was
     /// armed before `horizon`. What a resumption arms while it runs is not
     /// due in the same step, whatever its duration (ADR decision 7).
-    pub fn peek(&self, horizon: u64) -> Option<u64> {
+    pub fn peek(&self, horizon: i64) -> Option<i64> {
         let due = self
             .slots
             .iter()
             .flatten()
-            .filter(|slot| slot.order < horizon && matches!(slot.pending, Pending::Due));
+            .filter(|slot| slot.order < horizon && slot.end.is_some());
         due.map(|slot| slot.order).min()
     }
 
-    /// Remove and return the earliest continuation that is due before `horizon`.
-    pub fn take(&mut self, horizon: u64) -> Option<T> {
+    /// Remove and return the earliest continuation that is due before
+    /// `horizon`, with how it ended.
+    pub fn take(&mut self, horizon: i64) -> Option<(T, End<P>)> {
         let first = self.peek(horizon)?;
         let found = self
             .slots
             .iter_mut()
             .find(|slot| slot.as_ref().is_some_and(|held| held.order == first))?;
-        found.take().map(|held| held.value)
+        let held = found.take()?;
+        Some((held.value, held.end?))
     }
 
     /// Drop every pending continuation. A slot is free again at once and a
     /// stale resumption cannot match it: creation orders are never reused.
     pub fn cancel(&mut self) {
         for slot in &mut self.slots {
-            *slot = None;
+            if let Some(tie) = slot.take().and_then(|held| held.tie) {
+                tie.cut();
+            }
         }
     }
 
-    fn place(&mut self, pending: Pending, value: T, site: u32) -> Outcome<()> {
-        let full = Fault {
-            site,
-            kind: FaultKind::Capacity,
+    fn place(&mut self, slot: Slot<T, P>, site: u32) -> Outcome<()> {
+        let Some(free) = self.slots.iter_mut().find(|held| held.is_none()) else {
+            if let Some(tie) = slot.tie {
+                tie.cut();
+            }
+            return Err(Fault {
+                site,
+                kind: FaultKind::Capacity,
+            });
         };
-        let Some(free) = self.slots.iter_mut().find(|slot| slot.is_none()) else {
-            return Err(full);
-        };
-        let Ok(order) = NEXT.try_update(Ordering::Relaxed, Ordering::Relaxed, |held| {
-            held.checked_add(1)
-        }) else {
-            return Err(full);
-        };
-        *free = Some(Slot {
-            pending,
-            order,
-            value,
-        });
+        *free = Some(slot);
         Ok(())
+    }
+}
+
+impl<T, P> Slot<T, P> {
+    /// One step of a continuation that has not ended. The engine does not say
+    /// that the object of a signal is gone, so it is asked here.
+    fn pass(&mut self, delta: f64) {
+        if let Some(tie) = &mut self.tie
+            && !tie.is_alive()
+        {
+            tie.cut();
+            self.end = Some(End::Lost);
+            return;
+        }
+        let Some(left) = self.left else { return };
+        let left = left - delta;
+        self.left = Some(left);
+        if left <= 0.0 {
+            self.end = Some(End::Late);
+            if let Some(tie) = &self.tie {
+                tie.cut();
+            }
+        }
+    }
+}
+
+fn limited(seconds: f64, site: u32) -> Outcome<f64> {
+    if seconds.is_finite() {
+        Ok(seconds)
+    } else {
+        Err(Fault {
+            site,
+            kind: FaultKind::NotFinite,
+        })
     }
 }

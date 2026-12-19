@@ -18,18 +18,19 @@ fn binding(name: &str) -> Binding {
 }
 
 #[test]
-fn sample_graphs_are_independent() -> Result<(), GraphError> {
+fn the_demonstration_opens_as_it_was_drawn_and_graphs_are_independent() -> Result<(), GraphError> {
     let mut workspace = Workspace::new()?;
     assert_eq!(workspace.session().graph().nodes().count(), 7);
     assert_eq!(workspace.session().graph().edges().count(), 8);
     assert_eq!(workspace.session().graph().frames().count(), 1);
-    assert!(workspace.is_pristine_sample());
-    workspace.open(workspace.tab(0, 1));
-    assert_eq!(workspace.session().graph().nodes().count(), 2);
-    workspace.open(workspace.tab(0, 2));
-    assert_eq!(workspace.session().graph().nodes().count(), 1);
-    workspace.close(workspace.tab(0, 0));
-    assert_eq!(workspace.tabs().len(), 2);
+    let held = workspace.document().ok_or(GraphError::Exhausted)?;
+    assert!(!held.is_dirty() && !held.can_undo());
+    let first = workspace.active;
+    workspace.create()?;
+    assert_eq!(workspace.session().graph().nodes().count(), 0);
+    edit(&mut workspace)?;
+    workspace.open(first);
+    assert_eq!(workspace.session().graph().nodes().count(), 7);
     Ok(())
 }
 

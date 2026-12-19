@@ -13,7 +13,7 @@ use crate::ir::{Arithmetic, Atom, Rounding, Rvalue, Stmt, Ty};
 use crate::origin::Origin;
 use crate::refusal::{Reason, Refusal, Unsupported};
 use visual::graph::{DataType, Kind, Literal, NodeId, Operation, Pin, ValueType};
-use visual::semantic::Scope;
+use visual::semantic::{Access, Scope};
 
 /// How many pure nodes may feed one another in a chain. Each level takes
 /// several stack frames, in a debug build too, on a thread of 1 MiB or more.
@@ -25,7 +25,15 @@ impl Builder<'_, '_> {
     pub fn demand(&mut self, frame: FrameId, node: NodeId, pin: Pin) -> Result<Atom, Refusal> {
         let source = self.view(frame)?.source.get(&(node, pin)).copied();
         if let Some((from, out)) = source {
-            return self.value(frame, from, out);
+            let atom = self.value(frame, from, out)?;
+            let wanted = self.node(frame, node)?.input_type(pin);
+            let Some(ValueType::Data(wanted @ (DataType::Object(_) | DataType::Stored(_)))) =
+                wanted
+            else {
+                return Ok(atom);
+            };
+            let site = self.site(frame, node)?;
+            return self.fit(atom, &self.doc.ty(wanted), site);
         }
         self.unconnected(frame, node, pin)
     }
@@ -137,13 +145,29 @@ impl Builder<'_, '_> {
                 let right = self.demand(frame, from, Pin::Right)?;
                 self.assign(Ty::Bool, Rvalue::EnumEqual(left, right), site)
             }
+            Kind::Compose(of) => self.compose((frame, from), of, site),
+            Kind::Decompose(of) => self.component((frame, from), of, out, site),
+            Kind::Operate(operator, of) => self.operate((frame, from), (operator, of), site),
+            Kind::Same(_) => self.same((frame, from), site),
             Kind::Get(variable) => self.read(variable, frame, from),
             Kind::Make(of) => self.make(frame, from, of, site),
             Kind::Break(of) => self.split(frame, from, of, out, site),
             Kind::Field(field) => self.field(frame, from, field, site),
             Kind::With(field) => self.replace(frame, from, field, site),
             Kind::Collection(operation, ty) => self.collect(frame, from, operation, ty, out, site),
-            Kind::Call(callee) if self.calls_pure(callee) => {
+            Kind::Gather(gather, function) => self.gather((frame, from), (gather, function), site),
+            Kind::Several(several) => self.several((frame, from), several, site),
+            Kind::Reference(function) => self.callable((frame, from), function, site),
+            Kind::Row(table) => self.row((frame, from), table, out, site),
+            Kind::Rows(table) => self.rows(table, site),
+            Kind::Timeline(timeline) => self.sample(timeline, out, site),
+            Kind::Refer(refer) => self.refer((frame, from), refer, site),
+            Kind::Listen(link) => {
+                let dst = self.temp(Ty::Bool)?;
+                self.listen((frame, from), link, Some(dst), site)?;
+                Ok(Atom::Local(dst))
+            }
+            Kind::Call(callee) | Kind::Parent(callee) if self.calls_pure(callee) => {
                 self.invoke(frame, from, callee, site)?;
                 self.memo
                     .get(&(frame, from, out))
@@ -170,15 +194,20 @@ impl Builder<'_, '_> {
         frame: FrameId,
         from: NodeId,
     ) -> Result<Atom, Refusal> {
-        let declared = self.doc.symbols().variable(variable);
-        let scope = declared
-            .ok_or(Refusal::internal("read of an unknown variable"))?
-            .scope;
-        match scope {
-            Scope::Local(_) => Ok(Atom::Local(self.variable(variable)?)),
+        let Some(declared) = self.doc.symbols().variable(variable) else {
+            let site = self.site(frame, from)?;
+            return self.outside_read(variable, frame, from, site);
+        };
+        match declared.scope {
+            Scope::Local(_) => Ok(Atom::Local(self.variable(frame, variable)?)),
             Scope::Class(_) => {
                 let site = self.site(frame, from)?;
                 self.member_read(variable, frame, from, site)
+            }
+            Scope::Member if declared.access == Access::ReadOnly => {
+                let value = constant(&self.doc, &declared.default)?;
+                let site = self.site(frame, from)?;
+                self.constant(value, site)
             }
             Scope::Member => Err(self.refuse(frame, from, Unsupported::DocumentState)),
         }
@@ -219,7 +248,7 @@ impl Builder<'_, '_> {
         let held = held.ok_or(Refusal::internal("field that is not declared"))?;
         let qual = self.doc.qual(of);
         let ty = self.doc.ty(held.ty());
-        self.assign(ty, Rvalue::Field(qual, field, whole), site)
+        self.assign(ty, Rvalue::Field(qual, self.doc.part(field), whole), site)
     }
 
     fn field(
@@ -237,7 +266,7 @@ impl Builder<'_, '_> {
         let whole = self.demand(frame, from, Pin::Value)?;
         let qual = self.doc.qual(owner.id);
         let ty = self.doc.ty(held.ty());
-        self.assign(ty, Rvalue::Field(qual, field, whole), site)
+        self.assign(ty, Rvalue::Field(qual, self.doc.part(field), whole), site)
     }
 
     fn replace(
@@ -256,7 +285,11 @@ impl Builder<'_, '_> {
         let value = self.demand(frame, from, Pin::Port(field))?;
         let qual = self.doc.qual(owner.id);
         let ty = Ty::Struct(qual);
-        self.assign(ty, Rvalue::With(qual, field, whole, value), site)
+        self.assign(
+            ty,
+            Rvalue::With(qual, self.doc.part(field), whole, value),
+            site,
+        )
     }
 
     fn collect(
@@ -354,7 +387,8 @@ impl Builder<'_, '_> {
         ty: DataType,
     ) -> Result<Option<crate::ir::Const>, Refusal> {
         let held = match (operation, ty) {
-            (Operation::Get, DataType::List(of) | DataType::Map(_, of)) => of.ty(),
+            (Operation::Get, DataType::List(of) | DataType::Map(_, of))
+            | (Operation::First | Operation::Last, DataType::List(of)) => of.ty(),
             _ => return Ok(None),
         };
         let value = constant(&self.doc, &Literal::default_of(held))?;

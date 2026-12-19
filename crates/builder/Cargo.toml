@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 compiler.workspace = true
+visual.workspace = true
 # Already in the lock file; only its parser.
 toml_edit = { version = "=0.25.21", default-features = false, features = ["parse"] }
 
@@ -16,7 +17,6 @@ winapi-util = "=0.1.11"
 
 [dev-dependencies]
 debugger = { path = "../debugger" }
-visual.workspace = true
 
 [lints]
 workspace = true

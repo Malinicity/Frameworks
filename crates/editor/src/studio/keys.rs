@@ -1,6 +1,7 @@
 use super::declare::NewSymbol;
 use super::files::{FileCommand, GraphCommand};
 use super::navigate::Go;
+use super::reference::Msg;
 use super::{Command, Message};
 use crate::graph::{CameraAction, Direction};
 use iced::{Event, event, keyboard, window};
@@ -8,6 +9,7 @@ use keyboard::key::Named;
 
 pub(super) const SEARCH_ID: &str = "frameworks-symbol-search";
 pub(super) const PALETTE_ID: &str = "frameworks-node-search";
+pub(super) const OFFER_ID: &str = "frameworks-offer-search";
 pub(super) const NAME_ID: &str = "frameworks-node-name";
 
 pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
@@ -122,6 +124,7 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
         }),
         keyboard::Key::Named(Named::Space) => Some(Command::SearchPalette),
         keyboard::Key::Named(Named::Home) => Some(Command::Camera(CameraAction::FrameAll)),
+        keyboard::Key::Named(Named::F1) => Some(Command::Aid(super::help::Aid::Node)),
         keyboard::Key::Named(Named::F2) => Some(Command::Rename),
         keyboard::Key::Named(Named::F5) if modifiers.shift() => Some(Command::StopRun),
         keyboard::Key::Named(Named::F5) => Some(Command::Run),
@@ -155,7 +158,16 @@ pub(super) fn unhandled(
         return Some(Message::DismissPopup);
     }
     if status != event::Status::Ignored {
-        return None;
+        // A field gives up the keyboard, and the menu it is in goes with it.
+        let escape = matches!(
+            event,
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Named(Named::Escape),
+                repeat: false,
+                ..
+            })
+        );
+        return escape.then_some(Message::Reference(Msg::Leave));
     }
     if let Event::Keyboard(key_event) = &event
         && let Some(
@@ -167,10 +179,24 @@ pub(super) fn unhandled(
             | Command::Go(_)
             | Command::Definition
             | Command::Compile
+            | Command::Undo
+            | Command::Redo
+            | Command::Aid(_)
+            | Command::Run
+            | Command::StopRun
+            | Command::PauseRun
+            | Command::StepOver
+            | Command::StepInto
+            | Command::StepOut
+            | Command::Validate
+            | Command::Dock(_)
             | Command::MenuBar),
         ) = shortcut(key_event)
     {
-        return Some(Message::Shortcut(command));
+        return Some(match command {
+            Command::Undo | Command::Redo => Message::Outside(command),
+            _ => Message::Shortcut(command),
+        });
     }
     match event {
         Event::Keyboard(keyboard::Event::KeyPressed {
@@ -241,6 +267,10 @@ mod tests {
         assert!(matches!(
             outside("u", Code::KeyU, chord),
             Some(Message::Shortcut(Command::Declare(NewSymbol::Function)))
+        ));
+        assert!(matches!(
+            outside("z", Code::KeyZ, Modifiers::COMMAND),
+            Some(Message::Outside(Command::Undo))
         ));
         let definition = press(
             Key::Named(Named::F12),

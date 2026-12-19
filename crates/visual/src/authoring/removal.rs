@@ -2,12 +2,12 @@
 //! the members and bodies of a class, the body of a function or macro, and the
 //! collapsed graphs inside a body.
 
-use super::classes::release_overrides;
+use super::overrides::release_overrides;
 use super::plan::Draft;
 use super::{Authoring, StructureError};
 use crate::document::{GraphId, NamedGraph, same_name};
 use crate::graph::{GraphError, Pin, SymbolId};
-use crate::semantic::{Carries, Scope, Symbols, unqualified};
+use crate::semantic::{Carries, Scope, Source, Symbols, unqualified};
 
 /// Old and new identities of everything a copy declares.
 pub(super) type Renamed = Vec<(SymbolId, SymbolId)>;
@@ -67,18 +67,22 @@ impl Authoring {
             draft.symbols.enumerations.retain(|item| item.id != id);
         } else if symbols.signal(id).is_some() {
             draft.symbols.signals.retain(|item| item.id != id);
+        } else if symbols.content(id).is_some() {
+            draft.symbols.contents.retain(|item| item.id != id);
         } else if let Some(item) = symbols.expansion(id) {
             draft.remove_body(item.graph);
         } else if let Some(class) = symbols.class(id) {
             self.delete_class(&mut draft, id, class.base);
-        } else if symbols.import(id).is_some() {
+        } else if symbols.import(id).is_some() || symbols.native(id).is_some() {
             draft.symbols.imports.retain(|item| item.id != id);
+            draft.symbols.natives.retain(|item| item.id != id);
             for class in &mut draft.symbols.classes {
                 if class.base == Some(id) {
                     class.base = None;
                 }
+                class.implements.retain(|held| *held != id);
             }
-        } else {
+        } else if !self.withdraw(&mut draft, id) {
             return Err(StructureError::MissingSymbol);
         }
         draft.impact.overrides += release_overrides(&mut draft.symbols);
@@ -114,12 +118,19 @@ impl Authoring {
             .signals
             .retain(|signal| !owned(symbols, signal.id));
         members += before - draft.symbols.variables.len() - draft.symbols.signals.len();
+        let before = draft.symbols.contents.len();
+        draft
+            .symbols
+            .contents
+            .retain(|held| held.owner() != Some(id));
+        members += before - draft.symbols.contents.len();
         draft.impact.members += members;
         draft.symbols.classes.retain(|class| class.id != id);
         for class in &mut draft.symbols.classes {
             if class.base == Some(id) {
                 class.base = base;
             }
+            class.implements.retain(|held| *held != id);
         }
     }
 
@@ -127,6 +138,9 @@ impl Authoring {
         let mut draft = self.draft();
         let mut renamed = Renamed::new();
         let symbols = &self.symbols;
+        if symbols.source(id).is_some_and(Source::is_engine) {
+            return Err(StructureError::DeclaredElsewhere);
+        }
         let copy_of = |name: &str| {
             let mut base = String::from(name);
             base.push_str("_copy");
@@ -136,6 +150,8 @@ impl Authoring {
             let mut copy = source.clone();
             copy.id = fresh(&mut draft, &mut renamed, id)?;
             copy.name = copy_of(&source.name);
+            copy.version = 1;
+            copy.source = Source::Here;
             for field in &mut copy.fields {
                 field.id = fresh(&mut draft, &mut renamed, field.id)?;
             }
@@ -149,6 +165,7 @@ impl Authoring {
             let mut copy = source.clone();
             copy.id = fresh(&mut draft, &mut renamed, id)?;
             copy.name = copy_of(&source.name);
+            copy.source = Source::Here;
             for case in &mut copy.cases {
                 case.id = draft.allocate()?;
             }
@@ -164,6 +181,14 @@ impl Authoring {
             }
             let new = copy.id;
             draft.symbols.signals.push(copy);
+            new
+        } else if let Some(source) = symbols.content(id) {
+            let mut copy = source.clone();
+            copy.id = fresh(&mut draft, &mut renamed, id)?;
+            copy.name = copy_of(&source.name);
+            copy.renumber();
+            let new = copy.id;
+            draft.symbols.contents.push(copy);
             new
         } else if let Some(source) = symbols.expansion(id) {
             let name = self.name(source.graph).ok_or(GraphError::StaleRevision)?;
@@ -216,6 +241,12 @@ impl Authoring {
             }
             draft.symbols.signals.push(member);
         }
+        for held in symbols.contents.iter().filter(|c| c.owner() == Some(id)) {
+            let mut member = held.clone();
+            member.id = fresh(draft, renamed, held.id)?;
+            member.renamed(&|symbol| remap(renamed, symbol));
+            draft.symbols.contents.push(member);
+        }
         let mut bodies = Vec::new();
         for function in symbols.functions.iter().filter(|f| f.owner == Some(id)) {
             fresh(draft, renamed, function.id)?;
@@ -227,6 +258,20 @@ impl Authoring {
             name.push('.');
             name.push_str(unqualified(body));
             self.copy_body(draft, renamed, graph, name.into(), None)?;
+        }
+        let bodies = draft.symbols.functions.iter_mut();
+        for body in bodies.filter(|item| item.owner == Some(owner)) {
+            if let Some(remote) = &mut body.remote {
+                remote.check = remote.check.map(|id| remap(renamed, id));
+            }
+        }
+        let members = draft.symbols.variables.iter_mut();
+        for member in members.filter(|item| item.scope == Scope::Class(owner)) {
+            if let Some(export) = &mut member.export {
+                let held = &mut export.accessors;
+                let own = |id| remap(renamed, id);
+                (held.get, held.set) = (held.get.map(own), held.set.map(own));
+            }
         }
         Ok(owner)
     }
@@ -296,6 +341,7 @@ impl Authoring {
             let mut item = source.clone();
             item.id = fresh(draft, renamed, source.id)?;
             item.graph = copy;
+            item.source = Source::Here;
             item.parent = parent.or(source.parent);
             for tunnel in item.inputs.iter_mut().chain(&mut item.outputs) {
                 tunnel.id = fresh(draft, renamed, tunnel.id)?;

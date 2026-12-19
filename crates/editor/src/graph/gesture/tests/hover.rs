@@ -35,7 +35,7 @@ fn a_pin_under_the_pointer_is_described() -> Result<(), GraphError> {
     let mut state = interaction();
     let pin = at(anchor(node, origin(node), true, 0));
     let messages = moved(&mut state, &session, pin);
-    assert_eq!(label(&state), Some("Value · f32 · output"));
+    assert_eq!(label(&state), Some("Value · f64 · output"));
     assert!(messages.is_empty());
     Ok(())
 }

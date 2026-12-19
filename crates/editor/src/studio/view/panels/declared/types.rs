@@ -1,7 +1,7 @@
 //! The types an author can choose for a variable, port or field, by name.
 
-use visual::graph::{DataType, Element, Key, Literal};
-use visual::semantic::Symbols;
+use visual::graph::{Builtin, DataType, Element, Form, Key, Literal};
+use visual::semantic::{Native, Symbols};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct TypeOption {
@@ -30,14 +30,24 @@ pub(super) fn options(symbols: &Symbols, current: DataType) -> Vec<TypeOption> {
     let enumerations = symbols.enumerations.iter().map(|e| DataType::Enum(e.id));
     let classes = symbols.classes.iter().map(|c| DataType::Object(c.id));
     let imports = symbols.imports.iter().map(|i| DataType::Object(i.id));
+    let natives = symbols.natives.iter().filter_map(Native::instance);
+    let natives = natives.filter(|ty| matches!(ty, DataType::Object(_)));
     let single: Vec<DataType> = DataType::PRIMITIVE
         .into_iter()
+        .chain(Builtin::ALL.map(DataType::Builtin))
         .chain(structures)
         .chain(enumerations)
         .chain(classes)
         .chain(imports)
+        .chain(natives)
         .collect();
     let mut all = single.clone();
+    let objects = single.iter().filter_map(|ty| match ty {
+        DataType::Object(id) => Some(*id),
+        _ => None,
+    });
+    all.extend(objects.clone().map(DataType::Weak));
+    all.extend(objects.map(DataType::Stored));
     let elements = single.iter().filter_map(|ty| Element::of(*ty));
     all.extend(elements.clone().map(DataType::List));
     let keys = single.iter().filter_map(|ty| Key::of(*ty));
@@ -71,7 +81,14 @@ pub(super) const fn hint(ty: DataType) -> &'static str {
         DataType::Text => "Text",
         DataType::Struct(_) => "{ field: value }",
         DataType::Enum(_) => "Case name, or empty",
-        DataType::Object(_) => "null, or empty",
+        DataType::Object(_) | DataType::Weak(_) => "null, or empty",
+        DataType::Stored(_) => "uid://..., or empty",
+        DataType::Builtin(of) => match of.form() {
+            Form::Text => "Text",
+            Form::Reals(_) => "(0.0, 0.0, ...)",
+            Form::Wholes(_) => "(0, 0, ...)",
+            Form::Handle => "Given by the engine",
+        },
         DataType::List(Element::Nested(_)) => "[[...], [...]]",
         DataType::List(_) | DataType::Set(_) => "[a, b, c]",
         DataType::Map(_, Element::Nested(_)) => "[key: [...]]",
@@ -134,6 +151,7 @@ mod tests {
             access: Access::default(),
             scope: Scope::Member,
             visibility: Visibility::Public,
+            export: None,
         });
         assert!(offered(&symbols, DataType::Boolean).contains(&grid));
         Ok(())

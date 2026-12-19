@@ -24,7 +24,7 @@ fn integer_faults(op: Arithmetic, left: i64, right: i64) -> bool {
     }
 }
 
-fn float_faults(op: Arithmetic, left: f32, right: f32) -> bool {
+fn float_faults(op: Arithmetic, left: f64, right: f64) -> bool {
     let value = match op {
         Arithmetic::Add => left + right,
         Arithmetic::Subtract => left - right,
@@ -43,12 +43,12 @@ fn zero_divisor(op: Arithmetic, right: Atom) -> bool {
         || divides && matches!(right, Atom::Float(held) if held == 0.0)
 }
 
-/// `f32` that is already whole, in the range of `i64`.
-fn fits(value: f32) -> bool {
-    (-9_223_372_036_854_775_808.0_f32..9_223_372_036_854_775_808.0_f32).contains(&value)
+/// `f64` that is already whole, in the range of `i64`.
+fn fits(value: f64) -> bool {
+    (-9_223_372_036_854_775_808.0_f64..9_223_372_036_854_775_808.0_f64).contains(&value)
 }
 
-fn rounded(rounding: Rounding, value: f32) -> f32 {
+fn rounded(rounding: Rounding, value: f64) -> f64 {
     match rounding {
         Rounding::Truncate => value.trunc(),
         Rounding::Floor => value.floor(),

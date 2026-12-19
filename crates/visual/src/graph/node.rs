@@ -47,6 +47,8 @@ pub struct Endpoint {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+/// What the nodes of older documents were said to act on. It is kept, and has
+/// no effect: a node says it by its own input.
 pub enum Target {
     #[default]
     Character,
@@ -54,18 +56,11 @@ pub enum Target {
     Global,
 }
 
-impl Target {
-    pub const ALL: [Self; 3] = [Self::Character, Self::Entity, Self::Global];
-}
-
-impl std::fmt::Display for Target {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(match self {
-            Self::Character => "Self (Character)",
-            Self::Entity => "Selected entity",
-            Self::Global => "Global",
-        })
-    }
+/// The pin of execution among `pins`, when there is exactly one.
+fn only(pins: &[PinSpec]) -> Option<Pin> {
+    let mut ways = pins.iter().filter(|spec| spec.ty == ValueType::Execution);
+    let way = ways.next()?;
+    ways.next().is_none().then_some(way.pin)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -120,6 +115,12 @@ impl NodeTemplate {
         }
     }
 
+    /// What `old` says besides its meaning, on the node that replaces it.
+    pub(crate) fn keep(&mut self, old: &Node) {
+        self.properties = old.properties();
+        self.title.clone_from(&old.title);
+    }
+
     /// The stored data of a node, to be placed again at `position` as `kind`.
     pub(crate) fn recorded(record: &super::NodeRecord, kind: Kind, position: Position) -> Self {
         Self {
@@ -129,6 +130,14 @@ impl NodeTemplate {
             properties: record.properties,
             literal: record.literal.clone(),
             resolved: None,
+        }
+    }
+
+    /// The same node data with `literal` for its value.
+    pub(crate) fn holding(self, literal: Literal) -> Self {
+        Self {
+            literal: Some(literal),
+            ..self
         }
     }
 
@@ -147,6 +156,12 @@ impl NodeTemplate {
             resolved: contract,
             ..self.clone()
         }
+    }
+
+    /// The same node data with the identities in its value replaced.
+    pub(crate) fn revalued(mut self, rename: &impl Fn(super::SymbolId) -> super::SymbolId) -> Self {
+        self.literal = self.literal.map(|held| held.renamed(rename));
+        self
     }
 
     /// The ports the node will present.
@@ -251,6 +266,28 @@ impl Node {
     /// inputs may have several predecessors: see [`super::Graph::sources`].
     pub fn incoming_from(&self, input: Pin) -> Option<Endpoint> {
         self.slots.get(Side::Input, input).map(|held| held.far)
+    }
+
+    /// Whether execution can pass over it when it is turned off: it comes in
+    /// and goes out by one way only.
+    pub fn is_passable(&self) -> bool {
+        self.way_in().is_some() && self.way_out().is_some()
+    }
+
+    /// Whether execution comes in or goes out of it at all.
+    pub fn is_step(&self) -> bool {
+        let mut pins = self.inputs().iter().chain(self.outputs());
+        pins.any(|spec| spec.ty == ValueType::Execution)
+    }
+
+    /// The one way execution comes in by.
+    fn way_in(&self) -> Option<Pin> {
+        only(self.inputs())
+    }
+
+    /// The one way execution goes on by.
+    pub fn way_out(&self) -> Option<Pin> {
+        only(self.outputs())
     }
 
     /// The constant of a literal node.

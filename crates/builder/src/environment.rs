@@ -16,10 +16,12 @@ mod tests;
 mod toolchain;
 mod tools;
 
+pub(crate) use check::missing_template;
 pub use check::{CheckReport, Purpose, check};
 pub(crate) use findings::Refusal;
 pub use findings::{Component, Finding, FindingKind};
 pub use setup::{Step, prove, set_up};
+pub use tools::{ignored_variables, tools_in_use};
 
 use crate::manifest::hex;
 use crate::run::{Failure, capture};
@@ -151,16 +153,16 @@ fn disown(command: &mut Command) {
 }
 
 /// The end of what a tool wrote, enough to say why it failed.
-fn last_words(text: &str) -> &str {
+pub(crate) fn last_words(text: &str) -> &str {
     let from = text.ceil_char_boundary(text.len().saturating_sub(4096));
     text.split_at_checked(from).map_or(text, |(_, tail)| tail)
 }
 
 /// A folder of its own under `scratch`, removed with what it holds.
-struct Private(PathBuf);
+pub(crate) struct Private(PathBuf);
 
 impl Private {
-    fn new(scratch: &Path) -> io::Result<Self> {
+    pub(crate) fn new(scratch: &Path) -> io::Result<Self> {
         let since = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(io::Error::other)?;
@@ -174,6 +176,10 @@ impl Private {
         let dir = scratch.join(name);
         fs::create_dir_all(&dir)?;
         Ok(Self(dir))
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
     }
 }
 

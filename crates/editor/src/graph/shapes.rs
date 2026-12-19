@@ -6,7 +6,7 @@ use crate::theme;
 use iced::advanced::text::{self, Paragraph as _};
 use iced::widget::canvas::{self, Cache, Frame, Path, Stroke};
 use iced::{Color, Point, Size, Vector};
-use visual::graph::{CommentFrame, DataType, Kind, Node, Revision, ValueType};
+use visual::graph::{CommentFrame, DataType, Flow, Kind, Node, Revision, ValueType};
 
 mod defaults;
 mod wire;
@@ -137,6 +137,7 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, d
         | Kind::Multiply
         | Kind::Function
         | Kind::Call(_)
+        | Kind::Parent(_)
         | Kind::Entry(_)
         | Kind::Return(_) => "ƒ ",
         Kind::Subtract | Kind::SubtractInteger => "− ",
@@ -158,7 +159,7 @@ pub(super) fn node_geometry(frame: &mut Frame, node: &Node, paint: &NodePaint, d
         let room = (metrics.width - 112.0).max(24.0);
         label(
             frame,
-            &fitted_title(literal.text(), room, defaults::SIZE),
+            &fitted_title(literal.brief(), room, defaults::SIZE),
             Point::new(point.x + 12.0, point.y + 39.0),
             defaults::SIZE,
             theme::colors().muted.scale_alpha(opacity),
@@ -332,7 +333,8 @@ pub(super) fn header_color(kind: Kind) -> Color {
         Kind::Print => Color::from_rgb8(70, 64, 51),
         Kind::Boolean => Color::from_rgb8(71, 57, 53),
         Kind::Delay | Kind::CancelWaits => Color::from_rgb8(71, 64, 53),
-        Kind::Not | Kind::And | Kind::Or | Kind::Select(_) | Kind::Relate(..) => {
+        Kind::Compose(_) | Kind::Decompose(_) | Kind::Operate(..) => Color::from_rgb8(53, 62, 53),
+        Kind::Not | Kind::And | Kind::Or | Kind::Select(_) | Kind::Same(_) | Kind::Relate(..) => {
             Color::from_rgb8(55, 55, 55)
         }
         Kind::Reroute | Kind::Relay(_) => Color::from_rgb8(56, 56, 56),
@@ -355,16 +357,27 @@ pub(super) fn header_color(kind: Kind) -> Color {
         | Kind::Round
         | Kind::ToFloat => Color::from_rgb8(53, 62, 53),
         Kind::Get(_) => Color::from_rgb8(48, 70, 55),
-        Kind::Set(_) | Kind::Call(_) => Color::from_rgb8(52, 71, 55),
+        Kind::Set(_) | Kind::Call(_) | Kind::Parent(_) | Kind::Refer(_) | Kind::Reference(_) => {
+            Color::from_rgb8(52, 71, 55)
+        }
         Kind::Entry(_) | Kind::Return(_) | Kind::Handler(_) => Color::from_rgb8(87, 53, 59),
         Kind::Await(_) => Color::from_rgb8(71, 64, 53),
-        Kind::Emit(_) => Color::from_rgb8(52, 71, 55),
+        Kind::Emit(_) | Kind::Listen(_) | Kind::Send(..) => Color::from_rgb8(52, 71, 55),
         Kind::Make(_) | Kind::Break(_) | Kind::Field(_) | Kind::With(_) => {
             Color::from_rgb8(46, 62, 78)
         }
+        Kind::Row(_) | Kind::Rows(_) => Color::from_rgb8(46, 62, 78),
+        Kind::Timeline(_) => Color::from_rgb8(71, 64, 53),
         Kind::Switch(_) | Kind::Equal(_) => Color::from_rgb8(44, 68, 62),
-        Kind::Collection(..) => Color::from_rgb8(72, 61, 46),
-        Kind::Merge => Color::from_rgb8(57, 57, 57),
+        Kind::Unknown(_) => Color::from_rgb8(78, 52, 46),
+        Kind::Collection(..) | Kind::Gather(..) | Kind::Several(_) => Color::from_rgb8(72, 61, 46),
+        Kind::Service(service, _) => match service.category() {
+            "Debug" => Color::from_rgb8(70, 64, 51),
+            _ => Color::from_rgb8(52, 71, 55),
+        },
+        Kind::Flow(Flow::Retrigger) => Color::from_rgb8(71, 64, 53),
+        Kind::Flow(Flow::Assert | Flow::Fail) => Color::from_rgb8(70, 64, 51),
+        Kind::Merge | Kind::Flow(_) => Color::from_rgb8(57, 57, 57),
         Kind::Expand(_) | Kind::Inputs(_) | Kind::Outputs(_) => Color::from_rgb8(76, 65, 79),
     }
 }

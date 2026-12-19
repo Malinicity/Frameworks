@@ -2,6 +2,9 @@ use super::{Preferences, read, write};
 use crate::theme::Contrast;
 use std::error::Error;
 use std::path::PathBuf;
+use visual::document::GraphId;
+use visual::graph::Position;
+use visual::semantic::Mark;
 
 type Outcome = Result<(), Box<dyn Error>>;
 
@@ -18,6 +21,18 @@ fn everything_the_user_chose_comes_back() -> Outcome {
         contrast: Contrast::High,
         engine: Some(PathBuf::from(r"C:\Games\Godot 4.8\godot.exe")),
         project: Some(PathBuf::from(r"D:\Mis proyectos\Ñandú")),
+        trusted: vec![PathBuf::from(r"D:\Mis proyectos\Ñandú")],
+        marks: [None, Some(7)]
+            .map(|node| {
+                let mark = Mark {
+                    name: "Muerte del jefe".into(),
+                    graph: GraphId::new(2),
+                    node,
+                    at: Position::new(-40, 900),
+                };
+                (u128::MAX - 1, mark)
+            })
+            .into(),
     };
     write(&file, &chosen).map_err(|error| error.message())?;
     assert_eq!(read(&file), chosen);

@@ -87,7 +87,7 @@ fn generated_functions_are_measured_against_handwritten_rust() -> Outcome {
     let root = repository().join("target/game-store-release");
     let store = Store::open(&root)?;
     store.build(&generated, Profile::Release, &AtomicBool::new(false))?;
-    let origin = store.crate_dir(&generated, Profile::Release);
+    let origin = store.crate_dir(Profile::Release);
     let scratch = repository().join("target/game-perf-pair");
     if scratch.exists() {
         fs::remove_dir_all(&scratch)?;

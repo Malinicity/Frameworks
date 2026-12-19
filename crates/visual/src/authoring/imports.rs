@@ -6,14 +6,16 @@
 use super::Authoring;
 use crate::document::DocumentId;
 use crate::graph::{DataType, SymbolId};
-use crate::semantic::{Origin, Scope, Visibility, unqualified};
+use crate::semantic::{Access, Origin, Purity, Scope, Visibility, unqualified};
 
-/// Documents an inheritance chain is followed through.
-const MAX_DOCUMENTS: usize = 16;
+/// Documents one program may be made of.
+pub const MAX_DOCUMENTS: usize = 256;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MemberKind {
     Variable(DataType),
+    /// A value that belongs to no object.
+    Constant,
     Function,
     Signal,
 }
@@ -40,6 +42,11 @@ pub enum ImportedClass<'a> {
         name: &'a str,
         /// The classes it inherits from, nearest first.
         lineage: Vec<Origin>,
+        /// The engine classes it inherits from, nearest first. Empty when none
+        /// of its classes names one.
+        roots: Vec<Box<str>>,
+        /// The interfaces its objects have, itself where it is one.
+        implements: Vec<Origin>,
         /// Public and protected members, nearest class first. A name declared
         /// by a nearer class hides the same name further up.
         members: Vec<Member<'a>>,
@@ -60,11 +67,19 @@ impl Authoring {
         let Some(source) = open(import.document) else {
             return Some(ImportedClass::Unavailable);
         };
-        let Some(class) = source.symbols.class(import.symbol) else {
+        let Some(symbol) = import.symbol else {
+            return Some(source.library());
+        };
+        let Some(class) = source.symbols.class(symbol) else {
             return Some(ImportedClass::Missing);
         };
         let mut members = Vec::new();
         let mut lineage = Vec::new();
+        let mut roots = Vec::new();
+        let mut implements = Vec::new();
+        if source.symbols.is_interface(class.id) {
+            implements.extend(import.origin());
+        }
         let mut at = (source, class.id);
         let mut complete = false;
         for _ in 0..MAX_DOCUMENTS {
@@ -78,15 +93,31 @@ impl Authoring {
                     });
                 }
                 document.usable_members(step, &mut members);
+                for held in document.symbols.interfaces(step) {
+                    let origin = match document.symbols.import(held) {
+                        Some(import) => import.origin(),
+                        None => Some(Origin {
+                            document: document.id,
+                            symbol: held,
+                        }),
+                    };
+                    implements.extend(origin);
+                }
                 base = document.symbols.class(step).and_then(|item| item.base);
             }
             let Some(base) = base else {
                 complete = true;
                 break;
             };
+            if document.symbols.native(base).is_some() {
+                let names = document.symbols.engine_lineage(base);
+                roots.extend(names.into_iter().map(Box::from));
+                complete = true;
+                break;
+            }
             let next = document.symbols.import(base).and_then(|next| {
                 let other = open(next.document)?;
-                Some((other, other.symbols.class(next.symbol)?.id))
+                Some((other, other.symbols.class(next.symbol?)?.id))
             });
             match next {
                 Some(next) => at = next,
@@ -96,9 +127,47 @@ impl Authoring {
         Some(ImportedClass::Resolved {
             name: &class.name,
             lineage,
+            roots,
+            implements,
             members,
             complete,
         })
+    }
+
+    /// The public functions and constants that belong to no class.
+    fn library(&self) -> ImportedClass<'_> {
+        let functions = self.symbols.functions.iter();
+        let free =
+            functions.filter(|held| held.owner.is_none() && held.visibility == Visibility::Public);
+        let constants = self.symbols.variables.iter();
+        let constants = constants.filter(|held| {
+            let shown = held.visibility == Visibility::Public;
+            shown && held.scope == Scope::Member && held.access == Access::ReadOnly
+        });
+        let constants = constants.map(|held| Member {
+            id: held.id,
+            name: &held.name,
+            visibility: held.visibility,
+            kind: MemberKind::Constant,
+            document: self,
+        });
+        let members = free.filter_map(|held| {
+            Some(Member {
+                id: held.id,
+                name: self.name(held.graph)?,
+                visibility: held.visibility,
+                kind: MemberKind::Function,
+                document: self,
+            })
+        });
+        ImportedClass::Resolved {
+            name: self.symbols.settings.library(),
+            lineage: Vec::new(),
+            roots: Vec::new(),
+            implements: Vec::new(),
+            members: members.chain(constants).collect(),
+            complete: true,
+        }
     }
 
     fn usable_members<'a>(&'a self, class: SymbolId, members: &mut Vec<Member<'a>>) {
@@ -123,6 +192,7 @@ impl Authoring {
         }
         for function in &symbols.functions {
             if function.owner == Some(class)
+                && function.purity != Purity::Waits
                 && let Some(name) = self.name(function.graph)
             {
                 let kind = MemberKind::Function;

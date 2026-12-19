@@ -1,0 +1,238 @@
+//! Finding nodes, putting scenes in the game, loading resources and telling
+//! the author about them.
+
+use crate::support::{Fault, FaultKind, Held, Outcome, Ref, Stored, is_valid, resolve};
+use godot::classes::{Node, PackedScene, Performance, ResourceLoader, ResourceUid};
+use godot::prelude::*;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::time::Instant;
+
+/// What was found, when it is what the node asks for.
+fn sought(found: Ref, known: impl Fn(&Ref) -> bool) -> (bool, Ref) {
+    if known(&found) && is_valid(found) {
+        (true, found)
+    } else {
+        (false, Ref::null())
+    }
+}
+
+/// The node at `path` from this one.
+pub fn find(
+    this: &Ref,
+    path: &NodePath,
+    known: impl Fn(&Ref) -> bool,
+    site: u32,
+) -> Outcome<(bool, Ref)> {
+    let node = resolve::<Node>(this, site)?;
+    if path.is_empty() {
+        return Ok((false, Ref::null()));
+    }
+    Ok(sought(Ref::from(node.get_node_or_null(path)), known))
+}
+
+thread_local! {
+    /// Where each stored reference leads, once it is known.
+    static PLACES: RefCell<HashMap<Stored, GString>> = RefCell::default();
+    /// The scenes this program creates, kept from the first time.
+    static SCENES: RefCell<HashMap<Stored, Gd<PackedScene>>> = RefCell::default();
+    /// The last measure of each name, in microseconds.
+    static MEASURES: RefCell<HashMap<String, i64>> = RefCell::default();
+    static CLOCK: Instant = Instant::now();
+}
+
+/// Give back what the engine owns, while it is still there.
+pub fn forget() {
+    PLACES.with_borrow_mut(HashMap::clear);
+    SCENES.with_borrow_mut(HashMap::clear);
+    let names = MEASURES.with_borrow_mut(std::mem::take);
+    for name in names.into_keys() {
+        Performance::singleton().remove_custom_monitor(&monitor(&name));
+    }
+}
+
+fn warned(text: &str) {
+    godot::global::push_warning(&[GString::from(text).to_variant()]);
+}
+
+/// The file a reference names: by its identity, or by its path when the
+/// engine does not know that. When both lead somewhere and not to the same
+/// file, nobody can tell which is meant.
+fn place_of(stored: &Stored) -> Option<GString> {
+    if let Some(known) = PLACES.with_borrow(|held| held.get(stored).cloned()) {
+        return Some(known);
+    }
+    let mut loader = ResourceLoader::singleton();
+    let path = GString::from(&stored.path);
+    let is_there = !stored.path.is_empty() && loader.exists(&path);
+    let uids = ResourceUid::singleton();
+    let uid = uids.text_to_id(&stored.uid);
+    let found = if !stored.uid.is_empty() && uids.has_id(uid) {
+        let of_uid = uids.get_id_path(uid);
+        if is_there && of_uid != path {
+            let text = [
+                "Frameworks: ",
+                &stored.uid,
+                " is ",
+                &of_uid.to_string(),
+                " and not ",
+                &stored.path,
+                ". Choose the resource again.",
+            ];
+            warned(&text.concat());
+            return None;
+        }
+        of_uid
+    } else if is_there {
+        path
+    } else {
+        return None;
+    };
+    PLACES.with_borrow_mut(|held| held.insert(stored.clone(), found.clone()));
+    Some(found)
+}
+
+pub fn load(
+    stored: &Stored,
+    known: impl Fn(&Held) -> bool,
+    _site: u32,
+) -> Outcome<(bool, Held)> {
+    let place = place_of(stored);
+    let found = place.and_then(|place| ResourceLoader::singleton().load(&place));
+    let found = Held::from(found);
+    Ok(if known(&found) {
+        (true, found)
+    } else {
+        (false, Held::null())
+    })
+}
+
+fn scene(stored: &Stored) -> Option<Gd<PackedScene>> {
+    if let Some(known) = SCENES.with_borrow(|held| held.get(stored).cloned()) {
+        return Some(known);
+    }
+    let place = place_of(stored)?;
+    let found = ResourceLoader::singleton().load(&place)?;
+    let found = found.try_cast::<PackedScene>().ok()?;
+    SCENES.with_borrow_mut(|held| held.insert(stored.clone(), found.clone()));
+    Some(found)
+}
+
+/// An instance of the scene that is not in the game yet.
+pub fn create(
+    stored: &Stored,
+    known: impl Fn(&Ref) -> bool,
+    _site: u32,
+) -> Outcome<(bool, Ref)> {
+    let Some(made) = scene(stored).and_then(|scene| scene.instantiate()) else {
+        return Ok((false, Ref::null()));
+    };
+    let (is_right, found) = sought(Ref::of(&made), known);
+    if !is_right {
+        made.free();
+    }
+    Ok((is_right, found))
+}
+
+/// Add what was created to the node at `path`, or to this one. What cannot be
+/// added is freed. One its author already added stays where it is.
+pub fn place(
+    this: &Ref,
+    made: &Ref,
+    path: &NodePath,
+    later: &bool,
+    site: u32,
+) -> Outcome<(bool, Ref)> {
+    if !is_valid(made) {
+        return Ok((false, Ref::null()));
+    }
+    let made = resolve::<Node>(made, site)?;
+    if made.get_parent().is_some() {
+        return Ok((true, Ref::of(&made)));
+    }
+    let parent = resolve::<Node>(this, site).ok().and_then(|this| {
+        if path.is_empty() {
+            Some(this)
+        } else {
+            this.get_node_or_null(path)
+        }
+    });
+    let Some(mut parent) = parent else {
+        made.free();
+        return Ok((false, Ref::null()));
+    };
+    if *later {
+        parent.call_deferred("add_child", &[made.to_variant()]);
+        return Ok((true, Ref::of(&made)));
+    }
+    parent.add_child(&made);
+    let id = Ref::of(&made);
+    if is_valid(id) && made.get_parent().is_none() {
+        // The engine refused it, and has said why.
+        made.free();
+    }
+    Ok(if is_valid(id) {
+        (true, id)
+    } else {
+        (false, Ref::null())
+    })
+}
+
+fn told(text: &str, site: u32) -> [Variant; 1] {
+    let text = [text, " (site ", &site.to_string(), ")"].concat();
+    [GString::from(&text).to_variant()]
+}
+
+pub fn warn(text: &str, site: u32) -> Outcome<()> {
+    godot::global::push_warning(&told(text, site));
+    Ok(())
+}
+
+pub fn complain(text: &str, site: u32) -> Outcome<()> {
+    godot::global::push_error(&told(text, site));
+    Ok(())
+}
+
+fn monitor(name: &str) -> StringName {
+    StringName::from(&["Frameworks/", name].concat())
+}
+
+fn now() -> i64 {
+    let passed = CLOCK.with(Instant::elapsed).as_micros();
+    i64::try_from(passed).map_or(i64::MAX, |passed| passed)
+}
+
+pub fn begin(_site: u32) -> Outcome<i64> {
+    Ok(if cfg!(debug_assertions) { now() } else { 0 })
+}
+
+/// Show how long it has been since `since` as a monitor of the debugger.
+pub fn end(name: &str, since: &i64, site: u32) -> Outcome<()> {
+    if !cfg!(debug_assertions) {
+        return Ok(());
+    }
+    let Some(passed) = now().checked_sub(*since) else {
+        return Err(Fault {
+            site,
+            kind: FaultKind::Overflow,
+        });
+    };
+    let known = MEASURES.with_borrow_mut(|held| match held.get_mut(name) {
+        Some(last) => {
+            *last = passed;
+            true
+        }
+        None => {
+            held.insert(String::from(name), passed);
+            false
+        }
+    });
+    if !known {
+        let of = String::from(name);
+        let read = Callable::from_fn("measure", move |_| {
+            MEASURES.with_borrow(|held| held.get(&of).copied().map_or(0, |last| last))
+        });
+        Performance::singleton().add_custom_monitor(&monitor(name), &read);
+    }
+    Ok(())
+}

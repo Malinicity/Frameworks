@@ -1,18 +1,23 @@
 use super::{flat, icon_action, line};
 mod debugger;
 mod declared;
+pub(in crate::studio) use declared::value_kinds;
 mod dock;
 mod explorer;
 mod findings;
+mod flow;
 mod inspector;
+mod listen;
 mod offer;
 mod output;
+mod palette;
 mod search;
+mod timeline;
 
 use explorer::document_row;
 
 use crate::access::button;
-use crate::studio::files::{Action, GraphCommand};
+use crate::studio::files::{Action, FileCommand, GraphCommand};
 use crate::studio::symbols::Group;
 use crate::studio::{Message, RightTab, Studio};
 use crate::{icons::Icon, theme};
@@ -22,12 +27,36 @@ use visual::graph::Kind;
 
 const LEFT_WIDTH: u32 = 258;
 
-fn contains_ascii(text: &str, query: &str) -> bool {
+pub(in crate::studio) fn contains_ascii(text: &str, query: &str) -> bool {
     query.is_empty()
         || text
             .as_bytes()
             .windows(query.len())
             .any(|word| word.eq_ignore_ascii_case(query.as_bytes()))
+}
+
+/// What is called in more than one way, with what is typed to find it.
+const SPOKEN: [&[&str]; 5] = [
+    &["×", "*", "multiply", "times"],
+    &["÷", "/", "divide"],
+    &["−", "-", "subtract", "minus"],
+    &["+", "add", "plus"],
+    &["This ", "self"],
+];
+
+/// Whether what is called `name`, of the group `group`, answers every word of
+/// `query`.
+pub(in crate::studio) fn answers(name: &str, group: &str, query: &str) -> bool {
+    let spoken = |word: &str| {
+        let mut signs = SPOKEN.iter();
+        signs.any(|of| {
+            let said = of.iter().any(|said| contains_ascii(said, word));
+            said && of.iter().any(|said| contains_ascii(name, said))
+        })
+    };
+    query
+        .split_whitespace()
+        .all(|word| contains_ascii(name, word) || contains_ascii(group, word) || spoken(word))
 }
 
 pub(super) fn section(title: &str) -> Element<'_, Message> {
@@ -86,7 +115,7 @@ fn tree_item(
 
 fn catalog_item(
     label: impl text::IntoFragment<'static>,
-    category: &'static str,
+    category: impl text::IntoFragment<'static>,
     message: Option<Message>,
 ) -> Element<'static, Message> {
     button(
@@ -109,20 +138,15 @@ fn catalog_item(
 impl Studio {
     pub(in crate::studio) fn catalog(&self, add: bool) -> Element<'_, Message> {
         let mut items = column![].spacing(4);
-        for kind in Kind::ALL.into_iter().chain(Kind::GENERAL) {
-            if kind == Kind::Function
-                && (contains_ascii("Comment", &self.search)
-                    || contains_ascii("Layout", &self.search))
-            {
-                items = items.push(catalog_item(
-                    "Comment",
-                    "Layout",
-                    add.then_some(Message::AddFrame),
-                ));
-            }
-            if contains_ascii(kind.title(), &self.search)
-                || contains_ascii(kind.category(), &self.search)
-            {
+        if answers("Comment", "Layout", &self.search) {
+            items = items.push(catalog_item(
+                "Comment",
+                "Layout",
+                add.then_some(Message::AddFrame),
+            ));
+        }
+        for kind in Kind::OFFERED.into_iter().chain(Kind::GENERAL) {
+            if answers(kind.title(), kind.category(), &self.search) {
                 items = items.push(catalog_item(
                     kind.title(),
                     kind.category(),
@@ -130,7 +154,10 @@ impl Studio {
                 ));
             }
         }
-        items.push(self.declared_catalog(add)).into()
+        items
+            .push(self.declared_catalog(add))
+            .push(self.engine_catalog(add))
+            .into()
     }
 
     /// Counts follow the open content. A heading without content has none.
@@ -168,7 +195,7 @@ impl Studio {
                     for document in self.workspace.documents() {
                         entries = entries.push(document_row(document));
                         for (tab, name) in document.graphs() {
-                            if contains_ascii(name, &self.search) {
+                            if contains_ascii(name, &self.sought) {
                                 entries = entries.push(self.graph_row(tab, name));
                             }
                         }
@@ -184,9 +211,9 @@ impl Studio {
                 Icon::Search.view(theme::colors().muted),
                 crate::access::field(
                     "Search symbols",
-                    text_input("Search symbols…", &self.search)
+                    text_input("Search symbols…", &self.sought)
                         .id(crate::studio::keys::SEARCH_ID)
-                        .on_input(Message::Search)
+                        .on_input(Message::Seek)
                         .padding([6, 0])
                         .size(12)
                 ),
@@ -200,9 +227,8 @@ impl Studio {
             container(
                 row![
                     Icon::Layers.view(theme::colors().text),
-                    text("Project: Arhalies").size(13),
-                    space::horizontal(),
-                    flat("···", None, false).name("Project actions"),
+                    text("Project:").size(13),
+                    text(self.project_name()).size(13),
                 ]
                 .spacing(8)
                 .align_y(iced::alignment::Vertical::Center)
@@ -216,7 +242,14 @@ impl Studio {
             line(),
             container(
                 row![
-                    icon_action(Icon::Gear, "", None, false, false).name("Project settings"),
+                    icon_action(
+                        Icon::Gear,
+                        "",
+                        Some(Message::File(Action::Command(FileCommand::Preferences))),
+                        false,
+                        false
+                    )
+                    .name("Preferences"),
                     icon_action(
                         Icon::Plus,
                         "",

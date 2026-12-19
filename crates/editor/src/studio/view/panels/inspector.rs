@@ -1,16 +1,19 @@
+use super::flow::shape;
+use super::listen::joined;
 use super::{property, section};
 use crate::studio::view::{flat, icon_action, line};
 use crate::studio::{Message, RightTab, Studio};
 use crate::{icons::Icon, theme};
-use iced::widget::{
-    checkbox, column, container, pick_list, row, scrollable, space, text, text_input,
-};
+use iced::widget::{checkbox, column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
-use visual::graph::{DataType, Target, ValueType};
+use visual::graph::{DataType, Kind, ValueType};
 
 const RIGHT_WIDTH: u32 = 310;
 
-fn field<'a>(name: &'a str, content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+pub(super) fn field<'a>(
+    name: &'a str,
+    content: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
     row![
         text(name).size(12).color(theme::colors().muted),
         space::horizontal(),
@@ -90,6 +93,7 @@ impl Studio {
                     text(self.session().graph().edges().count()).size(12)
                 ),
                 field("Revision", text(self.workspace.revision()).size(12)),
+                self.document_form(),
                 text("Select a node to inspect its typed contract.")
                     .size(12)
                     .color(theme::colors().muted),
@@ -98,6 +102,20 @@ impl Studio {
             .into();
         };
         let props = node.properties();
+        // Only what execution can pass over can be left out of a run.
+        let switch = (node.is_passable() || !props.enabled).then(|| {
+            field(
+                "Enabled",
+                crate::access::check(
+                    "Enabled",
+                    props.enabled,
+                    Some(Message::SetEnabled(!props.enabled)),
+                    checkbox(props.enabled)
+                        .on_toggle(Message::SetEnabled)
+                        .size(14),
+                ),
+            )
+        });
         let mut fields = column![
             row![
                 container(Icon::Layers.view(theme::colors().accent))
@@ -136,30 +154,12 @@ impl Studio {
                 )
             ),
             self.name_feedback(),
-            field(
-                "Target",
-                crate::access::choice(
-                    "Target",
-                    Target::ALL.to_vec(),
-                    Some(props.target),
-                    Message::SetTarget,
-                    pick_list(Target::ALL, Some(props.target), Message::SetTarget)
-                        .text_size(12)
-                        .width(168)
-                )
-            ),
-            field(
-                "Enabled",
-                crate::access::check(
-                    "Enabled",
-                    props.enabled,
-                    Some(Message::SetEnabled(!props.enabled)),
-                    checkbox(props.enabled)
-                        .on_toggle(Message::SetEnabled)
-                        .size(14)
-                )
-            ),
+            column(switch),
             self.node_declaration(node),
+            match (node.kind(), self.workspace.document()) {
+                (Kind::Listen(link), Some(held)) => joined(held.authoring(), link),
+                (kind, _) => shape(kind),
+            },
             section("⌄  Inputs"),
         ]
         .spacing(10);
@@ -236,11 +236,6 @@ impl Studio {
             .count();
         fields
             .push(text(description).size(12).color(theme::colors().muted))
-            .push(
-                text("Preview contract. Native lowering is not implemented.")
-                    .size(11)
-                    .color(theme::colors().muted),
-            )
             .push(section("⌄  State"))
             .push(field(
                 "Validation",
@@ -321,7 +316,9 @@ impl Studio {
         container(column![
             container(tabs).padding([3, 5]),
             line(),
-            scrollable(container(content).padding([8, 10])).height(Fill),
+            scrollable(container(content).padding([8, 10]))
+                .id(crate::studio::SIDE_SCROLL_ID)
+                .height(Fill),
         ])
         .width(RIGHT_WIDTH)
         .height(Fill)

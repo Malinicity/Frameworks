@@ -53,6 +53,8 @@ pub enum CameraAction {
     ZoomIn,
     ZoomOut,
     Reset,
+    /// Put this place in the middle.
+    Center(visual::graph::Position),
 }
 
 #[derive(Clone, Copy, Debug, Default)]

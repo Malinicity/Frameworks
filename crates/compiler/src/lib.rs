@@ -9,6 +9,8 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::panic, clippy::indexing_slicing)]
 
+mod aid;
+mod construct;
 mod emit;
 mod fnv;
 mod identity;
@@ -17,16 +19,21 @@ mod ir;
 mod limits;
 mod live;
 mod lower;
+mod native;
 mod origin;
 mod refusal;
 mod structure;
+mod tools;
 // The documents the behaviour tests build, for tests of what is private here.
 #[cfg(test)]
 #[path = "../tests/cases/support.rs"]
 mod support;
 mod verify;
 
-pub use emit::{BoundaryType, Export, Generated, Position, SOURCES, SourceFile};
+pub use emit::{
+    BoundaryType, Contract, Declared, Export, Generated, Kept, Position, Relied, SOURCES, Seen,
+    Sort, SourceFile,
+};
 pub use fnv::Fnv;
 pub use identity::{CATALOG, SCHEMA, VERSION};
 pub use input::Input;
@@ -47,6 +54,8 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusal> {
             .stack_size(STACK)
             .spawn_scoped(scope, || {
                 let program = lower::program(input)?;
+                tools::check(&program)?;
+                construct::check(&program)?;
                 verify::program(&program)?;
                 emit::program(&program)
             });

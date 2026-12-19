@@ -111,7 +111,7 @@ const LOCK_VIOLATION: i32 = 33;
 const INVALID_FUNCTION: i32 = 1;
 const NOT_SUPPORTED: i32 = 50;
 
-pub(super) fn classify(error: &io::Error) -> StoreError {
+pub fn classify(error: &io::Error) -> StoreError {
     if cfg!(windows)
         && matches!(
             error.raw_os_error(),

@@ -17,15 +17,26 @@ use std::time::Instant;
 
 mod admit;
 mod answer;
+mod compile;
 mod diagnostics;
+mod export;
+mod notes;
+pub(super) mod project;
+mod publish;
+mod release;
 mod request;
 mod target;
 mod timing;
+mod tools;
 pub(in crate::studio) use timing::{End, Timed};
 mod worker;
 
+pub use export::{Event, Form};
+pub use publish::Outcome;
+pub(crate) use release::{Making, told};
 pub use request::{Request, Source};
 pub use target::Target;
+pub(super) use target::target_of;
 pub use worker::Finished;
 
 pub(in crate::studio) use request::Destination;
@@ -47,7 +58,11 @@ pub enum Msg {
     /// Whether its library became the active one.
     Committed(u64, Result<(), String>),
     /// Where it was installed to be run.
-    Installed(u64, Result<Arc<builder::Installed>, String>),
+    Installed(u64, Result<Outcome, String>),
+    /// The scenes may be changed as shown, or the project keeps what it has.
+    Migrate(bool),
+    /// The game of the project, packaged.
+    Export(Event),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -80,6 +95,8 @@ pub struct Product {
     /// The source this library was built from: the lines a debugger reports
     /// are read against it and against no other.
     pub(in crate::studio) generated: Arc<Generated>,
+    /// The tools of the project, built with it.
+    pub(in crate::studio) tools: tools::Kit,
 }
 
 enum Stage {
@@ -117,13 +134,21 @@ pub(in crate::studio) enum Next {
     Commit(Committal),
     Install(Installation),
     Launch(Arc<builder::Installed>),
+    /// The project has it, and an open Godot editor should know.
+    Told,
 }
 
 pub struct State {
     profile: Profile,
     progress: Progress,
     job: Option<Job>,
+    /// What stops the export in progress.
+    exporting: Option<Arc<AtomicBool>>,
     deferred: Option<Box<Msg>>,
+    /// What to show once its document is open.
+    awaited: Option<Target>,
+    /// The documents the last request read from their files.
+    closed: Vec<project::Closed>,
     pub(in crate::studio) generated: Option<Arc<Generated>>,
     /// What `generated` was made from.
     compiled: Option<Source>,
@@ -146,7 +171,10 @@ impl State {
             profile: Profile::Debug,
             progress: Progress::Idle,
             job: None,
+            exporting: None,
             deferred: None,
+            awaited: None,
+            closed: Vec::new(),
             generated: None,
             compiled: None,
             product: None,
@@ -200,7 +228,7 @@ impl State {
     }
 
     pub(in crate::studio) fn building(&self) -> bool {
-        self.job.is_some()
+        self.job.is_some() || self.exporting.is_some()
     }
 
     /// Whether a library is being activated or installed: nothing it was made
@@ -231,6 +259,9 @@ impl Studio {
                 Stage::Committing(_) => "Activating…",
                 Stage::Installing => "Installing…",
             };
+        }
+        if self.build.exporting.is_some() {
+            return "Exporting…";
         }
         let compiled = self.build.compiled.as_ref();
         match self.build.progress {
@@ -280,6 +311,9 @@ impl Studio {
 
     fn cancel_build(&mut self) {
         self.run.give_up();
+        if let Some(cancel) = &self.build.exporting {
+            cancel.store(true, Ordering::Release);
+        }
         if let Some(job) = &mut self.build.job
             && job.interrupt()
         {
@@ -311,12 +345,15 @@ impl Studio {
             Msg::Done(token, finished) => self.conclude(token, *finished),
             Msg::Committed(token, result) => self.committed(token, result),
             Msg::Installed(token, result) => self.installed(token, result),
+            Msg::Migrate(allowed) => self.migrate(allowed),
+            Msg::Export(event) => return self.export_message(event),
         };
         match next {
             Next::Nothing => Task::none(),
             Next::Commit(committal) => committal.spawn(),
             Next::Install(installation) => installation.spawn(),
             Next::Launch(library) => self.launch_run(library),
+            Next::Told => self.tell_godot(),
         }
     }
 }

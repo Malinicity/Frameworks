@@ -67,7 +67,7 @@ References were read on December 17, 2026. Godot statements were checked against
 
 ## 2. Division and remainder by zero
 
-**Context.** The catalog has no division or remainder nodes yet; it must not gain them with undefined behavior at zero. `Integer` is `i64` and `Float` is `f32`.
+**Context.** The catalog has no division or remainder nodes yet; it must not gain them with undefined behavior at zero. `Integer` is `i64` and `Float` is `f64`.
 
 **Problem.** Define `a / b` and `a % b` when `b` is zero, for both types, and fix the rounding of integer division.
 
@@ -97,7 +97,7 @@ References were read on December 17, 2026. Godot statements were checked against
 
 **Guarantees.** No division produces a value that the author did not either compute or provide.
 
-**Edge cases.** `0 / 0` faults for both types. `MIN / -1` is an overflow (decision 1). A subnormal float divisor is not zero; if the quotient overflows `f32` the non-finite rule applies. `Divide or` produces its fallback only for a zero divisor, not for overflow.
+**Edge cases.** `0 / 0` faults for both types. `MIN / -1` is an overflow (decision 1). A subnormal float divisor is not zero; if the quotient overflows `f64` the non-finite rule applies. `Divide or` produces its fallback only for a zero divisor, not for overflow.
 
 **Architectural consequences.** Division is never emitted as a bare operator. It is not hoisted out of a branch or speculated, because that would create a fault on a path that does not divide.
 
@@ -112,15 +112,15 @@ References were read on December 17, 2026. Godot statements were checked against
 4. `Divide or` with fallback `1` yields `1` for a zero divisor and the quotient otherwise.
 5. A division by a variable that holds zero, feeding a node on the untaken side of a `Branch`, does not fault.
 
-## 3. NaN, infinities and conversions between `f32` and `i64`
+## 3. NaN, infinities and conversions between `f64` and `i64`
 
-**Context.** `Float` is `f32`. Documents already refuse non-finite literals: `Float::new` returns `None` for NaN and both infinities. The catalog has `ToFloat` (`i64` to `f32`) and no conversion in the other direction yet.
+**Context.** `Float` is `f64`. Documents already refuse non-finite literals: `Float::new` returns `None` for NaN and both infinities. The catalog has `ToFloat` (`i64` to `f64`) and no conversion in the other direction yet.
 
 **Problem.** Decide whether non-finite values exist while a program runs, and define both conversions.
 
 **References.**
 - Rust Reference, [casts](https://doc.rust-lang.org/reference/expressions/operator-expr.html#numeric-cast): float-to-integer `as` truncates, saturates at the bounds and maps NaN to `0`.
-- Rust std, [`f64`](https://doc.rust-lang.org/std/primitive.f64.html): NaN sign and payload are unspecified and may change between versions and targets; the precision of functions such as `sin` is non-deterministic. The same notes apply to `f32`.
+- Rust std, [`f64`](https://doc.rust-lang.org/std/primitive.f64.html): NaN sign and payload are unspecified and may change between versions and targets; the precision of functions such as `sin` is non-deterministic.
 - Godot 4.8, [`variant_construct.h`](https://github.com/godotengine/godot/blob/4.8-stable/core/variant/variant_construct.h): `int` is constructed from `float` with a plain C++ conversion, with no check for NaN, infinity or range.
 
 **Alternatives evaluated.**
@@ -133,16 +133,17 @@ References were read on December 17, 2026. Godot statements were checked against
 | Finite-only values, checked at the producing operation and at the boundary | The fault is reported where it is born; runtime values and saved values are the same set | A check on float results that cannot be proved finite |
 
 **Decision.**
-- Every `f32` that a compiled program holds is finite. An operation whose IEEE result is NaN or infinite faults.
+- Every `f64` that a compiled program holds is finite. An operation whose IEEE result is NaN or infinite faults.
 - A float arriving from outside compiled code (an engine property, a signal argument, a call from GDScript or handwritten Rust) is checked where it enters. A non-finite value faults there, naming the source.
-- `i64` to `f32` is total and rounds to nearest, ties to even. It stays an explicit node; no connection converts implicitly.
-- `f32` to `i64` is an explicit node, truncates toward zero and faults when the truncated value does not fit in `i64`. Floor, ceiling and round are distinct nodes with the same range rule.
+- `i64` to `f64` is total and rounds to nearest, ties to even. It stays an explicit node; no connection converts implicitly.
+- There is one floating-point type. Godot's `float`, `_process(delta)` and saved scenes are 64 bits wide, so a narrower type would change values at every crossing. `f32` exists only at the edge where an engine parameter or a vector component is single precision: the value is rounded to nearest, and a finite `f64` that becomes infinite faults `NotFinite`. Reading a component widens exactly. This is the only implicit change of representation and it belongs to the boundary; the editor shows it on the pin.
+- `f64` to `i64` is an explicit node, truncates toward zero and faults when the truncated value does not fit in `i64`. Floor, ceiling and round are distinct nodes with the same range rule.
 
 **Justification.** The document model is already finite-only. Extending that invariant to runtime gives one value domain for defaults, variables, pins and saved data, and turns the hardest class of float bug (a NaN found frames later) into a diagnostic at the node that made it.
 
 **Guarantees.** Comparisons of floats in compiled programs are total. A runtime value of type `Float` can always be written as a literal of that type.
 
-**Edge cases.** `-0.0` is finite, compares equal to `+0.0` and converts to `0`. Subnormals are admitted and are not flushed. `f32::MAX + f32::MAX` faults. `ToFloat` of `i64::MAX` is finite (`2^63`) and inexact. Floats are not admitted as map or set keys. Transcendental functions, when added, are excluded from any claim of bit-identical results across platforms.
+**Edge cases.** `-0.0` is finite, compares equal to `+0.0` and converts to `0`. Subnormals are admitted and are not flushed. `f64::MAX + f64::MAX` faults. `ToFloat` of `i64::MAX` is finite (`2^63`) and inexact. Floats are not admitted as map or set keys. Transcendental functions, when added, are excluded from any claim of bit-identical results across platforms.
 
 **Architectural consequences.** Lowering inserts `is_finite` checks after operations that can leave the finite range and at boundary reads. The IR carries finiteness so that checks after operations that cannot overflow (comparisons, `min`, `max`, negation, absolute value) are not emitted. No fast-math and no reassociation of float expressions (canon 6.6 applies the same rule to the port).
 
@@ -151,13 +152,16 @@ References were read on December 17, 2026. Godot statements were checked against
 **Ownership.** None.
 
 **Acceptance tests.**
-1. `f32::MAX * 2.0` faults at the multiplication node in both profiles.
+1. `f64::MAX * 2.0` faults at the multiplication node in both profiles.
 2. A GDScript caller passing `NAN` to a compiled method gets a reported fault naming the parameter, and the method body does not run.
 3. `-1.9` converts to `-1`; `9.3e18` faults; `-0.0` converts to `0`.
-4. `ToFloat` of `16_777_217` yields `16_777_216.0`.
+4. `ToFloat` of `9_007_199_254_740_993` yields `9_007_199_254_740_992.0`.
+   `9_223_372_036_854_774_784`, the largest `f64` below `2^63`, converts exactly.
 5. No generated comparison of two `Float` values has a path for NaN.
-6. In `(f32::MAX * 2.0) + 1.0` the fault names the multiplication, not the addition.
-7. In a call whose first argument is `f32::MAX * 2.0` and whose second argument divides an integer by zero, the fault is the non-finite multiplication.
+6. In `(f64::MAX * 2.0) + 1.0` the fault names the multiplication, not the addition.
+7. A GDScript `0.1` returned by a compiled function equals `0.1`.
+8. `1.0e39` assigned to a component of an engine vector faults `NotFinite`.
+9. In a call whose first argument is `f64::MAX * 2.0` and whose second argument divides an integer by zero, the fault is the non-finite multiplication.
 
 ## 4. Short circuit and evaluation order
 
@@ -443,7 +447,7 @@ Canon 12.3.2 lists what must be specified before the compiler. This table says w
 | Implicit conversion | None between value types. A reference converts to a base class type |
 | Overload resolution | There are no overloads: a name identifies one function in its scope |
 | Virtual dispatch | A call to an overridden function runs the override of the instance's class, resolved by class identity, whether the replaced function is declared in the same document or inherited through an import; signatures of overrides are checked by the editor |
-| Per-instance `Gate`, `DoOnce`, `MultiGate` | The nodes are not in the catalog. They are specified when they are added, as per-instance state under decisions 7 and 8 |
+| Per-instance `Gate`, `DoOnce`, `MultiGate` | Per-instance state under decisions 7 and 8; see "Decisions of the general language" |
 
 ## Decisions taken while implementing the compiler
 
@@ -460,15 +464,70 @@ These settle details the eight decisions leave open. None of them changes a deci
 - **Call depth and native stack.** Every call of a generated function counts against one limit of 1024 activations per thread (`Depth`), and the native stack is checked on every entry (`Stack`). A function that can start another activation enters `support::enter`. A function that can start none (arithmetic and collection operations only) has no activation to count, but its call is made through `support::probe`, the same two checks without the count, at every call site and at the engine boundary: the limit therefore holds for it as for any other function, and a call of it at the deepest level faults exactly as the call of a guarded function would (`the_boundary_keeps_the_depth_limit_for_leaf_calls…`, red without the probe). The stack floor is the real one: on Windows `GetCurrentThreadStackLimits`, asked once per thread through the only `unsafe` declaration of the generated support (an external signature, outside the pure compiler), plus a margin of 1 MiB or a quarter of the stack where the thread has less than 4 MiB; elsewhere a budget of 4 MiB from the outermost activation. The margin is what decision 6 asks to leave to the engine; it is not a guarantee for code the engine runs on the same stack. An activation remembers the depth it was entered at and the floor of the stack, and restores them when it ends, so that the calls it makes through `probe` and its own end do not ask the thread again (every activation it started has ended by then, so the state of the thread is the one it left). The behaviour at the limits is unchanged. Measured cost of the guard: see "Performance evidence".
 - **A list grown in its own variable is pushed in place.** An `Append` whose list is read from a variable and whose result is stored by the next `Set` into that same variable, with the result read by nothing else, is emitted as `variable.push(item)` on the line of the `Set` (the line of the `Append` stands empty, so a breakpoint on either stops before the list grows). The append cannot fault and the variable holds the longer list afterwards either way, so nothing observable differs; what changes is that the list is not moved through a function and back on every turn of a loop (`a_list_grown_in_a_loop_is_pushed_where_it_lives_and_not_moved_around_it`, red without the fusion).
 - **Constant collections.** A literal list or set of integers, booleans or enumeration cases that is only asked `Contains` or `Length` is not built; the read is emitted as the comparison it stands for. Such a read is total and cannot fault, so nothing observable changes under decisions 4 and 8. A literal that is passed on, stored, changed or looked up with `Get` is still built as a value.
-- **References.** A reference to an object is the engine's instance id (`Ref`, `Copy`). Every member access, call and emission resolves it first and faults with `Null`, `Freed` or `WrongClass`; no borrow of an instance is held across a call.
-- **Engine names.** The engine sees the names the author wrote. A name that is a word of Rust gets a trailing underscore (`type` is `type_`); a name that is not made of ASCII letters, digits and `_`, or that would equal another name in the same scope after that rule, is refused (`FC0015`). Scopes are the class names (with `Functions`), the functions of the facade, and the signals and methods of each class together with the names the generated class defines itself. Names of the engine's own `Node` API are not checked.
-- **Division, remainder and conversions are catalog nodes** (`Divide`, `Remainder`, `Divide or`, `Truncate`, `Floor`, `Ceiling`, `Round`, for `i64` and `f32`, with a `Divide or` fallback that applies to a zero divisor only), `Not`, `And`, `Or`, `Select` and a relation node per type. They are the nodes decisions 2, 3 and 4 already require; the canon (12.3.2 and 15) lists their semantics as prerequisites, so their absence was a gap, not a choice. A divisor that is a nonzero constant other than `-1` is emitted as the bare operator; any other divisor goes through `support::divide` and its checks. A zero divisor faults `DivideByZero` for both types; `f32` to `i64` faults `OutOfRange` outside `[-2^63, 2^63)`.
+- **References.** A reference to an object is the engine's instance id (`Ref`, `Copy`). Every member access, call and emission resolves it first and faults with `Null`, `Freed` or `WrongClass`; no borrow of an instance is held across a call. The instance a method runs for is the exception: whoever enters the method has the object, hands it over (`own`) and the method works on it without looking for it again. The check after each call that may have freed it (`still_alive`) stays, and it is what ends the activation.
+- **Engine names.** The engine sees the names the author wrote. A name that is a word of Rust gets a trailing underscore (`type` is `type_`); a name that is not made of ASCII letters, digits and `_`, or that would equal another name in the same scope after that rule, is refused (`FC0015`). Scopes are the class names (with `Functions`), the functions of the facade, and the signals and methods of each class together with the names the generated class defines itself. A name that the class of the engine already has is refused where it is declared.
+- **Division, remainder and conversions are catalog nodes** (`Divide`, `Remainder`, `Divide or`, `Truncate`, `Floor`, `Ceiling`, `Round`, for `i64` and `f64`, with a `Divide or` fallback that applies to a zero divisor only), `Not`, `And`, `Or`, `Select` and a relation node per type. They are the nodes decisions 2, 3 and 4 already require; the canon (12.3.2 and 15) lists their semantics as prerequisites, so their absence was a gap, not a choice. A divisor that is a nonzero constant other than `-1` is emitted as the bare operator; any other divisor goes through `support::divide` and its checks. A zero divisor faults `DivideByZero` for both types; `f64` to `i64` faults `OutOfRange` outside `[-2^63, 2^63)`.
 - **Constants that always fault (decision 4, rule 6).** An operation whose operands are constants and that always faults is refused at the node (`FC0016`) when nothing can skip it, and otherwise compiles with a warning (`FW0001`) and the run-time fault: the author sees it at the node either way, and a branch the program never takes is not an error. A node shared between a lazy arm and a later use may be worked out again after the join; the nodes concerned are pure, so the repetition cannot be observed.
 - **Lazy `And`, `Or` and `Select`.** The right operand of `And` and `Or`, and the side `Select` does not choose, are evaluated in blocks of their own and joined through a result temporary; a constant condition removes the branch altogether. `Divide or` evaluates its fallback eagerly, as every other node evaluates its inputs. A producer shared between an arm and a later use is kept in a cell and worked out at its first demand, once per arrival; being pure is no reason to work it out again.
-- **Waiting for a signal.** `Await <signal>` waits in a handler for a signal of the handler's own class, with no payload. The continuation lives in the same 16 slots as a timed wait and is woken by a connection made before the handlers, so a wait armed while a signal is delivered is not woken by that same emission. Waiting for the signal of another object, or for an engine operation, is not compiled yet. `Cancel waits` clears every pending wait of the instance, timed or not (native test `a_handler_waits_for_a_signal_of_its_instance…`, both profiles).
+- **Waiting for a signal.** At first `Await <signal>` waited in a handler for a signal of the handler's own class, with no payload. The continuation lives in the same 16 slots as a timed wait and is woken by a connection made before the handlers, so a wait armed while a signal is delivered is not woken by that same emission. Waiting for the signal of another object came later: see "Decisions of the general language". `Cancel waits` clears every pending wait of the instance, timed or not (native test `a_handler_waits_for_a_signal_of_its_instance…`, both profiles).
 - **Platforms.** Frameworks is for Windows x86_64 only. That is the owner's definitive scope: nothing is kept working for Linux or macOS.
 - **Handlers are connected when the instance is ready**, in the order of the declaration of their signals and then the order in which the handlers are stored.
 - **Generated code is built with warnings denied and relaxes no lint (canon 3.1, 13.1 step 9).** The generated manifest sets `[lints.rust] warnings = "deny"`, and no generated file carries an `allow` other than `unsafe_code` on the engine boundary module. The causes are fixed in the emitter: a plan per function (`emit/stores.rs`) drops a store nobody reads (and writes `let _ = ...` for one that can fault), declares only the locals that are written or read, `mut` only where a local may be written twice or grown in place, and `_` before a parameter nobody reads; each module imports only what its text mentions (`emit/imports.rs`); the collection and support modules are public so their helpers are API, not dead code; and Rust names are spelled in the case Rust expects (types and variants in UpperCamelCase, functions, fields and members in snake_case, the identity of the declaration read back unambiguously from the end). Engine names stay as the author wrote them: a function whose name is not snake case is registered with `#[func(rename = ...)]`, a class with `rename`, and a signal, which the engine knows by the name of its Rust function, must be snake case or it is refused (`FC0015`).
 - **Budgets and frames.** Visits, blocks, locals, statements, sites, nesting, tree and output are bounded (`compiler/src/limits.rs`); passing a bound is `FC0009` at a node. A function whose frame estimate exceeds 256 KiB is refused. The estimate is a model with a margin, not a promise of rustc.
 - **Publication and installation.** A generation is published and activated only after the engine loaded a copy of it and saw the promised surface. Installation writes only files it owns under `frameworks_generated`, refuses links, and can be repeated after an interruption. Symbols stay in the store.
 - **Where execution can stop.** The map records, per written position, the site, the receiver role (free, receiver, unavailable), whether execution can stop there and which occurrence of the node it is. The debugger reads an instance only from a receiver.
+
+## Decisions of the general language
+
+Taken with [General_Language.md](General_Language.md). Each is exercised by a test named in `docs/Editor_Retest.md`. Where Blueprint does otherwise, it says so.
+
+**Numbers.** `Float` is `f64`, as in Godot. `f32` exists only where an engine signature or a component of a vector has it, and the conversion is made there.
+
+**Flow.**
+- The outputs of a `Sequence` run one after the other, and a loop runs its body once for each turn. A path that waits delays what follows it. In Blueprint a `Sequence` goes on without waiting, so this is a difference: here the order that the graph shows is the order in which things happen.
+- A `Return` ends the function and leaves what was pending. A path that ends inside a loop or a sequence comes back to it.
+- The bounds of a loop include the first and exclude the last. How many turns there are is decided when it begins, so a loop up to the largest integer ends.
+- `Break` and `Continue` outside the loop, and entering a loop or a sequence again from inside it, are refused.
+- `Gate`, `Do Once`, `Do N`, `Flip Flop` and `MultiGate` keep their state in the instance: one for each node, for each use of the macro it is in and for each class. A node that keeps state cannot be in a function without an object. It changes before what follows it runs.
+- `Debounce` waits again from zero each time it is reached, and only the last wait goes on.
+- Execution passes over a node that is turned off. One that execution does not come into and leave by one way only, or whose values are used, is refused when it is off.
+
+**Values.** A division of whole vectors by zero faults like one of integers. The default of a value the engine would leave without meaning is the identity: a transform, a basis, a quaternion. Texts count characters, and not bytes. A function given to an operation over a list is chosen in the node and must be pure, so the order of its calls cannot be seen.
+
+**References.** They refine decision 6.
+- A reference to a `Node` or another `Object` is its instance id and keeps nothing alive. A reference to a `RefCounted`, and so to a `Resource`, keeps it alive, and is released like any value: on a cancellation, on a fault and when its owner ends.
+- A circle of objects that count references is not released, as in GDScript. The help says so, and `WeakRef` is there for it.
+- Nothing here frees an `Object` that is not a `Node`; its author does.
+
+**Objects of the engine.**
+- Each member keeps the signature it was taken with and a revision of it. A member that changes or goes keeps its nodes and its wires, and stops the build with the name of both.
+- A call through the binding is the only way, except for what has no type: a member of a script or of another extension, `Object.call` and the like. Those are called by name, are checked when they run, fault with `MissingMethod` or `WrongType` and say `Dynamic` in their title.
+- A class of a script or of another extension is held as its nearest class of the engine and told apart by its script or its name.
+
+**Inheritance.**
+- A class is generated whole, with everything it inherits, under the class of the engine at the end of its lineage. Godot sees sisters: `Derived is Base` is false in GDScript. This is a difference with Blueprint that the owner accepted.
+- The project is closed, so a call on a reference to a base tries the classes it may be of. There are no names and no table when it runs.
+- The engine's own methods (`_ready`, `_process` and the others) do the work of the generated class first and then what the author wrote. Replacing one without calling the parent never stops that work.
+- An interface only states functions. A class keeps it by having them, its own or inherited. Its objects extend one class of the engine.
+- A static function has no object and cannot be replaced. Godot sees it only on the class that declares it.
+
+**Scripts in the place of a function.** A function can be left open to scripts. A script that extends its class replaces it under the same name with `_` before it. Every call asks the object first, also the calls from compiled code. The replacement cannot call the original.
+
+**Waits.** They extend decision 7.
+- A wait for a signal of another object makes one connection for each wait, which the engine ends after one emission, with the object or with the receiver. It can have a limit of time. What it carries on `Timed out` and `Source lost` is the default of its type.
+- A function may be declared to wait. Its body is written where it is called, once for each call, so it uses the storage of the handler, allocates nothing and can give results. It runs for the object that calls it and no other, and cannot contain itself.
+- Only a class that inherits `Node` waits, because only a node sees time pass.
+
+**Faults.** A fault names the node and, where one caused it, the input: the object, the divisor, the value, each argument.
+
+**Network.** Godot's own. A function of a class of nodes is marked remote: who may ask for it, how it travels, its channel, whether it runs here too.
+- A request for others says whether it was sent. Nobody connected, or no authority, is an answer and not a fault.
+- What arrives is checked twice before the body runs: Godot checks who sent it, and the values and an optional pure function of the class check the rest. What is refused is reported once and changes nothing.
+- A remote function takes values and not objects, files or structures: they mean nothing in another game.
+
+**Tools of the editor.** A document marked as a tool is compiled to a library of its own that the game never has. The game that reaches the editor is refused, with the calls that lead there.
+- A tool changes nothing while it runs. `Set` on a node or a resource and `Rename File` are written down; Godot shows them, checks that what the tool read is still so, and does them as one step that can be undone. A fault leaves nothing.
+
+**Declarations.** Nothing shadows: a repeated name is refused. A constant is worked out when compiling. What changes belongs to a class: a document has no variables of its own.
+
+**One project, one library.** Every document of the project is compiled together, whichever is open. One that is wrong stops the build and the library before it stays.

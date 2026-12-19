@@ -1,7 +1,7 @@
 //! How two numbers are compared by a catalog node.
 
 /// The six ways to compare two values of one numeric type. Comparing is total:
-/// every value of `i64` and every finite value of `f32` is ordered, and
+/// every value of `i64` and every finite value of `f64` is ordered, and
 /// `-0.0` equals `+0.0` (ADR decision 3).
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Relation {

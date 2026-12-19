@@ -116,54 +116,161 @@ Persistence candidates: deterministic line-oriented declarative text with schema
 
 Dark-only original premium desktop workspace, neutral graphite/carbon, warm accents, precise typography and restraint. No corporate blue, high-contrast dark theme or copied Apple assets. [Editor design](editor-design.md) defines tokens, layout, menus, real command availability, canvas states and first functional vertical. A visual reference is not functional evidence. Prior UX/semantic/accessibility requirements remain, with dark high contrast instead of a high-contrast dark theme.
 
-## 7. Behavioral parity inventory (initial families)
+## 7. Behavioral parity with Unreal Engine 5.9
 
-States: S = source-supported reference behavior, D = proposed Frameworks design not implemented, E = existing minimum boundary evidence only. No row is marked verified parity. Rows are families to expand against exact installed UE build/plugin set and Orchestrator; not a closed per-node inventory. Source keys: UE Graph = official graph/shortcut/node guides and SGraphPanel/Node/Pin; UE Schema = EdGraphSchema_K2; UE Editor = BlueprintEditor and UI guides; UE Lang = official foundations and compiler; UE Debug = debugging guide/compiler; O = source paths above; Canon = normative chapter. All scenarios compare equivalent developer tasks, not identical pixels.
+**Reference.** Public documentation of Unreal Engine 5.9, read on 2026-12-19. No
+build of the engine was installed or pinned here, so nothing below was compared
+by running Unreal. The owner approves this reference before any claim of parity:
+until then a row may be *verified* as a function of Frameworks, and no row is
+declared equal to Unreal.
 
-| Family / source | Required behavior and independent acceptance | State |
+| Key | Page (`dev.epicgames.com/documentation/en-us/unreal-engine/…`) | Read |
 |---|---|---|
-| Workspace / UE Editor | Open multiple graphs, tabs, breadcrumbs, back/forward, restore per-document camera; correct dirty and external-conflict labels | S/D |
-| Canvas / UE Graph | Pan/zoom around cursor, frame selection/all, minimap navigation; no position drift at scale extremes | S/D |
-| Selection / UE Graph | Single/multi/marquee, modifiers, keyboard, deselect, protected nodes; stable selection across view refresh | S/D |
-| Movement / UE Graph, O | Group move, snap, align/distribute; Esc restores layout/history; one undo for group; no focus-loss commit | S/D |
-| Create / UE Graph | Right-click/search, drag from pin, drop variable/function/resource/scene node; accurate context and position | S/D |
-| Search / UE Editor | Fuzzy exact/category/synonym search, typed context, keyboard, current revision, no stale results; show reason unavailable | S/D |
-| Node defaults / UE Graph | Editable typed values incl enum, bool, numbers, strings, vectors, refs; invalid text never changes model | S/D |
-| Links / UE Schema | Exec/data direction, cardinality, typed assignability, visually explain refusal, same result from UI/API | S/D |
-| Replace / UE Schema | Replace occupied input or output with impact preview, atomic remove/add, undo restores both | S/D |
-| Conversion/promotion / UE Schema | Explicit compatible conversion or generic specialization, no silent lossy cast; undo converter and wires | S/D |
-| Connection gesture / UE Graph | Drag from either pin, empty drop creates context menu, cancel leaves originals; multiwire plan | S/D |
-| Disconnect / UE Graph | Single, all, nearest/overlap disambiguation; only admitted links removed, one undo | S/D |
-| Reroutes / UE Schema, O | Insert/remove on wire without semantic change; preserve straight line and edge identity relationship | S/D |
-| Comments / UE Graph, O | Resize/move frame, nested membership, detach selection, no cyclic membership or double movement | S/D |
-| Clipboard / UE Editor, O | Copy/cut/duplicate/paste with dependencies, IDs, explicit conflicts, malformed data refusal, failed write leaves graph intact | S/D |
-| Delete / UE Editor | Multi-delete with incident links, protected nodes/confirmation, undo restores exact identities/content | S/D |
-| Undo/redo / UE Editor | Revisions monotonic; history grouped per gesture, no redo after divergent edit, save does not discard history | S/D |
-| Variables / UE Lang | Get/set, member/local/export/readonly/default/visibility, promote pin, type change and reference diagnostics | S/D |
-| Functions / UE Lang | Typed parameters and returns, pure vs impure, local scope, recursion, call navigation, signature migration | S/D |
-| Events / UE Lang | Native overrides and custom events; validate scope, no duplicate handler ambiguity, explicit dispatch ordering | S/D |
-| Macros / UE Lang | Reusable graph expansion, multiple execution outputs, hygiene, recursion/cycle refusal, source provenance | S/D |
-| Collapse/expand / UE Editor | Equivalent extraction with live boundary pins; rollback on invalid scope or latent behavior | S/D |
-| Structs/dynamic pins / UE Editor | Split/recombine, add/remove/reorder dynamic slots, preserve stable identity and orphaned links | S/D |
-| Class model / UE Lang | Native/script inheritance, scene composition, constructors, virtual calls, parent invocation, typed properties | S/D; E native override |
-| Interfaces/signals / UE Lang | Contract validation, typed arguments, connect/disconnect and lifetime; exact Godot equivalent or documented gap | S/D |
-| Value system / UE Lang | Scalars, enums, vectors, resources, nullable refs, collections, own records and wildcard specialization | S/D |
-| Flow / UE Lang | Branch, sequence, loops, switch, gate/do-once, short circuit, dataflow evaluation; per-instance state | S/D |
-| Async / UE Lang | Delay, await signal, timers/tweens, cancellation, owner freed, multiple instances, nested continuation | S/D |
-| Authority/network / UE Lang | RPC parameters, peer authority, replication-related nodes; validate actual Godot semantics | S/D |
-| Native catalog / UE Schema, O | Godot ClassDB/API signatures, script symbols, defaults/overloads, editor/runtime filters, search metadata | S/D |
-| Refactor / UE Editor | Rename by symbol ID, find references across documents, move/replace with preview, conflict refusal | S/D |
-| Details/inspector / UE Editor | Multi-selection common/mixed fields, validation, reset defaults, undo, inherited/readonly states | S/D |
-| Compile / UE Lang | Separate structural and semantic diagnostics, navigate to node/pin, artifact tied to revision; no corrupted publication | S/D; E integer emission |
-| Runtime / UE Lang | Compiled classes execute in the exported game, interop with handwritten Rust and GDScript, no hidden editor load | S/D; E basic exports of the boundary probe |
-| Debugger / UE Debug | Breakpoints, step in/over/out, pause, call stack, locals/watch, instance selection and source mapping | S/D; E one real breakpoint |
-| Runtime visualization / UE Debug | Executed edges, values and timing, bounded traces, no overhead when instrumentation disabled | S/D |
-| Diff/merge / UE Editor | Stable IDs, semantic/layout diff, change preview, conflicts, recovery and unknown descriptor preservation | S/D |
-| Accessibility / Canon | Keyboard-only tasks, focus, screen reader labels, DPI, readable contrast, configurable keymap | D |
-| Specialized editors / UE UI | Animation, materials, Niagara, Control Rig, behavior trees, PCG and editor utilities: inventory accessible behavior, graph distinctions and equivalent Godot workflows; no silent scope exclusion | S/D; scope pending |
-| Tooling/extensions / UE 5.9 release | Catalog extension, scriptable editor operations and machine-readable commands including navigation/deep links; reuse same permission/revision contracts | S/D |
+| FC | `flow-control-in-unreal-engine` | whole |
+| FN | `functions-in-unreal-engine` | whole; nothing on locals, overrides, replication |
+| VA | `blueprint-variables-in-unreal-engine` | whole |
+| MA | `macros-in-unreal-engine` | whole |
+| IN | `blueprint-interface-in-unreal-engine` | whole |
+| EV | `events-in-unreal-engine` | whole; nothing on the replication of custom events |
+| ED | `event-dispatchers-in-unreal-engine` | whole |
+| CS | `construction-script-in-unreal-engine` | whole |
+| CO | `blueprint-communication-usage-in-unreal-engine` | whole |
+| NO | `nodes-in-unreal-engine` | whole; nothing on latent nodes, reroutes, wildcards |
+| TY | `types-of-blueprints-in-unreal-engine` | whole |
+| TL | `timelines-in-unreal-engine` | whole; nothing on the pins of the node |
+| DB | `blueprint-debugger-in-unreal-engine` | whole |
+| ME | `menu-for-the-blueprints-visual-scripting-editor-in-unreal-engine` | whole |
+| DT | `data-driven-gameplay-elements-in-unreal-engine` | whole |
+| — | `timeline-nodes-…`, `replicating-functions-in-blueprints-…` | the pages came empty |
 
-Concrete UE docs for [nodes/collapse](https://dev.epicgames.com/documentation/en-us/unreal-engine/nodes-in-unreal-engine), [menu/diff](https://dev.epicgames.com/documentation/en-us/unreal-engine/menu-for-the-blueprints-visual-scripting-editor-in-unreal-engine), [search](https://dev.epicgames.com/documentation/en-us/unreal-engine/find-result-panel-in-the-blueprints-visual-scripting-editor-for-unreal-engine), [details](https://dev.epicgames.com/documentation/en-us/unreal-engine/details-panel-in-the-blueprints-visual-scriting-editor-for-unreal-engine). UE 5.9 introduces new AI/tooling workflows; scope remains governed by canon (MCP later, not now). Parity means achievable user outcomes, not copying Unreal-specific APIs.
+**Not inspected**: widget designer (UMG), Animation Blueprint, Behavior Trees,
+Niagara, Control Rig, PCG, material graphs, editor utility widgets, the level
+editor, Sequencer, physics assets, the exact list of nodes of a pinned build,
+and everything of plugins. Where a row rests on general knowledge of Unreal and
+on no page above, its source says *not documented here*.
+
+**States** are those of the canon: *pending*, *blocked*, *implemented without
+evidence*, *verified*, *accepted difference* (accepted by the owner in
+`docs/General_Language.md` §2). Only *verified* counts. Evidence is a test of
+this repository; *engine* means it runs the generated library in Godot 4.8.
+
+**Cost** counts what the author does from an open graph: a menu choice, a click,
+a drag or a typed value is one. It comes from the commands of the editor, not
+from timed sessions; `=` says the pages read describe the same number, `·` that
+they do not say.
+
+### BP-01 to BP-04: classes, events, scenes, construction
+
+| Row | Capability and variants (source) | Equivalent here | Scenario and evidence | State | Difference | Cost |
+|---|---|---|---|---|---|---|
+| BP-01 | Class from a class of the engine (TY) | a class whose base is any class of Godot | A, F; engine `members::a_class_answers…` | verified | none | 3 · |
+| BP-01 | Class from another visual class; parent call, abstract, inherited values (TY) | inheritance in one or several documents, `Parent` | F; engine `heirs::a_class_is_what_it_inherits…` | verified | in Godot both are siblings under the same engine class | 2 · |
+| BP-01 | `is` between visual classes seen from GDScript (not documented here) | `is_only`/`Is a` in graphs | — | accepted difference | §2, decision 2 | — |
+| BP-01 | Data-only class (TY) | class of `Resource`; values by instance | F; engine `properties::godot_shows…` | verified | edited in the Inspector of Godot | · |
+| BP-01 | Reparent (ME) | the base in the Inspector, with what is lost shown first | `classes::reparenting_away_releases…` | verified | none | 2 = |
+| BP-02 | Begin, end, tick (EV) | `_ready`, `_exit_tree`, `_process`, `_physics_process` and every virtual method of the engine | A, G; engine `members::`, `player::` | verified | names of Godot | 3 = |
+| BP-02 | Overlap, hit (EV) | signals of areas and bodies with a handler | B; engine `projectile::a_projectile_hits_once…` | verified | a hit of a body comes from `move_and_slide` | 3 = |
+| BP-02 | Damage events, HUD draw, level reset (EV) | a function or a signal of the author | B | accepted difference | Godot has no damage system | · |
+| BP-02 | Custom events (EV) | functions and signals | E; engine `flow::` | verified | an event that gives nothing is a function | 2 = |
+| BP-02 | Input (not documented here) | actions of the project, chosen from a list | A; engine `player::` | verified | actions are made in Godot | 3 · |
+| BP-02 | Events of GAS | — | — | pending | later delivery | — |
+| BP-03 | Level Blueprint (TY) | a class on the root of the scene | B, F; `assets::` | verified | Godot has no graph of a level | 2 · |
+| BP-03 | Spawn with values, deferred, parent (VA, CO) | `Spawn` with its exported scene | B; engine `services::the_frequent_jobs…` | verified | values are set after making it and before it enters the tree | 3 = |
+| BP-03 | Open level, wait until it loads (not documented here) | `get_tree`, then `change_scene_to_file`; its signal `scene_changed` tells when it is there | engine `travel::a_game_changes_its_scene_and_closes` | verified | names of Godot; outside of the tree it is a `Null` fault | 3 · |
+| BP-04 | Construction script (CS) | the function `Construction` of a class of nodes | F; engine `construct::a_class_makes_itself…` | verified | runs once before `_ready`; what reaches the game is refused (FC0025) | 2 = |
+| BP-04 | See it without playing (CS) | preview in a process of its own | engine, the same test | verified | not live in the viewport | 1 · |
+
+### BP-05 to BP-10: variables, functions, macros, interfaces, dispatchers
+
+| Row | Capability and variants (source) | Equivalent here | Scenario and evidence | State | Difference | Cost |
+|---|---|---|---|---|---|---|
+| BP-05 | Boolean, integers, float, name, string, text, vectors, transform, object (VA) | the same families; `i64`, `f64` | A, E; engine `numeric`, `player::` | verified | one width of integer and float; no byte | 2 = |
+| BP-05 | Text for translation (VA) | `tr` and the translations of Godot, from the catalog | engine `interface::a_text_is_shown_in_the_language…` | verified | no type apart | 3 · |
+| BP-05 | Instance editable, category, tooltip, range, multi line (VA) | exported property: hint, group, range, help | A, F; engine `properties::godot_shows…` | verified | the help is not shown in Godot (`register-docs` not authorized) | 2 = |
+| BP-05 | Read only, private, protected (VA) | access and read only, checked when compiling | `interfaces::a_protected_member…`, `a_read_only…` | verified | none | 1 = |
+| BP-05 | Changed default and existing instances (not documented here) | the instances that never differed follow it | F; engine `defaults::a_changed_default…` | verified | none | 1 · |
+| BP-05 | Rename, retype or remove with saved instances (not documented here) | migration shown and allowed by the author | F; engine `with_engine::moved` | verified | none | 2 · |
+| BP-05 | Expose to cinematics, 3D widget, config variable, deprecated (VA) | an exported property is animated by `AnimationPlayer`; the rest has no equivalent | — | pending | Godot has no Sequencer and no 3D widget, and keeps its settings in the project | · |
+| BP-05 | SaveGame flag (VA) | a structure is saved whole | D | accepted difference | see BP-25 | · |
+| BP-06 | Parameters, results, defaults, several results (FN) | the same | E; engine `flow::`, corpus | verified | no pass by reference | 3 = |
+| BP-06 | Pure and not pure (FN) | the same; a pure one runs once for each arrival that needs it | corpus `a_producer_shared…` | verified | Unreal runs it once for each connected node | 1 = |
+| BP-06 | Public, protected, private (FN) | the same | `classes::a_private_member…` | verified | none | 1 = |
+| BP-06 | Locals, recursion (not documented here) | the same, with a limit of depth that faults | E; engine, both profiles | verified | 1,024 calls | 2 · |
+| BP-06 | Library of functions (not documented here) | functions of a document without class, imported | engine `project::a_structure_a_macro…` | verified | none | 2 · |
+| BP-06 | Static (not documented here) | static functions of a class | engine `promises::` | verified | none | 1 · |
+| BP-06 | Functions that wait | a function may wait and give results | engine `flow::` | verified | Unreal allows no latent node in a function | 1 · |
+| BP-06 | Overloads by number | one function for each name | — | accepted difference | §21.2 | — |
+| BP-07 | Macro with many ways in and out, data only (MA) | the same | E; `macros::`, engine corpus | verified | none | 3 = |
+| BP-07 | Macro library (MA, TY) | macros imported from a document | engine `project::` | verified | none | 2 = |
+| BP-07 | Colour of the macro (MA) | every macro is amber | — | pending | the canon fixes one colour for each family | · |
+| BP-08 | Collapse, expand, turn into function or macro (NO) | the same | E; `macros::collapsing_keeps…`, `expanding…`, `extracting…` | verified | none | 1 = |
+| BP-09 | Interface with functions, defaults (IN) | interface class; a class states what it implements | F; engine `promises::objects_go…` | verified | an object without it takes the other way instead of ignoring the call | 2 = |
+| BP-09 | Replicated interface function (IN) | remote is of the function that implements it | — | accepted difference | see BP-17 | · |
+| BP-10 | Call, bind, unbind, assign (ED) | `Emit`, `Connect`, `Disconnect`, `Is connected`, handler | B, C, G; engine `listeners::signals_of…` | verified | a function is joined by name | 3 = |
+| BP-10 | Bind once, deferred | options of the same node | engine, the same test | verified | not in the pages read | 1 · |
+| BP-10 | Unbind all (not documented here) | `Disconnect` one by one | — | pending | a connection ends with either object | — |
+
+### BP-11 to BP-16: flow, data, references, time
+
+| Row | Capability and variants (source) | Equivalent here | Scenario and evidence | State | Difference | Cost |
+|---|---|---|---|---|---|---|
+| BP-11 | Branch, Sequence, Switch on integer, string, name, enumeration (FC) | the same; `Match` on enumerations must name every case | E; engine `flow::execution_goes…` | verified | none | 3 = |
+| BP-11 | For, While, For Each, Break (FC) | the same, and `Continue`; any step | E; engine `flow::` | verified | the last index of `For` is not included | 3 = |
+| BP-11 | Gate, Do Once, Do N, Flip Flop, Multi Gate (FC) | the same; a state for each instance and use | E; engine `flow::` | verified | Multi Gate has no random order | 3 = |
+| BP-11 | Wait inside a loop or a sequence (not documented here) | allowed; the next turn waits | E, G; engine `flow::` | accepted difference | §13.1: Unreal goes on with the next turn at once | · |
+| BP-12 | Operators, conversions, autocast (NO) | operators by type; a wire offers the conversion and inserts it | A, E; engine `words::`, `player::` | verified | overflow and division by zero are faults, not silent | 1 = |
+| BP-12 | Math expression (not inspected in detail) | the operators as nodes, or a pure function | — | pending | a formula typed as text | — |
+| BP-12 | Random stream (not inspected in detail) | `RandomNumberGenerator`; `Shuffle` with a seed | engine `words::` | verified | none | 3 · |
+| BP-12 | Split and join the parts of a value (NO) | `Compose`, `Decompose` | engine `player::` | verified | nodes, not pins | 3 · |
+| BP-13 | Array, set, map and their operations (VA) | list, set, map; find, sort, slice, filter, map, reduce… | E; engine `words::texts_lists…` | verified | sets and maps keep the order things were added in | 3 · |
+| BP-14 | Direct reference, cast, valid (CO) | `Is valid`, `Is a`, `Cast` with its other way | B, F; engine `heirs::`, `projectile::` | verified | a freed object faults with its node named | 3 = |
+| BP-14 | Soft reference (not documented here) | exported reference to a scene or a resource, loaded by a node | engine `services::` | verified | none | 2 · |
+| BP-14 | Load without stopping the game | — | — | blocked | needs `experimental-threads`, not authorized (§2) | — |
+| BP-15 | Components and their tree (TY) | made in the editor of Godot; nodes picked by path or class | F; `assets::` | verified | the tree is not edited here | 2 · |
+| BP-16 | Delay, retriggerable delay (not documented here) | the same | G; engine, both profiles | verified | a wait keeps its place when the tree pauses | 3 = |
+| BP-16 | Timeline: events, float, vector, colour tracks (TL) | the same, and vectors of two numbers; play, reverse, from the beginning, stop, seek, loop | G; engine `moving::a_timeline_passes…` | verified | keys on one panel, without zoom | 4 · |
+| BP-16 | Wait for a signal with a time limit | `Await` with three ways out | G; engine `listeners::`, `lasting::` | verified | not in the pages read | 3 · |
+| BP-16 | Tasks of GAS | — | — | pending | later delivery | — |
+
+### BP-17 to BP-26: network, presentation, tools, work in the editor
+
+| Row | Capability and variants (source) | Equivalent here | Scenario and evidence | State | Difference | Cost |
+|---|---|---|---|---|---|---|
+| BP-17 | Remote function: to who has authority, to all, to one; reliable or not (page empty) | remote function of a class, with channel and a check of its own | H; engine, two processes of an exported game | verified | peers of Godot, not roles of Unreal | 2 · |
+| BP-17 | Replicated variable, with a callback (VA) | `MultiplayerSynchronizer` of Godot, set in the scene; the function that writes the property hears of each change | H; engine `network::`, two processes of an exported game | verified | no mark on the variable | · |
+| BP-17 | Prediction of GAS | — | — | pending | later delivery | — |
+| BP-18 | Play an animation and wait, tween (not inspected) | nodes that wait until it ends, fails or is lost | G; engine `lasting::` | verified | none | 3 · |
+| BP-18 | State machines and blend graphs (not inspected) | `AnimationTree` of Godot, through its members | — | pending | specialized graph | — |
+| BP-19 | Bind a value, focus, menus (not inspected) | signals, `Set UI value`, `Set UI text` | C; engine `interface::an_interface_follows…` | verified | layout is made in Godot | 3 · |
+| BP-19 | Widget designer (not inspected) | — | — | pending | Godot has its own | — |
+| BP-20 | Action of the editor over the selection (not inspected) | document marked Editor tool, shown and undone in Godot | H; engine `tools::the_editor_shows…` | verified | changes are shown before they are made | 3 · |
+| BP-20 | Utility widget (not inspected) | — | — | pending | — | — |
+| BP-21 | Breakpoints, enable, disable, delete all (DB, ME) | toggle and clear all; stops before the node acts | E, G; `debug::a_breakpoint_stops_before…` | verified | not disabled one by one | 1 = |
+| BP-21 | Step, resume, pause; filter by object (DB) | into, over, out, continue, pause; by instance | `debug::` 16 tests with the real debugger | verified | none | 1 = |
+| BP-21 | Error of the running game leads to its node | fault named with document, node, input and count | `run::faults`, engine | verified | not in the pages read | 1 · |
+| BP-21 | Watches, value of a pin, call stack, execution trace (DB) | — | — | pending | later delivery; no value is shown meanwhile | — |
+| BP-22 | Find in Blueprints, find references (ME) | find in all graphs, open or not; uses in the project | I; `navigate::` | verified | none | 2 = |
+| BP-22 | Diff (ME) | compare with the saved file or another version | I; `files::comparing` | verified | a list, not two columns | 2 = |
+| BP-22 | Bookmarks (not listed in ME) | on a node or a place, personal or shared | I; `semantics settings`, `preferences::` | verified | none | 2 · |
+| BP-22 | Merge, recovery | three way merge, drafts, journal | I; `merging::`, `recovery::`, `files::` | verified | not in the pages read | · |
+| BP-23 | Every function of the engine (ME) | 23,356 members of Godot, checked one by one against the binding | I; engine `catalog::every_offered_member…` | verified | 134 not offered, each with its reason | 3 = |
+| BP-23 | Plugins and scripts | members of scripts and extensions of the project | F; engine `scripts::a_graph_and_a_script…` | verified | untyped members go by name | 3 · |
+| BP-23 | Extension kit for others | — | — | pending | §21.2 | — |
+| BP-23 | Catalog changed with the engine | stops at the node and is updated by the author | I; `build::a_member_the_engine_changed…` | verified | none | 1 · |
+| BP-24 | Compile, results that lead to the node (ME) | the same, with the input that caused it | `build::a_failed_build…`, `store::` | verified | needs Rust and the tools of Microsoft | 1 = |
+| BP-24 | Package a game | export from the menu or the command line | J; `delivery::games_are_delivered_whole…` | verified | Windows x86_64 only | 2 · |
+| BP-24 | Distribution of Frameworks | — | — | pending | §21.2 | — |
+| BP-25 | Data table: CSV, rows by name, references (DT) | table of a structure; import from a spreadsheet, refused cell by cell | K; engine `moving::a_table_gives…`, `contents::` | verified | no JSON; edited row by row, not in a grid | 3 = |
+| BP-25 | Curve table (DT) | a timeline with a curve | G | accepted difference | no table of curves | · |
+| BP-25 | Save and load (not inspected) | a structure saved whole, with its version | D; engine `saving::a_saved_game…` | verified | fields added later take their default | 3 · |
+| BP-26 | Materials, Niagara, behavior trees, PCG, Control Rig (not inspected) | shared graph contracts only | — | pending | all of them | — |
+
+The differences marked *accepted difference* outside §2 and §21.2 of
+`docs/General_Language.md` (damage events, SaveGame flag, replicated interface
+function, curve table) were approved by the owner on 2026-12-19, with UE 5.9 as the
+frozen reference.
+
+Concrete pages for [nodes](https://dev.epicgames.com/documentation/en-us/unreal-engine/nodes-in-unreal-engine), [menu and diff](https://dev.epicgames.com/documentation/en-us/unreal-engine/menu-for-the-blueprints-visual-scripting-editor-in-unreal-engine), [search](https://dev.epicgames.com/documentation/en-us/unreal-engine/find-result-panel-in-the-blueprints-visual-scripting-editor-for-unreal-engine) and [details](https://dev.epicgames.com/documentation/en-us/unreal-engine/details-panel-in-the-blueprints-visual-scriting-editor-for-unreal-engine). Parity means outcomes a user can reach, not copying the interfaces of Unreal.
 
 ### Differentiators to prove
 

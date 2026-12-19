@@ -4,16 +4,24 @@
 use super::{SITE, block, local, qual};
 use crate::ir::{
     Atom, Awaited, Block, BlockId, Case, Class, Enumeration, Function, LocalId, Program, Qual,
-    Signal, Term, Ty, Variant,
+    Signal, SignalId, Term, Ty, Variant, Woken,
 };
 use crate::refusal::Reason;
 use crate::verify::program;
 use visual::graph::SymbolId;
+use visual::semantic::Holding;
 
 fn named(id: u32) -> Qual {
     Qual {
         document: 1,
         id: SymbolId::new(id),
+    }
+}
+
+fn signal(id: u32) -> SignalId {
+    SignalId {
+        owner: named(CLASS),
+        id: named(id),
     }
 }
 
@@ -24,7 +32,7 @@ const COLOR: u32 = 5;
 
 fn declared(functions: Vec<Function>) -> Program {
     let signal = |id, params| Signal {
-        id: SymbolId::new(id),
+        id: named(id),
         name: String::from("signal"),
         params,
     };
@@ -35,9 +43,17 @@ fn declared(functions: Vec<Function>) -> Program {
     };
     Program {
         classes: vec![Class {
+            is_abstract: false,
+            implements: Vec::new(),
+            among: Vec::new(),
             id: named(CLASS),
             name: String::from("Holder"),
+            base: None,
+            engine: Vec::from([String::from("Node")]),
+            required: Vec::new(),
+            holding: Holding::Identity,
             members: Vec::new(),
+            timelines: Vec::new(),
             signals: vec![
                 signal(DONE, vec![(String::from("amount"), Ty::Int)]),
                 signal(PING, Vec::new()),
@@ -72,17 +88,25 @@ fn over() -> Term {
 /// Locals of every part: the instance, two integers and a float.
 fn part(variant: Variant, params: &[u32], blocks: Vec<Block>) -> Function {
     Function {
+        from: None,
+        replaced: false,
+        scripted: false,
+        remote: None,
         variant,
         id: qual(),
         owner: Some(named(CLASS)),
+        hook: None,
         name: String::from("part"),
         params: params.iter().map(|id| LocalId(*id)).collect(),
         results: Vec::new(),
         locals: vec![
-            local(Ty::Object(named(CLASS))),
+            local(Ty::Object(named(CLASS), Holding::Identity)),
             local(Ty::Int),
             local(Ty::Int),
             local(Ty::Float),
+            local(Ty::Bool),
+            local(Ty::Bool),
+            local(Ty::Int),
         ],
         blocks,
         entry: BlockId(0),
@@ -95,8 +119,23 @@ fn wait(awaited: Awaited, number: u32, captured: &[u32]) -> Term {
         awaited,
         part: number,
         captured: captured.iter().map(|id| LocalId(*id)).collect(),
+        carries: Vec::new(),
         site: SITE,
     }
+}
+
+/// A wait of the instance for its own signal, which gives `carries`.
+fn heard(of: u32, number: u32, captured: &[u32], carries: &[u32]) -> Term {
+    let awaited = Awaited::Signal {
+        signal: signal(of),
+        source: Atom::Local(LocalId(0)),
+        limit: Atom::Float(0.0),
+    };
+    let mut term = wait(awaited, number, captured);
+    if let Term::Wait { carries: held, .. } = &mut term {
+        *held = carries.iter().map(|id| LocalId(*id)).collect();
+    }
+    term
 }
 
 fn timer(number: u32, captured: &[u32]) -> Term {
@@ -105,16 +144,18 @@ fn timer(number: u32, captured: &[u32]) -> Term {
 
 /// The handler of `DONE`: it takes the instance and the amount.
 fn handler(term: Term) -> Function {
-    let signal = SymbolId::new(DONE);
-    let variant = Variant::Handler { index: 0, signal };
+    let variant = Variant::Handler {
+        index: 0,
+        signal: signal(DONE),
+    };
     part(variant, &[0, 1], vec![block(Vec::new(), term)])
 }
 
-fn resume(number: u32, signal: Option<u32>, params: &[u32], term: Term) -> Function {
+fn resume(number: u32, woken: Option<u32>, params: &[u32], term: Term) -> Function {
     let variant = Variant::Resume {
         handler: 0,
         part: number,
-        signal: signal.map(SymbolId::new),
+        by: woken.map_or(Woken::Time, |id| Woken::Signal(signal(id))),
     };
     part(variant, params, vec![block(Vec::new(), term)])
 }
@@ -133,13 +174,8 @@ fn waits_that_meet_their_parts_are_accepted() {
     // locals of one type, and a part that waits for itself again.
     let chain = vec![
         handler(timer(1, &[1])),
-        resume(
-            1,
-            None,
-            &[0, 1],
-            wait(Awaited::Signal(SymbolId::new(DONE)), 2, &[1]),
-        ),
-        resume(2, Some(DONE), &[0, 1], timer(3, &[1])),
+        resume(1, None, &[0, 1], heard(DONE, 2, &[1], &[4, 5, 6])),
+        resume(2, Some(DONE), &[0, 1, 4, 5, 6], timer(3, &[1])),
         resume(3, None, &[0, 1], timer(3, &[1])),
     ];
     assert_eq!(refusal(chain), "accepted");
@@ -184,10 +220,10 @@ fn a_wait_and_its_part_that_disagree_are_refused() {
         |held, _, _| {
             held.variant = Variant::Handler {
                 index: 0,
-                signal: SymbolId::new(99),
+                signal: signal(99),
             };
         },
-        "a handler of a signal the class lacks",
+        "a signal the class lacks",
     );
     change(
         |_, part, more| more.push(part.clone()),
@@ -209,18 +245,25 @@ fn a_wait_and_its_part_that_disagree_are_refused() {
             part.variant = Variant::Resume {
                 handler: 0,
                 part: 1,
-                signal: Some(SymbolId::new(DONE)),
+                by: Woken::Signal(signal(DONE)),
             };
         },
         "a timed wait resumed by a signal",
     );
     change(
-        |held, _, _| *held = handler(wait(Awaited::Signal(SymbolId::new(99)), 1, &[1])),
-        "a wait for a signal the class lacks",
+        |held, _, _| *held = handler(heard(99, 1, &[1], &[4, 5])),
+        "an undeclared signal",
     );
     change(
-        |held, _, _| *held = handler(wait(Awaited::Signal(SymbolId::new(PING)), 1, &[1])),
+        |held, _, _| *held = handler(heard(PING, 1, &[1], &[4, 5])),
         "a wait resumed by another signal",
+    );
+    change(
+        |held, part, _| {
+            *held = handler(heard(DONE, 1, &[1], &[4, 5]));
+            *part = resume(1, Some(DONE), &[0, 1, 4, 5], over());
+        },
+        "a resume that does not take what its signal carries",
     );
     change(
         |held, _, _| *held = handler(wait(Awaited::Time(Atom::Int(1)), 1, &[1])),

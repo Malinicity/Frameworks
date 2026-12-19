@@ -49,7 +49,7 @@ fn place(generated: &Generated, wanted: impl Fn(&Origin) -> bool) -> Made<(Place
 
 fn built() -> Made<Built> {
     let mut draft = Draft::new(6)?;
-    let (plain, _) = printing(&mut draft, "first")?;
+    let (plain, first) = printing(&mut draft, "first")?;
     let (graph, print) = printing(&mut draft, "second")?;
     draft.commit(&Refactor::Extract {
         graph,
@@ -60,10 +60,12 @@ fn built() -> Made<Built> {
     let id = held.map(|held| held.id).ok_or("no macro was made")?;
     let used = draft.node(graph, |kind| kind == Kind::Expand(id))?;
     let generated = compile(&Input::capture(&draft.authoring, |_| None)?)?;
+    // Not the beginning of the function, whose line is the function's too.
     let at = |wanted: GraphId, inside: bool| {
         place(&generated, |origin| {
-            matches!(origin, Origin::Node { graph, through, .. }
-                if through.is_empty() != inside && (inside || *graph == wanted))
+            matches!(origin, Origin::Node { graph, node, through, .. }
+                if through.is_empty() != inside
+                    && (inside || *graph == wanted && *node == first))
         })
     };
     Ok(Built {

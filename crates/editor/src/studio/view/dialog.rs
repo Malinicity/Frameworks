@@ -1,22 +1,24 @@
 //! Modal surfaces for file decisions, drawn inside the editor window.
 
+mod assets;
 mod authoring;
+mod browse;
 mod documents;
+mod export;
 mod graphs;
 mod merge;
+mod migrate;
+mod rows;
 mod settings;
+mod spread;
 
 use super::{action, line};
 use crate::access::button;
 use crate::storage::{self, Expect, draft};
-use crate::studio::files::{
-    Action, After, Browser, Choice, Control, Dialog, NAME_ID, Purpose, Recovery,
-};
+use crate::studio::files::{Action, After, Choice, Control, Dialog, Recovery};
 use crate::studio::{Message, Studio};
 use crate::theme;
-use iced::widget::{
-    Column, center, column, container, opaque, row, scrollable, space, text, text_input,
-};
+use iced::widget::{Column, center, column, container, opaque, row, scrollable, space, text};
 use iced::{Element, Fill, Theme};
 
 const WIDTH: u32 = 540;
@@ -95,7 +97,7 @@ impl Studio {
         let dialog = self.files.dialog.as_ref()?;
         let buttons = Buttons(self.files.focused());
         Some(match dialog {
-            Dialog::Browse(browser) => browse(browser),
+            Dialog::Browse(browser) => browse::browse(browser),
             Dialog::Unsaved { key, after } => self.unsaved(*key, *after, buttons),
             Dialog::Conflict { key, .. } => self.conflict(*key, buttons),
             Dialog::Confirm {
@@ -112,6 +114,12 @@ impl Studio {
             Dialog::Recovery(recovery) => recover(recovery, buttons),
             Dialog::Upgrade { path, .. } => documents::upgrade(path, buttons),
             Dialog::Unproven { files, .. } => documents::unproven(files, buttons),
+            Dialog::Trust(question) => documents::trust(question, buttons),
+            Dialog::Export(form) => export::export(form),
+            Dialog::Assets(form) => assets::assets(form),
+            Dialog::Bridge(root) => documents::bridge(root, buttons),
+            Dialog::Spread(made) => spread::documents(made, buttons),
+            Dialog::Migrate(made) => migrate::changes(made, buttons),
             Dialog::Unverified { key } => self.unverified(*key, buttons),
             Dialog::Recent(list) => documents::recent(list, buttons),
             Dialog::Revert(question) => self.revert(question, buttons),
@@ -120,7 +128,12 @@ impl Studio {
             Dialog::GraphName(form) => graphs::name_form(form),
             Dialog::Settings(form) => settings::preferences(form, &self.authoring),
             Dialog::DeleteGraph { tab } => self.deletion(*tab, buttons),
-            Dialog::Impact { plan, .. } => graphs::impact(plan.impact(), buttons),
+            Dialog::Impact { key, plan } => {
+                let document = self.workspace.get(*key);
+                let symbols = document.map(|held| held.authoring().symbols());
+                graphs::impact((plan, symbols), buttons)
+            }
+            Dialog::Rows(held) => rows::sheet(held, buttons),
             Dialog::Notice {
                 title,
                 message,
@@ -129,10 +142,14 @@ impl Studio {
                 title,
                 column![
                     message_text(message),
-                    text(path)
-                        .size(12)
-                        .wrapping(text::Wrapping::Glyph)
-                        .color(theme::colors().muted),
+                    container(scrollable(
+                        text(path)
+                            .size(12)
+                            .wrapping(text::Wrapping::WordOrGlyph)
+                            .color(theme::colors().muted)
+                            .width(iced::Fill),
+                    ))
+                    .max_height(420),
                     row![
                         space::horizontal(),
                         buttons.primary("Close", Control::Cancel)
@@ -151,7 +168,7 @@ impl Studio {
     }
 
     fn unsaved(&self, key: u64, after: After, buttons: Buttons) -> Element<'_, Message> {
-        let discard = if after == After::Exit {
+        let discard = if matches!(after, After::Exit | After::Project) {
             "Discard and continue"
         } else {
             "Discard changes"
@@ -227,115 +244,6 @@ fn confirm(
                 space::horizontal(),
                 buttons.secondary("Cancel", Control::Cancel),
                 buttons.primary(accept, Control::Confirm),
-            ]
-            .spacing(8),
-        ),
-    )
-}
-
-fn browse(browser: &Browser) -> Element<'_, Message> {
-    let (title, accept) = match browser.purpose() {
-        Purpose::Open => ("Open document", "Open"),
-        Purpose::Save { .. } => ("Save document as", "Save"),
-    };
-    let idle = !browser.busy();
-    let choose = |entry: &crate::studio::files::Entry, label: &str| {
-        let mut content = row![].spacing(8);
-        content = content.push(
-            text(if entry.folder { "›" } else { "◇" })
-                .size(12)
-                .width(12)
-                .color(theme::colors().accent),
-        );
-        button(content.push(text(label.to_owned()).size(12)))
-            .width(Fill)
-            .padding([5, 8])
-            .style(if !entry.folder && entry.name == browser.name() {
-                theme::selected
-            } else {
-                theme::flat
-            })
-            .on_press_maybe(idle.then(|| file(Action::Choose(entry.clone()))))
-    };
-    let up = button(text("›  ..").size(12))
-        .width(Fill)
-        .padding([5, 8])
-        .style(theme::flat)
-        .on_press_maybe(idle.then(|| {
-            file(Action::Choose(crate::studio::files::Entry {
-                folder: true,
-                name: String::from(".."),
-            }))
-        }));
-    let mut rows = column![up].spacing(1);
-    for entry in browser.entries() {
-        rows = rows.push(choose(entry, &entry.name));
-    }
-    let mut body = column![
-        row![
-            crate::access::field(
-                "Folder",
-                text_input("Folder", browser.location())
-                    .size(12)
-                    .padding(7)
-                    .on_input(|value| file(Action::Location(value)))
-                    .on_submit(file(Action::Go))
-            ),
-            secondary("Go", idle.then(|| file(Action::Go))),
-        ]
-        .spacing(8),
-        container(scrollable(rows).height(Fill).width(Fill))
-            .height(LIST_HEIGHT)
-            .padding(4)
-            .style(|_| theme::surface(theme::colors().dock)),
-        crate::access::field(
-            "File name",
-            text_input("File name", browser.name())
-                .id(NAME_ID)
-                .size(13)
-                .padding(8)
-                .on_input(|value| file(Action::Name(value)))
-                .on_submit(file(Action::Submit))
-        ),
-    ]
-    .spacing(10);
-    let (more, unreadable) = browser.omitted();
-    if more > 0 {
-        let note = row![
-            text(more).size(11),
-            text("more entries are not listed. Type a file name to open one of them.")
-                .size(11)
-                .color(theme::colors().muted),
-        ];
-        body = body.push(note.spacing(5).wrap());
-    }
-    if unreadable > 0 {
-        let note = row![
-            text(unreadable).size(11),
-            text("entries in this folder could not be read.")
-                .size(11)
-                .color(theme::colors().muted),
-        ];
-        body = body.push(note.spacing(5).wrap());
-    }
-    if let Some((error, at)) = browser.error() {
-        let mut notice = row![text(error).size(12).color(theme::colors().red)].spacing(6);
-        if let Some(number) = at {
-            notice = notice.push(text("Line").size(12).color(theme::colors().red));
-            notice = notice.push(text(number).size(12).color(theme::colors().red));
-        }
-        body = body.push(notice.wrap());
-    }
-    if browser.busy() {
-        body = body.push(text("Reading…").size(12).color(theme::colors().muted));
-    }
-    card(
-        title,
-        body.push(
-            row![
-                space::horizontal(),
-                secondary("Cancel", Some(file(Action::Cancel))),
-                primary(accept, idle.then(|| file(Action::Submit))),
             ]
             .spacing(8),
         ),

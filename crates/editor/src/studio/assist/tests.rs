@@ -74,18 +74,21 @@ fn names(studio: &Studio, part: &str) -> bool {
     labels.any(|label| label.contains(part))
 }
 
-const HEALTH_VALUE: &str = "Set Health, input Value";
+const HEALTH_VALUE: &str = "Set health, input health";
 
 #[test]
 fn a_node_is_described_with_its_pins_and_what_feeds_them() -> Result<(), GraphError> {
     let studio = Studio::new()?;
     let tree = published(&studio);
     let select = tree.nodes.iter().find(|(_, node)| {
-        node.role() == Role::CheckBox && node.label() == Some("Select Set Health")
+        node.role() == Role::CheckBox && node.label() == Some("Select Set health")
     });
     assert!(select.is_some_and(|(_, node)| node.toggled() == Some(Toggled::True)));
-    assert!(names(&studio, "Set Health, input Value, f32, connected to"));
-    assert!(names(&studio, "Disconnect Set Health, input Value, from"));
+    assert!(names(
+        &studio,
+        "Set health, input health, f64, connected to"
+    ));
+    assert!(names(&studio, "Disconnect Set health, input health, from"));
     Ok(())
 }
 
@@ -93,17 +96,24 @@ fn a_node_is_described_with_its_pins_and_what_feeds_them() -> Result<(), GraphEr
 fn a_connection_is_removed_and_made_again_by_activating_controls() -> Result<(), GraphError> {
     let mut studio = Studio::new()?;
     let links = studio.session().graph().edges().count();
-    assert!(press(&mut studio, "Disconnect Set Health, input Value", ""));
+    assert!(press(
+        &mut studio,
+        "Disconnect Set health, input health",
+        ""
+    ));
     assert_eq!(studio.session().graph().edges().count(), links - 1);
     assert!(names(
         &studio,
-        "Set Health, input Value, f32, not connected"
+        "Set health, input health, f64, not connected"
     ));
-    assert!(press(&mut studio, "Subtract", ", output Result, f32"));
+    assert!(press(&mut studio, "Subtract", ", output Result, f64"));
     assert_eq!(studio.status, "Connection started · choose an input pin");
     assert!(press(&mut studio, HEALTH_VALUE, ""));
     assert_eq!(studio.session().graph().edges().count(), links);
-    assert!(names(&studio, "Set Health, input Value, f32, connected to"));
+    assert!(names(
+        &studio,
+        "Set health, input health, f64, connected to"
+    ));
     Ok(())
 }
 
@@ -122,8 +132,8 @@ fn activating_the_same_pin_twice_abandons_the_connection() -> Result<(), GraphEr
 fn an_incompatible_pin_is_refused_with_a_reason() -> Result<(), GraphError> {
     let mut studio = Studio::new()?;
     let links = studio.session().graph().edges().count();
-    assert!(press(&mut studio, "Subtract", ", output Result, f32"));
-    assert!(press(&mut studio, "Set Health, input Exec", ""));
+    assert!(press(&mut studio, "Subtract", ", output Result, f64"));
+    assert!(press(&mut studio, "Set health, input Exec", ""));
     assert_eq!(studio.session().graph().edges().count(), links);
     assert_eq!(studio.status, GraphError::IncompatibleType.message());
     Ok(())

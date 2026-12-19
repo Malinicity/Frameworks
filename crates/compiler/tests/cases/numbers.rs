@@ -175,7 +175,7 @@ fn the_minimum_divided_by_minus_one_is_refused_and_its_remainder_is_not() -> Out
 
 #[test]
 fn a_float_division_by_either_zero_is_refused() -> Outcome {
-    for zero in [0.0_f32, -0.0] {
+    for zero in [0.0_f64, -0.0] {
         let mut body = Body::new()?;
         let one = Literal::Float(Float::new(1.0).ok_or("finite")?);
         let zero = Literal::Float(Float::new(zero).ok_or("finite")?);
@@ -200,7 +200,7 @@ fn a_constant_that_does_not_fit_in_i64_is_refused_and_one_that_does_is_not() -> 
     assert_eq!(refusal_at(compiled(&body.fixture))?.0, Reason::AlwaysFaults);
 
     for (kind, value) in [
-        (Kind::Truncate, -1.9_f32),
+        (Kind::Truncate, -1.9_f64),
         (Kind::Floor, -1.9),
         (Kind::Ceiling, 1.1),
         (Kind::Round, -0.0),
@@ -320,8 +320,8 @@ fn or_with_a_true_left_operand_never_works_out_the_right_one() -> Outcome {
 
 #[test]
 fn the_conversion_refuses_exactly_from_two_to_the_63_up_and_not_before() -> Outcome {
-    let limit = 2.0_f32.powi(63);
-    let below = f32::from_bits(limit.to_bits() - 1);
+    let limit = 2.0_f64.powi(63);
+    let below = f64::from_bits(limit.to_bits() - 1);
     for (value, refused) in [(below, false), (limit, true), (-limit, false)] {
         let mut body = Body::new()?;
         let source = body.value(Literal::Float(Float::new(value).ok_or("finite")?))?;
@@ -384,5 +384,37 @@ fn a_choice_between_one_wire_and_itself_always_needs_it() -> Outcome {
     let select = body.select(condition, (divide, Pin::Result), (divide, Pin::Result))?;
     body.returns(select)?;
     assert_eq!(refusal_at(compiled(&body.fixture))?.0, Reason::AlwaysFaults);
+    Ok(())
+}
+
+#[test]
+fn a_division_blames_its_divisor_and_an_addition_the_node() -> Outcome {
+    let mut body = Body::new()?;
+    let sum = body.operate(Kind::AddInteger, Literal::Integer(3), Literal::Integer(4))?;
+    let seven = body.value(Literal::Integer(7))?;
+    let divide = body.node(Kind::DivideInteger)?;
+    body.link((seven, Pin::Value), (divide, Pin::Left))?;
+    body.link((sum, Pin::Result), (divide, Pin::Right))?;
+    body.returns(divide)?;
+    let generated = compiled(&body.fixture)??;
+    let text: String = generated
+        .files
+        .iter()
+        .map(|file| file.text.as_str())
+        .collect();
+    let blamed = |verb: &str| {
+        let (_, call) = text.split_once(verb)?;
+        let (args, _) = call.split_once(")?")?;
+        let site = args.rsplit(", ").next()?.parse().ok()?;
+        match generated.map.origin(site)? {
+            Origin::Node { node, pin, .. } => Some((*node, *pin)),
+            _ => None,
+        }
+    };
+    assert_eq!(
+        blamed("= support::divide("),
+        Some((divide, Some(Pin::Right)))
+    );
+    assert_eq!(blamed("= support::add("), Some((sum, None)));
     Ok(())
 }

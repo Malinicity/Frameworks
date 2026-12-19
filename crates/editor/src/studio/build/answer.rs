@@ -2,11 +2,16 @@
 
 use super::request::{Decision, Destination, decide};
 use super::timing::{End, Timed};
+use super::tools::Kit;
 use super::worker::{Candidate, Committal, Installation};
-use super::{Finished, Job, Level, Line, Next, Product, Progress, Stage};
+use super::{Finished, Job, Level, Line, Next, Outcome, Product, Progress, Source, Stage};
 use crate::studio::Studio;
 use crate::studio::authoring::Blocked;
+use crate::studio::files::Dialog;
+use crate::studio::run::project::Game;
+use builder::Migration;
 use compiler::Generated;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -53,11 +58,20 @@ impl Studio {
             self.authoring.blocked =
                 (!finished.lacks.is_empty()).then_some(match settings.destination {
                     Destination::Run(_) => Blocked::Run,
-                    Destination::BuildOnly => Blocked::Build,
+                    Destination::BuildOnly | Destination::Install(_) => Blocked::Build,
                 });
         }
+        let mut job = job;
+        self.build.closed.clone_from(&finished.closed);
+        job.request.source.read(finished.closed);
+        if finished.elsewhere {
+            self.send_elsewhere(&mut job);
+        }
         let (progress, status, ended) = match decision {
-            Decision::Accept => return self.accept(job, finished.generated, finished.candidate),
+            Decision::Accept => {
+                let made = (finished.generated, finished.candidate, finished.tools);
+                return self.accept(job, made);
+            }
             Decision::Canceled => (
                 Progress::Canceled,
                 "Build canceled · the last good generation is unchanged",
@@ -95,11 +109,45 @@ impl Studio {
         Next::Nothing
     }
 
+    /// Run in the project of the editor what is not part of the chosen one:
+    /// installing it there would replace the library its scenes use.
+    fn send_elsewhere(&mut self, job: &mut Job) {
+        let Some(settings) = &mut job.request.settings else {
+            return;
+        };
+        let state = self
+            .build
+            .store
+            .as_deref()
+            .and_then(std::path::Path::parent);
+        let why = match (&mut settings.destination, state) {
+            (Destination::Run(game), Some(state)) => {
+                *game = Game::Sandbox(state.join("sandbox"));
+                "This document is not saved in the project chosen in Preferences, which has documents of its own. It runs alone."
+            }
+            (Destination::Install(_), _) => {
+                settings.destination = Destination::BuildOnly;
+                "This document is not saved in the project chosen in Preferences, which has documents of its own. It was not installed there."
+            }
+            _ => return,
+        };
+        self.build.lines.push(Line {
+            level: Level::Note,
+            text: String::from(why),
+            target: None,
+        });
+    }
+
+    fn open_paths(&self, source: &Source) -> Vec<std::path::PathBuf> {
+        let open = source.keys().filter_map(|key| self.workspace.get(key));
+        let paths = open.filter_map(|document| document.path());
+        paths.map(std::path::Path::to_path_buf).collect()
+    }
+
     fn accept(
         &mut self,
         mut job: Job,
-        generated: Option<Arc<Generated>>,
-        candidate: Option<Candidate>,
+        (generated, candidate, tools): (Option<Arc<Generated>>, Option<Candidate>, Kit),
     ) -> Next {
         let Some(generated) = generated else {
             return Next::Nothing;
@@ -124,6 +172,8 @@ impl Studio {
             root,
             engine: settings.engine.clone(),
             generation: candidate.generation.clone(),
+            open: self.open_paths(&job.request.source),
+            source: job.request.source.clone(),
             cancel: Arc::clone(&job.cancel),
             gate: Arc::clone(&job.gate),
         };
@@ -133,6 +183,7 @@ impl Studio {
             generation: candidate.generation,
             crate_dir: candidate.crate_dir,
             generated,
+            tools,
         }));
         job.since = Instant::now();
         self.build.job = Some(job);
@@ -189,20 +240,17 @@ impl Studio {
         self.build.progress = Progress::Built(product.generation.number());
         self.status = "Built · the library is a new generation";
         let game = match &product.settings.destination {
-            Destination::Run(game) => Some(game.clone()),
+            Destination::Run(game) => self.run.waiting().then(|| game.clone()),
+            Destination::Install(game) => Some(game.clone()),
             Destination::BuildOnly => None,
         };
         let generation = product.generation.clone();
         self.build.product = Some(*product);
         let still = !job.superseded && self.matches_request(&job.request);
-        match game.filter(|_| self.run.waiting() && still) {
+        match game.filter(|_| still) {
             Some(game) => {
                 self.build.job = Some(job);
-                Next::Install(Installation {
-                    token,
-                    game,
-                    generation,
-                })
+                self.installation(token, game, (generation, None))
             }
             None => {
                 self.run.give_up();
@@ -212,20 +260,87 @@ impl Studio {
         }
     }
 
+    fn installation(
+        &self,
+        token: u64,
+        game: Game,
+        (generation, allowed): (builder::Generation, Option<Arc<Migration>>),
+    ) -> Next {
+        let state = self.build.store.as_deref().and_then(Path::parent);
+        let (Some(state), Some(product)) = (state, &self.build.product) else {
+            return Next::Nothing;
+        };
+        Next::Install(Installation {
+            token,
+            game,
+            generation,
+            generated: Arc::clone(&product.generated),
+            tools: product.tools.clone(),
+            state: state.to_path_buf(),
+            allowed,
+        })
+    }
+
+    /// What its author said about the scenes a new library would break.
+    pub(in crate::studio) fn migrate(&mut self, allowed: bool) -> Next {
+        let Some(Dialog::Migrate(made)) = self.files.dialog.take() else {
+            return Next::Nothing;
+        };
+        let waiting = |job: &&Job| matches!(job.stage, Stage::Installing);
+        let Some(token) = self
+            .build
+            .job
+            .as_ref()
+            .filter(waiting)
+            .map(|job| job.request.token)
+        else {
+            return Next::Nothing;
+        };
+        let product = self.build.product.as_ref();
+        let held = product.map(|held| (held.settings.destination.clone(), held.generation.clone()));
+        if let Some((Destination::Run(game) | Destination::Install(game), generation)) =
+            held.filter(|_| allowed)
+        {
+            return self.installation(token, game, (generation, Some(made)));
+        }
+        self.build.job = None;
+        self.run.give_up();
+        self.build.progress = Progress::Uninstalled;
+        self.status = "Built · your project keeps the library and the scenes it had";
+        self.note_end(token, End::Uninstalled);
+        Next::Nothing
+    }
+
     pub(in crate::studio) fn installed(
         &mut self,
         token: u64,
-        result: Result<Arc<builder::Installed>, String>,
+        result: Result<Outcome, String>,
     ) -> Next {
         let waiting =
             |job: &Job| job.request.token == token && matches!(job.stage, Stage::Installing);
         if !self.build.job.as_ref().is_some_and(waiting) {
             return Next::Nothing;
         }
+        if let Ok(Outcome::Asks(made)) = result {
+            self.status = "Scenes of your project use something that changed";
+            self.files.ask(Dialog::Migrate(made));
+            return Next::Nothing;
+        }
         let Some(job) = self.build.job.take() else {
             return Next::Nothing;
         };
         self.note_stage(token, Timed::Install, Some(job.since.elapsed()));
+        let result = result.map(|outcome| match outcome {
+            Outcome::Ready(library, notes) => {
+                self.build.lines.extend(notes.into_iter().map(|text| Line {
+                    level: Level::Note,
+                    text,
+                    target: None,
+                }));
+                Some(library)
+            }
+            Outcome::Asks(_) => None,
+        });
         match result {
             Err(why) => {
                 self.build.progress = Progress::Uninstalled;
@@ -239,8 +354,14 @@ impl Studio {
                 self.note_end(token, End::Uninstalled);
                 Next::Nothing
             }
-            Ok(library) if self.run.waiting() && self.matches_request(&job.request) => {
+            Ok(Some(library)) if self.run.waiting() && self.matches_request(&job.request) => {
                 Next::Launch(library)
+            }
+            Ok(_) if job.request.installs() => {
+                self.run.give_up();
+                self.status = "Built · your project has the new library";
+                self.note_end(token, End::Built);
+                Next::Told
             }
             Ok(_) => {
                 self.run.give_up();

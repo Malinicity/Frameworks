@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 /// Entries shown for one folder. A file beyond them opens by typing its name.
 const MAX_ENTRIES: usize = 2_000;
+/// What programs of spreadsheets call the text they export.
+const SHEETS: [&str; 3] = ["csv", "tsv", "txt"];
 const RESERVED: &[char] = &['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
 /// Stems that Windows resolves to devices, whatever extension follows them.
 const DEVICES: &[&str] = &[
@@ -36,7 +38,21 @@ fn creatable(name: &str) -> bool {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Purpose {
     Open,
-    Save { key: u64, after: After },
+    /// Another version of this document, to compare with it.
+    Compare {
+        key: u64,
+    },
+    /// The folder of a project, or the name of a new one inside it.
+    Project,
+    /// A spreadsheet with the rows of this table.
+    Rows {
+        key: u64,
+        table: visual::graph::SymbolId,
+    },
+    Save {
+        key: u64,
+        after: After,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -140,6 +156,13 @@ impl Browser {
     pub(super) fn target(&self) -> Result<PathBuf, StoreError> {
         // The name is used exactly as typed; an unusable one is refused.
         let name = self.name.as_str();
+        if self.purpose == Purpose::Project {
+            return match name {
+                "" => Ok(self.folder.clone()),
+                name if creatable(name) => Ok(self.folder.join(name)),
+                _ => Err(StoreError::InvalidPath),
+            };
+        }
         let saving = matches!(self.purpose, Purpose::Save { .. });
         if name.trim().is_empty() || (saving && !creatable(name)) {
             return Err(StoreError::InvalidPath);
@@ -168,12 +191,16 @@ pub struct Listing {
     unreadable: usize,
 }
 
-fn list(folder: &Path) -> Result<Listing, StoreError> {
+fn list(folder: &Path, purpose: Purpose) -> Result<Listing, StoreError> {
     let read = std::fs::read_dir(folder).map_err(|error| match error.kind() {
         std::io::ErrorKind::NotFound => StoreError::NotFound,
         std::io::ErrorKind::PermissionDenied => StoreError::Denied,
         _ => StoreError::Io,
     })?;
+    let wanted: &[&str] = match purpose {
+        Purpose::Rows { .. } => &SHEETS,
+        _ => &[EXTENSION],
+    };
     let mut listing = Listing::default();
     for item in read {
         let Ok(item) = item else {
@@ -182,9 +209,10 @@ fn list(folder: &Path) -> Result<Listing, StoreError> {
         };
         let path = item.path();
         let is_folder = path.is_dir();
-        let document = path
-            .extension()
-            .is_some_and(|value| value.eq_ignore_ascii_case(EXTENSION));
+        let document = path.extension().is_some_and(|value| {
+            let mut wanted = wanted.iter();
+            wanted.any(|known| value.eq_ignore_ascii_case(known))
+        });
         let name = item.file_name().to_string_lossy().into_owned();
         if (is_folder && !name.starts_with('.')) || (!is_folder && document) {
             listing.entries.push(Entry {
@@ -204,9 +232,11 @@ fn list(folder: &Path) -> Result<Listing, StoreError> {
 }
 
 impl Studio {
-    pub(super) fn browse(&mut self, purpose: Purpose) -> Task<Message> {
+    pub(in crate::studio) fn browse(&mut self, purpose: Purpose) -> Task<Message> {
         let (folder, name) = match purpose {
-            Purpose::Open => (self.files.folder.clone(), String::new()),
+            Purpose::Open | Purpose::Compare { .. } | Purpose::Project | Purpose::Rows { .. } => {
+                (self.files.folder.clone(), String::new())
+            }
             Purpose::Save { key, .. } => {
                 let Some(document) = self.workspace.get(key) else {
                     return Task::none();
@@ -246,7 +276,7 @@ impl Studio {
         Task::batch([
             self.background(
                 Action::Listed(generation, Err(StoreError::Interrupted)),
-                move || Action::Listed(generation, list(&folder)),
+                move || Action::Listed(generation, list(&folder, purpose)),
             ),
             operation::focus(NAME_ID),
         ])
@@ -290,13 +320,14 @@ impl Studio {
         browser.generation = generation;
         browser.location = storage::display(&folder);
         browser.folder = folder.clone();
+        let purpose = browser.purpose;
         browser.entries.clear();
         browser.more = 0;
         browser.unreadable = 0;
         browser.error = None;
         self.background(
             Action::Listed(generation, Err(StoreError::Interrupted)),
-            move || Action::Listed(generation, list(&folder)),
+            move || Action::Listed(generation, list(&folder, purpose)),
         )
     }
 }

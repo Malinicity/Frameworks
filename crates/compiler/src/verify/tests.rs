@@ -39,9 +39,14 @@ fn block(stmts: Vec<Stmt>, term: Term) -> Block {
 /// A function of two integer locals whose only block is `block`.
 fn function(blocks: Vec<Block>) -> Function {
     Function {
+        from: None,
+        replaced: false,
+        scripted: false,
+        remote: None,
         variant: Variant::Plain,
         id: qual(),
         owner: None,
+        hook: None,
         name: String::from("sample"),
         params: Vec::new(),
         results: vec![Ty::Int],
@@ -173,10 +178,13 @@ fn a_branch_on_something_that_is_not_a_boolean_is_refused() {
 fn a_call_to_a_function_that_is_gone_is_refused() {
     let call = Stmt::Call {
         dsts: Vec::new(),
-        callee: crate::ir::Callee::Function(Qual {
-            document: 9,
-            id: SymbolId::new(9),
-        }),
+        callee: crate::ir::Callee::Function(
+            Qual {
+                document: 9,
+                id: SymbolId::new(9),
+            },
+            None,
+        ),
         args: Vec::new(),
         site: SITE,
     };

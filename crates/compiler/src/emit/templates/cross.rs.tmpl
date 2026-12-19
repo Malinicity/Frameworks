@@ -1,0 +1,328 @@
+//! Values on their way to the engine and back. The program keeps numbers in 64
+//! bits, text in Rust and collections by value; the engine asks for other
+//! widths and for its own types. A value with no counterpart is a fault at the
+//! node that hands it over, never another value.
+
+use crate::collections::{OrderedMap, OrderedSet};
+use crate::support::{Fault, FaultKind, Outcome};
+use godot::builtin::{
+    AnyArray, AnyDictionary, Array, Dictionary, PackedArray, Projection, Vector4i,
+};
+use godot::classes::Object;
+use godot::meta::{Element, FromGodot, PackedElement};
+use godot::obj::{EngineBitfield, EngineEnum};
+use godot::prelude::*;
+use std::hash::Hash;
+
+const fn fault(site: u32, kind: FaultKind) -> Fault {
+    Fault { site, kind }
+}
+
+/// A whole number in the width the engine asks for.
+pub fn give<T: TryFrom<i64>>(value: i64, site: u32) -> Outcome<T> {
+    T::try_from(value).map_err(|_| fault(site, FaultKind::OutOfRange))
+}
+
+/// A whole number of the engine in 64 bits.
+pub fn wide<T: TryInto<i64>>(value: T, site: u32) -> Outcome<i64> {
+    value
+        .try_into()
+        .map_err(|_| fault(site, FaultKind::OutOfRange))
+}
+
+/// `value` rounded to the nearest single-precision number. One too large for
+/// them has none.
+pub fn narrow(value: f64, site: u32) -> Outcome<f32> {
+    let narrowed = value as f32;
+    if narrowed.is_finite() {
+        Ok(narrowed)
+    } else {
+        Err(fault(site, FaultKind::NotFinite))
+    }
+}
+
+pub fn double(value: f32, site: u32) -> Outcome<f64> {
+    crate::support::finite(f64::from(value), site)
+}
+
+/// The type at one place of a signature of the engine: what a method of the
+/// engine receives there, named by the engine's own signature.
+pub trait At<const PLACE: usize> {
+    type Held;
+}
+
+macro_rules! places {
+    ($($place:literal $held:ident),+ ; $all:tt) => {
+        $(places!(@ $place $held $all);)+
+    };
+    (@ $place:literal $held:ident ($($each:ident),+)) => {
+        impl<$($each),+> At<$place> for ($($each,)+) {
+            type Held = $held;
+        }
+    };
+}
+
+places!(0 A; (A));
+places!(0 A, 1 B; (A, B));
+places!(0 A, 1 B, 2 C; (A, B, C));
+places!(0 A, 1 B, 2 C, 3 D; (A, B, C, D));
+places!(0 A, 1 B, 2 C, 3 D, 4 E; (A, B, C, D, E));
+places!(0 A, 1 B, 2 C, 3 D, 4 E, 5 F; (A, B, C, D, E, F));
+places!(0 A, 1 B, 2 C, 3 D, 4 E, 5 F, 6 G; (A, B, C, D, E, F, G));
+places!(0 A, 1 B, 2 C, 3 D, 4 E, 5 F, 6 G, 7 H; (A, B, C, D, E, F, G, H));
+places!(0 A, 1 B, 2 C, 3 D, 4 E, 5 F, 6 G, 7 H, 8 I; (A, B, C, D, E, F, G, H, I));
+
+/// A set of bits as the engine names it.
+pub fn flags<T: EngineBitfield>(value: i64, site: u32) -> Outcome<T> {
+    u64::try_from(value)
+        .ok()
+        .and_then(T::try_from_ord)
+        .ok_or(fault(site, FaultKind::InvalidEnum))
+}
+
+pub fn bits<T: EngineBitfield>(value: T, site: u32) -> Outcome<i64> {
+    wide(value.ord(), site)
+}
+
+/// The number of a case as the engine's enumeration.
+pub fn ordinal<T: EngineEnum>(value: i64, site: u32) -> Outcome<T> {
+    i32::try_from(value)
+        .ok()
+        .and_then(T::try_from_ord)
+        .ok_or(fault(site, FaultKind::InvalidEnum))
+}
+
+/// The case of an enumeration of the engine that a method of this library gave.
+pub fn known<T: EngineEnum>(value: i64) -> T {
+    T::from_ord(i32::try_from(value).map_or(0, |ord| ord))
+}
+
+/// An enumeration of the program, whose cases are numbered.
+pub trait Numbered: Copy {
+    fn of(number: i64) -> Option<Self>;
+    fn number(self) -> i64;
+}
+
+pub fn case<T: Numbered>(number: i64, site: u32) -> Outcome<T> {
+    T::of(number).ok_or(fault(site, FaultKind::InvalidEnum))
+}
+
+/// A case of an enumeration of the engine as one of the program.
+pub fn numbered<E: EngineEnum, T: Numbered>(value: E, site: u32) -> Outcome<T> {
+    case(i64::from(value.ord()), site)
+}
+
+/// The items of a set that crosses as a list: none of them is there twice.
+pub fn unique<K: Clone + Eq + Hash>(items: Vec<K>, site: u32) -> Outcome<OrderedSet<K>> {
+    let count = items.len();
+    let set = OrderedSet::from_items(items);
+    if set.items().len() == count {
+        Ok(set)
+    } else {
+        Err(fault(site, FaultKind::Duplicate))
+    }
+}
+
+/// A value of the engine made of single-precision numbers.
+pub trait Measured {
+    fn is_measured(&self) -> bool;
+}
+
+macro_rules! measured {
+    ($($ty:ty),*) => {
+        $(impl Measured for $ty {
+            fn is_measured(&self) -> bool {
+                self.is_finite()
+            }
+        })*
+    };
+}
+
+measured!(
+    Vector2, Vector3, Vector4, Rect2, Aabb, Plane, Quaternion, Basis, Transform2D, Transform3D
+);
+
+impl Measured for Projection {
+    fn is_measured(&self) -> bool {
+        self.cols.iter().all(|column| column.is_finite())
+    }
+}
+
+impl Measured for Color {
+    fn is_measured(&self) -> bool {
+        [self.r, self.g, self.b, self.a]
+            .iter()
+            .all(|part| part.is_finite())
+    }
+}
+
+/// `value`, once none of its numbers is missing or infinite.
+pub fn measured<T: Measured>(value: T, site: u32) -> Outcome<T> {
+    if value.is_measured() {
+        Ok(value)
+    } else {
+        Err(fault(site, FaultKind::NotFinite))
+    }
+}
+
+/// A value of the engine made of 32-bit whole numbers.
+pub trait Whole: Sized {
+    fn join(self, other: Self, by: impl Fn(i32, i32) -> Option<i32>) -> Option<Self>;
+}
+
+macro_rules! whole {
+    ($($ty:ident: $($part:ident)+),*) => {
+        $(impl Whole for $ty {
+            fn join(self, other: Self, by: impl Fn(i32, i32) -> Option<i32>) -> Option<Self> {
+                Some(Self::new($(by(self.$part, other.$part)?),+))
+            }
+        })*
+    };
+}
+
+whole!(Vector2i: x y, Vector3i: x y z, Vector4i: x y z w);
+
+macro_rules! parts {
+    ($($name:ident $by:ident $fault:ident),*) => {
+        $(pub fn $name<T: Whole>(left: T, right: T, site: u32) -> Outcome<T> {
+            left.join(right, i32::$by).ok_or(fault(site, FaultKind::$fault))
+        })*
+    };
+}
+
+parts!(
+    add_parts checked_add Overflow,
+    subtract_parts checked_sub Overflow,
+    multiply_parts checked_mul Overflow
+);
+
+pub fn divide_parts<T: Whole>(left: T, right: T, site: u32) -> Outcome<T> {
+    let zero = std::cell::Cell::new(false);
+    let divided = left.join(right, |a, b| {
+        zero.set(zero.get() || b == 0);
+        a.checked_div(b)
+    });
+    let kind = if zero.get() {
+        FaultKind::DivideByZero
+    } else {
+        FaultKind::Overflow
+    };
+    divided.ok_or(fault(site, kind))
+}
+
+pub fn array<T, E: Element>(
+    items: &[T],
+    convert: impl Fn(&T) -> Outcome<E>,
+) -> Outcome<Array<E>> {
+    items.iter().map(convert).collect()
+}
+
+pub fn packed<T, E: PackedElement>(
+    items: &[T],
+    convert: impl Fn(&T) -> Outcome<E>,
+) -> Outcome<PackedArray<E>> {
+    items.iter().map(convert).collect()
+}
+
+pub fn list<T, E: Element>(
+    items: &Array<E>,
+    convert: impl Fn(E) -> Outcome<T>,
+) -> Outcome<Vec<T>> {
+    items.iter_shared().map(convert).collect()
+}
+
+pub fn unpacked<T, E: PackedElement>(
+    items: &PackedArray<E>,
+    convert: impl Fn(E) -> Outcome<T>,
+) -> Outcome<Vec<T>> {
+    items.as_slice().iter().cloned().map(convert).collect()
+}
+
+pub fn dictionary<K: Clone + Eq + Hash, V, E: Element, F: Element>(
+    map: &OrderedMap<K, V>,
+    convert: impl Fn(&K, &V) -> Outcome<(E, F)>,
+) -> Outcome<Dictionary<E, F>> {
+    map.entries().map(|(key, held)| convert(key, held)).collect()
+}
+
+pub fn map<K: Clone + Eq + Hash, V, E: Element, F: Element>(
+    held: &Dictionary<E, F>,
+    convert: impl Fn(E, F) -> Outcome<(K, V)>,
+) -> Outcome<OrderedMap<K, V>> {
+    let entries: Outcome<Vec<(K, V)>> = held
+        .iter_shared()
+        .map(|(key, value)| convert(key, value))
+        .collect();
+    Ok(OrderedMap::from_entries(entries?))
+}
+
+/// A list of values of any type, read item by item.
+pub fn loose_list<T>(
+    items: &Variant,
+    convert: impl Fn(Variant) -> Outcome<T>,
+    site: u32,
+) -> Outcome<Vec<T>> {
+    let items = typed::<AnyArray>(items, site)?;
+    items.iter_shared().map(convert).collect()
+}
+
+pub fn loose_map<K: Clone + Eq + Hash, V>(
+    held: &Variant,
+    convert: impl Fn(Variant, Variant) -> Outcome<(K, V)>,
+    site: u32,
+) -> Outcome<OrderedMap<K, V>> {
+    let held = typed::<AnyDictionary>(held, site)?;
+    let entries: Outcome<Vec<(K, V)>> = held
+        .iter_shared()
+        .map(|(key, value)| convert(key, value))
+        .collect();
+    Ok(OrderedMap::from_entries(entries?))
+}
+
+/// A value of any type, as the type its user expects.
+pub fn typed<T: FromGodot>(value: &Variant, site: u32) -> Outcome<T> {
+    value
+        .try_to::<T>()
+        .map_err(|_| fault(site, FaultKind::WrongType))
+}
+
+/// Call a method by its name: one the binding does not know the signature of.
+pub fn invoke(object: Gd<Object>, name: &str, args: &[Variant], site: u32) -> Outcome<Variant> {
+    let mut object = object;
+    if !object.has_method(name) {
+        return Err(fault(site, FaultKind::MissingMethod));
+    }
+    object
+        .try_call(name, args)
+        .map_err(|_| fault(site, FaultKind::WrongType))
+}
+
+/// A property by its name. Only a value that is nothing leaves open whether
+/// there is such a property, which is slower to ask.
+pub fn read(object: Gd<Object>, name: &str, site: u32) -> Outcome<Variant> {
+    let held = object.get(name);
+    if held.is_nil() && !has_property(&object, name) {
+        return Err(fault(site, FaultKind::MissingMethod));
+    }
+    Ok(held)
+}
+
+pub fn write(object: Gd<Object>, name: &str, value: &Variant, site: u32) -> Outcome<()> {
+    let mut object = object;
+    read(object.clone(), name, site)?;
+    object.set(name, value);
+    Ok(())
+}
+
+fn has_property(object: &Gd<Object>, name: &str) -> bool {
+    let found = |held: Dictionary<Variant, Variant>| {
+        held.get("name")
+            .is_some_and(|held| held.to_string() == name)
+    };
+    object.get_property_list().iter_shared().any(found)
+}
+
+/// What the engine writes `value` as.
+pub fn show<T: ToGodot>(value: &T) -> String {
+    value.to_variant().stringify().to_string()
+}

@@ -11,15 +11,25 @@
 //! document it depends on does not show that there is no cycle.
 
 use super::Authoring;
+use crate::authoring::imports::MAX_DOCUMENTS;
 use crate::document::{DocumentId, GraphId};
 use crate::graph::{Kind, SymbolId};
-use crate::semantic::Origin;
-
-/// Documents whose bodies one analysis follows calls into.
-const MAX_DOCUMENTS: usize = 16;
 
 /// A function where it is declared.
 type Key = (DocumentId, SymbolId);
+
+/// How a function comes to run.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Way {
+    /// Asked for, which an override can answer.
+    Asked,
+    /// The body of one function and no other.
+    Body,
+    /// Asked of the games of others, which can ask this one too.
+    Sent,
+}
+
+type Run = (Key, Way);
 
 /// The declaration that `id` stands for in `document`.
 fn declared(document: &Authoring, id: SymbolId) -> Key {
@@ -30,7 +40,7 @@ fn declared(document: &Authoring, id: SymbolId) -> Key {
 }
 
 /// The functions called from `graph` and from every body it expands into.
-fn called_from(document: &Authoring, graph: GraphId) -> Vec<SymbolId> {
+fn called_from(document: &Authoring, graph: GraphId) -> Vec<Run> {
     let mut graphs = Vec::from([graph]);
     let mut called = Vec::new();
     let mut next = 0;
@@ -41,7 +51,11 @@ fn called_from(document: &Authoring, graph: GraphId) -> Vec<SymbolId> {
         };
         for node in session.graph().nodes() {
             match node.kind() {
-                Kind::Call(target) => called.push(target),
+                Kind::Call(target) | Kind::Gather(_, target) => {
+                    called.push((declared(document, target), Way::Asked))
+                }
+                Kind::Send(_, target) => called.push((declared(document, target), Way::Sent)),
+                Kind::Parent(target) => called.push((declared(document, target), Way::Body)),
                 Kind::Expand(used) => {
                     let body = document.symbols.expansion(used).map(|item| item.graph);
                     if let Some(body) = body.filter(|body| !graphs.contains(body)) {
@@ -68,11 +82,8 @@ fn known<'a>(
         next += 1;
         for import in &current.symbols.imports {
             let members = import.members.iter().map(|member| member.origin);
-            let class = Origin {
-                document: import.document,
-                symbol: import.symbol,
-            };
-            for origin in members.chain([class]).chain(import.lineage.iter().copied()) {
+            let class = import.origin();
+            for origin in members.chain(class).chain(import.lineage.iter().copied()) {
                 let seen = known.iter().any(|held| held.id == origin.document);
                 if seen {
                     continue;
@@ -92,7 +103,7 @@ fn known<'a>(
 
 /// What can run next when a function runs.
 pub(super) struct Calls {
-    edges: Vec<(Key, Key)>,
+    edges: Vec<(Run, Run)>,
     complete: bool,
 }
 
@@ -107,10 +118,19 @@ impl Calls {
             for function in &source.symbols.functions {
                 let own = (source.id, function.id);
                 let called = called_from(source, function.graph);
-                edges.extend(called.into_iter().map(|id| (own, declared(source, id))));
-                if let Some(replaced) = function.overrides {
-                    edges.push((declared(source, replaced), own));
+                edges.push(((own, Way::Asked), (own, Way::Body)));
+                if function.remote.is_some_and(|remote| remote.local) {
+                    edges.push(((own, Way::Sent), (own, Way::Asked)));
                 }
+                edges.extend(called.into_iter().map(|run| ((own, Way::Body), run)));
+                if let Some(replaced) = function.overrides {
+                    edges.push(((declared(source, replaced), Way::Asked), (own, Way::Asked)));
+                }
+            }
+            let classes = source.symbols.classes.iter();
+            for (stated, provider) in classes.flat_map(|class| source.owed(class.id)) {
+                let run = provider.map(|provider| (declared(source, provider), Way::Asked));
+                edges.extend(run.map(|run| ((declared(source, stated), Way::Asked), run)));
             }
         }
         Self {
@@ -124,7 +144,7 @@ impl Calls {
         self.complete
     }
 
-    fn reaches(&self, from: Key, to: Key) -> bool {
+    fn reaches(&self, from: Run, to: Run) -> bool {
         let mut seen = Vec::from([from]);
         let mut next = 0;
         while let Some(current) = seen.get(next).copied() {
@@ -149,9 +169,14 @@ impl Calls {
         let Some(caller) = symbols.function_of(symbols.home(graph)) else {
             return false;
         };
-        let back = |id: SymbolId| self.reaches(declared(document, id), (document.id, caller.id));
+        let own = ((document.id, caller.id), Way::Body);
+        let back = |run: Run| self.reaches(run, own);
         match kind {
-            Kind::Call(target) => back(target),
+            Kind::Call(target) | Kind::Gather(_, target) => {
+                back((declared(document, target), Way::Asked))
+            }
+            Kind::Send(_, target) => back((declared(document, target), Way::Sent)),
+            Kind::Parent(target) => back((declared(document, target), Way::Body)),
             Kind::Expand(used) => {
                 let reusable = symbols.expansion(used);
                 let body = reusable.filter(|item| item.parent.is_none());

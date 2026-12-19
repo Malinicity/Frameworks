@@ -151,13 +151,14 @@ impl Studio {
         expect: Expect,
         upgrade: bool,
     ) -> Task<Message> {
-        let Some(document) = self.workspace.get(key) else {
-            return Task::none();
-        };
         if let Some(reason) = self.refusal(key, &path) {
             self.status = reason;
             return Task::none();
         }
+        self.name_library(key, &path);
+        let Some(document) = self.workspace.get(key) else {
+            return Task::none();
+        };
         let version = document.version();
         let data = match document.snapshot() {
             Ok(data) => data,

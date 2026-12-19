@@ -4,13 +4,16 @@ use super::super::names::canonical;
 use super::super::values::read_typed;
 use super::super::{Dialect, FormatError, Problem};
 use super::lines::{Line, Lines};
-use super::{admit, interfaces, reserve};
+use super::{admit, classes, contents, interfaces, natives, reserve};
 use crate::document::GraphId;
 use crate::graph::SymbolId;
 use crate::semantic::{
-    Access, Carries, Case, Class, Enumeration, Function, Import, MAX_CASES, MAX_PORTS, MAX_SYMBOLS,
-    Macro, Port, Purity, Scope, Signal, Structure, Symbols, Tunnel, Variable, Visibility,
+    Access, Carries, Case, Dispatch, Enumeration, Function, Import, MAX_CASES, MAX_DOMAIN,
+    MAX_PORTS, MAX_SYMBOLS, Macro, Port, Purity, Receiver, Scope, Signal, Source, Structure,
+    Symbols, Tunnel, Variable, Visibility,
 };
+
+const VERSION: &str = "version=";
 
 pub(super) fn counter(lines: &mut Lines<'_>) -> Result<u32, FormatError> {
     let mut line = lines.required()?;
@@ -20,11 +23,11 @@ pub(super) fn counter(lines: &mut Lines<'_>) -> Result<u32, FormatError> {
     Ok(next)
 }
 
-fn identity(line: &mut Line<'_>) -> Result<SymbolId, FormatError> {
+pub(super) fn identity(line: &mut Line<'_>) -> Result<SymbolId, FormatError> {
     Ok(SymbolId::new(line.parse()?))
 }
 
-fn reference(line: &Line<'_>, digits: &str) -> Result<SymbolId, FormatError> {
+pub(super) fn reference(line: &Line<'_>, digits: &str) -> Result<SymbolId, FormatError> {
     let id = canonical(digits).ok_or(line.fail(Problem::Malformed))?;
     Ok(SymbolId::new(id))
 }
@@ -43,11 +46,16 @@ pub(super) fn declaration(
         "variable" => variable(head, symbols, dialect),
         "function" => function(head, lines, symbols, dialect),
         "struct" if dialect.extended() => structure(head, lines, symbols, dialect),
-        "enum" if dialect.extended() => enumeration(head, lines, symbols),
+        "enum" if dialect.extended() => enumeration(head, lines, symbols, dialect),
         "signal" if dialect.extended() => signal(head, lines, symbols, dialect),
-        "class" if dialect.extended() => class(head, symbols),
+        "class" if dialect.extended() => classes::class(head, symbols, dialect),
+        "implements" if dialect.engine() => classes::implements(head, symbols),
+        "start" if dialect.engine() => classes::start(head, symbols, dialect),
         "import" if dialect.extended() => import(head, lines, symbols, dialect),
         "macro" if dialect.extended() => expansion(head, lines, symbols, dialect),
+        "table" if dialect.engine() => contents::table(head, lines, symbols, dialect),
+        "timeline" if dialect.engine() => contents::timeline(head, lines, symbols),
+        "native" if dialect.engine() => natives::native(head, lines, symbols, dialect),
         _ => Err(head.fail(Problem::UnknownRecord)),
     }
 }
@@ -96,15 +104,22 @@ fn variable(
         access,
         scope,
         visibility: seen,
+        export: None,
     });
     Ok(())
 }
 
 /// A named, typed port record: `<id> "name" <type> <value>`.
-fn port(mut line: Line<'_>, dialect: Dialect) -> Result<Port, FormatError> {
+fn port(line: Line<'_>, dialect: Dialect) -> Result<Port, FormatError> {
+    port_in(line, dialect, &mut Source::Here)
+}
+
+/// The same, as a part of something declared by `source`.
+fn port_in(mut line: Line<'_>, dialect: Dialect, source: &mut Source) -> Result<Port, FormatError> {
     let id = identity(&mut line)?;
     let name = line.text()?.into_boxed_str();
     let default = read_typed(&mut line, dialect)?;
+    part(&mut line, source)?;
     line.finish()?;
     Ok(Port { id, name, default })
 }
@@ -123,6 +138,16 @@ fn function(
             function.owner = Some(reference(&head, owner)?);
         } else if word == "pure" && dialect.interfaces() {
             function.purity = Purity::Pure;
+        } else if word == "waits" && dialect.engine() {
+            function.purity = Purity::Waits;
+        } else if word == "static" && dialect.engine() {
+            function.receiver = Receiver::Static;
+        } else if word == "scripted" && dialect.engine() {
+            function.dispatch = Dispatch::Scripts;
+        } else if let Some(caller) = word.strip_prefix(super::remote::REMOTE)
+            && dialect.engine()
+        {
+            function.remote = Some(super::remote::read(caller, &mut head)?);
         } else if let Some(target) = word.strip_prefix("overrides=") {
             function.overrides = Some(reference(&head, target)?);
         } else {
@@ -152,6 +177,41 @@ fn function(
     }
 }
 
+/// The rest of a head: nothing, or where another document declares it.
+fn source(head: &mut Line<'_>, dialect: Dialect) -> Result<Source, FormatError> {
+    if head.is_done() || !dialect.engine() {
+        return Ok(Source::Here);
+    }
+    Ok(Source::Elsewhere {
+        origin: interfaces::origin(head)?,
+        parts: Vec::new(),
+    })
+}
+
+/// The identity a part has where another document declares it.
+fn part(line: &mut Line<'_>, source: &mut Source) -> Result<(), FormatError> {
+    if let Source::Elsewhere { parts, .. } = source {
+        let id = SymbolId::new(line.assignment("origin=")?);
+        reserve(parts, line.number())?;
+        parts.push(id);
+    }
+    Ok(())
+}
+
+/// The version of a structure, stated once its fields have changed.
+fn version(head: &mut Line<'_>, dialect: Dialect) -> Result<u32, FormatError> {
+    let mut ahead = head.clone();
+    if !dialect.engine() || head.is_done() || !ahead.word()?.starts_with(VERSION) {
+        return Ok(1);
+    }
+    let version = head.assignment(VERSION)?;
+    if version > 1 {
+        Ok(version)
+    } else {
+        Err(head.fail(Problem::Malformed))
+    }
+}
+
 fn structure(
     mut head: Line<'_>,
     lines: &mut Lines<'_>,
@@ -161,7 +221,9 @@ fn structure(
     let mut structure = Structure {
         id: identity(&mut head)?,
         name: head.text()?.into_boxed_str(),
+        version: version(&mut head, dialect)?,
         fields: Vec::new(),
+        source: source(&mut head, dialect)?,
     };
     head.finish()?;
     loop {
@@ -170,7 +232,8 @@ fn structure(
             "field" => {
                 admit(&line, structure.fields.len(), MAX_PORTS)?;
                 reserve(&mut structure.fields, line.number())?;
-                structure.fields.push(port(line, dialect)?);
+                let field = port_in(line, dialect, &mut structure.source)?;
+                structure.fields.push(field);
             }
             "end" => {
                 line.keyword("struct")?;
@@ -188,22 +251,34 @@ fn enumeration(
     mut head: Line<'_>,
     lines: &mut Lines<'_>,
     symbols: &mut Symbols,
+    dialect: Dialect,
 ) -> Result<(), FormatError> {
     let mut enumeration = Enumeration {
         id: identity(&mut head)?,
         name: head.text()?.into_boxed_str(),
         next: head.assignment("next=")?,
+        source: Source::Here,
         cases: Vec::new(),
     };
+    let mut most = MAX_CASES;
+    let mut ahead = head.clone();
+    if dialect.engine() && !head.is_done() && ahead.word()? == "native" {
+        head = ahead;
+        enumeration.source = Source::Engine;
+        most = MAX_DOMAIN;
+    } else {
+        enumeration.source = source(&mut head, dialect)?;
+    }
     head.finish()?;
     loop {
         let mut line = lines.required()?;
         match line.word()? {
             "case" => {
-                admit(&line, enumeration.cases.len(), MAX_CASES)?;
+                admit(&line, enumeration.cases.len(), most)?;
                 let id = identity(&mut line)?;
                 let discriminant = line.parse()?;
                 let name = line.text()?.into_boxed_str();
+                part(&mut line, &mut enumeration.source)?;
                 line.finish()?;
                 reserve(&mut enumeration.cases, line.number())?;
                 enumeration.cases.push(Case {
@@ -264,20 +339,6 @@ fn signal(
     }
 }
 
-fn class(mut line: Line<'_>, symbols: &mut Symbols) -> Result<(), FormatError> {
-    let id = identity(&mut line)?;
-    let name = line.text()?.into_boxed_str();
-    let base = if line.is_done() {
-        None
-    } else {
-        Some(SymbolId::new(line.assignment("base=")?))
-    };
-    line.finish()?;
-    reserve(&mut symbols.classes, line.number())?;
-    symbols.classes.push(Class { id, name, base });
-    Ok(())
-}
-
 fn import(
     mut line: Line<'_>,
     lines: &mut Lines<'_>,
@@ -286,16 +347,8 @@ fn import(
 ) -> Result<(), FormatError> {
     let id = identity(&mut line)?;
     let name = line.text()?.into_boxed_str();
-    let of = interfaces::origin(&mut line)?;
-    let mut import = Import {
-        id,
-        name,
-        document: of.document,
-        symbol: of.symbol,
-        lineage: Vec::new(),
-        members: Vec::new(),
-        withheld: Vec::new(),
-    };
+    let (document, symbol) = interfaces::of(&mut line, dialect)?;
+    let mut import = Import::of(id, name, document, symbol);
     if !line.is_done() {
         if line.word()? != "taken" || !dialect.interfaces() {
             return Err(line.fail(Problem::Malformed));
@@ -308,7 +361,11 @@ fn import(
     Ok(())
 }
 
-fn tunnel(mut line: Line<'_>, dialect: Dialect) -> Result<Tunnel, FormatError> {
+fn tunnel(
+    mut line: Line<'_>,
+    dialect: Dialect,
+    source: &mut Source,
+) -> Result<Tunnel, FormatError> {
     let id = identity(&mut line)?;
     let name = line.text()?.into_boxed_str();
     let mut ahead = line.clone();
@@ -318,6 +375,7 @@ fn tunnel(mut line: Line<'_>, dialect: Dialect) -> Result<Tunnel, FormatError> {
     } else {
         Carries::Data(read_typed(&mut line, dialect)?)
     };
+    part(&mut line, source)?;
     line.finish()?;
     Ok(Tunnel { id, name, carries })
 }
@@ -334,10 +392,13 @@ fn expansion(
         parent: None,
         inputs: Vec::new(),
         outputs: Vec::new(),
+        source: Source::Here,
     };
-    if !head.is_done() {
+    let mut ahead = head.clone();
+    if !head.is_done() && ahead.word()?.starts_with("parent=") {
         item.parent = Some(GraphId::new(head.assignment("parent=")?));
     }
+    item.source = source(&mut head, dialect)?;
     head.finish()?;
     loop {
         let mut line = lines.required()?;
@@ -355,6 +416,6 @@ fn expansion(
         };
         admit(&line, tunnels.len(), MAX_PORTS)?;
         reserve(tunnels, line.number())?;
-        tunnels.push(tunnel(line, dialect)?);
+        tunnels.push(tunnel(line, dialect, &mut item.source)?);
     }
 }

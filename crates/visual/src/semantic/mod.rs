@@ -8,25 +8,54 @@
 mod admission;
 mod classes;
 mod completeness;
+mod content;
+mod every;
+mod exported;
 mod interface;
+mod native;
 mod notation;
+mod promises;
 mod receivers;
+mod remote;
 mod resolve;
+mod settings;
+mod source;
 mod types;
+mod unknown;
 mod values;
 
 pub use admission::{SymbolError, valid_identifier};
 pub use classes::unqualified;
+pub use content::{
+    CellError, CellFault, Clock, Content, ContentError, Curve, Held, Key, Lanes, MAX_KEYS,
+    MAX_LANES, MAX_ROWS, MAX_TRACKS, Row, Table, Timeline, Track, TrackSort, is_row_name,
+};
+pub use exported::{Accessors, Exported, Hint, Layers, MAX_FLAGS, Range};
 pub use interface::{Origin, Shape, Taken, TakenPort};
+pub use native::{
+    Dispatch, Holding, Index, MAX_DOMAIN, MAX_NATIVE_NAME, Native, NativeMember, NativeSort,
+    Passing, Receiver, Requirement, Route, Width,
+};
+pub use promises::ClassSort;
+pub use remote::{Caller, PEER, Remote, SENT, Transfer};
+pub use resolve::{Command, FINISHED, FOUND, SOURCE_LOST, TIMED_OUT, UPDATED};
+pub use settings::{LIBRARY, MAX_MARKS, Mark, Settings};
+pub use source::Source;
 pub use types::{
     Carries, Case, Class, Enumeration, Import, MAX_CASES, Macro, Signal, Structure, Tunnel,
 };
+pub(crate) use unknown::share;
+pub use unknown::{Keeper, MAX_UNKNOWN, Unknown};
 
 use crate::document::GraphId;
 use crate::graph::{DataType, Literal, SymbolId};
 
 /// Top-level declarations admitted in one document, of all kinds together.
 pub const MAX_SYMBOLS: usize = 4_096;
+/// The function of a class that makes its objects what they are before they
+/// are ready.
+pub const CONSTRUCTION: &str = "Construction";
+
 pub use crate::graph::MAX_PORTS;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -91,6 +120,9 @@ pub enum Purity {
     /// It is called for its results alone, and changes nothing outside its
     /// own locals.
     Pure,
+    /// It may suspend what calls it, which goes on when it ends. It runs only
+    /// for the object that calls it, from what may wait.
+    Waits,
 }
 
 /// Where a variable is declared, which decides where it is visible.
@@ -114,6 +146,8 @@ pub struct Variable {
     pub access: Access,
     pub scope: Scope,
     pub visibility: Visibility,
+    /// How Godot shows it, for a member of a class.
+    pub export: Option<Box<Exported>>,
 }
 
 impl Variable {
@@ -159,6 +193,11 @@ pub struct Function {
     /// The inherited function this one replaces.
     pub overrides: Option<SymbolId>,
     pub purity: Purity,
+    /// Whether it needs an instance of the class that declares it.
+    pub receiver: Receiver,
+    pub dispatch: Dispatch,
+    /// What lets the games of others ask for it.
+    pub remote: Option<Remote>,
 }
 
 impl Function {
@@ -173,6 +212,41 @@ impl Function {
             visibility: Visibility::Public,
             overrides: None,
             purity: Purity::Impure,
+            receiver: Receiver::Instance,
+            dispatch: Dispatch::Project,
+            remote: None,
+        }
+    }
+
+    /// The class an instance of which it runs as.
+    pub fn runs_for(&self) -> Option<SymbolId> {
+        self.owner.filter(|_| self.receiver == Receiver::Instance)
+    }
+
+    /// Whether what it says of itself can be true at once: only what an
+    /// instance runs is replaced by its class, by a script or is waited for.
+    fn agrees(&self) -> bool {
+        let first = self.overrides.is_none();
+        let alone = self.receiver == Receiver::Static;
+        let open = self.dispatch == Dispatch::Scripts;
+        let waits = self.purity == Purity::Waits;
+        let single = !alone && !open && !waits;
+        let asked = self.remote.is_none()
+            || (single && first && self.owner.is_some() && self.purity == Purity::Impure);
+        asked
+            && (single
+                || (self.owner.is_some()
+                    && first
+                    && u8::from(alone) + u8::from(open) + u8::from(waits) == 1))
+    }
+
+    /// Leave it to its class alone: what only an instance of one class, and
+    /// nothing in its place, could do is given up.
+    pub(crate) fn settle(&mut self) {
+        self.dispatch = Dispatch::Project;
+        self.remote = None;
+        if self.purity == Purity::Waits {
+            self.purity = Purity::Impure;
         }
     }
 }
@@ -188,6 +262,10 @@ pub struct Symbols {
     pub classes: Vec<Class>,
     pub imports: Vec<Import>,
     pub macros: Vec<Macro>,
+    pub contents: Vec<Content>,
+    pub natives: Vec<Native>,
+    pub settings: Settings,
+    pub unknown: Unknown,
 }
 
 fn find<T>(items: &[T], id: SymbolId, of: impl Fn(&T) -> SymbolId) -> Option<&T> {
@@ -209,6 +287,8 @@ impl Symbols {
             + self.classes.len()
             + self.imports.len()
             + self.macros.len()
+            + self.contents.len()
+            + self.natives.len()
     }
 
     pub fn variable(&self, id: SymbolId) -> Option<&Variable> {
@@ -241,6 +321,10 @@ impl Symbols {
 
     pub fn expansion(&self, id: SymbolId) -> Option<&Macro> {
         find(&self.macros, id, |item| item.id)
+    }
+
+    pub fn content(&self, id: SymbolId) -> Option<&Content> {
+        find(&self.contents, id, |item| item.id)
     }
 
     /// The structure that declares `field`, with the field.
@@ -286,7 +370,10 @@ impl Symbols {
             || self.class(id).is_some()
             || self.import(id).is_some()
             || self.taken(id).is_some()
+            || self.native(id).is_some()
+            || self.native_member(id).is_some()
             || self.expansion(id).is_some()
+            || self.content(id).is_some()
             || self.field(id).is_some()
     }
 }

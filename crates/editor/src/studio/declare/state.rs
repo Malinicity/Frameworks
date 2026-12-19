@@ -2,12 +2,13 @@
 //! being inspected, the text being typed for it, and findings derived from the
 //! document. None of it is authority; all of it follows the document.
 
-use super::PortEdit;
 use super::shape::Form;
+use super::{Part, PortEdit};
 use crate::studio::Studio;
 use crate::studio::workspace::Document;
 use visual::authoring::{Authoring, Diagnostic, Reference};
 use visual::graph::{Literal, NodeId, SymbolId};
+use visual::semantic::unqualified;
 
 #[derive(Default)]
 pub struct Declarations {
@@ -20,6 +21,12 @@ pub struct Declarations {
     /// The literal node `node_value` was loaded from, and the value it had.
     node: Option<(u64, visual::document::GraphId, NodeId, Literal)>,
     pub node_value: String,
+    /// The name typed for the library of the document, until it is applied.
+    pub library: Option<String>,
+    /// The part typed of how Godot shows the inspected member.
+    pub export: Option<(Part, String)>,
+    /// The beginning typed for a variable the inspected class inherits.
+    pub start: Option<(SymbolId, String)>,
     pub error: Option<&'static str>,
     /// The node that the next node chosen from the Palette replaces.
     pub replacing: Option<NodeId>,
@@ -49,6 +56,8 @@ impl Declarations {
         self.loaded = None;
         self.form = None;
         self.node = None;
+        self.export = None;
+        self.start = None;
     }
 
     pub const fn form(&self) -> Option<&Form> {
@@ -91,6 +100,9 @@ impl Declarations {
         {
             self.select(None);
         }
+        if self.derived.is_some_and(|(other, ..)| other != key) {
+            self.library = None;
+        }
         let derived = Some((key, authoring.stamp(), self.selected));
         if self.derived != derived {
             self.derived = derived;
@@ -132,7 +144,7 @@ impl Declarations {
 }
 
 /// The name an author edits for a declaration that is not a variable.
-fn declared_name(authoring: &Authoring, id: SymbolId) -> Option<&str> {
+pub(in crate::studio) fn declared_name(authoring: &Authoring, id: SymbolId) -> Option<&str> {
     let symbols = authoring.symbols();
     if let Some(function) = symbols.function(id) {
         return authoring.name(function.graph);
@@ -148,16 +160,39 @@ fn declared_name(authoring: &Authoring, id: SymbolId) -> Option<&str> {
         &item.name
     } else if let Some(item) = symbols.class(id) {
         &item.name
+    } else if let Some(item) = symbols.content(id) {
+        &item.name
+    } else if let Some(item) = symbols.native(id) {
+        &item.name
+    } else if let Some((_, member)) = symbols.native_member(id) {
+        &member.name
     } else {
         &symbols.import(id)?.name
     };
     Some(name)
 }
 
+/// The name of a declaration as it is told apart from the others: that of a
+/// member comes after its class.
+pub(in crate::studio) fn full_name(authoring: &Authoring, id: SymbolId) -> Option<String> {
+    let symbols = authoring.symbols();
+    let name = match symbols.variable(id) {
+        Some(variable) => &variable.name,
+        None => declared_name(authoring, id)?,
+    };
+    let class = symbols.membership(id);
+    let class = class.and_then(|(class, _)| symbols.class_name(class));
+    Some(match class {
+        Some(class) => [class, ".", unqualified(name)].concat(),
+        None => String::from(name),
+    })
+}
+
 impl Studio {
     /// Bring what the interface shows about declarations up to date. Runs
     /// after every message.
     pub(in crate::studio) fn follow_declarations(&mut self) {
+        self.follow_contents();
         let Some(document) = self.workspace.document() else {
             return;
         };

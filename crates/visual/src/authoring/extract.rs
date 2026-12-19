@@ -15,7 +15,7 @@ use crate::graph::{
     Counters, EdgeRecord, GraphData, GraphError, Kind, Literal, NodeId, NodeRecord, NodeTemplate,
     Pin, Position, Properties, ValueType, Wire,
 };
-use crate::semantic::{Carries, Function, Macro, Port, Tunnel};
+use crate::semantic::{Carries, Function, Macro, Port, Receiver, Source, Tunnel};
 use cut::{Crossing, Cut};
 
 /// How far the tunnel nodes of a new body stand from the nodes moved into it.
@@ -146,6 +146,9 @@ impl Authoring {
             };
             let mut function = Function::new(id, body);
             function.owner = owner;
+            if owner.is_some_and(|class| !draft.symbols.runs_as(class, from)) {
+                function.receiver = Receiver::Static;
+            }
             function.inputs = inputs;
             function.outputs = outputs;
             draft.symbols.functions.push(function);
@@ -169,6 +172,7 @@ impl Authoring {
             _ => (None, self.free_symbol_name("macro")),
         };
         draft.symbols.macros.push(Macro {
+            source: Source::Here,
             id,
             graph: body,
             parent,
@@ -192,10 +196,10 @@ fn admit_kinds(
             Kind::Entry(_) | Kind::Return(_) | Kind::Inputs(_) | Kind::Outputs(_) => {
                 return Err(refused(SelectionError::Boundary));
             }
-            Kind::Handler(_) if into == Extraction::Function => {
+            kind if kind.begins() && into == Extraction::Function => {
                 return Err(refused(SelectionError::Effects));
             }
-            Kind::Handler(_) => return Err(refused(SelectionError::Boundary)),
+            kind if kind.begins() => return Err(refused(SelectionError::Boundary)),
             _ => {}
         }
     }

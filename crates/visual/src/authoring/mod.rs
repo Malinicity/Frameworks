@@ -4,7 +4,11 @@
 //! It performs no IO and knows nothing about files, windows or selection. The
 //! editor and headless tests change a document through these same commands.
 
+mod actions;
+mod borrowing;
+mod carry;
 mod classes;
+mod contents;
 mod diagnostics;
 mod editing;
 mod error;
@@ -15,23 +19,39 @@ mod graphs;
 mod history;
 mod imports;
 mod interfaces;
+mod lending;
 mod macros;
 mod merging;
+mod natives;
+mod overrides;
 mod paste;
+mod place;
 mod plan;
+mod promises;
 mod references;
 mod removal;
+mod replacing;
+mod stated;
+mod taken;
 mod types;
 mod variables;
 
+pub use carry::Copied;
 pub use diagnostics::{Code, Diagnostic, Severity};
 pub use editing::Editing;
 pub use error::{SelectionError, StructureError};
 pub use history::{HISTORY_STEPS, STRUCTURE_STEPS};
-pub use imports::{ImportedClass, Member, MemberKind};
+pub use imports::{ImportedClass, MAX_DOCUMENTS, Member, MemberKind};
 pub use interfaces::Interface;
-pub use plan::{CaseDraft, Extraction, Impact, Outcome, Plan, PortDraft, Refactor, TunnelDraft};
+pub use lending::Loans;
+pub use natives::{Drift, Usage, Use};
+pub use overrides::Inherited;
+pub use place::{Asset, Placing, Whose};
+pub use plan::{
+    CaseDraft, Cell, Extraction, Impact, Outcome, Plan, PortDraft, Refactor, TunnelDraft,
+};
 pub use references::{Reference, Role};
+pub use replacing::replacements;
 
 use crate::document::{DocumentData, DocumentId, GraphId, MAX_GRAPHS, NamedGraph};
 use crate::graph::{
@@ -337,6 +357,9 @@ impl Authoring {
         fragment: &Fragment,
         position: Position,
     ) -> Result<Vec<NodeId>, GraphError> {
+        if self.is_borrowed(graph) {
+            return Err(GraphError::DeclaredElsewhere);
+        }
         for kind in fragment.kinds() {
             if kind.mentions().next().is_some() && origin != self.id {
                 return Err(GraphError::Unresolved);

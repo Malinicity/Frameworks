@@ -1,0 +1,169 @@
+//! What an author says of objects whose members nobody else states, and which
+//! functions of their own a script may replace.
+
+use crate::engine::{self, catalog, entry, method, offered, pin, plain};
+use crate::support::{Fixture, Made, Outcome, port};
+use visual::authoring::{Refactor, StructureError, Usage, Use};
+use visual::catalog::{Catalog, Owner};
+use visual::graph::{DataType, Kind, Literal, Position, SymbolId};
+use visual::semantic::{Dispatch, NativeSort, Receiver, Route};
+
+/// The engine and one script of the game.
+fn known() -> Made<Catalog> {
+    let strike = method(
+        Vec::from([pin("amount", plain(DataType::Integer))]),
+        Some(plain(DataType::Integer)),
+    );
+    let lineage = ["Node2D", "CanvasItem", "Node", "Object"];
+    let members = Vec::from([entry("strike", strike)]);
+    let script = Owner {
+        sort: NativeSort::Script {
+            uid: "uid://enemy".into(),
+            path: "res://enemy.gd".into(),
+            engine: "Node2D".into(),
+        },
+        ..engine::class("Enemy", &lineage, members)
+    };
+    let own = Catalog::new("4.8", Vec::from([script]), Vec::new());
+    let own = own.ok_or("the script is not well formed")?;
+    let engine = catalog().ok_or("the engine is not well formed")?;
+    Ok(engine.joined(&own))
+}
+
+fn take(fixture: &mut Fixture, owner: &str, name: &str) -> Made<SymbolId> {
+    let wanted = Use {
+        offer: offered(&known()?, owner, name)?,
+        usage: Usage::Call,
+        graph: fixture.main,
+        position: Position::new(0, 0),
+        wire: None,
+    };
+    let made = fixture.plan_commit(&Refactor::Use(Box::new(wanted)))?;
+    Ok(made.symbol.ok_or("nothing was taken")?)
+}
+
+fn refused(fixture: &Fixture, change: &Refactor) -> Option<StructureError> {
+    fixture.authoring.plan(change).err()
+}
+
+#[test]
+fn a_script_is_kept_with_where_it_is_and_what_it_extends() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    take(&mut fixture, "Enemy", "strike")?;
+    let symbols = fixture.authoring.symbols();
+    let enemy = symbols.native_named("Enemy").ok_or("no script")?;
+    let NativeSort::Script { uid, path, engine } = &enemy.sort else {
+        return Err("it is not held as a script".into());
+    };
+    assert_eq!(
+        (&**uid, &**path, &**engine),
+        ("uid://enemy", "res://enemy.gd", "Node2D")
+    );
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
+    Ok(())
+}
+
+#[test]
+fn an_author_states_a_function_nobody_declares() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let strike = take(&mut fixture, "Enemy", "strike")?;
+    let symbols = fixture.authoring.symbols();
+    let enemy = symbols.native_named("Enemy").ok_or("no script")?.id;
+    let yell = fixture.declare(&Refactor::Declare(enemy))?;
+    fixture.rename(yell, "yell")?;
+    let signature = |outputs| Refactor::SetSignature {
+        id: yell,
+        inputs: vec![port(None, "times", Literal::Integer(2))],
+        outputs,
+    };
+    let said = |name| port(None, name, Literal::default_of(DataType::Text));
+    let several = refused(&fixture, &signature(vec![said("a"), said("b")]));
+    assert_eq!(several, Some(StructureError::SeveralResults));
+    fixture.plan_commit(&signature(vec![said("said")]))?;
+    let node = fixture.place(Kind::Call(yell))?;
+    // The arrival, the object and what it takes; the way on and what it gives.
+    assert_eq!((fixture.inputs(node), fixture.outputs(node)), (3, 2));
+    let held = fixture.authoring.symbols().native_member(yell);
+    let (_, held) = held.ok_or("it was not kept")?;
+    assert_eq!((&*held.name, &held.route), ("yell", &Route::Stated));
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
+
+    // What the engine or a script states is not the author's to change.
+    let rename = |id| Refactor::Rename {
+        id,
+        name: String::from("hit"),
+    };
+    assert!(refused(&fixture, &rename(strike)).is_some());
+    assert!(refused(&fixture, &Refactor::Delete(strike)).is_some());
+    let other = Refactor::SetSignature {
+        id: strike,
+        inputs: Vec::new(),
+        outputs: Vec::new(),
+    };
+    let wrong = refused(&fixture, &other);
+    assert_eq!(wrong, Some(StructureError::DeclaredElsewhere));
+
+    fixture.plan_commit(&Refactor::Delete(yell))?;
+    assert!(fixture.authoring.symbols().native_member(yell).is_none());
+    fixture.undo()?;
+    assert!(fixture.authoring.symbols().native_member(yell).is_some());
+    Ok(())
+}
+
+#[test]
+fn a_value_the_engine_leaves_open_takes_the_type_its_author_says() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let set_meta = take(&mut fixture, "Object", "set_meta")?;
+    let held = fixture.authoring.symbols().native_member(set_meta);
+    let (_, held) = held.ok_or("it was not kept")?;
+    let visual::semantic::Shape::Function { inputs, .. } = &held.shape else {
+        return Err("it is not a function".into());
+    };
+    let ports = |types: [DataType; 2]| {
+        let each = inputs
+            .iter()
+            .zip(types)
+            .map(|(held, ty)| port(Some(held.port.id), &held.port.name, Literal::default_of(ty)));
+        Refactor::SetSignature {
+            id: set_meta,
+            inputs: each.collect(),
+            outputs: Vec::new(),
+        }
+    };
+    // The name is the engine's: only the value is open.
+    let wrong = ports([DataType::Text, DataType::Integer]);
+    assert_eq!(
+        refused(&fixture, &wrong),
+        Some(StructureError::DeclaredElsewhere)
+    );
+    let right = ports([engine::NAME, DataType::Boolean]);
+    fixture.plan_commit(&right)?;
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
+    Ok(())
+}
+
+#[test]
+fn only_a_function_of_an_instance_is_open_to_scripts() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let free = fixture.declare(&Refactor::CreateFunction)?;
+    let open = |id| Refactor::SetDispatch {
+        id,
+        dispatch: Dispatch::Scripts,
+    };
+    assert!(refused(&fixture, &open(free)).is_some());
+    let class = fixture.declare(&Refactor::CreateClass)?;
+    let owner = Some(class);
+    fixture.plan_commit(&Refactor::SetOwner { id: free, owner })?;
+    fixture.plan_commit(&open(free))?;
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
+    let dispatch = |fixture: &Fixture| {
+        let held = fixture.authoring.symbols().function(free);
+        held.map(|held| held.dispatch)
+    };
+    assert_eq!(dispatch(&fixture), Some(Dispatch::Scripts));
+    // Without an instance there is no script to ask.
+    let receiver = Receiver::Static;
+    fixture.plan_commit(&Refactor::SetReceiver { id: free, receiver })?;
+    assert_eq!(dispatch(&fixture), Some(Dispatch::Project));
+    Ok(())
+}

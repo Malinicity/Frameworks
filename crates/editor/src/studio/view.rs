@@ -1,11 +1,13 @@
 mod dialog;
-mod panels;
+pub(super) mod panels;
 mod tabs;
 mod zoom;
 
 use super::build;
 use super::files::FileCommand;
 use super::menu::Command;
+use super::navigate::Go;
+use super::workspace::Document;
 use super::{Menu, Message, Studio};
 use crate::access::button;
 use crate::graph::{CameraAction, GraphView};
@@ -151,9 +153,6 @@ impl Studio {
             )
             .name("Build profile")
             .width(108),
-            text(self.build_label())
-                .size(11)
-                .color(theme::colors().muted),
             icon_action(
                 Icon::Play,
                 "Run",
@@ -168,6 +167,10 @@ impl Studio {
                 false,
                 true
             ),
+            // After the buttons: its words change, and they must not move.
+            text(self.build_label())
+                .size(11)
+                .color(theme::colors().muted),
             space::horizontal(),
             icon_action(
                 Icon::Search,
@@ -204,7 +207,10 @@ impl Studio {
                 row![
                     Icon::Cube.view(theme::colors().accent),
                     text("Frameworks").size(15),
-                    text("| Arhalies").size(12).color(theme::colors().muted),
+                    text("|").size(12).color(theme::colors().muted),
+                    text(self.project_name())
+                        .size(12)
+                        .color(theme::colors().muted),
                 ]
                 .spacing(7)
                 .align_y(iced::alignment::Vertical::Center)
@@ -237,11 +243,12 @@ impl Studio {
     fn central(&self) -> Element<'_, Message> {
         let tabs = self.tab_strip();
         let crumbs = row![
-            flat("‹", None, false).name("Back"),
-            flat("›", None, false).name("Forward"),
-            text("Arhalies  /  Character  /")
+            flat("‹", Command::Go(Go::Back).message(self), false).name("Back"),
+            flat("›", Command::Go(Go::Forward).message(self), false).name("Forward"),
+            text(self.workspace.document().map_or("", Document::name))
                 .size(12)
                 .color(theme::colors().muted),
+            text("/").size(12).color(theme::colors().muted),
             text(self.workspace.label(self.workspace.active)).size(12),
             space::horizontal(),
             icon_action(
@@ -358,7 +365,8 @@ impl Studio {
         };
         let footer = row![
             text("●").size(10).color(theme::colors().red),
-            text("Project: Arhalies").size(11),
+            text("Project:").size(11),
+            text(self.project_name()).size(11),
             text(self.build.profile_text()).size(11),
             text("│").size(11).color(theme::colors().muted),
             text("Target: Godot 4.8").size(11),
@@ -379,7 +387,11 @@ impl Studio {
                 text(" selected").size(11)
             ],
             self.zoom_button(),
-            flat("Iced 0.14", Some(Message::About), false),
+            flat(
+                "Iced 0.14",
+                Some(Message::Aid(super::help::Aid::About)),
+                false
+            ),
         ]
         .spacing(9)
         .align_y(iced::alignment::Vertical::Center);

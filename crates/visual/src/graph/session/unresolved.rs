@@ -3,7 +3,7 @@
 //! Such a node is kept so that nothing is lost by opening and saving the file.
 //! Its ports are the ones its stored connections mention; diagnostics report it.
 
-use crate::graph::{Contract, EdgeRecord, Graph, NodeId, Pin, PinSpec, ValueType};
+use crate::graph::{Contract, EdgeRecord, Graph, Kind, Node, NodeId, Pin, PinSpec, ValueType};
 use std::sync::Arc;
 
 const TITLE: &str = "Missing declaration";
@@ -23,11 +23,16 @@ fn stored(pin: Pin, opposite: Option<ValueType>, joined: bool) -> PinSpec {
     PinSpec::named(pin, ty, PORT)
 }
 
+/// Whether the document says what the ports of `node` are.
+fn is_known(node: &Node) -> bool {
+    node.resolved.is_some() && !matches!(node.kind(), Kind::Unknown(_))
+}
+
 /// Give every node without a resolved declaration the ports its edges need.
 pub(super) fn attach(graph: &mut Graph, edges: &[EdgeRecord]) {
     let orphans: Vec<usize> = graph
         .nodes()
-        .filter(|node| node.kind().is_resolved() && node.resolved.is_none())
+        .filter(|node| node.kind().is_resolved() && !is_known(node))
         .map(|node| node.id().number())
         .collect();
     if orphans.is_empty() {
@@ -69,7 +74,10 @@ pub(super) fn attach(graph: &mut Graph, edges: &[EdgeRecord]) {
     // the result does not depend on the order of the orphans.
     for (id, (inputs, outputs)) in orphans.into_iter().zip(ports) {
         if let Ok(node) = graph.node_mut(NodeId(id)) {
-            node.resolved = Some(Arc::new(Contract::missing(TITLE, inputs, outputs)));
+            let held = node.resolved.take();
+            let title = held.as_deref().map_or(TITLE, Contract::title);
+            let contract = Contract::missing(title, inputs, outputs);
+            node.resolved = Some(Arc::new(contract));
         }
     }
 }

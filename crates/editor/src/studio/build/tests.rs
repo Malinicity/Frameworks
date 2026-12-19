@@ -3,12 +3,15 @@ mod with_engine;
 
 use super::{Finished, Msg, Next, Progress, Target, Work, worker};
 use crate::studio::authoring::Blocked;
-use crate::studio::declare::{Act, NewSymbol};
+use crate::studio::declare::{Act, NewSymbol, full_name};
+use crate::studio::reference::tests::{class, entry, method, plain};
+use crate::studio::reference::{self, Reading, Shared};
 use crate::studio::{DockTab, Message, Studio};
 use builder::{Component, Finding, FindingKind, StoreError};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
-use visual::graph::{Edit, GraphError, Kind, Position};
+use visual::catalog::{Catalog, Entry};
+use visual::graph::{DataType, Edit, GraphError, Kind, Position};
 
 type Outcome = Result<(), &'static str>;
 
@@ -78,10 +81,11 @@ fn add(studio: &mut Studio) {
 
 #[test]
 fn a_document_the_compiler_refuses_says_where_and_leads_to_the_node() -> Outcome {
-    let mut studio = sample()?;
+    let mut studio = studio()?;
     assert_eq!(studio.build_label(), "Not compiled");
-    // The sample document keeps its nodes outside any function; the compiler
-    // refuses them by name instead of compiling them to nothing.
+    // A node outside any function: the compiler refuses it by name instead of
+    // compiling it to nothing.
+    add(&mut studio);
     compiled(&mut studio)?;
     assert_eq!(studio.build.progress, Progress::Refused);
     assert_eq!(studio.build_label(), "Refused");
@@ -92,6 +96,35 @@ fn a_document_the_compiler_refuses_says_where_and_leads_to_the_node() -> Outcome
         assert!(matches!(line.target, Some(Target::Node { .. })));
     }
     assert!(studio.build.generated.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_member_without_a_value_is_named_and_led_to() -> Outcome {
+    let mut studio = studio()?;
+    let declare = |studio: &mut Studio, act| {
+        drop(studio.update(Message::Declare(act)));
+        studio.declarations.selected().ok_or("nothing is selected")
+    };
+    let class = declare(&mut studio, Act::Create(NewSymbol::Class))?;
+    let member = declare(&mut studio, Act::Create(NewSymbol::ClassMember(class)))?;
+    declare(&mut studio, Act::Retype(DataType::Object(class)))?;
+    compiled(&mut studio)?;
+    let held = studio.workspace.document().ok_or("no document")?;
+    let name = full_name(held.authoring(), member).ok_or("no name")?;
+    assert!(name.contains('.'), "{name}");
+    let line = studio.build.lines.first().ok_or("nothing was said")?;
+    assert!(line.text.ends_with(&name), "{}", line.text);
+    assert!(matches!(line.target, Some(Target::Declaration { symbol, .. }) if symbol == member));
+    Ok(())
+}
+
+#[test]
+fn the_demonstration_is_a_document_the_compiler_accepts() -> Outcome {
+    let mut studio = sample()?;
+    compiled(&mut studio)?;
+    let lines = &studio.build.lines;
+    assert_eq!(studio.build.progress, Progress::Compiled, "{lines:?}");
     Ok(())
 }
 
@@ -287,5 +320,64 @@ fn a_canceled_recheck_says_nothing_of_the_machine() -> Outcome {
     worker::unlocated(&generated, &error, asked, &cancel, &mut finished);
     assert!(finished.canceled);
     assert!(finished.lacks.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_member_the_engine_changed_stops_at_its_node_and_is_updated_by_the_author() -> Outcome {
+    let known = |inputs: Option<Vec<_>>, revision| {
+        let members = inputs.map(|inputs| Entry {
+            revision,
+            ..entry("rest", method(inputs, None, false))
+        });
+        let begins = entry("_ready", method(Vec::new(), None, true));
+        let members = members.into_iter().chain([begins]).collect();
+        let owner = class("Node", &[], members);
+        let made = Catalog::new("engine", Vec::from([owner]), Vec::new());
+        let shared = made.map(|catalog| Shared::new(catalog, true, Reading::Alone));
+        shared.ok_or("not well formed")
+    };
+    let mut studio = studio()?;
+    studio.reference.know(known(Some(Vec::new()), 1)?);
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Class))));
+    for name in ["_ready", "rest"] {
+        drop(studio.update(Message::Search(String::from(name))));
+        drop(studio.update(Message::Reference(reference::Msg::Pick(0))));
+    }
+    let node = studio.selected().ok_or("not placed")?;
+    compiled(&mut studio)?;
+    assert!(
+        studio
+            .build
+            .lines
+            .iter()
+            .all(|line| !line.text.contains("FC003"))
+    );
+
+    let told = |studio: &Studio, id: &str| {
+        let found = studio
+            .build
+            .lines
+            .iter()
+            .find(|line| line.text.contains(id));
+        matches!(found.map(|line| &line.target), Some(Some(Target::Node { node: at, .. })) if *at == node)
+    };
+    studio.reference.know(known(None, 1)?);
+    compiled(&mut studio)?;
+    assert!(told(&studio, "FC0031"), "{:?}", studio.build.lines);
+
+    let asks = Vec::from([("time", plain(DataType::Float))]);
+    studio.reference.know(known(Some(asks), 2)?);
+    compiled(&mut studio)?;
+    assert!(told(&studio, "FC0030"), "{:?}", studio.build.lines);
+
+    drop(studio.update(Message::Reference(reference::Msg::Update)));
+    let pins = studio.session().graph().node(node).map(|node| {
+        let mut pins = node.inputs().iter();
+        pins.any(|pin| pin.label() == "time")
+    });
+    assert_eq!(pins, Some(true), "{}", studio.status);
+    compiled(&mut studio)?;
+    assert!(!told(&studio, "FC0030"), "{:?}", studio.build.lines);
     Ok(())
 }

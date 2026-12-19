@@ -1,6 +1,8 @@
 //! Tests that need the engine. `cargo xtask visual` declares that it does not
 //! run Godot and leaves this module out; `test` and `verify` run it.
 
+mod moved;
+
 use super::{Outcome, settle, studio};
 use crate::studio::Message;
 use crate::studio::build::{Finished, Msg, Next, worker};
@@ -30,7 +32,7 @@ fn a_run_is_activated_installed_and_only_then_launched() -> Outcome {
     };
     assert_eq!(studio.build_label(), "Activating…");
     // Nothing the library was made from can change while it is activated.
-    let revision = studio.workspace.source().ok_or("no source")?;
+    let revision = studio.workspace.source(None).ok_or("no source")?;
     drop(studio.update(Message::Declare(Act::Create(NewSymbol::Member))));
     drop(studio.update(Message::Build(Msg::Profile)));
     assert!(
@@ -38,7 +40,7 @@ fn a_run_is_activated_installed_and_only_then_launched() -> Outcome {
         "{}",
         studio.status
     );
-    assert_eq!(studio.workspace.source(), Some(revision));
+    assert_eq!(studio.workspace.source(None), Some(revision));
     assert_eq!(studio.build.profile_label(), "Debug  ▾");
 
     let activated = committal.run();
@@ -75,6 +77,7 @@ fn a_run_is_activated_installed_and_only_then_launched() -> Outcome {
     let settings = "[application]\nrun/main_scene=\"res://main.tscn\"\n";
     std::fs::write(own.join("project.godot"), settings).map_err(|_| "no project")?;
     studio.prefs.project = Some(own.clone());
+    studio.allow_project();
     studio.run.start_waiting();
     let work = studio.admit(true).ok_or("no request was taken")?;
     let token = work.token();

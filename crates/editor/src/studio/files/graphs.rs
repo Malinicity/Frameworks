@@ -1,10 +1,12 @@
 //! Creating, renaming, duplicating and deleting graphs of an open document.
 
 use super::{Action, Dialog};
+use crate::studio::navigate::Which;
 use crate::studio::workspace::{GraphTab, StructureError};
 use crate::studio::{Message, Studio};
 use iced::Task;
 use iced::widget::operation;
+use visual::graph::Position;
 
 /// A structural command. `None` addresses the graph in front.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -17,11 +19,16 @@ pub enum GraphCommand {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NameTarget {
-    New { document: u64 },
+    New {
+        document: u64,
+    },
     Rename(GraphTab),
+    /// A bookmark on a node, or at a place, of this graph.
+    Mark(GraphTab, Option<usize>, Position),
+    Renamed(Which),
 }
 
-/// The name being typed for a new or renamed graph.
+/// The name being typed for a graph or a bookmark.
 #[derive(Clone, Debug)]
 pub struct NameForm {
     target: NameTarget,
@@ -94,7 +101,11 @@ impl Studio {
         }
     }
 
-    fn ask_name(&mut self, target: NameTarget, name: String) -> Task<Message> {
+    pub(in crate::studio) fn ask_name(
+        &mut self,
+        target: NameTarget,
+        name: String,
+    ) -> Task<Message> {
         self.files.dialog = Some(Dialog::GraphName(NameForm {
             target,
             name,
@@ -114,20 +125,22 @@ impl Studio {
         let Some(Dialog::GraphName(form)) = &self.files.dialog else {
             return Task::none();
         };
-        let result = match form.target {
-            NameTarget::New { document } => self
-                .workspace
-                .create_graph(document, &form.name)
-                .map(|()| true),
-            NameTarget::Rename(tab) => self.workspace.rename_graph(tab, &form.name).map(|()| false),
+        let (target, name) = (form.target, form.name.clone());
+        let result = match target {
+            NameTarget::New { document } => self.workspace.create_graph(document, &name),
+            NameTarget::Rename(tab) => self.workspace.rename_graph(tab, &name),
+            NameTarget::Mark(tab, node, at) => self.put_mark((tab, node, at), name.trim()),
+            NameTarget::Renamed(which) => self.rename_mark(which, name.trim()),
         };
         match result {
-            Ok(created) => {
+            Ok(()) => {
                 self.files.dialog = None;
-                if created {
-                    return self.shown("Graph created");
-                }
-                self.status = "Graph renamed";
+                self.status = match target {
+                    NameTarget::New { .. } => return self.shown("Graph created"),
+                    NameTarget::Rename(_) => "Graph renamed",
+                    NameTarget::Mark(..) => "Bookmark added · see View > Bookmarks",
+                    NameTarget::Renamed(_) => "Bookmark renamed",
+                };
             }
             Err(StructureError::Graph(visual::graph::GraphError::NoChange)) => {
                 self.files.dialog = None;

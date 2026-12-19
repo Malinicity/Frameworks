@@ -52,7 +52,7 @@ fn broken(good: &Generated) -> Made<Generated> {
 }
 
 /// The line of the facade that hands the result of a call to the engine.
-const RESULT: &str = "let out = value;";
+const RESULT: &str = "Ok(value) });";
 
 /// The corpus with another result for `ADD`: a second, different library.
 fn other(good: &Generated) -> Made<Generated> {
@@ -69,7 +69,7 @@ fn other(good: &Generated) -> Made<Generated> {
         .and_then(|rest| rest.find(RESULT))
         .ok_or("no result arm")?;
     file.text
-        .replace_range(at + ok..at + ok + RESULT.len(), "let out = value + 1000;");
+        .replace_range(at + ok..at + ok + RESULT.len(), "Ok(value + 1000) });");
     Ok(changed)
 }
 

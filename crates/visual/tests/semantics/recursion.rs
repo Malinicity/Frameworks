@@ -2,7 +2,7 @@
 //! collapsed graphs, reusable macros, overrides and other documents.
 
 use crate::support::{Fixture, Made, Outcome};
-use visual::authoring::{Authoring, Code, Extraction, Refactor};
+use visual::authoring::{Authoring, Code, Extraction, MAX_DOCUMENTS, Refactor};
 use visual::document::{DocumentId, GraphId};
 use visual::graph::{GraphError, Kind, NodeId, Session, SymbolId};
 
@@ -239,12 +239,12 @@ fn unfollowed(documents: &[Fixture]) -> Made<usize> {
 
 #[test]
 fn a_dependency_chain_within_the_bound_is_fully_followed() -> Outcome {
-    assert_eq!(unfollowed(&chain(10)?)?, 0);
+    assert_eq!(unfollowed(&chain(20)?)?, 0);
     Ok(())
 }
 
 #[test]
 fn a_chain_beyond_the_bound_says_that_recursion_was_not_ruled_out() -> Outcome {
-    assert_eq!(unfollowed(&chain(20)?)?, 1);
+    assert_eq!(unfollowed(&chain(MAX_DOCUMENTS as u128 + 1)?)?, 1);
     Ok(())
 }

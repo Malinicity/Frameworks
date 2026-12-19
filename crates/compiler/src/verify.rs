@@ -8,15 +8,20 @@
 //! operands of the types it is defined for.
 
 use crate::ir::{
-    Arithmetic, Atom, Awaited, Callee, Function, LocalId, Program, Rvalue, Stmt, Term, Ty,
+    Arithmetic, Atom, Awaited, Function, LocalId, Program, Qual, Rvalue, Stmt, Term, Ty,
 };
 use crate::live::Live;
 use crate::refusal::Refusal;
+use visual::graph::{Builtin, DataType, Form, Operator};
+use visual::semantic::Holding;
 
 mod collect;
+mod native;
 mod resume;
+mod serve;
 #[cfg(test)]
 mod tests;
+mod turns;
 
 pub(crate) fn program(program: &Program) -> Result<(), Refusal> {
     for function in &program.functions {
@@ -50,6 +55,33 @@ fn expect(function: &Function, atom: Atom, ty: &Ty) -> Result<(), Refusal> {
         Ok(())
     } else {
         Err(bad("an operand of the wrong type"))
+    }
+}
+
+/// `atom` refers to an instance of `class`.
+fn instance(
+    program: &Program,
+    function: &Function,
+    atom: Atom,
+    class: Qual,
+) -> Result<(), Refusal> {
+    match atom_ty(function, atom)? {
+        Ty::Object(held, _) if held == class || program.inherits(held, class) => Ok(()),
+        _ => Err(bad("an object of another class")),
+    }
+}
+
+fn recast(program: &Program, from: &Ty, to: &Ty) -> Result<(), Refusal> {
+    match (from, to) {
+        (Ty::Object(sub, held), Ty::Object(of, wanted))
+            if program.inherits(*sub, *of) && (held == wanted || *wanted == Holding::Identity) =>
+        {
+            Ok(())
+        }
+        // Back to the class it was asked about, which its use checks.
+        (Ty::Object(of, _), Ty::Object(sub, _)) if program.inherits(*sub, *of) => Ok(()),
+        (Ty::Stored(sub), Ty::Stored(of)) if program.inherits(*sub, *of) => Ok(()),
+        _ => Err(bad("an object taken for one of an unrelated class")),
     }
 }
 
@@ -90,6 +122,35 @@ fn assigned(function: &Function, dst: LocalId, ty: &Ty) -> Result<(), Refusal> {
     } else {
         Err(bad("a local written with a value of another type"))
     }
+}
+
+/// The type of each number of a value of the engine.
+fn number_of(of: Builtin) -> Ty {
+    match of.form() {
+        Form::Wholes(_) => Ty::Int,
+        _ => Ty::Float,
+    }
+}
+
+fn operated(
+    function: &Function,
+    (operator, of): (Operator, Builtin),
+    args: &[Atom],
+) -> Result<Ty, Refusal> {
+    let right = match operator.operand(of) {
+        Some(DataType::Builtin(held)) => Some(Ty::Builtin(held)),
+        Some(_) => Some(number_of(of)),
+        None => None,
+    };
+    let expected = [Some(Ty::Builtin(of)), right];
+    let expected: Vec<Ty> = expected.into_iter().flatten().collect();
+    if !operator.admits(of) || args.len() != expected.len() {
+        return Err(bad("an operator over what it does not work on"));
+    }
+    for (arg, ty) in args.iter().zip(&expected) {
+        expect(function, *arg, ty)?;
+    }
+    Ok(Ty::Builtin(operator.result(of)))
 }
 
 fn statement(program: &Program, function: &Function, stmt: &Stmt) -> Result<(), Refusal> {
@@ -144,6 +205,28 @@ fn statement(program: &Program, function: &Function, stmt: &Stmt) -> Result<(), 
                     }
                     Ty::Bool
                 }
+                Rvalue::Same(left, right) => {
+                    let first = atom_ty(function, *left)?;
+                    expect(function, *right, &first)?;
+                    Ty::Bool
+                }
+                Rvalue::Compose(of, parts) => {
+                    if parts.len() != of.components().len() || parts.is_empty() {
+                        return Err(bad("a value built with the wrong number of parts"));
+                    }
+                    for part in parts {
+                        expect(function, *part, &number_of(*of))?;
+                    }
+                    Ty::Builtin(*of)
+                }
+                Rvalue::Component(of, at, whole) => {
+                    expect(function, *whole, &Ty::Builtin(*of))?;
+                    if of.components().get(usize::from(*at)).is_none() {
+                        return Err(bad("a part that the value does not have"));
+                    }
+                    number_of(*of)
+                }
+                Rvalue::Operate(operator, of, args) => operated(function, (*operator, *of), args)?,
                 Rvalue::Make(of, fields) => {
                     let declared = program.structure(*of).ok_or(bad("an unknown structure"))?;
                     if declared.fields.len() != fields.len() {
@@ -171,8 +254,16 @@ fn statement(program: &Program, function: &Function, stmt: &Stmt) -> Result<(), 
                     )?;
                     Ty::Struct(*of)
                 }
+                Rvalue::Recast(atom, to) => {
+                    recast(program, &atom_ty(function, *atom)?, to)?;
+                    to.clone()
+                }
+                Rvalue::Is(_, atom) | Rvalue::Only(_, atom) => match atom_ty(function, *atom)? {
+                    Ty::Object(..) | Ty::Weak(_) => Ty::Bool,
+                    _ => return Err(bad("a class asked of something else")),
+                },
                 Rvalue::Member(class, field, receiver) => {
-                    expect(function, *receiver, &Ty::Object(*class))?;
+                    instance(program, function, *receiver, *class)?;
                     member(program, *class, *field)?.ty.clone()
                 }
                 Rvalue::Empty(held) => Ty::Maybe(Box::new(held.clone())),
@@ -182,6 +273,7 @@ fn statement(program: &Program, function: &Function, stmt: &Stmt) -> Result<(), 
                     Ty::Bool
                 }
                 Rvalue::ReadPresent(atom) => held_by(function, *atom)?,
+                _ => turns::value(function, value)?,
             };
             assigned(function, *dst, &ty)
         }
@@ -192,19 +284,17 @@ fn statement(program: &Program, function: &Function, stmt: &Stmt) -> Result<(), 
             value,
             ..
         } => {
-            expect(function, *receiver, &Ty::Object(*class))?;
+            instance(program, function, *receiver, *class)?;
             expect(function, *value, &member(program, *class, *field)?.ty)
         }
         Stmt::Emit {
-            class,
             signal,
             receiver,
             args,
             ..
         } => {
-            expect(function, *receiver, &Ty::Object(*class))?;
-            let declared = program.class(*class).ok_or(bad("an unknown class"))?;
-            let held = declared.signals.iter().find(|item| item.id == *signal);
+            instance(program, function, *receiver, signal.owner)?;
+            let held = program.signal(*signal);
             let held = held.ok_or(bad("an undeclared signal"))?;
             if held.params.len() != args.len() {
                 return Err(bad("a signal emitted with the wrong number of arguments"));
@@ -220,10 +310,8 @@ fn statement(program: &Program, function: &Function, stmt: &Stmt) -> Result<(), 
         Stmt::Call {
             dsts, callee, args, ..
         } => {
-            let Callee::Function(target) = callee;
-            let target = program
-                .function(*target)
-                .ok_or(bad("a call to a function that is gone"))?;
+            let target = program.called(*callee);
+            let target = target.ok_or(bad("a call to a function that is gone"))?;
             if target.params.len() != args.len() || target.results.len() != dsts.len() {
                 return Err(bad("a call with the wrong number of values"));
             }
@@ -238,12 +326,40 @@ fn statement(program: &Program, function: &Function, stmt: &Stmt) -> Result<(), 
             Ok(())
         }
         Stmt::Print { text, .. } => expect(function, *text, &Ty::Text),
+        Stmt::Serve {
+            dsts,
+            what,
+            class,
+            args,
+            ..
+        } => serve::check(program, function, (*what, *class), (dsts, args)),
+        Stmt::Listen {
+            dst,
+            signal,
+            source,
+            receiver,
+            ..
+        } => {
+            program.signal(*signal).ok_or(bad("an undeclared signal"))?;
+            instance(program, function, *source, signal.owner)?;
+            if !matches!(atom_ty(function, *receiver)?, Ty::Object(..)) {
+                return Err(bad("a connection to something else"));
+            }
+            dst.map_or(Ok(()), |dst| assigned(function, dst, &Ty::Bool))
+        }
         Stmt::CancelWaits {
             class, receiver, ..
         } => {
             program.class(*class).ok_or(bad("an unknown class"))?;
-            expect(function, *receiver, &Ty::Object(*class))
+            instance(program, function, *receiver, *class)
         }
+        Stmt::Native {
+            dst,
+            what,
+            receiver,
+            args,
+            ..
+        } => native::check(program, function, (*dst, what), *receiver, args),
     }
 }
 
@@ -285,14 +401,19 @@ fn terminator(program: &Program, function: &Function, term: &Term) -> Result<(),
         Term::Wait {
             awaited, captured, ..
         } => {
-            if let Awaited::Time(seconds) = awaited {
-                expect(function, *seconds, &Ty::Float)?;
+            match awaited {
+                Awaited::Time(seconds) | Awaited::Restart(seconds) => {
+                    expect(function, *seconds, &Ty::Float)?;
+                }
+                Awaited::End { what, args } => serve::started(function, *what, args)?,
+                Awaited::Signal { .. } => {}
             }
             for local in captured {
                 local_ty(function, *local)?;
             }
             Ok(())
         }
+        Term::Fail { message, .. } => expect(function, *message, &Ty::Text),
         Term::Return(results) => {
             if results.len() != function.results.len() {
                 return Err(bad("a return with the wrong number of values"));
@@ -319,7 +440,7 @@ pub(crate) const fn symbol(op: Arithmetic) -> &'static str {
 fn member(
     program: &Program,
     class: crate::ir::Qual,
-    field: visual::graph::SymbolId,
+    field: crate::ir::Qual,
 ) -> Result<&crate::ir::Member, Refusal> {
     let declared = program.class(class).ok_or(bad("an unknown class"))?;
     let held = declared.members.iter().find(|item| item.id == field);

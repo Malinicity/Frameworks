@@ -1,0 +1,178 @@
+//! A project built from its files and put where it runs, in one go. The export
+//! of the menu and the commands without a window are the same work.
+
+use super::compile::Asked;
+use super::project::Folder;
+use super::publish::Outcome;
+use super::worker::{Finished, Installation, Native, Work};
+use super::{Level, Line};
+use crate::studio::reference;
+use crate::studio::run::project::{self, Game};
+use builder::{CommitGate, Generation, Order, Profile, Receipt, Store};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+/// What is built, with what and how.
+#[derive(Clone, Debug)]
+pub(crate) struct Making {
+    /// Where the editor keeps its own files.
+    pub state: PathBuf,
+    pub project: PathBuf,
+    pub engine: PathBuf,
+    pub profile: Profile,
+}
+
+/// What became of it.
+pub(crate) struct Made {
+    /// None when the project has no documents.
+    pub generation: Option<Generation>,
+    /// What there is to know about a library that was made.
+    pub notes: Vec<String>,
+}
+
+const NO_PROJECT: &str = "Name the folder of a Godot project";
+const LEFT: &str = "The project has no documents, and still has a library made of some. Delete its frameworks_generated folder to export the game without it.";
+const CHANGED: &str = "A document of the project changed while it was building. Try again.";
+const BROKEN: &str = "Scenes of the project use something this library changes. Build the project in the editor, which shows what would change and asks. They are:";
+
+fn said(lines: Vec<Line>) -> String {
+    let wrong = lines.iter().any(|line| line.level == Level::Error);
+    let told = lines
+        .into_iter()
+        .filter(|line| !wrong || line.level != Level::Warning);
+    let told: Vec<_> = told.map(|line| line.text).collect();
+    told.join("\n")
+}
+
+impl Making {
+    fn built(&self, folder: &Folder, cancel: &Arc<AtomicBool>) -> Result<Finished, String> {
+        let store = self.state.join("build");
+        let work = Work {
+            token: 0,
+            asked: Asked {
+                root: 0,
+                open: Vec::new(),
+                reference: reference::offered(&store, &self.engine, folder, cancel),
+                folder: Some(folder.clone()),
+                whole: true,
+            },
+            native: Some(Native {
+                root: store,
+                profile: self.profile,
+                engine: self.engine.clone(),
+            }),
+            cancel: Arc::clone(cancel),
+        };
+        Ok(work.run())
+    }
+
+    /// Build the project and put the library in it. Nothing is asked: what
+    /// needs an answer is refused.
+    pub fn run(&self, cancel: &Arc<AtomicBool>) -> Result<Made, String> {
+        let Game::Own(game) = project::game(Some(&self.project), PathBuf::new())? else {
+            return Err(String::from(NO_PROJECT));
+        };
+        let folder = Folder::of(game.dir()).ok_or("The folder of the project cannot be read")?;
+        if folder.files(cancel)?.is_empty() {
+            if folder.path().join("frameworks_generated").exists() {
+                return Err(String::from(LEFT));
+            }
+            return Ok(Made {
+                generation: None,
+                notes: vec![String::from("The project has no documents")],
+            });
+        }
+        let finished = self.built(&folder, cancel)?;
+        let Some((generated, candidate)) = finished.generated.zip(finished.candidate) else {
+            return Err(if finished.canceled {
+                String::from("Canceled")
+            } else {
+                said(finished.lines)
+            });
+        };
+        if !folder.unchanged(&[], &finished.closed, cancel)? {
+            return Err(String::from(CHANGED));
+        }
+        Store::open(&self.state.join("build"))
+            .map(|store| store.with_engine(self.engine.clone()))
+            .and_then(|store| {
+                store.activate_checked(&candidate.generation, cancel, &CommitGate::default())
+            })
+            .map_err(|error| error.to_string())?;
+        let installation = Installation {
+            token: 0,
+            game: Game::Own(game),
+            generation: candidate.generation.clone(),
+            generated,
+            tools: finished.tools,
+            state: self.state.clone(),
+            allowed: None,
+        };
+        match installation.run()? {
+            Outcome::Ready(_, more) => {
+                let mut notes: Vec<_> = finished.lines.into_iter().map(|line| line.text).collect();
+                notes.extend(more);
+                Ok(Made {
+                    generation: Some(candidate.generation),
+                    notes,
+                })
+            }
+            Outcome::Asks(made) => {
+                let mut text = String::from(BROKEN);
+                for held in &made.uses {
+                    text.extend(["\n", &held.place, " · ", &held.held]);
+                }
+                Err(text)
+            }
+        }
+    }
+
+    /// Build it, install it and package the game.
+    pub fn export(
+        &self,
+        (preset, output, replace): (&str, &Path, bool),
+        cancel: &Arc<AtomicBool>,
+    ) -> Result<(Made, Receipt), String> {
+        let made = self.run(cancel)?;
+        let order = Order {
+            project: self.project.clone(),
+            profile: self.profile,
+            preset: String::from(preset),
+            output: output.to_path_buf(),
+            replace,
+        };
+        let receipt = builder::export(&order, made.generation.as_ref(), &self.engine, cancel);
+        Ok((made, receipt.map_err(|error| error.to_string())?))
+    }
+}
+
+/// What to say of a game that was exported.
+pub(crate) fn told(receipt: &Receipt) -> String {
+    let profile = match receipt.profile {
+        Profile::Debug => "debug",
+        Profile::Release => "release",
+    };
+    let held = match receipt.generation {
+        Some(number) => [
+            "it holds the library that was built, generation ",
+            &number.to_string(),
+            ", and no other",
+        ]
+        .concat(),
+        None => String::from("it holds no library of Frameworks"),
+    };
+    [
+        "Exported \"",
+        &receipt.preset,
+        "\" (",
+        profile,
+        ") to ",
+        &crate::storage::display(&receipt.output),
+        " · ",
+        &receipt.files.join(", "),
+        " · ",
+        &held,
+    ]
+    .concat()
+}

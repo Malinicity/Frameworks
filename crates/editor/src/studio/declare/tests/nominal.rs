@@ -96,24 +96,24 @@ fn a_class_of_another_open_document_is_imported_once() -> Outcome {
     rename(&mut studio, "CharacterStats");
     let source = studio.workspace.document().ok_or(GraphError::Unresolved)?;
     let source = source.id();
-    assert!(studio.importable().is_empty());
+    // Only the class of the demonstration, which is open too.
+    assert_eq!(studio.importable().len(), 1);
 
     studio.workspace.create()?;
     drop(studio.shown(""));
-    let offered = studio.importable();
-    assert_eq!(offered.len(), 1);
-    act(&mut studio, Act::Import(source, class));
+    assert_eq!(studio.importable().len(), 2);
+    act(&mut studio, Act::Import(source, Some(class)));
     let document = studio.workspace.document().ok_or(GraphError::Unresolved)?;
     let imports = &document.authoring().symbols().imports;
     let found: Vec<_> = imports
         .iter()
         .map(|import| (&*import.name, import.document, import.symbol))
         .collect();
-    assert_eq!(found, [("CharacterStats", source, class)]);
-    assert!(studio.importable().is_empty());
+    assert_eq!(found, [("CharacterStats", source, Some(class))]);
+    assert_eq!(studio.importable().len(), 1);
 
     send(&mut studio, Message::Undo);
-    assert_eq!(studio.importable().len(), 1);
+    assert_eq!(studio.importable().len(), 2);
     Ok(())
 }
 
@@ -130,7 +130,7 @@ fn findings_about_an_import_follow_the_document_it_comes_from() -> Outcome {
     studio.workspace.create()?;
     drop(studio.shown(""));
     let importer = studio.workspace.active;
-    act(&mut studio, Act::Import(source, class));
+    act(&mut studio, Act::Import(source, Some(class)));
     let codes = |studio: &Studio| -> Vec<Code> {
         let findings = studio.declarations.findings().iter();
         findings.map(|finding| finding.code).collect()

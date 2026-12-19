@@ -5,7 +5,7 @@ use super::{Place, WireAct};
 use crate::studio::{Message, Studio};
 use iced::Point;
 use visual::graph::{
-    DataType, Edit, Endpoint, GraphError, Kind, Link, NodeId, Pin, Position, Revision,
+    DataType, Edit, Endpoint, GraphError, Kind, Link, NodeId, Operation, Pin, Position, Revision,
 };
 
 type Outcome = Result<(), GraphError>;
@@ -106,7 +106,7 @@ fn a_wire_dragged_from_an_input_offers_producers() -> Outcome {
     let sum = add(&mut studio, Kind::Add)?;
     released(&mut studio, end(sum, Pin::Left), false);
     let kinds = offered(&studio);
-    assert!(kinds.contains(&Kind::Constant));
+    assert!(kinds.contains(&Kind::Literal(DataType::Float)));
     assert!(!kinds.contains(&Kind::Print));
     Ok(())
 }
@@ -184,6 +184,31 @@ fn a_float_dropped_on_an_integer_input_offers_each_way_to_make_it_whole() -> Out
     let kinds = [Kind::Truncate, Kind::Floor, Kind::Ceiling, Kind::Round];
     assert_eq!(offered(&studio), kinds);
     choose(&mut studio, Kind::Floor)?;
+    assert_eq!(counts(&studio), (3, 2));
+    Ok(())
+}
+
+#[test]
+fn a_number_dropped_on_a_text_offers_to_write_it() -> Outcome {
+    let mut studio = empty()?;
+    let real = add(&mut studio, Kind::Literal(DataType::Float))?;
+    let print = add(&mut studio, Kind::Print)?;
+    let (tab, revision) = now(&studio);
+    let (from, to) = (end(real, Pin::Value), end(print, Pin::Message));
+    let place = here();
+    act(
+        &mut studio,
+        WireAct::Refused {
+            tab,
+            revision,
+            from,
+            to,
+            place,
+        },
+    );
+    let show = Kind::Collection(Operation::Show, DataType::Float);
+    assert_eq!(offered(&studio), [show]);
+    choose(&mut studio, show)?;
     assert_eq!(counts(&studio), (3, 2));
     Ok(())
 }

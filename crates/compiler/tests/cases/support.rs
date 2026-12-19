@@ -180,6 +180,9 @@ impl Fixture {
 
     pub fn literal_in(&mut self, graph: GraphId, value: Literal) -> Made<NodeId> {
         let node = self.place_in(graph, Kind::Literal(value.data_type()))?;
+        if value == Literal::default_of(value.data_type()) {
+            return Ok(node);
+        }
         let session = self.authoring.session(graph).ok_or("missing graph")?;
         let revision = session.revision();
         let edit = Edit::Literal(node, value);
@@ -214,7 +217,13 @@ impl Fixture {
             id,
             name: name.into(),
         })?;
-        self.commit(&Refactor::SetDefault { id, value })?;
+        let symbols = self.authoring.symbols();
+        if symbols
+            .variable(id)
+            .is_none_or(|held| held.default != value)
+        {
+            self.commit(&Refactor::SetDefault { id, value })?;
+        }
         Ok(id)
     }
 

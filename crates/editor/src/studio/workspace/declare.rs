@@ -1,9 +1,8 @@
 //! Changes to the active document that involve its declarations.
 
 use super::{GraphTab, Workspace};
-use visual::authoring::{Outcome, Plan, StructureError};
-use visual::document::DocumentId;
-use visual::graph::{Fragment, GraphError, Kind, NodeId, Position};
+use visual::authoring::{Copied, Outcome, Plan, StructureError};
+use visual::graph::{GraphError, Kind, NodeId, Position};
 
 impl Workspace {
     /// Add a node to the active graph, resolving what its kind refers to.
@@ -15,18 +14,23 @@ impl Workspace {
             .place(tab.graph, kind, position)
     }
 
-    /// Paste into the active graph a fragment copied from document `origin`.
+    /// Copy nodes of the active graph.
+    pub fn copy(&self, ids: &[NodeId]) -> Result<Copied, GraphError> {
+        let document = self.document().ok_or(GraphError::StaleRevision)?;
+        document.authoring().copy(self.active.graph, ids)
+    }
+
+    /// Paste into the active graph what was copied from any document.
     pub fn paste(
         &mut self,
-        origin: DocumentId,
-        fragment: &Fragment,
+        copied: &Copied,
         position: Position,
-    ) -> Result<Vec<NodeId>, GraphError> {
+    ) -> Result<Vec<NodeId>, StructureError> {
         let tab = self.active;
         let document = self.get_mut(tab.document);
         document
             .ok_or(GraphError::StaleRevision)?
-            .paste(tab.graph, origin, fragment, position)
+            .paste(tab.graph, copied, position)
     }
 
     /// Apply a prepared change of declarations to the document `key`. A graph

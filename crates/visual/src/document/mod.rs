@@ -3,6 +3,7 @@
 //! This module performs no IO. Storage adapters supply and consume text.
 
 mod decode;
+mod dialect;
 mod encode;
 mod merge;
 mod names;
@@ -13,24 +14,30 @@ pub use merge::{
 };
 
 pub use decode::decode;
+pub use dialect::SCHEMA_VERSION;
 pub use encode::encode;
 
-use crate::graph::{GraphData, ImportError, Kind, Literal, MAX_EDGES, Pin, SymbolId};
-use crate::semantic::{Purity, Scope, Symbols, Visibility};
+/// A typed value as a document writes it, on its own.
+pub(crate) fn literal_text(value: &crate::graph::Literal) -> String {
+    let mut out = String::new();
+    values::write_typed(value, &mut out);
+    out
+}
 
-/// Newest schema this build reads. Schema 2 adds the graph identity counter,
-/// schema 3 adds declarations and typed literals, schema 4 adds nominal types,
-/// collections, signals, classes and macros, schema 5 admits execution paths
-/// that join at one input, and schema 6 admits collections inside collections.
-/// Content is written in the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 7;
-const ADDRESSED_SCHEMA: u32 = 7;
-const NESTED_SCHEMA: u32 = 6;
-const JOINED_SCHEMA: u32 = 5;
-const EXTENDED_SCHEMA: u32 = 4;
-const SEMANTIC_SCHEMA: u32 = 3;
-const COUNTER_SCHEMA: u32 = 2;
-const IMPLIED_COUNTER_SCHEMA: u32 = 1;
+/// The typed value written as `text`.
+pub(crate) fn read_literal(text: &str) -> Option<crate::graph::Literal> {
+    let mut line = decode::Lines::over(text).required().ok()?;
+    let value = values::read_typed(&mut line, Dialect(SCHEMA_VERSION)).ok()?;
+    line.finish().ok()?;
+    value.admit().ok()?;
+    Some(value)
+}
+
+use dialect::{Dialect, IMPLIED_COUNTER_SCHEMA, SEMANTIC_SCHEMA};
+
+use crate::graph::{GraphData, ImportError, MAX_EDGES, Pin, SymbolId};
+use crate::semantic::Symbols;
+
 pub const CATALOG_VERSION: u32 = 1;
 pub const MAX_BYTES: usize = 32 * 1024 * 1024;
 pub const MAX_GRAPHS: usize = 64;
@@ -39,41 +46,8 @@ pub const MAX_NODES: usize = 16_384;
 // A frame line lists its members, so it bounds the longest admitted line.
 const MAX_LINE: usize = 256 * 1024;
 
-/// What a document of one schema is allowed to say when it is read.
-#[derive(Clone, Copy, Debug)]
-struct Dialect(u32);
-
-impl Dialect {
-    const fn semantic(self) -> bool {
-        self.0 >= SEMANTIC_SCHEMA
-    }
-
-    const fn extended(self) -> bool {
-        self.0 >= EXTENDED_SCHEMA
-    }
-
-    /// Whether nodes can be given the object whose member they use.
-    const fn addresses(self) -> bool {
-        self.0 >= ADDRESSED_SCHEMA
-    }
-
-    /// Whether imports carry the members taken of their classes.
-    const fn interfaces(self) -> bool {
-        self.0 >= NESTED_SCHEMA
-    }
-
-    /// How many collections one type of this schema holds inside one another.
-    const fn collections(self) -> usize {
-        if self.0 >= NESTED_SCHEMA {
-            crate::graph::MAX_COLLECTIONS
-        } else {
-            1
-        }
-    }
-}
-
 /// Persistent identity of a document, independent of its path and sessions.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct DocumentId(u128);
 
 impl DocumentId {
@@ -131,126 +105,6 @@ impl DocumentData {
             symbols: Symbols::default(),
             graphs,
         }
-    }
-
-    /// The schema this content is written in.
-    pub fn schema(&self) -> u32 {
-        if self.addresses_instances() {
-            ADDRESSED_SCHEMA
-        } else if self.nests_collections()
-            || self.takes_members()
-            || self.declares_purity()
-            || self.routes_by_type()
-        {
-            NESTED_SCHEMA
-        } else if self.joins_paths() {
-            JOINED_SCHEMA
-        } else if self.is_extended() {
-            EXTENDED_SCHEMA
-        } else if self.is_semantic() {
-            SEMANTIC_SCHEMA
-        } else if implied_counter(&self.graphs) == Some(self.next_graph) {
-            IMPLIED_COUNTER_SCHEMA
-        } else {
-            COUNTER_SCHEMA
-        }
-    }
-
-    /// Whether a node is given the object whose member it uses.
-    fn addresses_instances(&self) -> bool {
-        self.graphs.iter().any(|graph| {
-            let mut edges = graph.data.edges.iter();
-            edges.any(|edge| edge.to.1 == Pin::Target)
-        })
-    }
-
-    fn declares_purity(&self) -> bool {
-        let mut functions = self.symbols.functions.iter();
-        functions.any(|function| function.purity != Purity::Impure)
-    }
-
-    fn routes_by_type(&self) -> bool {
-        self.graphs.iter().any(|graph| {
-            let mut nodes = graph.data.nodes.iter();
-            nodes.any(|node| matches!(node.kind, Kind::Relay(_)))
-        })
-    }
-
-    /// Whether an import holds anything taken of its class.
-    fn takes_members(&self) -> bool {
-        let mut imports = self.symbols.imports.iter();
-        imports.any(|item| {
-            !(item.lineage.is_empty() && item.members.is_empty() && item.withheld.is_empty())
-        })
-    }
-
-    /// Whether a type or a value anywhere in the document holds a collection
-    /// inside a collection.
-    fn nests_collections(&self) -> bool {
-        let typed = |kind: Kind| match kind {
-            Kind::Literal(ty) | Kind::Collection(_, ty) | Kind::Relay(Some(ty)) => ty.nests(),
-            _ => false,
-        };
-        self.symbols.each_default().any(Literal::nests)
-            || self.graphs.iter().any(|graph| {
-                graph.data.nodes.iter().any(|node| {
-                    typed(node.kind) || node.literal.as_ref().is_some_and(Literal::nests)
-                })
-            })
-    }
-
-    /// Whether several connections arrive at one input. Only an execution
-    /// input admits that.
-    fn joins_paths(&self) -> bool {
-        self.graphs.iter().any(|graph| {
-            let edges = graph.data.edges.iter();
-            let mut arrivals: Vec<_> = edges.map(|edge| edge.to).collect();
-            arrivals.sort_unstable();
-            let mut pairs = arrivals.windows(2);
-            pairs.any(|pair| matches!(pair, [first, second] if first == second))
-        })
-    }
-
-    fn is_extended(&self) -> bool {
-        let symbols = &self.symbols;
-        let declared = !(symbols.structures.is_empty()
-            && symbols.enumerations.is_empty()
-            && symbols.signals.is_empty()
-            && symbols.classes.is_empty()
-            && symbols.imports.is_empty()
-            && symbols.macros.is_empty());
-        let member = symbols.variables.iter().any(|variable| {
-            matches!(variable.scope, Scope::Class(_)) || variable.visibility != Visibility::Public
-        });
-        let function = symbols.functions.iter().any(|function| {
-            function.owner.is_some()
-                || function.overrides.is_some()
-                || function.visibility != Visibility::Public
-        });
-        let older = |kind: Kind| match kind {
-            Kind::Literal(ty) => ty.is_primitive(),
-            Kind::Merge | Kind::Relay(_) => false,
-            Kind::Get(_) | Kind::Set(_) | Kind::Call(_) | Kind::Entry(_) | Kind::Return(_) => true,
-            other => !other.is_resolved(),
-        };
-        declared
-            || member
-            || function
-            || !symbols.each_default().all(Literal::is_scalar)
-            || self
-                .graphs
-                .iter()
-                .any(|graph| !graph.data.nodes.iter().all(|node| older(node.kind)))
-    }
-
-    fn is_semantic(&self) -> bool {
-        let typed = |kind: Kind| !Kind::ALL.contains(&kind);
-        self.next_symbol > 0
-            || !self.symbols.is_empty()
-            || self
-                .graphs
-                .iter()
-                .any(|graph| graph.data.nodes.iter().any(|node| typed(node.kind)))
     }
 
     /// Whether this document could be written and read back. Incomplete
@@ -321,14 +175,6 @@ impl DocumentData {
     }
 }
 
-/// The counter a schema 1 document implies. `None` once identities are exhausted.
-fn implied_counter(graphs: &[NamedGraph]) -> Option<u32> {
-    match graphs.iter().map(|graph| graph.id.number()).max() {
-        Some(highest) => highest.checked_add(1),
-        None => Some(0),
-    }
-}
-
 /// A name as the format admits it for graphs: trimmed, 1–80 characters.
 pub fn valid_graph_name(name: &str) -> bool {
     name.trim() == name && !name.is_empty() && name.chars().count() <= 80
@@ -355,6 +201,7 @@ pub enum Problem {
     UnknownRecord,
     UnknownName,
     Malformed,
+    UnknownTooLarge,
     InvalidName,
     TooManyGraphs,
     DuplicateGraph,
@@ -384,6 +231,9 @@ impl Problem {
                 "The document names a node kind, pin or target this version does not know."
             }
             Self::Malformed => "A record is malformed.",
+            Self::UnknownTooLarge => {
+                "A node this version does not know takes more than the 4 KiB that can be kept."
+            }
             Self::InvalidName => "A graph name must contain 1–80 characters.",
             Self::TooManyGraphs => "The document contains more than 64 graphs.",
             Self::DuplicateGraph => "Two graphs share one identity.",

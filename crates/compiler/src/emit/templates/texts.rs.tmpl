@@ -1,0 +1,140 @@
+//! Texts with the semantics the compiler promises: a place is a character,
+//! counted from zero, and never a byte.
+
+use crate::collections::length_i64;
+
+/// `from..to` inside `0..len`.
+pub fn between(from: i64, to: i64, len: usize) -> std::ops::Range<usize> {
+    let near = |at: i64| usize::try_from(at.max(0)).map_or(len, |at| at.min(len));
+    let from = near(from);
+    from..near(to).max(from)
+}
+
+pub fn length(text: &str) -> i64 {
+    length_i64(text.chars().count())
+}
+
+pub fn contains(text: &str, part: &str) -> bool {
+    text.contains(part)
+}
+
+pub fn starts_with(text: &str, part: &str) -> bool {
+    text.starts_with(part)
+}
+
+pub fn ends_with(text: &str, part: &str) -> bool {
+    text.ends_with(part)
+}
+
+pub fn find(text: &str, part: &str) -> (i64, bool) {
+    match text.find(part) {
+        Some(at) => (text.get(..at).map_or(0, length), true),
+        None => (0, false),
+    }
+}
+
+pub fn reverse(text: &str) -> String {
+    text.chars().rev().collect()
+}
+
+pub fn slice(text: &str, from: i64, to: i64) -> String {
+    let range = between(from, to, text.chars().count());
+    text.chars().skip(range.start).take(range.len()).collect()
+}
+
+pub fn concatenate(mut left: String, right: &str) -> String {
+    left.push_str(right);
+    left
+}
+
+pub fn split(text: &str, between: &str) -> Vec<String> {
+    if between.is_empty() {
+        return text.chars().map(String::from).collect();
+    }
+    text.split(between).map(String::from).collect()
+}
+
+pub fn join(items: &[String], between: &str) -> String {
+    items.join(between)
+}
+
+/// Nothing to look for is nowhere, so the text stays as it is.
+pub fn substitute(text: &str, from: &str, to: &str) -> String {
+    if from.is_empty() {
+        return String::from(text);
+    }
+    text.replace(from, to)
+}
+
+pub fn upper(text: &str) -> String {
+    text.to_uppercase()
+}
+
+pub fn lower(text: &str) -> String {
+    text.to_lowercase()
+}
+
+pub fn trim(text: &str) -> String {
+    String::from(text.trim())
+}
+
+/// The characters that `text` lacks to be `length` long, or `None` when it
+/// lacks none. No text is longer than the engine can hold.
+fn padding(text: &str, length: i64, fill: &str) -> Option<String> {
+    let wanted = usize::try_from(length).ok()?.min(i32::MAX as usize);
+    let lacks = wanted.checked_sub(text.chars().count())?;
+    Some(fill.chars().cycle().take(lacks).collect())
+}
+
+pub fn pad_start(text: &str, length: i64, fill: &str) -> String {
+    let mut padded = padding(text, length, fill).map_or_else(String::new, |held| held);
+    padded.push_str(text);
+    padded
+}
+
+pub fn pad_end(text: &str, length: i64, fill: &str) -> String {
+    let mut padded = String::from(text);
+    if let Some(held) = padding(text, length, fill) {
+        padded.push_str(&held);
+    }
+    padded
+}
+
+/// `template` with each `{place}` that an item has replaced by it. What an
+/// item says is not looked at again.
+pub fn fill(template: &str, items: &[String]) -> String {
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some((before, after)) = rest.split_once('{') {
+        out.push_str(before);
+        let named = after.split_once('}').and_then(|(place, then)| {
+            let place: usize = place.parse().ok()?;
+            Some((items.get(place)?, then))
+        });
+        rest = match named {
+            Some((item, then)) => {
+                out.push_str(item);
+                then
+            }
+            None => {
+                out.push('{');
+                after
+            }
+        };
+    }
+    out.push_str(rest);
+    out
+}
+
+pub fn to_integer(text: &str) -> (i64, bool) {
+    text.trim().parse().map_or((0, false), |value| (value, true))
+}
+
+/// A number that is not finite is no number here.
+pub fn to_float(text: &str) -> (f64, bool) {
+    let parsed: Option<f64> = text.trim().parse().ok();
+    match parsed.filter(|value| value.is_finite()) {
+        Some(value) => (value, true),
+        None => (0.0, false),
+    }
+}

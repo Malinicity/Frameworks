@@ -31,20 +31,36 @@ pub(crate) fn atoms_of(stmt: &Stmt) -> Vec<Atom> {
             | Rvalue::ToFloat(atom)
             | Rvalue::ToInt(_, atom)
             | Rvalue::Not(atom)
+            | Rvalue::Recast(atom, _)
+            | Rvalue::Is(_, atom)
+            | Rvalue::Only(_, atom)
             | Rvalue::Field(_, _, atom)
+            | Rvalue::Component(_, _, atom)
             | Rvalue::Wrap(atom)
+            | Rvalue::Callable(atom, _)
             | Rvalue::Present(atom)
+            | Rvalue::Routed(atom)
             | Rvalue::ReadPresent(atom) => vec![*atom],
-            Rvalue::DivideOr(left, right, fallback) => vec![*left, *right, *fallback],
+            Rvalue::DivideOr(left, right, fallback) | Rvalue::Turns(left, right, fallback) => {
+                vec![*left, *right, *fallback]
+            }
+            Rvalue::Route(_, args) => Vec::from(args),
             Rvalue::Int(_, left, right)
             | Rvalue::Float(_, left, right)
             | Rvalue::Compare(_, left, right)
             | Rvalue::EnumEqual(left, right)
+            | Rvalue::Same(left, right)
+            | Rvalue::Item(left, right)
+            | Rvalue::Arrange(left, right)
             | Rvalue::With(_, _, left, right) => vec![*left, *right],
-            Rvalue::Make(_, fields) => fields.clone(),
+            Rvalue::Make(_, fields)
+            | Rvalue::Compose(_, fields)
+            | Rvalue::Operate(_, _, fields) => fields.clone(),
             Rvalue::Member(_, _, receiver) => vec![*receiver],
         },
-        Stmt::Collect { args, .. } | Stmt::Call { args, .. } => args.clone(),
+        Stmt::Collect { args, .. } | Stmt::Call { args, .. } | Stmt::Serve { args, .. } => {
+            args.clone()
+        }
         Stmt::Print { text, .. } => vec![*text],
         Stmt::SetMember {
             receiver, value, ..
@@ -54,15 +70,25 @@ pub(crate) fn atoms_of(stmt: &Stmt) -> Vec<Atom> {
             all.extend(args.iter().copied());
             all
         }
+        Stmt::Native { receiver, args, .. } => {
+            let given = args.iter().flatten();
+            receiver.iter().chain(given).copied().collect()
+        }
         Stmt::CancelWaits { receiver, .. } => vec![*receiver],
+        Stmt::Listen {
+            source, receiver, ..
+        } => vec![*source, *receiver],
     }
 }
 
 pub(crate) fn defs_of(stmt: &Stmt) -> Vec<LocalId> {
     match stmt {
         Stmt::Assign { dst, .. } => vec![*dst],
+        Stmt::Native { dst, .. } | Stmt::Listen { dst, .. } => dst.iter().copied().collect(),
         Stmt::Collect { dsts, .. } => dsts.iter().flatten().copied().collect(),
-        Stmt::Call { dsts, .. } => dsts.iter().flatten().copied().collect(),
+        Stmt::Call { dsts, .. } | Stmt::Serve { dsts, .. } => {
+            dsts.iter().flatten().copied().collect()
+        }
         Stmt::Print { .. }
         | Stmt::SetMember { .. }
         | Stmt::Emit { .. }
@@ -83,11 +109,12 @@ pub(crate) fn term_atoms(term: &Term) -> Vec<Atom> {
         Term::Branch { condition, .. } => vec![*condition],
         Term::Switch { value, .. } => vec![*value],
         Term::Return(results) => results.clone(),
-        Term::Wait {
-            awaited: Awaited::Time(seconds),
-            ..
-        } => vec![*seconds],
-        Term::Wait { .. } => Vec::new(),
+        Term::Fail { message, .. } => vec![*message],
+        Term::Wait { awaited, .. } => match awaited {
+            Awaited::Time(seconds) | Awaited::Restart(seconds) => vec![*seconds],
+            Awaited::Signal { source, limit, .. } => vec![*source, *limit],
+            Awaited::End { args, .. } => args.clone(),
+        },
     }
 }
 
@@ -173,7 +200,7 @@ impl Live {
         out: &mut Set,
         data: &mut Left,
     ) -> Result<(), Refusal> {
-        let (Term::Wait { part, .. }, Some(entries)) = (term, resumes) else {
+        let (Term::Wait { part, carries, .. }, Some(entries)) = (term, resumes) else {
             return Ok(());
         };
         let next = part
@@ -184,7 +211,9 @@ impl Live {
             .ok_or(Refusal::internal("a wait without a resume"))?;
         if let Some(found) = live_in.get(&next) {
             pay(data, found.len())?;
-            out.extend(found.iter().copied());
+            // What the wait gives is not there before it.
+            let held = found.iter().filter(|local| !carries.contains(local));
+            out.extend(held.copied());
         }
         Ok(())
     }

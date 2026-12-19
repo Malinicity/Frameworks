@@ -38,6 +38,20 @@ impl Studio {
                 self.confirm_impact(key, *plan);
                 Task::none()
             }
+            Some(Dialog::Rows(sheet)) => {
+                match sheet.plan {
+                    Some(plan) => self.confirm_impact(sheet.key, plan),
+                    None => self.files.dialog = Some(Dialog::Rows(sheet)),
+                }
+                Task::none()
+            }
+            Some(Dialog::Trust(question)) => self.trust(*question),
+            Some(Dialog::Spread(spread)) => self.spread(*spread),
+            Some(Dialog::Bridge(root)) => self.add_bridge(root),
+            Some(held @ Dialog::Migrate(_)) => {
+                self.files.dialog = Some(held);
+                self.build_message(crate::studio::build::Msg::Migrate(true))
+            }
             Some(Dialog::Unproven { journal, seal, .. }) => self.adopt_journal(journal, seal),
             other => {
                 self.files.dialog = other;
@@ -49,8 +63,14 @@ impl Studio {
     pub(super) fn cancel_dialog(&mut self) {
         // A record whose origin is not shown stays where it is, and is asked
         // about again at the next start.
-        if let Some(Dialog::Merge(_)) = self.files.dialog.take() {
-            self.status = "Merge cancelled";
+        match self.files.dialog.take() {
+            Some(Dialog::Merge(_)) => self.status = "Merge cancelled",
+            Some(held @ Dialog::Migrate(_)) => {
+                self.files.dialog = Some(held);
+                // It starts no work: the library that is there stays.
+                drop(self.migrate(false));
+            }
+            _ => {}
         }
         // Cancelling any step of an exit cancels the exit as a whole.
         self.files.discarded.clear();

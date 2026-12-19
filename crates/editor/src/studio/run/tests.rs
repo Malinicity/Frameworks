@@ -70,6 +70,8 @@ fn a_program_that_cannot_start_is_reported_as_a_failure() -> Outcome {
 #[test]
 fn run_without_a_compilable_document_gives_up_instead_of_waiting_for_a_build() -> Outcome {
     let mut studio = Studio::new().map_err(|error| error.message())?;
+    studio.workspace.create().map_err(|error| error.message())?;
+    drop(studio.update(Message::Add(visual::graph::Kind::Branch)));
     let engine = std::env::temp_dir().join("frameworks-run-refused.cmd");
     std::fs::write(&engine, "@exit /b 1\r\n")?;
     studio.prefs.engine = Some(engine);
@@ -77,7 +79,7 @@ fn run_without_a_compilable_document_gives_up_instead_of_waiting_for_a_build() -
     let work = studio.admit(true).ok_or("no request was taken")?;
     let token = work.token();
     drop(studio.conclude(token, work.run()));
-    // The sample document is refused by the compiler, so no build begins.
+    // The compiler refuses a node outside a function, so no build begins.
     assert_eq!(studio.run.standing, Standing::Idle);
     assert!(!studio.build.building());
     assert_eq!(studio.build_label(), "Refused");
@@ -116,11 +118,9 @@ fn run_starts_the_project_that_is_named_and_the_sandbox_only_when_none_is() -> O
         project::Game::Own(builder::Project::capture(&own)?)
     );
     let bare = folder("bare", Some("[application]\nconfig/name=\"No scene\"\n"))?;
-    let refused = project::game_of(Some(bare.into_os_string()), sandbox.clone());
-    assert_eq!(
-        refused,
-        Err(String::from("The project has no main scene to run"))
-    );
+    // One without a main scene can be built, and Run says what is missing.
+    let built = project::game_of(Some(bare.into_os_string()), sandbox.clone())?;
+    assert!(built.lacks().is_some_and(|why| why.contains("main scene")));
     let missing = project::game_of(Some(folder("none", None)?.into_os_string()), sandbox);
     assert!(missing.is_err());
     Ok(())
@@ -142,16 +142,14 @@ fn a_main_scene_counts_only_when_the_application_section_names_one() -> Outcome 
         ("scheme", "[application]\nrun/main_scene=\"res://\"\n"),
     ] {
         let dir = folder(name, Some(settings))?;
-        let answer = project::game_of(Some(dir.into_os_string()), sandbox.clone());
-        assert!(answer.is_err(), "{name} was accepted");
+        let game = project::game_of(Some(dir.into_os_string()), sandbox.clone())?;
+        assert!(game.lacks().is_some(), "{name} was accepted");
     }
     let text = "[application]\r\nrun/main_scene=\"uid://c8y2\"\r\n";
     let dir = folder("uid", Some(text))?;
-    let answer = project::game_of(Some(dir.clone().into_os_string()), sandbox);
-    assert_eq!(
-        answer,
-        Ok(project::Game::Own(builder::Project::capture(&dir)?))
-    );
+    let game = project::game_of(Some(dir.clone().into_os_string()), sandbox)?;
+    assert_eq!(game.lacks(), None);
+    assert_eq!(game, project::Game::Own(builder::Project::capture(&dir)?));
     assert_eq!(std::fs::read_to_string(dir.join("project.godot"))?, text);
     Ok(())
 }

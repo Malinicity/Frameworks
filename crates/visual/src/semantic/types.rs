@@ -1,6 +1,6 @@
 //! Declarations of types, signals, classes and macros.
 
-use super::{Origin, Port, Taken, Visibility};
+use super::{ClassSort, Origin, Port, Source, Taken, Visibility};
 use crate::document::{DocumentId, GraphId};
 use crate::graph::{Literal, SymbolId};
 
@@ -13,7 +13,11 @@ pub const MAX_CASES: usize = 64;
 pub struct Structure {
     pub id: SymbolId,
     pub name: Box<str>,
+    /// Grows each time its fields change, so that a file written with one
+    /// version is told from another.
+    pub version: u32,
     pub fields: Vec<Port>,
+    pub source: Source,
 }
 
 /// One case of an enumeration. The discriminant is assigned once and never
@@ -22,7 +26,7 @@ pub struct Structure {
 pub struct Case {
     pub id: SymbolId,
     pub name: Box<str>,
-    pub discriminant: u32,
+    pub discriminant: i64,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -31,6 +35,7 @@ pub struct Enumeration {
     pub name: Box<str>,
     /// The next discriminant to assign. It only grows.
     pub next: u32,
+    pub source: Source,
     pub cases: Vec<Case>,
 }
 
@@ -56,8 +61,27 @@ pub struct Signal {
 pub struct Class {
     pub id: SymbolId,
     pub name: Box<str>,
-    /// A declared or imported class this one inherits from.
+    /// A declared, imported or native class this one inherits from.
     pub base: Option<SymbolId>,
+    pub sort: ClassSort,
+    /// The interfaces it has, declared or imported, in ascending order.
+    pub implements: Vec<SymbolId>,
+    /// The variables it inherits that start with another value in it, in
+    /// ascending order.
+    pub defaults: Vec<(SymbolId, Literal)>,
+}
+
+impl Class {
+    pub const fn new(id: SymbolId, name: Box<str>) -> Self {
+        Self {
+            id,
+            name,
+            base: None,
+            sort: ClassSort::Concrete,
+            implements: Vec::new(),
+            defaults: Vec::new(),
+        }
+    }
 }
 
 /// A class declared by another document. It is referred to by both
@@ -68,13 +92,65 @@ pub struct Import {
     pub id: SymbolId,
     pub name: Box<str>,
     pub document: DocumentId,
-    pub symbol: SymbolId,
+    /// The class. `None` for the functions of the document that belong to no
+    /// class.
+    pub symbol: Option<SymbolId>,
     /// The classes it inherited from, nearest first.
     pub lineage: Vec<Origin>,
+    /// The engine classes it inherits from, nearest first.
+    pub roots: Vec<Box<str>>,
+    /// The interfaces its objects have, itself among them where it is one.
+    pub implements: Vec<Origin>,
     pub members: Vec<Taken>,
     /// Members that could not be taken: their types belong to declarations
     /// this document has no name for.
     pub withheld: Vec<Box<str>>,
+}
+
+impl Import {
+    /// The class of another document at `origin`, with nothing taken of it.
+    pub(crate) const fn of_class(id: SymbolId, name: Box<str>, origin: Origin) -> Self {
+        Self::of(id, name, origin.document, Some(origin.symbol))
+    }
+
+    pub(crate) const fn of(
+        id: SymbolId,
+        name: Box<str>,
+        document: DocumentId,
+        symbol: Option<SymbolId>,
+    ) -> Self {
+        Self {
+            id,
+            name,
+            document,
+            symbol,
+            lineage: Vec::new(),
+            roots: Vec::new(),
+            implements: Vec::new(),
+            members: Vec::new(),
+            withheld: Vec::new(),
+        }
+    }
+
+    /// Where the class is declared.
+    pub const fn origin(&self) -> Option<Origin> {
+        match self.symbol {
+            Some(symbol) => Some(Origin {
+                document: self.document,
+                symbol,
+            }),
+            None => None,
+        }
+    }
+
+    /// Whether only the class itself is known, and nothing of what it offers.
+    pub const fn takes_nothing(&self) -> bool {
+        self.lineage.is_empty()
+            && self.roots.is_empty()
+            && self.implements.is_empty()
+            && self.members.is_empty()
+            && self.withheld.is_empty()
+    }
 }
 
 /// What a macro tunnel carries.
@@ -105,4 +181,5 @@ pub struct Macro {
     pub parent: Option<GraphId>,
     pub inputs: Vec<Tunnel>,
     pub outputs: Vec<Tunnel>,
+    pub source: Source,
 }

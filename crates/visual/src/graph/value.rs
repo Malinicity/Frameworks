@@ -6,7 +6,7 @@
 //! collections included, up to [`MAX_COLLECTIONS`] collections inside one
 //! another.
 
-use super::SymbolId;
+use super::{Builtin, SymbolId};
 
 /// Most collections one type holds inside one another, counting itself.
 pub const MAX_COLLECTIONS: usize = 4;
@@ -23,8 +23,14 @@ pub enum DataType {
     Struct(SymbolId),
     /// One of the cases of a declared enumeration.
     Enum(SymbolId),
-    /// A reference to an instance of a declared or imported class.
+    /// A reference to an instance of a declared, imported or native class.
     Object(SymbolId),
+    /// A reference that does not keep its object alive and is asked for it.
+    Weak(SymbolId),
+    /// Where a resource of the class is stored, not yet loaded.
+    Stored(SymbolId),
+    /// A value type of the engine.
+    Builtin(Builtin),
     List(Element),
     Set(Key),
     Map(Key, Element),
@@ -41,6 +47,9 @@ pub enum Element {
     Struct(SymbolId),
     Enum(SymbolId),
     Object(SymbolId),
+    Weak(SymbolId),
+    Stored(SymbolId),
+    Builtin(Builtin),
     /// Another collection.
     Nested(Nested),
 }
@@ -54,6 +63,8 @@ pub enum Key {
     #[default]
     Text,
     Enum(SymbolId),
+    /// One of the engine types that [`Builtin::is_key`] admits.
+    Builtin(Builtin),
 }
 
 /// A collection held by another one. It is kept flat, so that a type stays a
@@ -81,6 +92,9 @@ enum Innermost {
     Struct(SymbolId),
     Enum(SymbolId),
     Object(SymbolId),
+    Weak(SymbolId),
+    Stored(SymbolId),
+    Builtin(Builtin),
     Set(Key),
 }
 
@@ -104,6 +118,9 @@ impl Nested {
             (None, Innermost::Struct(id)) => Element::Struct(id),
             (None, Innermost::Enum(id)) => Element::Enum(id),
             (None, Innermost::Object(id)) => Element::Object(id),
+            (None, Innermost::Weak(id)) => Element::Weak(id),
+            (None, Innermost::Stored(id)) => Element::Stored(id),
+            (None, Innermost::Builtin(of)) => Element::Builtin(of),
             _ => Element::Nested(Self {
                 around: [second, third, None],
                 innermost: self.innermost,
@@ -133,6 +150,9 @@ impl Nested {
             Element::Struct(id) => Innermost::Struct(id),
             Element::Enum(id) => Innermost::Enum(id),
             Element::Object(id) => Innermost::Object(id),
+            Element::Weak(id) => Innermost::Weak(id),
+            Element::Stored(id) => Innermost::Stored(id),
+            Element::Builtin(of) => Innermost::Builtin(of),
             Element::Nested(inner) => return inner.inside(outer),
         };
         Some(Self {
@@ -164,6 +184,8 @@ impl Nested {
             Innermost::Struct(id) => Innermost::Struct(rename(id)),
             Innermost::Enum(id) => Innermost::Enum(rename(id)),
             Innermost::Object(id) => Innermost::Object(rename(id)),
+            Innermost::Weak(id) => Innermost::Weak(rename(id)),
+            Innermost::Stored(id) => Innermost::Stored(rename(id)),
             Innermost::Set(by) => Innermost::Set(by.renamed(rename)),
             other => other,
         };
@@ -181,6 +203,9 @@ impl Innermost {
             Self::Struct(id) => DataType::Struct(id),
             Self::Enum(id) => DataType::Enum(id),
             Self::Object(id) => DataType::Object(id),
+            Self::Weak(id) => DataType::Weak(id),
+            Self::Stored(id) => DataType::Stored(id),
+            Self::Builtin(of) => DataType::Builtin(of),
             Self::Set(by) => DataType::Set(by),
         }
     }
@@ -196,6 +221,9 @@ impl Element {
             Self::Struct(id) => DataType::Struct(id),
             Self::Enum(id) => DataType::Enum(id),
             Self::Object(id) => DataType::Object(id),
+            Self::Weak(id) => DataType::Weak(id),
+            Self::Stored(id) => DataType::Stored(id),
+            Self::Builtin(of) => DataType::Builtin(of),
             Self::Nested(collection) => collection.ty(),
         }
     }
@@ -211,6 +239,9 @@ impl Element {
             DataType::Struct(id) => Some(Self::Struct(id)),
             DataType::Enum(id) => Some(Self::Enum(id)),
             DataType::Object(id) => Some(Self::Object(id)),
+            DataType::Weak(id) => Some(Self::Weak(id)),
+            DataType::Stored(id) => Some(Self::Stored(id)),
+            DataType::Builtin(of) => Some(Self::Builtin(of)),
             DataType::List(_) | DataType::Set(_) | DataType::Map(..) => match Nested::of(ty) {
                 Some(collection) => Some(Self::Nested(collection)),
                 None => None,
@@ -223,6 +254,8 @@ impl Element {
             Self::Struct(id) => Self::Struct(rename(id)),
             Self::Enum(id) => Self::Enum(rename(id)),
             Self::Object(id) => Self::Object(rename(id)),
+            Self::Weak(id) => Self::Weak(rename(id)),
+            Self::Stored(id) => Self::Stored(rename(id)),
             Self::Nested(collection) => Self::Nested(collection.renamed(rename)),
             other => other,
         }
@@ -236,6 +269,7 @@ impl Key {
             Self::Boolean => DataType::Boolean,
             Self::Text => DataType::Text,
             Self::Enum(id) => DataType::Enum(id),
+            Self::Builtin(of) => DataType::Builtin(of),
         }
     }
 
@@ -245,6 +279,7 @@ impl Key {
             DataType::Boolean => Some(Self::Boolean),
             DataType::Text => Some(Self::Text),
             DataType::Enum(id) => Some(Self::Enum(id)),
+            DataType::Builtin(of) if of.is_key() => Some(Self::Builtin(of)),
             _ => None,
         }
     }
@@ -285,17 +320,42 @@ impl DataType {
         )
     }
 
+    /// Whether `part` is this type or is held somewhere in it.
+    pub fn mentions(self, part: Self) -> bool {
+        self == part
+            || match self {
+                Self::List(of) => of.ty().mentions(part),
+                Self::Set(by) => by.ty() == part,
+                Self::Map(by, of) => by.ty() == part || of.ty().mentions(part),
+                _ => false,
+            }
+    }
+
+    /// Whether this type, or one it holds, is stated in the terms of the engine.
+    pub fn is_engine(self) -> bool {
+        match self {
+            Self::Weak(_) | Self::Stored(_) | Self::Builtin(_) => true,
+            Self::List(of) => of.ty().is_engine(),
+            Self::Set(by) => by.ty().is_engine(),
+            Self::Map(by, of) => by.ty().is_engine() || of.ty().is_engine(),
+            _ => false,
+        }
+    }
+
     /// The name of the type family. A nominal type's own name belongs to its
     /// declaration.
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Float => "f32",
+            Self::Float => "f64",
             Self::Integer => "i64",
             Self::Boolean => "bool",
             Self::Text => "String",
             Self::Struct(_) => "struct",
             Self::Enum(_) => "enum",
             Self::Object(_) => "object",
+            Self::Weak(_) => "weak",
+            Self::Stored(_) => "stored",
+            Self::Builtin(of) => of.label(),
             Self::List(_) => "list",
             Self::Set(_) => "set",
             Self::Map(..) => "map",
@@ -327,7 +387,11 @@ impl DataType {
 
     const fn nominal(self) -> Option<SymbolId> {
         match self {
-            Self::Struct(id) | Self::Enum(id) | Self::Object(id) => Some(id),
+            Self::Struct(id)
+            | Self::Enum(id)
+            | Self::Object(id)
+            | Self::Weak(id)
+            | Self::Stored(id) => Some(id),
             _ => None,
         }
     }
@@ -338,6 +402,8 @@ impl DataType {
             Self::Struct(id) => Self::Struct(rename(id)),
             Self::Enum(id) => Self::Enum(rename(id)),
             Self::Object(id) => Self::Object(rename(id)),
+            Self::Weak(id) => Self::Weak(rename(id)),
+            Self::Stored(id) => Self::Stored(rename(id)),
             Self::List(of) => Self::List(of.renamed(&rename)),
             Self::Set(by) => Self::Set(by.renamed(&rename)),
             Self::Map(by, of) => Self::Map(by.renamed(&rename), of.renamed(&rename)),

@@ -1,0 +1,194 @@
+//! What a document holds as data: tables of rows and timelines of keys.
+//!
+//! Neither is taken from another document: what one of them gives crosses as
+//! the result of a function.
+
+mod sheet;
+mod timeline;
+
+pub use sheet::{CellError, CellFault};
+pub use timeline::{
+    Clock, Curve, Key, Lanes, MAX_KEYS, MAX_LANES, MAX_TRACKS, Timeline, Track, TrackSort,
+};
+
+use crate::graph::{DataType, Literal, SymbolId};
+use std::collections::BTreeSet;
+
+pub const MAX_ROWS: usize = 4096;
+const MAX_NAME: usize = 64;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Content {
+    pub id: SymbolId,
+    pub name: Box<str>,
+    pub what: Held,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Held {
+    Table(Table),
+    Timeline(Timeline),
+}
+
+/// Rows of one structure, each found by its name.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Table {
+    pub of: SymbolId,
+    pub rows: Vec<Row>,
+}
+
+/// The value lists only what differs from the fields of the structure, so a
+/// field added later starts in every row as it is declared.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Row {
+    pub name: Box<str>,
+    pub value: Literal,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ContentError {
+    TooManyRows,
+    /// Empty, too long, or with characters that cannot be written.
+    RowName,
+    RepeatedRow,
+    /// A row is not a value of the structure of its table.
+    RowType,
+    TooManyTracks,
+    TooManyKeys,
+    Length,
+    /// It would begin again without end.
+    EndlessTurn,
+    /// A key is outside of the length of its timeline.
+    KeyTime,
+    /// Two keys give a value to the same moment.
+    RepeatedKey,
+    /// Keys or tracks out of order, or with an identity that is not theirs.
+    Identity,
+}
+
+impl ContentError {
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::TooManyRows => "A table holds at most 4096 rows.",
+            Self::RowName => "A row name has 1–64 characters, without control characters.",
+            Self::RepeatedRow => "Another row of the table already has that name.",
+            Self::RowType => "A row does not hold a value of the structure of its table.",
+            Self::TooManyTracks => {
+                "A timeline holds at most 24 tracks, and 240 over its life. Duplicate it to begin again."
+            }
+            Self::TooManyKeys => "A track holds at most 256 keys.",
+            Self::Length => "The length is a number of seconds that is not negative.",
+            Self::EndlessTurn => "A timeline that repeats needs a length above zero.",
+            Self::KeyTime => "A key is between the start and the length of its timeline.",
+            Self::RepeatedKey => "Two keys of a track cannot give a value at the same time.",
+            Self::Identity => "The tracks or keys are not in their written order.",
+        }
+    }
+}
+
+/// Whether a row can be found by this name.
+pub fn is_row_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().count() <= MAX_NAME && !name.chars().any(char::is_control)
+}
+
+impl Table {
+    pub fn row(&self, name: &str) -> Option<&Row> {
+        self.rows.iter().find(|row| *row.name == *name)
+    }
+
+    pub fn admit(&self) -> Result<(), ContentError> {
+        if self.rows.len() > MAX_ROWS {
+            return Err(ContentError::TooManyRows);
+        }
+        let mut names = BTreeSet::new();
+        for row in &self.rows {
+            if !is_row_name(&row.name) {
+                return Err(ContentError::RowName);
+            }
+            if !names.insert(&*row.name) {
+                return Err(ContentError::RepeatedRow);
+            }
+            if row.value.data_type() != DataType::Struct(self.of) {
+                return Err(ContentError::RowType);
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Content {
+    pub const fn table(&self) -> Option<&Table> {
+        match &self.what {
+            Held::Table(table) => Some(table),
+            Held::Timeline(_) => None,
+        }
+    }
+
+    pub const fn timeline(&self) -> Option<&Timeline> {
+        match &self.what {
+            Held::Timeline(timeline) => Some(timeline),
+            Held::Table(_) => None,
+        }
+    }
+
+    /// The structure of its rows, or the class it belongs to.
+    pub const fn refers(&self) -> SymbolId {
+        match &self.what {
+            Held::Table(table) => table.of,
+            Held::Timeline(timeline) => timeline.owner,
+        }
+    }
+
+    /// The class it belongs to.
+    pub fn owner(&self) -> Option<SymbolId> {
+        self.timeline().map(|held| held.owner)
+    }
+
+    pub fn values(&self) -> impl Iterator<Item = &Literal> {
+        let rows = self.table().into_iter().flat_map(|table| &table.rows);
+        rows.map(|row| &row.value)
+    }
+
+    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut Literal> {
+        let rows = match &mut self.what {
+            Held::Table(table) => table.rows.as_mut_slice(),
+            Held::Timeline(_) => &mut [],
+        };
+        rows.iter_mut().map(|row| &mut row.value)
+    }
+
+    /// Give a copy of a timeline identities of its own from the first.
+    pub(crate) fn renumber(&mut self) {
+        let Held::Timeline(held) = &mut self.what else {
+            return;
+        };
+        let mut next = 0;
+        for (id, track) in (0..).zip(&mut held.tracks) {
+            track.id = id;
+            held.next_track = id.saturating_add(1);
+            for key in &mut track.keys {
+                key.id = next;
+                next = next.saturating_add(1);
+            }
+        }
+        held.next_key = next;
+    }
+
+    /// The same with the declarations it names by their new identities.
+    pub fn renamed(&mut self, symbol: &impl Fn(SymbolId) -> SymbolId) {
+        match &mut self.what {
+            Held::Table(table) => table.of = symbol(table.of),
+            Held::Timeline(timeline) => timeline.owner = symbol(timeline.owner),
+        }
+        for value in self.values_mut() {
+            *value = value.renamed(symbol);
+        }
+    }
+
+    pub fn admit(&self) -> Result<(), ContentError> {
+        match &self.what {
+            Held::Table(table) => table.admit(),
+            Held::Timeline(timeline) => timeline.admit(),
+        }
+    }
+}

@@ -1,0 +1,87 @@
+//! The panel of a timeline through the messages it sends.
+
+use super::{Bend, Move, Msg, TimeMsg, TimePart};
+use crate::studio::declare::{Act, NewSymbol};
+use crate::studio::{DockTab, Message, Studio};
+use visual::graph::GraphError;
+use visual::semantic::{Curve, Timeline, TrackSort};
+
+fn say(studio: &mut Studio, message: TimeMsg) {
+    drop(studio.update(Message::Content(Msg::Time(message))));
+}
+
+fn write(studio: &mut Studio, part: TimePart, text: &str) {
+    say(studio, TimeMsg::Type(part, String::from(text)));
+    say(studio, TimeMsg::Commit(part));
+}
+
+fn held(studio: &Studio) -> Result<&Timeline, GraphError> {
+    let held = studio.content().and_then(|held| held.timeline());
+    held.ok_or(GraphError::Unresolved)
+}
+
+#[test]
+fn a_timeline_is_made_in_its_panel_and_each_gesture_is_one_step() -> Result<(), GraphError> {
+    let mut studio = Studio::new()?;
+    studio.workspace.create()?;
+    let act = |studio: &mut Studio, act| drop(studio.update(Message::Declare(act)));
+    act(&mut studio, Act::Create(NewSymbol::Class));
+    let class = studio.declarations.selected();
+    let class = class.ok_or(GraphError::Unresolved)?;
+    act(&mut studio, Act::Create(NewSymbol::Timeline(class)));
+    // The panel opens with what is chosen.
+    drop(studio.update(Message::Search(String::new())));
+    assert_eq!(studio.dock, DockTab::Timeline);
+
+    write(&mut studio, TimePart::Length, "2");
+    say(&mut studio, TimeMsg::AddTrack(TrackSort::Float));
+    let track = studio.contents.strip.track.ok_or(GraphError::Unresolved)?;
+    write(&mut studio, TimePart::Track, "fade");
+    say(&mut studio, TimeMsg::AddKey(track, 0.0));
+    say(&mut studio, TimeMsg::AddKey(track, 1.0));
+    write(&mut studio, TimePart::Value(0), "8");
+    say(&mut studio, TimeMsg::AddKey(track, 2.0));
+    let key = studio.contents.strip.key.ok_or(GraphError::Unresolved)?;
+    let change = Move::To(1.5, Some((0, 4.0)));
+    say(&mut studio, TimeMsg::Drop(track, key, change));
+    let fade = held(&studio)?.track(track).ok_or(GraphError::Unresolved)?;
+    assert_eq!(&*fade.name, "fade");
+    let values = [0.5, 1.0, 1.25].map(|time| fade.at(time).first().copied());
+    assert_eq!(values, [Some(4.0), Some(8.0), Some(6.0)]);
+
+    // A cubic key starts smooth with the ones beside it.
+    let middle = fade.keys.get(1).ok_or(GraphError::Unresolved)?.id;
+    say(&mut studio, TimeMsg::Key(track, middle));
+    say(&mut studio, TimeMsg::Bend(Bend::Cubic));
+    say(
+        &mut studio,
+        TimeMsg::Drop(track, middle, Move::Slope(0, 3.0)),
+    );
+    write(&mut studio, TimePart::Arrive(0), "1");
+    let slopes = |studio: &Studio| -> Result<(String, String), GraphError> {
+        let strip = &studio.contents.strip;
+        let text = |part| held(studio).map(|held| strip.text(held, part));
+        Ok((text(TimePart::Arrive(0))?, text(TimePart::Leave(0))?))
+    };
+    let pair = |a: &str, b: &str| (String::from(a), String::from(b));
+    assert_eq!(slopes(&studio)?, pair("1", "3"));
+    drop(studio.update(Message::Undo));
+    assert_eq!(slopes(&studio)?, pair("3", "3"));
+    drop(studio.update(Message::Undo));
+    drop(studio.update(Message::Undo));
+    let fade = held(&studio)?.track(track).ok_or(GraphError::Unresolved)?;
+    assert!(fade.keys.iter().all(|key| key.curve == Curve::Linear));
+
+    // Two keys of a value cannot meet, and a length cannot leave one out.
+    say(
+        &mut studio,
+        TimeMsg::Drop(track, middle, Move::To(0.0, None)),
+    );
+    assert!(studio.declarations.error.is_some());
+    write(&mut studio, TimePart::Length, "1");
+    assert!(studio.declarations.error.is_some());
+    assert!((held(&studio)?.length.get() - 2.0).abs() < f64::EPSILON);
+    say(&mut studio, TimeMsg::Head(9.0));
+    assert!((studio.contents.strip.head - 2.0).abs() < f64::EPSILON);
+    Ok(())
+}

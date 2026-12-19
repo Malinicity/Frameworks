@@ -3,6 +3,7 @@
 use super::{A, C, Entry, GC, Submenu};
 use crate::graph::{Arrangement, CameraAction};
 use crate::studio::Reach;
+use builder::Profile;
 
 pub(super) fn subentries(menu: Submenu) -> &'static [Entry] {
     match menu {
@@ -25,8 +26,12 @@ pub(super) fn subentries(menu: Submenu) -> &'static [Entry] {
             ),
         ],
         Submenu::Export => &[
-            A("Rust Native Debug…", "", None),
-            A("Rust Native Release…", "", None),
+            A("Rust Native Debug…", "", Some(C::Export(Profile::Debug))),
+            A(
+                "Rust Native Release…",
+                "",
+                Some(C::Export(Profile::Release)),
+            ),
             A("Rust Source…", "", None),
             A("Graph Document…", "", None),
         ],

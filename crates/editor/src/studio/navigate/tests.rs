@@ -1,7 +1,9 @@
 //! Going back and forth between graphs, and finding things in all of them.
 
-use super::Nav;
-use crate::studio::{Command, DockTab, GraphTab, Message, Studio};
+use super::{Hit, Marking, Nav, Place};
+use crate::graph::{CameraAction, Direction};
+use crate::studio::files::Action;
+use crate::studio::{Command, DockTab, GraphTab, MenuKey, Message, Studio};
 use visual::graph::{Edit, GraphError, Kind, NodeId, Position};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
@@ -28,6 +30,13 @@ fn two() -> Result<(Studio, GraphTab, GraphTab, NodeId), Box<dyn std::error::Err
     drop(studio.update(Message::OpenGraph(first)));
     studio.travel.clear();
     Ok((studio, first, second, print))
+}
+
+fn at(hit: &Hit) -> Option<(GraphTab, Option<NodeId>)> {
+    match hit.place {
+        Some(Place::Open { tab, node, .. }) => Some((tab, node)),
+        _ => None,
+    }
 }
 
 fn go(studio: &mut Studio, nav: Nav) {
@@ -86,7 +95,7 @@ fn a_search_finds_nodes_of_a_graph_that_is_not_in_front() -> Outcome {
     assert_eq!(hits.len(), 1);
     assert!(
         hits.iter()
-            .all(|hit| hit.tab == second && hit.node.is_some())
+            .all(|hit| at(hit).is_some_and(|(tab, node)| tab == second && node.is_some()))
     );
     Ok(())
 }
@@ -96,10 +105,7 @@ fn a_search_finds_a_node_by_the_name_of_a_pin() -> Outcome {
     let (mut studio, first, _, print) = two()?;
     go(&mut studio, Nav::Query(String::from("message")));
     let hits = studio.search_hits();
-    assert!(
-        hits.iter()
-            .any(|hit| hit.tab == first && hit.node == Some(print))
-    );
+    assert!(hits.iter().any(|hit| at(hit) == Some((first, Some(print)))));
     Ok(())
 }
 
@@ -112,10 +118,13 @@ fn a_search_covers_every_open_document() -> Outcome {
     let hits = studio.search_hits();
     assert!(
         hits.iter()
-            .any(|hit| hit.tab.document() == first.document())
+            .any(|hit| at(hit).is_some_and(|(tab, _)| tab.document() == first.document()))
     );
     let active = studio.workspace.active.document();
-    assert!(hits.iter().any(|hit| hit.tab.document() == active));
+    assert!(
+        hits.iter()
+            .any(|hit| at(hit).is_some_and(|(tab, _)| tab.document() == active))
+    );
     Ok(())
 }
 
@@ -163,5 +172,80 @@ fn control_shift_f_opens_the_search_over_all_graphs() -> Outcome {
     let (mut studio, ..) = two()?;
     drop(studio.update(Message::Shortcut(Command::Go(super::Go::FindAll))));
     assert_eq!(studio.dock, DockTab::Search);
+    Ok(())
+}
+
+/// Add a bookmark called `name` and list them.
+fn bookmark(studio: &mut Studio, at: Option<Position>, name: &str) {
+    go(studio, Nav::Mark(Marking::Add(at)));
+    for action in [Action::Name(String::from(name)), Action::Submit] {
+        drop(studio.update(Message::File(action)));
+    }
+    go(studio, Nav::Marks);
+}
+
+#[test]
+fn a_bookmark_leads_back_to_its_node_until_it_is_removed() -> Outcome {
+    let (mut studio, first, second, print) = two()?;
+    studio.select(Some(print));
+    bookmark(&mut studio, None, "Says hello");
+    drop(studio.update(Message::OpenGraph(second)));
+    go(&mut studio, Nav::Reveal(0));
+    assert_eq!(
+        (studio.workspace.active, studio.selected()),
+        (first, Some(print))
+    );
+    let which = studio.bookmark_at(0).ok_or("no bookmark")?;
+    go(&mut studio, Nav::Mark(Marking::Remove(which)));
+    assert!(studio.search_hits().is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_bookmark_on_a_place_shows_that_place() -> Outcome {
+    let (mut studio, _, second, _) = two()?;
+    let at = Position::new(900, -300);
+    bookmark(&mut studio, Some(at), "Corner");
+    drop(studio.update(Message::OpenGraph(second)));
+    go(&mut studio, Nav::Reveal(0));
+    let centered = matches!(studio.camera.action, CameraAction::Center(held) if held == at);
+    assert!(centered);
+    Ok(())
+}
+
+#[test]
+fn a_shared_bookmark_is_in_the_document_and_its_history() -> Outcome {
+    let (mut studio, _, _, print) = two()?;
+    studio.select(Some(print));
+    bookmark(&mut studio, None, "Says hello");
+    let shared = |studio: &Studio| {
+        let document = studio.workspace.document();
+        document.map_or(0, |held| held.authoring().symbols().settings.marks.len())
+    };
+    let which = studio.bookmark_at(0).ok_or("no bookmark")?;
+    go(&mut studio, Nav::Mark(Marking::Share(which)));
+    assert_eq!((shared(&studio), studio.prefs.marks.len()), (1, 0));
+    let which = studio.bookmark_at(0).ok_or("no bookmark")?;
+    assert!(which.shared);
+    drop(studio.update(Message::Undo));
+    assert_eq!(shared(&studio), 0);
+    Ok(())
+}
+
+#[test]
+fn the_keyboard_goes_through_the_results_and_shows_one() -> Outcome {
+    let (mut studio, first, second, _) = two()?;
+    drop(studio.update(Message::Shortcut(Command::Go(super::Go::FindAll))));
+    go(&mut studio, Nav::Query(String::from("t")));
+    let graphs: Vec<_> = studio.search_hits().iter().map(at).collect();
+    let last = graphs.len().checked_sub(1).ok_or("nothing was found")?;
+    for _ in 0..last {
+        drop(studio.update(Message::MenuKey(MenuKey::Move(Direction::Down))));
+    }
+    go(&mut studio, Nav::Enter);
+    let shown = graphs.last().copied().flatten().ok_or("no place")?;
+    assert!([first, second].contains(&shown.0));
+    assert_eq!(studio.workspace.active, shown.0);
+    assert_eq!(studio.selected(), shown.1);
     Ok(())
 }

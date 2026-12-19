@@ -1,13 +1,23 @@
 //! Declarations in the Explorer, the Palette and the Inspector.
 
+mod classes;
+mod contents;
+mod document;
+mod exported;
 mod forms;
 mod imported;
 mod lists;
+mod natives;
+mod remote;
+mod services;
+pub(super) use forms::{Choice, chooser};
+pub(in crate::studio) use lists::value_kinds;
 mod signature;
 mod types;
 
-use super::{catalog_item, contains_ascii, property, section};
+use super::{answers, catalog_item, contains_ascii, property, section};
 use crate::studio::declare::Act;
+use crate::studio::navigate::Nav;
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
@@ -87,6 +97,8 @@ impl Studio {
     fn common_actions(&self, id: SymbolId) -> Element<'_, Message> {
         row![
             action("Find references", Some(act(Act::References(id)))),
+            action("Uses in the project", Some(Message::Nav(Nav::Uses(id)))),
+            action("Rename in the project…", Some(Message::Nav(Nav::Rename))),
             action("Duplicate", Some(act(Act::Duplicate(id)))),
             action("Delete", Some(act(Act::Delete(id)))),
         ]
@@ -121,9 +133,29 @@ impl Studio {
                     .width(168),
                 ),
             };
-            return column![field("Value", value), self.declaration_error()]
-                .spacing(6)
-                .into();
+            return column![
+                field("Value", value),
+                self.action_choice(node),
+                self.declaration_error()
+            ]
+            .spacing(6)
+            .into();
+        }
+        let instead = visual::authoring::replacements(node.kind());
+        if !instead.is_empty() {
+            let mut choices = row![].spacing(6);
+            for kind in instead {
+                let replace = Some(act(Act::Stand(node.id(), *kind)));
+                choices = choices.push(action(kind.title(), replace));
+            }
+            return column![
+                text("This node is of the first catalog and is not compiled. Replace it with:")
+                    .size(12)
+                    .color(theme::colors().muted),
+                choices.width(Fill).wrap(),
+            ]
+            .spacing(6)
+            .into();
         }
         match node.kind().mentions().next() {
             Some(id) => {
@@ -146,7 +178,11 @@ impl Studio {
     }
 }
 
-fn flat_owned(label: String, message: Message, selected: bool) -> Element<'static, Message> {
+pub(super) fn flat_owned(
+    label: String,
+    message: Message,
+    selected: bool,
+) -> Element<'static, Message> {
     crate::access::button(text(label).size(12))
         .padding([6, 8])
         .width(Fill)

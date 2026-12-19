@@ -1,7 +1,7 @@
 //! Literals of the document as constants of the program.
 
 use super::doc::Doc;
-use crate::ir::{Const, Qual};
+use crate::ir::Const;
 use crate::refusal::Refusal;
 use visual::graph::{Element, Key, Literal, SymbolId};
 
@@ -31,8 +31,15 @@ fn constant_within(doc: &Doc<'_>, value: &Literal, depth: usize) -> Result<Const
         Literal::Boolean(held) => Const::Bool(*held),
         Literal::Text(held) => Const::Text(String::from(&**held)),
         Literal::Absent(_) => return Err(Refusal::internal("a value was never given")),
-        Literal::Null(class) => Const::Null(doc.class(*class)),
-        Literal::Case { of, case } => Const::Case(doc.qual(*of), *case),
+        Literal::Null(class) => Const::Null(doc.class(*class), doc.symbols().holding(*class)),
+        Literal::Released(class) => Const::Released(doc.class(*class)),
+        Literal::Stored { of, uid, path } => Const::Stored {
+            of: doc.class(*of),
+            uid: String::from(&**uid),
+            path: String::from(&**path),
+        },
+        Literal::Builtin(of, parts) => Const::Builtin(*of, parts.clone()),
+        Literal::Case { of, case } => Const::Case(doc.qual(*of), doc.part(*case)),
         Literal::Record { of, fields } => record(doc, *of, fields, left)?,
         Literal::List { of, items } => {
             let items: Result<Vec<_>, _> = items.iter().map(inner).collect();
@@ -73,11 +80,5 @@ fn record(
         };
         fields.push(constant_within(doc, value, depth)?);
     }
-    Ok(Const::Record(
-        Qual {
-            document: doc.key,
-            id: of,
-        },
-        fields,
-    ))
+    Ok(Const::Record(doc.qual(of), fields))
 }

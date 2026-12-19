@@ -107,7 +107,7 @@ fn a_nested_type_is_named_from_the_outside_in() -> Outcome {
     let grid = list(DataType::List(Element::Integer))?;
     assert_eq!(symbols.type_name(grid), "list<list<i64>>");
     let series = map(Key::Text, DataType::List(Element::Float))?;
-    assert_eq!(symbols.type_name(series), "map<String, list<f32>>");
+    assert_eq!(symbols.type_name(series), "map<String, list<f64>>");
     let pages = list(map(Key::Text, DataType::Set(Key::Integer))?)?;
     assert_eq!(symbols.type_name(pages), "list<map<String, set<i64>>>");
     Ok(())

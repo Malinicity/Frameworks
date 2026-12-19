@@ -3,9 +3,12 @@
 
 mod names;
 
-use super::{Carries, MAX_CASES, MAX_PORTS, MAX_SYMBOLS, Port, Scope, Symbols};
-use crate::document::GraphId;
-use crate::graph::{DataType, Literal, LiteralError, SymbolId};
+use super::{
+    Content, ContentError, MAX_CASES, MAX_DOMAIN, MAX_MARKS, MAX_NATIVE_NAME, MAX_PORTS,
+    MAX_SYMBOLS, Macro, NativeSort, Scope, Symbols,
+};
+use crate::document::{GraphId, valid_graph_name};
+use crate::graph::{DataType, LiteralError, SymbolId};
 
 pub use names::valid_identifier;
 
@@ -34,7 +37,16 @@ pub enum SymbolError {
     TooManySymbols,
     TooManyPorts,
     TooManyCases,
+    /// How a member is shown by Godot is not valid for it.
+    InvalidExport,
+    /// A class gives a beginning to a variable it does not inherit.
+    InvalidStart,
+    InvalidInterface,
+    /// Something taken of another document does not say where each part of it
+    /// comes from.
+    MissingOrigin,
     InvalidDefault(LiteralError),
+    Content(ContentError),
 }
 
 impl SymbolError {
@@ -68,12 +80,25 @@ impl SymbolError {
             Self::MissingField => "A value names a field its structure does not have.",
             Self::FieldType => "A value of a field does not have the field's type.",
             Self::Discriminant => "Enumeration discriminants must be unique and below the counter.",
+            Self::InvalidExport => {
+                "Godot cannot show that member that way. Check its property name, range and hint."
+            }
+            Self::InvalidStart => {
+                "A class can only start a variable it inherits, with a value of its type."
+            }
+            Self::InvalidInterface => {
+                "An interface only states public functions, and extends nothing of the project. A class has each one once and inherits from none."
+            }
+            Self::MissingOrigin => {
+                "A declaration of another document does not say what each of its parts is there."
+            }
             Self::TooManySymbols => "The document exceeds 4096 declarations.",
             Self::TooManyPorts => {
                 "A signature side or a structure holds at most 32 parameters or fields."
             }
             Self::TooManyCases => "An enumeration holds at most 64 cases.",
             Self::InvalidDefault(error) => error.message(),
+            Self::Content(error) => error.message(),
         }
     }
 }
@@ -95,7 +120,24 @@ impl Symbols {
         self.admit_identities(next_symbol)?;
         self.admit_shapes(&graph_name)?;
         self.admit_members()?;
+        self.admit_interfaces()?;
         self.admit_types(next_symbol)?;
+        let marks = &self.settings.marks;
+        if marks.len() > MAX_MARKS {
+            return Err(SymbolError::TooManySymbols);
+        }
+        if marks.iter().any(|mark| !valid_graph_name(&mark.name)) {
+            return Err(SymbolError::InvalidName);
+        }
+        if let Some(library) = &self.settings.library {
+            if !valid_identifier(library) {
+                return Err(SymbolError::InvalidName);
+            }
+            let mut classes = self.classes.iter();
+            if classes.any(|class| class.name.eq_ignore_ascii_case(library)) {
+                return Err(SymbolError::NameTaken);
+            }
+        }
         if self.has_value_cycle() {
             return Err(SymbolError::ValueCycle);
         }
@@ -134,14 +176,61 @@ impl Symbols {
             return Err(SymbolError::TooManyPorts);
         }
         for enumeration in &self.enumerations {
-            if enumeration.cases.len() > MAX_CASES {
+            let engine = enumeration.source.is_engine();
+            let most = if engine { MAX_DOMAIN } else { MAX_CASES };
+            if enumeration.cases.len() > most {
                 return Err(SymbolError::TooManyCases);
             }
-            let mut used: Vec<u32> = enumeration.cases.iter().map(|c| c.discriminant).collect();
+            let mut used: Vec<i64> = enumeration.cases.iter().map(|c| c.discriminant).collect();
             used.sort_unstable();
             let repeated = used.windows(2).any(|pair| matches!(pair, [a, b] if a == b));
-            if repeated || used.last().is_some_and(|last| *last >= enumeration.next) {
+            let assigned = 0..i64::from(enumeration.next);
+            let spent = engine || used.iter().all(|held| assigned.contains(held));
+            if repeated || !spent {
                 return Err(SymbolError::Discriminant);
+            }
+        }
+        let mut structures = self.structures.iter();
+        let structures = structures.all(|item| item.source.fits(item.fields.len()));
+        let mut enumerations = self.enumerations.iter();
+        let enumerations = enumerations.all(|item| item.source.fits(item.cases.len()));
+        let tunnels = |item: &Macro| item.inputs.len() + item.outputs.len();
+        let macros = self.macros.iter();
+        let macros = { macros }.all(|item| item.source.fits(tunnels(item)));
+        if !structures || !enumerations || !macros {
+            return Err(SymbolError::MissingOrigin);
+        }
+        let mut contents = self.contents.iter();
+        contents.try_for_each(|held| held.admit().map_err(SymbolError::Content))?;
+        self.admit_exports()?;
+        self.admit_natives()
+    }
+
+    /// The names and sizes of what was taken of the engine.
+    fn admit_natives(&self) -> Result<(), SymbolError> {
+        let named = |name: &str| {
+            let fits =
+                name.chars().count() <= MAX_NATIVE_NAME && !name.chars().any(char::is_control);
+            if fits && !name.is_empty() {
+                Ok(())
+            } else {
+                Err(SymbolError::InvalidName)
+            }
+        };
+        for native in &self.natives {
+            named(&native.name)?;
+            native.lineage.iter().try_for_each(|name| named(name))?;
+            if native.members.len() > MAX_SYMBOLS || native.lineage.len() > MAX_SYMBOLS {
+                return Err(SymbolError::TooManySymbols);
+            }
+            if !native.members.is_sorted_by(|a, b| a.id < b.id) {
+                return Err(SymbolError::IdentityOrder);
+            }
+            for member in &native.members {
+                named(&member.name)?;
+                if member.shape.ports().count() > MAX_PORTS * 2 {
+                    return Err(SymbolError::TooManyPorts);
+                }
             }
         }
         Ok(())
@@ -155,6 +244,9 @@ impl Symbols {
         };
         for function in &self.functions {
             owned(function.owner)?;
+            if !function.agrees() {
+                return Err(SymbolError::MissingClass);
+            }
             if let Some(target) = function.overrides
                 && (target == function.id || self.purity(target).is_none())
             {
@@ -173,11 +265,23 @@ impl Symbols {
                 Scope::Class(owner) => owned(Some(owner))?,
             }
         }
+        for held in &self.contents {
+            owned(held.owner())?;
+        }
         for class in &self.classes {
+            let held = class.defaults.iter();
+            let starts = held.map(|(id, value)| self.starts(class.id, *id, value.data_type()));
+            let ordered = class.defaults.is_sorted_by(|a, b| a.0 < b.0);
+            if !ordered || !{ starts }.all(|starts| starts) {
+                return Err(SymbolError::InvalidStart);
+            }
             let Some(base) = class.base else {
                 continue;
             };
-            if self.class(base).is_none() && self.import(base).is_none() {
+            let native = self.native(base);
+            let native = native.is_some_and(|item| matches!(item.sort, NativeSort::Class));
+            let import = self.import(base).is_some_and(|held| held.symbol.is_some());
+            if self.class(base).is_none() && !import && !native {
                 return Err(SymbolError::MissingBase);
             }
             if self.lineage(base).any(|step| step == class.id) {
@@ -196,6 +300,8 @@ impl Symbols {
         ascending(self.classes.iter().map(|item| item.id))?;
         ascending(self.imports.iter().map(|item| item.id))?;
         ascending(self.macros.iter().map(|item| item.id))?;
+        ascending(self.contents.iter().map(|item| item.id))?;
+        ascending(self.natives.iter().map(|item| item.id))?;
         let mut identities: Vec<SymbolId> = Vec::new();
         self.each_identity(|id| identities.push(id));
         identities.sort_unstable();
@@ -214,72 +320,9 @@ impl Symbols {
         Ok(())
     }
 
-    /// Every identity the table assigns, including those of ports, fields,
-    /// cases and tunnels.
-    pub fn each_identity(&self, mut visit: impl FnMut(SymbolId)) {
-        for variable in &self.variables {
-            visit(variable.id);
-        }
-        for function in &self.functions {
-            visit(function.id);
-            for port in function.inputs.iter().chain(&function.outputs) {
-                visit(port.id);
-            }
-        }
-        for structure in &self.structures {
-            visit(structure.id);
-            structure.fields.iter().for_each(|field| visit(field.id));
-        }
-        for enumeration in &self.enumerations {
-            visit(enumeration.id);
-            enumeration.cases.iter().for_each(|case| visit(case.id));
-        }
-        for signal in &self.signals {
-            visit(signal.id);
-            signal.parameters.iter().for_each(|port| visit(port.id));
-        }
-        for class in &self.classes {
-            visit(class.id);
-        }
-        for import in &self.imports {
-            visit(import.id);
-            for member in &import.members {
-                visit(member.id);
-                member.shape.ports().for_each(|taken| visit(taken.port.id));
-            }
-        }
-        for item in &self.macros {
-            visit(item.id);
-            for tunnel in item.inputs.iter().chain(&item.outputs) {
-                visit(tunnel.id);
-            }
-        }
-    }
-
-    /// Every typed default the table holds.
-    pub fn each_default(&self) -> impl Iterator<Item = &Literal> {
-        let ports = self.functions.iter();
-        let ports = ports.flat_map(|f| f.inputs.iter().chain(&f.outputs));
-        let fields = self.structures.iter().flat_map(|s| &s.fields);
-        let parameters = self.signals.iter().flat_map(|s| &s.parameters);
-        let tunnels = self.macros.iter();
-        let tunnels = tunnels.flat_map(|m| m.inputs.iter().chain(&m.outputs));
-        let carried = tunnels.filter_map(|tunnel| match &tunnel.carries {
-            Carries::Data(value) => Some(value),
-            Carries::Execution => None,
-        });
-        let taken = self.imports.iter().flat_map(|import| &import.members);
-        let taken = taken.flat_map(|member| member.shape.defaults());
-        let variables = self.variables.iter().map(|variable| &variable.default);
-        let named = ports.chain(fields).chain(parameters);
-        variables
-            .chain(named.map(|port: &Port| &port.default))
-            .chain(carried)
-            .chain(taken)
-    }
-
     fn admit_types(&self, next_symbol: u32) -> Result<(), SymbolError> {
-        for value in self.each_default() {
+        let rows = self.contents.iter().flat_map(Content::values);
+        for value in self.each_default().chain(rows) {
             self.admit_type(value.data_type(), next_symbol)?;
             self.admit_value(value)?;
         }
@@ -308,8 +351,9 @@ impl Symbols {
             DataType::Float | DataType::Integer | DataType::Boolean | DataType::Text => Ok(()),
             DataType::Struct(id) => right(id, self.structure(id).is_some()),
             DataType::Enum(id) => right(id, self.enumeration(id).is_some()),
-            DataType::Object(id) => {
-                right(id, self.class(id).is_some() || self.import(id).is_some())
+            DataType::Builtin(_) => Ok(()),
+            DataType::Object(id) | DataType::Weak(id) | DataType::Stored(id) => {
+                right(id, self.is_class(id))
             }
             DataType::List(of) => self.admit_named(of.ty()),
             DataType::Set(by) => self.admit_named(by.ty()),

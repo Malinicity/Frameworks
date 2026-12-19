@@ -1,6 +1,8 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GraphError {
     StaleRevision,
+    /// What would change belongs to another document or to the engine.
+    DeclaredElsewhere,
     MissingNode,
     MissingFrame,
     InvalidFrameSize,
@@ -28,6 +30,9 @@ pub enum GraphError {
 impl GraphError {
     pub const fn message(self) -> &'static str {
         match self {
+            Self::DeclaredElsewhere => {
+                "That belongs to another document or to the engine. Change it there."
+            }
             Self::StaleRevision => "Document changed; retry the operation.",
             Self::MissingNode => "The node is no longer present.",
             Self::MissingFrame => "The comment frame is no longer present.",
@@ -37,7 +42,7 @@ impl GraphError {
             Self::InvalidPin => "Choose a valid output and input.",
             Self::IncompatibleType => "Pin types do not match.",
             Self::NeedsConversion => {
-                "Pin types do not match. Add a conversion node between i64 and f32."
+                "Pin types do not match. Add a conversion node between i64 and f64."
             }
             Self::Unresolved => "That node refers to a declaration this document does not have.",
             Self::OutOfScope => "That declaration is not visible from this graph.",

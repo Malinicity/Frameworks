@@ -7,8 +7,10 @@ pub use command::Command;
 pub use keyboard::MenuKey;
 use submenus::subentries;
 
+use super::assets::Sort;
 use super::declare::NewSymbol;
 use super::files::{FileCommand as F, GraphCommand as GC};
+use super::help::Aid;
 use super::navigate::Go;
 use super::{DockTab, Menu, Message, Studio};
 use crate::access::button;
@@ -40,7 +42,7 @@ use Entry::{Action as A, Divider as D, Group as G};
 fn entries(menu: Menu) -> &'static [Entry] {
     match menu {
         Menu::File => &[
-            A("New Project…", "", None),
+            A("New Project…", "", Some(C::File(F::NewProject))),
             A("New Document", "Ctrl+N", Some(C::File(F::New))),
             A("New Sample Document", "", Some(C::File(F::NewSample))),
             A("Open Document…", "Ctrl+O", Some(C::File(F::Open))),
@@ -52,13 +54,15 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Save As…", "Ctrl+Alt+S", Some(C::File(F::SaveAs))),
             A("Revert to Saved…", "", Some(C::File(F::Revert))),
             A("Merge External Changes…", "", Some(C::File(F::Merge))),
+            A("Compare with Saved", "", Some(C::File(F::Compare))),
+            A("Compare with File…", "", Some(C::File(F::CompareWith))),
             D,
             G("Export", Submenu::Export),
             A("Project Settings…", "", None),
             A("Preferences…", "Ctrl+,", Some(C::File(F::Preferences))),
             A("Close Tab", "Ctrl+W", Some(C::CloseTab)),
             A("Close Document", "", Some(C::File(F::Close))),
-            A("Close Project…", "", None),
+            A("Close Project…", "", Some(C::File(F::CloseProject))),
             D,
             A("Exit", "Alt+F4", Some(C::File(F::Exit))),
         ],
@@ -81,7 +85,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
         Menu::Graph => &[
             G("Graphs", Submenu::Graphs),
             A("Add Node…", "Space", Some(C::SearchPalette)),
-            A("Add Variable…", "", Some(C::Declare(NewSymbol::Member))),
+            A("Add Constant…", "", Some(C::Declare(NewSymbol::Member))),
             A("Add Function…", "", Some(C::Declare(NewSymbol::Function))),
             A("Add Macro…", "", Some(C::Declare(NewSymbol::Macro))),
             A("Add Signal…", "", Some(C::Declare(NewSymbol::Signal(None)))),
@@ -114,7 +118,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
         ],
         Menu::Refactor => &[
             A(
-                "New Variable",
+                "New Constant",
                 "Ctrl+Shift+E",
                 Some(C::Declare(NewSymbol::Member)),
             ),
@@ -166,7 +170,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Step Over", "F8", Some(C::StepOver)),
             A("Step Out", "Shift+F11", Some(C::StepOut)),
             A("Toggle Breakpoint", "F9", Some(C::ToggleBreakpoint)),
-            A("Clear Breakpoints", "", None),
+            A("Clear Breakpoints", "", Some(C::Aid(Aid::ClearBreakpoints))),
             D,
             A("Watches…", "", None),
             A("Instances…", "", Some(C::Dock(DockTab::Debugger))),
@@ -181,6 +185,9 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Generated Source", "", Some(C::Dock(DockTab::Source))),
             A("Debugger", "", Some(C::Dock(DockTab::Debugger))),
             A("Output", "", Some(C::Dock(DockTab::Output))),
+            A("Timeline", "", Some(C::Dock(DockTab::Timeline))),
+            A("Bookmarks", "", Some(C::Go(Go::Marks))),
+            A("Add Bookmark…", "", Some(C::Go(Go::Mark(None)))),
             A("Minimap", "", Some(C::Minimap)),
             A("Focus Mode", "", Some(C::Focus)),
             G("Zoom", Submenu::Zoom),
@@ -189,21 +196,22 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Dark High Contrast", "", Some(C::Contrast)),
         ],
         Menu::Tools => &[
-            A("Godot Scene Picker…", "", None),
-            A("Resource Picker…", "", None),
-            A("Open in Godot…", "", None),
-            A("Sync Project Catalog", "", None),
-            A("Dependency Inspector…", "", None),
-            A("Validate Project", "", None),
+            A("Godot Scene Picker…", "", Some(C::Assets(Sort::Scenes))),
+            A("Resource Picker…", "", Some(C::Assets(Sort::Resources))),
+            A("Open in Godot…", "", Some(C::OpenGodot)),
+            A("Sync Project Catalog", "", Some(C::SyncReference)),
+            A("Update Engine Members", "", Some(C::UpdateMembers)),
+            A("Dependency Inspector…", "", Some(C::Go(Go::Depends))),
+            A("Validate Project", "", Some(C::Compile)),
             A("GAS_Core Browser…", "", None),
-            A("Connection Settings…", "", None),
+            A("Connection Settings…", "", Some(C::Connection)),
         ],
         Menu::Help => &[
-            A("Documentation", "F1", None),
+            A("Documentation", "F1", Some(C::Aid(Aid::Node))),
             A("Keyboard Shortcuts…", "", None),
             A("Report Issue…", "", None),
-            A("About Frameworks…", "", Some(C::About)),
-            A("Environment Info…", "", None),
+            A("About Frameworks…", "", Some(C::Aid(Aid::About))),
+            A("Environment Info…", "", Some(C::Aid(Aid::Environment))),
         ],
     }
 }

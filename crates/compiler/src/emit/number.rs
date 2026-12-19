@@ -8,7 +8,8 @@ use super::imports::{Imports, Need};
 use super::stmt::Cx;
 use crate::ir::{Arithmetic, Atom, Rounding, Rvalue, Ty};
 use crate::live::Set;
-use visual::graph::Relation;
+use crate::origin::SiteId;
+use visual::graph::{Pin, Relation};
 
 /// The Rust that computes `value`, when it is a numeric operation.
 pub(super) fn number(
@@ -19,7 +20,11 @@ pub(super) fn number(
     site: u32,
 ) -> Option<String> {
     let read = |at: usize| cx.read(atoms, at, live);
-    let site = site.to_string();
+    let pin = match value {
+        Rvalue::Int(op, ..) | Rvalue::Float(op, ..) if divides(*op) => Pin::Right,
+        _ => Pin::Value,
+    };
+    let site = cx.blame(SiteId(site), pin);
     Some(match value {
         Rvalue::Int(op, _, _) => integer(uses, (*op, atoms), (&read(0), &read(1)), &site),
         Rvalue::Float(op, _, _) => float(uses, (*op, atoms), (&read(0), &read(1)), &site),
@@ -31,7 +36,7 @@ pub(super) fn number(
             };
             call(uses, verb, &[&read(0), &read(1), &read(2), &site])
         }
-        Rvalue::ToFloat(_) => [&read(0), " as f32"].concat(),
+        Rvalue::ToFloat(_) => [&read(0), " as f64"].concat(),
         Rvalue::ToInt(rounding, _) => {
             let rounded = match rounding {
                 Rounding::Truncate => ".trunc()",
@@ -53,6 +58,17 @@ pub(super) fn number(
             };
             ["(", &read(0), " ", sign, " ", &read(1), ")"].concat()
         }
+        Rvalue::Turns(..) => call(uses, "turns", &[&read(0), &read(1), &read(2), &site]),
+        Rvalue::Route(count, _) => {
+            uses.require(Need::Support);
+            let given: Vec<String> = (0..atoms.len()).map(read).collect();
+            let count = count.to_string();
+            ["support::route(", &count, ", ", &given.join(", "), ")"].concat()
+        }
+        Rvalue::Routed(_) => {
+            uses.require(Need::Support);
+            ["support::routed(", &read(0), ")"].concat()
+        }
         _ => return None,
     })
 }
@@ -71,6 +87,10 @@ fn is_float(cx: &Cx<'_>, atom: Option<&Atom>) -> bool {
     }
 }
 
+const fn divides(op: Arithmetic) -> bool {
+    matches!(op, Arithmetic::Divide | Arithmetic::Remainder)
+}
+
 /// Whether the divisor is a constant that needs no check: not zero and, for
 /// integers, not `-1` (`MIN / -1` overflows).
 fn safe_divisor(atom: Option<&Atom>) -> bool {
@@ -87,8 +107,7 @@ fn integer(
     (left, right): (&str, &str),
     site: &str,
 ) -> String {
-    let divides = matches!(op, Arithmetic::Divide | Arithmetic::Remainder);
-    if divides && safe_divisor(atoms.get(1)) {
+    if divides(op) && safe_divisor(atoms.get(1)) {
         let sign = if op == Arithmetic::Divide { "/" } else { "%" };
         return ["(", left, " ", sign, " ", right, ")"].concat();
     }
@@ -109,8 +128,7 @@ fn float(
     site: &str,
 ) -> String {
     let symbol = crate::verify::symbol(op);
-    let divides = matches!(op, Arithmetic::Divide | Arithmetic::Remainder);
-    if divides && !safe_divisor(atoms.get(1)) {
+    if divides(op) && !safe_divisor(atoms.get(1)) {
         let verb = if op == Arithmetic::Divide {
             "divide_float"
         } else {

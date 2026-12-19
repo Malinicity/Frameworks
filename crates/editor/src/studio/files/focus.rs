@@ -37,14 +37,26 @@ impl Dialog {
     /// take the ordinary widget focus and submit with Enter.
     fn controls(&self) -> Vec<Control> {
         match self {
-            Self::Browse(_) | Self::GraphName(_) | Self::Settings(_) => Vec::new(),
+            Self::Browse(_)
+            | Self::GraphName(_)
+            | Self::Settings(_)
+            | Self::Export(_)
+            | Self::Assets(_) => Vec::new(),
             Self::Confirm { .. }
             | Self::DeleteGraph { .. }
             | Self::Upgrade { .. }
             | Self::Impact { .. }
             | Self::Revert(_) => Vec::from([Control::Cancel, Control::Confirm]),
+            Self::Rows(sheet) if sheet.plan.is_none() => Vec::from([Control::Cancel]),
+            Self::Rows(_) => Vec::from([Control::Cancel, Control::Confirm]),
             Self::Unsaved { .. } | Self::Unproven { .. } => {
                 Vec::from([Control::Discard, Control::Cancel, Control::Confirm])
+            }
+            Self::Trust(question) if question.has_other_way() => {
+                Vec::from([Control::Discard, Control::Cancel, Control::Confirm])
+            }
+            Self::Trust(_) | Self::Migrate(_) | Self::Spread(_) | Self::Bridge(_) => {
+                Vec::from([Control::Cancel, Control::Confirm])
             }
             Self::Conflict { .. } | Self::Unverified { .. } => {
                 Vec::from([Control::Confirm, Control::Cancel, Control::SaveCopy])

@@ -2,24 +2,39 @@
 
 mod body;
 mod classes;
+mod collect;
+mod contents;
 mod contract;
+mod cross;
+pub(crate) use cross::crosses;
+mod engine;
+mod exported;
 mod facade;
 mod fold;
 mod frame;
 mod fuse;
 mod imports;
+mod lifecycle;
 mod names;
+mod native;
 mod number;
 mod positions;
+mod relied;
+mod remote;
+mod saves;
+mod serve;
+mod signals;
 mod stmt;
 mod stores;
 mod surface;
+mod timelines;
 mod ty;
 mod values;
 mod writer;
 
 pub use contract::{BoundaryType, Export};
 pub use positions::Position;
+pub use relied::{Contract, Declared, Kept, Relied, Seen, Sort};
 
 use crate::ir::Program;
 use crate::limits::OUTPUT;
@@ -29,21 +44,48 @@ use names::Names;
 use writer::Writer;
 
 /// The files every generated crate has.
-pub const SOURCES: [&str; 10] = [
+pub const SOURCES: [&str; 24] = [
     "Cargo.toml",
     "src/classes.rs",
     "src/collections.rs",
+    "src/construct.rs",
+    "src/contents.rs",
+    "src/cross.rs",
     "src/facade.rs",
     "src/functions.rs",
     "src/lib.rs",
     "src/native.rs",
+    "src/network.rs",
+    "src/numbers.rs",
+    "src/ongoing.rs",
+    "src/plan.rs",
+    "src/refs.rs",
+    "src/saves.rs",
+    "src/scenes.rs",
+    "src/space.rs",
     "src/support.rs",
+    "src/texts.rs",
+    "src/ties.rs",
+    "src/timelines.rs",
     "src/types.rs",
     "src/waits.rs",
 ];
 
 const SUPPORT: &str = include_str!("templates/support.rs.tmpl");
 const COLLECTIONS: &str = include_str!("templates/collections.rs.tmpl");
+const TEXTS: &str = include_str!("templates/texts.rs.tmpl");
+const CROSS: &str = include_str!("templates/cross.rs.tmpl");
+const NETWORK: &str = include_str!("templates/network.rs.tmpl");
+const PLAN: &str = include_str!("templates/plan.rs.tmpl");
+const NUMBERS: &str = include_str!("templates/numbers.rs.tmpl");
+const ONGOING: &str = include_str!("templates/ongoing.rs.tmpl");
+const REFS: &str = include_str!("templates/refs.rs.tmpl");
+const CONSTRUCT: &str = include_str!("templates/construct.rs.tmpl");
+const SAVES: &str = include_str!("templates/saves.rs.tmpl");
+const SCENES: &str = include_str!("templates/scenes.rs.tmpl");
+const SPACE: &str = include_str!("templates/space.rs.tmpl");
+const TIMELINES: &str = include_str!("templates/timelines.rs.tmpl");
+const TIES: &str = include_str!("templates/ties.rs.tmpl");
 const WAITING: &str = include_str!("templates/waits.rs.tmpl");
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -57,10 +99,14 @@ pub struct SourceFile {
 pub struct Generated {
     pub files: Vec<SourceFile>,
     pub map: Map,
+    /// Whether it works in the Godot editor and not in the game.
+    pub tools: bool,
     /// What the author should look at in a program that was accepted.
     pub warnings: Vec<crate::refusal::Warning>,
     /// What the built library registers with the engine.
     pub api: Vec<Export>,
+    /// What scenes, resources and scripts can name of that library.
+    pub contract: Contract,
     /// The documents of the compilation, the compiled one first.
     pub documents: Vec<u128>,
     /// Every declaration of those documents, by document and number.
@@ -82,11 +128,12 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
     let mut files = vec![
         file("src/support.rs", SUPPORT),
         file("src/collections.rs", COLLECTIONS),
+        file("src/texts.rs", TEXTS),
     ];
     // What is left of the bound on everything the writers hand out.
     let mut room = output;
     let whole = Origin::Glue {
-        document: first_document(program)?,
+        document: first_document(program),
         why: "generated source",
     };
     let mut types = Writer::new(files.len() as u32, room);
@@ -107,6 +154,7 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
         }
         types.close("}");
         types.line("");
+        numbered(&mut types, &names, item);
     }
     for item in &program.structures {
         types.block("#[derive(Clone, Debug, PartialEq)]");
@@ -127,6 +175,7 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
         types.close("}");
         types.line("");
     }
+    saves::write(&mut types, (program, &names))?;
     types.head("Structures and enumerations of the documents.");
     room = written(&types, room, &whole)?;
     files.push(SourceFile {
@@ -152,7 +201,7 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
     map.spans.extend(functions.spans);
     let class_index = crate::origin::number(files.len());
     let mut classes = Writer::new(class_index, room);
-    classes::write(&mut classes, program, &names, &needs)?;
+    classes::write(&mut classes, (program, &names, &needs))?;
     room = written(&classes, room, &whole)?;
     files.push(SourceFile {
         path: String::from("src/classes.rs"),
@@ -160,17 +209,39 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
     });
     map.spans.extend(classes.spans);
     let mut surface = Writer::new(crate::origin::number(files.len()), room);
-    facade::write(&mut surface, program, &names, &needs)?;
-    written(&surface, room, &whole)?;
+    facade::write(&mut surface, (program, &names, &needs))?;
+    room = written(&surface, room, &whole)?;
     files.push(SourceFile {
         path: String::from("src/facade.rs"),
         text: surface.text,
     });
     map.spans.extend(surface.spans);
+    let mut data = Writer::new(crate::origin::number(files.len()), room);
+    contents::write(&mut data, program, &names);
+    written(&data, room, &whole)?;
+    files.push(SourceFile {
+        path: String::from("src/contents.rs"),
+        text: data.text,
+    });
+    map.spans.extend(data.spans);
     files.push(file("src/native.rs", NATIVE));
     files.push(library(program));
     files.push(file("Cargo.toml", MANIFEST));
+    // A game plans nothing, and has nothing of the editor that would.
+    let plan = if program.tools { PLAN } else { UNPLANNED };
+    files.push(file("src/plan.rs", plan));
+    files.push(file("src/ties.rs", TIES));
+    files.push(file("src/timelines.rs", TIMELINES));
     files.push(file("src/waits.rs", WAITING));
+    files.push(file("src/cross.rs", CROSS));
+    files.push(file("src/numbers.rs", NUMBERS));
+    files.push(file("src/network.rs", NETWORK));
+    files.push(file("src/ongoing.rs", ONGOING));
+    files.push(file("src/refs.rs", REFS));
+    files.push(file("src/saves.rs", SAVES));
+    files.push(file("src/scenes.rs", SCENES));
+    files.push(file("src/construct.rs", CONSTRUCT));
+    files.push(file("src/space.rs", SPACE));
     let warnings = program
         .warnings
         .iter()
@@ -180,16 +251,42 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
     Ok(Generated {
         files,
         map,
+        tools: program.tools,
         warnings,
         api: contract::exports(program, &names),
+        contract: relied::contract(program, &names),
         documents: program.documents.clone(),
         declarations: declarations(program),
     })
 }
 
-fn first_document(program: &Program) -> Result<u128, Refusal> {
-    let first = program.documents.first().copied();
-    first.ok_or(Refusal::internal("a program without a document"))
+/// The number of each case, for the enumerations that cross to the engine.
+fn numbered(w: &mut Writer, names: &Names<'_>, item: &crate::ir::Enumeration) {
+    let name = names.enumeration(item.id);
+    w.open(&["impl crate::support::Numbered for ", &name, " {"].concat());
+    w.open("fn of(number: i64) -> Option<Self> {");
+    w.open("Some(match number {");
+    for case in &item.cases {
+        let number = case.discriminant.to_string();
+        let held = [&number, " => Self::", &names.case(item.id, case.id), ","];
+        w.line(&held.concat());
+    }
+    w.line("_ => return None,");
+    w.close("})");
+    w.close("}");
+    w.line("");
+    w.open("fn number(self) -> i64 {");
+    w.line("self as i64");
+    w.close("}");
+    w.close("}");
+    w.line("");
+}
+
+/// The document the whole program is spoken of by. The game of a project
+/// that only has tools is of none.
+fn first_document(program: &Program) -> u128 {
+    let first = program.documents.first();
+    first.map_or(0, |held| *held)
 }
 
 /// What is left of the output bound after `writer`, or its refusal.
@@ -216,6 +313,7 @@ fn declarations(program: &Program) -> Vec<(u128, u32)> {
 
 const LIB: &str = include_str!("templates/lib.rs.tmpl");
 const NATIVE: &str = include_str!("templates/native.rs.tmpl");
+const UNPLANNED: &str = "//! A game plans nothing.\n";
 const MANIFEST: &str = include_str!("templates/Cargo.toml.tmpl");
 
 /// The root of the crate. A module with nothing to show is not re-exported:
@@ -225,7 +323,7 @@ fn library(program: &Program) -> SourceFile {
     let exports = [
         (!program.functions.is_empty(), "pub use functions::*;\n"),
         (!program.classes.is_empty(), "pub use classes::*;\n"),
-        (true, "pub use support::{Fault, FaultKind, Ref};\n"),
+        (true, "pub use support::{Fault, FaultKind, Held, Ref};\n"),
         (types, "pub use types::*;\n"),
     ];
     let shown: String = exports

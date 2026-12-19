@@ -1,5 +1,6 @@
 use super::{A, C, D, Entry};
 use crate::graph::{CameraAction, ContextRequest, ContextTarget};
+use crate::studio::navigate::Go;
 use crate::studio::{DockTab, FrameAction, Message, Place, Studio, WireAct};
 
 fn place(request: ContextRequest) -> Place {
@@ -47,7 +48,11 @@ impl Studio {
                     D,
                     A("Frame All", "", Some(C::Camera(CameraAction::FrameAll))),
                     A("Validate Graph", "", Some(C::Validate)),
-                    D,
+                    A(
+                        "Add Bookmark…",
+                        "",
+                        Some(C::Go(Go::Mark(Some(request.position)))),
+                    ),
                     D,
                     D,
                     D,
@@ -57,7 +62,7 @@ impl Studio {
                     D,
                     D,
                 ];
-                5
+                6
             }
             ContextTarget::Frame(id) => {
                 entries = [

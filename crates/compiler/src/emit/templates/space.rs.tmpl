@@ -1,0 +1,256 @@
+//! Bodies, questions about the physics of the world, and lines drawn in it.
+//! The same code serves both worlds of the engine; only its classes differ.
+
+use crate::support::{Fault, FaultKind, Outcome, Ref, measured, resolve};
+use godot::classes::base_material_3d::{Flags, ShadingMode};
+use godot::classes::mesh::PrimitiveType;
+use godot::classes::{
+    CharacterBody2D, CharacterBody3D, CircleShape2D, CollisionObject2D, CollisionObject3D, Engine,
+    ImmediateMesh, Line2D, MeshInstance3D, Node, PhysicsDirectSpaceState2D,
+    PhysicsDirectSpaceState3D, PhysicsRayQueryParameters2D, PhysicsRayQueryParameters3D,
+    PhysicsShapeQueryParameters2D, PhysicsShapeQueryParameters3D, SphereShape3D,
+    StandardMaterial3D,
+};
+use godot::prelude::*;
+use std::cell::RefCell;
+
+/// Most things one overlap tells.
+const MOST: i32 = 32;
+
+fn fault(site: u32, kind: FaultKind) -> Fault {
+    Fault { site, kind }
+}
+
+/// The node that asks, once it may ask.
+fn asker(this: &Ref, site: u32) -> Outcome<Gd<Node>> {
+    let node = resolve::<Node>(this, site)?;
+    if Engine::singleton().is_in_physics_frame() {
+        Ok(node)
+    } else {
+        Err(fault(site, FaultKind::OutsidePhysics))
+    }
+}
+
+fn state_plane(node: &Gd<Node>) -> Option<Gd<PhysicsDirectSpaceState2D>> {
+    node.get_viewport()?.get_world_2d()?.get_direct_space_state()
+}
+
+fn state_solid(node: &Gd<Node>) -> Option<Gd<PhysicsDirectSpaceState3D>> {
+    node.get_viewport()?.find_world_3d()?.get_direct_space_state()
+}
+
+/// The layers of the mask: the engine has 32.
+fn layers(mask: i64, site: u32) -> Outcome<u32> {
+    u32::try_from(mask).map_err(|_| fault(site, FaultKind::OutOfRange))
+}
+
+fn single(value: f64, site: u32) -> Outcome<f32> {
+    crate::support::narrow(value, site)
+}
+
+/// The object an answer names.
+fn collider(answer: &VarDictionary) -> Ref {
+    let held = answer.get("collider");
+    Ref::from(held.and_then(|held| held.try_to::<Gd<Object>>().ok()))
+}
+
+type Sought = (bool, i64, Vec<Ref>);
+
+/// The things the answers name, those of the class the node asks for.
+fn touched(answers: &Array<VarDictionary>, known: impl Fn(&Ref) -> bool) -> Sought {
+    let count = answers.len();
+    let all = answers.iter_shared().map(|answer| collider(&answer));
+    let all = all.filter(|held| known(held)).collect();
+    (count > 0, i64::try_from(count).map_or(0, |count| count), all)
+}
+
+macro_rules! space {
+    (
+        $slide:ident $ray:ident $overlap:ident $state:ident $forget:ident $asked:ident
+        $vector:ident $body:ident $object:ident $query:ident $shapes:ident $round:ident
+    ) => {
+        /// The questions of this thread, asked again and again.
+        struct $asked {
+            ray: Gd<$query>,
+            shapes: Gd<$shapes>,
+            round: Gd<$round>,
+        }
+
+        thread_local! {
+            static $forget: RefCell<Option<$asked>> = const { RefCell::new(None) };
+        }
+
+        impl $asked {
+            fn new() -> Self {
+                let round = $round::new_gd();
+                let mut shapes = $shapes::new_gd();
+                shapes.set_shape(&round);
+                Self {
+                    ray: $query::new_gd(),
+                    shapes,
+                    round,
+                }
+            }
+
+            fn with<T>(ask: impl FnOnce(&mut Self) -> Outcome<T>) -> Outcome<T> {
+                $forget.with_borrow_mut(|held| ask(held.get_or_insert_with(Self::new)))
+            }
+
+            /// What an answer may not name: the object that asks, if it is a
+            /// thing of the world and asks for that.
+            fn skipped(node: &Gd<Node>, skips: bool) -> Array<Rid> {
+                let own = node.clone().try_cast::<$object>().ok();
+                let own = own.filter(|_| skips);
+                own.into_iter().map(|own| own.get_rid()).collect()
+            }
+        }
+
+        pub fn $slide(
+            this: &Ref,
+            velocity: &$vector,
+            site: u32,
+        ) -> Outcome<($vector, bool, i64)> {
+            let mut body = resolve::<$body>(this, site)?;
+            body.set_velocity(*velocity);
+            let is_touching = body.move_and_slide();
+            if !body.is_instance_valid() {
+                return Ok(($vector::ZERO, is_touching, 0));
+            }
+            let left = measured(body.get_velocity(), site)?;
+            let count = i64::from(body.get_slide_collision_count());
+            Ok((left, is_touching, count))
+        }
+
+        pub fn $ray(
+            (this, from, to, mask, areas, skips): (&Ref, &$vector, &$vector, &i64, &bool, &bool),
+            known: impl Fn(&Ref) -> bool,
+            site: u32,
+        ) -> Outcome<(bool, $vector, $vector, Ref)> {
+            let node = asker(this, site)?;
+            let mut state = $state(&node).ok_or(fault(site, FaultKind::Null))?;
+            let mask = layers(*mask, site)?;
+            $asked::with(|asked| {
+                let query = &mut asked.ray;
+                query.set_from(*from);
+                query.set_to(*to);
+                query.set_collision_mask(mask);
+                query.set_collide_with_areas(*areas);
+                query.set_exclude(&$asked::skipped(&node, *skips));
+                let answer = state.intersect_ray(&*query);
+                if answer.is_empty() {
+                    return Ok((false, $vector::ZERO, $vector::ZERO, Ref::null()));
+                }
+                let part = |name: &str| {
+                    let held = answer.get(name);
+                    let held = held.and_then(|held| held.try_to::<$vector>().ok());
+                    measured(held.ok_or(fault(site, FaultKind::WrongType))?, site)
+                };
+                let found = collider(&answer);
+                let found = if known(&found) { found } else { Ref::null() };
+                Ok((true, part("position")?, part("normal")?, found))
+            })
+        }
+
+        pub fn $overlap(
+            (this, center, radius, mask, areas, skips): (
+                &Ref,
+                &$vector,
+                &f64,
+                &i64,
+                &bool,
+                &bool,
+            ),
+            known: impl Fn(&Ref) -> bool,
+            site: u32,
+        ) -> Outcome<Sought> {
+            let node = asker(this, site)?;
+            let mut state = $state(&node).ok_or(fault(site, FaultKind::Null))?;
+            let (mask, radius) = (layers(*mask, site)?, single(*radius, site)?);
+            $asked::with(|asked| {
+                asked.round.set_radius(radius.max(0.0));
+                let query = &mut asked.shapes;
+                query.set_transform(space!(at $vector center));
+                query.set_collision_mask(mask);
+                query.set_collide_with_areas(*areas);
+                query.set_exclude(&$asked::skipped(&node, *skips));
+                let answers = state.intersect_shape_ex(&*query).max_results(MOST).done();
+                Ok(touched(&answers, known))
+            })
+        }
+    };
+    (at Vector2 $center:ident) => {
+        Transform2D::from_angle_origin(0.0, *$center)
+    };
+    (at Vector3 $center:ident) => {
+        Transform3D::new(Basis::IDENTITY, *$center)
+    };
+}
+
+space!(
+    slide_plane ray_plane overlap_plane state_plane ASKED_PLANE AskedPlane
+    Vector2 CharacterBody2D CollisionObject2D PhysicsRayQueryParameters2D
+    PhysicsShapeQueryParameters2D CircleShape2D
+);
+space!(
+    slide_solid ray_solid overlap_solid state_solid ASKED_SOLID AskedSolid
+    Vector3 CharacterBody3D CollisionObject3D PhysicsRayQueryParameters3D
+    PhysicsShapeQueryParameters3D SphereShape3D
+);
+
+/// Give the questions back to the engine, while it is still there.
+pub fn forget() {
+    ASKED_PLANE.with_borrow_mut(|held| *held = None);
+    ASKED_SOLID.with_borrow_mut(|held| *held = None);
+}
+
+/// Put what shows a line in the world of `this`, for some seconds.
+fn shown(this: &Gd<Node>, line: &Gd<Node>, seconds: f64) {
+    let (Some(tree), Some(mut world)) = (this.get_tree_or_null(), this.get_viewport()) else {
+        line.clone().free();
+        return;
+    };
+    world.call_deferred("add_child", &[line.to_variant()]);
+    let mut timer = tree.clone().create_timer(seconds.max(0.0));
+    timer.connect("timeout", &line.callable("queue_free"));
+}
+
+pub fn line_plane(
+    (this, from, to, color, width, seconds): (&Ref, &Vector2, &Vector2, &Color, &f64, &f64),
+    site: u32,
+) -> Outcome<()> {
+    if !cfg!(debug_assertions) {
+        return Ok(());
+    }
+    let this = resolve::<Node>(this, site)?;
+    let mut line = Line2D::new_alloc();
+    line.add_point(*from);
+    line.add_point(*to);
+    line.set_default_color(*color);
+    line.set_width(single(*width, site)?);
+    line.set_z_index(i32::from(i16::MAX / 8));
+    shown(&this, &line.upcast(), *seconds);
+    Ok(())
+}
+
+pub fn line_solid(
+    (this, from, to, color, seconds): (&Ref, &Vector3, &Vector3, &Color, &f64),
+    site: u32,
+) -> Outcome<()> {
+    if !cfg!(debug_assertions) {
+        return Ok(());
+    }
+    let this = resolve::<Node>(this, site)?;
+    let mut paint = StandardMaterial3D::new_gd();
+    paint.set_shading_mode(ShadingMode::UNSHADED);
+    paint.set_albedo(*color);
+    paint.set_flag(Flags::DISABLE_DEPTH_TEST, true);
+    let mut mesh = ImmediateMesh::new_gd();
+    mesh.surface_begin_ex(PrimitiveType::LINES).material(&paint).done();
+    mesh.surface_add_vertex(*from);
+    mesh.surface_add_vertex(*to);
+    mesh.surface_end();
+    let mut line = MeshInstance3D::new_alloc();
+    line.set_mesh(&mesh);
+    shown(&this, &line.upcast(), *seconds);
+    Ok(())
+}

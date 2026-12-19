@@ -1,5 +1,6 @@
 //! Taking a request: everything it depends on is resolved and copied here, once.
 
+use super::compile::{Asked, Open};
 use super::request::{Destination, Request, Settings};
 use super::timing::Timed;
 use super::worker::{self, Native};
@@ -18,6 +19,15 @@ impl Studio {
     }
 
     pub(super) fn start(&mut self, native: bool) -> Task<Message> {
+        if native && let Some(project) = self.stranger() {
+            let then = if self.run.waiting() {
+                self.run.give_up();
+                Message::Run(crate::studio::run::Msg::Start)
+            } else {
+                Message::Build(Msg::Build)
+            };
+            return self.ask_trust(project, then, None);
+        }
         let Some(work) = self.admit(native) else {
             return Task::none();
         };
@@ -38,13 +48,16 @@ impl Studio {
     fn settings_now(&self, root: &std::path::Path) -> Result<Settings, String> {
         let engine = project::engine(self.prefs.engine.as_deref()).map_err(String::from)?;
         let engine = std::path::absolute(engine).map_err(|error| error.to_string())?;
-        let destination = if self.run.waiting() {
-            let state = root.parent().ok_or("There is no state folder to run in")?;
-            let game = project::game(self.prefs.project.as_deref(), state.join("sandbox"))?;
-            let dir = std::path::absolute(game.dir()).map_err(|error| error.to_string())?;
-            Destination::Run(game.at(dir))
-        } else {
-            Destination::BuildOnly
+        let state = root.parent().ok_or("There is no state folder to run in")?;
+        let game = project::game(self.prefs.project.as_deref(), state.join("sandbox"))?;
+        let dir = std::path::absolute(game.dir()).map_err(|error| error.to_string())?;
+        let destination = match game {
+            game if self.run.waiting() => match game.lacks() {
+                Some(why) => return Err(String::from(why)),
+                None => Destination::Run(game.at(dir)),
+            },
+            project::Game::Own(_) => Destination::Install(game.at(dir)),
+            project::Game::Sandbox(_) => Destination::BuildOnly,
         };
         Ok(Settings {
             profile: self.build.profile,
@@ -99,29 +112,38 @@ impl Studio {
         } else {
             (None, None)
         };
-        let Some(source) = self.workspace.source() else {
+        let folder = self.project_folder();
+        let Some(source) = self.workspace.source(folder.as_ref()) else {
             let why = "Two open documents have the identity of one that is imported";
             self.refuse_request(String::from(why));
             return None;
         };
-        let mut documents = Vec::new();
-        for key in source.keys() {
-            let taken = self
-                .workspace
-                .get(key)
-                .map(|document| document.authoring().snapshot());
-            match taken {
-                Some(Ok(data)) => documents.push((key, data)),
-                Some(Err(error)) => {
-                    self.refuse_request(error.message().to_owned());
-                    return None;
-                }
-                None => {
-                    self.refuse_request(String::from("The document is not open"));
-                    return None;
-                }
+        let open: Result<Vec<Open>, &'static str> = source
+            .keys()
+            .map(|key| {
+                let held = self.workspace.get(key).ok_or("The document is not open")?;
+                let data = held.authoring().snapshot();
+                Ok(Open {
+                    key,
+                    path: held.path().map(std::path::Path::to_path_buf),
+                    name: held.name().to_owned(),
+                    data: data.map_err(|error| error.message())?,
+                })
+            })
+            .collect();
+        let asked = match open {
+            Ok(open) => Asked {
+                root: source.root(),
+                open,
+                whole: source.folder().is_some(),
+                folder,
+                reference: self.reference.shared(),
+            },
+            Err(why) => {
+                self.refuse_request(String::from(why));
+                return None;
             }
-        }
+        };
         let Some(token) = self.build.token.checked_add(1) else {
             self.refuse_request(String::from("No more requests can be numbered"));
             return None;
@@ -136,8 +158,7 @@ impl Studio {
         let cancel = Arc::new(AtomicBool::new(false));
         let work = Work {
             token,
-            root: source.root(),
-            documents,
+            asked,
             native,
             cancel: Arc::clone(&cancel),
         };

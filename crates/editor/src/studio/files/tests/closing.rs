@@ -1,6 +1,7 @@
 //! Closing tabs, documents and the application with unsaved changes.
 
 use super::*;
+use crate::studio::files::GraphCommand;
 
 #[test]
 fn closing_a_dirty_document_offers_cancel_discard_and_save() -> Outcome {
@@ -40,10 +41,11 @@ fn closing_a_dirty_document_offers_cancel_discard_and_save() -> Outcome {
 #[test]
 fn closing_one_of_several_tabs_keeps_the_document_open() -> Outcome {
     let mut editor = Editor::new()?;
-    let event = editor.studio.workspace.active;
-    editor.add();
-    editor.send(Message::OpenGraph(editor.studio.workspace.tab(0, 1)));
-    editor.send(Message::CloseGraph(event));
+    let first = editor.studio.workspace.active;
+    editor.act(Action::Graph(GraphCommand::New));
+    editor.act(Action::Name(String::from("Second")));
+    editor.act(Action::Submit);
+    editor.send(Message::CloseGraph(first));
     assert!(editor.dialog().is_none());
     assert_eq!(editor.studio.workspace.tabs().len(), 1);
     assert!(editor.dirty());
@@ -178,13 +180,15 @@ fn messages_for_a_closed_document_cannot_reach_another_one() -> Outcome {
 #[test]
 fn the_clipboard_crosses_documents() -> Outcome {
     let mut editor = Editor::new()?;
+    editor.command(F::New);
+    editor.add();
+    editor.send(Message::Add(Kind::Print));
     editor.send(Message::SelectAll);
     editor.send(Message::Copy);
     editor.command(F::New);
     assert_eq!(editor.nodes(), 0);
     editor.send(Message::Paste(None));
-    assert_eq!(editor.nodes(), 7);
-    assert_eq!(editor.studio.session().graph().edges().count(), 8);
+    assert_eq!(editor.nodes(), 2);
     Ok(())
 }
 

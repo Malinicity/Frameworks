@@ -4,13 +4,16 @@ mod alias;
 mod disk;
 pub mod draft;
 pub mod journal;
+pub mod migration;
 pub mod preferences;
 pub mod recent;
 #[cfg(test)]
 pub(crate) mod tests;
 
 pub use alias::{Alias, compare as compare_files};
-pub use disk::{Disk, Failed, Fs, Published, Warning, admit_format, load, observe, publish};
+pub use disk::{
+    Disk, Failed, Fs, Published, Warning, admit_format, classify, load, observe, publish,
+};
 
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};

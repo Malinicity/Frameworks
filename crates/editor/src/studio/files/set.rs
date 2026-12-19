@@ -74,7 +74,10 @@ fn run(journals: &Path, members: &[Member], jobs: Vec<Job>) -> SetResult {
 impl Studio {
     /// Start publishing every modified document that has a file as one set.
     /// `None` if fewer than two do: a single file needs no journal.
-    pub(super) fn save_set(&mut self) -> Option<Task<Message>> {
+    pub(in crate::studio) fn save_set(
+        &mut self,
+        takes_part: impl Fn(u64) -> bool,
+    ) -> Option<Task<Message>> {
         let journals = self.files.journals.clone()?;
         let mut members = Vec::new();
         let mut jobs = Vec::new();
@@ -83,6 +86,9 @@ impl Studio {
                 continue;
             };
             let key = document.key();
+            if !takes_part(key) {
+                continue;
+            }
             if document.unverified().is_some() || self.files.is_saving(key) {
                 continue;
             }

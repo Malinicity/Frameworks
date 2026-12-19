@@ -325,7 +325,7 @@ fn what_self_wrote_proves_nothing_about_the_object_a_member_is_read_from() -> Ou
 fn a_connected_target_is_written_in_schema_seven_and_read_back() -> Outcome {
     let mut fixture = Fixture::new()?;
     let stats = class(&mut fixture, "Stats")?;
-    let health = member(&mut fixture, stats, DataType::Float)?;
+    let health = member(&mut fixture, stats, DataType::Integer)?;
     let held = object(&mut fixture, stats)?;
     let read = fixture.place(Kind::Get(health))?;
     let before = fixture.snapshot()?.schema();

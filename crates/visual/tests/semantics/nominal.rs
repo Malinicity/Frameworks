@@ -7,7 +7,7 @@ use visual::document::{decode, encode};
 use visual::graph::{DataType, Edit, GraphError, Kind, Literal, Pin, SymbolId};
 use visual::semantic::{Scope, SymbolError};
 
-/// `DamageInfo { amount: f32, critical: bool }` and a graph that makes one and
+/// `DamageInfo { amount: f64, critical: bool }` and a graph that makes one and
 /// reads both fields back.
 fn damage() -> Result<(Fixture, SymbolId), Box<dyn std::error::Error>> {
     let mut fixture = Fixture::new()?;
@@ -357,7 +357,7 @@ fn nominal_declarations_survive_writing_and_reading() -> Outcome {
     let (mut fixture, info) = damage()?;
     fixture.place(Kind::Make(info))?;
     let text = encode(&fixture.snapshot()?).map_err(|e| e.problem.message())?;
-    assert!(text.starts_with("frameworks-document 4"));
+    assert!(text.starts_with("frameworks-document 8"));
     let data = decode(&text).map_err(|e| e.problem.message())?;
     assert_eq!(data, fixture.snapshot()?);
     let again = encode(&data).map_err(|e| e.problem.message())?;

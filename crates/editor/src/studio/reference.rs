@@ -1,0 +1,367 @@
+//! What the engine in use offers: kept in memory once, searched as the author
+//! types, and asked of the engine again only when the author says so.
+
+mod drift;
+mod pick;
+mod scripts;
+#[cfg(test)]
+pub(super) mod tests;
+
+pub(super) use pick::{Pick, Seen, picks};
+pub(super) use scripts::Reading;
+
+use super::build::spawn;
+use super::{Message, Studio};
+use iced::Task;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use visual::authoring::{Refactor, Use};
+use visual::catalog::{Catalog, Index};
+use visual::graph::{Position, SymbolId};
+
+/// A catalog with its index.
+pub struct Held {
+    pub(super) catalog: Catalog,
+    pub(super) index: Index,
+    /// Whether it is of the engine in use, and not of one used before.
+    current: bool,
+    /// What is known of the project besides.
+    pub(super) reading: Reading,
+    /// The input actions of the project, as they were then.
+    pub(super) actions: Vec<String>,
+}
+
+#[derive(Clone)]
+pub struct Shared(Arc<Held>);
+
+impl std::fmt::Debug for Shared {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.0.catalog.engine())
+    }
+}
+
+impl Shared {
+    pub(super) fn new(catalog: Catalog, current: bool, reading: Reading) -> Self {
+        let index = Index::of(&catalog);
+        Self(Arc::new(Held {
+            catalog,
+            index,
+            current,
+            reading,
+            actions: Vec::new(),
+        }))
+    }
+
+    /// The same with the input actions of the project in `folder`. One that
+    /// cannot be read offers none, and building says why.
+    fn within(self, folder: Option<&super::build::project::Folder>) -> Self {
+        let known = folder.and_then(|folder| builder::actions(folder.path()).ok());
+        match (Arc::try_unwrap(self.0), known) {
+            (Ok(held), Some(actions)) => Self(Arc::new(Held { actions, ..held })),
+            (Ok(held), None) => Self(Arc::new(held)),
+            (Err(shared), _) => Self(shared),
+        }
+    }
+
+    pub(super) fn catalog(&self) -> &Catalog {
+        &self.0.catalog
+    }
+
+    /// The same, when it is of the engine in use.
+    pub(super) fn exact(&self) -> Option<&Catalog> {
+        self.0.current.then_some(&self.0.catalog)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum Msg {
+    /// Ask the engine to describe itself and what the project adds to it.
+    Sync,
+    /// Take the members the document in front uses as the engine states them
+    /// now.
+    Update,
+    /// Ask it to describe itself only, without starting the project.
+    Engine,
+    Cancel,
+    Taken(u64, Result<Option<Shared>, String>),
+    /// Use what the palette shows at this place.
+    Pick(usize),
+    /// Show the palette with this typed in it.
+    Find(String),
+    /// Type into the search of the choices of a wire.
+    Seek(String),
+    /// Leave those choices.
+    Leave,
+}
+
+#[derive(Default)]
+pub(super) struct State {
+    held: Option<Shared>,
+    token: u64,
+    cancel: Option<Arc<AtomicBool>>,
+    /// Whether the engine itself is being asked, and not what was kept of it.
+    asking: bool,
+    /// What the palette found for what is typed.
+    pub picks: Vec<Pick>,
+    /// Why the engine did not answer the last time.
+    pub failed: Option<String>,
+    /// The project what is held was read for.
+    project: Option<PathBuf>,
+}
+
+impl State {
+    #[cfg(test)]
+    pub fn know(&mut self, held: Shared) {
+        self.held = Some(held);
+    }
+
+    pub fn held(&self) -> Option<&Held> {
+        self.held.as_ref().map(|held| &*held.0)
+    }
+
+    /// The catalog, for work away from the interface.
+    pub fn shared(&self) -> Option<Shared> {
+        self.held.clone()
+    }
+
+    pub const fn busy(&self) -> bool {
+        self.cancel.is_some() && self.asking
+    }
+
+    fn begin(&mut self) -> (u64, Arc<AtomicBool>) {
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.token = self.token.wrapping_add(1);
+        if let Some(before) = self.cancel.replace(Arc::clone(&cancel)) {
+            before.store(true, Ordering::Release);
+        }
+        (self.token, cancel)
+    }
+
+    /// What the palette says about where its entries come from.
+    pub fn told(&self) -> &'static str {
+        match self.held() {
+            _ if self.busy() => "Asking the engine what it offers…",
+            None => "Engine members: Tools · Sync Project Catalog",
+            Some(held) if held.current => held.reading.told(),
+            Some(_) => "Engine members of another engine · sync to update",
+        }
+    }
+}
+
+/// What is known of the engine and of the project in `folder`, for a build
+/// nobody looks at.
+pub(super) fn offered(
+    root: &std::path::Path,
+    engine: &std::path::Path,
+    folder: &super::build::project::Folder,
+    cancel: &AtomicBool,
+) -> Option<Shared> {
+    let held = builder::stored(root, Some(engine), cancel)?;
+    let (catalog, reading) = scripts::kept(root, Some(folder), held.catalog);
+    Some(Shared::new(catalog, held.current, reading))
+}
+
+impl Studio {
+    /// Read the catalog kept from before. No engine is asked to describe
+    /// itself.
+    pub(super) fn load_reference(&mut self) -> Task<Message> {
+        self.reference.project.clone_from(&self.prefs.project);
+        let project = self.project_folder();
+        self.reference.asking = false;
+        self.fetch(move |root, engine, cancel| {
+            let held = builder::stored(root, engine, cancel);
+            Ok(held.map(|held| {
+                let (catalog, reading) = scripts::kept(root, project.as_ref(), held.catalog);
+                Shared::new(catalog, held.current, reading).within(project.as_ref())
+            }))
+        })
+    }
+
+    /// Read again what was kept when another project is chosen.
+    pub(super) fn follow_reference(&mut self) -> Task<Message> {
+        if self.reference.project == self.prefs.project || self.reference.busy() {
+            return Task::none();
+        }
+        self.load_reference()
+    }
+
+    fn sync_reference(&mut self, whole: bool) -> Task<Message> {
+        if self.reference.busy() {
+            self.status = "The engine is already being asked";
+            return Task::none();
+        }
+        if whole && let Some(project) = self.stranger() {
+            let ask = |message| Message::Reference(message);
+            return self.ask_trust(project, ask(Msg::Sync), Some(ask(Msg::Engine)));
+        }
+        self.status = "Asking the engine what it offers…";
+        self.reference.failed = None;
+        self.reference.asking = true;
+        let project = self.project_folder();
+        let ours = whole.then(|| self.ours());
+        self.fetch(move |root, engine, cancel| {
+            let catalog = builder::refresh(root, engine, cancel);
+            let catalog = catalog.map_err(|error| error.to_string())?;
+            let (catalog, reading) = match (&project, ours) {
+                (Some(folder), Some(ours)) => {
+                    scripts::read(root, engine, (folder, ours), catalog, cancel)
+                }
+                _ => scripts::kept(root, project.as_ref(), catalog),
+            };
+            let held = Shared::new(catalog, true, reading);
+            Ok(Some(held.within(project.as_ref())))
+        })
+    }
+
+    fn fetch(
+        &mut self,
+        job: impl FnOnce(
+            &std::path::Path,
+            Option<&std::path::Path>,
+            &AtomicBool,
+        ) -> Result<Option<Shared>, String>
+        + Send
+        + 'static,
+    ) -> Task<Message> {
+        let Some(root) = self.build.store.clone() else {
+            return Task::none();
+        };
+        let engine = self.prefs.engine.clone();
+        let engine = engine.or_else(|| {
+            std::env::var_os(super::run::project::ENGINE).map(std::path::PathBuf::from)
+        });
+        let (token, cancel) = self.reference.begin();
+        spawn(
+            move || job(&root, engine.as_deref(), &cancel),
+            move |answer| {
+                let answer = answer.map_err(str::to_owned).and_then(|held| held);
+                Message::Reference(Msg::Taken(token, answer))
+            },
+        )
+    }
+
+    pub(super) fn reference(&mut self, message: Msg) -> Task<Message> {
+        match message {
+            Msg::Sync => return self.sync_reference(true),
+            Msg::Engine => return self.sync_reference(false),
+            Msg::Update => return self.update_members(),
+            Msg::Cancel => {
+                if let Some(cancel) = &self.reference.cancel {
+                    cancel.store(true, Ordering::Release);
+                }
+            }
+            Msg::Taken(token, answer) if token == self.reference.token => {
+                let asked = std::mem::take(&mut self.reference.asking);
+                self.reference.cancel = None;
+                match answer {
+                    Ok(Some(held)) => {
+                        self.reference.held = Some(held);
+                        if asked {
+                            self.status = "The catalog of the engine is up to date";
+                        }
+                        self.seek_palette();
+                        self.seek_offer(None);
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        self.status = "The engine could not describe itself";
+                        self.reference.failed = Some(error);
+                    }
+                }
+            }
+            Msg::Taken(..) => {}
+            Msg::Pick(at) => {
+                let position = self.add_position.take();
+                if at < self.reference.picks.len() {
+                    let pick = self.reference.picks.swap_remove(at);
+                    self.take_pick(pick, position, None);
+                }
+                self.seek_palette();
+            }
+            Msg::Find(text) => {
+                self.search = text;
+                self.seek_palette();
+                return self.update(Message::FocusPalette);
+            }
+            Msg::Seek(text) => self.seek_offer(Some(text)),
+            Msg::Leave => self.offer = None,
+        }
+        Task::none()
+    }
+
+    /// The class the graph in front runs as an instance of.
+    pub(super) fn writing(&self) -> Option<SymbolId> {
+        let document = self.workspace.document()?;
+        let symbols = document.authoring().symbols();
+        let home = symbols.home(self.workspace.active.graph());
+        symbols.function_of(home)?.owner
+    }
+
+    /// Find again what the palette shows of the engine.
+    pub(super) fn seek_palette(&mut self) {
+        let found = match (self.reference.held(), self.authoring()) {
+            (Some(held), Some(authoring)) if !self.search.trim().is_empty() => {
+                let seen = Seen {
+                    symbols: authoring.symbols(),
+                    writing: self.writing(),
+                    inspected: self.declarations.selected(),
+                    wire: None,
+                };
+                picks(held, &seen, &self.search)
+            }
+            _ => Vec::new(),
+        };
+        self.reference.picks = found;
+    }
+
+    /// Do what `pick` says: place a node, replace a function or take a class.
+    pub(super) fn take_pick(
+        &mut self,
+        pick: Pick,
+        position: Option<Position>,
+        wire: Option<(visual::graph::Endpoint, bool)>,
+    ) {
+        let graph = self.workspace.active.graph();
+        let refactor = match pick.deed {
+            pick::Deed::Refused(reason) => {
+                self.status = reason;
+                return;
+            }
+            pick::Deed::Use(offer, usage) => {
+                let position = match position {
+                    Some(position) => position,
+                    None => self.next_position(visual::graph::Kind::Branch),
+                };
+                Refactor::Use(Box::new(Use {
+                    offer: *offer,
+                    usage,
+                    graph,
+                    position,
+                    wire,
+                }))
+            }
+            pick::Deed::Refactor(refactor) => {
+                if let Some(symbol) = self.refactor(&refactor, "Change applied") {
+                    self.declarations.select(Some(symbol));
+                }
+                return;
+            }
+        };
+        let key = self.workspace.active.document();
+        let planned = self.workspace.document().map(|held| held.plan(&refactor));
+        let done = match planned {
+            Some(Ok(plan)) => self.workspace.commit(key, plan),
+            Some(Err(error)) => Err(error),
+            None => return,
+        };
+        match done {
+            Ok(made) => {
+                self.status = "Node added";
+                self.refresh_selection();
+                self.select(made.node);
+            }
+            Err(error) => self.status = error.message(),
+        }
+    }
+}

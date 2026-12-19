@@ -4,6 +4,7 @@ use super::transaction::Step;
 use super::{RESOURCE, extension_text, install, install_with, registered};
 use crate::manifest::{self, Manifest, Part};
 use crate::store::{Generation, Profile};
+use compiler::Contract;
 use std::cell::Cell;
 use std::fs;
 use std::io;
@@ -218,7 +219,7 @@ fn project_replacement_is_rejected_and_the_session_owns_its_lock() -> Outcome {
     fs::write(original.join("project.godot"), settings)?;
     let game = super::Project::capture(&original)?;
     let built = generation(&root.join("store"), 1, b"library")?;
-    let run = || super::install_for_run(&built, game.dir(), Some(&game));
+    let run = || super::install_for_run(&built, game.dir(), Some(&game), &Contract::default());
     let moved = root.join("away");
     fs::rename(&original, &moved)?;
     assert!(run().is_err());

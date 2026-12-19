@@ -1,19 +1,29 @@
 //! Diagnostics of the document in front and references of the inspected
 //! declaration, as dock listings that lead to the node they describe.
 
-use crate::studio::declare::Act;
+use crate::studio::declare::{Act, full_name};
 use crate::studio::view::flat;
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{column, container, row, scrollable, text};
 use iced::{Element, Fill};
-use visual::authoring::{Authoring, Severity};
+use visual::authoring::{Authoring, Diagnostic, Severity};
 use visual::document::GraphId;
 
 fn graph_name(authoring: &Authoring, graph: Option<GraphId>) -> &str {
     match graph.and_then(|graph| authoring.name(graph)) {
         Some(name) => name,
         None => "Document",
+    }
+}
+
+/// What a finding is about: a declaration, or the graph of a node.
+fn subject(authoring: &Authoring, finding: &Diagnostic) -> String {
+    let declared = finding.symbol.filter(|_| finding.node.is_none());
+    let named = declared.and_then(|id| full_name(authoring, id));
+    match named {
+        Some(name) => name,
+        None => String::from(graph_name(authoring, Some(finding.graph))),
     }
 }
 
@@ -49,7 +59,7 @@ impl Studio {
                             .clip(true)
                     )
                     .width(Fill),
-                    text(graph_name(authoring, Some(finding.graph)))
+                    text(subject(authoring, finding))
                         .size(11)
                         .color(theme::colors().muted),
                 ]

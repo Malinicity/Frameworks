@@ -6,12 +6,15 @@
 //! [`Conflict`] for a person to decide. It produces a document; publishing it
 //! is the authority's business.
 
+mod natives;
 mod rebase;
 mod subjects;
 
 pub use subjects::Subject;
 
 use super::{DocumentData, GraphId};
+use crate::semantic::share;
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use subjects::{Parts, Value, ends, put_together, take_apart};
 
@@ -150,8 +153,15 @@ impl Proposal {
         if base.id != local.id || base.id != external.id {
             return Err(MergeError::DifferentDocument);
         }
-        let external = rebase::rebased(base, local, external)?;
-        let (base, ours, theirs) = (take_apart(base), take_apart(local), take_apart(&external));
+        let mut external = rebase::rebased(base, local, external)?;
+        let mut local = local.clone();
+        natives::united(&base.symbols, &mut local, &mut external);
+        let mut base = Cow::Borrowed(base);
+        let newer = [&local, &external].map(|held| &held.symbols.unknown);
+        if newer.iter().any(|held| **held != base.symbols.unknown) {
+            share(&mut [base.to_mut(), &mut local, &mut external]);
+        }
+        let (base, ours, theirs) = (take_apart(&base), take_apart(&local), take_apart(&external));
         let local_changes = compare(&base, &ours);
         let external_changes = compare(&base, &theirs);
         let mut conflicts: Vec<Conflict> = Vec::new();
@@ -174,7 +184,7 @@ impl Proposal {
             }
         }
         let mut proposal = Self {
-            local: local.clone(),
+            local,
             external,
             base,
             ours,

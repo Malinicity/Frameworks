@@ -13,7 +13,6 @@ pub use visual::authoring::{Editing, StructureError, Version};
 use visual::document::GraphId;
 use visual::graph::{GraphError, Revision, Session};
 
-use visual::authoring::HISTORY_RESERVE;
 pub(super) use visual::authoring::NODE_RESERVE;
 /// Documents that can be open at once.
 pub(super) const MAX_DOCUMENTS: usize = 32;
@@ -63,7 +62,7 @@ impl Workspace {
             untitled: 0,
         };
         let key = workspace.allocate()?;
-        workspace.insert(sample::document(key)?);
+        workspace.insert(Document::sample(key)?);
         Ok(workspace)
     }
 
@@ -93,7 +92,7 @@ impl Workspace {
     pub fn create_sample(&mut self) -> Result<(), GraphError> {
         self.admit_document()?;
         let key = self.allocate()?;
-        self.insert(sample::document(key)?);
+        self.insert(Document::sample(key)?);
         Ok(())
     }
 
@@ -207,7 +206,10 @@ impl Workspace {
 
     /// Begin one edit of the active graph.
     pub fn edit(&mut self) -> Result<Editing<'_>, GraphError> {
-        let tab = self.active;
+        self.edit_in(self.active)
+    }
+
+    pub(super) fn edit_in(&mut self, tab: GraphTab) -> Result<Editing<'_>, GraphError> {
         let document = self.get_mut(tab.document);
         Ok(document.ok_or(GraphError::StaleRevision)?.edit(tab.graph))
     }
@@ -319,12 +321,6 @@ impl Workspace {
     pub fn revision(&self) -> u64 {
         self.document()
             .map_or(0, |document| document.revision(self.active.graph))
-    }
-
-    /// True while the active graph is the unmodified event graph of the sample.
-    pub fn is_pristine_sample(&self) -> bool {
-        self.document()
-            .is_some_and(|document| document.is_pristine_sample(self.active.graph))
     }
 
     pub fn tabs(&self) -> &[GraphTab] {

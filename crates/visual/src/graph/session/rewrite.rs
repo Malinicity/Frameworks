@@ -34,6 +34,9 @@ pub(crate) struct Rewrite {
     pub literals: Vec<(NodeId, Literal)>,
     /// Comment frames around inserted nodes.
     pub frames: FramePaste,
+    /// Nodes that leave, each with the index of the inserted one that takes
+    /// its place in the comment frames it was in.
+    pub heirs: Vec<(NodeId, usize)>,
 }
 
 /// A rewrite with everything that can fail about it already done. Publishing
@@ -118,7 +121,8 @@ impl Session {
             alternate: None,
         }));
         nodes.extend(rewrite.delete.iter().map(|id| (*id, None)));
-        let frames = self.pasted_frames(&rewrite.frames, &inserted, revision)?;
+        let mut frames = self.pasted_frames(&rewrite.frames, &inserted, revision)?;
+        frames.extend(self.inherited_frames(&rewrite.heirs, &inserted)?);
         Ok(Staged {
             frames,
             change: Change::GroupPresence {
@@ -164,7 +168,8 @@ impl Session {
         };
         let mut changed = false;
         for node in self.graph.nodes.iter_mut().flatten() {
-            if !node.kind.is_resolved() {
+            // What is not known has only the ports its connections gave it.
+            if !node.kind.is_resolved() || matches!(node.kind, Kind::Unknown(_)) {
                 continue;
             }
             let Some(contract) = resolve(node.kind) else {

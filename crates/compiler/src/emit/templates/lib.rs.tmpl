@@ -4,12 +4,26 @@
 
 mod classes;
 pub mod collections;
+pub mod texts;
+mod construct;
+mod contents;
+mod cross;
 mod facade;
 mod functions;
 #[allow(unsafe_code)]
 mod native;
+mod network;
+mod numbers;
+mod ongoing;
+pub mod plan;
+mod refs;
+mod saves;
+mod scenes;
+mod space;
 pub mod support;
 mod types;
+mod ties;
+mod timelines;
 mod waits;
 
 // @exports
@@ -23,5 +37,13 @@ mod entry {
     struct Game;
 
     #[gdextension]
-    unsafe impl ExtensionLibrary for Game {}
+    unsafe impl ExtensionLibrary for Game {
+        fn on_stage_deinit(stage: InitStage) {
+            if stage == InitStage::Scene {
+                crate::support::forget_words();
+                crate::scenes::forget();
+                crate::space::forget();
+            }
+        }
+    }
 }

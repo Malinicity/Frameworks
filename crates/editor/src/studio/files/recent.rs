@@ -233,7 +233,7 @@ impl Studio {
 
     /// Open a known path through the same chooser admission as File > Open,
     /// so a failure is shown where another file can be picked.
-    fn open_path(&mut self, path: &Path) -> Task<Message> {
+    pub(in crate::studio) fn open_path(&mut self, path: &Path) -> Task<Message> {
         let chooser = self.browse(Purpose::Open);
         let Some(Dialog::Browse(browser)) = &mut self.files.dialog else {
             return chooser;

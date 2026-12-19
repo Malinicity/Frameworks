@@ -63,6 +63,7 @@ impl Studio {
                 Task::batch([
                     self.note_recent(&loaded.path),
                     self.shown("Document opened"),
+                    self.awaited(),
                 ])
             }
             Err(error) => {
@@ -70,6 +71,22 @@ impl Studio {
                     browser.fail(error.message(), None);
                 }
                 Task::none()
+            }
+        }
+    }
+
+    /// The spreadsheet that was chosen for a table is read, or why not.
+    pub(super) fn finish_rows(&mut self, generation: u64, read: Result<String, &'static str>) {
+        let Some(Dialog::Browse(browser)) = &mut self.files.dialog else {
+            return;
+        };
+        let Purpose::Rows { key, table } = browser.purpose() else {
+            return;
+        };
+        if browser.awaits(generation) {
+            match read {
+                Ok(text) => self.show_sheet(key, table, &text),
+                Err(why) => browser.fail(why, None),
             }
         }
     }
@@ -95,16 +112,31 @@ impl Studio {
                 return Task::none();
             }
         };
+        if browser.purpose() == Purpose::Project {
+            return self.new_project(path);
+        }
         if let Some(parent) = path.parent() {
             self.files.folder = parent.to_path_buf();
         }
         let purpose = browser.purpose();
         match purpose {
+            Purpose::Project => Task::none(),
             Purpose::Open => {
                 let generation = browser.wait();
                 let lost = Action::Loaded(generation, Err(StoreError::Interrupted));
                 self.background(lost, move || {
                     Action::Loaded(generation, storage::load(&Disk, &path))
+                })
+            }
+            Purpose::Compare { key } => {
+                self.files.dialog = None;
+                self.compare(key, path)
+            }
+            Purpose::Rows { .. } => {
+                let generation = browser.wait();
+                let lost = Action::Rows(generation, Err(StoreError::Interrupted.message()));
+                self.background(lost, move || {
+                    Action::Rows(generation, crate::studio::contents::read(&path))
                 })
             }
             Purpose::Save { key, after } => {

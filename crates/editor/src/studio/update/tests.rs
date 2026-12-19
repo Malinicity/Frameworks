@@ -151,35 +151,22 @@ mod dock {
     #[test]
     fn dock_offsets_are_reset_and_late_scrolls_ignored() -> Result<(), GraphError> {
         let mut studio = Studio::new()?;
+        let shown = studio.workspace.active;
         let revision = studio.session().revision();
-        drop(studio.update(Message::DockScroll(
-            DockTab::Source,
-            studio.workspace.tab(0, 0),
-            900,
-        )));
+        drop(studio.update(Message::DockScroll(DockTab::Source, shown, 900)));
         assert_eq!(studio.dock_scroll, 900);
         drop(studio.update(Message::Dock(DockTab::References)));
         assert_eq!(studio.dock_scroll, 0);
-        drop(studio.update(Message::DockScroll(
-            DockTab::Source,
-            studio.workspace.tab(0, 0),
-            900,
-        )));
+        drop(studio.update(Message::DockScroll(DockTab::Source, shown, 900)));
         assert_eq!(studio.dock_scroll, 0);
-        drop(studio.update(Message::DockScroll(
-            DockTab::References,
-            studio.workspace.tab(0, 0),
-            300,
-        )));
+        drop(studio.update(Message::DockScroll(DockTab::References, shown, 300)));
         assert_eq!(studio.dock_scroll, 300);
         assert_eq!(studio.session().revision(), revision);
-        drop(studio.update(Message::OpenGraph(studio.workspace.tab(0, 1))));
+        studio.workspace.create()?;
+        let late = studio.workspace.active;
+        drop(studio.update(Message::OpenGraph(shown)));
         assert_eq!(studio.dock_scroll, 0);
-        drop(studio.update(Message::DockScroll(
-            DockTab::References,
-            studio.workspace.tab(0, 0),
-            300,
-        )));
+        drop(studio.update(Message::DockScroll(DockTab::References, late, 300)));
         assert_eq!(studio.dock_scroll, 0);
         Ok(())
     }

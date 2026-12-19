@@ -5,7 +5,9 @@
 
 use visual::authoring::{CaseDraft, PortDraft, Refactor, TunnelDraft};
 use visual::graph::{DataType, Literal, SymbolId};
-use visual::semantic::{Carries, Case, MAX_PORTS, Port, Symbols, Tunnel};
+use visual::semantic::{
+    Carries, Case, MAX_PORTS, NativeMember, Passing, Port, Route, Shape, Symbols, TakenPort, Tunnel,
+};
 
 use super::PortEdit;
 
@@ -18,6 +20,18 @@ pub struct PortRow {
     pub value: String,
     /// A tunnel that carries execution instead of a value.
     pub execution: bool,
+    /// Somebody else declares it, so it keeps its name and its place.
+    pub held: Held,
+}
+
+/// What an author may change of a row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Held {
+    /// Everything.
+    Free,
+    /// Its type, which nobody else says.
+    Typed,
+    Whole,
 }
 
 impl PortRow {
@@ -28,6 +42,15 @@ impl PortRow {
             ty: port.ty(),
             value: symbols.value_text(&port.default),
             execution: false,
+            held: Held::Free,
+        }
+    }
+
+    fn taken(port: &TakenPort, symbols: &Symbols) -> Self {
+        let loose = matches!(port.passing, Passing::Variant | Passing::Untyped);
+        Self {
+            held: if loose { Held::Typed } else { Held::Whole },
+            ..Self::of(&port.port, symbols)
         }
     }
 
@@ -38,6 +61,7 @@ impl PortRow {
             ty: DataType::Integer,
             value: String::new(),
             execution: false,
+            held: Held::Free,
         }
     }
 
@@ -52,6 +76,7 @@ impl PortRow {
             ty,
             value,
             execution,
+            held: Held::Free,
         }
     }
 }
@@ -60,6 +85,8 @@ impl PortRow {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Source {
     Function(Vec<Port>, Vec<Port>),
+    /// A function nobody else declares, or one whose types are open.
+    Native(Vec<TakenPort>, Vec<TakenPort>),
     Fields(Vec<Port>),
     Parameters(Vec<Port>),
     Cases(Vec<Case>),
@@ -75,10 +102,30 @@ fn source_of(symbols: &Symbols, id: SymbolId) -> Option<Source> {
         Some(Source::Parameters(item.parameters.clone()))
     } else if let Some(item) = symbols.enumeration(id) {
         Some(Source::Cases(item.cases.clone()))
+    } else if let Some((_, member)) = symbols.native_member(id) {
+        native_source(member)
     } else {
         let item = symbols.expansion(id)?;
         Some(Source::Tunnels(item.inputs.clone(), item.outputs.clone()))
     }
+}
+
+/// The ports of a member of an object that is not of this document, where
+/// there is something in them for an author to say.
+fn native_source(member: &NativeMember) -> Option<Source> {
+    let Shape::Function {
+        inputs, outputs, ..
+    } = &member.shape
+    else {
+        return None;
+    };
+    if member.route == Route::Stated {
+        let ports = |list: &[TakenPort]| list.iter().map(|held| held.port.clone()).collect();
+        return Some(Source::Function(ports(inputs), ports(outputs)));
+    }
+    let mut every = inputs.iter().chain(outputs);
+    let open = every.any(|held| matches!(held.passing, Passing::Variant | Passing::Untyped));
+    open.then(|| Source::Native(inputs.clone(), outputs.clone()))
 }
 
 #[derive(Debug)]
@@ -100,7 +147,12 @@ impl Form {
             let rows = tunnels.iter().map(|t| PortRow::tunnel(t, symbols));
             rows.collect::<Vec<_>>()
         };
+        let taken = |ports: &[TakenPort]| {
+            let rows = ports.iter().map(|port| PortRow::taken(port, symbols));
+            rows.collect::<Vec<_>>()
+        };
         let (inputs, outputs) = match &source {
+            Source::Native(inputs, outputs) => (taken(inputs), taken(outputs)),
             Source::Function(inputs, outputs) => (ports(inputs), ports(outputs)),
             Source::Fields(fields) | Source::Parameters(fields) => (ports(fields), Vec::new()),
             Source::Cases(cases) => (cases.iter().map(PortRow::case).collect(), Vec::new()),
@@ -120,7 +172,7 @@ impl Form {
     /// Apply one keystroke or button to the rows. Returns why not, if refused.
     pub fn edit(&mut self, output: bool, edit: PortEdit) -> Option<&'static str> {
         let base = match (&self.source, output) {
-            (Source::Function(..), true) => "result",
+            (Source::Function(..) | Source::Native(..), true) => "result",
             (Source::Function(..) | Source::Parameters(_), false) => "value",
             (Source::Fields(_), _) => "field",
             (Source::Cases(_), _) => "case",
@@ -145,6 +197,7 @@ impl Form {
                     ty: DataType::Integer,
                     value: Literal::default_of(DataType::Integer).text(),
                     execution: false,
+                    held: Held::Free,
                 });
             }
             PortEdit::Add => return Some("A declaration takes at most 32 of each"),
@@ -219,7 +272,7 @@ impl Form {
             rows.iter().map(draft).collect()
         };
         Ok(match self.source {
-            Source::Function(..) => Refactor::SetSignature {
+            Source::Function(..) | Source::Native(..) => Refactor::SetSignature {
                 id,
                 inputs: ports(&self.inputs)?,
                 outputs: ports(&self.outputs)?,

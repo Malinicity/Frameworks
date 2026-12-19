@@ -5,186 +5,20 @@
 
 use super::Authoring;
 use crate::document::{DocumentId, GraphId};
-use crate::graph::{Endpoint, Graph, GraphError, Kind, Node, NodeId, Pin, SymbolId, ValueType};
+use crate::graph::{
+    Endpoint, Graph, GraphError, Kind, Literal, Node, NodeId, Pin, SymbolId, ValueType,
+};
 use crate::semantic::{Access, Purity};
 
 mod calls;
+mod code;
 mod declarations;
 mod flow;
 
 use calls::Calls;
+pub use code::{Code, Severity};
 
 pub(super) use declarations::{expands, suspends};
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Severity {
-    Error,
-    Warning,
-}
-
-impl Severity {
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Error => "Error",
-            Self::Warning => "Warning",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Code {
-    MissingDeclaration,
-    OutOfScope,
-    ReadOnlyWrite,
-    UnconnectedValue,
-    UnconnectedResult,
-    MissingEntry,
-    DuplicateEntry,
-    MissingReturn,
-    RecursiveCall,
-    UnreachableNode,
-    FallThrough,
-    IsolatedReturn,
-    UnavailableValue,
-    UnassignedLocal,
-    UnassignedMember,
-    EndlessLoop,
-    MissingType,
-    UnavailableImport,
-    MissingImport,
-    IncompatibleOverride,
-    InaccessibleMember,
-    LegacyPlaceholder,
-    RecursiveMacro,
-    UnconnectedTunnel,
-    MissingOutputs,
-    MisplacedRoot,
-    MissingValue,
-    SuspendingFunction,
-    StaleImport,
-    EffectInPure,
-    MissingTarget,
-    PartialRecursionCheck,
-}
-
-impl Code {
-    pub const fn severity(self) -> Severity {
-        match self {
-            Self::RecursiveCall
-            | Self::UnreachableNode
-            | Self::UnavailableImport
-            | Self::StaleImport
-            | Self::LegacyPlaceholder => Severity::Warning,
-            _ => Severity::Error,
-        }
-    }
-
-    pub const fn id(self) -> &'static str {
-        match self {
-            Self::MissingDeclaration => "FW0001",
-            Self::OutOfScope => "FW0002",
-            Self::ReadOnlyWrite => "FW0003",
-            Self::UnconnectedValue => "FW0004",
-            Self::UnconnectedResult => "FW0005",
-            Self::MissingEntry => "FW0006",
-            Self::DuplicateEntry => "FW0007",
-            Self::MissingReturn => "FW0008",
-            Self::RecursiveCall => "FW0009",
-            Self::UnreachableNode => "FW0010",
-            Self::FallThrough => "FW0011",
-            Self::IsolatedReturn => "FW0012",
-            Self::UnavailableValue => "FW0013",
-            Self::UnassignedLocal => "FW0014",
-            Self::UnassignedMember => "FW0028",
-            Self::StaleImport => "FW0029",
-            Self::EffectInPure => "FW0030",
-            Self::MissingTarget => "FW0031",
-            Self::PartialRecursionCheck => "FW0032",
-            Self::EndlessLoop => "FW0015",
-            Self::MissingType => "FW0016",
-            Self::UnavailableImport => "FW0017",
-            Self::MissingImport => "FW0024",
-            Self::IncompatibleOverride => "FW0018",
-            Self::InaccessibleMember => "FW0019",
-            Self::LegacyPlaceholder => "FW0020",
-            Self::RecursiveMacro => "FW0021",
-            Self::UnconnectedTunnel => "FW0022",
-            Self::MissingOutputs => "FW0023",
-            Self::MisplacedRoot => "FW0025",
-            Self::MissingValue => "FW0026",
-            Self::SuspendingFunction => "FW0027",
-        }
-    }
-
-    pub const fn message(self) -> &'static str {
-        match self {
-            Self::MissingDeclaration => {
-                "This node refers to a declaration the document does not have."
-            }
-            Self::OutOfScope => "This node uses a declaration that belongs to another function.",
-            Self::ReadOnlyWrite => "This node writes a variable that is read only.",
-            Self::UnconnectedValue => "Connect the value this node writes.",
-            Self::UnconnectedResult => "Connect a value to this result of the function.",
-            Self::MissingEntry => "The function has no entry node.",
-            Self::DuplicateEntry => "The function has more than one entry node.",
-            Self::MissingReturn => "The function declares results but has no Return node.",
-            Self::RecursiveCall => "This call is part of a recursive cycle of functions.",
-            Self::UnreachableNode => "Execution never reaches this node.",
-            Self::FallThrough => {
-                "Execution ends here without reaching a Return, but the function declares results."
-            }
-            Self::IsolatedReturn => "Execution never reaches this Return.",
-            Self::UnavailableValue => {
-                "This reads the result of a step that has not run on every path leading here."
-            }
-            Self::UnassignedLocal => {
-                "This local variable does not start with a whole value and is not assigned on every path leading here."
-            }
-            Self::UnassignedMember => {
-                "This member does not start with a whole value and is not assigned on every path leading here, or it is read from another object whose state is not known."
-            }
-            Self::StaleImport => {
-                "This class has changed in its document since its members were taken. Update the import to use them as they are now."
-            }
-            Self::EffectInPure => {
-                "This function is declared pure, so it cannot change anything outside its own locals."
-            }
-            Self::MissingTarget => {
-                "This member belongs to an instance of its class, and the code here does not run as one. Connect the object it belongs to; a handler belongs in a function of the class."
-            }
-            Self::PartialRecursionCheck => {
-                "This document depends on more open documents than the analysis follows, so calls that lead back here through the others were not checked. Recursion is not ruled out."
-            }
-            Self::EndlessLoop => "Execution that reaches this node can never leave the loop.",
-            Self::MissingType => "This declaration or node uses a type that is no longer declared.",
-            Self::UnavailableImport => {
-                "This class is declared in another document, which is not open."
-            }
-            Self::MissingImport => {
-                "The document this class is imported from no longer declares it."
-            }
-            Self::IncompatibleOverride => {
-                "This function no longer has the signature of the function it overrides."
-            }
-            Self::InaccessibleMember => "This member is not accessible from this graph.",
-            Self::LegacyPlaceholder => {
-                "This placeholder is not a call. Replace it with a declared function or macro."
-            }
-            Self::MissingValue => {
-                "This has no value yet. Give it a default, or connect the value it needs."
-            }
-            Self::SuspendingFunction => {
-                "A function runs to completion, and this step waits. Move it to an event graph."
-            }
-            Self::RecursiveMacro => "This macro contains a use of itself and cannot be expanded.",
-            Self::UnconnectedTunnel => "Connect a value to this output of the macro.",
-            Self::MissingOutputs => "The macro declares outputs but has no Outputs node.",
-            Self::MisplacedRoot => {
-                "Execution does not start here. A function starts at its Entry and a macro at its Inputs."
-            }
-        }
-    }
-}
 
 /// One finding and where it is.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -225,6 +59,9 @@ impl Authoring {
             });
         }
         for (graph, _) in self.graphs() {
+            if self.only_states(graph, &mut found) {
+                continue;
+            }
             self.check_body(graph, &mut found);
             let Some(session) = self.session(graph) else {
                 continue;
@@ -238,6 +75,29 @@ impl Authoring {
         }
         self.check_declarations(&open, &mut found);
         found
+    }
+
+    /// Whether `graph` belongs to an interface, which has nothing to run.
+    fn only_states(&self, graph: GraphId, found: &mut Vec<Diagnostic>) -> bool {
+        let home = self.symbols.home(graph);
+        let function = self.symbols.function_of(home);
+        let interface = |id| self.symbols.is_interface(id);
+        let Some(function) = function.filter(|held| held.owner.is_some_and(interface)) else {
+            return false;
+        };
+        let ends = [Kind::Entry(function.id), Kind::Return(function.id)];
+        let nodes = self.session(graph).into_iter();
+        let mut nodes = nodes.flat_map(|session| session.graph().nodes());
+        if let Some(node) = nodes.find(|node| !ends.contains(&node.kind())) {
+            found.push(Diagnostic {
+                code: Code::InterfaceBody,
+                graph,
+                node: Some(node.id()),
+                pin: None,
+                symbol: Some(function.id),
+            });
+        }
+        true
     }
 
     fn check_body(&self, graph: GraphId, found: &mut Vec<Diagnostic>) {
@@ -283,6 +143,10 @@ impl Authoring {
                 symbol,
             });
         };
+        if matches!(kind, Kind::Unknown(_)) {
+            report(Code::UnknownNode, None);
+            return;
+        }
         if matches!(kind, Kind::Function | Kind::Macro) {
             // An unconnected placeholder is inert; a connected one stands where
             // the author expects something to happen.
@@ -304,6 +168,13 @@ impl Authoring {
         if self.waits_in_a_function(graph, kind) {
             report(Code::SuspendingFunction, None);
         }
+        if let Kind::Flow(flow) = kind
+            && flow.keeps()
+            && let Some(function) = self.symbols.function_of(self.symbols.home(graph))
+            && function.runs_for().is_none()
+        {
+            report(Code::NoInstance, None);
+        }
         if let Some(value) = node.literal()
             && !self.symbols.is_complete(value)
             && content.edges().any(|link| link.from.node == node.id())
@@ -312,6 +183,19 @@ impl Authoring {
         }
         if !kind.is_resolved() {
             return;
+        }
+        let declared = |id| self.symbols.membership(id).is_some();
+        if let Kind::Send(_, asked) = kind
+            && declared(asked)
+            && !self.symbols.is_remote(asked)
+        {
+            return report(Code::UnsuitedRemote, None);
+        }
+        if let Kind::Service(service, _) = kind
+            && service.is_tool()
+            && !self.symbols.settings.tool
+        {
+            return report(Code::EditorOnly, None);
         }
         match self.symbols.visible(kind, graph) {
             Ok(()) => {}
@@ -325,12 +209,33 @@ impl Authoring {
             && !symbols.runs_as(class, graph)
             && node.incoming_from(Pin::Target).is_none()
         {
-            let handles = matches!(kind, Kind::Handler(_));
+            let handles = kind.begins();
             report(Code::MissingTarget, (!handles).then_some(Pin::Target));
+        }
+        if let Kind::Listen(link) = kind {
+            let Some(method) = link.method else {
+                return report(Code::UnsuitedListener, None);
+            };
+            if !symbols.answers(link.signal, method) {
+                report(Code::UnsuitedListener, None);
+            }
+            let class = symbols.membership(method).map(|(class, _)| class);
+            if class.is_some_and(|class| !symbols.runs_as(class, graph))
+                && node.incoming_from(Pin::Value).is_none()
+            {
+                report(Code::MissingTarget, Some(Pin::Value));
+            }
         }
         for spec in node.inputs() {
             let supplied = self.symbols.input_default(kind, spec.pin);
-            let missing = supplied.is_some_and(|value| !self.symbols.is_complete(value));
+            let missing = match (supplied, spec.ty) {
+                (Some(value), _) => !self.symbols.is_complete(value),
+                // An object or a case of an enumeration has no value of its own.
+                (None, ValueType::Data(ty)) => {
+                    !answered(kind, spec.pin) && !self.symbols.is_complete(&Literal::default_of(ty))
+                }
+                (None, _) => false,
+            };
             let input = Endpoint {
                 node: node.id(),
                 pin: spec.pin,
@@ -361,7 +266,13 @@ impl Authoring {
                 }
                 *entered = true;
             }
-            Kind::Call(_) | Kind::Expand(_) if calls.closes(self, graph, kind) => {
+            Kind::Call(_)
+            | Kind::Send(..)
+            | Kind::Gather(..)
+            | Kind::Parent(_)
+            | Kind::Expand(_)
+                if calls.closes(self, graph, kind) =>
+            {
                 report(Code::RecursiveCall, None);
             }
             _ => {}
@@ -398,20 +309,22 @@ impl Authoring {
         // A function of a class that holds handlers is an event function: what
         // waits there waits in a handler, which belongs to no caller. A path from
         // its entry that waits is refused when compiling.
-        let handles = self.session(home).is_some_and(|session| {
-            session
-                .graph()
-                .nodes()
-                .any(|node| matches!(node.kind(), Kind::Handler(_)))
-        });
-        let events = handles
-            && self
-                .symbols
-                .function_of(home)
-                .is_some_and(|f| f.owner.is_some());
-        !collapsed
-            && !events
-            && self.symbols.function_of(home).is_some()
-            && declarations::suspends(self, kind)
+        let handles = self
+            .session(home)
+            .is_some_and(|session| session.graph().nodes().any(|node| node.kind().begins()));
+        let function = self.symbols.function_of(home);
+        let may = function.is_some_and(|held| held.purity == Purity::Waits);
+        let events = handles && function.is_some_and(|f| f.runs_for().is_some());
+        !collapsed && !events && !may && function.is_some() && declarations::suspends(self, kind)
     }
+}
+
+/// Whether an input of `kind` with nothing connected is the object that runs
+/// the graph, or has a finding of its own.
+const fn answered(kind: Kind, pin: Pin) -> bool {
+    matches!(pin, Pin::Target)
+        || matches!(
+            (kind, pin),
+            (Kind::Listen(_) | Kind::Set(_), Pin::Value) | (Kind::Return(_), _)
+        )
 }

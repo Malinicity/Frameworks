@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 use visual::document::{DocumentId, GraphId};
-use visual::graph::{NodeId, SymbolId};
+use visual::graph::{NodeId, Pin, SymbolId};
 
 /// Stable position in the table of sites of one compilation.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -34,6 +34,8 @@ pub enum Origin {
         graph: GraphId,
         node: NodeId,
         through: Box<[Use]>,
+        /// The input that is to blame, where the operation knows it.
+        pin: Option<Pin>,
     },
     /// A declaration: a function signature, a structure, a class.
     Declaration { document: u128, symbol: SymbolId },
@@ -48,6 +50,7 @@ impl Origin {
             graph,
             node,
             through: through.into(),
+            pin: None,
         }
     }
 
@@ -62,6 +65,25 @@ impl Origin {
         Self::Glue {
             document: document.number(),
             why,
+        }
+    }
+
+    /// The input `pin` of the node, if it is one.
+    #[must_use]
+    pub fn input(&self, wanted: Pin) -> Self {
+        let mut held = self.clone();
+        if let Self::Node { pin, .. } = &mut held {
+            *pin = Some(wanted);
+        }
+        held
+    }
+
+    /// The document it is in.
+    pub const fn document(&self) -> u128 {
+        match self {
+            Self::Node { document, .. }
+            | Self::Declaration { document, .. }
+            | Self::Glue { document, .. } => *document,
         }
     }
 }
@@ -86,6 +108,17 @@ impl Sites {
         self.index.insert(origin.clone(), id);
         self.origins.push(origin);
         id
+    }
+
+    /// The site of the input `pin` of the node at `site`, or that of the node
+    /// when nobody asked for one of it.
+    pub fn input(&self, site: SiteId, pin: Pin) -> SiteId {
+        let named = self.get(site).map(|origin| origin.input(pin));
+        let found = named.and_then(|origin| self.index.get(&origin).copied());
+        match found {
+            Some(found) => found,
+            None => site,
+        }
     }
 
     pub fn get(&self, site: SiteId) -> Option<&Origin> {

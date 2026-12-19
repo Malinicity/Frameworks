@@ -1,0 +1,216 @@
+//! The jobs that take a while: playing an animation or a sound, changing a
+//! property little by little and walking to a place.
+//!
+//! Each is started in one way. Whoever waits for its end hears the signal the
+//! engine gives for it, and is told when it will not come.
+
+use crate::support::{Outcome, Ref, narrow, resolve};
+use godot::classes::tween::{EaseType, TransitionType};
+use godot::classes::{
+    AnimationPlayer, Control, NavigationAgent2D, NavigationAgent3D, NavigationServer2D,
+    NavigationServer3D, Node, Node2D, Node3D, Object, Range, Tween,
+};
+use godot::prelude::*;
+
+/// What tells whether something that was started goes on.
+#[derive(Clone)]
+pub enum Still {
+    Animation(StringName),
+    Sound,
+    Change,
+    Plane(Vector2),
+    Solid(Vector3),
+}
+
+impl Still {
+    /// The signal that says it ended.
+    pub const fn signal(&self) -> &'static str {
+        match self {
+            Self::Animation(_) => "animation_finished",
+            Self::Plane(_) | Self::Solid(_) => "navigation_finished",
+            Self::Sound | Self::Change => "finished",
+        }
+    }
+
+    /// Whether the end the signal tells of is the one that was asked for.
+    pub fn is_met(&self, source: InstanceId, given: &[&Variant]) -> bool {
+        match self {
+            Self::Animation(name) => {
+                let told = given.first().and_then(|told| told.try_to::<StringName>().ok());
+                told.as_ref() == Some(name)
+            }
+            Self::Plane(target) => Gd::<NavigationAgent2D>::try_from_instance_id(source)
+                .is_ok_and(|way| way.get_target_position() == *target && way.is_target_reached()),
+            Self::Solid(target) => Gd::<NavigationAgent3D>::try_from_instance_id(source)
+                .is_ok_and(|way| way.get_target_position() == *target && way.is_target_reached()),
+            Self::Sound | Self::Change => true,
+        }
+    }
+
+    /// Whether its end can still come.
+    pub fn holds(&self, source: InstanceId) -> bool {
+        match self {
+            Self::Animation(name) => Gd::<AnimationPlayer>::try_from_instance_id(source)
+                .is_ok_and(|held| held.is_playing() && held.get_current_animation() == *name),
+            Self::Sound => Gd::<Object>::try_from_instance_id(source).is_ok_and(|mut held| {
+                let playing = held.call(&crate::support::name("is_playing"), &[]);
+                playing.try_to::<bool>().is_ok_and(|playing| playing)
+            }),
+            Self::Change => {
+                Gd::<Tween>::try_from_instance_id(source).is_ok_and(|held| held.is_valid())
+            }
+            Self::Plane(target) => Gd::<NavigationAgent2D>::try_from_instance_id(source)
+                .is_ok_and(|way| way.get_target_position() == *target),
+            Self::Solid(target) => Gd::<NavigationAgent3D>::try_from_instance_id(source)
+                .is_ok_and(|way| way.get_target_position() == *target),
+        }
+    }
+}
+
+/// What was started, and how to tell whether it goes on.
+pub struct Going {
+    pub source: Gd<Object>,
+    pub still: Still,
+}
+
+/// Nothing is started when there is nothing to play, or no way to walk.
+pub type Begun = Option<Going>;
+
+pub fn animate(player: &Ref, name: &str, speed: &f64, back: &bool, site: u32) -> Outcome<Begun> {
+    let mut player = resolve::<AnimationPlayer>(player, site)?;
+    let speed = narrow(*speed, site)?;
+    let name = StringName::from(name);
+    if !player.has_animation(&name) {
+        return Ok(None);
+    }
+    let speed = if *back { -speed } else { speed };
+    let play = player.play_ex().name(&name).custom_speed(speed);
+    play.from_end(*back).done();
+    Ok(Some(Going {
+        source: player.upcast(),
+        still: Still::Animation(name),
+    }))
+}
+
+/// The players of sound have no class in common but that of every object.
+pub fn sound(player: &Ref, from: &f64, site: u32) -> Outcome<Begun> {
+    let mut player = resolve::<Object>(player, site)?;
+    let from = f64::from(narrow(*from, site)?);
+    if player.get(&crate::support::name("stream")).is_nil() {
+        return Ok(None);
+    }
+    player.call(&crate::support::name("play"), &[from.to_variant()]);
+    Ok(Some(Going {
+        source: player,
+        still: Still::Sound,
+    }))
+}
+
+/// Whether a property that holds one can be taken to the other.
+fn agree(now: &Variant, wanted: &Variant) -> bool {
+    let number = |held: &Variant| matches!(held.get_type(), VariantType::INT | VariantType::FLOAT);
+    now.get_type() == wanted.get_type() || (number(now) && number(wanted))
+}
+
+/// Take the property of the node to `wanted`. The change ends with the node.
+pub fn change(
+    (target, path, wanted, seconds, smooth): (&Ref, &NodePath, &impl ToGodot, &f64, &bool),
+    site: u32,
+) -> Outcome<Begun> {
+    let mut target = resolve::<Node>(target, site)?;
+    let wanted = wanted.to_variant();
+    if !target.is_inside_tree() || !agree(&target.get_indexed(path), &wanted) {
+        return Ok(None);
+    }
+    let mut tween = target.create_tween();
+    if *smooth {
+        tween.set_trans(TransitionType::SINE);
+        tween.set_ease(EaseType::IN_OUT);
+    }
+    tween.tween_property(&target, path, &wanted, seconds.max(0.0));
+    Ok(Some(Going {
+        source: tween.upcast(),
+        still: Still::Change,
+    }))
+}
+
+/// Send the agent to a place. There is no way before the map is ready.
+pub fn walk_plane(agent: &Ref, target: &Vector2, site: u32) -> Outcome<Begun> {
+    let mut agent = resolve::<NavigationAgent2D>(agent, site)?;
+    let map = agent.is_inside_tree().then(|| agent.get_navigation_map());
+    let server = NavigationServer2D::singleton();
+    if !map.is_some_and(|map| server.map_get_iteration_id(map) > 0) {
+        return Ok(None);
+    }
+    agent.set_target_position(*target);
+    Ok(Some(Going {
+        source: agent.upcast(),
+        still: Still::Plane(*target),
+    }))
+}
+
+pub fn walk_solid(agent: &Ref, target: &Vector3, site: u32) -> Outcome<Begun> {
+    let mut agent = resolve::<NavigationAgent3D>(agent, site)?;
+    let map = agent.is_inside_tree().then(|| agent.get_navigation_map());
+    let server = NavigationServer3D::singleton();
+    if !map.is_some_and(|map| server.map_get_iteration_id(map) > 0) {
+        return Ok(None);
+    }
+    agent.set_target_position(*target);
+    Ok(Some(Going {
+        source: agent.upcast(),
+        still: Still::Solid(*target),
+    }))
+}
+
+/// The velocity that takes the body of the agent along its way, and whether
+/// the way ended.
+pub fn head_plane(agent: &Ref, speed: &f64, site: u32) -> Outcome<(Vector2, bool)> {
+    let mut agent = resolve::<NavigationAgent2D>(agent, site)?;
+    let speed = narrow(*speed, site)?;
+    let body = agent.get_parent().and_then(|held| held.try_cast::<Node2D>().ok());
+    let Some(body) = body else {
+        return Ok((Vector2::ZERO, true));
+    };
+    let next = agent.get_next_path_position();
+    if agent.is_navigation_finished() {
+        return Ok((Vector2::ZERO, true));
+    }
+    let way = next - body.get_global_position();
+    Ok((way.normalized_or_zero() * speed, false))
+}
+
+pub fn head_solid(agent: &Ref, speed: &f64, site: u32) -> Outcome<(Vector3, bool)> {
+    let mut agent = resolve::<NavigationAgent3D>(agent, site)?;
+    let speed = narrow(*speed, site)?;
+    let body = agent.get_parent().and_then(|held| held.try_cast::<Node3D>().ok());
+    let Some(body) = body else {
+        return Ok((Vector3::ZERO, true));
+    };
+    let next = agent.get_next_path_position();
+    if agent.is_navigation_finished() {
+        return Ok((Vector3::ZERO, true));
+    }
+    let way = next - body.get_global_position();
+    Ok((way.normalized_or_zero() * speed, false))
+}
+
+/// Show a number, when it is not the one that is shown.
+pub fn show_value(range: &Ref, value: &f64, site: u32) -> Outcome<()> {
+    let mut range = resolve::<Range>(range, site)?;
+    if range.get_value() != *value {
+        range.set_value(*value);
+    }
+    Ok(())
+}
+
+/// Show a text, when it is not the one that is shown.
+pub fn show_text(control: &Ref, text: &str, site: u32) -> Outcome<()> {
+    let mut control = resolve::<Control>(control, site)?;
+    let (name, text) = (crate::support::name("text"), GString::from(text));
+    let now = control.get(&name).try_to::<GString>();
+    if now.as_ref().ok() != Some(&text) {
+        control.set(&name, &text.to_variant());
+    }
+    Ok(())
+}

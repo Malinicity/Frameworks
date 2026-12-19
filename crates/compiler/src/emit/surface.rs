@@ -2,12 +2,36 @@
 //! of them must not be the same and none may be rewritten on the way.
 
 use super::contract::auxiliaries;
+use super::exported::shown;
 use super::facade::exposed;
 use super::names::{ident, is_snake};
 use crate::ir::{Program, Variant};
 use crate::origin::SiteId;
 use crate::refusal::{Reason, Refusal, Unsupported};
 use std::collections::BTreeSet;
+
+pub(super) const OBSERVERS: &str =
+    "/// Why the last call from the engine on this thread returned the default of
+/// its result without computing it, or an empty text when it did not fail.
+#[func]
+fn fault_kind() -> GString {
+    match support::last_fault() {
+        Some(fault) => GString::from(fault.kind.name()),
+        None => GString::new(),
+    }
+}
+/// The site of the graph that raised that fault, or -1.
+#[func]
+fn fault_site() -> i64 {
+    support::last_fault().map_or(-1, |fault| i64::from(fault.site))
+}";
+
+/// What a tool of the editor planned since the last time.
+pub(super) const PLANNED: &str =
+    "#[func]\nfn take_plan() -> VarArray {\n    crate::plan::take()\n}";
+
+/// The methods every class of functions has.
+const OBSERVING: [&str; 3] = ["fault_kind", "fault_site", "take_plan"];
 
 /// What a generated class takes from the engine, or may, whatever the author
 /// names. Its other methods are listed by `auxiliaries`.
@@ -30,25 +54,29 @@ fn claim(scope: &mut BTreeSet<String>, name: &str) -> bool {
 }
 
 pub(super) fn check(program: &Program) -> Result<(), Refusal> {
-    let mut classes = BTreeSet::from([String::from("Functions")]);
-    for class in &program.classes {
-        if !claim(&mut classes, &class.name) {
-            return Err(refuse(program, class.site));
+    let mut classes = BTreeSet::new();
+    let libraries = program.libraries.iter().map(|held| (&held.name, held.site));
+    let named = program.built().map(|held| (&held.name, held.site));
+    let named = libraries.chain(named);
+    for (name, site) in named.clone() {
+        if !claim(&mut classes, name) {
+            let mut same =
+                named.filter(|(held, other)| ident(held) == ident(name) && *other != site);
+            let other = same.next().and_then(|(_, other)| program.sites.get(other));
+            return Err(refuse(program, site).and(other.cloned()));
         }
     }
     // The two methods the facade adds are names a function of the document
     // cannot take.
-    let mut facade = BTreeSet::from([String::from("fault_kind"), String::from("fault_site")]);
-    for function in program
-        .functions
-        .iter()
-        .filter(|held| exposed(held, program))
-    {
-        if !claim(&mut facade, &function.name) {
-            return Err(refuse(program, function.site));
+    for library in &program.libraries {
+        let mut scope = BTreeSet::from(OBSERVING.map(String::from));
+        for function in exposed(program, library) {
+            if !claim(&mut scope, &function.name) {
+                return Err(refuse(program, function.site));
+            }
         }
     }
-    for class in &program.classes {
+    for class in program.built() {
         let mut scope: BTreeSet<String> = RESERVED.iter().map(|name| String::from(*name)).collect();
         scope.extend(
             auxiliaries(program, class)
@@ -61,10 +89,17 @@ pub(super) fn check(program: &Program) -> Result<(), Refusal> {
                 return Err(refuse(program, class.site));
             }
         }
+        for (_, _, held) in shown(class) {
+            if !claim(&mut scope, &held.name) {
+                return Err(refuse(program, class.site));
+            }
+        }
         let methods = program
             .functions
             .iter()
-            .filter(|held| held.owner == Some(class.id) && held.variant == Variant::Plain);
+            .filter(|held| held.owner == Some(class.id) || held.is_static_of(class.id))
+            .filter(|held| held.variant == Variant::Plain)
+            .filter(|held| !held.replaced && held.hook.is_none());
         for function in methods {
             if !claim(&mut scope, &function.name) {
                 return Err(refuse(program, function.site));

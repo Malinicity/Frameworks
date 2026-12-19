@@ -1,7 +1,29 @@
 //! Support the generated functions share. It is the same for every program.
 
+use godot::classes::Object;
 use godot::prelude::*;
 
+pub use crate::construct::{built, rebuild};
+pub use crate::cross::*;
+pub use crate::network::{
+    entrust, host, host_web, join, join_web, leave, own_peer, rules, send_all, send_one, sender,
+    turn_away,
+};
+pub use crate::numbers::*;
+pub use crate::ongoing::{
+    animate, change, head_plane, head_solid, show_text, show_value, sound, walk_plane, walk_solid,
+};
+pub use crate::refs::*;
+pub use crate::saves::{Fields, Record, Saved, Trouble, fields, read_case, restore, save};
+pub use crate::scenes::{
+    begin, complain, create, end, find, load, place, warn,
+};
+pub use crate::space::{
+    line_plane, line_solid, overlap_plane, overlap_solid, ray_plane, ray_solid, slide_plane,
+    slide_solid,
+};
+pub use crate::timelines::{Curve, Key, Moment, Order, Player, Shape};
+pub use crate::ties::{Tie, is_joined, join_once, listen, part, until};
 pub use crate::waits::{WAITS, Waits, horizon};
 
 /// Why an activation stopped.
@@ -9,11 +31,11 @@ pub use crate::waits::{WAITS, Waits, horizon};
 pub enum FaultKind {
     /// An `i64` operation went outside its range.
     Overflow,
-    /// An `f32` operation produced a value that is not finite.
+    /// An `f64` operation produced a value that is not finite.
     NotFinite,
     /// A division or remainder had a zero divisor.
     DivideByZero,
-    /// An `f32` has no `i64` to convert to: it is outside the range of `i64`.
+    /// An `f64` has no `i64` to convert to: it is outside the range of `i64`.
     OutOfRange,
     /// A member, call or emission used a null reference.
     Null,
@@ -31,6 +53,18 @@ pub enum FaultKind {
     Signal,
     /// An engine value names no case of the enumeration it was given for.
     InvalidEnum,
+    /// A value of any type was not of the type its user expects.
+    WrongType,
+    /// An assertion did not hold, or the graph asked to fail.
+    Failed,
+    /// The object has no method or property of that name.
+    MissingMethod,
+    /// A list given for a set has an item twice.
+    Duplicate,
+    /// A question about the physics of the world outside the physics step.
+    OutsidePhysics,
+    /// A path that leads out of the folder it must stay in.
+    OutsidePlace,
     /// Something the compiled code takes for granted did not hold. A defect
     /// of the compiler, reported instead of being worked around.
     Invariant,
@@ -55,6 +89,12 @@ impl FaultKind {
             Self::Stack => "Stack",
             Self::Signal => "Signal",
             Self::InvalidEnum => "InvalidEnum",
+            Self::WrongType => "WrongType",
+            Self::Failed => "Failed",
+            Self::MissingMethod => "MissingMethod",
+            Self::Duplicate => "Duplicate",
+            Self::OutsidePhysics => "OutsidePhysics",
+            Self::OutsidePlace => "OutsidePlace",
             Self::Invariant => "Invariant",
             Self::Gone => "Gone",
         }
@@ -71,100 +111,18 @@ pub struct Fault {
 
 pub type Outcome<T> = Result<T, Fault>;
 
-pub fn add(left: i64, right: i64, site: u32) -> Outcome<i64> {
-    left.checked_add(right).ok_or(Fault {
-        site,
-        kind: FaultKind::Overflow,
-    })
-}
-
-pub fn subtract(left: i64, right: i64, site: u32) -> Outcome<i64> {
-    left.checked_sub(right).ok_or(Fault {
-        site,
-        kind: FaultKind::Overflow,
-    })
-}
-
-pub fn multiply(left: i64, right: i64, site: u32) -> Outcome<i64> {
-    left.checked_mul(right).ok_or(Fault {
-        site,
-        kind: FaultKind::Overflow,
-    })
-}
-
-const DIVIDE_BY_ZERO: FaultKind = FaultKind::DivideByZero;
-
-/// Integer division, rounding toward zero. `MIN / -1` overflows.
-pub fn divide(left: i64, right: i64, site: u32) -> Outcome<i64> {
-    if right == 0 {
-        return Err(Fault { site, kind: DIVIDE_BY_ZERO });
+/// Connect `signal` of `object` to `handler`, once. A connection the engine
+/// refuses is a fault, not something to ignore.
+pub fn connect<T: Inherits<Object>>(object: &Gd<T>, signal: &str, handler: &Callable, site: u32) {
+    let mut object = object.clone().upcast::<Object>();
+    if object.is_connected(signal, handler) {
+        return;
     }
-    left.checked_div(right).ok_or(Fault {
-        site,
-        kind: FaultKind::Overflow,
-    })
-}
-
-/// Integer remainder with the sign of the dividend. `MIN % -1` is `0`.
-pub fn remainder(left: i64, right: i64, site: u32) -> Outcome<i64> {
-    if right == 0 {
-        return Err(Fault { site, kind: DIVIDE_BY_ZERO });
-    }
-    Ok(left.wrapping_rem(right))
-}
-
-/// The quotient, or `fallback` for a zero divisor and for that alone.
-pub fn divide_or(left: i64, right: i64, fallback: i64, site: u32) -> Outcome<i64> {
-    if right == 0 {
-        Ok(fallback)
-    } else {
-        divide(left, right, site)
-    }
-}
-
-pub fn divide_float(left: f32, right: f32, site: u32) -> Outcome<f32> {
-    if right == 0.0 {
-        return Err(Fault { site, kind: DIVIDE_BY_ZERO });
-    }
-    finite(left / right, site)
-}
-
-pub fn remainder_float(left: f32, right: f32, site: u32) -> Outcome<f32> {
-    if right == 0.0 {
-        return Err(Fault { site, kind: DIVIDE_BY_ZERO });
-    }
-    finite(left % right, site)
-}
-
-pub fn divide_or_float(left: f32, right: f32, fallback: f32, site: u32) -> Outcome<f32> {
-    if right == 0.0 {
-        Ok(fallback)
-    } else {
-        finite(left / right, site)
-    }
-}
-
-/// `value` is already whole. It fits when it is in `[-2^63, 2^63)`, both ends
-/// of which are exact `f32` values.
-pub fn to_int(value: f32, site: u32) -> Outcome<i64> {
-    if (-9_223_372_036_854_775_808.0_f32..9_223_372_036_854_775_808.0_f32).contains(&value) {
-        Ok(value as i64)
-    } else {
-        Err(Fault {
+    if object.connect(signal, handler) != godot::global::Error::OK {
+        report(Fault {
             site,
-            kind: FaultKind::OutOfRange,
-        })
-    }
-}
-
-pub fn finite(value: f32, site: u32) -> Outcome<f32> {
-    if value.is_finite() {
-        Ok(value)
-    } else {
-        Err(Fault {
-            site,
-            kind: FaultKind::NotFinite,
-        })
+            kind: FaultKind::Signal,
+        });
     }
 }
 
@@ -181,11 +139,29 @@ pub fn report(fault: Fault) {
         return;
     }
     let site = fault.site.to_string();
-    let text = ["Frameworks fault ", fault.kind.name(), " at site ", &site].concat();
+    let mut text = ["Frameworks fault ", fault.kind.name(), " at site ", &site].concat();
+    if fault.kind == FaultKind::Failed {
+        text.push_str(": ");
+        text.push_str(&SAID.with(std::cell::RefCell::take));
+    }
     godot::global::push_error(&[GString::from(&text).to_variant()]);
     // Stored after the message, so that what a logger runs does not stand
     // for this call.
     LAST.with(|held| held.set(Some(fault)));
+}
+
+thread_local! {
+    /// What the author wrote for the failure on its way out.
+    static SAID: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// The fault of an assertion that does not hold, or of a graph that fails.
+pub fn failed(message: &str, site: u32) -> Fault {
+    SAID.with(|said| *said.borrow_mut() = String::from(message));
+    Fault {
+        site,
+        kind: FaultKind::Failed,
+    }
 }
 
 thread_local! {
@@ -212,61 +188,6 @@ pub fn refuse<T: Default>(site: u32) -> T {
         kind: FaultKind::InvalidEnum,
     });
     T::default()
-}
-
-/// A reference to an engine object, by identity. It does not keep the object
-/// alive, and it is checked each time it is used.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub struct Ref(Option<InstanceId>);
-
-impl Ref {
-    pub const fn null() -> Self {
-        Self(None)
-    }
-
-    pub fn of<T: GodotClass>(object: &Gd<T>) -> Self {
-        Self(Some(object.instance_id()))
-    }
-
-    pub fn from_node(node: Option<Gd<Node>>) -> Self {
-        Self(node.map(|held| held.instance_id()))
-    }
-
-    pub fn node(self) -> Option<Gd<Node>> {
-        Gd::<Node>::try_from_instance_id(self.0?).ok()
-    }
-}
-
-/// Whether the instance an activation belongs to outlived what it called.
-pub fn still_alive(owner: Ref, site: u32) -> Outcome<()> {
-    if owner.node().is_some() {
-        Ok(())
-    } else {
-        Err(Fault {
-            site,
-            kind: FaultKind::Gone,
-        })
-    }
-}
-
-/// The object `reference` names, as the class a node expects it to be.
-pub fn resolve<T: GodotClass + Inherits<Node>>(reference: Ref, site: u32) -> Outcome<Gd<T>> {
-    let Some(id) = reference.0 else {
-        return Err(Fault {
-            site,
-            kind: FaultKind::Null,
-        });
-    };
-    let Ok(node) = Gd::<Node>::try_from_instance_id(id) else {
-        return Err(Fault {
-            site,
-            kind: FaultKind::Freed,
-        });
-    };
-    node.try_cast::<T>().map_err(|_| Fault {
-        site,
-        kind: FaultKind::WrongClass,
-    })
 }
 
 use std::cell::Cell;
@@ -391,4 +312,16 @@ impl Drop for Activation {
     fn drop(&mut self) {
         NESTING.with(|state| state.set((self.depth, self.floor)));
     }
+}
+
+/// Run `body`, whose failures are its answer.
+pub fn attempt<T>(body: impl FnOnce() -> Outcome<T>) -> Outcome<T> {
+    body()
+}
+
+/// Say that `property` did not take or give a value, and why.
+pub fn refuse_for(property: &str, fault: Fault) {
+    let text = ["Frameworks property ", property, " refused a value: ", fault.kind.name()].concat();
+    godot::global::push_error(&[GString::from(&text).to_variant()]);
+    LAST.with(|held| held.set(Some(fault)));
 }

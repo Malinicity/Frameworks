@@ -3,8 +3,9 @@
 use super::imports::{Imports, Need};
 use super::stmt::Cx;
 use super::ty;
-use crate::ir::{Atom, Rvalue};
+use crate::ir::{Atom, Rvalue, Ty};
 use crate::live::Set;
+use visual::semantic::Holding;
 
 pub(super) fn assign(
     cx: &Cx<'_>,
@@ -19,8 +20,30 @@ pub(super) fn assign(
     if let Some(text) = super::number::number(cx, uses, (value, atoms), live, site) {
         return text;
     }
+    if let Some(text) = super::engine::value(cx, uses, (value, atoms), live, site) {
+        return text;
+    }
     let read = |at: usize| cx.read(atoms, at, live);
     match value {
+        Rvalue::Recast(from, Ty::Object(_, Holding::Identity)) if !cx.is_plain(*from) => {
+            uses.require(Need::Support);
+            ["support::Ref::to(&", &cx.seen(*from), ")"].concat()
+        }
+        Rvalue::Recast(from, Ty::Object(_, Holding::Counted)) if cx.is_plain(*from) => {
+            uses.require(Need::Support);
+            let held = [&cx.seen(*from), ", ", &site.to_string()].concat();
+            ["support::Held::gained(", &held, ")?"].concat()
+        }
+        Rvalue::Recast(..) => read(0),
+        Rvalue::Is(class, of) | Rvalue::Only(class, of) => {
+            uses.require(Need::Support);
+            let sign = if cx.is_plain(*of) { "" } else { "&" };
+            let place = [sign, &cx.seen(*of)].concat();
+            match value {
+                Rvalue::Only(..) => cx.names.is_only(*class, &place),
+                _ => cx.names.is(*class, &place),
+            }
+        }
         Rvalue::Const(held) => ty::constant(cx.names, held),
         Rvalue::Use(_) => read(0),
         Rvalue::Empty(_) => String::from("None"),
@@ -42,7 +65,43 @@ pub(super) fn assign(
         | Rvalue::ToFloat(_)
         | Rvalue::ToInt(..)
         | Rvalue::Not(_)
-        | Rvalue::Compare(..) => String::new(),
+        | Rvalue::Compare(..)
+        | Rvalue::Same(..)
+        | Rvalue::Compose(..)
+        | Rvalue::Component(..)
+        | Rvalue::Turns(..)
+        | Rvalue::Route(..)
+        | Rvalue::Routed(_)
+        | Rvalue::Operate(..) => String::new(),
+        Rvalue::Item(list, place) => {
+            uses.require(Need::Support);
+            uses.require(Need::Collections);
+            [
+                "collections::list_get(&",
+                &cx.seen(*list),
+                ", &",
+                &cx.seen(*place),
+                ").ok_or(support::Fault { site: ",
+                &site.to_string(),
+                ", kind: support::FaultKind::Invariant })?",
+            ]
+            .concat()
+        }
+        Rvalue::Arrange(..) => {
+            uses.require(Need::Collections);
+            ["collections::list_arrange(", &read(0), ", ", &read(1), ")"].concat()
+        }
+        Rvalue::Callable(object, method) => {
+            uses.require(Need::Support);
+            uses.require(Need::Godot);
+            let class = match cx.atom_ty(*object) {
+                Some(Ty::Object(class, _)) => *class,
+                _ => return String::new(),
+            };
+            let object = cx.shared(class, atoms, site);
+            let name = ["\"", &super::names::ident(method), "\")"].concat();
+            ["Callable::from_object_method(&", &object, ", ", &name].concat()
+        }
         Rvalue::EnumEqual(_, _) => [&read(0), " == ", &read(1)].concat(),
         Rvalue::Make(of, fields) => {
             let mut out = cx.names.structure_path(*of);
@@ -84,16 +143,10 @@ pub(super) fn assign(
             }
         }
         Rvalue::Member(class, field, _) => {
-            let object = [
-                "support::resolve::<",
-                &cx.names.class_path(*class),
-                ">(",
-                &read(0),
-                ", ",
-                &site.to_string(),
-                ")?",
-            ]
-            .concat();
+            let object = match cx.own(*class, atoms) {
+                Some(own) => String::from(own),
+                None => cx.object(*class, atoms, site),
+            };
             let name = cx.names.member(*class, *field);
             [
                 "{ let object = ",

@@ -11,7 +11,7 @@
 //! from the moment it is created, so connecting, replacing and replaying
 //! history never grow it.
 
-use super::{EdgeId, Endpoint, GraphError, Kind, Link, MAX_PORTS, NodeId, Pin, ValueType};
+use super::{EdgeId, Endpoint, Flow, GraphError, Kind, Link, MAX_PORTS, NodeId, Pin, ValueType};
 
 /// Enough for every catalog node without a second allocation.
 const INLINE: usize = 3;
@@ -20,12 +20,25 @@ const INLINE: usize = 3;
 /// declaration takes later.
 pub(super) const fn widest(kind: Kind) -> usize {
     match kind {
-        Kind::Call(_) | Kind::Emit(_) => MAX_PORTS + 2,
+        Kind::Call(_) | Kind::Parent(_) | Kind::Emit(_) | Kind::Send(..) | Kind::Gather(..) => {
+            MAX_PORTS + 2
+        }
+        Kind::Several(several) => several.count() as usize + 1,
+        Kind::Await(_) => MAX_PORTS + 6,
+        Kind::Listen(_) => 4,
         Kind::Return(_) | Kind::Make(_) | Kind::Outputs(_) => MAX_PORTS + 1,
-        Kind::Expand(_) => MAX_PORTS * 2,
+        Kind::Unknown(_) | Kind::Expand(_) => MAX_PORTS * 2,
         Kind::Inputs(_) => MAX_PORTS,
         Kind::Switch(_) => crate::semantic::MAX_CASES + 1,
         Kind::Collection(..) => 4,
+        Kind::Flow(Flow::Match(_, count)) => 2 * count as usize + 3,
+        Kind::Flow(Flow::Sequence(count)) => count as usize + 1,
+        Kind::Flow(Flow::Multi(count)) => count as usize + 6,
+        Kind::Flow(_) => 8,
+        Kind::Refer(_) => 5,
+        Kind::Timeline(_) => crate::semantic::MAX_TRACKS + 12,
+        Kind::Service(service, _) => service.takes().len() + 5,
+        Kind::Compose(of) | Kind::Decompose(of) => of.components().len() + 1,
         _ => INLINE,
     }
 }

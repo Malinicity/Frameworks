@@ -245,7 +245,7 @@ Frameworks is Rust-first and compiles ahead of time (NO-RUNTIME-VM, ratified by 
 
 - **One authority.** `visual::authoring` owns the declarations, the graphs and the single ordered history of a document. The editor renders it and sends it commands; it keeps no second model, validator or history. Text being typed into a form is view state until it is applied.
 - **Identity.** Variables, functions and ports share one document-wide `SymbolId` counter and are never renumbered or reused. Nodes and links refer to identities, so renaming a variable, renaming a function or reordering and renaming parameters changes no link.
-- **Types.** Data values are `f32`, `i64`, `bool` and `String`, with a typed literal as the default value. Execution is a pin type and cannot be declared as data. There are no implicit conversions.
+- **Types.** Data values are `f64`, `i64`, `bool` and `String`, with a typed literal as the default value. Execution is a pin type and cannot be declared as data. There are no implicit conversions.
 - **Scope.** A variable is a member of the document or local to one function. A function owns exactly one body graph.
 - **Pins.** `semantic` resolves the pin contract of each node instance from its kind and the declaration it names. Connection admission, painting, hit testing and the Inspector read that one contract.
 - **One operation per history step.** `Authoring::edit(graph)` returns an `Editing` handle that is consumed by one typed operation. A document never hands out the mutable session of a graph.
@@ -325,7 +325,7 @@ A document in which several connections arrive at one execution input is schema 
 variable 0 class=7 mutable private "armor" struct=2 {...}
 function 3 graph=1 owner=7 protected overrides=5
 struct 2 "DamageInfo"
-field 4 "amount" f32 12.5
+field 4 "amount" f64 12.5
 end struct
 enum 8 "DamageKind" next=2
 case 9 0 "Physical"
@@ -338,7 +338,7 @@ class 7 "CharacterStats" base=6
 import 6 "Actor" document=96d8577ff5f3b572d2d48f142ce858d5 symbol=3
 macro 13 graph=2 parent=0
 input 14 "in" exec
-output 15 "amount" f32 0.0
+output 15 "amount" f64 0.0
 end macro
 ```
 

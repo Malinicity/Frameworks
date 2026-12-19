@@ -7,7 +7,9 @@ use crate::graph::{
     DataType, Endpoint, GraphError, Kind, Literal, NodeTemplate, Pin, Position, Rewrite, SymbolId,
     Wire,
 };
-use crate::semantic::{Access, Scope, SymbolError, Variable, Visibility, valid_identifier};
+use crate::semantic::{
+    Access, Accessors, Exported, Hint, Scope, SymbolError, Variable, Visibility, valid_identifier,
+};
 
 impl Authoring {
     /// A name no declaration or graph of the document uses: `base`, then
@@ -93,8 +95,20 @@ impl Authoring {
             access: Access::ReadWrite,
             scope,
             visibility: Visibility::Public,
+            export: None,
         });
         draft.outcome.symbol = Some(id);
+        Ok(draft)
+    }
+
+    /// A value of the document that every function reads and none changes: no
+    /// instance owns what belongs to the document, so none could keep it.
+    pub(super) fn create_constant(&self, ty: DataType) -> Result<Draft, StructureError> {
+        let mut draft = self.create_variable(Scope::Member, ty)?;
+        if let Some(made) = draft.symbols.variables.last_mut() {
+            made.access = Access::ReadOnly;
+            made.name = self.free_symbol_name("constant");
+        }
         Ok(draft)
     }
 
@@ -117,9 +131,19 @@ impl Authoring {
         id: SymbolId,
         ty: DataType,
     ) -> Result<Draft, StructureError> {
+        let symbols = &self.symbols;
         self.with_variable(id, |variable| {
             if variable.ty() != ty {
                 variable.default = Literal::default_of(ty);
+            }
+            let fits = symbols.is_exportable(ty);
+            variable.export = variable.export.take().filter(|_| fits);
+            if let Some(export) = &mut variable.export {
+                // What read and wrote the other type does not serve this one.
+                export.accessors = Accessors::default();
+                if !export.hint.fits(ty) {
+                    export.hint = Hint::None;
+                }
             }
             Ok(())
         })
@@ -146,6 +170,30 @@ impl Authoring {
         })
     }
 
+    pub(super) fn set_export(
+        &self,
+        id: SymbolId,
+        export: Option<&Exported>,
+    ) -> Result<Draft, StructureError> {
+        let symbols = &self.symbols;
+        self.with_variable(id, |variable| {
+            let class = match variable.scope {
+                Scope::Class(class) => class,
+                _ if export.is_none() => return Ok(()),
+                _ => return Err(SymbolError::InvalidExport.into()),
+            };
+            let served = export.is_none_or(|export| {
+                symbols.is_exportable(variable.ty())
+                    && symbols.serves(class, export.accessors, variable.ty())
+            });
+            if !served {
+                return Err(SymbolError::InvalidExport.into());
+            }
+            variable.export = export.cloned().map(Box::new);
+            Ok(())
+        })
+    }
+
     pub(super) fn delete_variable(&self, id: SymbolId) -> Result<Draft, StructureError> {
         self.symbols
             .variable(id)
@@ -163,11 +211,16 @@ impl Authoring {
         let mut base = String::from(&*source.name);
         base.push_str("_copy");
         let mut draft = self.draft();
-        let copy = Variable {
+        let mut copy = Variable {
             id: draft.allocate()?,
             name: self.free_symbol_name(&base),
             ..source.clone()
         };
+        if let Some(export) = &mut copy.export {
+            export.name = copy.name.clone();
+            // They read and write the member that was copied.
+            export.accessors = Accessors::default();
+        }
         draft.outcome.symbol = Some(copy.id);
         draft.symbols.variables.push(copy);
         Ok(draft)
@@ -194,6 +247,13 @@ impl Authoring {
         if !output && node.incoming_from(endpoint.pin).is_some() {
             return Err(GraphError::NoChange.into());
         }
+        // Where the body in front can keep it.
+        let function = self.symbols.function_of(self.symbols.home(graph));
+        let scope = match function.map(|held| (held.id, held.runs_for())) {
+            Some((_, Some(class))) => Scope::Class(class),
+            Some((function, None)) => Scope::Local(function),
+            None => Scope::Member,
+        };
         let mut draft = self.draft();
         let id = draft.allocate()?;
         draft.symbols.variables.push(Variable {
@@ -201,8 +261,9 @@ impl Authoring {
             name: self.free_symbol_name(&identifier_from(spec.label())),
             default: Literal::default_of(ty),
             access: Access::ReadWrite,
-            scope: Scope::Member,
+            scope,
             visibility: Visibility::Public,
+            export: None,
         });
         let (kind, offset) = if output {
             (Kind::Set(id), 270)

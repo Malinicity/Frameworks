@@ -3,6 +3,7 @@
 use super::findings::{Component, Finding, FindingKind, Refusal};
 use super::{Engine, Private, Tools, cargo_home, disk, msvc, options, system};
 use crate::run::{Failure, capture};
+use crate::store::Profile;
 use compiler::Generated;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -50,17 +51,54 @@ impl CheckReport {
     }
 }
 
-/// The export templates of the engine `version`, such as `4.8.stable`, under the
-/// user's application data.
+/// What makes an engine keep its data beside itself, as the one of Steam does.
+const CONTAINED: [&str; 2] = ["._sc_", "_sc_"];
+
+/// The folder of the data of the `engine`: its own when it is self-contained,
+/// or else the one under the user's application data.
+pub(super) fn kept(engine: &Path, data: Option<PathBuf>) -> Option<PathBuf> {
+    let beside = engine.parent()?;
+    if CONTAINED.iter().any(|mark| beside.join(mark).exists()) {
+        Some(beside.join("editor_data"))
+    } else {
+        data.map(|data| data.join("Godot"))
+    }
+}
+
+/// The export templates of the engine `version`, such as `4.8.stable`, in the
+/// folder of its data.
 fn templates(version: &str, data: &Path) -> Option<[PathBuf; 2]> {
     let end = version.find("stable")? + "stable".len();
-    let folder = data
-        .join("Godot\\export_templates")
-        .join(version.get(..end)?);
+    let folder = data.join("export_templates").join(version.get(..end)?);
     Some(
         ["debug", "release"]
             .map(|profile| folder.join(["windows_", profile, "_x86_64.exe"].concat())),
     )
+}
+
+/// What the export of one profile lacks: the template `named` by the preset,
+/// or else the one installed for the `engine`.
+pub(crate) fn missing_template(engine: &Engine, profile: Profile, named: &str) -> Option<Finding> {
+    let held = if named.is_empty() {
+        let data = kept(&engine.path, std::env::var_os("APPDATA").map(PathBuf::from));
+        let held = data.and_then(|data| templates(&engine.version, &data));
+        held.map(|[debug, release]| match profile {
+            Profile::Debug => debug,
+            Profile::Release => release,
+        })
+    } else {
+        Some(PathBuf::from(named))
+    };
+    if held.is_some_and(|file| file.is_file()) {
+        return None;
+    }
+    let why = if named.is_empty() {
+        "export templates for this engine version are not installed"
+    } else {
+        "the preset names an export template that is not there"
+    };
+    let component = Component::ExportTemplates;
+    Some(Finding::new(component, FindingKind::Missing, why))
 }
 
 /// What an export lacks when the templates of the engine are not installed.
@@ -206,7 +244,7 @@ pub fn check(
         report.identity = Some([tools.text.as_str(), "engine ", &engine.text()].concat());
     }
     if let Some(engine) = &engine {
-        let data = std::env::var_os("APPDATA").map(PathBuf::from);
+        let data = kept(&engine.path, std::env::var_os("APPDATA").map(PathBuf::from));
         let lack = lacking_templates(purpose, &engine.version, data);
         report.findings.extend(lack);
     }
