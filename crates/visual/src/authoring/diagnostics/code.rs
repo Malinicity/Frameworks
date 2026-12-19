@@ -63,6 +63,7 @@ pub enum Code {
     NoInstance,
     UnsuitedRemote,
     EditorOnly,
+    CountedCycle,
 }
 
 impl Code {
@@ -73,7 +74,8 @@ impl Code {
             | Self::UnavailableImport
             | Self::StaleImport
             | Self::UnhandledValue
-            | Self::LegacyPlaceholder => Severity::Warning,
+            | Self::LegacyPlaceholder
+            | Self::CountedCycle => Severity::Warning,
             _ => Severity::Error,
         }
     }
@@ -111,6 +113,7 @@ impl Code {
             Self::NoInstance => "FW0039",
             Self::UnsuitedRemote => "FW0043",
             Self::EditorOnly => "FW0044",
+            Self::CountedCycle => "FW0045",
             Self::EndlessLoop => "FW0015",
             Self::MissingType => "FW0016",
             Self::UnavailableImport => "FW0017",
@@ -212,6 +215,9 @@ impl Code {
             Self::InaccessibleMember => "This member is not accessible from this graph.",
             Self::LegacyPlaceholder => {
                 "This placeholder is not a call. Replace it with a declared function or macro."
+            }
+            Self::CountedCycle => {
+                "These members keep each other's objects alive, so they are never freed. Make one of them a weak reference."
             }
             Self::MissingValue => {
                 "This has no value yet. Give it a default, or connect the value it needs."

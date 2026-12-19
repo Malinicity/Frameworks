@@ -1,6 +1,7 @@
 //! User signals and nominal classes: what they declare, where their members
 //! may be used and what moving them takes away.
 
+use crate::engine::catalog;
 use crate::support::{Fixture, Made, Outcome, field, port};
 use visual::authoring::{Code, Inherited, Refactor, StructureError};
 use visual::document::DocumentId;
@@ -534,5 +535,41 @@ fn a_list_is_gone_over_only_with_a_pure_function_that_takes_its_items() -> Outco
     fixture.place(Kind::Reference(hear))?;
     assert!(fixture.place(Kind::Several(Several::Text(0))).is_err());
     assert_eq!(fixture.reopened()?, fixture.snapshot()?);
+    Ok(())
+}
+
+#[test]
+fn members_that_keep_each_other_are_said() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let engine = catalog().ok_or("the engine is not well formed")?;
+    let offer = engine.offer_class("RefCounted").ok_or("no class")?;
+    let counted = Some(fixture.declare(&Refactor::Take(Box::new(offer)))?);
+    let one = fixture.declare(&Refactor::CreateClass)?;
+    let other = fixture.declare(&Refactor::CreateClass)?;
+    for class in [one, other] {
+        fixture.plan_commit(&Refactor::Reparent {
+            class,
+            base: counted,
+        })?;
+    }
+    let said = |fixture: &Fixture| {
+        let found = fixture.authoring.diagnostics();
+        found.iter().any(|held| held.code == Code::CountedCycle)
+    };
+    fixture.declare(&Refactor::CreateVariable {
+        scope: Scope::Class(one),
+        ty: DataType::Object(other),
+    })?;
+    assert!(!said(&fixture));
+    let back = fixture.declare(&Refactor::CreateVariable {
+        scope: Scope::Class(other),
+        ty: DataType::Object(one),
+    })?;
+    assert!(said(&fixture));
+    fixture.plan_commit(&Refactor::RetypeVariable {
+        id: back,
+        ty: DataType::Weak(one),
+    })?;
+    assert!(!said(&fixture));
     Ok(())
 }

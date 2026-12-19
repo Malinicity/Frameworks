@@ -7,7 +7,8 @@ use godot::classes::mesh::PrimitiveType;
 use godot::classes::{
     CharacterBody2D, CharacterBody3D, CircleShape2D, CollisionObject2D, CollisionObject3D, Engine,
     ImmediateMesh, Line2D, MeshInstance3D, Node, PhysicsDirectSpaceState2D,
-    PhysicsDirectSpaceState3D, PhysicsRayQueryParameters2D, PhysicsRayQueryParameters3D,
+    PhysicsDirectSpaceState3D, PhysicsIntersectRayResult2D, PhysicsIntersectRayResult3D,
+    PhysicsRayQueryParameters2D, PhysicsRayQueryParameters3D,
     PhysicsShapeQueryParameters2D, PhysicsShapeQueryParameters3D, SphereShape3D,
     StandardMaterial3D,
 };
@@ -68,10 +69,12 @@ macro_rules! space {
     (
         $slide:ident $ray:ident $overlap:ident $state:ident $forget:ident $asked:ident
         $vector:ident $body:ident $object:ident $query:ident $shapes:ident $round:ident
+        $answer:ident
     ) => {
         /// The questions of this thread, asked again and again.
         struct $asked {
             ray: Gd<$query>,
+            answer: Gd<$answer>,
             shapes: Gd<$shapes>,
             round: Gd<$round>,
         }
@@ -87,6 +90,7 @@ macro_rules! space {
                 shapes.set_shape(&round);
                 Self {
                     ray: $query::new_gd(),
+                    answer: $answer::new_gd(),
                     shapes,
                     round,
                 }
@@ -136,18 +140,15 @@ macro_rules! space {
                 query.set_collision_mask(mask);
                 query.set_collide_with_areas(*areas);
                 query.set_exclude(&$asked::skipped(&node, *skips));
-                let answer = state.intersect_ray(&*query);
-                if answer.is_empty() {
+                // The answer is written into an object kept for it.
+                if !state.intersect_ray_into(&*query, &asked.answer) {
                     return Ok((false, $vector::ZERO, $vector::ZERO, Ref::null()));
                 }
-                let part = |name: &str| {
-                    let held = answer.get(name);
-                    let held = held.and_then(|held| held.try_to::<$vector>().ok());
-                    measured(held.ok_or(fault(site, FaultKind::WrongType))?, site)
-                };
-                let found = collider(&answer);
+                let position = measured(asked.answer.get_position(), site)?;
+                let normal = measured(asked.answer.get_normal(), site)?;
+                let found = Ref::from(asked.answer.get_collider());
                 let found = if known(&found) { found } else { Ref::null() };
-                Ok((true, part("position")?, part("normal")?, found))
+                Ok((true, position, normal, found))
             })
         }
 
@@ -190,11 +191,13 @@ space!(
     slide_plane ray_plane overlap_plane state_plane ASKED_PLANE AskedPlane
     Vector2 CharacterBody2D CollisionObject2D PhysicsRayQueryParameters2D
     PhysicsShapeQueryParameters2D CircleShape2D
+    PhysicsIntersectRayResult2D
 );
 space!(
     slide_solid ray_solid overlap_solid state_solid ASKED_SOLID AskedSolid
     Vector3 CharacterBody3D CollisionObject3D PhysicsRayQueryParameters3D
     PhysicsShapeQueryParameters3D SphereShape3D
+    PhysicsIntersectRayResult3D
 );
 
 /// Give the questions back to the engine, while it is still there.

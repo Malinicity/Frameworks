@@ -1,0 +1,9 @@
+Initialize godot-rust (API v4.8.stable.steam, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+FIRST_PRINT
+SECOND_PRINT
+FRAMEWORKS_BLOW
+FRAMEWORKS blow(50)=150.0
+FRAMEWORKS probe=1
+exit 0

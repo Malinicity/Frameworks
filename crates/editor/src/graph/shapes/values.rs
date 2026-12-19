@@ -1,12 +1,14 @@
-//! The value an unconnected input has, written in the node beside its name.
+//! The value an unconnected input has, written in the node beside its name,
+//! and the value a literal node is.
 
 use super::super::GraphView;
 use super::super::geometry::{anchor, size};
 use super::{fitted_title, input_type_offset, title_width};
+use crate::studio::Slot;
 use crate::theme;
 use iced::widget::canvas::{self, Frame, Path, Stroke};
 use iced::{Point, Rectangle, Size};
-use visual::graph::{Given, Literal, Node, Pin, ValueType};
+use visual::graph::{Endpoint, Given, Literal, Node, Pin, ValueType};
 use visual::semantic::Symbols;
 
 pub(super) const SIZE: f32 = 10.0;
@@ -47,6 +49,16 @@ pub(in crate::graph) fn place(node: &Node, index: usize) -> Option<Rectangle> {
     })
 }
 
+/// The box of the value a literal node is, relative to the corner of the node.
+pub(in crate::graph) fn literal_place(node: &Node) -> Option<Rectangle> {
+    node.literal()?;
+    let pin = anchor(node, Point::ORIGIN, true, 0);
+    // What the row keeps for the output of the literal.
+    let room = (size(node).width - 112.0).clamp(LEAST, MOST);
+    let corner = Point::new(EDGE_INSET, pin.y - HEIGHT / 2.0);
+    Some(Rectangle::new(corner, Size::new(room, HEIGHT)))
+}
+
 /// A value as it is read in a node.
 pub(super) fn text(symbols: Option<&Symbols>, value: &Literal) -> String {
     let brief = value.brief();
@@ -78,7 +90,30 @@ pub(super) fn paint(
     let (Some(area), Some(input)) = (place(node, index), node.inputs().get(index)) else {
         return;
     };
-    let at = Point::new(corner.x + area.x, corner.y + area.y);
+    let content = shown(symbols, node, input.pin);
+    let written = node.given(input.pin).is_some();
+    let area = area + (corner - Point::ORIGIN);
+    boxed(frame, area, content, written, opacity);
+}
+
+/// Draw the value of a literal node whose corner is `corner`.
+pub(super) fn paint_literal(
+    frame: &mut Frame,
+    symbols: Option<&Symbols>,
+    node: &Node,
+    corner: Point,
+    opacity: f32,
+) {
+    let (Some(area), Some(literal)) = (literal_place(node), node.literal()) else {
+        return;
+    };
+    let area = area + (corner - Point::ORIGIN);
+    boxed(frame, area, text(symbols, literal), true, opacity);
+}
+
+/// A value in its box, muted while nobody wrote it.
+fn boxed(frame: &mut Frame, area: Rectangle, content: String, written: bool, opacity: f32) {
+    let at = area.position();
     let shape = Path::rounded_rectangle(at, area.size(), 3.0.into());
     let colors = theme::colors();
     frame.fill(&shape, colors.canvas.scale_alpha(opacity));
@@ -86,8 +121,6 @@ pub(super) fn paint(
         &shape,
         Stroke::default().with_color(colors.node_border.scale_alpha(opacity)),
     );
-    let content = shown(symbols, node, input.pin);
-    let written = node.given(input.pin).is_some();
     frame.fill_text(canvas::Text {
         content: fitted_title(content, area.width - 2.0 * INSET, SIZE),
         position: Point::new(at.x + INSET, at.y + 2.0),
@@ -98,17 +131,31 @@ pub(super) fn paint(
     });
 }
 
-/// The unconnected input whose value is at `point`, and its box.
+/// The value written at `point` of `node`, if one is, and its box.
 pub(in crate::graph) fn hit(
     view: &GraphView<'_>,
     node: &Node,
     point: Point,
-) -> Option<(Pin, Rectangle)> {
-    let corner = super::super::geometry::origin(node);
-    node.inputs().iter().enumerate().find_map(|(index, spec)| {
-        let area = place(node, index)? + (corner - Point::ORIGIN);
-        let free = node.incoming_from(spec.pin).is_none();
-        (free && view.symbols.is_some() && area.contains(point)).then_some((spec.pin, area))
+) -> Option<(Slot, Rectangle)> {
+    view.symbols?;
+    let corner = super::super::geometry::origin(node) - Point::ORIGIN;
+    let literal = literal_place(node).map(|area| (Slot::Literal(node.id()), area));
+    let inputs = node
+        .inputs()
+        .iter()
+        .enumerate()
+        .filter_map(|(index, spec)| {
+            node.incoming_from(spec.pin).is_none().then_some(())?;
+            let input = Endpoint {
+                node: node.id(),
+                pin: spec.pin,
+            };
+            Some((Slot::Input(input), place(node, index)?))
+        });
+    let mut values = literal.into_iter().chain(inputs);
+    values.find_map(|(slot, area)| {
+        let area = area + corner;
+        area.contains(point).then_some((slot, area))
     })
 }
 
@@ -146,6 +193,23 @@ mod tests {
         assert_eq!(area(Kind::Reroute, 0)?.1, None);
         assert_eq!(area(Kind::Branch, 0)?.1, None);
         Ok(())
+    }
+
+    #[test]
+    fn a_literal_has_a_box_clear_of_its_output() -> Result<(), GraphError> {
+        let kind = Kind::Literal(visual::graph::DataType::Float);
+        let (session, id) = placed(kind)?;
+        let node = session.graph().node(id).ok_or(GraphError::MissingNode)?;
+        let area = literal_place(node).ok_or(GraphError::InvalidPin)?;
+        assert!(area.x + area.width < size(node).width - 80.0);
+        assert_eq!(literal_place_of(Kind::Subtract)?, None);
+        Ok(())
+    }
+
+    fn literal_place_of(kind: Kind) -> Result<Option<Rectangle>, GraphError> {
+        let (session, id) = placed(kind)?;
+        let node = session.graph().node(id).ok_or(GraphError::MissingNode)?;
+        Ok(literal_place(node))
     }
 
     #[test]
