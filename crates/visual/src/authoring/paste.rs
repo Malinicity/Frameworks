@@ -51,7 +51,8 @@ impl Authoring {
                 }
             };
             let contract = draft.symbols.contract(kind, name_of);
-            templates.push(template.rebound(kind, contract));
+            let template = template.rebound(kind, contract);
+            templates.push(template.revalued(&|id| remap(renamed, id)));
         }
         let pin = |node: usize, pin: Pin| match (pin, copied.get(node)) {
             (Pin::Port(id), Some((_, renamed))) => Pin::Port(remap(renamed, id)),

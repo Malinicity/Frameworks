@@ -1,12 +1,14 @@
 use super::Interaction;
 use crate::graph::GraphView;
 use crate::graph::geometry::{Minimap, NodeHit, anchor, bounds, hit_node, origin};
-use crate::studio::{GraphTab, Message};
+use crate::graph::shapes::values;
+use crate::studio::{GraphTab, Message, ValueMsg};
 use iced::advanced::Shell;
 use iced::advanced::widget::operation::Focusable;
 use iced::{Event, Point, Rectangle, Size, Vector, mouse, window};
 use std::cell::Cell;
-use visual::graph::{Edit, GraphError, Kind, NodeId, Position, Session};
+use visual::graph::{Edit, GraphError, Kind, NodeId, Pin, Position, Session};
+use visual::semantic::Symbols;
 
 const BOUNDS: Rectangle = Rectangle {
     x: 100.0,
@@ -49,6 +51,9 @@ fn send(
         camera: Default::default(),
         minimap: true,
         popup_open: false,
+        read_only: false,
+        symbols: None,
+        declared: 0,
     };
     let mut messages = Vec::new();
     state.update(
@@ -205,6 +210,9 @@ fn window_focus_loss_cancels_the_gesture_and_keeps_keyboard_focus() -> Result<()
         camera: Default::default(),
         minimap: true,
         popup_open: false,
+        read_only: false,
+        symbols: None,
+        declared: 0,
     };
     let mut messages = Vec::new();
     state.update(
@@ -293,3 +301,42 @@ fn every_pin_of_every_kind_is_hit_at_every_admitted_scale() -> Result<(), GraphE
 mod hover;
 mod selection;
 mod wiring;
+
+#[test]
+fn a_press_on_the_value_of_an_input_asks_for_it() -> Result<(), GraphError> {
+    let (session, id) = session(Kind::Subtract, Position::new(0, 0))?;
+    let node = session.graph().node(id).ok_or(GraphError::MissingNode)?;
+    let area = values::place(node, 0).ok_or(GraphError::InvalidPin)?;
+    let corner = origin(node) + (area.center() - Point::ORIGIN);
+    let symbols = Symbols::default();
+    let zoom = Cell::new(100);
+    let view = GraphView {
+        graph: session.graph(),
+        tab: GraphTab::default(),
+        zoom: &zoom,
+        snap: false,
+        revision: session.revision(),
+        selected: &[],
+        selected_frame: None,
+        camera: Default::default(),
+        minimap: false,
+        popup_open: false,
+        read_only: false,
+        symbols: Some(&symbols),
+        declared: 0,
+    };
+    let mut messages = Vec::new();
+    let screen = Point::new(BOUNDS.x + corner.x, BOUNDS.y + corner.y);
+    interaction().update(
+        &view,
+        &Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        BOUNDS,
+        mouse::Cursor::Available(screen),
+        &mut Shell::new(&mut messages),
+    );
+    let asked = messages.iter().any(|message| {
+        matches!(message, Message::Given(ValueMsg::Ask(asked)) if asked.input.pin == Pin::Left)
+    });
+    assert!(asked);
+    Ok(())
+}

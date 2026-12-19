@@ -77,6 +77,7 @@ impl Studio {
     /// build said but for its warnings.
     pub(super) fn said(&mut self, ended: &str) {
         let output = self.engine_lines(ended);
+        self.run.live.clear();
         self.build
             .lines
             .retain(|line| matches!(line.level, Level::Warning));

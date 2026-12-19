@@ -3,12 +3,13 @@
 
 use super::super::context::hit_wire;
 use super::super::geometry::{Minimap, NodeHit, hit_node};
+use super::super::shapes::values;
 use super::{GraphView, Interaction};
-use crate::studio::{Command, Message, Place, WireAct};
+use crate::studio::{Asked, Command, Message, Place, ValueMsg, WireAct};
 use iced::advanced::Shell;
 use iced::advanced::mouse::{Click, click};
 use iced::{Point, Rectangle, mouse};
-use visual::graph::{Edit, Endpoint, GraphError, Position, Revision};
+use visual::graph::{Edit, Endpoint, GraphError, Node, Position, Revision};
 
 /// A drag that began on a pin, at the moment it is released.
 pub(super) struct Drop {
@@ -128,6 +129,34 @@ fn double_click(
             true
         }
     }
+}
+
+/// Ask to write the value of the input at `point`, if one is shown there.
+pub(super) fn value_at(
+    state: &Interaction,
+    view: &GraphView<'_>,
+    node: &Node,
+    point: Point,
+    bounds: Rectangle,
+    shell: &mut Shell<'_, Message>,
+) -> bool {
+    let Some((pin, area)) = values::hit(view, node, point) else {
+        return false;
+    };
+    let corner = area.position() - Point::ORIGIN;
+    let screen = Point::new(bounds.x, bounds.y) + state.offset + corner * state.zoom;
+    shell.publish(Message::Given(ValueMsg::Ask(Asked {
+        tab: view.tab,
+        revision: view.revision,
+        input: Endpoint {
+            node: node.id(),
+            pin,
+        },
+        area: Some(Rectangle::new(screen, area.size() * state.zoom)),
+    })));
+    shell.capture_event();
+    shell.request_redraw();
+    true
 }
 
 /// Note a press and, if it is the second of a double click that something

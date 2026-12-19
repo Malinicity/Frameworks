@@ -3,7 +3,7 @@
 use crate::authoring::{Loans, Placing, Use, Whose};
 use crate::catalog::Offer;
 use crate::document::{DocumentData, DocumentId, GraphId};
-use crate::graph::{DataType, Endpoint, Kind, Literal, NodeId, SymbolId};
+use crate::graph::{DataType, Endpoint, Kind, Literal, NodeId, Position, SymbolId};
 use crate::semantic::{Access, Carries, Exported, Held, Scope, Settings, Visibility};
 
 /// A parameter, result or field as an editor proposes it. `id` names the port
@@ -43,6 +43,12 @@ pub enum Extraction {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Refactor {
+    /// Place the operator nodes that compute a formula typed as text.
+    Express {
+        graph: GraphId,
+        formula: Box<str>,
+        position: Position,
+    },
     CreateVariable {
         scope: Scope,
         ty: DataType,
@@ -283,7 +289,8 @@ impl Refactor {
     /// The graph whose nodes it changes, if it is about one.
     pub(super) const fn graph(&self) -> Option<GraphId> {
         match self {
-            Self::Promote { graph, .. }
+            Self::Express { graph, .. }
+            | Self::Promote { graph, .. }
             | Self::Extract { graph, .. }
             | Self::ExpandNode { graph, .. }
             | Self::Split { graph, .. }

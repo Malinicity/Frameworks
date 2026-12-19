@@ -6,7 +6,7 @@ use super::{Authoring, StructureError};
 use crate::catalog::Offer;
 use crate::document::NamedGraph;
 use crate::graph::{
-    Counters, GraphData, GraphError, Kind, NodeRecord, Position, Properties, SymbolId,
+    Counters, Given, GraphData, GraphError, Kind, NodeRecord, Position, Properties, SymbolId,
 };
 use crate::semantic::{Function, Port, Purity, Shape, Symbols, TakenPort, Visibility, unqualified};
 
@@ -276,5 +276,6 @@ fn placed(id: usize, kind: Kind, x: i32) -> NodeRecord {
         position: Position::new(x, 120),
         properties: Properties::default(),
         literal: None,
+        given: Given::default(),
     }
 }

@@ -8,14 +8,17 @@ mod contents;
 mod declare;
 #[cfg(test)]
 mod draft;
+mod express;
 mod fields;
 mod files;
 mod frames;
+mod given;
 mod help;
 mod keys;
 mod menu;
 mod run;
 mod settings;
+pub use given::{Asked, Msg as ValueMsg};
 pub use selection::{Combine, Reach};
 pub use wires::{Place, WireAct};
 mod navigate;
@@ -166,6 +169,7 @@ pub enum Message {
     Arrange(crate::graph::Arrangement),
     Commit(GraphTab, Revision, Edit),
     Wire(WireAct),
+    Given(given::Msg),
     Nav(navigate::Nav),
     Add(Kind),
     Delete,
@@ -178,6 +182,7 @@ pub enum Message {
     Rename,
     Inspector,
     Explorer,
+    ResetWorkspace,
     Diagnostics,
     Validate,
     Aid(help::Aid),
@@ -203,6 +208,7 @@ pub enum DockTab {
     Output,
     Search,
     Timeline,
+    Table,
 }
 
 pub enum App {
@@ -299,6 +305,7 @@ pub struct Studio {
     menu: Option<Menu>,
     context: Option<crate::graph::ContextRequest>,
     offer: Option<wires::Offer>,
+    given: Option<given::Open>,
     travel: navigate::Travel,
     /// Copied nodes and the document they were copied from.
     clipboard: Option<visual::authoring::Copied>,
@@ -370,6 +377,7 @@ impl Studio {
             menu: None,
             context: None,
             offer: None,
+            given: None,
             travel: navigate::Travel::default(),
             clipboard: None,
             paste_offset: commands::PASTE_STEP,

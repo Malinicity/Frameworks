@@ -1,5 +1,5 @@
 use iced::{Point, Rectangle, Size, Vector};
-use visual::graph::{Endpoint, Graph, Kind, Node, NodeId, PinSpec, ValueType};
+use visual::graph::{Endpoint, Given, Graph, Kind, Node, NodeId, PinSpec, ValueType};
 
 mod placement;
 
@@ -24,6 +24,8 @@ pub fn size(node: &Node) -> Size {
 }
 
 const MAX_WIDTH: f32 = 360.0;
+/// What a row keeps for the value of its input.
+const VALUE_ROOM: f32 = 52.0;
 
 /// Room for the widest row of a node whose pin names are authored.
 fn rows_width(node: &Node) -> f32 {
@@ -39,8 +41,17 @@ fn rows_width(node: &Node) -> f32 {
     };
     let value = node.literal().map_or(0.0, |_| 64.0);
     let (inputs, outputs) = (node.inputs(), node.outputs());
+    let given = |spec: Option<&PinSpec>| {
+        if spec.is_some_and(Given::takes) {
+            VALUE_ROOM
+        } else {
+            0.0
+        }
+    };
     (0..inputs.len().max(outputs.len()))
-        .map(|row| 40.0 + value + side(inputs.get(row)) + side(outputs.get(row)))
+        .map(|row| {
+            40.0 + value + given(inputs.get(row)) + side(inputs.get(row)) + side(outputs.get(row))
+        })
         .fold(0.0, f32::max)
 }
 

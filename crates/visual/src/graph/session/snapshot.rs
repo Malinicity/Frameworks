@@ -4,8 +4,8 @@ use super::{GraphError, Revision, Session, unresolved, valid_title};
 use crate::graph::Nominals;
 use crate::graph::slots::{self, Held, Side, Slot, Slots};
 use crate::graph::{
-    CommentFrame, Contract, DataType, EdgeId, Endpoint, FrameId, FrameRect, Kind, Literal,
-    MAX_EDGES, Node, NodeId, Pin, Position, Properties,
+    CommentFrame, Contract, DataType, EdgeId, Endpoint, FrameId, FrameRect, Given, Kind, Literal,
+    MAX_EDGES, Node, NodeId, Pin, Position, Properties, SymbolId,
 };
 use std::sync::Arc;
 
@@ -25,6 +25,23 @@ pub struct NodeRecord {
     pub properties: Properties,
     /// Present exactly on literal nodes.
     pub literal: Option<Literal>,
+    /// What its inputs take while nothing is connected to them.
+    pub given: Given,
+}
+
+impl NodeRecord {
+    /// The values written in the node.
+    pub fn values(&self) -> impl Iterator<Item = &Literal> {
+        let given = self.given.iter().map(|(_, value)| value);
+        self.literal.iter().chain(given)
+    }
+
+    /// Replace the identities it and its values mention.
+    pub(crate) fn rename(&mut self, rename: &impl Fn(SymbolId) -> SymbolId) {
+        self.kind = self.kind.renamed(rename);
+        self.literal = self.literal.as_ref().map(|held| held.renamed(rename));
+        self.given = std::mem::take(&mut self.given).renamed(rename);
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -180,6 +197,7 @@ impl Session {
             position: node.position(),
             properties: node.properties(),
             literal: node.literal().cloned(),
+            given: node.kept(),
         }));
         data.edges.extend(graph.edges().map(|link| EdgeRecord {
             id: link.id.number(),
@@ -254,7 +272,7 @@ impl Session {
                 Kind::Literal(ty) => Some(ty),
                 _ => None,
             };
-            let oversized = record.literal.as_ref().is_some_and(|l| l.admit().is_err());
+            let oversized = record.values().any(|value| value.admit().is_err());
             if literal != expected || oversized {
                 return Err(ImportError::Graph(GraphError::InvalidLiteral));
             }
@@ -271,6 +289,7 @@ impl Session {
                 position: record.position,
                 properties: record.properties,
                 literal: record.literal.clone().map(Box::new),
+                given: record.given.clone(),
                 resolved: if record.kind.is_resolved() {
                     resolve(record.kind)
                 } else {

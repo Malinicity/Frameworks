@@ -12,6 +12,7 @@ mod offer;
 mod output;
 mod palette;
 mod search;
+mod table;
 mod timeline;
 
 use explorer::document_row;

@@ -167,8 +167,10 @@ impl DocumentData {
             || symbols.each_default().any(|held| held.has_type(&newer))
             || self.graphs.iter().any(|graph| {
                 graph.data.nodes.iter().any(|node| {
-                    let value = node.literal.as_ref();
-                    typed(node.kind) || value.is_some_and(|held| held.has_type(&newer))
+                    let mut values = node.values();
+                    !node.given.is_empty()
+                        || typed(node.kind)
+                        || values.any(|held| held.has_type(&newer))
                 })
             })
     }
@@ -205,9 +207,11 @@ impl DocumentData {
         let typed = |kind: Kind| kind.typed().is_some_and(DataType::nests);
         self.symbols.each_default().any(Literal::nests)
             || self.graphs.iter().any(|graph| {
-                graph.data.nodes.iter().any(|node| {
-                    typed(node.kind) || node.literal.as_ref().is_some_and(Literal::nests)
-                })
+                graph
+                    .data
+                    .nodes
+                    .iter()
+                    .any(|node| typed(node.kind) || node.values().any(Literal::nests))
             })
     }
 

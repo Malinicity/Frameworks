@@ -6,7 +6,7 @@
 //! when each field is, by its own value or by its default.
 
 use super::{Carries, Symbols};
-use crate::graph::{Flow, Kind, Literal, Pin, SymbolId};
+use crate::graph::{Flow, Kind, Literal, Node, Pin, SymbolId, ValueType};
 use std::collections::BTreeMap;
 
 impl Symbols {
@@ -56,6 +56,26 @@ impl Symbols {
             }),
             _ => true,
         }
+    }
+
+    /// The value input `pin` of `node` takes while nothing is connected to it.
+    /// There is none for the inputs somebody has to give a value to.
+    pub fn resting(&self, node: &Node, pin: Pin) -> Option<Literal> {
+        if let Some(value) = node.given(pin) {
+            return Some(value.clone());
+        }
+        if matches!(
+            node.kind(),
+            Kind::Set(_) | Kind::Return(_) | Kind::Outputs(_)
+        ) {
+            return None;
+        }
+        let value = match (self.input_default(node.kind(), pin), node.input_type(pin)?) {
+            (Some(value), _) => value.clone(),
+            (None, ValueType::Data(ty)) => Literal::default_of(ty),
+            (None, _) => return None,
+        };
+        self.is_complete(&value).then_some(value)
     }
 
     /// The value an input of a node of `kind` takes while nothing is

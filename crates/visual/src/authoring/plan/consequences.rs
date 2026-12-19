@@ -132,12 +132,17 @@ impl Authoring {
         impact.nodes += rewrite.delete.len() - planned.len();
         rewrite.delete.sort_unstable();
         for node in graph.nodes() {
-            let Some(held) = node.literal() else {
-                continue;
-            };
             if rewrite.delete.binary_search(&node.id()).is_ok() {
                 continue;
             }
+            let (given, changed) = node.conformed(|value| draft.symbols.conform(value));
+            if changed > 0 {
+                rewrite.given.push((node.id(), given));
+                impact.values += changed;
+            }
+            let Some(held) = node.literal() else {
+                continue;
+            };
             let conformed = draft.symbols.conform(held);
             // A literal node always holds a value of its type, even if that is
             // the explicit absence of one.

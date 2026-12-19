@@ -160,7 +160,7 @@ impl<'a> Assignment<'a> {
         let declared = self.authoring.symbols.variable(self.variable);
         let writable = declared.is_some_and(|local| local.access != Access::ReadOnly);
         let own = node.incoming_from(Pin::Target).is_none();
-        writable && own && node.incoming_from(Pin::Value).is_some()
+        writable && own && super::super::answers(node, Pin::Value)
     }
 
     /// Whether going through a use of `used`, in by `way_in` and out by

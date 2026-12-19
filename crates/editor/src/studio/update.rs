@@ -1,11 +1,14 @@
 use super::WireAct;
 use super::build::Timed;
 use super::files::{Action, Dialog};
-use super::reference::Msg::{Cancel, Leave, Seek, Taken};
+use super::reference::Msg::{Seek, Taken};
 use super::{MenuKey, Message, RightTab, Studio, keys};
 use crate::graph::CameraRequest;
+use held::leaves_the_build_alone;
 use iced::{Task, widget::operation};
 use visual::graph::{Edit, GraphError};
+
+mod held;
 
 impl Studio {
     pub(super) fn advance(&mut self, message: Message) -> Task<Message> {
@@ -13,8 +16,12 @@ impl Studio {
         let shown = self.beside();
         let asked = self.files.dialog.is_some();
         let deciding = matches!(self.files.dialog, Some(Dialog::Impact { .. }));
+        let about = self.palette_about();
         let task = self.handle(message);
         self.follow_declarations();
+        if about != self.palette_about() {
+            self.seek_palette();
+        }
         self.watch_request();
         let task = Task::batch([task, self.follow_reference()]);
         let task = if self.files.dialog.is_none()
@@ -53,7 +60,11 @@ impl Studio {
             Message::Authoring(msg) => return self.authoring_message(msg),
             Message::Assets(msg) => return self.assets_message(msg),
             Message::Bridge(msg) => return self.bridge_message(msg),
-            Message::Run(event @ (super::run::Msg::Event(..) | super::run::Msg::Stop)) => {
+            Message::Run(
+                event @ (super::run::Msg::Event(..)
+                | super::run::Msg::Printed(..)
+                | super::run::Msg::Stop),
+            ) => {
                 return self.run_message(event);
             }
             Message::Build(super::build::Msg::Export(event)) => {
@@ -118,6 +129,9 @@ impl Studio {
                 Message::Wire(WireAct::Choose(_)) | Message::Reference(Seek(_))
             ) {
                 self.offer = None;
+            }
+            if !matches!(message, Message::Given(_) | Message::FocusStep(_)) {
+                self.leave_value(matches!(message, Message::DismissPopup));
             }
         }
         if self.files.dialog.is_some() {
@@ -213,6 +227,7 @@ impl Studio {
                 }
             }
             Message::Wire(act) => self.wire(act),
+            Message::Given(message) => return self.give(message),
             Message::Reference(message) => return self.reference(message),
             Message::Reject(error) => self.status = error.message(),
             Message::Copy => self.copy_selection(false),
@@ -395,6 +410,9 @@ impl Studio {
             }
             Message::Inspector => self.inspector = !self.inspector,
             Message::Explorer => self.explorer = !self.explorer,
+            Message::ResetWorkspace => {
+                (self.explorer, self.inspector, self.diagnostics) = (true, true, true);
+            }
             Message::Diagnostics => self.diagnostics = !self.diagnostics,
             Message::Build(message) => return self.build_message(message),
             Message::Run(message) => return self.run_message(message),
@@ -409,40 +427,6 @@ impl Studio {
         }
         Task::none()
     }
-}
-
-/// What may be done while a library is being activated or installed: looking
-/// and stopping, never changing a document, a preference or what is built.
-/// A shortcut or a menu key is judged by the message it becomes.
-fn leaves_the_build_alone(message: &Message) -> bool {
-    use super::build;
-    matches!(
-        message,
-        Message::Build(build::Msg::File(_))
-            | Message::Menu(_)
-            | Message::Submenu(_)
-            | Message::MenuKey(_)
-            | Message::Shortcut(_)
-            | Message::FocusCanvas
-            | Message::Outside(_)
-            | Message::DockScroll(..)
-            | Message::Dock(_)
-            | Message::Right(_)
-            | Message::Camera(_)
-            | Message::Minimap
-            | Message::Inspector
-            | Message::Explorer
-            | Message::Diagnostics
-            | Message::Focus
-            | Message::Search(_)
-            | Message::Seek(_)
-            | Message::Reference(Cancel | Leave)
-            | Message::ToggleGroup(_)
-            | Message::DismissPopup
-            | Message::Copy
-            | Message::Aid(super::help::Aid::About)
-            | Message::Contrast
-    )
 }
 
 #[cfg(test)]

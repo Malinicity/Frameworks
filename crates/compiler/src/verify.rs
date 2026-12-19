@@ -12,11 +12,12 @@ use crate::ir::{
 };
 use crate::live::Live;
 use crate::refusal::Refusal;
-use visual::graph::{Builtin, DataType, Form, Operator};
+use operated::{number_of, operated};
 use visual::semantic::Holding;
 
 mod collect;
 mod native;
+mod operated;
 mod resume;
 mod serve;
 #[cfg(test)]
@@ -122,35 +123,6 @@ fn assigned(function: &Function, dst: LocalId, ty: &Ty) -> Result<(), Refusal> {
     } else {
         Err(bad("a local written with a value of another type"))
     }
-}
-
-/// The type of each number of a value of the engine.
-fn number_of(of: Builtin) -> Ty {
-    match of.form() {
-        Form::Wholes(_) => Ty::Int,
-        _ => Ty::Float,
-    }
-}
-
-fn operated(
-    function: &Function,
-    (operator, of): (Operator, Builtin),
-    args: &[Atom],
-) -> Result<Ty, Refusal> {
-    let right = match operator.operand(of) {
-        Some(DataType::Builtin(held)) => Some(Ty::Builtin(held)),
-        Some(_) => Some(number_of(of)),
-        None => None,
-    };
-    let expected = [Some(Ty::Builtin(of)), right];
-    let expected: Vec<Ty> = expected.into_iter().flatten().collect();
-    if !operator.admits(of) || args.len() != expected.len() {
-        return Err(bad("an operator over what it does not work on"));
-    }
-    for (arg, ty) in args.iter().zip(&expected) {
-        expect(function, *arg, ty)?;
-    }
-    Ok(Ty::Builtin(operator.result(of)))
 }
 
 fn statement(program: &Program, function: &Function, stmt: &Stmt) -> Result<(), Refusal> {
@@ -333,6 +305,10 @@ fn statement(program: &Program, function: &Function, stmt: &Stmt) -> Result<(), 
             args,
             ..
         } => serve::check(program, function, (*what, *class), (dsts, args)),
+        Stmt::Unbind { signal, source, .. } => {
+            program.signal(*signal).ok_or(bad("an undeclared signal"))?;
+            instance(program, function, *source, signal.owner)
+        }
         Stmt::Listen {
             dst,
             signal,

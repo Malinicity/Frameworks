@@ -5,8 +5,8 @@ use super::plan::{Draft, TunnelDraft};
 use super::{Authoring, SelectionError, StructureError};
 use crate::document::{GraphId, NamedGraph};
 use crate::graph::{
-    Counters, DataType, Endpoint, GraphData, GraphError, Kind, NodeId, NodeRecord, NodeTemplate,
-    Pin, Position, Properties, SymbolId, ValueType, Wire,
+    Counters, DataType, Endpoint, Given, GraphData, GraphError, Kind, NodeId, NodeRecord,
+    NodeTemplate, Pin, Position, Properties, SymbolId, ValueType, Wire,
 };
 use crate::semantic::{Carries, Macro, Source, Tunnel};
 
@@ -21,6 +21,7 @@ fn tunnel_node(id: usize, kind: Kind, x: i32) -> NodeRecord {
         position: Position::new(x, 120),
         properties: Properties::default(),
         literal: None,
+        given: Given::default(),
     }
 }
 

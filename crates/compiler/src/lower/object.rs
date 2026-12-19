@@ -13,7 +13,7 @@ use crate::native::Act;
 use crate::origin::SiteId;
 use crate::refusal::Refusal;
 use visual::graph::{NodeId, Pin, SymbolId};
-use visual::semantic::{Native, NativeSort, Scope, Shape, TakenPort};
+use visual::semantic::{Native, NativeSort, Scope, Shape};
 
 impl Builder<'_, '_> {
     /// The object a member node works on.
@@ -275,9 +275,13 @@ impl Builder<'_, '_> {
         };
         let receiver = self.native_receiver(frame, node, owner, member.needs_instance())?;
         let mut args = Vec::with_capacity(inputs.len());
-        let source = &self.view(frame)?.source;
-        let is_given = |taken: &TakenPort| source.contains_key(&(node, Pin::Port(taken.port.id)));
-        let last = inputs.iter().rposition(is_given);
+        let mut given = Vec::with_capacity(inputs.len());
+        for taken in inputs {
+            let pin = Pin::Port(taken.port.id);
+            let wired = self.view(frame)?.source.contains_key(&(node, pin));
+            given.push(wired || self.node(frame, node)?.given(pin).is_some());
+        }
+        let last = given.iter().rposition(|given| *given);
         for (at, taken) in inputs.iter().enumerate() {
             let pin = Pin::Port(taken.port.id);
             // The functions of a value type take every argument, and one that
@@ -286,7 +290,7 @@ impl Builder<'_, '_> {
             let asked = !taken.optional
                 || owner.sort == NativeSort::Builtin
                 || (what.act == Act::Invoke && within);
-            let given = self.view(frame)?.source.contains_key(&(node, pin));
+            let given = given.get(at) == Some(&true);
             args.push(if given || asked {
                 Some(self.demand(frame, node, pin)?)
             } else {

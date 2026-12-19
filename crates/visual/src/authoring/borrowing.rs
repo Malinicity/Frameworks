@@ -95,10 +95,10 @@ impl Taking {
             if !node.kind.mentions().all(|id| self.knows(id)) {
                 return Err(StructureError::NeedsImport);
             }
-            node.kind = node.kind.renamed(|id| remap(&self.renamed, id));
-            if let Some(value) = &mut node.literal {
-                *value = self.value(value)?;
+            for value in node.values() {
+                self.value(value)?;
             }
+            node.rename(&|id| remap(&self.renamed, id));
         }
         for edge in &mut data.edges {
             for pin in [&mut edge.from.1, &mut edge.to.1] {

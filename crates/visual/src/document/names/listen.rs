@@ -7,12 +7,13 @@ const fn connect(deferred: bool, once: bool) -> Tie {
     Tie::Connect { deferred, once }
 }
 
-const WORDS: [(Tie, &str); 6] = [
+const WORDS: [(Tie, &str); 7] = [
     (connect(false, false), "connect="),
     (connect(true, false), "connect_deferred="),
     (connect(false, true), "connect_once="),
     (connect(true, true), "connect_deferred_once="),
     (Tie::Disconnect, "disconnect="),
+    (Tie::DisconnectAll, "disconnect_all="),
     (Tie::Asks, "is_connected="),
 ];
 

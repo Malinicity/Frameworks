@@ -80,6 +80,7 @@ fn usages(form: &Form, wire: Option<(ValueType, bool)>) -> Vec<(&'static str, Us
             ("Await ", Usage::Await, true),
             ("Connect ", Usage::Listen(CONNECT), true),
             ("Disconnect ", Usage::Listen(Tie::Disconnect), true),
+            ("Disconnect all ", Usage::Listen(Tie::DisconnectAll), true),
             ("Is connected ", Usage::Listen(Tie::Asks), false),
         ],
         Form::Constant(_) => &[("", Usage::Get, false)],

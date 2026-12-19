@@ -46,6 +46,7 @@ pub struct Scene {
     group: Group,
     revision: Option<Revision>,
     tab: Option<GraphTab>,
+    declared: u64,
     contrast: crate::theme::Contrast,
     frames: BTreeMap<FrameId, FramePaint>,
     nodes: BTreeMap<NodeId, NodePaint>,
@@ -64,6 +65,7 @@ impl Default for Scene {
             group: Group::unique(),
             revision: None,
             tab: None,
+            declared: 0,
             contrast: crate::theme::contrast(),
             frames: BTreeMap::new(),
             nodes: BTreeMap::new(),
@@ -86,6 +88,12 @@ impl Scene {
             self.wires.clear();
             self.revision = None;
             self.tab = Some(view.tab);
+        }
+        if self.declared != view.declared {
+            // Nodes show values that declarations give, or name.
+            self.declared = view.declared;
+            self.nodes.clear();
+            self.revision = None;
         }
         let reconcile = self.revision != Some(view.revision);
         if !reconcile && self.outlined == view.selected {
@@ -331,7 +339,7 @@ impl Scene {
             };
             let area = paint_bounds(node);
             let geometry = paint.cache(detail).draw(renderer, area.size(), |frame| {
-                node_geometry(frame, node, paint, detail)
+                node_geometry(frame, (node, view.symbols), paint, detail)
             });
             renderer.with_translation(Vector::new(area.x, area.y), |renderer| {
                 renderer.draw_geometry(geometry);

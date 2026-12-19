@@ -55,6 +55,28 @@ impl SelectionError {
     }
 }
 
+/// Why a formula typed as text cannot become nodes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FormulaError {
+    Syntax,
+    /// A name that is no value where the formula is written.
+    Unknown,
+    NotNumber,
+    /// A number or a name alone.
+    Nothing,
+}
+
+impl FormulaError {
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::Syntax => "Write numbers, names, + - * / % and parentheses.",
+            Self::Unknown => "A name in the formula is no variable or parameter here.",
+            Self::NotNumber => "A formula reads whole and real numbers only.",
+            Self::Nothing => "The formula computes nothing: it needs an operator.",
+        }
+    }
+}
+
 /// Why a change to a document's graphs or declarations was refused.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StructureError {
@@ -76,6 +98,7 @@ pub enum StructureError {
     Unavailable,
     SeveralResults,
     Selection(SelectionError),
+    Formula(FormulaError),
     Merge(crate::document::MergeError),
     /// A document offered in place of this one could not be opened.
     Candidate(crate::document::Problem),
@@ -86,6 +109,7 @@ pub enum StructureError {
 impl StructureError {
     pub const fn message(self) -> &'static str {
         match self {
+            Self::Formula(error) => error.message(),
             Self::InvalidName => "A graph name must contain 1–80 characters.",
             Self::NameTaken => "Another graph in this document already has that name.",
             Self::TooManyGraphs => "A document holds at most 64 graphs.",

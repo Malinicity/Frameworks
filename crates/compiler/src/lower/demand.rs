@@ -42,7 +42,7 @@ impl Builder<'_, '_> {
         let found = self.node(frame, node)?;
         let site = self.site(frame, node)?;
         let declared = self.doc.symbols().input_default(found.kind(), pin);
-        let literal = match declared {
+        let literal = match found.given(pin).or(declared) {
             Some(value) => value.clone(),
             None => match found.input_type(pin) {
                 Some(ValueType::Data(ty)) => Literal::default_of(ty),

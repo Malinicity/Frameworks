@@ -374,6 +374,13 @@ impl Writer {
                 self.word(" value ");
                 write_body(literal, &mut self.0);
             }
+            for (pin, value) in node.given.iter() {
+                self.word(" with ");
+                if !write_pin(pin, &mut self.0) {
+                    return Err(unknown);
+                }
+                self.word(" ").typed(value);
+            }
             if let Some(title) = &node.title {
                 self.word(" ").text(title);
             }

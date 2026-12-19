@@ -89,8 +89,7 @@ pub(super) fn rebased(
         }
         for node in &mut data.nodes {
             node.id = node_id(node.id);
-            node.kind = node.kind.renamed(symbol);
-            node.literal = node.literal.as_ref().map(|value| value.renamed(&symbol));
+            node.rename(&symbol);
         }
         for edge in &mut data.edges {
             edge.from = (node_id(edge.from.0), pin(edge.from.1));

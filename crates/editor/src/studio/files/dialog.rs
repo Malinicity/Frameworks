@@ -5,9 +5,18 @@ use crate::storage::{Base, Expect};
 use crate::studio::workspace::GraphTab;
 use std::path::PathBuf;
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub enum Dialog {
     Browse(Browser),
+    /// What differs between the document and a file, side by side.
+    Diff(Box<super::diff::Diff>),
+    /// What is typed to find a command among those of the menus.
+    Commands(String),
+    /// A formula to turn into nodes, and why the last one was refused.
+    Formula {
+        text: String,
+        error: Option<&'static str>,
+    },
     /// Saving needs an explicit decision before it touches this path. The
     /// decision covers the content in `expect` and nothing newer.
     Confirm {

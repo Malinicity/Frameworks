@@ -180,7 +180,7 @@ impl Authoring {
                 any = true;
                 for spec in node.inputs() {
                     let data = spec.ty != ValueType::Execution;
-                    if data && node.incoming_from(spec.pin).is_none() {
+                    if data && !super::answers(node, spec.pin) {
                         found.push(unconnected(item.graph, node.id(), spec.pin, item.id));
                     }
                 }

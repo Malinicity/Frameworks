@@ -194,6 +194,7 @@ fn an_unresolved_reference_takes_no_new_connection() -> Outcome {
         position: ORIGIN,
         properties: Properties::default(),
         literal: None,
+        given: visual::graph::Given::default(),
     };
     for graph in &mut data.graphs {
         graph.data.nodes = Vec::from([

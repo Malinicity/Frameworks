@@ -1,5 +1,6 @@
 mod camera;
 mod hover;
+mod looking;
 mod wires;
 use wires::over_minimap;
 
@@ -97,6 +98,9 @@ impl Interaction {
         cursor: mouse::Cursor,
         shell: &mut Shell<'_, Message>,
     ) {
+        if view.read_only {
+            return self.look(event, bounds, cursor, shell);
+        }
         if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
             self.modifiers = *modifiers;
             return;
@@ -201,6 +205,12 @@ impl Interaction {
                     }
                 } else {
                     let (shift, control) = (self.modifiers.shift(), self.modifiers.control());
+                    if let Some(NodeHit::Body(node)) = hit
+                        && self.modifiers.is_empty()
+                        && wires::value_at(self, view, node, point, bounds, shell)
+                    {
+                        return;
+                    }
                     if let Some(NodeHit::Body(node)) = hit {
                         if self.modifiers.alt() {
                             // Reaches nodes that others cover completely.
@@ -415,17 +425,7 @@ impl Interaction {
                 let (Some(screen), Some(fixed)) = (screen, point) else {
                     return;
                 };
-                let amount = match delta {
-                    mouse::ScrollDelta::Lines { y, .. } => *y,
-                    mouse::ScrollDelta::Pixels { y, .. } => *y / 40.0,
-                };
-                if amount.is_finite() {
-                    self.zoom = (self.zoom * 1.15_f32.powf(amount)).clamp(0.2, 2.5);
-                    self.offset = Vector::new(
-                        screen.x - fixed.x * self.zoom,
-                        screen.y - fixed.y * self.zoom,
-                    );
-                }
+                self.zoom_at(screen, fixed, *delta);
             }
             _ => return,
         }

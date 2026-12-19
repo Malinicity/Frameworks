@@ -1,6 +1,6 @@
-//! The panel of a timeline through the messages it sends.
+//! The panels of a timeline and of a table through the messages they send.
 
-use super::{Bend, Move, Msg, TimeMsg, TimePart};
+use super::{Bend, Move, Msg, RowMsg, TimeMsg, TimePart};
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::{DockTab, Message, Studio};
 use visual::graph::GraphError;
@@ -83,5 +83,43 @@ fn a_timeline_is_made_in_its_panel_and_each_gesture_is_one_step() -> Result<(), 
     assert!((held(&studio)?.length.get() - 2.0).abs() < f64::EPSILON);
     say(&mut studio, TimeMsg::Head(9.0));
     assert!((studio.contents.strip.head - 2.0).abs() < f64::EPSILON);
+    Ok(())
+}
+
+#[test]
+fn a_table_opens_its_grid_and_the_chosen_row_moves_with_its_choice() -> Result<(), GraphError> {
+    let mut studio = Studio::new()?;
+    studio.workspace.create()?;
+    let act = |studio: &mut Studio, act| drop(studio.update(Message::Declare(act)));
+    let rows = |studio: &mut Studio, message| {
+        drop(studio.update(Message::Content(Msg::Rows(message))));
+    };
+    act(&mut studio, Act::Create(NewSymbol::Structure));
+    let structure = studio.declarations.selected();
+    let structure = structure.ok_or(GraphError::Unresolved)?;
+    act(&mut studio, Act::Create(NewSymbol::Table(structure)));
+    drop(studio.update(Message::Search(String::new())));
+    assert_eq!(studio.dock, DockTab::Table);
+
+    rows(&mut studio, RowMsg::Add);
+    rows(&mut studio, RowMsg::Add);
+    let names = |studio: &Studio| -> Option<Vec<String>> {
+        let table = studio.content()?.table()?;
+        Some(table.rows.iter().map(|row| row.name.to_string()).collect())
+    };
+    rows(&mut studio, RowMsg::Select(0));
+    rows(&mut studio, RowMsg::Select(0));
+    assert_eq!(studio.contents.rows.open, Some(0));
+    rows(&mut studio, RowMsg::Lower);
+    assert_eq!(names(&studio), Some(vec!["Row 2".into(), "Row".into()]));
+    assert_eq!(studio.contents.rows.open, Some(1));
+    // The last row cannot go further down.
+    let before = studio.session().revision();
+    rows(&mut studio, RowMsg::Lower);
+    assert_eq!(studio.session().revision(), before);
+    assert_eq!(studio.contents.rows.open, Some(1));
+    rows(&mut studio, RowMsg::Raise);
+    assert_eq!(names(&studio), Some(vec!["Row".into(), "Row 2".into()]));
+    let _ = studio.view();
     Ok(())
 }

@@ -51,6 +51,9 @@ pub enum Edit {
     Rename(NodeId, String),
     Properties(NodeId, Properties),
     Literal(NodeId, Literal),
+    /// Say what an input takes while nothing is connected to it, or leave it
+    /// to what its declaration or its type says.
+    Give(Endpoint, Option<Literal>),
     /// Take the breakpoint out of every node.
     ClearBreakpoints,
     Delete(NodeId),
@@ -353,6 +356,7 @@ impl Session {
                 let alternate = Some(Box::new(value));
                 (Change::Literal { id, alternate }, Some(id))
             }
+            Edit::Give(input, value) => (self.give(input, value)?, Some(input.node)),
             Edit::Delete(id) => (self.delete(id)?, None),
             Edit::Connect(from, to) => (self.connect(from, to)?, Some(to.node)),
             Edit::DisconnectAll(scope) => return self.disconnect_all(scope),

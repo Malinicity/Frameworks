@@ -179,3 +179,16 @@ pub fn part<S: Inherits<Object>>(source: &Gd<S>, signal: &str, callable: &Callab
         report(unmade(site));
     }
 }
+
+/// Undo every connection of `signal` of `source` to a named function. The
+/// continuations of the waits have no name, and keep waiting.
+pub fn part_all<S: Inherits<Object>>(source: &Gd<S>, signal: &str) {
+    let mut source = source.clone().upcast::<Object>();
+    for link in source.get_signal_connection_list(signal).iter_shared() {
+        let held = link.get("callable");
+        let held = held.and_then(|value| value.try_to::<Callable>().ok());
+        if let Some(callable) = held.filter(|callable| callable.method_name().is_some()) {
+            source.disconnect(signal, &callable);
+        }
+    }
+}

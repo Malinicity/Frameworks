@@ -298,6 +298,11 @@ impl Studio {
         symbols.function_of(home)?.owner
     }
 
+    /// What the answers of the palette depend on, besides what is typed.
+    pub(super) fn palette_about(&self) -> (Option<SymbolId>, Option<SymbolId>) {
+        (self.writing(), self.declarations.selected())
+    }
+
     /// Find again what the palette shows of the engine.
     pub(super) fn seek_palette(&mut self) {
         let found = match (self.reference.held(), self.authoring()) {
