@@ -69,6 +69,8 @@ pub(super) fn rustup() -> Option<PathBuf> {
 pub(super) struct Rust {
     pub rustc: PathBuf,
     pub cargo: PathBuf,
+    /// Where the standard library of the target is.
+    pub libraries: PathBuf,
     pub text: String,
 }
 
@@ -154,12 +156,17 @@ pub(super) fn resolve(dir: &Path, cancel: &AtomicBool) -> Result<Rust, Refusal> 
         text.push_str(&told);
     }
     let arguments = ["--print", "target-libdir", "--target", TARGET];
-    ask(&rustc, &arguments, dir, cancel)?
+    let libraries = ask(&rustc, &arguments, dir, cancel)?
         .map(|told| PathBuf::from(told.trim()))
         .filter(|libraries| libraries.is_dir())
         .ok_or_else(|| {
             let why = "no standard library for x86_64-pc-windows-msvc";
             lacking(Component::Rust, FindingKind::Unusable, why)
         })?;
-    Ok(Rust { rustc, cargo, text })
+    Ok(Rust {
+        rustc,
+        cargo,
+        libraries,
+        text,
+    })
 }

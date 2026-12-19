@@ -31,3 +31,7 @@ opt-level = 2
 
 [profile.dev.package.compiler]
 opt-level = 1
+
+# Every build checks the compiler it uses byte for byte.
+[profile.dev.package.builder]
+opt-level = 2

@@ -55,6 +55,17 @@ pub(crate) fn identity(
     hex(hash.finish())
 }
 
+/// What a build is made from, whatever its profile: an installation offers the
+/// libraries of both profiles together only while they say the same.
+fn sources_identity(semantic: u64, contract: u64, lock: &[u8], environment: &str) -> String {
+    let mut hash = Fnv::new();
+    hash.number(u128::from(semantic));
+    hash.number(u128::from(contract));
+    hash.blob(lock);
+    hash.blob(environment.as_bytes());
+    hex(hash.finish())
+}
+
 /// Whether `path` is one a generated crate may hold.
 fn allowed(path: &str) -> bool {
     if path == "Cargo.toml" {
@@ -214,6 +225,7 @@ impl Store {
         let mut contract = Fnv::new();
         contract.blob(rows.as_bytes());
         let contract = contract.finish();
+        let sources = sources_identity(generated.identity(), contract, held, &environment.text);
         let wanted = identity(
             generated.identity(),
             contract,
@@ -299,6 +311,7 @@ impl Store {
             engine: environment.engine.text(),
             api: hex(contract),
             profile,
+            sources: Some(sources),
             library: Part {
                 name: String::new(),
                 size: 0,

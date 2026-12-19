@@ -2,8 +2,8 @@
 //! that are replaced, written before any of them, and an ownership record that
 //! is written after all of them.
 
-use super::formats::{Journal, Leaf, Record};
-use super::{TEXT, extension_text, registered};
+use super::formats::{Journal, Leaf, Record, Slot};
+use super::{TEXT, registered};
 use crate::paths;
 use compiler::Fnv;
 use std::fs;
@@ -68,17 +68,17 @@ impl Target {
         }
     }
 
-    fn library(&self, record: &Record) -> PathBuf {
-        self.owned.join(&record.version).join(record.library())
+    fn library(&self, slot: &Slot) -> PathBuf {
+        self.owned.join(&slot.version).join(slot.library())
     }
 
-    /// The installed library is there with the content the record says.
-    fn holds(&self, record: &Record) -> io::Result<bool> {
-        let held = paths::read(&self.library(record), record.size)?;
+    /// The library of `slot` is there with the content it says.
+    fn holds(&self, slot: &Slot) -> io::Result<bool> {
+        let held = paths::read(&self.library(slot), slot.size)?;
         Ok(held.is_some_and(|bytes| {
             let mut sum = Fnv::new();
             sum.feed(&bytes);
-            bytes.len() as u64 == record.size && sum.finish() == record.sum
+            bytes.len() as u64 == slot.size && sum.finish() == slot.sum
         }))
     }
 
@@ -120,8 +120,8 @@ impl Target {
             .iter()
             .zip(&held)
             .all(|((_, leaf), actual)| *actual == leaf.after);
-        if done && settlement.is_ok() && self.holds(&record)? {
-            return fs::remove_file(&self.journal);
+        if done && settlement.is_ok() && self.holds(&record.slot())? {
+            return paths::remove_file(&self.journal);
         }
         let mut conflict = settlement;
         for ((path, leaf), actual) in leaves.iter().zip(&held) {
@@ -146,13 +146,13 @@ impl Target {
             }
         }
         conflict?;
-        fs::remove_file(&self.journal)
+        paths::remove_file(&self.journal)
     }
 
     /// Check what is there, then replace it, journal first and record last.
     pub fn publish(
         &self,
-        record: &Record,
+        record: &mut Record,
         library: &str,
         bytes: &[u8],
         after: &dyn Fn(Step) -> io::Result<()>,
@@ -171,16 +171,25 @@ impl Target {
                 }
             }
             Some(old) => {
-                let expected = extension_text(&old.version, &old.library());
+                let expected = old.descriptor();
                 if held_descriptor.as_deref() != Some(expected.as_bytes()) {
                     return Err(io::Error::other("the extension file was changed"));
                 }
-                if paths::present(&self.library(old))? && !self.holds(old)? {
+                let slot = old.slot();
+                if paths::present(&self.library(&slot))? && !self.holds(&slot)? {
                     return Err(io::Error::other("the installed library was changed"));
                 }
             }
         }
-        let descriptor = extension_text(&record.version, library).into_bytes();
+        let kept = match (&previous, &record.origin) {
+            (Some(old), Some(origin)) => old.kept(origin),
+            _ => None,
+        };
+        record.other = match kept {
+            Some(slot) if self.holds(&slot)? => Some(slot),
+            _ => None,
+        };
+        let descriptor = record.descriptor().into_bytes();
         let list = registered(super::listed(&held_list))?;
         let version = self.owned.join(&record.version);
         let installed = version.join(library);
@@ -189,7 +198,7 @@ impl Target {
             let mut entries = fs::read_dir(&version)?;
             let only = entries.next().transpose()?;
             let alone = only.is_some_and(|e| e.file_name() == *library) && entries.next().is_none();
-            if !alone || !self.holds(record)? {
+            if !alone || !self.holds(&record.slot())? {
                 return Err(io::Error::other(
                     "the version directory holds something else",
                 ));
@@ -221,7 +230,7 @@ impl Target {
                     }
                 }
             } else {
-                fs::create_dir(&staged)?;
+                paths::create_dir(&staged)?;
             }
             if !paths::present(&file)? {
                 // The canonical staging name never contains a partial write.
@@ -267,7 +276,7 @@ impl Target {
             let published = if paths::present(&version)? {
                 Err(io::Error::other("version appeared during install"))
             } else {
-                fs::rename(&staged, &version)
+                paths::rename(&staged, &version)
             };
             self.or_undo(published)?;
         }
@@ -296,7 +305,7 @@ impl Target {
         let checked = (|| -> io::Result<()> {
             let good = paths::read(&self.descriptor, TEXT)? == journal.descriptor.after
                 && paths::read(&self.list, TEXT)? == journal.list.after
-                && self.holds(record)?;
+                && self.holds(&record.slot())?;
             if !good {
                 return Err(io::Error::other("the installation does not read back"));
             }
@@ -311,7 +320,7 @@ impl Target {
         self.or_undo(checked)?;
         cut(Step::Record)?;
         // Nothing is left to do for the installation itself.
-        match fs::remove_file(&self.journal) {
+        match paths::remove_file(&self.journal) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {}
             Err(error) => return Err(error),

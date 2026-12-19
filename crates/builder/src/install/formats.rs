@@ -1,13 +1,44 @@
 //! The two texts an installation is recorded in: the ownership record of the
 //! version that is installed and the journal of a change that is under way.
 
-use super::TEXT;
-use crate::manifest::hex;
+use super::{HEADER, TEXT, entry, extension_text};
+use crate::manifest::{hex, library_name};
+use crate::store::Profile;
 use compiler::Fnv;
 use std::io;
 
 const RECORD: &str = "frameworks-record 1\n";
 const JOURNAL: &[u8] = b"frameworks-journal 1\n";
+
+/// What the installed library was built from.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Origin {
+    pub profile: Profile,
+    /// The same for the libraries of both profiles of one set of sources.
+    pub sources: String,
+}
+
+/// The library of one version directory.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Slot {
+    pub version: String,
+    pub number: u64,
+    pub size: u64,
+    pub sum: u64,
+}
+
+impl Slot {
+    pub(super) fn library(&self) -> String {
+        library_name(self.number)
+    }
+
+    /// The directory is named by the content and the number it holds.
+    fn named(&self) -> bool {
+        [[&hex(self.sum), "-"], [&hex(self.sum), "-0"]]
+            .iter()
+            .any(|start| self.version == [start.concat(), self.number.to_string()].concat())
+    }
+}
 
 /// What is installed: the confirmed ownership of one version.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -17,15 +48,61 @@ pub(super) struct Record {
     pub identity: String,
     pub size: u64,
     pub sum: u64,
+    /// Not said by the records written before profiles were kept apart.
+    pub origin: Option<Origin>,
+    /// The library of the other profile, built from the same sources.
+    pub other: Option<Slot>,
 }
 
 impl Record {
-    pub(super) fn library(&self) -> String {
-        ["frameworks_game_", &self.number.to_string(), ".dll"].concat()
+    pub(super) fn slot(&self) -> Slot {
+        Slot {
+            version: self.version.clone(),
+            number: self.number,
+            size: self.size,
+            sum: self.sum,
+        }
+    }
+
+    /// The library this installation holds of the profile `of` is not, when it
+    /// was built from the same sources.
+    pub(super) fn kept(&self, of: &Origin) -> Option<Slot> {
+        let held = self.origin.as_ref()?;
+        if held.sources != of.sources {
+            return None;
+        }
+        if held.profile == of.profile {
+            self.other.clone()
+        } else {
+            Some(self.slot())
+        }
+    }
+
+    /// The descriptor of this installation. An engine takes the entry with most
+    /// of its features, so the editor's build loads what was installed last and
+    /// each export template only the library of its profile.
+    pub(super) fn descriptor(&self) -> String {
+        let current = self.slot();
+        let Some(origin) = &self.origin else {
+            return extension_text(&current.version, &current.library());
+        };
+        let mut text = String::from(HEADER);
+        text.push_str(&entry("editor.debug", &current.version, &current.library()));
+        for profile in [Profile::Debug, Profile::Release] {
+            let slot = if origin.profile == profile {
+                Some(&current)
+            } else {
+                self.other.as_ref()
+            };
+            if let Some(slot) = slot {
+                text.push_str(&entry(profile.name(), &slot.version, &slot.library()));
+            }
+        }
+        text
     }
 
     pub(super) fn text(&self) -> Vec<u8> {
-        let body = [
+        let mut body = [
             RECORD,
             "version ",
             &self.version,
@@ -40,6 +117,17 @@ impl Record {
             "\n",
         ]
         .concat();
+        if let Some(origin) = &self.origin {
+            let profile = origin.profile.name();
+            body.extend(["profile ", profile, "\nsources ", &origin.sources, "\n"]);
+        }
+        if let Some(other) = &self.other {
+            let number = other.number.to_string();
+            let size = other.size.to_string();
+            let sum = hex(other.sum);
+            let fields = [&other.version, " ", &number, " ", &size, " ", &sum];
+            body.extend(["other ", &fields.concat(), "\n"]);
+        }
         let mut check = Fnv::new();
         check.feed(body.as_bytes());
         [&body, "end ", &hex(check.finish()), "\n"]
@@ -51,7 +139,7 @@ impl Record {
         let bad = || io::Error::other("the ownership record is damaged");
         let text = std::str::from_utf8(bytes).map_err(|_| bad())?;
         let rest = text.strip_prefix(RECORD).ok_or_else(bad)?;
-        let mut lines = rest.lines();
+        let mut lines = rest.lines().peekable();
         let mut field = |name: &str| {
             lines
                 .next()
@@ -63,18 +151,46 @@ impl Record {
         let identity = field("identity ")?.to_string();
         let size = field("size ")?.parse().map_err(|_| bad())?;
         let sum = u64::from_str_radix(field("sum ")?, 16).map_err(|_| bad())?;
+        let origin = match lines.next_if(|line| line.starts_with("profile ")) {
+            None => None,
+            Some(line) => {
+                let named = line.strip_prefix("profile ").and_then(Profile::named);
+                let sources = lines.next().and_then(|line| line.strip_prefix("sources "));
+                Some(Origin {
+                    profile: named.ok_or_else(bad)?,
+                    sources: sources.ok_or_else(bad)?.to_string(),
+                })
+            }
+        };
+        let other = lines
+            .next_if(|line| line.starts_with("other "))
+            .map(|line| {
+                let fields: Vec<&str> = line.split(' ').collect();
+                let [_, version, number, size, sum] = fields.as_slice() else {
+                    return Err(bad());
+                };
+                Ok(Slot {
+                    version: (*version).to_string(),
+                    number: number.parse().map_err(|_| bad())?,
+                    size: size.parse().map_err(|_| bad())?,
+                    sum: u64::from_str_radix(sum, 16).map_err(|_| bad())?,
+                })
+            })
+            .transpose()?;
         let held = Self {
             version,
             number,
             identity,
             size,
             sum,
+            origin,
+            other,
         };
-        let version = [&hex(held.sum), "-", &held.number.to_string()].concat();
-        let repaired = [&hex(held.sum), "-0", &held.number.to_string()].concat();
+        let whole = |slot: &Slot| slot.named() && slot.size != u64::MAX;
         if held.text() != bytes
-            || (held.version != version && held.version != repaired)
-            || held.size == u64::MAX
+            || !whole(&held.slot())
+            || !held.other.as_ref().is_none_or(whole)
+            || (held.other.is_some() && held.origin.is_none())
         {
             return Err(bad());
         }

@@ -3,8 +3,11 @@
 
 use crate::environment::Engine;
 use crate::json::{Json, parse};
+use crate::paths;
 use crate::report::{Level, Report};
 use crate::store::{Profile, Store, identity};
+use std::fs;
+use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
@@ -317,5 +320,31 @@ fn an_engine_is_identified_by_its_bytes_and_must_be_4_8() -> Outcome {
         let old = engine("old.cmd", refused)?;
         assert!(of(&old).is_err(), "{refused} was accepted");
     }
+    Ok(())
+}
+
+/// A denial that does not happen again has to say enough the first time.
+#[test]
+fn a_refused_change_of_a_file_says_what_and_where() -> Outcome {
+    use std::os::windows::fs::OpenOptionsExt;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/builder-unit-denied");
+    fs::create_dir_all(&root)?;
+    let target = root.join("held");
+    fs::write(&target, b"old")?;
+    // Held as a scanner holds a file: it may be read, not replaced.
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&target)?;
+    let refused = paths::replace(&target, &root, Some(b"old"), Some(b"new"));
+    drop(held);
+    let Err(error) = refused else {
+        return Err("the held file was replaced".into());
+    };
+    let said = error.to_string();
+    for wanted in ["rename ", "held (file)", "os error"] {
+        assert!(said.contains(wanted), "{wanted} is not said: {said}");
+    }
+    assert_eq!(fs::read(&target)?, b"old");
     Ok(())
 }
