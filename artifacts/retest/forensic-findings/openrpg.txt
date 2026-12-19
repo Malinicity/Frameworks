@@ -1,0 +1,24 @@
+The corrections of AF-01 to AF-05 tried on the OpenRPG game, 2026-12-18, with the editor built from
+a copy of this tree and Godot 4.8 stable. The game held an installation of the previous record format.
+
+Run, Debug profile (from the editor)
+  upgrade of the previous installation   accepted
+  library loaded by the running game     72c47ce15062c128-7/frameworks_game_7.dll
+  descriptor                             windows.editor.debug -> 7, windows.debug -> 7, no release entry
+  output                                 blow(50)=150.0, probe=1
+  breakpoint on a node of `blow`         stopped before the node acted; Continue printed and returned
+
+Export with only Debug built
+  debug                                  packaged 72c47ce15062c128-7/frameworks_game_7.dll, game runs
+  release                                exit 0, "No x86_64 library found", no library packaged
+
+Run, Release profile
+  library loaded by the running game     71246c0c1ae24948-8/frameworks_game_8.dll
+  descriptor                             windows.editor.debug -> 8, windows.debug -> 7, windows.release -> 8
+  output                                 blow(50)=150.0, probe=1
+
+Export with both built
+  debug                                  packaged 7, game runs: blow(50)=150.0, probe=1
+  release                                packaged 8, game runs: blow(50)=150.0, probe=1
+
+addons/GAS_Engine                        1898 of 1898 files unchanged

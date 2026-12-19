@@ -32,8 +32,21 @@ fn fresh(name: &str) -> io::Result<PathBuf> {
     }
 }
 
+/// What the generations of these tests were made from.
+const SOURCES: &str = "00000000000000aa";
+
 /// A directory shaped like a published generation, without a compiler.
 fn generation(store: &Path, number: u64, bytes: &[u8]) -> io::Result<Generation> {
+    made(store, number, bytes, Profile::Release, SOURCES)
+}
+
+fn made(
+    store: &Path,
+    number: u64,
+    bytes: &[u8],
+    profile: Profile,
+    sources: &str,
+) -> io::Result<Generation> {
     let directory = store.join(number.to_string());
     fs::create_dir_all(&directory)?;
     let name = manifest::library_name(number);
@@ -43,9 +56,15 @@ fn generation(store: &Path, number: u64, bytes: &[u8]) -> io::Result<Generation>
         identity: String::from("0123456789abcdef"),
         engine: String::from("0123456789abcdef"),
         api: String::from("0123456789abcdef"),
-        profile: Profile::Release,
+        profile,
+        sources: Some(String::from(sources)),
         library: Part::of(&directory, name)?,
-        symbols: None,
+        symbols: (profile == Profile::Debug)
+            .then(|| {
+                fs::write(directory.join(manifest::SYMBOLS), b"symbols")?;
+                Part::of(&directory, String::from(manifest::SYMBOLS))
+            })
+            .transpose()?,
     };
     fs::write(directory.join(manifest::FILE), description.text())?;
     Generation::read_verified(directory, number)
@@ -125,18 +144,13 @@ fn a_cut_after_any_publication_is_repaired_by_the_next_installation() -> Outcome
         assert!(install_with(&second, &project, &cut).is_err(), "{step:?}");
         let installed = install(&second, &project)?;
         assert_eq!(fs::read(&installed)?, b"second library", "{step:?}");
-        let (descriptor, list) = state(&project);
-        let version = installed
-            .parent()
-            .and_then(Path::file_name)
-            .and_then(|name| name.to_str())
-            .ok_or("no version directory")?;
+        let second = Some(manifest::library_name(2));
         assert_eq!(
-            descriptor,
-            Some(extension_text(version, "frameworks_game_2.dll")),
+            offered(&project),
+            [second.clone(), None, second],
             "{step:?}"
         );
-        assert_eq!(list, before.1, "{step:?}");
+        assert_eq!(state(&project).1, before.1, "{step:?}");
         assert!(!project.join("frameworks_generated/state/journal").exists());
     }
     Ok(())
@@ -339,5 +353,87 @@ fn a_new_creator_in_the_gap_wins_without_losing_the_old_list() -> Outcome {
     let state = game.join(super::OWNED).join("state");
     assert_eq!(fs::read(state.join("list.displaced"))?, previous);
     assert!(state.join("journal").exists());
+    Ok(())
+}
+
+/// The library each entry of the descriptor names: what the editor runs, what
+/// a debug export takes and what a release export takes.
+fn offered(project: &Path) -> [Option<String>; 3] {
+    let Some(text) = state(project).0 else {
+        return [None, None, None];
+    };
+    [
+        "windows.editor.debug.x86_64",
+        "windows.debug.x86_64",
+        "windows.release.x86_64",
+    ]
+    .map(|key| {
+        let value = text.lines().find_map(|line| line.strip_prefix(key))?;
+        let name = value.rsplit('/').next()?;
+        Some(name.trim_end_matches('"').to_string())
+    })
+}
+
+#[test]
+fn each_profile_is_offered_only_its_own_library_of_the_same_sources() -> Outcome {
+    let root = fresh("profiles")?;
+    let store = root.join("store");
+    let game = root.join("game");
+    let debug = made(&store, 1, b"debug library", Profile::Debug, SOURCES)?;
+    let release = made(&store, 2, b"release library", Profile::Release, SOURCES)?;
+    let edited = made(&store, 3, b"edited", Profile::Debug, "00000000000000bb")?;
+    let named = |number: u64| Some(manifest::library_name(number));
+
+    install(&debug, &game)?;
+    assert_eq!(offered(&game), [named(1), named(1), None]);
+    install(&release, &game)?;
+    assert_eq!(offered(&game), [named(2), named(1), named(2)]);
+    install(&debug, &game)?;
+    assert_eq!(offered(&game), [named(1), named(1), named(2)]);
+    install(&debug, &game)?;
+    assert_eq!(offered(&game), [named(1), named(1), named(2)]);
+    // A library of earlier sources is never offered as the current one.
+    install(&edited, &game)?;
+    assert_eq!(offered(&game), [named(3), named(3), None]);
+    install(&release, &game)?;
+    assert_eq!(offered(&game), [named(2), None, named(2)]);
+    Ok(())
+}
+
+#[test]
+fn an_installation_of_the_previous_version_is_taken_over() -> Outcome {
+    let root = fresh("previous")?;
+    let game = root.join("game");
+    let first = generation(&root.join("store"), 1, b"first library")?;
+    let part = &first.manifest().library;
+    let version = [manifest::hex(part.sum), "-1".into()].concat();
+    let owned = game.join(super::OWNED);
+    fs::create_dir_all(owned.join("state"))?;
+    fs::create_dir_all(owned.join(&version))?;
+    fs::write(owned.join(&version).join(&part.name), b"first library")?;
+    fs::write(owned.join("owner"), super::OWNER)?;
+    fs::write(owned.join(super::EXT), extension_text(&version, &part.name))?;
+    fs::create_dir_all(game.join(".godot"))?;
+    let list = [RESOURCE, "\n"].concat();
+    fs::write(game.join(".godot/extension_list.cfg"), list)?;
+    let body = [
+        "frameworks-record 1\nversion ",
+        &version,
+        "\nnumber 1\nidentity 0123456789abcdef\nsize ",
+        &part.size.to_string(),
+        "\nsum ",
+        &manifest::hex(part.sum),
+        "\n",
+    ]
+    .concat();
+    let mut check = compiler::Fnv::new();
+    check.feed(body.as_bytes());
+    let record = [&body, "end ", &manifest::hex(check.finish()), "\n"].concat();
+    fs::write(owned.join("state/record"), record)?;
+
+    let second = generation(&root.join("store"), 2, b"second library")?;
+    install(&second, &game)?;
+    let named = Some(manifest::library_name(2));
+    assert_eq!(offered(&game), [named.clone(), None, named]);
     Ok(())
 }

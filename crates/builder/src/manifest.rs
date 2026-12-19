@@ -119,6 +119,9 @@ pub(crate) struct Manifest {
     pub engine: String,
     pub api: String,
     pub profile: Profile,
+    /// What it was made from, whatever the profile. A generation published
+    /// before this was recorded has none.
+    pub sources: Option<String>,
     pub library: Part,
     pub symbols: Option<Part>,
 }
@@ -147,6 +150,9 @@ impl Manifest {
             "\n",
         ]
         .concat();
+        if let Some(sources) = &self.sources {
+            body.extend(["sources ", sources, "\n"]);
+        }
         body.push_str(&self.library.line("library"));
         if let Some(symbols) = &self.symbols {
             body.push_str(&symbols.line("symbols"));
@@ -184,8 +190,14 @@ impl Manifest {
         let api = field("api ")?.to_string();
         let profile = Profile::named(field("profile ")?).ok_or(bad("invalid profile"))?;
         let target = field("target ")?;
-        let library = lines.next().ok_or(bad("no library"))?;
-        let library = part(library, "library", &library_name(number))?;
+        let mut line = lines.next().ok_or(bad("no library"))?;
+        let mut sources = None;
+        if let Some(held) = line.strip_prefix("sources ") {
+            digits(held).ok_or(bad("invalid sources"))?;
+            sources = Some(held.to_string());
+            line = lines.next().ok_or(bad("no library"))?;
+        }
+        let library = part(line, "library", &library_name(number))?;
         let symbols = match lines.next() {
             Some(line) if line.starts_with("symbols ") => Some(part(line, "symbols", SYMBOLS)?),
             _ => None,
@@ -196,6 +208,7 @@ impl Manifest {
             engine,
             api,
             profile,
+            sources,
             library,
             symbols,
         };

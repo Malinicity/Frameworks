@@ -8,6 +8,8 @@ license.workspace = true
 
 [dependencies]
 compiler.workspace = true
+# Already in the lock file; only its parser.
+toml_edit = { version = "=0.25.21", default-features = false, features = ["parse"] }
 
 [target.'cfg(windows)'.dependencies]
 winapi-util = "=0.1.11"

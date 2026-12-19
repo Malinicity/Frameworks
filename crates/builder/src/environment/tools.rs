@@ -3,34 +3,45 @@
 
 use super::findings::{Component, Finding, FindingKind, Refusal};
 use super::{
-    LINKING, PATIENCE, Private, TARGET, config, digest, disown, last_words, msvc, system, toolchain,
+    LINKING, PATIENCE, Private, TARGET, digest, disown, last_words, msvc, system, toolchain,
 };
 use crate::manifest::hex;
 use crate::run::{Failure, capture};
 use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
-/// The compiler flags a build inherits, as Cargo takes them.
-fn flags() -> Vec<String> {
-    let inherited = |name: &str| {
-        std::env::var_os(name)
-            .filter(|value| !config::conflicting(name, value))
-            .map(|value| value.to_string_lossy().into_owned())
-    };
-    if let Some(held) = inherited("CARGO_ENCODED_RUSTFLAGS") {
-        return held
-            .split('\u{1f}')
-            .filter(|flag| !flag.is_empty())
-            .map(str::to_string)
-            .collect();
+/// What compiles besides the two programs: the libraries the compiler loads,
+/// the standard library every game library is linked with, and what writes its
+/// symbols.
+fn parts(rust: &toolchain::Rust, msvc: &msvc::Msvc) -> io::Result<Vec<(&'static str, PathBuf)>> {
+    let beside = rust
+        .rustc
+        .parent()
+        .ok_or_else(|| io::Error::other("the compiler has no folder"))?;
+    let mut found = Vec::new();
+    for (label, folder, kind) in [
+        ("compiler", beside, "dll"),
+        ("standard", rust.libraries.as_path(), "rlib"),
+    ] {
+        let mut held = fs::read_dir(folder)?
+            .map(|entry| entry.map(|entry| entry.path()))
+            .collect::<io::Result<Vec<_>>>()?;
+        held.retain(|path| path.extension().is_some_and(|extension| extension == kind));
+        held.sort();
+        found.extend(held.into_iter().map(|path| (label, path)));
     }
-    inherited("RUSTFLAGS").map_or_else(Vec::new, |held| {
-        held.split_whitespace().map(str::to_string).collect()
-    })
+    for writer in ["mspdbcore.dll", "mspdb140.dll"] {
+        let path = msvc.linker.with_file_name(writer);
+        if path.is_file() {
+            found.push(("symbols", path));
+        }
+    }
+    Ok(found)
 }
 
 /// Compile, link and run an empty program with the validated tools, so that a
@@ -42,7 +53,6 @@ fn link(
     cancel: &AtomicBool,
 ) -> Result<(), Refusal> {
     fs::write(dir.join("probe.rs"), "fn main() {}\n")?;
-    let flags = flags();
     let compile = |arguments: &[&OsStr]| {
         let mut command = Command::new(&rust.rustc);
         command.current_dir(dir);
@@ -50,7 +60,6 @@ fn link(
         command
             .envs(msvc.vars.iter())
             .args(["--target", TARGET])
-            .args(&flags)
             .args(arguments)
             .arg("probe.rs");
         capture(command, cancel, LINKING)
@@ -120,13 +129,16 @@ impl Tools {
 
         let mut files = Vec::new();
         let mut text = rust.text.clone();
-        for (label, path) in [
+        let programs = [
             ("rustc", &rust.rustc),
             ("cargo", &rust.cargo),
             ("linker", &msvc.linker),
-        ]
-        .into_iter()
-        .chain(msvc.sdk.files.iter().map(|path| ("library", path)))
+        ];
+        let parts = parts(&rust, &msvc)?;
+        for (label, path) in programs
+            .into_iter()
+            .chain(parts.iter().map(|(label, path)| (*label, path)))
+            .chain(msvc.sdk.files.iter().map(|path| ("library", path)))
         {
             if cancel.load(Ordering::Acquire) {
                 return Err(Failure::Cancelled.into());

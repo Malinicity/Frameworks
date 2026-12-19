@@ -2049,3 +2049,27 @@ Sources, without `artifacts/` and this file: SHA-256 `0e989bc1e4d6506ad422e38ba6
 The specification reserves CLOSED for every mandatory criterion passing plus approval; this closure is the maintainer's exception to that for the first two points. The source identity above was taken before the canon edit; only documentation changed after the gates ran.
 
 Unexplained: `Access is denied (os error 5)`, seen once in `a_cut_after_any_publication_is_repaired_by_the_next_installation`; it passed in the last full run.
+
+## Forensic findings AF-01 to AF-08 (2026-12-18)
+
+A report of forensic findings in the code was given to the intervention. Initial revision: `bf04d4d`, clean tree. Each finding was checked in the code before it was changed, and each change has a test that failed first.
+
+| Finding | What the code did | Correction |
+|---|---|---|
+| AF-01 configuration reading | A hand-written reading of TOML refused a quoted key spelled with an escape | The configuration is read with `toml_edit` 0.25.21, parser only, which the lock file already held (one dependency edge, no new package). The policy is unchanged; an inline `build = { rustc = … }` is now named `build.rustc` |
+| AF-02 toolchain identity | It named `rustc`, `cargo`, the linker and four libraries, one of them (`libcmt.lib`) not linked. The compiler itself (`rustc_driver`, 210 MB), the standard library and the CRT import library could change unnoticed | Every DLL beside `rustc`, every `rlib` of the target, the PDB writer of the linker, the CRT, UCRT and `kernel32` import libraries and the ones `rustc --print native-static-libs` asks for. No package of the approved lock compiles C, so no header or `libclang` is named |
+| AF-03 inherited options | Only a flag naming a linker was left out; `target-cpu`, features, codegen options and profile variables passed | No compiler flag and no profile variable is inherited, and of `CARGO_BUILD_*` only where and how fast to build (`jobs`, `incremental`, directories). No argument parser |
+| AF-04 library by profile | The descriptor named one library, the last one built, for `windows.debug` and `windows.release` | The installation record keeps the profile and a digest of the sources, and the library of the other profile while the sources are the same. `windows.editor.debug` names what was installed last; `windows.debug` and `windows.release` only their own profile's. An installation of the previous record format is taken over. No second publication mechanism |
+| AF-05 denied access | Filesystem errors named neither operation nor path | Every write of a build or an installation says the operation, the paths and what was at each. Root cause of the one `os error 5` stays unknown; it was not reproduced and the suite was not repeated to chase it |
+
+Cost of AF-02, one measurement each: revalidating the held tools took 164 ms with the builder unoptimized and 62 ms at `opt-level = 2`, now set for the `builder` package in the development profile.
+
+Behaviour that changed with AF-04, seen with the real engine: exporting a profile that was not built since the last change of the graphs ends with exit code 0, "completed with warnings" and `No "x86_64" library found for GDExtension`, and the game holds no library. Before, it held the other profile's.
+
+Known limitations, recorded and not corrected (the report asks for no immediate change):
+
+- AF-06: no breakpoint on a function entry or on some Return nodes, and a method that does not read its instance cannot be filtered by instance.
+- AF-07: the editor distribution is incomplete (licence texts missing, Chromium notice pending, personal paths embedded, the VC++ redistributable required). Packaging waits for the visual language.
+- AF-08: iteration keeps its four samples (logic 4.029 s against 5 s, structural 3.931 s against 15 s). No benchmark was repeated.
+
+Closing verifications of this tree, one run each: `cargo fmt --all -- --check`, `git diff --check`, `cargo xtask visual`, `cargo lint` and `cargo build --locked -p editor` passed; `cargo test --locked --workspace --all-features` ran 1085 tests, 0 failed, 2 ignored. The game evidence, taken with the same sources, is in [openrpg.txt](../artifacts/retest/forensic-findings/openrpg.txt).

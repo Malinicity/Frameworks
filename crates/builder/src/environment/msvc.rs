@@ -125,6 +125,16 @@ pub(super) fn microsoft_linker(banner: &str) -> bool {
         .any(|line| line.starts_with("Microsoft (R) Incremental Linker Version "))
 }
 
+/// What the standard library asks the linker for besides `kernel32` and the
+/// runtime.
+const SYSTEM: [&str; 5] = [
+    "ntdll.lib",
+    "userenv.lib",
+    "ws2_32.lib",
+    "dbghelp.lib",
+    "synchronization.lib",
+];
+
 /// The libraries a link asks for, and the kit version they are all of.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Sdk {
@@ -147,8 +157,8 @@ pub(super) fn libraries(vars: &Vars) -> Result<Sdk, Finding> {
             Finding::new(component, FindingKind::Missing, why)
         })
     };
-    let runtime = needed(Component::Msvc, "LIB", "libcmt.lib")?;
-    let startup = needed(Component::Msvc, "LIB", "vcruntime.lib")?;
+    let startup = needed(Component::Msvc, "LIB", "msvcrt.lib")?;
+    let runtime = needed(Component::Msvc, "LIB", "vcruntime.lib")?;
     let universal = needed(Component::Sdk, "LIB", "ucrt.lib")?;
     let system = needed(Component::Sdk, "LIB", "kernel32.lib")?;
     let windows = needed(Component::Sdk, "INCLUDE", "Windows.h")?;
@@ -173,10 +183,12 @@ pub(super) fn libraries(vars: &Vars) -> Result<Sdk, Finding> {
         let why = ["the Windows SDK mixes versions ", first, " and ", other].concat();
         return Err(Finding::new(Component::Sdk, FindingKind::Incompatible, why));
     }
-    Ok(Sdk {
-        version: first.clone(),
-        files: vec![runtime, startup, universal, system],
-    })
+    let version = first.clone();
+    let mut files = vec![startup, runtime, universal, system];
+    for file in SYSTEM {
+        files.push(needed(Component::Sdk, "LIB", file)?);
+    }
+    Ok(Sdk { version, files })
 }
 
 /// A validated linker: its variables, its path and its kit.

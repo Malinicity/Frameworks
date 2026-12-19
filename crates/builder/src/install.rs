@@ -33,13 +33,20 @@ const SANDBOX_OWNER: &[u8] = b"Frameworks sandbox v1\n";
 /// The largest text file the installer reads or writes.
 const TEXT: u64 = 1 << 20;
 
-pub(crate) fn extension_text(version: &str, library: &str) -> String {
+const HEADER: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = \"4.8\"\nreloadable = false\n\n[libraries]\n";
+
+/// One entry of the descriptor: the library of `version` for `features`.
+fn entry(features: &str, version: &str, library: &str) -> String {
     let relative = ["res://", OWNED, "/", version, "/", library].concat();
-    let mut text = String::from(
-        "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = \"4.8\"\nreloadable = false\n\n[libraries]\n",
-    );
+    ["windows.", features, ".x86_64 = \"", &relative, "\"\n"].concat()
+}
+
+/// A descriptor that names one library for both profiles: what the probe loads
+/// and what installations recorded without a profile hold.
+pub(crate) fn extension_text(version: &str, library: &str) -> String {
+    let mut text = String::from(HEADER);
     for profile in ["debug", "release"] {
-        text.push_str(&["windows.", profile, ".x86_64 = \"", &relative, "\"\n"].concat());
+        text.push_str(&entry(profile, version, library));
     }
     text
 }
@@ -242,12 +249,22 @@ fn publish_locked(
     if (bytes.len() as u64, sum.finish()) != (held.size, held.sum) {
         return Err(io::Error::other("the library changed while it was read"));
     }
+    let manifest = generation.manifest();
     let mut record = formats::Record {
         version: [&hex(held.sum), "-", &number.to_string()].concat(),
         number,
         identity: generation.identity().to_string(),
         size: held.size,
         sum: held.sum,
+        origin: Some(formats::Origin {
+            profile: generation.profile(),
+            // One that does not say what it was made from is its own.
+            sources: match &manifest.sources {
+                Some(sources) => sources.clone(),
+                None => manifest.identity.clone(),
+            },
+        }),
+        other: None,
     };
 
     let given = project;
@@ -303,10 +320,10 @@ fn publish_locked(
             record.version = [&hex(held.sum), "-0", &number.to_string()].concat();
         }
     }
-    target.publish(&record, &library, &bytes, after)?;
+    target.publish(&mut record, &library, &bytes, after)?;
     // Spelled from the path the caller gave, without the canonical prefix.
     Ok(Installed {
-        descriptor: extension_text(&record.version, &library).into_bytes(),
+        descriptor: record.descriptor().into_bytes(),
         library: given.join(OWNED).join(&record.version).join(library),
         _lock: lock,
         project: own.cloned(),

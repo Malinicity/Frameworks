@@ -9,6 +9,44 @@ use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// What is at `path` now, for the message of a failure.
+fn there(path: &Path) -> &'static str {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() => "directory",
+        Ok(meta) if meta.permissions().readonly() => "read-only file",
+        Ok(_) => "file",
+        Err(error) if error.kind() == io::ErrorKind::NotFound => "absent",
+        Err(_) => "unreadable",
+    }
+}
+
+/// The same failure, of the same kind, saying what was being done and to what:
+/// a denial that does not come back has to explain itself the first time.
+pub(crate) fn told(error: io::Error, doing: &str, paths: &[&Path]) -> io::Error {
+    let mut text = String::from(doing);
+    for path in paths {
+        text.extend([" ", &path.to_string_lossy(), " (", there(path), ")"]);
+    }
+    text.extend([": ", &error.to_string()]);
+    io::Error::new(error.kind(), text)
+}
+
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to).map_err(|error| told(error, "rename", &[from, to]))
+}
+
+pub(crate) fn hard_link(from: &Path, to: &Path) -> io::Result<()> {
+    fs::hard_link(from, to).map_err(|error| told(error, "link", &[from, to]))
+}
+
+pub(crate) fn remove_file(path: &Path) -> io::Result<()> {
+    fs::remove_file(path).map_err(|error| told(error, "remove", &[path]))
+}
+
+pub(crate) fn create_dir(path: &Path) -> io::Result<()> {
+    fs::create_dir(path).map_err(|error| told(error, "create directory", &[path]))
+}
+
 /// A relative path made of ordinary names only.
 pub(crate) fn plain(path: &Path) -> io::Result<()> {
     if path.as_os_str().is_empty() {
@@ -70,7 +108,7 @@ pub(crate) fn present(path: &Path) -> io::Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(_) => Ok(true),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
+        Err(error) => Err(told(error, "look at", &[path])),
     }
 }
 
@@ -79,7 +117,7 @@ pub(crate) fn present(path: &Path) -> io::Result<bool> {
 pub(crate) fn descend(parent: &Path, name: &str) -> io::Result<PathBuf> {
     plain(Path::new(name))?;
     let path = parent.join(name);
-    match fs::create_dir(&path) {
+    match create_dir(&path) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
         Err(error) => return Err(error),
@@ -96,10 +134,9 @@ pub(crate) fn read(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
     }
     ordinary(path, false)?;
     let mut bytes = Vec::new();
-    io::Read::read_to_end(
-        &mut io::Read::take(File::open(path)?, limit + 1),
-        &mut bytes,
-    )?;
+    File::open(path)
+        .and_then(|file| io::Read::read_to_end(&mut io::Read::take(file, limit + 1), &mut bytes))
+        .map_err(|error| told(error, "read", &[path]))?;
     if bytes.len() as u64 > limit {
         return Err(io::Error::other("a managed file is larger than it can be"));
     }
@@ -107,9 +144,12 @@ pub(crate) fn read(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
 }
 
 pub(crate) fn new_file(path: &Path, data: &[u8]) -> io::Result<()> {
-    let mut file: File = OpenOptions::new().write(true).create_new(true).open(path)?;
-    file.write_all(data)?;
-    file.sync_all()
+    let written = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .and_then(|mut file| file.write_all(data).and_then(|()| file.sync_all()));
+    written.map_err(|error| told(error, "write", &[path]))
 }
 
 /// A name beside `path` that no other writer of this process or another takes.
@@ -151,7 +191,7 @@ pub(crate) fn replace(
     }
     let Some(data) = data else {
         return if before.is_some() {
-            fs::remove_file(path)
+            remove_file(path)
         } else {
             Ok(())
         };
@@ -162,12 +202,12 @@ pub(crate) fn replace(
     let staged = sibling(&scratch.join(name))?;
     new_file(&staged, data)?;
     let published = if before.is_some() {
-        fs::rename(&staged, path)
+        rename(&staged, path)
     } else {
-        fs::hard_link(&staged, path).and_then(|()| fs::remove_file(&staged))
+        hard_link(&staged, path).and_then(|()| remove_file(&staged))
     };
     if published.is_err() && present(&staged)? {
-        fs::remove_file(&staged)?;
+        remove_file(&staged)?;
     }
     published
 }
@@ -185,13 +225,13 @@ pub(crate) fn claim(
         return Ok(false);
     }
     let staged = sibling(dir)?;
-    fs::create_dir(&staged)?;
+    create_dir(&staged)?;
     new_file(&staged.join(marker), proof)?;
     fill(&staged)?;
-    match fs::rename(&staged, dir) {
+    match rename(&staged, dir) {
         Ok(()) => Ok(true),
         Err(_) if present(dir)? => {
-            fs::remove_dir_all(&staged)?;
+            fs::remove_dir_all(&staged).map_err(|error| told(error, "remove", &[&staged]))?;
             Ok(false)
         }
         Err(error) => Err(error),

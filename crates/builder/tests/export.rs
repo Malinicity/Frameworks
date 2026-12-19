@@ -249,18 +249,32 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
     let root = runs.join([since.as_nanos().to_string(), std::process::id().to_string()].join("-"));
     fs::create_dir(&root)?;
     let mut record = String::new();
-    for (profile, name, export) in [
-        (Profile::Debug, "debug", "--export-debug"),
-        (Profile::Release, "release", "--export-release"),
+    // Both profiles of the same sources, so that a project can hold both.
+    let build = |profile: Profile, name: &str| {
+        let store = Store::open(&repository().join(["target/game-store-", name].concat()))?;
+        let built = store.build(&generated, profile, &AtomicBool::new(false))?;
+        store.activate(&built.generation)?;
+        Made::Ok(built)
+    };
+    let debug = build(Profile::Debug, "debug")?;
+    let release = build(Profile::Release, "release")?;
+    for (profile, name, export, built, other) in [
+        (Profile::Debug, "debug", "--export-debug", &debug, &release),
+        (
+            Profile::Release,
+            "release",
+            "--export-release",
+            &release,
+            &debug,
+        ),
     ] {
         let project = root.join(name).join("project");
         let out = root.join(name).join("out");
         fs::create_dir_all(&project)?;
         fs::create_dir_all(&out)?;
-        let store = Store::open(&repository().join(["target/game-store-", name].concat()))?;
-        let built = store.build(&generated, profile, &AtomicBool::new(false))?;
-        store.activate(&built.generation)?;
         install(&built.generation, &project)?;
+        // The other profile is installed last: the export still takes its own.
+        install(&other.generation, &project)?;
         fs::write(project.join("project.godot"), PROJECT)?;
         fs::write(project.join("main.tscn"), SCENE)?;
         fs::write(project.join("main.gd"), fixture()?)?;
@@ -331,5 +345,37 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
         ]);
         fs::write(root.join("record.txt"), &record)?;
     }
+
+    // A profile that was never built is not filled with the other one.
+    let project = root.join("unbuilt").join("project");
+    let out = root.join("unbuilt").join("out");
+    fs::create_dir_all(&project)?;
+    fs::create_dir_all(&out)?;
+    install(&debug.generation, &project)?;
+    fs::write(project.join("project.godot"), PROJECT)?;
+    fs::write(project.join("main.tscn"), SCENE)?;
+    fs::write(project.join("main.gd"), fixture()?)?;
+    fs::write(project.join("export_presets.cfg"), &presets)?;
+    let limit = Duration::from_secs(180);
+    let engine = |arguments: &[&str]| {
+        let mut command = Command::new(godot()?);
+        command.arg("--headless").arg("--path").arg(&project);
+        command.args(arguments).current_dir(&project);
+        Made::Ok(command)
+    };
+    run(&mut engine(&["--import"])?, &out.join("import.log"), limit)?;
+    let mut exporting = engine(&["--export-release", "Windows Desktop"])?;
+    let exporting = exporting.arg(out.join("game.exe"));
+    // Whether the engine calls this a failure is its own business; what may
+    // not happen is a release game holding the debug library.
+    let refused = run(exporting, &out.join("export.log"), limit).is_err();
+    let mut found = Vec::new();
+    libraries(&out, &mut found)?;
+    assert!(found.is_empty(), "a library was packaged: {found:?}");
+    let said = fs::read_to_string(out.join("export.log"))?;
+    assert!(
+        refused || said.contains("library found for GDExtension"),
+        "nothing said the library is missing: {said}"
+    );
     Ok(())
 }

@@ -143,8 +143,8 @@ fn system() -> io::Result<PathBuf> {
 /// Leave out of `command` every inherited variable that would put another
 /// program in the place of a validated one.
 fn disown(command: &mut Command) {
-    for (name, value) in std::env::vars_os() {
-        if config::conflicting(&name.to_string_lossy().to_ascii_uppercase(), &value) {
+    for (name, _) in std::env::vars_os() {
+        if config::conflicting(&name.to_string_lossy().to_ascii_uppercase()) {
             command.env_remove(&name);
         }
     }

@@ -5,6 +5,7 @@ use super::config::{changes_the_build, conflicting};
 use super::disk::free;
 use super::msvc::{Vars, batch, installations, libraries, microsoft_linker, scripted, variables};
 use super::toolchain::{listed, pinned};
+use super::tools::Tools;
 use super::{CheckReport, Component, Finding, FindingKind, Purpose, Refusal, system};
 use crate::run::{Failure, capture};
 use std::ffi::OsStr;
@@ -116,10 +117,15 @@ fn kit(name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
         Err(error) => return Err(error.into()),
     }
     for file in [
-        "msvc/lib/x64/libcmt.lib",
+        "msvc/lib/x64/msvcrt.lib",
         "msvc/lib/x64/vcruntime.lib",
         "kit/lib/10.0.1.0/ucrt/x64/ucrt.lib",
         "kit/lib/10.0.1.0/um/x64/kernel32.lib",
+        "kit/lib/10.0.1.0/um/x64/ntdll.lib",
+        "kit/lib/10.0.1.0/um/x64/userenv.lib",
+        "kit/lib/10.0.1.0/um/x64/ws2_32.lib",
+        "kit/lib/10.0.1.0/um/x64/dbghelp.lib",
+        "kit/lib/10.0.1.0/um/x64/synchronization.lib",
         "kit/include/10.0.1.0/um/Windows.h",
         "kit/include/10.0.1.0/ucrt/stdio.h",
     ] {
@@ -152,7 +158,7 @@ fn an_incomplete_kit_says_what_it_lacks_and_versions_are_not_mixed() -> Outcome 
     let root = kit("whole")?;
     let held = libraries(&prompt(&root, "10.0.1.0")).map_err(|found| found.detail)?;
     assert_eq!(held.version, "10.0.1.0");
-    assert_eq!(held.files.len(), 4);
+    assert_eq!(held.files.len(), 9);
 
     let lacking = |name: &str,
                    file: &str|
@@ -165,9 +171,9 @@ fn an_incomplete_kit_says_what_it_lacks_and_versions_are_not_mixed() -> Outcome 
     let (component, kind, detail) = lacking("um", "kit/lib/10.0.1.0/um/x64/kernel32.lib")?;
     assert_eq!((component, kind), (Component::Sdk, FindingKind::Missing));
     assert!(detail.contains("kernel32.lib"), "{detail}");
-    let (component, _, detail) = lacking("crt", "msvc/lib/x64/libcmt.lib")?;
+    let (component, _, detail) = lacking("crt", "msvc/lib/x64/msvcrt.lib")?;
     assert_eq!(component, Component::Msvc);
-    assert!(detail.contains("libcmt.lib"), "{detail}");
+    assert!(detail.contains("msvcrt.lib"), "{detail}");
 
     let root = kit("mixed")?;
     let other = root.join("kit/lib/10.0.2.0/um/x64");
@@ -206,7 +212,7 @@ fn only_configuration_that_cannot_change_the_library_is_inherited() {
             "build.rustflags = [\"-Ctarget-cpu=native\"]\n",
             "build.rustflags",
         ),
-        ("build = { rustc = \"x\" }\n", "build"),
+        ("build = { rustc = \"x\" }\n", "build.rustc"),
         (
             "[target.'cfg(windows)']\nlinker = \"lld-link\"\n",
             "target.cfg(windows).linker",
@@ -226,8 +232,24 @@ fn only_configuration_that_cannot_change_the_library_is_inherited() {
 }
 
 #[test]
+fn a_configuration_is_read_the_way_cargo_reads_toml() {
+    for harmless in [
+        "[build]\n\"j\\u006fbs\" = 4\n",
+        "\u{feff}[term]\ncolor = 'never'\n",
+        "build = { jobs = 4 }\n",
+    ] {
+        assert_eq!(changes_the_build(harmless), None, "{harmless}");
+    }
+    let escaped = "\"\\u0062uild\".rustflags = []\n";
+    assert_eq!(
+        changes_the_build(escaped).as_deref(),
+        Some("build.rustflags")
+    );
+}
+
+#[test]
 fn variables_that_would_replace_a_validated_tool_are_left_out_of_the_child() {
-    let left_out = |name: &str, value: &str| conflicting(name, OsStr::new(value));
+    let left_out = conflicting;
     for name in [
         "RUSTC",
         "RUSTC_WRAPPER",
@@ -242,13 +264,28 @@ fn variables_that_would_replace_a_validated_tool_are_left_out_of_the_child() {
         "CL",
         "_CL_",
     ] {
-        assert!(left_out(name, "x"), "{name}");
+        assert!(left_out(name), "{name}");
     }
-    assert!(left_out("RUSTFLAGS", "-Clinker=x"));
-    assert!(left_out("CARGO_ENCODED_RUSTFLAGS", "-C\u{1f}linker=x"));
-    assert!(!left_out("RUSTFLAGS", "-Ctarget-cpu=native"));
-    assert!(!left_out("CARGO_BUILD_JOBS", "4"));
-    assert!(!left_out("PATH", "x"));
+    // No compiler flag and no profile setting is inherited, whatever it says.
+    for name in [
+        "RUSTFLAGS",
+        "CARGO_ENCODED_RUSTFLAGS",
+        "CARGO_BUILD_RUSTFLAGS",
+        "CARGO_PROFILE_DEV_DEBUG",
+        "CARGO_PROFILE_RELEASE_OPT_LEVEL",
+    ] {
+        assert!(left_out(name), "{name}");
+    }
+    // Where and how fast to build stays the user's.
+    for name in [
+        "CARGO_BUILD_JOBS",
+        "CARGO_BUILD_INCREMENTAL",
+        "CARGO_BUILD_TARGET_DIR",
+        "CARGO_TARGET_DIR",
+        "PATH",
+    ] {
+        assert!(!left_out(name), "{name}");
+    }
 }
 
 #[test]
@@ -326,4 +363,52 @@ fn export_templates_are_asked_for_only_by_export() -> std::io::Result<()> {
     }
     assert_eq!(of(Purpose::Export), None);
     std::fs::remove_dir_all(&data)
+}
+
+/// The libraries the standard library asks the linker for, as rustc says.
+fn asked(rustc: &Path, dir: &Path) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    fs::write(dir.join("empty.rs"), "")?;
+    let mut command = Command::new(rustc);
+    command.current_dir(dir).args([
+        "--target",
+        super::TARGET,
+        "--crate-type",
+        "staticlib",
+        "--print",
+        "native-static-libs",
+        "empty.rs",
+    ]);
+    let answer = capture(command, &AtomicBool::new(false), super::LINKING)
+        .map_err(|_| "rustc did not answer")?;
+    let line = answer
+        .stderr
+        .lines()
+        .find_map(|line| line.split_once("native-static-libs:"))
+        .ok_or("no list of libraries")?;
+    Ok(line
+        .1
+        .split_whitespace()
+        .map(|asked| match asked.strip_prefix("/defaultlib:") {
+            Some(name) => [name, ".lib"].concat(),
+            None => asked.to_string(),
+        })
+        .collect())
+}
+
+#[test]
+fn the_identity_names_what_compiles_and_what_is_linked() -> Outcome {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/builder-unit-tools");
+    fs::create_dir_all(&root)?;
+    let tools = Tools::detect(&root, &AtomicBool::new(false)).map_err(|_| "no tools")?;
+    let named = tools.text.to_lowercase();
+    // The compiler itself, not only the program that loads it, the standard
+    // library linked into every game, and what writes its symbols.
+    for wanted in ["rustc_driver-", "libstd-", "libcore-", "mspdbcore.dll"] {
+        assert!(named.contains(wanted), "{wanted} is not identified");
+    }
+    for library in asked(&tools.rust.rustc, &root)? {
+        let wanted = ["\\", &library.to_lowercase(), " "].concat();
+        assert!(named.contains(&wanted), "{library} is not identified");
+    }
+    Ok(())
 }

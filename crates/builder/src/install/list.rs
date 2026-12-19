@@ -6,7 +6,7 @@ use super::{
     transaction::{Step, Target},
 };
 use crate::paths;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -24,7 +24,9 @@ fn keep_readable(path: &Path) -> io::Result<File> {
         const READ_DELETE: u32 = 1 | 4;
         options.share_mode(READ_DELETE);
     }
-    options.open(path)
+    options
+        .open(path)
+        .map_err(|error| paths::told(error, "hold", &[path]))
 }
 
 fn conflict() -> io::Error {
@@ -62,11 +64,11 @@ impl Target {
             }
             cut(Step::ListCompared)?;
             let _guard = keep_readable(&self.list)?;
-            fs::rename(&self.list, &saved)?;
+            paths::rename(&self.list, &saved)?;
             cut(Step::ListMoved)?;
             if paths::read(&saved, RECOVERY_LIMIT)?.as_deref() != Some(expected) {
                 if !paths::present(&self.list)? {
-                    fs::hard_link(&saved, &self.list)?;
+                    paths::hard_link(&saved, &self.list)?;
                 }
                 return Err(conflict());
             }
@@ -79,7 +81,7 @@ impl Target {
             {
                 return Err(conflict());
             }
-            fs::remove_file(&saved)?;
+            paths::remove_file(&saved)?;
         } else if let Some(bytes) = after {
             paths::replace(&self.list, &state, None, Some(bytes))?;
         }
@@ -97,7 +99,7 @@ impl Target {
         let current = paths::read(&self.list, RECOVERY_LIMIT)?;
         if data != leaf.before && data != leaf.after {
             if current.is_none() {
-                fs::hard_link(&saved, &self.list)?;
+                paths::hard_link(&saved, &self.list)?;
             }
             return Err(conflict());
         }
@@ -109,6 +111,6 @@ impl Target {
         } else if current != leaf.before && current != leaf.after {
             return Err(conflict());
         }
-        fs::remove_file(&saved)
+        paths::remove_file(&saved)
     }
 }
