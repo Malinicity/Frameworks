@@ -3,8 +3,25 @@
 use super::{Code, Diagnostic};
 use crate::authoring::{Authoring, ImportedClass};
 use crate::document::{DocumentId, GraphId};
-use crate::graph::{Kind, Pin, SymbolId, ValueType};
-use crate::semantic::{Carries, Purity, Scope};
+use crate::graph::{Flow, Kind, Pin, SymbolId, ValueType};
+use crate::semantic::{Carries, ClassSort, Purity, Scope};
+
+/// What a node of `kind` puts in its place: a macro, or a function that waits.
+fn placed(document: &Authoring, kind: Kind) -> Option<SymbolId> {
+    match kind {
+        Kind::Expand(used) => Some(used),
+        Kind::Call(id) if document.symbols.waits(id) => Some(id),
+        _ => None,
+    }
+}
+
+fn body_of(document: &Authoring, id: SymbolId) -> Option<GraphId> {
+    let symbols = &document.symbols;
+    match symbols.expansion(id) {
+        Some(item) => Some(item.graph),
+        None => symbols.function(id).map(|held| held.graph),
+    }
+}
 
 /// Whether a use of `used` expands, directly or through other macros, into a
 /// use of `target`.
@@ -20,12 +37,12 @@ pub(in crate::authoring) fn expands(
             return true;
         }
         next += 1;
-        let body = document.symbols.expansion(current);
-        let Some(session) = body.and_then(|item| document.session(item.graph)) else {
+        let body = body_of(document, current);
+        let Some(session) = body.and_then(|graph| document.session(graph)) else {
             continue;
         };
         for node in session.graph().nodes() {
-            if let Kind::Expand(inner) = node.kind()
+            if let Some(inner) = placed(document, node.kind())
                 && !seen.contains(&inner)
             {
                 seen.push(inner);
@@ -80,6 +97,17 @@ impl Authoring {
                 }
             }
         }
+        for (content, table) in symbols
+            .contents
+            .iter()
+            .filter_map(|held| Some((held, held.table()?)))
+        {
+            if symbols.structure(table.of).is_none() {
+                report(Code::MissingType, first, content.id);
+            } else if !content.values().all(|row| symbols.is_complete(row)) {
+                report(Code::MissingValue, first, content.id);
+            }
+        }
         for signal in &symbols.signals {
             for port in &signal.parameters {
                 if !symbols.declares_type(port.ty()) {
@@ -93,9 +121,31 @@ impl Authoring {
                     report(Code::MissingType, function.graph, port.id);
                 }
             }
+            if !symbols.is_askable(function) {
+                report(Code::UnsuitedRemote, function.graph, function.id);
+            }
             let target = function.overrides;
             if target.is_some_and(|target| !symbols.same_signature(function, target)) {
                 report(Code::IncompatibleOverride, function.graph, function.id);
+            }
+        }
+        for class in &symbols.classes {
+            // One that is only inherited from leaves them to its heirs.
+            let built = class.sort == ClassSort::Concrete;
+            if built && symbols.missing_methods(class.id).next().is_some() {
+                report(Code::MissingMethod, first, class.id);
+            }
+            let lacks = self.owed(class.id).iter().any(|(_, held)| held.is_none());
+            let mut had = class.implements.iter();
+            if lacks || !had.all(|held| symbols.suits(class.id, *held)) {
+                report(Code::UnkeptInterface, first, class.id);
+            }
+        }
+        for class in &symbols.classes {
+            for (variable, export) in symbols.exports(class.id) {
+                if !symbols.serves(class.id, export.accessors, variable.ty()) {
+                    report(Code::UnservedProperty, first, variable.id);
+                }
             }
         }
         for import in &symbols.imports {
@@ -115,6 +165,9 @@ impl Authoring {
                 }
                 None => {}
             }
+        }
+        for (code, id) in self.outdated(open) {
+            report(code, first, id);
         }
         for item in &symbols.macros {
             let Some(session) = self.session(item.graph) else {
@@ -145,13 +198,19 @@ impl Authoring {
                     symbol: Some(item.id),
                 });
             }
-            for node in graph.nodes() {
-                if let Kind::Expand(used) = node.kind()
-                    && expands(self, used, item.id)
+        }
+        let macros = symbols.macros.iter().map(|item| (item.id, item.graph));
+        let functions = symbols.functions.iter();
+        let functions = functions.filter(|held| held.purity == Purity::Waits);
+        for (id, graph) in macros.chain(functions.map(|held| (held.id, held.graph))) {
+            let nodes = self.session(graph).into_iter();
+            for node in nodes.flat_map(|held| held.graph().nodes()) {
+                if let Some(used) = placed(self, node.kind())
+                    && expands(self, used, id)
                 {
                     found.push(Diagnostic {
                         code: Code::RecursiveMacro,
-                        graph: item.graph,
+                        graph,
                         node: Some(node.id()),
                         pin: None,
                         symbol: Some(used),
@@ -159,6 +218,45 @@ impl Authoring {
                 }
             }
         }
+    }
+}
+
+impl Authoring {
+    /// The types and macros of other documents that are no longer what this
+    /// one holds, or whose documents `open` cannot supply.
+    fn outdated<'a>(
+        &self,
+        open: &impl Fn(DocumentId) -> Option<&'a Authoring>,
+    ) -> Vec<(Code, SymbolId)> {
+        let symbols = &self.symbols;
+        let structures = symbols
+            .structures
+            .iter()
+            .map(|item| (item.id, &item.source));
+        let enumerations = symbols.enumerations.iter();
+        let enumerations = enumerations.map(|item| (item.id, &item.source));
+        let macros = symbols.macros.iter().map(|item| (item.id, &item.source));
+        let held = structures.chain(enumerations).chain(macros);
+        let mut found = Vec::new();
+        for (id, source) in held {
+            let Some(origin) = source.origin() else {
+                continue;
+            };
+            let Some(source) = open(origin.document) else {
+                found.push((Code::UnavailableImport, id));
+                continue;
+            };
+            if !source.symbols.declares(origin.symbol) {
+                found.push((Code::MissingImport, id));
+                continue;
+            }
+            // Taking it again says whether anything would change.
+            let again = source.lend(&[origin.symbol]);
+            if again.is_ok_and(|loans| self.borrow(&loans).is_ok()) {
+                found.push((Code::StaleImport, id));
+            }
+        }
+        found
     }
 }
 
@@ -206,7 +304,12 @@ fn reaches_one(document: &Authoring, kind: Kind, direct: impl Fn(Kind) -> bool) 
 /// Whether running a node of `kind` suspends the activation it runs in.
 pub(in crate::authoring) fn suspends(document: &Authoring, kind: Kind) -> bool {
     reaches_one(document, kind, |held| {
-        matches!(held, Kind::Delay | Kind::Await(_))
+        matches!(held, Kind::Call(id) if document.symbols.waits(id))
+            || matches!(
+                held,
+                Kind::Delay | Kind::Await(_) | Kind::Flow(Flow::Retrigger)
+            )
+            || matches!(held, Kind::Service(service, _) if service.waits())
     })
 }
 
@@ -221,12 +324,21 @@ pub(in crate::authoring) fn changes(document: &Authoring, kind: Kind) -> bool {
         | Kind::Delay
         | Kind::CancelWaits
         | Kind::Await(_)
-        | Kind::Emit(_) => true,
+        | Kind::Emit(_)
+        | Kind::Send(..)
+        | Kind::Timeline(_)
+        | Kind::Flow(Flow::Retrigger) => true,
+        Kind::Flow(flow) => flow.keeps(),
+        Kind::Listen(link) => link.runs(),
+        Kind::Service(service, _) => service.changes(),
         Kind::Set(id) => {
             let variable = symbols.variable(id);
             variable.is_none_or(|found| !matches!(found.scope, Scope::Local(_)))
         }
-        Kind::Call(id) => symbols.purity(id) == Some(Purity::Impure),
+        Kind::Call(id) | Kind::Parent(id) => {
+            let purity = symbols.purity(id);
+            purity.is_some_and(|held| held != Purity::Pure)
+        }
         _ => false,
     })
 }

@@ -2073,3 +2073,700 @@ Known limitations, recorded and not corrected (the report asks for no immediate 
 - AF-08: iteration keeps its four samples (logic 4.029 s against 5 s, structural 3.931 s against 15 s). No benchmark was repeated.
 
 Closing verifications of this tree, one run each: `cargo fmt --all -- --check`, `git diff --check`, `cargo xtask visual`, `cargo lint` and `cargo build --locked -p editor` passed; `cargo test --locked --workspace --all-features` ran 1085 tests, 0 failed, 2 ignored. The game evidence, taken with the same sources, is in [openrpg.txt](../artifacts/retest/forensic-findings/openrpg.txt).
+
+## General visual language (started 2026-12-18)
+
+Scope: [General_Language.md](General_Language.md), its six blocks in order, each closed by its exit. Initial revision: `4ca2f6d`, clean tree. Nothing is committed. The decisions below that the document left open are marked **Ruling**, each with its cost if it is wrong.
+
+### Block 1: the engine as it is
+
+Done and verified in the original:
+
+| Obligation | State |
+|---|---|
+| Floats of 64 bits in the language, document schema 8, migration by dialect | Done; ADR decision written |
+| Builder corrections of 20.5 | Done; tests of `builder` |
+| Catalog taken from the configured engine (`--dump-extension-api-with-docs`) and from the pinned binding, kept by identity of the engine | Two snapshots of one engine are identical; about 2 to 5 s each |
+| Native records in documents: classes, singletons, value types, utilities, enumerations, members by identity | Round trip, merge, copy between documents, drift |
+| Every offered member compiles as the compiler spells it | **PASS**: 23,356 offered members, every signal with a handler, every method a class may replace and every one it must have; 0 errors |
+| Classes of a document that extend classes of the engine, run by the engine | **PASS**: `engine/members.rs` |
+
+Not offered, with the reason the catalog states: 25 the binding lacks, 62 that work with raw addresses, 16 replaced by nodes of the language, 16 that belong to another thread, 15 whose type nobody states.
+
+Defects found by the conformance build and corrected, each a family of errors the pinned binding reported:
+
+| Defect | Cause | Correction |
+|---|---|---|
+| A class that is not a node could not hear a signal | Handlers were connected in `ready`, which only nodes have | Its beginning is written out and connects them when the object is made |
+| `missing: draw`, `get_width`… | The engine requires some methods of whoever extends a class, and nobody said so | The catalog and the document keep them; a class without one has the finding `FW0033` and is not compiled |
+| A required method was still missing when it was written | The binding takes a method that receives its object whole out of the trait | A method the attribute does not look into leads back to it, so the object is never held while the graph runs |
+| Parameters and results of another width or of the engine's own enumerations | The signature was written from the document's types | The engine's own signature names what it hands over; results have the exact width and packing the catalog states |
+
+Decisions:
+
+- **Ruling**: the marks of a required method follow the binding where it departs from the engine (`PrimitiveMesh`, `AudioStreamPlaybackResampled`, `EditorSyntaxHighlighter`). Cost if wrong: a class that could be made is refused, or does not compile; the conformance build says which.
+- **Ruling**: a class that requires a method the binding cannot offer cannot be extended. Cost: that class is absent as a base.
+- **Ruling**: editor classes and `*Extension` classes are not bases of game classes until the editor library of Block 6. Cost: none for a game.
+- **Ruling**: a counted object is held by `Option<Gd<RefCounted>>` and any other by identity, checked when used. Cost: one check for each use.
+- **Ruling**: flags are whole numbers and their bits are constants; enumerations are closed sets. Cost: a set of flags shows as a number.
+- **Ruling**: a property is read and written through its accessors when it has both, and by its name otherwise. Cost: the second is slower.
+- **Ruling**: an object of another class is refused at the boundary by the binding, not by the program. Cost: the message is the engine's.
+- **Ruling**: new kinds of node and new records grow within schema 8 until the first release that writes it. Cost: a file written by an intermediate build of this work may not open.
+
+Checks of this state: `cargo fmt --all -- --check`, `git diff --check`, `cargo lint` and `cargo xtask visual` passed; `compiler` 92, `editor` 422, `builder` 50 + 15 + 24 tests passed and 3 ignored were run by hand.
+
+Known gap to close in this block: a class of a document with the name of a class of the engine is only refused when the engine loads the library.
+
+Decisions of the owner during the work (2026-12-18):
+
+- The **Timeline panel** is modelled on the Timeline editor of Unreal Blueprint: float, vector, color and event tracks, curves with keys, length, loop and autoplay, within Iced and the dark style of the mockup. Its design is approved and is built in its block.
+- Decisions of implementation, architecture and structure are taken without asking while they respect the canon and `CLAUDE.md`, and are written here.
+- Suites are not run after each small change: `cargo check` and the tests of what was touched, and the whole suites once when a block closes.
+
+### The project as one unit, unknown content and imports (2026-12-18)
+
+| Obligation | State |
+|---|---|
+| A project builds all its documents, open or not, into one library (§11.1–11.4, 11.7) | Done: `Input::project`, `studio/build/project.rs`; names that collide are refused as `FC0018`–`FC0020` |
+| Each document names the class of its free functions and may be left out of the build | Done: document form in the Inspector; the first save in a project names it from the file |
+| Unknown content (§6.3) | Done: an unknown word of a node, in schema 8, is kept and written back; finding `FW0034`; the document does not compile until it is removed |
+| Imports of structures, enumerations, macros and free functions (§11.5) | Done: `visual` tests `lending`, engine test `a_structure_a_macro_and_a_function_of_one_document_serve_another` **PASS** |
+| Three documents that import each other, one library, run by the engine | **PASS**: `three_documents_that_import_each_other_are_one_library` |
+| Whole numbers read with every digit (§8.3) | **PASS**: `whole_numbers_keep_every_digit` |
+| Warm builds of 1, 10 and 50 documents (§11) | Measured, 5 warm samples each: 2.3–2.5 s, 2.9–3.3 s, 6.1–6.5 s (`artifacts/retest/language/growth.tsv`) |
+
+Defect found and corrected: a method of a class of another document was called without its object (`compiler/src/lower/control.rs::invoke`); the engine test above reproduces it.
+
+Decisions:
+
+- **Ruling**: a structure, an enumeration or a macro of another document is kept as a declaration that remembers where it comes from (`Source::Elsewhere`) and the identity each part has there. A borrowed macro carries its body, read-only. Cost if wrong: the copy has to be taken again when the original changes; `FW` findings of stale imports say so.
+- **Ruling**: nothing of a borrowed or engine declaration is changed here, and a duplicate of it belongs to the document. Cost: none known.
+- **Ruling**: a macro that calls functions or members the importing document lacks is refused with the reason, instead of bringing a whole class with it. Cost: one more step for the author.
+- **Ruling**: `library` imports have no class: their functions need no object. Cost: none known.
+- **Ruling**: any unknown word of a node, a misspelled one included, becomes an unknown node instead of refusing the file. Cost: a typing error made by hand in a file shows as a finding instead of as a refusal.
+- **Ruling**: the bound of a whole program is 8 times that of one document. Cost: a project with more is refused and the number has to grow; 50 documents of the measurement are far below.
+- **Ruling**: the build of 50 documents is over the target of 5 s for a small edit. Dividing the generated files by document waits for the performance work at the end, when the emitter has all its features. Cost: large projects build in 6 s meanwhile.
+- **Ruling**: signatures of GDScript and of extensions (§8.7) are done with Block 3, whose exit (scenario F) is what exercises them. Cost: none for Block 1, whose exit does not name them.
+- **Ruling**: a constant text name of the engine is kept in a table for each thread; `dynamic` marks vararg calls; what a nested collection holds crosses without a type; links and junctions in a project are not followed; a document closed after a build makes it stale. Cost: recorded for review, none known.
+
+### Closing check of the first block (2026-12-18)
+
+| Check | Result |
+|---|---|
+| `cargo xtask visual` (format, limits, lint, tests without the engine) | PASS |
+| `cargo build --locked -p editor`, `git diff --check` | PASS |
+| `cargo xtask export`, first stages: format, clippy of the workspace | PASS |
+| `cargo xtask export`, tests of `builder` up to `store` | five tests of `store` FAILED |
+| `cargo test -p builder --test store` after the correction | 7 PASS |
+| `cargo test --workspace` without `builder`, `visual` and `xtask` | 533 PASS |
+| `cargo xtask export`, its last stages: the consumer projects and the exported games | NOT RUN |
+
+**Defect.** The five tests looked for a line of the facade (`let out = value;`)
+that the generated code no longer has since values cross through one place. The
+tests make a second, different library by editing that line; the program was
+right. They now look for the line that takes its place.
+
+**Ignored tests.** Those that ask the engine to describe itself again and those
+that measure; each is run by hand and its reason is in its attribute.
+
+**Ruling: the last stages of the export check run with the close of the next
+block.** The command repeats every test before it reaches them, and the next
+block changes the emitter again. If wrong: a fault of exported games made by
+the first block is found one block later, with more changes to look through.
+
+### The first playable result (second block, 2026-12-18)
+
+| Obligation | State |
+|---|---|
+| Exported properties: hints, groups, help, checked writes, own accessors (§15.1–15.2) | Done: `visual` tests `semantics/exports.rs`, engine test `godot_shows_checks_and_keeps_the_members_of_a_class` **PASS** |
+| `New Project…` and `Close Project…` (§19) | Done: `studio/files/projects.rs`, tests `files/tests/projects.rs` **PASS** |
+| Build puts the library in the project of the user; a project without a main scene can be built | Done: `Destination::Install`, `Game::lacks`; tests of `run` and `settings` **PASS** |
+| Values of the engine: put together, taken apart, operators, equality, `Select` of any type (§9, §13.4) | Done: `graph/operator.rs`, `lower/values.rs`, `emit/engine.rs` |
+| Scenario A in 2D, in the engine: `CharacterBody2D`, four actions, `move_and_slide`, speed 200 by default and 320 in one instance, a diagonal no faster, one signal | **PASS**: `a_character_moves_as_it_is_asked_and_values_compute_as_in_the_engine` |
+| Scenario A made by hand in the native editor | Done with the closing walkthrough of the sixth block |
+
+Defects found and corrected:
+
+- `Build` compiled the library and never put it in the project of the user, so a scene could not use the new class until `Run`, which in turn asked for a main scene. Both commands now install.
+- A method that gives a `Plane` did not compile: the binding has no default for it. `emit/cross.rs` names the value.
+
+Decisions:
+
+- **Ruling**: the hints offered are those §15.1 names. Cost if wrong: one more word of the format for each new one.
+- **Ruling**: the getter of an exported property is a pure function. Cost: a getter that writes a cache is refused.
+- **Ruling**: the help of a property is kept in the document and shown in the editor; Godot does not show it, because `register-docs` is not enabled. Cost: the author does not see it in the Inspector of Godot.
+- **Ruling**: the name Godot sees is apart from the name of the variable; a rename of the variable does not touch scenes. Cost: two names to look at.
+- **Ruling**: a name of the engine's base is refused at the declaration that takes it (`FC0015`). Cost: none known.
+- **Ruling**: the number of scenes that use a class beside a default, and the 10, 14 and 20 experiment, come with the scan of scenes (§15.4), in the fourth block.
+- **Ruling**: scalar mathematics and the methods of vectors are the functions the engine already offers in the catalog (`clampf`, `lerpf`, `Vector2.normalized`); the language adds only what the catalog cannot state: operators, construction and parts. Cost if wrong: a table of scalar operations would have to be added; a constant that always faults in such a function is found when it runs, not when it is compiled.
+
+### Closing check of the second block (2026-12-18)
+
+The whole check was run three times. The first two failed and were corrected: a test file one line over the limit of 450, and two keyboard tests of the `File` menu that still expected `New Document` as its first entry (it is `New Project…` now). The third one, over the final tree:
+
+| Check | Result |
+|---|---|
+| `cargo xtask visual` (format, lint, 1,144 tests) | **PASS** |
+| `cargo build --locked -p editor` | **PASS** |
+| `git diff --check` | **PASS** |
+| `cargo xtask export`: runtime, emission, native and visual consumers, breakpoint, exported games | **PASS** (the first time since the first block) |
+
+The window of the editor was not opened by this check.
+
+### The whole language (third block, started 2026-12-18)
+
+| Obligation | State |
+|---|---|
+| Flow: `Sequence`, `For`, `While`, `For Each`, `Switch` on integer, text and name, `Assert`, `Fail` (§13.1–13.2) | Done: `graph/flow.rs`, `lower/{flow,rest}.rs`. Engine test `execution_goes_the_way_and_the_times_the_author_said` **PASS**: zero, one and many turns, a step down, the last value of `i64`, nested loops with `Break`, `Continue`, waits inside, a fault in the body |
+| Nodes with state: `Gate`, `Do Once`, `Do N`, `Flip Flop`, `Multi Gate`, `Retriggerable Delay` (§13.3) | Done: `lower/state.rs`; the same test, with two instances and two uses of one macro |
+| Findings `FW0036` to `FW0039` | Done: `diagnostics/flow/pending.rs`, tests `semantics/flows.rs` **PASS** |
+| Outputs, type and start state edited in the Inspector | Done: `view/panels/flow.rs`, over the existing `ReplaceNode`, which now keeps the name, the properties and the comment frame of the node |
+| Inheritance between visual classes, in one and in two documents; abstract classes; inherited values; `Parent`, `This`, `Is valid`, `Is a`, `Cast` (§12.2, §10) | Done: `lower/{family,reach,refer}.rs`, `graph/refer.rs`, `semantic/resolve/refer.rs`. Engine test `a_class_is_what_it_inherits_and_what_it_changes_of_it` **PASS** |
+| Constants of a document (§12.5) | Done: `Refactor::CreateConstant`; taken with a library import; `FC0011` and `FC0012` now say where to move a variable or a signal |
+| Static functions (§13.4) | Done: `Function.receiver`, `Refactor::SetReceiver`; a static method of the generated class |
+| Interfaces (§12.4) | Done: a class of sort `Interface`, `Class.implements`, `Refactor::{CreateInterface, Implement}`, findings `FW0040` and `FW0041`. Engine test `objects_go_where_their_interface_is_asked_for` **PASS**: two documents, a wrong object, no object, `_process` of the author next to a `Delay`, a static method and a constant |
+| Signals: any type that crosses as a parameter; `Connect`, `Disconnect`, `Is connected` between any object and a function of a class; deferred, once (§14.1) | Done: `graph/listen.rs`, `semantic/resolve/signals.rs`, `lower/signals.rs`, `emit/signals.rs`, `ties.rs.tmpl`, `view/panels/listen.rs`; finding `FW0042`. `FC0013` stays only for structures |
+| `Await` with a source, what the signal carries, a time limit and three ways out (§14.2) | Done: `waits.rs.tmpl`. Engine test `signals_of_other_objects_are_awaited_and_joined` **PASS**: carried values, a signal after the time ran out, source freed, owner outside the tree and freed, cancel, seventeen waits, a `Timer` |
+| Text: length, contains, find, slice, replace, split, join, case, trim, pad, prefixes, numbers, names, templates (§13.4) | Done: `graph/operation.rs`, `emit/collect.rs`, `texts.rs.tmpl`. Places are characters, never bytes |
+| Collections: find, reverse, slice, sort, shuffle, concatenate, first, last, make from several values; map, filter, reduce, any, all and sort by key with a pure function (§13.4) | Done: `graph/gather.rs`, `lower/gather.rs`. A loop of the body, so a fault inside leaves nothing |
+| A function as a `Callable` value (§13.4) | Done: `Kind::Reference`. Engine test `texts_lists_and_functions_over_them_give_what_they_say` **PASS** |
+| Scripts and extensions of a project (§8.7) | Done: `catalog/inspect.gd` and `catalog/project.rs` in the builder, `authoring/stated.rs`, `Act::Invoke` in the compiler, `reference/scripts.rs` and the native forms in the editor. Engine test `a_graph_and_a_script_use_each_other` **PASS**: both directions |
+| A function a script may replace (§12.6) | Done: `Dispatch::Scripts`, `FC0024`. The same engine test: the script's `_guess` is reached from compiled code, from GDScript and from a signal **PASS** |
+| A class whose base is `Resource` (§12) | Done: engine test `godot_shows_checks_and_keeps_the_members_of_a_class` saves and loads one as `.tres` and inside a scene, and one that inherits it **PASS** |
+| Both profiles (exit of the block) | The scenarios of flow, waits, inheritance, interfaces, signals of other objects, texts, lists and functions over them run in the debug and the release library and give the same, against results worked out by hand **PASS** (23 s) |
+| Functions that wait (§13.4) | Done: `Purity::Waits`, `lower/waiting.rs`. Engine test `execution_goes_the_way_and_the_times_the_author_said` **PASS**: a result after a wait, locals of each call, a return with more pending, called inside a loop. Tests `waiting::` and `calls::` **PASS** |
+| Conversions and what a call costs (§9.5) | Done: a wire between a number and a text, a name or a path offers the node; the help of a member says when it allocates. The count of allocations each frame is measured with §21.5 |
+| Consent to run a project (§20.4) | Done: `studio/trust.rs`. Tests `trust::` **PASS** |
+
+Defects found and corrected on the way:
+
+- A document with a `start` record could not be opened again, and one whose only new node was `Select`, `Compose`, `Flow`, `Refer` or `Parent` was saved as an older format. Cause: the record was missing from the list of `document/decode.rs`, and `Dialect::is_current` did not look at those kinds. Found by `a_class_starts_what_it_inherits_its_own_way_and_says_so_when_reopened` and the test after it.
+- A start value of another type was accepted for an inherited variable. It is refused now.
+- A method that uses the engine and never its own object did not compile: its parameter was named as unused and then checked. Cause: `emit/stores.rs` did not count the check after a native call as a read. Found by `a_graph_and_a_script_use_each_other`.
+- Generated code had needless parentheses around a negative literal that is returned, which the project's own warnings refuse.
+
+Decisions:
+
+- **Ruling**: `Debounce` and `Retriggerable Delay` are one node, because they do the same. Cost if wrong: one more word for the same node.
+- **Ruling**: the cases of a `Switch` are inputs compared in order; a later one is not evaluated. A `Default` without connection is a warning, not an error. Cost: a warning the author may have to live with.
+- **Ruling**: `Break` and `Continue` from outside a loop, and beginning a sequence or a loop again from its inside, are refused (`FW0036`, `FW0037`). Cost: such a graph has to be written with a loop.
+- **Ruling**: a class is generated whole under the engine class it extends, and an object of a base is told apart by its exact class, over the closed list of the project. Cost: the generated text grows with every class that inherits.
+- **Ruling**: a class the binding has no type for, of a script or of another extension, is held as its nearest engine class and told apart by its script or its name. `Is a` and `Cast` to one work; an earlier decision refused them. Cost: the check walks the scripts above the one of the object.
+- **Ruling**: the engine reads the scripts from a loop of ours, so no autoload of the project starts. A project never opened in Godot has no list of script classes, so scripts that name others appear as not loaded. Cost: open the project once in Godot.
+- **Ruling**: one way to state a function by its name covers `Object.call`, `Node.rpc`, the engine functions of any number of arguments and the untyped members of a script. Two functions may have the same name with different signatures. Cost: the name is checked only when the game runs, and the node says `Dynamic`.
+- **Ruling**: an optional argument before the last one given is passed the value its script states. Cost: a default the author later changes in the script is the old one until the catalog is read again.
+- **Ruling**: a script replaces an open function under its name with `_` before it, like the virtual functions of Godot, because GDScript refuses a function with the name of a native one. Its function takes the place of the whole one; it cannot call it. A structure or several results cannot cross. Cost: what both must do goes in another function.
+- **Ruling**: a function that waits is declared as such and its body is written where it is called, once for each call, like a macro. It so keeps the storage of the decision 7 of the ADR, allocates nothing and can give results. It runs only for the object whose handler calls it, cannot be replaced and cannot contain itself. Cost: generated code grows with each call, and another object starts it through a signal.
+- **Ruling**: consent to run a project is kept by its place in the preferences, up to 64. A refusal while reading scripts still offers to read the engine alone, and keeps what was known of the scripts. Compiling without building asks nothing. Cost: a project that moves is asked about again.
+- **Ruling**: an interface is a class that only states functions, so it is imported, renamed and merged like any class. A class keeps it with a public function of the same name and signature, its own or inherited. Cost: a function cannot have another name than the one the interface gives it.
+- **Ruling**: the objects of an interface extend one engine class, `Node` when it says nothing, so a reference to one is kept like any other. Cost: a node and a resource cannot share an interface.
+- **Ruling**: a static function is shown to Godot only by the class that declares it. Cost: `Derived.make()` is not found in GDScript; `Base.make()` is.
+- **Ruling**: every wait for a signal makes its own connection, which the engine ends after one emission or with either object, instead of one permanent connection for each wait. The connection carries the identity of the continuation. Cost: arming a wait for a signal allocates; `Delay` still does not.
+- **Ruling**: in the ways `Timed out` and `Source lost`, what the signal carries is the default of its type. Cost: a graph that reads it there sees a zero and not a refusal.
+- **Ruling**: a function is joined by name, so a connection names a function of the project. A member of the engine is joined through a function that calls it. Cost: one function more.
+- **Ruling**: the places of a template are numbered, `{0}`, `{1}`, and not named. A node states only its kind, so a name would need a declaration of its own. Cost: a template reads a little worse.
+- **Ruling**: a function given to an operation over a list is chosen in the node and is not a value that flows, so its signature is always known. What it takes beyond the item is an input of the node, which replaces closures. A `Callable` is for the engine only. Cost: a function cannot be chosen when the game runs.
+- **Ruling**: `Shuffle` takes a seed and not a generator object; the seed comes from `RandomNumberGenerator.randi`. The node stays pure and repeatable. Emptying a collection is its empty literal; there is no node for it.
+- **Ruling**: nothing shadows: a repeated name is refused where it is written, which is stricter than reporting it. Cost: a parameter cannot have the name of a member.
+- **Ruling**: the promotion of a pin makes a member of the class in front, or a local in a function without object, because a variable of a document cannot run. Cost: none known.
+- **Not verified**: the Inspector offering several class names for one exported reference was checked in the list of properties, not by hand.
+- **Ruling**: what a `For Each` gives exists only in its body; the index of a `For` keeps its last value after `Completed`. Cost: a variable is needed to keep an item.
+
+Close of the block, on its final tree: `cargo xtask visual`, `cargo lint`, `cargo build --locked -p editor`, `git diff --check` and `cargo xtask export` **PASS**: 1,182 tests passed, 7 ignored, none failed.
+
+### Game objects, properties and export (fourth block, started 2026-12-18)
+
+| Obligation | State |
+|---|---|
+| A build that changes what scenes use (§15.4–15.5): the contract of the library, the scenes that rely on it, a migration the author allows, undone if the installation fails | Done: `compiler/src/emit/relied.rs`, `builder/src/project/*`, `editor/src/storage/migration.rs`, `studio/build/publish.rs`, `view/dialog/migrate.rs`. Engine tests `with_engine::moved` **PASS** |
+| A changed default and the instances that exist (§15.3) | Engine test `a_changed_default_reaches_the_instances_that_never_differed_from_it` **PASS**: of three instances saved with the default 10 (never set, set to 10, set to 14) a new process reads 20, 20 and 14, and the scene stores one value |
+| The frequent jobs of a game (§16.1, §17): find, spawn, load, move and slide, rays, overlaps, lines, measures, warnings, errors, create an object | Done: one table, `visual/src/graph/service.rs`, compiled by `lower/service.rs` and `emit/serve.rs`. Engine test `the_frequent_jobs_of_a_game_work_in_the_engine` **PASS**, in 2D and 3D: missing path, wrong class, parent gone, deferred, nothing left behind, outside the physics step |
+| Exported references to scenes and resources | Done: text with a file hint for Godot, typed for the graph; the same engine test. One of a class goes where one of its base is asked for |
+| Construction (§16.2) | Done: `compiler/src/construct.rs`, `lower/function/start.rs`, `construct.rs.tmpl`. Engine test `a_class_makes_itself_before_it_is_ready_and_again_without_leftovers` **PASS**: made twice, once when ready, in a class and in its heir, over a child it did not make. Refusals `a_construction_that_reaches_the_game_is_refused_where_it_does` **PASS** |
+| Preview of a construction | Done: `run/preview.gd`, another process with a scene of its own. The script is run by the same engine test **PASS** |
+| Pickers of scenes, nodes and resources; a class for the root of a scene; scenes that use a class | Done: `studio/assets.rs`, `visual/src/authoring/place.rs`. Tests `assets::` **PASS** |
+| Actions of the project in the Inspector, and warnings of actions, references and files that are missing | Done: `authoring/actions.rs`, `studio/build/notes.rs`. Test `build::notes` **PASS** |
+| A link to an open Godot editor (§16.3): show a scene, select a node of a class, offer a restart after a build | Done: `builder/src/bridge.rs` and its plugin, `studio/bridge.rs`, Tools > Connection Settings. Engine test `an_open_editor_shows_a_scene_and_says_when_it_cannot` **PASS** with the real editor of Godot |
+| Export from the menu and the command line (§20.2–20.3) | Done: `builder/src/export.rs`, `headless.rs`. Test `games_are_delivered_whole_or_not_at_all` **PASS**: code only, visual only and mixed, both profiles, run outside the checkout, a failed export leaves the previous one |
+| Scenario B | Engine test `a_projectile_hits_once_hurts_by_signal_and_leaves` **PASS**: exported scene, no scene, wrong root, one hit, target freed by the hit, target gone |
+
+Decisions:
+
+- **Ruling**: the function called `Construction` of a class of nodes is its construction. There is no mark in the document. Cost: no other function can have that name there.
+- **Ruling**: what a construction reaches is checked over the compiled program, so the refusal names the node that does it, also inside a function it calls (`FC0025`). It changes a resource only when it made or copied it. Cost: some harmless members are refused until they are listed.
+- **Ruling**: what a construction made is found by comparing the descendants before and after, kept as two values in the metadata of the node. Cost: a scene saved by a tool script after a construction would keep them.
+- **Ruling**: a preview is a run of the game library with another main script, so it builds first and its output and breakpoints are the usual ones. Children with a `_ready` of their own run it in that scene. Cost: it takes as long as a build.
+- **Ruling**: the link to Godot is a plugin written in GDScript that reads a request of `.godot/frameworks`, and not `crates/godot/src/editor.rs`, which would be a second native library in the project. The author adds it from the editor and turns it on in Godot; nothing edits `project.godot`. Cost: a request waits up to a quarter of a second.
+- **Ruling**: a restart is offered after Build and not after Run, which would ask every time. Cost: the open editor keeps the old library after a Run, and the status says nothing.
+- **Ruling**: the contract of the installed library is kept with the project. Export from the menu refuses a pending migration and sends to Build. A project without documents exports without a library.
+- **Ruling**: a `Stored` value of a class of nodes is a scene whose root is of it. Spawn keeps the scenes it loaded until the library is closed. The parent is a path.
+- **Ruling**: `Assert` stays in a release; drawing lines and measuring do nothing there. A physics question outside its step is a fault while running, not a refusal.
+- **Ruling**: the number of scenes that use a class is read when its author asks, not on every selection.
+- **Not changed**: names differ by more than their case, so a class `Bullet` and a member `bullet` cannot be in one class. It is an earlier rule, met again by scenario B.
+
+**Close of the fourth block** (2026-12-19, over HEAD 4ca2f6d with the tree of this intervention): `cargo xtask visual`, `cargo build --locked -p editor`, `git diff --check` and `cargo xtask export` **PASS**; 1203 tests passed, 7 ignored, none failed. Still to do by hand in the native editor: scenario A and the export from the menu.
+
+### Services (fifth block, started 2026-12-19)
+
+| Obligation | State |
+|---|---|
+| Waits for what takes a while (§14.2, §17): animation, tween, sound, navigation, changing scene | Done: `templates/ongoing.rs.tmpl`, `ties.rs.tmpl`, the `End` of `waits.rs.tmpl`. Engine test `what_takes_a_while_ends_fails_or_is_lost` **PASS**: finished once, stopped, replaced, owner and source freed |
+| Interface values (§17) | `Set UI value` and `Set UI text` write only what changed |
+| Save and Load (§17.1, scenario D) | Done: `lower/saves.rs`, `emit/saves.rs`, `saves.rs.tmpl`. Engine test `a_saved_game_comes_back_or_says_why_not` **PASS**: missing, damaged, newer, an added field, a path outside `user://`, a write cut in the middle. Refusal `FC0026` for a structure that cannot be written |
+| Timelines (§14.4) | Done: `semantic/content/timeline.rs`, `lower/contents.rs`, `emit/timelines.rs`, `timelines.rs.tmpl`. Engine test `a_timeline_passes_each_moment_once_and_in_order` **PASS**: 22 rows of expected crossings with large steps, reversal, seeking, looping, length zero |
+| Panel of a timeline, modelled on the one of Unreal as the owner asked | Done: `studio/contents/strip.rs`, `view/panels/timeline.rs`. Tests `contents::` and `timeline::` **PASS**. Seen in the native editor: open track, drag of a key, drag of a handle, head, double click, Delete, Ctrl+Z (`artifacts/retest/contents/`) |
+| Tables (§16.4, scenario K) | Done: `semantic/content.rs`, `sheet.rs`, `studio/contents/rows.rs`. Engine test `a_table_gives_its_rows_and_an_heir_has_the_timelines_of_its_base` **PASS**; editor test `a_table_is_written_imported_changed_and_opened_again` **PASS**; import with a wrong and a right spreadsheet seen in the native editor |
+| References to files held by variables and rows | `build/notes.rs` warns of them too, with the name of the row. Test `build::notes` **PASS** |
+| Scenario C | Engine test `an_interface_follows_takes_choices_and_survives_what_goes` **PASS**: two bars on one signal, one freed, keyboard and controller, resize, a menu that closes itself |
+
+Defects found and corrected:
+
+- A value given to `Set time` of a timeline was refused as not computed when another order reached the same node. Each order is now judged by the paths that reach its own pin (`authoring/diagnostics/flow.rs`).
+- A quoted cell with a quote at its start lost it. Corrected with its test.
+- The declaration in the Inspector was dropped after Ctrl+Z. It stays while it exists.
+- Seen by hand: Ctrl+Z did nothing after a click on the keys of a timeline, and a scroll bar covered the last key. The strip has the keyboard after a click on it, as the graph does.
+
+Decisions:
+
+- **Ruling**: pausing, stopping or replacing what is awaited ends the wait as failed, not as finished. Cost: an author who pauses on purpose sees the failed path.
+- **Ruling**: a tween offers smooth or not; every easing is in the catalog. Cost: one more node for who wants another curve.
+- **Ruling**: `Navigate to` sets the target and waits; the body is moved by its own velocity, with `Navigation velocity`. Cost: two nodes instead of one, and no hidden motion.
+- **Ruling**: the version of a structure grows by itself when its fields change. Cost: a change undone by hand keeps the higher number.
+- **Ruling**: `Set UI value` does not emit the change signal of the control, so a bar bound to a signal cannot call itself. Cost: who listens to the control hears only the player.
+- **Ruling**: several nodes may hear one timeline. A command ends its path. `Stop`, `Set time` and a change of direction drop the rest of the step. Cost: what would have fired later in that step does not.
+- **Ruling**: more than a thousand turns in one step go on in the next steps. Cost: a very short loop after a long pause catches up late instead of stopping the game.
+- **Ruling**: tables and timelines belong to their document; others reach them through a function. Cost: a small function for a shared table.
+- **Ruling**: a row is its name. A merge takes a table or a timeline whole. Cost: two people who change two rows of one table resolve it as one conflict.
+- **Ruling**: an import takes the place of all the rows. An empty cell is the declared default and follows it; a written value stays, even when equal. Cost: a spreadsheet must hold the whole table.
+- **Ruling**: rows are edited in the Inspector and not in a grid, whose layout the owner has not approved. Cost: one row at a time on screen.
+- **Ruling**: the panel always shows the whole length, without zoom; a drag goes in steps of 0.01 s. Cost: a long timeline with many keys is crowded, and its times can be typed.
+- **Not changed**: Godot 4.8 gives `ui_accept` no button of a controller. It is a setting of the project, and the test sets it.
+
+**Close of the fifth block** (2026-12-19, over HEAD 4ca2f6d with the tree of this intervention): `cargo xtask visual`, `cargo build --locked -p editor`, `git diff --check` and `cargo xtask export` **PASS**; 1220 tests passed, 7 ignored, none failed.
+
+### Network, editor tools and parity (sixth block, started 2026-12-19)
+
+#### Remote functions and the network (§18.1) — done
+
+- A function of a class of nodes says who may ask for it, how that travels, the
+  channel, whether it runs here too, and which pure function of the class lets
+  a request in. `Call remote` and `Call on peer` ask for it and say whether it
+  was sent. Ten service nodes host, join (ENet and WebSocket), leave, and read
+  or give authority. Connections, losses and failures are the signals of
+  `MultiplayerAPI`, taken from the catalog.
+- Defects found while testing and corrected: a node that asks for a function
+  that is no longer remote was reported as a missing declaration (now FW0043
+  on the node, which stays); a request that also runs here could close a loop
+  of calls nobody reported (now followed as a call, also through imports).
+- Evidence: `network::an_exported_game_of_two_agrees_and_refuses_what_is_not_allowed`
+  exports one project and runs two processes of it. Seen in both logs: the
+  state set by who has authority; a refusal without sending when it has none;
+  the host's refusal of one who insists; a check that says no; a text where a
+  number goes; a node the host does not have; authority handed over;
+  disconnection; reconnection; both with the same score. PASS.
+- **Ruling**: nodes that ask for a function that stopped being remote stay and
+  are reported, instead of being deleted — nothing the author wrote disappears
+  by turning a box off — cost if wrong: one more step for who wanted them gone.
+- **Ruling**: structures, objects and files are not accepted as values of a
+  remote function: they mean nothing in another game — cost if wrong: the
+  author passes their parts one by one.
+
+#### Tools for the Godot editor (§18.2) — done
+
+- A document is marked **Editor tool**. All of them compile to a second
+  library, installed in `frameworks_tools` with `.gdignore`: Godot neither
+  lists nor exports it, and the plugin of the project loads it the first time a
+  tool is run. Its functions without parameters are offered in *Project > Tools
+  > Frameworks*. Nothing of them runs when a project or a scene opens.
+- A tool changes nothing by itself. `Set` of a property of a node or a resource,
+  and *Rename File*, are written down; the plugin shows them, checks that the
+  selection and every value are still what the tool saw, and does them as one
+  action of `EditorUndoRedoManager`. A tool that stops with a fault leaves
+  nothing.
+- Refused by the compiler, with the node: the game reaching the editor, also
+  through functions, macros and imports, with the calls that lead there
+  (FC0027); a tool doing what cannot be undone (FC0028); a tool taking classes
+  of the game, which its library does not have (FC0029). The document says it
+  first where it can (FW0044).
+- Evidence: `tools::the_editor_shows_applies_and_undoes_what_a_tool_plans` in
+  the real editor without window: selection, preview, apply, undo, redo, other
+  selection, value changed meanwhile, fault, rename with undo, file that is gone.
+  `tools::a_game_that_reaches_the_editor_through_a_macro_is_refused_with_the_way`.
+  `project::tests::tools_are_made_beside_the_game_and_never_in_it`. PASS.
+- **Ruling**: the mark is of the document and not of a class — one document is
+  one unit of compilation and of meaning — cost if wrong: a tool needs its own
+  document.
+- **Ruling**: methods that change nodes, resources or folders are refused in a
+  tool instead of being done without undo — cost if wrong: some tools (adding
+  nodes) need a later service that plans them.
+- **Ruling**: both libraries keep the crate name `frameworks_game`, which the
+  approved lock names; the installed file is `frameworks_tools_N.dll` — cost if
+  wrong: a build message names the other one.
+- Limit: what a tool writes to a file with `FileAccess` is neither shown nor
+  undone.
+
+#### The editor (§19) — done, to be seen by hand in the closing walkthrough
+
+- **Project search.** *Find in All Graphs* looks through every document of the
+  project, open or not: declarations, nodes, pins and comments. Documents that
+  are not open are read in the background as data; one that cannot be read is
+  listed with its reason. *Uses in the project* of a declaration and *Tools >
+  Dependency Inspector…* (classes, classes of the engine, files, each with its
+  uses) fill the same list. A result in a closed document opens it there.
+  `studio/navigate/{search,shelf}.rs`.
+- **Rename in the project.** Worked out on copies of the documents that take the
+  declaration, shown, and then done in each with its own history and saved with
+  the existing journal: all the files or none. `studio/navigate/spread.rs`.
+- **Bookmarks.** On a node or on a place, named, with a list to jump. Personal
+  ones are in the preferences; shared ones in the document (`bookmark` in schema
+  8), renumbered with their node in a merge. Canon UX-N09.
+- **Differences.** *File > Compare with Saved* and *Compare with File…*: what
+  changes the program, and apart from it what only moved or is a comment. Which
+  part of a node changed is named. Nothing is merged.
+- **Entries of the search.** The tip says why a disabled one is, whether it needs
+  a target, whether it acts or only gives a value, what it costs and whether it
+  is deprecated. The choices of a wire show it too. Conversions were already
+  inserted with the node in one step.
+- **Menu.** Clear Breakpoints (one step of history per graph), Documentation
+  (F1, the selected node and what the engine says of it) and Environment Info…
+  (the programs a build uses and the variables it ignores).
+- `Cut` fills the clipboard before it deletes.
+- Keyboard: the results are gone through with the arrows and shown with Enter.
+- Evidence: `cargo lint` PASS; `navigate::` 15, `files::tests::spread` 3 (what a
+  closed document uses, the name in every file, a file changed meanwhile leaves
+  it in none), `files::tests::comparing` 2, `help::` 2, `preferences::`,
+  `semantics settings` 5.
+- **Ruling**: everything that is a list of places uses the one Search page,
+  differences included — no new layout to approve and one thing to learn — cost
+  if wrong: the proposed two-column view has to be built later.
+- **Ruling**: renaming in the project saves the documents it changes — the files
+  must agree for a build — cost if wrong: unsaved work of those documents is
+  saved with it, which the question says.
+- **Ruling**: a comparison asks for another version of the same document, by its
+  identity — comparing unrelated documents would call everything different — cost
+  if wrong: a copy made by *Save As* under another identity is refused.
+
+#### Compiling, exporting and debugging (§20) and the first nodes (§17) — done
+
+- **Members of the engine before Cargo.** Every native member a document uses is
+  compared with the catalog of the engine in use before anything is generated. A
+  changed signature stops at the node or at the function that replaces it
+  (FC0030), one that is gone too (FC0031). *Tools > Update Engine Members* takes
+  the new ones in one undoable step and lists what is gone.
+- **Faults.** A fault names the input that caused it (target, divisor, value,
+  each argument). The identity of an input of a node enters the map and the
+  generation key (schema 7). In the editor a fault of the running game is told in
+  words of the graph — document, graph, node, input, how many times — and leads
+  to the node. `studio/run/faults.rs`.
+- **Places to stop (AF-06).** The beginning of a function and its `Return` can be
+  stopped at, and a method that never reads its instance can be filtered by it.
+  A function that only works out a value still has no place of its own; the
+  message says to mark the node that uses it.
+- **Nodes of the first editor.** Nine nodes without a meaning are no longer
+  offered, by the palette or by a wire. Documents that have them open; `Compare`,
+  `Constant` and `Boolean` are replaced from the Inspector in one step that keeps
+  wires, comment and name. The demonstration is now a class with a member, a
+  signal and a method, and it compiles.
+- The dock showed Rust written by hand for the demonstration. It is gone: before
+  a compilation the tab says so and offers to compile.
+- Evidence: `cargo test -p builder --test debug` with the real debugger and the
+  engine, 16 passed (stop before the write, step, continue, entry and return,
+  instance filter); `-p compiler` (inputs of a fault, native changes);
+  `-p editor` `run::`, `build::`, `files::`, `workspace::`; `semantics standing`.
+- **Ruling**: members of the project's scripts are not compared — they change
+  with the project, not with the engine — cost if wrong: a changed script fails
+  at the call, with its node named.
+- **Ruling**: the comparison is made only when the catalog held is of the engine
+  in use — cost if wrong: with another engine Cargo reports it later.
+- **Ruling**: the value panel stays without values. Only whole words of a frame
+  can be read today, so the one thing shown is the instance; watches are a later
+  delivery (§21.2, BP-21) — cost if wrong: none is shown wrong.
+
+#### Performance (§21.5) — done
+
+Machine: the one of `CLAUDE.md` §5, Windows 11, nothing else running. Raw data:
+`artifacts/retest/language/{growth-first,growth,engine-costs}.tsv`. Run by hand:
+`cargo test -p builder --test native -- --ignored builds_of_one` and
+`-- --ignored generated_classes_are`.
+
+**Warm builds**, 5 samples each, `Debug`, with the proof in the engine:
+
+| Documents | Before | After |
+|---|---|---|
+| 1 | 2.3–2.8 s | 2.05–2.1 s |
+| 10 | 2.9–3.3 s | 2.2–2.3 s |
+| 50 | 5.5–6.5 s | 2.85–2.97 s |
+
+Cause, found with `-Ztime-passes` and a controlled comparison: each change was
+written to a directory of its own (`crates/<identity>`), so `rustc` never reused
+the incremental work of the build before, and the cache grew with each change
+(365 crates, 7.5 GB). The crate of a profile is now written to one directory,
+only the files that differ, and a directory with files of others is set aside.
+
+- **Ruling**: one directory of the generated crate for each profile — cost if
+  wrong: two builds of the same store cannot run at once, which its lock already
+  prevented. It replaces the ruling that left dividing the files by document for
+  the end: 50 documents are under the target without it.
+
+**In the engine**, `Release`, generated against the same classes written by hand
+in the same library (`crates/builder/tests/engine/costs*`). Nodes alternate side
+by side in the same frames; 2,000 samples for a tick, 100 for a loop:
+
+| Case | Before, median | After, median | After, p95 | Blocks asked |
+|---|---|---|---|---|
+| A, hero, one tick | +42 % | −11 % | −8 to −10 % | 1 against 2 |
+| B, projectile, one tick | +23 % | +1 to +6 % (three runs) | −6 to +2 % | 0 against 0 |
+| Loop of native calls, 20,000 | −10 % | −41 % | −40 % | 0 against 0 |
+| `Get`, `Append`, `Set` on a list, 400,000 | not told apart | +6 % (0.05 ns each turn) | −7 to +11 % | 6 against 6 |
+
+Scenario C has no cost per tick: signals drive it. After making and freeing a
+scene of 40 objects 200 to 1,000 times the library holds 81 blocks every time,
+and the count of objects and the memory of the engine do not change.
+
+Cause of the first column, measured piece by piece: each use of the instance
+looked for it by its identity and asked the engine its class again (100 ns, 80
+of them the class). A method now receives the object the engine gave it (`own`)
+and works on it; the check after each call that may have freed it stays.
+
+- **Ruling**: the list is one point over the target of 5 %. The two do not do the
+  same work: a pure node is worked out again for each arrival that asks for it
+  (decision 4), so the graph reads and takes the remainder twice in each turn and
+  the handwritten loop once. One run of four of the projectile went to +5.6 %.
+  Nothing more is changed — cost if wrong: 0.05 ns in a turn, 20 ns in a tick.
+- Defect found by the engine suite and corrected: the game of a project that only
+  has tools has nothing to register; its surface imported what it did not use and
+  the proof refused a library with nothing to look for.
+
+Search and frames keep their own measures: `catalog` test
+`a_search_of_the_whole_engine_keeps_up_with_typing` and the frame suite of
+`cargo xtask visual`.
+
+#### Parity (§21.2) and the cases of canon 20.5 (§21.3) — done
+
+The table is in `docs/visual-editor-audit.md` §7: granular rows for BP-01 to
+BP-26 against the public documentation of Unreal Engine 5.9, with what was not
+inspected. The owner has to approve that reference; until then no row is called
+equal to Unreal.
+
+| Case of canon 20.5 | Evidence | Variant of this delivery |
+|---|---|---|
+| `stale_compile` | `a_document_edited_and_restored_is_not_the_one_a_build_was_asked_for`, `a_document_closed_and_opened_again…`, `a_file_changed_during_a_build_is_noticed_before_it_is_published` | several documents: a closed one that changed is noticed too |
+| `publish_recover` | `a_cut_after_any_publication_is_repaired_by_the_next_installation`, `a_first_installation_cut_anywhere_can_be_made_again`, `a_lost_or_damaged_receipt_falls_back…` | migration: `files_changed_for_a_library_that_never_came_are_put_back` |
+| `rename_class` | `a_renamed_property_is_followed_into_the_scenes_or_nothing_changes` (classes and properties, inherited scenes), `a_name_changes_in_every_file_of_the_project` | several documents, scenes of Godot, resources |
+| `undo_context` | `each_document_keeps_its_own_history`, `undo_brings_forward_the_graph_it_changes`, `a_pending_decision_blocks_editing`, `outside_changes_are_reviewed_applied_as_one_step_and_saved` | tool of the editor: undo and redo in Godot. One window: there is no second one |
+| `callback_reenter` | `every_listener_hears_a_signal_even_when_one_calls_back_into_the_emitter`, `a_call_checks_its_receiver_and_an_owner_freed_by_what_it_called_goes_no_further` | native base: the target freed by the hit (scenario B), a menu that closes itself (C) |
+| `scope_resume` | `waits_resume_in_creation_order_overflow_faults_and_a_destroyed_owner_never_resumes`, `signals_of_other_objects_are_awaited_and_joined`, `what_takes_a_while_ends_fails_or_is_lost` | source freed, time limit, seventeen waits |
+| `pause_before_write` | `a_breakpoint_stops_before_the_node_acts_and_step_and_continue_follow` | beginning and end of a function |
+| `deny_external` | `safety.rs` (7), `a_call_into_code_outside…`, `trust::`, `a_saved_game_is_read_whole_or_not_at_all` (paths) | remote check that refuses; text where a number goes |
+| `native_package` | `games_are_delivered_whole_or_not_at_all` (visual only, code only, mixed, both profiles), `each_profile_is_offered_only_its_own_library…` | no tools in the exported game. GAS is of a later delivery |
+| `empty_suite` | `an_engine_that_exits_without_a_receipt_proves_nothing`; engine tests fail, and are not skipped, without `GDRUST_GODOT_BIN`; the ignored ones are counted and named below | — |
+| `setup_missing` | `environment.rs`: `a_dependency_outside_the_approved_lock…`, `an_incomplete_kit_says_what_it_lacks…`, `a_linker_that_is_not_microsofts_is_refused`, `a_missing_engine_is_told…`, `export_templates_are_asked_for_only_by_export` | — |
+| `property_change` | `a_renamed_property_is_followed_into_the_scenes_or_nothing_changes`, `a_changed_default_reaches_the_instances…`, `a_changed_library_tells_what_each_scene_would_say`, `cancelling_after_the_losses_were_shown_changes_nothing` | saved and inherited scenes, resources |
+
+Ignored tests, run by hand: four that ask the engine for its whole catalog (PASS,
+2026-12-19, after the change of the emitter), two measurements of the editor and
+two of the builder.
+
+- Defect found in that run and corrected: the check of every member listed by
+  hand the modules of the generated crate and had fallen behind. It takes them
+  from what was generated.
+
+#### Walkthrough in the native editor (2026-12-19) — done
+
+By hand in the window of the editor, over a project of its own with four input
+actions, a scene and an export preset. Evidence: `artifacts/retest/walkthrough/`.
+
+| Step | Result |
+|---|---|
+| Scenario A from nothing: new document, class `Hero`, catalog of the engine, base `CharacterBody2D`, exported `speed`, `_physics_process` taken from the base, the graph made by dragging wires, save, build, run | **PASS**: two heroes of the same class move with the keys, each at its own speed (200 and 320) (`graph.jpg`) |
+| Export from the menu | **PASS**: without a preset it refuses and says why; with one, the release game is written and runs (`exported.jpg`) |
+| Breakpoint on a node, run, stop, output | **PASS**: held before the node acts, the node and its instance are shown, the output stays after Stop (`breakpoint.jpg`, `stopped.jpg`) |
+| Bookmarks, F1, comparison with what is saved, search in the project, rename in the project, Environment Info, network form, history | **PASS** (`compared.jpg`, `network.jpg`) |
+| 100 to 200 % scale | NOT_RUN in this intervention: the display is at one scale. The evidence of canon `dpi_navigation` is older than the new panels, which use the same sizes |
+
+Defects found by using it, with their cause, all corrected:
+
+| What was seen | Cause and correction |
+|---|---|
+| The project and the path above the graph had the names of the mockup | Text left in the view. They are now the folder of the project, the document and the graph |
+| The catalog was lost when the editor opened with work to recover | An answer of the engine was dropped while a decision was pending. It is taken before the decision is looked at |
+| The first synchronization never said it was over | It asked whether there was a catalog before. It now looks at whether it was asked |
+| No way from the class form to the bases of the engine | The list has the classes already taken. A button opens the palette on them, or asks for the catalog |
+| The menu of a wire did not take what was typed, and covered its notes | It has the keyboard when it opens, Enter takes the first choice, Escape leaves it at once, and the bar has room of its own |
+| `set velocity` found only `set_velocity()`; `*` found nothing | The verb of an entry and the signs of the operators are understood |
+| Searching a node emptied the tree of the project | One text for two searches. Each has its own |
+| An input was offered `Set …`, which gives no value | Only what gives a value is offered |
+| Four equal literal nodes | A literal of an engine type, a resource or a null reference shows its value |
+| Nothing said what the game had printed after Stop | The output of the engine is shown in both ends |
+| *Validate* said there was no compiler; two buttons did nothing; Back and Forward were always off | Old text and controls without a message |
+| **A node that was turned off was compiled as if it were on** | Nothing read the mark. See the ruling |
+
+- **Ruling**: execution passes over a node that is turned off. One it cannot pass
+  over, because it does not come in and go out by one way only or because its
+  values are used, is refused (FC0032), and the Inspector does not offer to turn
+  it off — cost if wrong: somebody who wanted to leave out a whole branch has to
+  disconnect it.
+- **Ruling**: the *Target* field of every node is gone from the Inspector. It had
+  three fixed choices that no node used: a node says what it acts on by its
+  `Target` input. The word stays in the documents, so old files read the same —
+  cost if wrong: one field to put back.
+- Left as it is (minor): a literal case of an enumeration does not show its case on
+  the node, because the canvas does not know the declarations; F1 does nothing
+  while a field has the keyboard.
+- Proposed, outside this document: writing the value of an unconnected input on
+  the node itself, and the output of the game while it runs.
+
+Tests added: `execution_passes_over_the_nodes_that_are_turned_off`,
+`a_node_that_is_off_and_cannot_be_passed_over_is_refused`,
+`the_verb_of_an_entry_finds_it_before_the_members_named_like_it`,
+`an_input_is_offered_only_what_gives_it_a_value`,
+`an_operator_is_found_by_what_is_typed_for_its_sign`,
+`the_answer_of_the_engine_is_kept_while_a_decision_is_pending`.
+
+#### Scenarios B, C and D made by hand (2026-12-19)
+
+In the window of the editor, with mouse and keyboard, over an empty project of its
+own. The classes, their graphs and their members were all made in the editor; the
+two scenes were written as files, as Godot would keep them. The document, the scene
+and the images are in `artifacts/retest/walkthrough/` (`Fight.fwdoc`,
+`fight-main.tscn`, `fight-*.jpg`). With scenario A of the table above, this replaces
+the "Not done yet" of the second block.
+
+| Scenario | Seen in the running game |
+|---|---|
+| B | **PASS**: the key creates the bullet from the scene chosen in Godot; it flies, hits once, hurts by a method that emits a signal, and frees itself (`fight-shot.jpg`) |
+| B, negative | **PASS**: with no scene chosen nothing is created, the game goes on, and the output says which node failed and leads to it (`fight-said.jpg`) |
+| C | **PASS**: the bar follows the signal, 100, 75 and 50 % (`fight-lifebar.jpg`) |
+| D | **PASS**: *Close* saves and quits with code 0; the next run begins at 50 % (`fight-restored.jpg`) |
+| D, negative | **PASS**: "No saved game" without the file, "Damaged save" with a cut one, and the game starts with its defaults |
+| Change of a signature and back | **PASS**: removing the parameter of `Target.hurt` says first that two connections go (`fight-impact.jpg`); one undo brings both back |
+
+What the table of §21.1 asks of these scenarios and was not repeated by hand (missing
+parent, wrong root, freed target, keyboard and controller in a menu, resize, other
+version, forbidden path, interrupted write, and the 3D part of A) is in the tests of
+the engine `services::`, `projectile::`, `interface::`, `saving::` and `player::`.
+
+Defects found by making them, all corrected:
+
+| What was seen | Cause and correction |
+|---|---|
+| `get_tree` was refused with "A node of the language does this", and none does: a game could not quit, pause or change its scene. The table of parity said the opposite ("Change scene", verified) | It was in the list of what the language replaces. It is offered, through `get_tree_or_null`, so outside of the tree it is a null and a `Null` fault at its node instead of the end of the game. What is really absent now says so. The catalog has a new version, and the editor asks to read it again. The row of the table is corrected |
+| "The compiler failed an internal check … a value was never given" | An object or a case of an enumeration that an input needs, with nothing connected, was looked for only among the declared parameters. Every input is looked at: FW0026 at the node |
+| FW0026 of a member did not say which, and in Output led nowhere | The compiler dropped the symbol of a finding. Output, Diagnostics and the functions of a connection name it `Class.member`, and the line leads to it |
+| **A job that failed with nothing connected to *Failed* was silent** | The game now warns with the name of the node and its site, which the editor turns into a link. Only where the output is not connected, so handling it costs nothing |
+| Ctrl+Z did nothing after a click on the explorer | It was a key of the canvas only. It works in the whole window, except while a field has the keyboard |
+| The functions of a connection were listed as "LifeBar.LifeBar.shown" | The class was put before a name that has it |
+| The right panel kept its scroll when it showed another thing | It begins again for another tab, selection or search |
+| "This type is not written as a single value" for `300, 0` | It says how to write it: `(1, 2)` or `[1, 2]` |
+| `self` found nothing | It finds *This …* |
+
+Tests: `travel::a_game_changes_its_scene_and_closes`,
+`travel::a_failure_nobody_handles_is_said` (both in Godot),
+`what_a_node_works_on_is_reported_until_it_is_connected`,
+`a_member_without_a_value_is_named_and_led_to`,
+`the_side_panel_begins_again_only_when_it_shows_another_thing`, and two more cases in
+those of the shortcuts and the search.
+
+- **Ruling**: an unconnected *Failed*, *Damaged* or *Newer* warns, and an
+  unconnected *Missing* of *Load* does not, because a first run without a saved game
+  is not a failure — cost if wrong: one line.
+- Left as it is (minor): a value typed in a field and not confirmed with Enter is
+  lost when another thing is selected; the field says "Press Enter to apply".
+
+The gate before these corrections, on the tree of the sixth block: 1253 tests
+passed, 0 failed, 8 ignored; visual, build and export **PASS**.
+
+**Close of the sixth block** (2026-12-19, over HEAD 4ca2f6d with the tree of this
+intervention): `cargo lint`, `cargo xtask visual`, `cargo build --locked -p editor`,
+`git diff --check` and `cargo xtask export` **PASS**; 1258 tests passed, 0 failed,
+8 ignored. The only change after it is this record.
+
+### The real game: OpenRPG with the general language (2026-12-19)
+
+The tree of the closed sixth block was copied to the sandbox after its simulation
+(two EXTRA files, test aids of the former iteration measures, kept in
+`artifacts/retest/openrpg-aids/`), and its editor was used on the game. Nothing was
+changed in the sandbox but its own test documents (`sandbox-docs/fight/`: the scene
+paths, and the action `interact`, which this game has). Evidence in
+`artifacts/retest/openrpg-language/`.
+
+First round:
+
+| Tried | Seen |
+|---|---|
+| Trust | The game is asked about once, with its folder |
+| `combat.fwdoc`, written in format 3 before this intervention | **PASS**: opens, its numbers are now `f64`, builds, and the game runs and prints the same (`blow(50)=150.0`) |
+| The combat check of the game with that library | **PASS**: 42 of 47 and the same five lines as before, which expect the damage without the graph (`combat-debug.txt`) |
+| The document Fight (scenarios B, C and D) inside of the game | **PASS**: classes of the engine, shot, damage, bar, save, quit with 0, restored at 50 % (`fight-shot.jpg`, `fight-half.jpg`) |
+| Breakpoint, Continue, Stop | **PASS** (`breakpoint.jpg`) |
+| Export with the documents outside of the project | Refused with the reason, as it must: an export is made of the documents of the project |
+| Export from the command line, on a whole copy of the game in a temporary folder that holds the documents | Not trusted: refused. With `--trust`: **FAIL**, "export templates … are not installed", and they are |
+
+Defects, corrected in the original:
+
+| What was seen | Cause and correction |
+|---|---|
+| **No game could be exported with the engine of Steam** unless its preset names a template | The templates were looked for in `%APPDATA%\Godot` only. An engine with `._sc_` or `_sc_` beside it is self-contained and keeps its data in `editor_data` ([editor_paths.cpp](https://github.com/godotengine/godot/blob/4.8-stable/editor/file_system/editor_paths.cpp)). `environment::check::kept` follows the same rule. The gate did not see it, because its presets name the template |
+| A click on *Run* did nothing some times | The state of the build was written before the button, and the button moved with the length of its words. It goes after *Stop*. The earlier note that blamed the tool of the walkthrough was wrong |
+
+Test: `export_templates_are_asked_for_only_by_export` has the case of the
+self-contained engine. The failure itself was seen in the sandbox, not with the test.
+
+Second round, on the corrected tree copied again:
+
+| Tried | Seen |
+|---|---|
+| Export from the command line, debug and release, of the copy of the game with both documents | **PASS**: exit 0, the game holds the library that was built and no other |
+| The exported games, with the project moved away | **PASS**: both print what the graphs print, `blow(50)=150.0` (`exported-debug.txt`, `exported-release.txt`) |
+| The exported release game with the scene of Fight as its first | **PASS**: shot, damage, bar, save, exit 0 (`exported-fight.txt`). With `fight.save` gone, it began at the 50 % of `fight.save.bak`, as an interrupted write needs |
+| `Unreferenced static string` when an exported game is cut off | Not of Frameworks: the same game exported without any library says it as many times, 28 and 28 (`exported-plain.txt`) |
+| The sandbox afterwards | `git status` of the game as before, and the same SHA-256 over every file of its addons |
+
+Not tried in the sandbox: the network with two processes, navigation, a table and an
+action of the editor. They are in the engine tests of the original, and this game has
+nothing that uses them.
+
+### Text proposed for the canon (applied later, see the decisions below)
+
+The canon is the owner's; section 21.6 of `General_Language.md` asks for this text.
+
+- **8.x value adapter** (after "finite/NaN floats"): "The visual `Float` is `f64`, the
+  `float` of Godot. `f32` exists only where an engine signature or a component of an
+  engine value has it; the conversion is made at that boundary."
+- **Classes of the visual language** (beside "inheritance" in the capabilities of
+  phase 6): "A visual class that derives from another contains what it inherits, and
+  the generated classes are siblings under the engine class at the end of their
+  lineage, because the pinned binding admits only engine classes as a base. The
+  relation is known to the visual language and not to Godot or GDScript. It is an
+  expressly accepted difference, and never counts as verified."
+- **Pinned native boundary** (beside the pin of gdext): "The feature
+  `experimental-godot-api` of the pinned gdext is enabled for the engine classes
+  Godot marks as experimental, navigation among them. `experimental-threads` is not."
+
+**Final gate** (2026-12-19, over HEAD 4ca2f6d with the tree of this intervention,
+after the two corrections above): `cargo lint`, `cargo xtask visual`,
+`cargo build --locked -p editor`, `git diff --check` and `cargo xtask export`
+**PASS**. The counts are those of `artifacts/local/tests.log`. The final review was
+made by the author of the work, without a second reader.
+
+Next action: the owner's. The frozen UE 5.9 reference, the accepted differences of
+`visual-editor-audit.md`, the layouts of the table and of the differences, the text
+proposed for the canon, and the publication of the tree.
+
+### Decisions of the owner (2026-12-19) and what follows
+
+Approved: UE 5.9 as the frozen reference, and four differences with it (damage events,
+the mark of what is saved, the replicated function of an interface, the curve table).
+Asked for: the grid of a table and the view of differences in two columns, both as
+UE 5.9 does them; the value of an unconnected input written on its node; the output of
+the game while it runs; the minor details and the pending rows of the table of parity.
+
+The owner also authorized the three texts for the canon, and nothing else of it. They
+are in sections 5.3 (two) and 12.3.2 (one); the version of the canon was not touched.
+
+Open with the owner: GAS, which section 15 of `CLAUDE.md` keeps
+for a later delivery; and `experimental-threads`, without which nothing loads beside
+the game.
+
+Evidence added since the gate: `interface::a_text_is_shown_in_the_language_of_the_player`
+and a replicated property in `network::` (two processes of an exported game), both PASS.

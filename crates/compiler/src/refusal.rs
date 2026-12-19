@@ -22,7 +22,7 @@ pub enum Unsupported {
     Placeholder,
     /// A wait outside an event graph, or one the compiler cannot place.
     Wait,
-    /// A class that inherits, or a function that overrides.
+    /// A class that inherits from itself across documents.
     Inheritance,
     /// A variable of the document itself, which has no instance to live in.
     DocumentState,
@@ -30,10 +30,34 @@ pub enum Unsupported {
     DocumentSignal,
     /// A signal parameter that has no form the engine can carry.
     SignalParameter,
+    /// A function scripts may replace, with values they cannot give or take.
+    ScriptedValue,
     /// Nodes in a graph that is not the body of a function or macro.
     FreeGraph,
+    /// A member of the engine used in a way it has no form for.
+    NativeUse,
     /// A name the engine would see twice, or that is not a name it can see.
     EngineName,
+    /// A name the engine already has for a class of its own.
+    EngineClass,
+    /// A node that begins again while it is still running.
+    Reentry,
+    /// A wire that leaves or continues a loop from outside of it.
+    OutsideLoop,
+    /// A class that makes itself with more than it owns.
+    Construction,
+    /// A structure in a file, with something a file cannot hold.
+    Saved,
+    /// A node that remembers something, where no instance can keep it.
+    NoInstance,
+    /// What only the Godot editor has, in code of the game.
+    EditorOnly,
+    /// A change an editor tool makes that could not be undone.
+    NotUndone,
+    /// An editor tool that needs a document with classes of the game.
+    GameClasses,
+    /// A node that is turned off and cannot be passed over.
+    TurnedOff,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -42,13 +66,21 @@ pub enum Reason {
     Finding(Code),
     /// A class is imported from a document the closure does not hold.
     MissingDocument,
+    /// A document of the project imports one that is left out of it.
+    ExcludedDocument,
+    /// Two documents of the project have the same identity.
+    RepeatedDocument,
     /// A declaration was taken from a document whose source has since changed.
     StaleInterface,
+    /// A member of the engine is not as it was when the document took it.
+    NativeChanged,
+    /// The engine in use does not have a member the document took.
+    NativeGone,
     Unsupported(Unsupported),
-    /// The control flow has a loop that can be entered at more than one node.
     /// An operation on constants that has no value, evaluated every time
     /// execution reaches the node that needs it.
     AlwaysFaults,
+    /// The control flow has a loop that can be entered at more than one node.
     Irreducible,
     /// The program is larger than the compiler admits.
     TooLarge,
@@ -72,8 +104,24 @@ impl Reason {
             Self::Unsupported(Unsupported::DocumentState) => "FC0011",
             Self::Unsupported(Unsupported::DocumentSignal) => "FC0012",
             Self::Unsupported(Unsupported::SignalParameter) => "FC0013",
+            Self::Unsupported(Unsupported::ScriptedValue) => "FC0024",
             Self::Unsupported(Unsupported::FreeGraph) => "FC0014",
             Self::Unsupported(Unsupported::EngineName) => "FC0015",
+            Self::Unsupported(Unsupported::NativeUse) => "FC0017",
+            Self::Unsupported(Unsupported::EngineClass) => "FC0018",
+            Self::Unsupported(Unsupported::Reentry) => "FC0021",
+            Self::Unsupported(Unsupported::OutsideLoop) => "FC0022",
+            Self::Unsupported(Unsupported::NoInstance) => "FC0023",
+            Self::Unsupported(Unsupported::Construction) => "FC0025",
+            Self::Unsupported(Unsupported::Saved) => "FC0026",
+            Self::Unsupported(Unsupported::EditorOnly) => "FC0027",
+            Self::Unsupported(Unsupported::NotUndone) => "FC0028",
+            Self::Unsupported(Unsupported::GameClasses) => "FC0029",
+            Self::Unsupported(Unsupported::TurnedOff) => "FC0032",
+            Self::NativeChanged => "FC0030",
+            Self::NativeGone => "FC0031",
+            Self::ExcludedDocument => "FC0019",
+            Self::RepeatedDocument => "FC0020",
             Self::Irreducible => "FC0008",
             Self::AlwaysFaults => "FC0016",
             Self::TooLarge => "FC0009",
@@ -87,8 +135,23 @@ impl Reason {
             Self::MissingDocument => {
                 "A class is imported from a document that was not supplied to the compiler."
             }
+            Self::ExcludedDocument => {
+                "This document imports one that is excluded from the project. Include it, or remove the import."
+            }
+            Self::RepeatedDocument => {
+                "Two files of the project are the same document. Remove one, or save it as a new document."
+            }
+            Self::Unsupported(Unsupported::EngineClass) => {
+                "The engine has a class with this name. Rename it."
+            }
             Self::StaleInterface => {
                 "A taken interface no longer matches its source. Update the import first."
+            }
+            Self::NativeChanged => {
+                "The engine in use states this member otherwise than when the document took it. Use Tools · Update Engine Members, and look at its pins."
+            }
+            Self::NativeGone => {
+                "The engine in use does not have this member. Use another, or build with the engine it was taken from."
             }
             Self::Unsupported(Unsupported::SampleGameplay) => {
                 "This sample character node has no executable contract. Use declared variables, functions and signals."
@@ -104,16 +167,19 @@ impl Reason {
             }
             Self::Unsupported(Unsupported::Wait) => "This wait cannot be placed in compiled code.",
             Self::Unsupported(Unsupported::Inheritance) => {
-                "Inheritance between compiled classes is not compiled yet. Use a class without a base or overrides."
+                "This class inherits from itself through other documents. Change the base of one of them."
             }
             Self::Unsupported(Unsupported::DocumentState) => {
-                "A variable of the document has no instance to live in. Declare it in a class."
+                "A variable of the document has no instance to live in. Move it to a class, or make it a constant by reading it only."
             }
             Self::Unsupported(Unsupported::DocumentSignal) => {
-                "A signal of the document has no instance to emit it. Declare it in a class."
+                "A signal of the document has no instance to emit it. Move it to a class."
             }
             Self::Unsupported(Unsupported::SignalParameter) => {
-                "A signal parameter must be an integer, float, boolean, text or enumeration."
+                "The engine cannot carry a structure in a signal. Give the signal the fields as parameters of their own."
+            }
+            Self::Unsupported(Unsupported::ScriptedValue) => {
+                "A script cannot replace this function: it takes or gives a structure, or gives several results."
             }
             Self::Unsupported(Unsupported::FreeGraph) => {
                 "Nodes that are not part of a function or macro never run. Move them into a function."
@@ -121,6 +187,30 @@ impl Reason {
             Self::Unsupported(Unsupported::EngineName) => {
                 "The engine sees this name twice, or it is not made of ASCII letters, digits and _. Rename it."
             }
+            Self::Unsupported(Unsupported::NativeUse) => {
+                "The engine has no way to use this member like this. Update the native members of the document."
+            }
+            Self::Unsupported(Unsupported::Saved) => {
+                "Save and Load take a structure whose fields, and those of the structures inside it, all have a value to start with and hold no objects and no functions."
+            }
+            Self::Unsupported(Unsupported::Construction) => {
+                "Construction takes and gives nothing, and only works on the node and on what it creates: no files, network, waits, time, signals, other scenes or calls by name."
+            }
+            Self::Unsupported(Unsupported::EditorOnly) => {
+                "The game reaches something that only the Godot editor has. Take it out of this path, or mark the document as an editor tool."
+            }
+            Self::Unsupported(Unsupported::NotUndone) => {
+                "An editor tool cannot do this: it would change a node, a resource or a file at once, and nothing could undo it. Set its properties, which are planned."
+            }
+            Self::Unsupported(Unsupported::GameClasses) => {
+                "An editor tool cannot import a document with classes: the library of the game already has them in the editor. Move what it needs to a document of functions and types."
+            }
+            Self::Unsupported(Unsupported::TurnedOff) => {
+                "This node is turned off and cannot be passed over: execution does not go through it by one way only, or its values are used. Turn it on, or remove it."
+            }
+            Self::Unsupported(Unsupported::Reentry) => Code::Reentry.message(),
+            Self::Unsupported(Unsupported::OutsideLoop) => Code::OutsideLoop.message(),
+            Self::Unsupported(Unsupported::NoInstance) => Code::NoInstance.message(),
             Self::AlwaysFaults => {
                 "This operation has no value for its constant operands: it always faults, so the nodes after it could never run."
             }
@@ -140,6 +230,9 @@ pub struct Refusal {
     pub reason: Reason,
     /// The node or declaration the refusal is about, when there is one.
     pub origin: Option<Origin>,
+    /// The other places: one that does not go with it, or those it is reached
+    /// from, the nearest first.
+    pub others: Vec<Origin>,
 }
 
 impl Refusal {
@@ -147,6 +240,7 @@ impl Refusal {
         Self {
             reason,
             origin: None,
+            others: Vec::new(),
         }
     }
 
@@ -154,7 +248,13 @@ impl Refusal {
         Self {
             reason,
             origin: Some(origin),
+            others: Vec::new(),
         }
+    }
+
+    pub(crate) fn and(mut self, others: impl IntoIterator<Item = Origin>) -> Self {
+        self.others.extend(others);
+        self
     }
 
     /// The same, at `origin` when it does not already say where.

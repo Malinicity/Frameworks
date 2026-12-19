@@ -5,7 +5,8 @@
 //! declaration, so that two declarations never share a name and a rename in
 //! the document changes text but never meaning.
 
-use crate::ir::{Function, LocalId, Program, Qual, Role};
+use crate::ir::{Class, Function, LocalId, Program, Qual, Reach, Role, SignalId};
+use visual::semantic::NativeSort;
 
 /// Words Rust reads as syntax in edition 2024, strict and reserved. A name the
 /// author chose that is one of them gets a trailing underscore.
@@ -100,15 +101,9 @@ impl<'p> Names<'p> {
     }
 
     fn document(&self, id: Qual) -> usize {
-        let found = self
-            .program
-            .documents
-            .iter()
-            .position(|document| *document == id.document);
-        let Some(found) = found else {
-            return 0;
-        };
-        found
+        // The engine comes after every document.
+        let documents = &mut self.program.documents.iter();
+        documents.take_while(|known| **known != id.document).count()
     }
 
     /// A function name: the words, then where the declaration is.
@@ -155,7 +150,42 @@ impl<'p> Names<'p> {
     }
 
     pub fn class_path(&self, id: Qual) -> String {
-        ["crate::classes::", &self.class(id)].concat()
+        // An object of one of several classes is held as the engine class they
+        // all extend: the engine knows nothing of what they share.
+        let shared = |class: &Class| class.among != [id];
+        let name = match (self.program.native(id), self.program.class(id)) {
+            (Some(native), _) => Some(match &native.sort {
+                // A script has no type of its own: its nearest engine class has.
+                NativeSort::Script { engine, .. } => &**engine,
+                _ => native.name.as_str(),
+            }),
+            (None, Some(class)) if shared(class) => class.engine.first().map(String::as_str),
+            (None, _) => return ["crate::classes::", &self.class(id)].concat(),
+        };
+        if name.is_none() {
+            return String::from("godot::classes::Node");
+        }
+        ["godot::classes::", &crate::native::class(text(name))].concat()
+    }
+
+    fn placed(&self, start: &str, id: Qual) -> String {
+        let number = id.id.number().to_string();
+        [start, &self.document(id).to_string(), "_", &number].concat()
+    }
+
+    /// The functions that read a table.
+    pub fn table(&self, id: Qual) -> String {
+        self.placed("table_", id)
+    }
+
+    /// What a timeline holds.
+    pub fn timeline(&self, id: Qual) -> String {
+        self.placed("TIMELINE_", id)
+    }
+
+    /// Where the timeline of an object is.
+    pub fn player(&self, id: Qual) -> String {
+        self.placed("timeline_", id)
     }
 
     pub fn field(&self, owner: Qual, field: visual::graph::SymbolId) -> String {
@@ -178,9 +208,82 @@ impl<'p> Names<'p> {
         out
     }
 
-    pub fn function(&self, id: Qual) -> String {
-        let name = self.program.function(id).map(|item| item.name.as_str());
-        self.snake_named(text(name), id)
+    /// The path of the type whose instances are of `class` and of no other.
+    pub fn own_path(&self, class: Qual) -> String {
+        match self.program.class(class) {
+            Some(_) => ["crate::classes::", &self.class(class)].concat(),
+            None => self.class_path(class),
+        }
+    }
+
+    /// Whether the object `place` refers to is of `class` and not of one that
+    /// inherits from it in the project.
+    pub fn is_only(&self, class: Qual, place: &str) -> String {
+        let native = self.program.native(class);
+        if let Some((native, NativeSort::Script { path, .. })) = native.map(|of| (of, &of.sort)) {
+            let (verb, name) = match &**path {
+                "" => ("support::is_called(", native.name.as_str()),
+                path => ("support::follows(", path),
+            };
+            return [verb, place, ", ", &super::ty::quoted(name), ")"].concat();
+        }
+        ["support::is::<", &self.own_path(class), ">(", place, ")"].concat()
+    }
+
+    /// Whether the object `place` refers to is one of `class`.
+    pub fn is(&self, class: Qual, place: &str) -> String {
+        let Some(held) = self.program.class(class) else {
+            return self.is_only(class, place);
+        };
+        let each = held.among.iter();
+        let each = each.map(|id| self.is_only(*id, place));
+        let each: Vec<String> = each.collect();
+        if each.is_empty() {
+            return String::from("false");
+        }
+        each.join(" || ")
+    }
+
+    /// `place`, after checking that the object it refers to is one of
+    /// `class`, which may be one of several.
+    pub fn among(&self, class: Qual, place: &str, site: &str) -> String {
+        let known = self.is(class, "held");
+        let name = if known == "false" { "_" } else { "held" };
+        [
+            "support::among(",
+            place,
+            ", |",
+            name,
+            "| ",
+            &known,
+            ", ",
+            site,
+            ")?",
+        ]
+        .concat()
+    }
+
+    /// Whether an object of `class` may be of several classes or of another.
+    pub fn is_shared(&self, class: Qual) -> bool {
+        let native = self.program.native(class);
+        if native.is_some_and(|of| matches!(of.sort, NativeSort::Script { .. })) {
+            return true;
+        }
+        let held = self.program.class(class);
+        held.is_some_and(|held| held.among != [class])
+    }
+
+    /// What a function is called before the part it is of one: a function a
+    /// class inherits is one more, for that class.
+    fn stem(&self, function: &Function) -> String {
+        let mut out = self.snake_named(&function.name, function.id);
+        if let Some(owner) = function.owner.filter(|_| function.owner != function.from) {
+            out.push_str("_in_");
+            out.push_str(&self.document(owner).to_string());
+            out.push('_');
+            out.push_str(&owner.id.number().to_string());
+        }
+        out
     }
 }
 
@@ -219,20 +322,28 @@ impl Names<'_> {
         self.camel_named(text(name), id)
     }
 
-    pub fn member(&self, class: Qual, member: visual::graph::SymbolId) -> String {
+    pub fn member(&self, class: Qual, member: Qual) -> String {
         let found = self.program.class(class);
         let found = found.and_then(|item| item.members.iter().find(|held| held.id == member));
         let mut out = String::from("m_");
         out.push_str(&snake(text(found.map(|held| held.name.as_str()))));
         out.push('_');
-        out.push_str(&member.number().to_string());
+        if member.document != class.document {
+            out.push_str(&self.document(member).to_string());
+            out.push('_');
+        }
+        out.push_str(&member.id.number().to_string());
         out
     }
 
-    pub fn signal(&self, class: Qual, signal: visual::graph::SymbolId) -> String {
-        let found = self.program.class(class);
-        let found = found.and_then(|item| item.signals.iter().find(|held| held.id == signal));
-        ident(text(found.map(|held| held.name.as_str())))
+    /// What the engine calls a signal.
+    pub fn signal(&self, signal: SignalId) -> String {
+        let found = self.program.signal(signal);
+        let name = text(found.map(|held| held.name.as_str()));
+        if self.program.native(signal.owner).is_some() {
+            return String::from(name);
+        }
+        ident(name)
     }
 }
 
@@ -240,10 +351,15 @@ impl Names<'_> {
     /// The name of a function as the part of the program it is.
     pub fn of(&self, function: &crate::ir::Function) -> String {
         use crate::ir::Variant;
-        let mut out = self.function(function.id);
+        let mut out = self.stem(function);
         match function.variant {
             Variant::Plain => {}
-            Variant::Handler { index, .. } => {
+            Variant::Any(reach) => out.push_str(match reach {
+                Reach::Call => "_any",
+                Reach::Read => "_any_read",
+                Reach::Write => "_any_write",
+            }),
+            Variant::Handler { index, .. } | Variant::Moment { index, .. } => {
                 out.push_str("_h");
                 out.push_str(&index.to_string());
             }
@@ -262,12 +378,12 @@ impl Names<'_> {
     pub fn waits(&self, function: &crate::ir::Function, part: u32) -> String {
         use crate::ir::Variant;
         let handler = match function.variant {
-            Variant::Handler { index, .. } => index,
+            Variant::Handler { index, .. } | Variant::Moment { index, .. } => index,
             Variant::Resume { handler, .. } => handler,
-            Variant::Plain => 0,
+            Variant::Plain | Variant::Any(_) => 0,
         };
         let mut out = String::from("w_");
-        out.push_str(&self.function(function.id));
+        out.push_str(&self.stem(function));
         out.push_str("_h");
         out.push_str(&handler.to_string());
         out.push_str("_r");

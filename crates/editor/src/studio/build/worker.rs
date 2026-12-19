@@ -1,20 +1,24 @@
 //! The work of a request, done away from the interface. Every piece owns what
 //! it needs and answers with a value; none of them touches the studio.
 
-use super::{Line, Msg, Target, diagnostics, target::target_of};
+use super::compile::Asked;
+use super::project::Closed;
+use super::publish::{Outcome, Publication};
+use super::tools::{ALONE, Kit};
+use super::{Line, Msg, Source, Target, diagnostics, target::target_of};
 use crate::studio::Message;
 use crate::studio::authoring;
-use crate::studio::run::project::{self, Game};
-use builder::{CommitGate, Finding, Generation, Level, Profile, Purpose, Store, StoreError};
-use compiler::{Generated, Input, compile};
+use crate::studio::run::project::Game;
+use builder::{
+    CommitGate, Finding, Generation, Level, Migration, Profile, Purpose, Store, StoreError,
+};
+use compiler::Generated;
 use iced::Task;
 use iced::futures::channel::oneshot;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use visual::authoring::Authoring;
-use visual::document::DocumentData;
 
 /// Why a worker gave no answer.
 const LOST: &str = "The work ended without an answer";
@@ -36,6 +40,9 @@ pub(in crate::studio) fn spawn<T: Send + 'static>(
     }
 }
 
+const CHANGED: &str =
+    "A document of the project was changed by another program while it was building. Build again.";
+
 /// What a build needs besides the document.
 pub(super) struct Native {
     pub(super) root: PathBuf,
@@ -47,8 +54,7 @@ pub(super) struct Native {
 /// activate.
 pub(in crate::studio) struct Work {
     pub(super) token: u64,
-    pub(super) root: u64,
-    pub(super) documents: Vec<(u64, DocumentData)>,
+    pub(super) asked: Asked,
     pub(super) native: Option<Native>,
     pub(super) cancel: Arc<AtomicBool>,
 }
@@ -73,7 +79,13 @@ pub struct Finished {
     /// The source that was emitted, when the compiler accepted the document.
     pub(super) generated: Option<Arc<Generated>>,
     pub(super) candidate: Option<Candidate>,
+    pub(super) tools: Kit,
     pub(super) lines: Vec<Line>,
+    /// The documents of the project that were read from their files.
+    pub(super) closed: Vec<Closed>,
+    /// The project of the preferences is made of other documents, so this
+    /// library is not for it.
+    pub(super) elsewhere: bool,
     /// The compiler refused the document.
     pub(super) refused: bool,
     pub(super) canceled: bool,
@@ -92,31 +104,6 @@ impl Finished {
             ..Self::default()
         }
     }
-}
-
-fn compiled(root: u64, documents: &[(u64, DocumentData)]) -> Result<Generated, Box<Finished>> {
-    let mut held = Vec::with_capacity(documents.len());
-    for (key, data) in documents {
-        let restored = Authoring::restore(data)
-            .map_err(|error| Box::new(Finished::failed(error.message().to_owned(), None)))?;
-        held.push((*key, restored));
-    }
-    let Some((_, main)) = held.iter().find(|(key, _)| *key == root) else {
-        let text = String::from("The document is not open");
-        return Err(Box::new(Finished::failed(text, None)));
-    };
-    Input::capture(main, |id| {
-        let found = held.iter().find(|(_, other)| other.id() == id);
-        found.map(|(_, other)| other)
-    })
-    .and_then(|input| compile(&input))
-    .map_err(|refusal| {
-        let target = refusal.origin.as_ref().and_then(target_of);
-        Box::new(Finished {
-            refused: true,
-            ..Finished::failed(refusal.to_string(), target)
-        })
-    })
 }
 
 /// What the machine lacks, each lack in the author's words and then in the
@@ -198,18 +185,27 @@ impl Work {
 
     pub(in crate::studio) fn run(self) -> Finished {
         let started = Instant::now();
-        let outcome = compiled(self.root, &self.documents);
+        let outcome = self.asked.compiled(&self.cancel);
         let spent = Durations {
             compile: Some(started.elapsed()),
             build: None,
         };
-        let generated = match outcome {
-            Ok(generated) => Arc::new(generated),
+        let (generated, tools, closed, notes) = match outcome {
+            Ok(held) => (held.generated, held.tools, held.closed, held.notes),
             Err(mut refused) => {
                 refused.spent = spent;
+                refused.canceled = self.cancel.load(Ordering::Acquire);
                 return *refused;
             }
         };
+        // What is only looked at is what the document in front makes.
+        let shown = tools.clone().flatten();
+        let shown = shown.filter(|_| self.native.is_none() && self.asked.is_tool());
+        let generated = Arc::new(if let Some(tools) = shown {
+            tools
+        } else {
+            generated
+        });
         let mut done = Finished {
             spent,
             lines: generated
@@ -220,13 +216,23 @@ impl Work {
                     text: [warning.id, ": ", warning.message].concat(),
                     target: target_of(&warning.origin),
                 })
+                .chain(notes)
                 .collect(),
             generated: Some(Arc::clone(&generated)),
+            closed,
             ..Finished::default()
         };
         let Some(native) = self.native else {
             return done;
         };
+        if generated.tools {
+            return Finished::failed(ALONE.to_owned(), None);
+        }
+        match self.asked.is_elsewhere(&self.cancel) {
+            Ok(elsewhere) => done.elsewhere = elsewhere,
+            Err(why) => return Finished::failed(why, None),
+        }
+        let asked = (native.engine.as_path(), native.root.as_path());
         let built = Store::open(&native.root)
             .map(|store| store.with_engine(native.engine.clone()))
             .and_then(|store| {
@@ -242,27 +248,52 @@ impl Work {
                     });
                 }
                 let built = store.build(&generated, native.profile, &self.cancel)?;
-                Ok((built, store.crate_dir(&generated, native.profile)))
+                Ok((built, store.crate_dir(native.profile), store))
             });
         match built {
-            Ok((built, crate_dir)) => {
+            Ok((built, crate_dir, store)) => {
                 done.spent.build = Some(built.spent);
                 let warnings = built.report.diagnostics.iter();
                 let warnings = warnings.filter(|item| item.level == Level::Warning);
                 done.lines.extend(diagnostics::lines(&generated, warnings));
-                done.candidate = Some(Candidate {
+                let candidate = Candidate {
                     generation: built.generation,
                     crate_dir,
-                });
+                };
+                done.tools = match tools.filter(|_| !done.elsewhere) {
+                    None => Kit::Unknown,
+                    Some(None) => Kit::None,
+                    Some(Some(tools)) => {
+                        let tools = Arc::new(tools);
+                        match store.build(&tools, native.profile, &self.cancel) {
+                            Ok(built) => Kit::Built(Box::new(built.generation), tools),
+                            Err(error) => {
+                                return unbuilt(done, (&tools, &error), asked, &self.cancel);
+                            }
+                        }
+                    }
+                };
+                done.candidate = Some(candidate);
             }
-            Err(StoreError::Cargo(builder::Failure::Cancelled)) => done.canceled = true,
-            Err(error) => {
-                let asked = (native.engine.as_path(), native.root.as_path());
-                unlocated(&generated, &error, asked, &self.cancel, &mut done);
-            }
+            Err(error) => return unbuilt(done, (&generated, &error), asked, &self.cancel),
         }
         done
     }
+}
+
+/// A request whose library could not be built.
+fn unbuilt(
+    mut done: Finished,
+    (generated, error): (&Generated, &StoreError),
+    native: (&Path, &Path),
+    cancel: &AtomicBool,
+) -> Finished {
+    if matches!(error, StoreError::Cargo(builder::Failure::Cancelled)) {
+        done.canceled = true;
+    } else {
+        unlocated(generated, error, native, cancel, &mut done);
+    }
+    done
 }
 
 /// Activating a candidate, raced against Cancel by the gate.
@@ -271,12 +302,21 @@ pub(in crate::studio) struct Committal {
     pub(super) root: PathBuf,
     pub(super) engine: PathBuf,
     pub(super) generation: Generation,
+    pub(super) source: Source,
+    /// Where the open documents it was made from are.
+    pub(super) open: Vec<PathBuf>,
     pub(super) cancel: Arc<AtomicBool>,
     pub(super) gate: Arc<CommitGate>,
 }
 
 impl Committal {
     pub(super) fn run(&self) -> Result<(), String> {
+        if let Some(folder) = self.source.folder() {
+            let closed = self.source.closed();
+            if !folder.unchanged(&self.open, closed, &self.cancel)? {
+                return Err(String::from(CHANGED));
+            }
+        }
         Store::open(&self.root)
             .map(|store| store.with_engine(self.engine.clone()))
             .and_then(|store| store.activate_checked(&self.generation, &self.cancel, &self.gate))
@@ -300,13 +340,32 @@ pub(in crate::studio) struct Installation {
     pub(super) token: u64,
     pub(super) game: Game,
     pub(super) generation: Generation,
+    pub(super) generated: Arc<Generated>,
+    pub(super) tools: Kit,
+    /// Where the editor keeps its own records.
+    pub(super) state: PathBuf,
+    /// What its author allowed to be changed in the scenes.
+    pub(super) allowed: Option<Arc<Migration>>,
 }
 
 impl Installation {
-    pub(super) fn run(&self) -> Result<Arc<builder::Installed>, String> {
-        project::prepare(&self.game, &self.generation)
-            .map(Arc::new)
-            .map_err(|error| error.to_string())
+    pub(super) fn run(&self) -> Result<Outcome, String> {
+        let publication = Publication {
+            game: &self.game,
+            generation: &self.generation,
+            contract: &self.generated.contract,
+            state: &self.state,
+            allowed: self.allowed.as_deref(),
+            cancel: &AtomicBool::new(false),
+        };
+        let outcome = publication.run()?;
+        Ok(match outcome {
+            Outcome::Ready(library, mut notes) => {
+                notes.extend(self.tools.install(&self.game)?);
+                Outcome::Ready(library, notes)
+            }
+            asks @ Outcome::Asks(_) => asks,
+        })
     }
 
     pub(super) fn spawn(self) -> Task<Message> {

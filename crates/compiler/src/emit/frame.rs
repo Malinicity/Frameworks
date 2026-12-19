@@ -40,7 +40,9 @@ fn sum(total: usize, more: usize) -> Result<usize, Refusal> {
 fn size(program: &Program, ty: &Ty, inside: &mut Vec<Qual>) -> Result<usize, Refusal> {
     Ok(match ty {
         Ty::Int | Ty::Float | Ty::Bool | Ty::Enum(_) => 8,
-        Ty::Object(_) => 16,
+        Ty::Object(..) | Ty::Weak(_) => 16,
+        Ty::Builtin(_) => 64,
+        Ty::Stored(_) => 128,
         Ty::Text | Ty::List(_) | Ty::Set(_) | Ty::Map(..) => 64,
         Ty::Maybe(held) => sum(size(program, held, inside)?, 16)?,
         Ty::Struct(of) => {

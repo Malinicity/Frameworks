@@ -1,8 +1,9 @@
 //! What was asked of a compile or a build, held unchanged from the moment it
 //! is asked until what it produced is run.
 
+use super::project::{Closed, Folder};
 use crate::studio::run::project::Game;
-use crate::studio::workspace::Workspace;
+use crate::studio::workspace::{Document, Workspace};
 use builder::Profile;
 use std::path::PathBuf;
 use visual::authoring::SessionIdentity;
@@ -16,11 +17,27 @@ struct Held {
     meaning: u64,
 }
 
+impl Held {
+    fn of(document: &Document) -> Self {
+        let (session, meaning) = document.authoring().build_identity();
+        Self {
+            key: document.key(),
+            id: document.id().number(),
+            session,
+            meaning,
+        }
+    }
+}
+
 /// The document a request starts at and every open one it imports.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Source {
     root: u64,
     documents: Vec<Held>,
+    /// The project, when all its documents are built together.
+    folder: Option<Folder>,
+    /// Its documents that were not open.
+    closed: Vec<Closed>,
 }
 
 impl Source {
@@ -31,12 +48,26 @@ impl Source {
     pub(in crate::studio) fn keys(&self) -> impl Iterator<Item = u64> {
         self.documents.iter().map(|held| held.key)
     }
+
+    pub(super) const fn folder(&self) -> Option<&Folder> {
+        self.folder.as_ref()
+    }
+
+    pub(super) fn closed(&self) -> &[Closed] {
+        &self.closed
+    }
+
+    pub(super) fn read(&mut self, closed: Vec<Closed>) {
+        self.closed = closed;
+    }
 }
 
 /// Where a built library goes.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Destination {
     BuildOnly,
+    /// Into the project of the user, whose scenes use it.
+    Install(Game),
     Run(Game),
 }
 
@@ -59,6 +90,14 @@ pub struct Request {
     /// Counts changes of profile and preferences; a build asked before one is
     /// not the build that would be asked now.
     pub(super) epoch: u64,
+}
+
+impl Request {
+    /// Whether it ends when the library is in the project of the user.
+    pub(super) fn installs(&self) -> bool {
+        let settings = self.settings.as_ref();
+        settings.is_some_and(|held| matches!(held.destination, Destination::Install(_)))
+    }
 }
 
 /// What becomes of a worker's answer.
@@ -94,10 +133,24 @@ pub(super) fn decide(
 }
 
 impl Workspace {
-    /// The document in front with what it imports, as they are now. `None`
+    /// The document in front with what it imports, or with every open one of
+    /// the project in `folder` when it is part of it, as they are now. `None`
     /// when two open documents answer to the identity of one import.
-    pub(in crate::studio) fn source(&self) -> Option<Source> {
+    pub(in crate::studio) fn source(&self, folder: Option<&Folder>) -> Option<Source> {
         let root = self.document()?.key();
+        let admits = |document: &Document| {
+            let path = document.path().zip(folder);
+            path.is_some_and(|(path, folder)| folder.admits(path))
+        };
+        if admits(self.document()?) {
+            let open = self.documents().iter().filter(|document| admits(document));
+            return Some(Source {
+                root,
+                documents: open.map(Held::of).collect(),
+                folder: folder.cloned(),
+                closed: Vec::new(),
+            });
+        }
         let mut documents: Vec<Held> = Vec::new();
         let mut pending = vec![root];
         while let Some(key) = pending.pop() {
@@ -105,13 +158,7 @@ impl Workspace {
                 continue;
             }
             let document = self.get(key)?;
-            let (session, meaning) = document.authoring().build_identity();
-            documents.push(Held {
-                key,
-                id: document.id().number(),
-                session,
-                meaning,
-            });
+            documents.push(Held::of(document));
             for import in &document.authoring().symbols().imports {
                 let mut open = self
                     .documents()
@@ -125,18 +172,41 @@ impl Workspace {
             }
         }
         documents.sort_by_key(|held| held.key);
-        Some(Source { root, documents })
+        Some(Source {
+            root,
+            documents,
+            folder: None,
+            closed: Vec::new(),
+        })
     }
 
     /// Whether `source` is still what [`Workspace::source`] would give.
     /// Allocates nothing: the interface asks every frame.
     pub(in crate::studio) fn matches(&self, source: &Source) -> bool {
-        self.document().map(|document| document.key()) == Some(source.root)
-            && self.unchanged(source)
+        let Some(front) = self.document() else {
+            return false;
+        };
+        let part = match &source.folder {
+            Some(folder) => front.path().is_some_and(|path| folder.holds(path)),
+            None => front.key() == source.root,
+        };
+        part && self.unchanged(source)
     }
 
     /// [`Workspace::matches`] whichever document is in front.
     pub(in crate::studio) fn unchanged(&self, source: &Source) -> bool {
+        // A document of the project opened since is as it was read until it
+        // is edited.
+        let edited = |folder: &Folder| {
+            self.documents().iter().any(|document| {
+                document.is_dirty()
+                    && document.path().is_some_and(|path| folder.holds(path))
+                    && !source.keys().any(|key| key == document.key())
+            })
+        };
+        if source.folder.as_ref().is_some_and(edited) {
+            return false;
+        }
         source.documents.iter().all(|held| {
             let Some(document) = self.get(held.key) else {
                 return false;
@@ -145,18 +215,19 @@ impl Workspace {
             document.id().number() == held.id
                 && session == held.session
                 && meaning == held.meaning
-                && document.authoring().symbols().imports.iter().all(|import| {
-                    let open = self
-                        .documents()
-                        .iter()
-                        .filter(|other| other.id() == import.document)
-                        .count();
-                    let taken = source
-                        .documents
-                        .iter()
-                        .any(|held| held.id == import.document.number());
-                    open == usize::from(taken)
-                })
+                && (source.folder.is_some()
+                    || document.authoring().symbols().imports.iter().all(|import| {
+                        let open = self
+                            .documents()
+                            .iter()
+                            .filter(|other| other.id() == import.document)
+                            .count();
+                        let taken = source
+                            .documents
+                            .iter()
+                            .any(|held| held.id == import.document.number());
+                        open == usize::from(taken)
+                    }))
         })
     }
 }

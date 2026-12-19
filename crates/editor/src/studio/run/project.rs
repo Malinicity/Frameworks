@@ -17,10 +17,7 @@ const SCENE: &str = "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Sc
 
 /// Adds one instance of every node class the compiled library registers, then
 /// starts the function called `start` when the document has one.
-const SCRIPT: &str = "extends Node\n\nfunc _ready():\n\tfor name in ClassDB.get_inheriters_from_class(\"Node\"):\n\t\tif ClassDB.class_get_api_type(name) == ClassDB.API_EXTENSION and ClassDB.can_instantiate(name):\n\t\t\tadd_child(ClassDB.instantiate(name))\n\tif ClassDB.class_has_method(\"Functions\", \"start\", true):\n\t\tload(\"res://entry.gd\").new().go()\n";
-
-/// Kept apart so that a document without `main` never parses it.
-const ENTRY: &str = "extends RefCounted\n\nfunc go():\n\tFunctions.start()\n";
+const SCRIPT: &str = "extends Node\n\nfunc _ready():\n\tfor name in ClassDB.get_inheriters_from_class(\"Node\"):\n\t\tif ClassDB.class_get_api_type(name) == ClassDB.API_EXTENSION and ClassDB.can_instantiate(name):\n\t\t\tadd_child(ClassDB.instantiate(name))\n\tfor name in ClassDB.get_inheriters_from_class(\"RefCounted\"):\n\t\tif ClassDB.class_has_method(name, \"fault_kind\", true) and ClassDB.class_has_method(name, \"start\", true):\n\t\t\tClassDB.class_call_static(name, \"start\")\n";
 
 /// The engine executable: the one chosen in Settings, else the one the
 /// environment names. A choice that is wrong is never silently replaced by
@@ -61,6 +58,16 @@ impl Game {
         }
     }
 
+    /// Why the game cannot be started, for one that can only be built yet.
+    pub(in crate::studio) fn lacks(&self) -> Option<&'static str> {
+        match self {
+            Self::Own(project) if !has_main_scene(project.settings()) => Some(
+                "The project has no main scene to run · build it, make a scene in Godot and set it in Project Settings > Application > Run",
+            ),
+            _ => None,
+        }
+    }
+
     /// The same kind of project at `dir`.
     pub(in crate::studio) fn at(&self, dir: PathBuf) -> Self {
         match self {
@@ -71,7 +78,7 @@ impl Game {
 }
 
 /// The project to run: the one chosen in Settings, else the one
-/// `FRAMEWORKS_PROJECT` names, which must have a main scene of its own, or
+/// `FRAMEWORKS_PROJECT` names, or
 /// the sandbox at `sandbox`.
 pub(in crate::studio) fn game(chosen: Option<&Path>, sandbox: PathBuf) -> Result<Game, String> {
     let named = match chosen {
@@ -91,11 +98,7 @@ pub(in crate::studio) fn game_of(
     let dir = PathBuf::from(named);
     let project = builder::Project::capture(&dir)
         .map_err(|why| ["Cannot read project.godot: ", &why.to_string()].concat())?;
-    if has_main_scene(project.settings()) {
-        Ok(Game::Own(project))
-    } else {
-        Err(String::from("The project has no main scene to run"))
-    }
+    Ok(Game::Own(project))
 }
 
 /// Whether `[application]` names a main scene by path or unique id.
@@ -125,6 +128,7 @@ fn has_main_scene(settings: &str) -> bool {
 pub(in crate::studio) fn prepare(
     game: &Game,
     generation: &Generation,
+    contract: &compiler::Contract,
 ) -> io::Result<builder::Installed> {
     if let Game::Sandbox(dir) = game {
         builder::sandbox(
@@ -133,7 +137,6 @@ pub(in crate::studio) fn prepare(
                 ("project.godot", PROJECT),
                 ("run.tscn", SCENE),
                 ("run.gd", SCRIPT),
-                ("entry.gd", ENTRY),
             ],
         )?;
     }
@@ -141,5 +144,5 @@ pub(in crate::studio) fn prepare(
         Game::Own(project) => Some(project),
         Game::Sandbox(_) => None,
     };
-    builder::install_for_run(generation, game.dir(), own)
+    builder::install_for_run(generation, game.dir(), own, contract)
 }

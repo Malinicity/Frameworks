@@ -14,7 +14,6 @@ use crate::manifest::{self, Manifest};
 use crate::paths;
 use crate::report::Report;
 use crate::run::Failure;
-use compiler::{Fnv, Generated};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -174,20 +173,6 @@ const BUILD_LOCK: &str = "build.lock";
 /// The dependencies of every generated crate, resolved once and shipped: no
 /// build resolves its own.
 pub(crate) const APPROVED_LOCK: &str = include_str!("environment/approved.lock");
-
-/// The identity of a source: what the directory of its crate is named by, and
-/// so what the debug symbols of its library say about their files.
-fn source_identity(generated: &Generated, profile: Profile) -> u64 {
-    let mut files: Vec<_> = generated.files.iter().collect();
-    files.sort_unstable_by(|a, b| a.path.cmp(&b.path));
-    let mut hash = Fnv::new();
-    hash.field(profile.name().as_bytes());
-    for file in files {
-        hash.field(file.path.as_bytes());
-        hash.field(file.text.as_bytes());
-    }
-    hash.finish()
-}
 
 /// The number of a generation directory or of its staging.
 fn number_of(entry: &fs::DirEntry) -> Option<u64> {
@@ -357,12 +342,11 @@ impl Store {
             .ok_or(StoreError::Refused("the generation numbers are exhausted"))
     }
 
-    /// The directory the generated crate of `generated` is written to when it
-    /// is built with `profile`. Debug symbols name its files by this path.
-    pub fn crate_dir(&self, generated: &Generated, profile: Profile) -> PathBuf {
-        self.root
-            .join("crates")
-            .join(manifest::hex(source_identity(generated, profile)))
+    /// The directory the generated crate is written to when it is built with
+    /// `profile`. Debug symbols name its files by this path, whichever build
+    /// they are of.
+    pub fn crate_dir(&self, profile: Profile) -> PathBuf {
+        self.root.join("crates").join(profile.name())
     }
 }
 

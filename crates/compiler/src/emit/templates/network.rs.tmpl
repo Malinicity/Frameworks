@@ -1,0 +1,156 @@
+//! Hosting and joining a game, who is who in it, and what others ask of this
+//! one. The engine carries the messages; nothing here adds to its protocol.
+
+use crate::support::{Outcome, Ref, resolve};
+use godot::classes::{
+    ENetMultiplayerPeer, MultiplayerApi, MultiplayerPeer, Node, OfflineMultiplayerPeer,
+    WebSocketMultiplayerPeer,
+};
+use godot::global::Error;
+use godot::prelude::*;
+
+/// The game `this` takes part in. A node outside the scene takes part in none.
+fn game(this: &Ref, site: u32) -> Outcome<Option<Gd<MultiplayerApi>>> {
+    Ok(resolve::<Node>(this, site)?.get_multiplayer())
+}
+
+/// A port the system can open, where zero is none.
+fn door(port: i64) -> Option<i32> {
+    i32::try_from(port).ok().filter(|port| (1..=65_535).contains(port))
+}
+
+/// Go out of the game, and be alone in one again.
+fn part(game: &mut Gd<MultiplayerApi>) {
+    if let Some(mut before) = game.get_multiplayer_peer() {
+        before.close();
+    }
+    game.set_multiplayer_peer(&OfflineMultiplayerPeer::new_gd());
+}
+
+/// Leave the game there was and go into the one `open` opens, if it can.
+fn enter(
+    this: &Ref,
+    site: u32,
+    open: impl FnOnce() -> Option<Gd<MultiplayerPeer>>,
+) -> Outcome<bool> {
+    let Some(mut game) = game(this, site)? else {
+        return Ok(false);
+    };
+    part(&mut game);
+    let opened = open();
+    if let Some(peer) = &opened {
+        game.set_multiplayer_peer(peer);
+    }
+    Ok(opened.is_some())
+}
+
+pub fn host(this: &Ref, port: &i64, players: &i64, site: u32) -> Outcome<bool> {
+    enter(this, site, || {
+        let players = i32::try_from(*players).ok().filter(|most| (1..=4095).contains(most))?;
+        let mut peer = ENetMultiplayerPeer::new_gd();
+        let opens = peer.create_server_ex(door(*port)?).max_clients(players);
+        (opens.done() == Error::OK).then(|| peer.upcast())
+    })
+}
+
+pub fn host_web(this: &Ref, port: &i64, site: u32) -> Outcome<bool> {
+    enter(this, site, || {
+        let mut peer = WebSocketMultiplayerPeer::new_gd();
+        (peer.create_server(door(*port)?) == Error::OK).then(|| peer.upcast())
+    })
+}
+
+/// Begin to join: whether it got there is said later, by a signal.
+pub fn join(this: &Ref, address: &str, port: &i64, site: u32) -> Outcome<bool> {
+    enter(this, site, || {
+        let mut peer = ENetMultiplayerPeer::new_gd();
+        (peer.create_client(address, door(*port)?) == Error::OK).then(|| peer.upcast())
+    })
+}
+
+pub fn join_web(this: &Ref, address: &str, site: u32) -> Outcome<bool> {
+    enter(this, site, || {
+        let mut peer = WebSocketMultiplayerPeer::new_gd();
+        (peer.create_client(address) == Error::OK).then(|| peer.upcast())
+    })
+}
+
+pub fn leave(this: &Ref, site: u32) -> Outcome<()> {
+    if let Some(mut game) = game(this, site)? {
+        part(&mut game);
+    }
+    Ok(())
+}
+
+/// Who asked for the remote function that runs, or zero outside one.
+pub fn sender(this: &Ref, site: u32) -> Outcome<i64> {
+    let game = game(this, site)?;
+    Ok(game.map_or(0, |game| i64::from(game.get_remote_sender_id())))
+}
+
+/// Who this one is in the game, or zero while it is in none.
+pub fn own_peer(this: &Ref, site: u32) -> Outcome<i64> {
+    let game = game(this, site)?;
+    let game = game.filter(|game| game.has_multiplayer_peer());
+    Ok(game.map_or(0, |game| i64::from(game.get_unique_id())))
+}
+
+pub fn rules(node: &Ref, site: u32) -> Outcome<bool> {
+    let node = resolve::<Node>(node, site)?;
+    let part_of = node.get_multiplayer().is_some_and(|game| game.has_multiplayer_peer());
+    Ok(part_of && node.is_multiplayer_authority())
+}
+
+pub fn entrust(node: &Ref, peer: &i64, children: &bool, site: u32) -> Outcome<()> {
+    let mut node = resolve::<Node>(node, site)?;
+    let peer = crate::support::give::<i32>(*peer, site)?;
+    node.set_multiplayer_authority_ex(peer).recursive(*children).done();
+    Ok(())
+}
+
+/// Ask the game of every player to run the function `name` of the same node.
+/// When only who has authority over it may, nobody else begins.
+pub fn send_all(
+    node: &Ref,
+    name: &str,
+    decides: &bool,
+    given: &[Variant],
+    site: u32,
+) -> Outcome<bool> {
+    send(node, (name, *decides), 0, given, site)
+}
+
+/// The same for one player. Zero is nobody here, and everybody to the engine.
+pub fn send_one(
+    node: &Ref,
+    name: &str,
+    decides: &bool,
+    peer: &i64,
+    given: &[Variant],
+    site: u32,
+) -> Outcome<bool> {
+    Ok(*peer != 0 && send(node, (name, *decides), *peer, given, site)?)
+}
+
+fn send(
+    node: &Ref,
+    (name, decides): (&str, bool),
+    peer: i64,
+    given: &[Variant],
+    site: u32,
+) -> Outcome<bool> {
+    let mut node = resolve::<Node>(node, site)?;
+    let may = node.is_inside_tree() && (!decides || node.is_multiplayer_authority());
+    Ok(may && node.rpc_id(peer, name, given) == Error::OK)
+}
+
+/// Say that a check did not let in what another asked of `this`.
+pub fn turn_away(this: &Ref, name: &str, site: u32) -> Outcome<()> {
+    let from = sender(this, site)?.to_string();
+    let site = site.to_string();
+    let text = [
+        "Frameworks refused a remote call of ", name, " from peer ", &from, " at site ", &site,
+    ];
+    godot::global::push_warning(&[GString::from(text.concat().as_str()).to_variant()]);
+    Ok(())
+}

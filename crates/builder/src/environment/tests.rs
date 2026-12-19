@@ -1,7 +1,7 @@
 //! What the tools say and what the disk holds, read without running anything.
 
-use super::check::{lacking_templates, room};
-use super::config::{changes_the_build, conflicting};
+use super::check::{kept, lacking_templates, room};
+use super::config::{changes_the_build, conflicting, home};
 use super::disk::free;
 use super::msvc::{Vars, batch, installations, libraries, microsoft_linker, scripted, variables};
 use super::toolchain::{listed, pinned};
@@ -201,7 +201,7 @@ fn only_configuration_that_cannot_change_the_library_is_inherited() {
         "[build]\njobs = 4\ntarget-dir = \"t\"\n[net]\noffline = true\n",
         "# [env]\n\n[http]\ndebug = false\n",
     ] {
-        assert_eq!(changes_the_build(harmless), None, "{harmless}");
+        assert_eq!(changes_the_build(harmless), Ok(None), "{harmless}");
     }
     for (held, named) in [
         (
@@ -225,10 +225,30 @@ fn only_configuration_that_cannot_change_the_library_is_inherited() {
         ("include = [\"a.toml\"]\n", "include"),
         ("paths = [\"x\"]\n", "paths"),
         ("[profile.dev]\nopt-level = 1\n", "profile.dev.opt-level"),
-        ("[alias]\nx = \"\"\"\nnever closed", "unreadable"),
     ] {
-        assert_eq!(changes_the_build(held).as_deref(), Some(named), "{held}");
+        let found = changes_the_build(held);
+        assert_eq!(found, Ok(Some(String::from(named))), "{held}");
     }
+}
+
+#[test]
+fn a_configuration_that_is_not_toml_says_where_it_stops_being_it() {
+    let found = changes_the_build("[alias]\nx = \n");
+    let told = matches!(&found, Err(cause) if cause.contains("line 2"));
+    assert!(told, "{found:?}");
+}
+
+#[test]
+fn a_relative_cargo_home_is_one_folder_for_the_check_and_for_every_build() {
+    let base = Path::new("C:\\work");
+    let user = || Some("C:\\Users\\x".into());
+    let of = |told: &str| home(base, Some(told.into()), user());
+    assert_eq!(of("held"), Some(PathBuf::from("C:\\work\\held")));
+    assert_eq!(of("D:\\cargo"), Some(PathBuf::from("D:\\cargo")));
+    // Cargo takes an empty variable as none.
+    let own = Some(PathBuf::from("C:\\Users\\x\\.cargo"));
+    assert_eq!(of(""), own);
+    assert_eq!(home(base, None, user()), own);
 }
 
 #[test]
@@ -238,12 +258,12 @@ fn a_configuration_is_read_the_way_cargo_reads_toml() {
         "\u{feff}[term]\ncolor = 'never'\n",
         "build = { jobs = 4 }\n",
     ] {
-        assert_eq!(changes_the_build(harmless), None, "{harmless}");
+        assert_eq!(changes_the_build(harmless), Ok(None), "{harmless}");
     }
     let escaped = "\"\\u0062uild\".rustflags = []\n";
     assert_eq!(
-        changes_the_build(escaped).as_deref(),
-        Some("build.rustflags")
+        changes_the_build(escaped),
+        Ok(Some(String::from("build.rustflags")))
     );
 }
 
@@ -348,8 +368,10 @@ fn a_tool_that_does_not_answer_in_time_is_stopped() {
 fn export_templates_are_asked_for_only_by_export() -> std::io::Result<()> {
     let name = ["frameworks-templates-", &std::process::id().to_string()].concat();
     let data = std::env::temp_dir().join(name);
+    let engine = data.join("engine.exe");
     let of = |purpose| {
-        lacking_templates(purpose, "4.8.stable.steam.x", Some(data.clone()))
+        let held = kept(&engine, Some(data.clone()));
+        lacking_templates(purpose, "4.8.stable.steam.x", held)
             .map(|held| (held.component, held.kind))
     };
     let missing = Some((Component::ExportTemplates, FindingKind::Missing));
@@ -361,6 +383,11 @@ fn export_templates_are_asked_for_only_by_export() -> std::io::Result<()> {
         let file = ["windows_", profile, "_x86_64.exe"].concat();
         std::fs::write(folder.join(file), "")?;
     }
+    assert_eq!(of(Purpose::Export), None);
+    // An engine that keeps its data beside itself looks nowhere else.
+    std::fs::write(data.join("._sc_"), "")?;
+    assert_eq!(of(Purpose::Export), missing);
+    std::fs::rename(data.join("Godot"), data.join("editor_data"))?;
     assert_eq!(of(Purpose::Export), None);
     std::fs::remove_dir_all(&data)
 }

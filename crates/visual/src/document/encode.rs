@@ -1,15 +1,32 @@
 //! Canonical serialization: the same content always yields the same bytes.
 
+mod contents;
+mod exports;
+mod interfaces;
+mod remote;
+
+pub(super) use remote::{CALLERS, TRANSFERS};
+
 use super::names::{TARGETS, name, write_kind, write_pin};
 use super::values::{quote, write_body, write_typed};
 use super::{
     CATALOG_VERSION, DocumentData, FormatError, IMPLIED_COUNTER_SCHEMA, MAX_BYTES, MAX_EDGES,
     MAX_NODES, NamedGraph, Problem, SEMANTIC_SCHEMA, valid_graph_name,
 };
-use crate::graph::{ImportError, Literal};
+use crate::graph::{ImportError, Kind, Literal, Pin};
 use crate::semantic::{
-    Access, Carries, Import, Origin, Port, Purity, Scope, Shape, Symbols, TakenPort, Visibility,
+    Carries, ClassSort, Dispatch, Port, Scope, Source, Symbols, Unknown, Visibility,
 };
+
+/// Append the word of `pin`, as this version or the document calls it.
+fn write_end(pin: Pin, kept: &Unknown, out: &mut String) -> bool {
+    let Pin::Word(id) = pin else {
+        return write_pin(pin, out);
+    };
+    let word = kept.pin(id);
+    out.push_str(word.map_or("", |word| word));
+    word.is_some()
+}
 
 pub fn encode(document: &DocumentData) -> Result<String, FormatError> {
     admit(document)?;
@@ -38,7 +55,7 @@ pub fn encode(document: &DocumentData) -> Result<String, FormatError> {
         out.symbols(&document.symbols);
     }
     for graph in &document.graphs {
-        out.graph(graph)?;
+        out.graph(graph, &document.symbols.unknown)?;
         if out.0.len() > MAX_BYTES {
             return Err(whole(Problem::TooLarge));
         }
@@ -141,82 +158,25 @@ impl Writer {
         }
     }
 
-    fn origin(&mut self, origin: Origin) -> &mut Self {
-        self.word(" document=").identity(origin.document.number());
-        self.word(" symbol=").number(origin.symbol.number())
-    }
-
-    /// Ends the record of `import`, with what was taken of its class.
-    fn interface(&mut self, import: &Import) {
-        if import.lineage.is_empty() && import.members.is_empty() && import.withheld.is_empty() {
-            self.line();
-            return;
-        }
-        self.word(" taken").line();
-        for origin in &import.lineage {
-            self.word("ancestor").origin(*origin).line();
-        }
-        for name in &import.withheld {
-            self.word("withheld ").text(name).line();
-        }
-        for member in &import.members {
-            let word = match member.shape {
-                Shape::Variable { .. } => "variable",
-                Shape::Function { .. } => "function",
-                Shape::Signal { .. } => "signal",
-            };
-            self.word(word).word(" ").number(member.id.number());
-            self.origin(member.origin);
-            if let Shape::Variable { access, .. } = member.shape {
-                self.word(match access {
-                    Access::ReadWrite => " mutable",
-                    Access::ReadOnly => " readonly",
-                });
-            }
-            self.visibility(member.visibility);
-            if let Shape::Function { purity, .. } = member.shape {
-                self.purity(purity);
-            }
-            self.word(" ").text(&member.name);
-            match &member.shape {
-                Shape::Variable { default, .. } => {
-                    self.typed(default).line();
-                    continue;
-                }
-                Shape::Function {
-                    inputs, outputs, ..
-                } => {
-                    self.line();
-                    self.taken_ports("input ", inputs);
-                    self.taken_ports("output ", outputs);
-                }
-                Shape::Signal { parameters } => {
-                    self.line();
-                    self.taken_ports("input ", parameters);
-                }
-            }
-            self.word("end ").word(word).line();
-        }
-        self.word("end import").line();
-    }
-
-    fn taken_ports(&mut self, word: &str, ports: &[TakenPort]) {
-        for taken in ports {
-            self.word(word).number(taken.origin.number());
-            self.word(" ").number(taken.port.id.number());
-            self.word(" ").text(&taken.port.name);
-            self.typed(&taken.port.default).line();
-        }
-    }
-
-    fn purity(&mut self, purity: Purity) -> &mut Self {
-        match purity {
-            Purity::Impure => self,
-            Purity::Pure => self.word(" pure"),
-        }
-    }
-
     fn symbols(&mut self, symbols: &Symbols) {
+        if let Some(library) = &symbols.settings.library {
+            self.word("library ").text(library).line();
+        }
+        if symbols.settings.tool {
+            self.word("tool").line();
+        }
+        if symbols.settings.excluded {
+            self.word("excluded").line();
+        }
+        for mark in &symbols.settings.marks {
+            self.word("bookmark ").number(mark.graph.number());
+            self.word(" ").number(mark.at.x());
+            self.word(" ").number(mark.at.y()).word(" ");
+            if let Some(node) = mark.node {
+                self.number(node).word(" ");
+            }
+            self.text(&mark.name).line();
+        }
         for variable in &symbols.variables {
             self.word("variable ").number(variable.id.number());
             match variable.scope {
@@ -224,12 +184,10 @@ impl Writer {
                 Scope::Local(owner) => self.word(" local=").number(owner.number()),
                 Scope::Class(owner) => self.word(" class=").number(owner.number()),
             };
-            self.word(match variable.access {
-                Access::ReadWrite => " mutable",
-                Access::ReadOnly => " readonly",
-            });
+            self.access(variable.access);
             self.visibility(variable.visibility).word(" ");
             self.text(&variable.name).typed(&variable.default).line();
+            self.export(variable);
         }
         for function in &symbols.functions {
             self.word("function ").number(function.id.number());
@@ -238,7 +196,13 @@ impl Writer {
                 self.word(" owner=").number(owner.number());
             }
             self.visibility(function.visibility);
-            self.purity(function.purity);
+            self.purity(function.purity).receiver(function.receiver);
+            if function.dispatch == Dispatch::Scripts {
+                self.word(" scripted");
+            }
+            if let Some(remote) = &function.remote {
+                self.remote(remote);
+            }
             if let Some(target) = function.overrides {
                 self.word(" overrides=").number(target.number());
             }
@@ -249,18 +213,27 @@ impl Writer {
         }
         for structure in &symbols.structures {
             self.word("struct ").number(structure.id.number());
-            self.word(" ").text(&structure.name).line();
-            self.ports("field ", &structure.fields);
+            self.word(" ").text(&structure.name);
+            if structure.version > 1 {
+                self.word(" version=").number(structure.version);
+            }
+            self.source(&structure.source).line();
+            for (place, field) in structure.fields.iter().enumerate() {
+                self.word("field ").port(field);
+                self.part(&structure.source, place).line();
+            }
             self.word("end struct").line();
         }
         for enumeration in &symbols.enumerations {
             self.word("enum ").number(enumeration.id.number());
             self.word(" ").text(&enumeration.name);
-            self.word(" next=").number(enumeration.next).line();
-            for case in &enumeration.cases {
+            self.word(" next=").number(enumeration.next);
+            self.source(&enumeration.source).line();
+            for (place, case) in enumeration.cases.iter().enumerate() {
                 self.word("case ").number(case.id.number());
                 self.word(" ").number(case.discriminant);
-                self.word(" ").text(&case.name).line();
+                self.word(" ").text(&case.name);
+                self.part(&enumeration.source, place).line();
             }
             self.word("end enum").line();
         }
@@ -280,15 +253,34 @@ impl Writer {
             if let Some(base) = class.base {
                 self.word(" base=").number(base.number());
             }
+            match class.sort {
+                ClassSort::Concrete => {}
+                ClassSort::Abstract => {
+                    self.word(" abstract");
+                }
+                ClassSort::Interface => {
+                    self.word(" interface");
+                }
+            }
             self.line();
+            for held in &class.implements {
+                self.word("implements ").number(held.number()).line();
+            }
+            for (member, value) in &class.defaults {
+                self.word("start ").number(member.number());
+                self.typed(value).line();
+            }
         }
         for import in &symbols.imports {
             self.word("import ").number(import.id.number());
             self.word(" ").text(&import.name);
-            self.origin(Origin {
-                document: import.document,
-                symbol: import.symbol,
-            });
+            match import.origin() {
+                Some(origin) => self.origin(origin),
+                None => {
+                    let document = import.document.number();
+                    self.word(" document=").identity(document).word(" library")
+                }
+            };
             self.interface(import);
         }
         for item in &symbols.macros {
@@ -297,7 +289,8 @@ impl Writer {
             if let Some(parent) = item.parent {
                 self.word(" parent=").number(parent.number());
             }
-            self.line();
+            self.source(&item.source).line();
+            let mut place = 0;
             let sides = [("input ", &item.inputs), ("output ", &item.outputs)];
             for (record, tunnels) in sides {
                 for tunnel in tunnels {
@@ -307,21 +300,51 @@ impl Writer {
                         Carries::Execution => self.word(" exec"),
                         Carries::Data(value) => self.typed(value),
                     };
-                    self.line();
+                    self.part(&item.source, place).line();
+                    place += 1;
                 }
             }
             self.word("end macro").line();
+        }
+        for content in &symbols.contents {
+            self.content(content);
+        }
+        for native in &symbols.natives {
+            self.native(native);
         }
     }
 
     fn ports(&mut self, record: &str, ports: &[Port]) {
         for port in ports {
-            self.word(record).number(port.id.number()).word(" ");
-            self.text(&port.name).typed(&port.default).line();
+            self.word(record).port(port).line();
         }
     }
 
-    fn graph(&mut self, graph: &NamedGraph) -> Result<(), FormatError> {
+    fn port(&mut self, port: &Port) -> &mut Self {
+        self.number(port.id.number()).word(" ");
+        self.text(&port.name).typed(&port.default)
+    }
+
+    fn source(&mut self, source: &Source) -> &mut Self {
+        match source {
+            Source::Here => self,
+            Source::Engine => self.word(" native"),
+            Source::Elsewhere { origin, .. } => self.origin(*origin),
+        }
+    }
+
+    /// What the part at `place` is where another document declares it.
+    fn part(&mut self, source: &Source, place: usize) -> &mut Self {
+        let Source::Elsewhere { parts, .. } = source else {
+            return self;
+        };
+        for part in parts.iter().skip(place).take(1) {
+            self.word(" origin=").number(part.number());
+        }
+        self
+    }
+
+    fn graph(&mut self, graph: &NamedGraph, kept: &Unknown) -> Result<(), FormatError> {
         let unknown = whole(Problem::UnknownName);
         self.word("graph ").number(graph.id.number());
         self.word(" ").text(&graph.name).line();
@@ -332,6 +355,10 @@ impl Writer {
         for node in &graph.data.nodes {
             self.word("node ").number(node.id);
             self.word(" ");
+            if let Kind::Unknown(id) = node.kind {
+                self.word(kept.node(id).ok_or(unknown)?).line();
+                continue;
+            }
             if !write_kind(node.kind, &mut self.0) {
                 return Err(unknown);
             }
@@ -356,10 +383,10 @@ impl Writer {
             self.word("edge ").number(edge.id);
             self.word(" ").number(edge.from.0);
             self.word(".");
-            let from = write_pin(edge.from.1, &mut self.0);
+            let from = write_end(edge.from.1, kept, &mut self.0);
             self.word(" -> ").number(edge.to.0);
             self.word(".");
-            if !from || !write_pin(edge.to.1, &mut self.0) {
+            if !from || !write_end(edge.to.1, kept, &mut self.0) {
                 return Err(unknown);
             }
             self.line();

@@ -202,6 +202,33 @@ impl Session {
         Ok(changes)
     }
 
+    /// The frames that keep, in place of a node that leaves, the one that
+    /// takes its place.
+    pub(super) fn inherited_frames(
+        &self,
+        heirs: &[(NodeId, usize)],
+        ids: &[NodeId],
+    ) -> Result<Vec<Change>, GraphError> {
+        let mut changes = Vec::new();
+        for frame in self.graph.frames() {
+            let mut members = frame.members.clone();
+            for (leaves, index) in heirs {
+                if let Ok(at) = members.binary_search(leaves) {
+                    members.remove(at);
+                    members.push(*ids.get(*index).ok_or(GraphError::MissingNode)?);
+                }
+            }
+            if members != frame.members {
+                members.sort_unstable();
+                changes.push(Change::FrameMembers {
+                    id: frame.id,
+                    alternate: members,
+                });
+            }
+        }
+        Ok(changes)
+    }
+
     /// Record `change` and the frames that come with it as one history entry.
     pub(super) fn record_with_frames(
         &mut self,
@@ -212,7 +239,8 @@ impl Session {
         if frames.is_empty() {
             return self.record(change, revision);
         }
-        let slots = self.graph.frames.len() + frames.len();
+        let new = |step: &&Change| matches!(step, Change::FramePresence { .. });
+        let slots = self.graph.frames.len() + frames.iter().filter(new).count();
         self.graph.frames.resize_with(slots, || None);
         let mut steps = Vec::from([change]);
         steps.extend(frames);

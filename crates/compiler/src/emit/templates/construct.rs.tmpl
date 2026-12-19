@@ -1,0 +1,71 @@
+//! Construction: what a node makes for itself before it is ready, and its
+//! removal when it makes it again.
+
+use crate::support::{Outcome, Ref, resolve};
+use godot::prelude::*;
+use std::collections::BTreeSet;
+
+/// Where a node keeps what it made, and what was there before it began.
+const MADE: &str = "frameworks_made";
+const BEFORE: &str = "frameworks_before";
+
+fn below(node: &Gd<Node>, found: &mut Vec<i64>) {
+    let each = node.get_children_ex().include_internal(true).done();
+    for child in each.iter_shared() {
+        found.push(child.instance_id().to_i64());
+        below(&child, found);
+    }
+}
+
+fn kept(node: &Gd<Node>, name: &str) -> Vec<i64> {
+    if !node.has_meta(name) {
+        return Vec::new();
+    }
+    let held = node.get_meta(name).try_to::<PackedInt64Array>();
+    held.map_or_else(|_| Vec::new(), |held| held.to_vec())
+}
+
+fn keep(node: &mut Gd<Node>, name: &str, held: &[i64]) {
+    node.set_meta(name, &PackedInt64Array::from(held).to_variant());
+}
+
+/// Note what was made since `BEFORE`.
+fn note(node: &mut Gd<Node>) {
+    let before: BTreeSet<i64> = kept(node, BEFORE).into_iter().collect();
+    let mut now = Vec::new();
+    below(node, &mut now);
+    now.retain(|id| !before.contains(id));
+    keep(node, MADE, &now);
+    node.remove_meta(BEFORE);
+}
+
+/// Remove what the node made the last time, and begin again.
+pub fn rebuild(this: &Ref, site: u32) -> Outcome<()> {
+    let mut node = resolve::<Node>(this, site)?;
+    if node.has_meta(BEFORE) {
+        // The last time ended in a fault.
+        note(&mut node);
+    }
+    for id in kept(&node, MADE) {
+        let Some(id) = InstanceId::try_from_i64(id) else {
+            continue;
+        };
+        // What went with one removed before it is gone already.
+        if let Ok(mut made) = Gd::<Node>::try_from_instance_id(id) {
+            if let Some(mut parent) = made.get_parent() {
+                parent.remove_child(&made);
+            }
+            made.queue_free();
+        }
+    }
+    let mut now = Vec::new();
+    below(&node, &mut now);
+    keep(&mut node, BEFORE, &now);
+    Ok(())
+}
+
+/// The node has made what it makes.
+pub fn built(this: &Ref, site: u32) -> Outcome<()> {
+    note(&mut resolve::<Node>(this, site)?);
+    Ok(())
+}

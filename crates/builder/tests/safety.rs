@@ -98,7 +98,7 @@ fn a_crate_directory_replaced_by_a_junction_is_not_followed() -> Outcome {
     let outside = outside.to_string_lossy().replace(r"\\?\", "");
     let store = Store::open(&root)?;
     let program: Generated = generated()?;
-    let crate_dir = store.crate_dir(&program, Profile::Debug);
+    let crate_dir = store.crate_dir(Profile::Debug);
     fs::create_dir_all(&crate_dir)?;
     let made = Command::new("cmd")
         .args(["/C", "mklink", "/J"])

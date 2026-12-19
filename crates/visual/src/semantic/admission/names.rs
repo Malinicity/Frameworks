@@ -10,7 +10,7 @@
 use super::SymbolError;
 use crate::document::{GraphId, same_name};
 use crate::graph::SymbolId;
-use crate::semantic::{Scope, Symbols, Visibility, unqualified};
+use crate::semantic::{Content, Scope, Symbols, Visibility, unqualified};
 
 /// The canonical rule for declared names: a letter or `_`, then letters,
 /// digits or `_`, at most 64 characters, and not `_` alone.
@@ -98,9 +98,19 @@ impl<'x> Index<'x> {
                 Some(owner) => index.members.push((owner, (&*signal.name, signal.id))),
             }
         }
+        for held in &symbols.contents {
+            match held.owner() {
+                None => index.document.push(&held.name),
+                Some(owner) => index.members.push((owner, (&*held.name, held.id))),
+            }
+        }
         let document = &mut index.document;
         document.extend(symbols.structures.iter().map(|item| &*item.name));
-        document.extend(symbols.enumerations.iter().map(|item| &*item.name));
+        let enumerations = symbols
+            .enumerations
+            .iter()
+            .filter(|item| !item.source.is_engine());
+        document.extend(enumerations.map(|item| &*item.name));
         document.extend(symbols.classes.iter().map(|item| &*item.name));
         document.extend(symbols.imports.iter().map(|item| &*item.name));
         Ok(index)
@@ -174,6 +184,9 @@ impl Symbols {
         }
         for signal in &self.signals {
             distinct(signal.parameters.iter().map(|port| &*port.name))?;
+        }
+        for held in self.contents.iter().filter_map(Content::timeline) {
+            distinct(held.tracks.iter().map(|track| &*track.name))?;
         }
         for item in &self.macros {
             distinct(item.inputs.iter().map(|tunnel| &*tunnel.name))?;

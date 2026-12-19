@@ -50,12 +50,11 @@ fn setting(name: String, item: &Item) -> Option<String> {
 }
 
 /// The first setting of a configuration file that could change the programs,
-/// sources or flags of a build, by its whole name.
-pub(super) fn changes_the_build(text: &str) -> Option<String> {
-    let Ok(document) = Document::parse(text) else {
-        return Some(String::from("unreadable"));
-    };
-    document.as_table().iter().find_map(|(key, item)| {
+/// sources or flags of a build, by its whole name, or why it is not TOML.
+pub(super) fn changes_the_build(text: &str) -> Result<Option<String>, String> {
+    let document = Document::parse(text).map_err(|error| error.to_string())?;
+    let mut held = document.as_table().iter();
+    Ok(held.find_map(|(key, item)| {
         if HARMLESS.contains(&key) {
             return None;
         }
@@ -66,7 +65,20 @@ pub(super) fn changes_the_build(text: &str) -> Option<String> {
                 .find_map(|(held, value)| setting([key, ".", held].concat(), value)),
             _ => setting(key.to_string(), item),
         }
-    })
+    }))
+}
+
+/// Why the configuration `text` of `file` cannot be built with.
+fn refusal(file: &Path, text: &str) -> Option<String> {
+    let file = file.to_string_lossy();
+    match changes_the_build(text) {
+        Ok(None) => None,
+        Ok(Some(setting)) => {
+            let why = ", which changes how a game library is built";
+            Some([&file, " sets ", &setting, why].concat())
+        }
+        Err(cause) => Some([&file, " cannot be read: ", &cause].concat()),
+    }
 }
 
 /// The variable spelling of a key of `[build]`.
@@ -109,14 +121,14 @@ fn counts(name: &str) -> bool {
 
 /// The configuration files Cargo reads for a build in `dir`, under its given
 /// and its resolved name.
-fn configurations(dir: &Path) -> Vec<PathBuf> {
+fn configurations(dir: &Path, home: Option<PathBuf>) -> Vec<PathBuf> {
     let resolved = fs::canonicalize(dir).ok();
     let mut homes: Vec<PathBuf> = dir
         .ancestors()
         .chain(resolved.iter().flat_map(|held| held.ancestors()))
         .map(|held| held.join(".cargo"))
         .collect();
-    homes.extend(cargo_home());
+    homes.extend(home);
     homes.sort();
     homes.dedup();
     homes
@@ -125,10 +137,19 @@ fn configurations(dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Cargo's folder as `told` by its variable from `base`, or the one of the
+/// user. Cargo reads a relative one from its own folder, which is another for
+/// every build: it is made absolute here and every child is given this one.
+pub(super) fn home(base: &Path, told: Option<OsString>, user: Option<OsString>) -> Option<PathBuf> {
+    told.filter(|held| !held.is_empty())
+        .map(|held| base.join(held))
+        .or_else(|| user.map(|held| PathBuf::from(held).join(".cargo")))
+}
+
 pub(super) fn cargo_home() -> Option<PathBuf> {
-    std::env::var_os("CARGO_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("USERPROFILE").map(|user| PathBuf::from(user).join(".cargo")))
+    let base = std::env::current_dir().ok()?;
+    let held = std::env::var_os;
+    home(&base, held("CARGO_HOME"), held("USERPROFILE"))
 }
 
 /// The options of this moment, as their digest: the configuration files that
@@ -136,17 +157,10 @@ pub(super) fn cargo_home() -> Option<PathBuf> {
 /// child of `msvc` sees.
 pub(super) fn options(dir: &Path, msvc: &msvc::Msvc) -> Result<u64, Refusal> {
     let mut hash = Fnv::new();
-    for file in configurations(dir) {
+    for file in configurations(dir, cargo_home()) {
         match fs::read(&file) {
             Ok(bytes) => {
-                if let Some(setting) = changes_the_build(&String::from_utf8_lossy(&bytes)) {
-                    let why = [
-                        &file.to_string_lossy(),
-                        " sets ",
-                        &setting,
-                        ", which changes how a game library is built",
-                    ]
-                    .concat();
+                if let Some(why) = refusal(&file, &String::from_utf8_lossy(&bytes)) {
                     let kind = FindingKind::Incompatible;
                     return Err(Finding::new(Component::Cargo, kind, why).into());
                 }

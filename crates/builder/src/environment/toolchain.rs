@@ -4,7 +4,7 @@
 //! is downloaded by looking.
 
 use super::findings::{Component, Finding, FindingKind, Refusal};
-use super::{PATIENCE, TARGET, TOOLCHAIN};
+use super::{PATIENCE, TARGET, TOOLCHAIN, cargo_home};
 use crate::run::capture;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -53,7 +53,7 @@ fn on_path(program: &str) -> Option<PathBuf> {
 /// rustup where it installs itself, else on the search path.
 pub(super) fn rustup() -> Option<PathBuf> {
     let homes = [
-        std::env::var_os("CARGO_HOME").map(PathBuf::from),
+        cargo_home(),
         std::env::var_os("USERPROFILE").map(|user| PathBuf::from(user).join(".cargo")),
     ];
     homes

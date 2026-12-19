@@ -2,10 +2,23 @@
 //! ports they present, and from which graphs they may be used.
 
 mod collections;
+mod contents;
+mod flow;
+mod gather;
+mod refer;
+mod service;
+mod signals;
+mod values;
 
-use super::{Carries, Function, Port, Scope, Symbols, Tunnel};
+pub(super) use contents::given;
+pub use contents::{Command, FINISHED, FOUND, UPDATED};
+pub use signals::{SOURCE_LOST, TIMED_OUT};
+
+use super::{Carries, Content, Function, Port, Scope, Symbols, Tunnel};
 use crate::document::GraphId;
-use crate::graph::{Contract, DataType, GraphError, Kind, Pin, PinSpec, SymbolId, ValueType};
+use crate::graph::{
+    Contract, DataType, GraphError, Kind, Pin, PinSpec, Refer, SymbolId, ValueType,
+};
 use std::sync::Arc;
 
 fn execution(pin: Pin) -> PinSpec {
@@ -63,6 +76,10 @@ impl Symbols {
             return Some(Arc::new(contract));
         }
         let named = |function: &Function| graph_name(function.graph);
+        if let Kind::Unknown(id) = kind {
+            let word = self.unknown.word(id)?;
+            return Some(Arc::new(Contract::resolved(word, Vec::new(), Vec::new())));
+        }
         let contract = match kind {
             Kind::Get(id) => {
                 let variable = self.variable(id)?;
@@ -89,8 +106,17 @@ impl Symbols {
                 let function = self.function(id)?;
                 let (enter, next) = function.purity.call_pins();
                 Contract::resolved(
-                    &title("Call ", named(function)?),
+                    &title(function.purity.verb(), named(function)?),
                     addressed(pins(enter, &function.inputs), self.target_pin(kind)),
+                    pins(next, &function.outputs),
+                )
+            }
+            Kind::Parent(id) => {
+                let function = self.function(id)?;
+                let (enter, next) = function.purity.call_pins();
+                Contract::resolved(
+                    &title("Parent: ", named(function)?),
+                    pins(enter, &function.inputs),
                     pins(next, &function.outputs),
                 )
             }
@@ -129,14 +155,12 @@ impl Symbols {
                     pins(Some(Pin::Next), &signal.parameters),
                 )
             }
-            Kind::Await(id) => {
-                let signal = self.signal(id)?;
-                Contract::resolved(
-                    &title("Await ", &signal.name),
-                    Vec::from([execution(Pin::Enter)]),
-                    Vec::from([execution(Pin::Completed)]),
-                )
-            }
+            Kind::Await(id) => self.await_contract(id)?,
+            Kind::Listen(link) => self.listen_contract(link, graph_name)?,
+            Kind::Gather(gather, id) => self.gather_contract(gather, id, graph_name)?,
+            Kind::Reference(id) => self.reference_contract(id, graph_name)?,
+            Kind::Send(to, id) => self.send_contract(to, id, graph_name)?,
+            Kind::Several(several) => self.several_contract(several)?,
             Kind::Expand(id) => {
                 let item = self.expansion(id)?;
                 Contract::resolved(
@@ -238,7 +262,8 @@ impl Symbols {
             Kind::Collection(operation, ty) if operation.admits(ty) && self.declares_type(ty) => {
                 self.collection_contract(operation, ty)?
             }
-            _ => return None,
+            Kind::Row(_) | Kind::Rows(_) | Kind::Timeline(_) => self.content_contract(kind)?,
+            other => return self.value_contract(other),
         };
         Some(contract)
     }
@@ -288,16 +313,64 @@ impl Symbols {
             }
             Kind::Call(id) => {
                 declared(self.function(id).is_some() || self.takes(kind))?;
+                let own = self.function(id).filter(|_| self.waits(id));
+                let own = own.and_then(Function::runs_for);
+                if own.is_some_and(|class| !self.runs_as(class, graph)) {
+                    return Err(GraphError::OutOfScope);
+                }
                 member(id)
+            }
+            Kind::Parent(id) => {
+                declared(self.function(id).is_some() || self.takes(kind))?;
+                let own = self.function_of(self.home(graph));
+                if own.is_some_and(|own| own.overrides == Some(id)) {
+                    Ok(())
+                } else {
+                    Err(GraphError::OutOfScope)
+                }
+            }
+            Kind::Service(service, of) => self.admits_service(service, of, graph),
+            Kind::Row(_) | Kind::Rows(_) => declared(self.content_contract(kind).is_some()),
+            Kind::Timeline(id) => {
+                let owner = self.content(id).and_then(Content::owner);
+                if self.runs_as(owner.ok_or(GraphError::Unresolved)?, graph) {
+                    Ok(())
+                } else {
+                    Err(GraphError::OutOfScope)
+                }
+            }
+            Kind::Refer(refer) => {
+                declared(self.refer_contract(refer).is_some())?;
+                match refer {
+                    Refer::Itself(class) if !self.runs_as(class, graph) => {
+                        Err(GraphError::OutOfScope)
+                    }
+                    _ => Ok(()),
+                }
             }
             Kind::Emit(id) | Kind::Handler(id) => {
                 declared(self.signal(id).is_some() || self.takes(kind))?;
                 member(id)
             }
             Kind::Await(id) => {
-                declared(self.signal(id).is_some())?;
+                declared(self.await_contract(id).is_some())?;
                 member(id)
             }
+            Kind::Listen(link) => {
+                declared(self.signal(link.signal).is_some() || self.shape(link.signal).is_some())?;
+                member(link.signal)?;
+                declared(link.method.is_none_or(|id| !self.waits(id)))?;
+                link.method.map_or(Ok(()), member)
+            }
+            Kind::Gather(_, id) | Kind::Reference(id) => {
+                declared(self.purity(id).is_some() && !self.waits(id))?;
+                member(id)
+            }
+            Kind::Send(_, id) => {
+                declared(self.is_remote(id))?;
+                member(id)
+            }
+            Kind::Several(several) => declared(self.several_contract(several).is_some()),
             Kind::Entry(id) | Kind::Return(id) => body(id),
             Kind::Inputs(id) | Kind::Outputs(id) => {
                 let item = self.expansion(id).ok_or(GraphError::Unresolved)?;
@@ -317,7 +390,14 @@ impl Symbols {
             Kind::Make(id) | Kind::Break(id) => declared(self.structure(id).is_some()),
             Kind::Field(id) | Kind::With(id) => declared(self.field(id).is_some()),
             Kind::Switch(id) | Kind::Equal(id) => declared(self.enumeration(id).is_some()),
-            Kind::Literal(ty) | Kind::Relay(Some(ty)) => declared(self.declares_type(ty)),
+            Kind::Literal(ty) | Kind::Relay(Some(ty)) | Kind::Select(ty) | Kind::Same(ty) => {
+                declared(self.declares_type(ty))
+            }
+            Kind::Operate(operator, of) => declared(operator.admits(of)),
+            Kind::Flow(flow) => {
+                declared(flow.is_valid() && kind.typed().is_none_or(|ty| self.declares_type(ty)))
+            }
+            Kind::Compose(of) | Kind::Decompose(of) => declared(!of.components().is_empty()),
             Kind::Collection(operation, ty) => {
                 declared(operation.admits(ty) && self.declares_type(ty))
             }

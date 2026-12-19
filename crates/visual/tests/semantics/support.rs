@@ -29,9 +29,14 @@ pub struct Fixture {
 
 impl Fixture {
     pub fn new() -> Made<Self> {
+        Self::numbered(7)
+    }
+
+    /// The same, as the document `id`.
+    pub fn numbered(id: u128) -> Made<Self> {
         let session = Session::new(256, 256).map_err(GraphError::message)?;
         let graphs = [(Box::from("Main"), session)];
-        let authoring = Authoring::new(DocumentId::new(7), graphs);
+        let authoring = Authoring::new(DocumentId::new(id), graphs);
         Ok(Self {
             authoring: authoring.map_err(|error| error.message())?,
             main: GraphId::new(0),

@@ -4,7 +4,7 @@ use super::plan::{CaseDraft, Draft, PortDraft};
 use super::{Authoring, StructureError};
 use crate::graph::{GraphError, SymbolId};
 use crate::semantic::{
-    Enumeration, Port, Signal, Structure, SymbolError, Visibility, valid_identifier,
+    Enumeration, Port, Signal, Source, Structure, SymbolError, Visibility, valid_identifier,
 };
 
 /// The ports an editor proposes, keeping the identity of those it continues
@@ -35,6 +35,16 @@ pub(super) fn proposed_ports(
     Ok(result)
 }
 
+/// Whether a file written with one can be read as the other without more: the
+/// same fields, of the same types, whatever their names and order.
+fn alike(one: &[Port], other: &[Port]) -> bool {
+    let has = |port: &Port| {
+        let mut others = other.iter();
+        others.any(|held| held.id == port.id && held.ty() == port.ty())
+    };
+    one.len() == other.len() && one.iter().all(has)
+}
+
 fn unchanged() -> StructureError {
     GraphError::NoChange.into()
 }
@@ -46,7 +56,9 @@ impl Authoring {
         draft.symbols.structures.push(Structure {
             id,
             name: self.free_symbol_name("Structure"),
+            version: 1,
             fields: Vec::new(),
+            source: Source::Here,
         });
         draft.outcome.symbol = Some(id);
         Ok(draft)
@@ -56,6 +68,7 @@ impl Authoring {
         let mut draft = self.draft();
         let id = draft.allocate()?;
         draft.symbols.enumerations.push(Enumeration {
+            source: Source::Here,
             id,
             name: self.free_symbol_name("Enumeration"),
             next: 0,
@@ -84,6 +97,14 @@ impl Authoring {
         Ok(draft)
     }
 
+    /// Refuse to change here what is declared elsewhere.
+    pub(super) fn own(&self, id: SymbolId) -> Result<(), StructureError> {
+        if self.symbols.is_foreign(id) {
+            return Err(StructureError::DeclaredElsewhere);
+        }
+        Ok(())
+    }
+
     pub(super) fn set_fields(
         &self,
         id: SymbolId,
@@ -93,6 +114,7 @@ impl Authoring {
             .symbols
             .structure(id)
             .ok_or(StructureError::MissingSymbol)?;
+        self.own(id)?;
         let mut draft = self.draft();
         let fields = proposed_ports(&mut draft, fields, &current.fields)?;
         if fields == current.fields {
@@ -100,6 +122,10 @@ impl Authoring {
         }
         for structure in &mut draft.symbols.structures {
             if structure.id == id {
+                if !alike(&structure.fields, &fields) {
+                    let next = structure.version.checked_add(1);
+                    structure.version = next.ok_or(GraphError::Exhausted)?;
+                }
                 structure.fields = fields;
                 break;
             }
@@ -143,6 +169,7 @@ impl Authoring {
             .symbols
             .enumeration(id)
             .ok_or(StructureError::MissingSymbol)?;
+        self.own(id)?;
         let mut draft = self.draft();
         let mut next = current.next;
         let mut result = Vec::new();
@@ -155,7 +182,7 @@ impl Authoring {
                 None => {
                     let assigned = next;
                     next = next.checked_add(1).ok_or(GraphError::Exhausted)?;
-                    (draft.allocate()?, assigned)
+                    (draft.allocate()?, i64::from(assigned))
                 }
             };
             result.push(crate::semantic::Case {
@@ -188,6 +215,7 @@ impl Authoring {
         if !valid_identifier(name) {
             return Err(SymbolError::InvalidName.into());
         }
+        self.own(id)?;
         let mut draft = self.draft();
         let symbols = &mut draft.symbols;
         let slot = if let Some(item) = symbols.structures.iter_mut().find(|i| i.id == id) {
@@ -198,6 +226,8 @@ impl Authoring {
             &mut item.name
         } else if let Some(item) = symbols.imports.iter_mut().find(|i| i.id == id) {
             &mut item.name
+        } else if let Some(item) = symbols.contents.iter_mut().find(|i| i.id == id) {
+            &mut item.name
         } else if let Some(item) = symbols.classes.iter_mut().find(|i| i.id == id) {
             &mut item.name
         } else if let Some(field) = symbols
@@ -207,6 +237,9 @@ impl Authoring {
             .find(|field| field.id == id)
         {
             &mut field.name
+        } else if self.symbols.native_member(id).is_some() {
+            let named = super::stated::stated_name(symbols, id);
+            named.ok_or(StructureError::DeclaredElsewhere)?
         } else {
             let cases = symbols.enumerations.iter_mut();
             let mut cases = cases.flat_map(|item| &mut item.cases);

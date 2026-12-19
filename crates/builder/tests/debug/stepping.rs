@@ -202,3 +202,44 @@ fn a_step_that_arrives_at_a_breakpoint_stops_as_it_and_leaves_it_in_place() -> O
     assert_eq!(debug.run(wait)?, Stop::Exited(0));
     Ok(())
 }
+
+/// A function can be stopped at where it begins and where it gives its result,
+/// and not only at what it does in between.
+#[test]
+fn the_beginning_and_the_end_of_a_function_are_places_to_stop() -> Outcome {
+    let held = installed("edges", STRIKE)?;
+    let begins = lines_with(&held, "support::enter(");
+    let ends = lines_with(&held, "return Ok(");
+    let mut debug = session(&held, None)?;
+    for point in begins.iter().chain(&ends) {
+        debug.add_breakpoint(point.clone())?;
+    }
+    let mut seen = Vec::new();
+    loop {
+        match debug.run(Duration::from_secs(90))? {
+            Stop::Breakpoint { frame, .. } => {
+                let name = frame.function.ok_or("no function")?;
+                let at = frame.line.ok_or("no line")?;
+                let known = ["strike", "hurt"].into_iter();
+                let mut known = known.filter(|held| name.contains(held));
+                if let Some(name) = known.next() {
+                    seen.push((name, ends.iter().any(|point| point.line == at)));
+                }
+            }
+            Stop::Exited(code) => {
+                assert_eq!(code, 0);
+                break;
+            }
+            Stop::Stepped { .. } | Stop::Paused { .. } => return Err("another stop".into()),
+        }
+    }
+    let first = seen.first().copied().ok_or("nothing stopped")?;
+    let last = seen.last().copied().ok_or("nothing stopped")?;
+    assert_eq!(
+        (first, last),
+        (("strike", false), ("strike", true)),
+        "{seen:?}"
+    );
+    assert!(seen.contains(&("hurt", false)), "{seen:?}");
+    Ok(())
+}

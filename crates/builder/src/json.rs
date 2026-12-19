@@ -1,14 +1,16 @@
-//! The part of JSON that Cargo's message stream uses.
+//! The JSON that Cargo and the engine write.
 //!
-//! Cargo writes one JSON object per line. Reading those lines needs objects,
-//! arrays, strings, numbers and the three literals, and nothing else, so the
-//! reader is that small instead of a dependency.
+//! Reading it needs objects, arrays, strings, numbers and the three literals,
+//! and nothing else, so the reader is that small instead of a dependency. A
+//! number keeps the digits it was written with until someone asks for it as a
+//! type: the engine has 64-bit ones that a float would round.
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Json {
     Null,
     Bool(bool),
-    Number(f64),
+    /// As it was written.
+    Number(Box<str>),
     Text(String),
     List(Vec<Json>),
     Object(Vec<(String, Json)>),
@@ -48,11 +50,17 @@ impl Json {
 
     /// A whole non-negative number, as spans use for lines and bytes.
     pub fn index(&self) -> Option<u32> {
+        u32::try_from(self.whole()?).ok()
+    }
+
+    /// A whole number, exactly. One the engine stores without a sign and that
+    /// is too large for a signed number keeps its bits.
+    pub fn whole(&self) -> Option<i64> {
         let Self::Number(held) = self else {
             return None;
         };
-        let whole = held.fract() == 0.0 && *held >= 0.0 && *held <= f64::from(u32::MAX);
-        whole.then_some(*held as u32)
+        let signed = held.parse::<i64>().ok();
+        signed.or_else(|| held.parse::<u64>().ok().map(u64::cast_signed))
     }
 }
 
@@ -170,7 +178,9 @@ impl Reader<'_> {
             self.at += 1;
         }
         let digits = std::str::from_utf8(self.bytes.get(start..self.at)?).ok()?;
-        digits.parse().ok().map(Json::Number)
+        // The shape is checked; the value is read by whoever knows its type.
+        digits.parse::<f64>().ok()?;
+        Some(Json::Number(digits.into()))
     }
 
     fn hex(&mut self) -> Option<u32> {
@@ -231,6 +241,27 @@ impl Reader<'_> {
                 }
                 other => out.push(other),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+
+    #[test]
+    fn whole_numbers_keep_every_digit() {
+        let held = [
+            ("-9223372036854775808", Some(i64::MIN)),
+            ("9223372036854775807", Some(i64::MAX)),
+            ("9007199254740993", Some(9_007_199_254_740_993)),
+            // Bit 63 of a set of flags, which the engine writes unsigned.
+            ("9223372036854775808", Some(i64::MIN)),
+            ("18446744073709551616", None),
+            ("1.5", None),
+        ];
+        for (text, value) in held {
+            assert_eq!(parse(text).and_then(|held| held.whole()), value, "{text}");
         }
     }
 }

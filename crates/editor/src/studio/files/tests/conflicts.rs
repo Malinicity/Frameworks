@@ -8,7 +8,7 @@ fn an_external_change_is_a_conflict_until_the_user_decides() -> Outcome {
     editor.save_as("Shared");
     editor.settle();
     let file = editor.scratch.file("Shared.fwdoc");
-    let external = fs::read_to_string(&file)?.replace("Death Flow", "Other Flow");
+    let external = fs::read_to_string(&file)?.replace("take_damage", "take_harm");
     fs::write(&file, &external)?;
     editor.add();
     editor.command(F::Save);
@@ -45,7 +45,7 @@ fn a_conflict_can_be_overwritten_explicitly() -> Outcome {
     editor.act(Action::Confirm);
     editor.settle();
     assert!(!editor.dirty());
-    assert!(fs::read_to_string(&file)?.starts_with("frameworks-document 1\n"));
+    assert!(fs::read_to_string(&file)?.starts_with("frameworks-document "));
     Ok(())
 }
 

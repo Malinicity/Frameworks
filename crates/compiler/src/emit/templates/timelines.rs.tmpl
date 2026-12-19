@@ -1,0 +1,279 @@
+//! Timelines: where each one is, and what it passes on its way.
+//!
+//! What a timeline holds is constant; an object keeps only where it is and
+//! where it goes. A step is taken in parts, one for each thing that happens
+//! in it, so nothing is borrowed while what happens runs.
+
+use crate::support::{Fault, FaultKind, Outcome};
+use godot::prelude::{Color, Vector2, Vector3};
+
+/// Most turns of a loop that one step goes through. What is left of a longer
+/// step is gone through in the next ones.
+const TURNS: u32 = 1000;
+
+type Lanes = [f64; 4];
+
+#[derive(Clone, Copy)]
+pub enum Curve {
+    Constant,
+    Linear,
+    /// The slopes it arrives and leaves with.
+    Cubic(Lanes, Lanes),
+}
+
+pub struct Key {
+    pub time: f64,
+    pub value: Lanes,
+    pub curve: Curve,
+}
+
+/// The events of a timeline in one of its ways: when, and of which track.
+type Events = &'static [(f64, u8)];
+
+pub struct Shape {
+    pub length: f64,
+    pub repeats: bool,
+    pub forward: Events,
+    pub backward: Events,
+    pub tracks: &'static [&'static [Key]],
+}
+
+#[derive(Clone, Copy)]
+pub enum Order {
+    Play,
+    PlayFromStart,
+    Reverse,
+    ReverseFromEnd,
+    Stop,
+    SetTime,
+    SetRate,
+}
+
+#[derive(Clone, Copy)]
+pub enum Moment {
+    Event(u8),
+    Updated,
+    Finished,
+}
+
+#[derive(Clone, Copy)]
+enum Stage {
+    Rest,
+    Moving,
+    Ending,
+}
+
+pub struct Player {
+    at: f64,
+    rate: f64,
+    backward: bool,
+    playing: bool,
+    /// How many events of its way it has passed in this turn.
+    passed: usize,
+    /// What is left of the step.
+    left: f64,
+    turns: u32,
+    stage: Stage,
+}
+
+impl Player {
+    pub const fn new(playing: bool) -> Self {
+        Self {
+            at: 0.0,
+            rate: 1.0,
+            backward: false,
+            playing,
+            passed: 0,
+            left: 0.0,
+            turns: 0,
+            stage: Stage::Rest,
+        }
+    }
+
+    pub const fn at(&self) -> f64 {
+        self.at
+    }
+
+    fn events(&self, shape: &Shape) -> Events {
+        if self.backward { shape.backward } else { shape.forward }
+    }
+
+    /// Go from where it is, with nothing of what is there left to pass.
+    fn settle(&mut self, shape: &Shape) {
+        let (at, backward) = (self.at, self.backward);
+        let passed = |held: &(f64, u8)| if backward { held.0 >= at } else { held.0 <= at };
+        self.passed = self.events(shape).partition_point(passed);
+    }
+
+    const fn drop_step(&mut self) {
+        self.left = 0.0;
+        self.stage = Stage::Rest;
+    }
+
+    fn go(&mut self, shape: &Shape, backward: bool) {
+        if self.playing && self.backward == backward {
+            return;
+        }
+        self.drop_step();
+        self.playing = true;
+        if self.backward != backward {
+            self.backward = backward;
+            self.settle(shape);
+        }
+    }
+
+    fn restart(&mut self, at: f64, backward: bool) {
+        self.drop_step();
+        (self.at, self.backward) = (at, backward);
+        (self.passed, self.playing) = (0, true);
+    }
+
+    pub fn steer(&mut self, shape: &Shape, order: Order, amount: f64, site: u32) -> Outcome<()> {
+        let wrong = Fault {
+            site,
+            kind: FaultKind::NotFinite,
+        };
+        match order {
+            Order::Play => self.go(shape, false),
+            Order::Reverse => self.go(shape, true),
+            Order::PlayFromStart => self.restart(0.0, false),
+            Order::ReverseFromEnd => self.restart(shape.length, true),
+            Order::Stop => {
+                self.drop_step();
+                self.playing = false;
+            }
+            Order::SetTime if amount.is_finite() => {
+                self.drop_step();
+                self.at = amount.clamp(0.0, shape.length);
+                self.settle(shape);
+            }
+            Order::SetRate if (0.0..=f64::MAX).contains(&amount) => self.rate = amount,
+            Order::SetTime | Order::SetRate => return Err(wrong),
+        }
+        Ok(())
+    }
+
+    /// Begin a step of `seconds`.
+    pub fn begin(&mut self, seconds: f64) {
+        if !self.playing {
+            return;
+        }
+        self.left = self.rate.mul_add(seconds, self.left);
+        self.turns = 0;
+        if self.left > 0.0 {
+            self.stage = Stage::Moving;
+        }
+    }
+
+    /// What happens next in the step, until nothing does.
+    pub fn next(&mut self, shape: &Shape) -> Option<Moment> {
+        match self.stage {
+            Stage::Rest => None,
+            Stage::Ending => {
+                self.stage = Stage::Rest;
+                Some(Moment::Finished)
+            }
+            Stage::Moving => Some(self.step(shape)),
+        }
+    }
+
+    fn step(&mut self, shape: &Shape) -> Moment {
+        loop {
+            let goal = if self.backward {
+                (self.at - self.left).max(0.0)
+            } else {
+                (self.at + self.left).min(shape.length)
+            };
+            if let Some((time, track)) = self.events(shape).get(self.passed).copied() {
+                let reached = if self.backward { time >= goal } else { time <= goal };
+                if reached {
+                    self.move_to(time);
+                    self.passed += 1;
+                    return Moment::Event(track);
+                }
+            }
+            self.move_to(goal);
+            let short = if self.backward { goal > 0.0 } else { goal < shape.length };
+            if short {
+                self.drop_step();
+                return Moment::Updated;
+            }
+            if !shape.repeats {
+                self.drop_step();
+                self.playing = false;
+                self.stage = Stage::Ending;
+                return Moment::Updated;
+            }
+            if self.left <= 0.0 || self.turns >= TURNS {
+                self.stage = Stage::Rest;
+                return Moment::Updated;
+            }
+            self.turns += 1;
+            self.at = if self.backward { shape.length } else { 0.0 };
+            self.passed = 0;
+        }
+    }
+
+    fn move_to(&mut self, time: f64) {
+        self.left = (self.left - (time - self.at).abs()).max(0.0);
+        self.at = time;
+    }
+}
+
+impl Shape {
+    /// What the track at `place` is at `time`: the nearest key outside of
+    /// them, and the curve between two.
+    fn sample(&self, place: usize, time: f64) -> Lanes {
+        let keys = self.tracks.get(place).map_or(&[][..], |keys| keys);
+        let after = keys.partition_point(|key| key.time <= time);
+        let before = after.checked_sub(1).and_then(|at| keys.get(at));
+        let (from, to) = match (before, keys.get(after)) {
+            (None, None) => return [0.0; 4],
+            (Some(key), None) | (None, Some(key)) => return key.value,
+            (Some(from), Some(to)) => (from, to),
+        };
+        let span = to.time - from.time;
+        let part = (time - from.time) / span;
+        let of = |lanes: &Lanes, lane: usize| lanes.get(lane).map_or(0.0, |held| *held);
+        let leave = match from.curve {
+            Curve::Constant => return from.value,
+            Curve::Linear => None,
+            Curve::Cubic(_, leave) => Some(leave),
+        };
+        std::array::from_fn(|lane| {
+            let (a, b) = (of(&from.value, lane), of(&to.value, lane));
+            let Some(leave) = &leave else {
+                return a + (b - a) * part;
+            };
+            let arrive = match &to.curve {
+                Curve::Cubic(arrive, _) => of(arrive, lane) * span,
+                _ => b - a,
+            };
+            let (square, cube) = (part * part, part * part * part);
+            (2.0 * cube - 3.0 * square + 1.0) * a
+                + (cube - 2.0 * square + part) * of(leave, lane) * span
+                + (3.0 * square - 2.0 * cube) * b
+                + (cube - square) * arrive
+        })
+    }
+
+    pub fn float(&self, place: usize, time: f64) -> f64 {
+        let [value, ..] = self.sample(place, time);
+        value
+    }
+
+    pub fn plane(&self, place: usize, time: f64) -> Vector2 {
+        let [x, y, ..] = self.sample(place, time);
+        Vector2::new(x as f32, y as f32)
+    }
+
+    pub fn solid(&self, place: usize, time: f64) -> Vector3 {
+        let [x, y, z, _] = self.sample(place, time);
+        Vector3::new(x as f32, y as f32, z as f32)
+    }
+
+    pub fn color(&self, place: usize, time: f64) -> Color {
+        let [r, g, b, a] = self.sample(place, time).map(|held| held as f32);
+        Color::from_rgba(r, g, b, a)
+    }
+}

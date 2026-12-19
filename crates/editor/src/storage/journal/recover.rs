@@ -3,11 +3,11 @@
 //! A journal is read from disk, and its checksum only tells a whole record
 //! from a torn one: it says nothing about who wrote it. So nothing is done
 //! with a record until what it asks for is something this editor writes: a
-//! document replaced by a document, from the staging file of that document,
-//! next to it.
+//! document replaced by a document, or a scene or resource of the engine by
+//! another, from the staging file of that file, next to it.
 
 use super::{
-    Claim, EXTENSION, Entry, MAX_ENTRIES, MAX_JOURNAL_BYTES, Parsed, Recovered, discard, origin,
+    Claim, EXTENSION, Entry, MAX_JOURNAL_BYTES, MAX_JOURNALS, Parsed, Recovered, discard, origin,
     parse,
 };
 use crate::storage::disk::{Fs, Held, classify, is_staging_of};
@@ -25,8 +25,19 @@ enum State {
     Foreign,
 }
 
-fn is_document(bytes: &[u8]) -> bool {
-    std::str::from_utf8(bytes).is_ok_and(|text| decode(text).is_ok())
+/// Whether `bytes` are what this editor writes to a file named like `path`: a
+/// document, or a scene or resource of the engine.
+fn is_ours(path: &Path, bytes: &[u8]) -> bool {
+    let engine = path
+        .extension()
+        .is_some_and(|held| held == "tscn" || held == "tres");
+    std::str::from_utf8(bytes).is_ok_and(|text| {
+        if engine {
+            builder::is_scene(text)
+        } else {
+            decode(text).is_ok()
+        }
+    })
 }
 
 /// Whether the paths of `entry` are ones a publication would have recorded.
@@ -42,9 +53,9 @@ fn state(files: &impl Fs, entry: &Entry) -> Result<State, StoreError> {
     };
     let current = Base::of(&held.bytes);
     if current == entry.after {
-        // Only a document is taken as published, so that what follows, the
+        // Only what it writes is taken as published, so that what follows, the
         // removal of the staging file, rests on the same proof as a replacement.
-        return Ok(if is_document(&held.bytes) {
+        return Ok(if is_ours(&entry.path, &held.bytes) {
             State::Published
         } else {
             State::Foreign
@@ -56,7 +67,8 @@ fn state(files: &impl Fs, entry: &Entry) -> Result<State, StoreError> {
     if current != entry.before || Base::of(&staged) != entry.after {
         return Ok(State::Conflicting);
     }
-    Ok(if is_document(&held.bytes) && is_document(&staged) {
+    let ours = |bytes: &[u8]| is_ours(&entry.path, bytes);
+    Ok(if ours(&held.bytes) && ours(&staged) {
         State::Pending(held)
     } else {
         State::Foreign
@@ -250,8 +262,8 @@ pub fn recover(files: &impl Fs, journals: &Path) -> Vec<Recovered> {
         Err(error) => return Vec::from([unlisted(classify(&error))]),
     };
     let (found, refused) = journals_in(listing.map(|entry| entry.map(|entry| entry.path())));
-    let left = found.len().saturating_sub(MAX_ENTRIES);
-    let found = found.into_iter().take(MAX_ENTRIES);
+    let left = found.len().saturating_sub(MAX_JOURNALS);
+    let found = found.into_iter().take(MAX_JOURNALS);
     let mut outcomes: Vec<Recovered> = found
         .filter_map(|journal| one(files, journals, journal))
         .collect();

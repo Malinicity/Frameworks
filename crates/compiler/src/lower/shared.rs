@@ -68,7 +68,9 @@ struct Seen {
 fn group(frame: FrameId, node: NodeId, kind: Kind, out: Pin) -> Option<Group> {
     match kind {
         Kind::Reroute | Kind::Relay(Some(_)) | Kind::Inputs(_) | Kind::Expand(_) => None,
-        Kind::Call(_) | Kind::Collection(..) => Some((frame, node, None)),
+        Kind::Call(_) | Kind::Parent(_) | Kind::Collection(..) | Kind::Row(_) => {
+            Some((frame, node, None))
+        }
         _ => Some((frame, node, Some(out))),
     }
 }
@@ -183,6 +185,9 @@ impl Builder<'_, '_> {
             let held = self.doc.symbols().variable(variable);
             return Ok(!held.is_some_and(|found| matches!(found.scope, Scope::Local(_))));
         }
+        if matches!(kind, Kind::Timeline(_)) {
+            return Ok(true);
+        }
         let found = self.node(frame, node)?;
         let passed = found
             .inputs()
@@ -267,7 +272,7 @@ impl Builder<'_, '_> {
         Ok(())
     }
 
-    fn atom_type(&self, atom: Atom) -> Result<Ty, Refusal> {
+    pub(super) fn atom_type(&self, atom: Atom) -> Result<Ty, Refusal> {
         Ok(match atom {
             Atom::Int(_) => Ty::Int,
             Atom::Float(_) => Ty::Float,
@@ -288,7 +293,7 @@ impl Builder<'_, '_> {
     }
 
     /// Close the block being built with `term` and go on in `next`.
-    fn turn(&mut self, term: Term, next: BlockId, site: SiteId) -> Result<(), Refusal> {
+    pub(super) fn turn(&mut self, term: Term, next: BlockId, site: SiteId) -> Result<(), Refusal> {
         let stmts = std::mem::take(&mut self.cur);
         let block = Block { stmts, term, site };
         self.fill(self.here, block)?;

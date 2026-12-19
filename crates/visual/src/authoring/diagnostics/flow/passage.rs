@@ -36,8 +36,11 @@ impl<'a> Passages<'a> {
     /// macro inside which some path ends. A collapsed graph is part of the
     /// body that holds it, and its open ends are reported where they are.
     pub fn strands(&mut self, kind: Kind, way_in: Pin) -> bool {
-        let Kind::Expand(used) = kind else {
-            return false;
+        let used = match kind {
+            Kind::Flow(flow) => return flow.ends(way_in),
+            Kind::Timeline(_) => return true,
+            Kind::Expand(used) => used,
+            _ => return false,
         };
         let item = self.authoring.symbols.expansion(used);
         if item.is_none_or(|item| item.parent.is_some()) {
@@ -52,8 +55,11 @@ impl<'a> Passages<'a> {
     /// by `way_in`. `None` when it is not a use of a graph that can be
     /// followed, and every declared way out has to be assumed.
     pub fn ways_out(&mut self, kind: Kind, way_in: Pin) -> Option<Vec<Pin>> {
-        let Kind::Expand(used) = kind else {
-            return None;
+        let used = match kind {
+            Kind::Flow(flow) => return flow.ways_out(way_in),
+            Kind::Timeline(_) => return Some(Vec::new()),
+            Kind::Expand(used) => used,
+            _ => return None,
         };
         let depth = self.authoring.symbols.macros.len();
         let passage = self.through(used, way_in, depth)?;
@@ -79,14 +85,15 @@ impl<'a> Passages<'a> {
             leads.insert((link.from.node, link.from.pin), link.to);
         }
         let mut passage = Passage::default();
-        let mut pending = Vec::from([(inputs, way_in)]);
+        // With each way out, whether what follows it comes back when it ends.
+        let mut pending = Vec::from([((inputs, way_in), false)]);
         let mut entered = BTreeSet::new();
-        while let Some(output) = pending.pop() {
+        while let Some((output, held)) = pending.pop() {
             let Some(input) = leads.get(&output) else {
-                passage.strands = true;
+                passage.strands |= !held;
                 continue;
             };
-            if !entered.insert((input.node, input.pin)) {
+            if !entered.insert((input.node, input.pin, held)) {
                 continue;
             }
             let Some(node) = content.node(input.node) else {
@@ -100,22 +107,31 @@ impl<'a> Passages<'a> {
                 }
                 Kind::Expand(inner) => match self.through(inner, input.pin, left) {
                     Some(inside) => {
-                        passage.strands |= inside.strands;
+                        passage.strands |= inside.strands && !held;
                         let onward = inside.ways_out.into_iter();
-                        pending.extend(onward.map(|pin| (input.node, pin)));
+                        pending.extend(onward.map(|pin| ((input.node, pin), held)));
                     }
                     // A macro that cannot be followed is reported as missing,
                     // not as open.
                     None => {
                         let exits = execution(node.outputs());
-                        pending.extend(exits.map(|pin| (input.node, pin)));
+                        pending.extend(exits.map(|pin| ((input.node, pin), held)));
                     }
                 },
-                _ => {
+                Kind::Flow(flow) => {
+                    passage.strands |= flow.ends(input.pin) && !held;
+                    let exits = execution(node.outputs());
+                    let exits = exits.filter(|pin| flow.leads(input.pin, *pin));
+                    let exits = exits.map(|pin| ((input.node, pin), held || flow.holds(pin)));
+                    pending.extend(exits);
+                }
+                Kind::Timeline(_) => passage.strands |= !held,
+                kind => {
                     let before = pending.len();
                     let exits = execution(node.outputs());
-                    pending.extend(exits.map(|pin| (input.node, pin)));
-                    passage.strands |= pending.len() == before;
+                    let exits = exits.map(|pin| ((input.node, pin), held || kind.holds(pin)));
+                    pending.extend(exits);
+                    passage.strands |= pending.len() == before && !held;
                 }
             }
         }

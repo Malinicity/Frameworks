@@ -1,40 +1,69 @@
-//! The dock page that searches every graph of every open document.
+//! The dock page that looks through the documents of the project.
 
 use super::dock::{scroll, visible_rows};
-use crate::studio::navigate::{Nav, QUERY_ID};
+use crate::studio::navigate::{Marking, Nav, QUERY_ID, Which};
 use crate::studio::view::flat;
 use crate::studio::{DOCK_SCROLL_ID, DockTab, Message, Studio};
 use crate::theme;
-use iced::widget::{column, container, scrollable, space, text, text_input};
+use iced::widget::{column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 
-const ROW: u32 = 30;
+use crate::studio::SEARCH_ROW as ROW;
 
 impl Studio {
     pub(in crate::studio) fn search_results(&self) -> Element<'_, Message> {
         let field = text_input(
-            "Nodes, pins and comments in every open graph",
+            "Declarations, nodes, pins and comments of the project",
             self.search_query(),
         )
         .id(QUERY_ID)
         .on_input(|query| Message::Nav(Nav::Query(query)))
+        .on_submit(Message::Nav(Nav::Enter))
         .size(13)
         .padding(6);
         let hits = self.search_hits();
+        let muted = theme::colors().muted;
+        let title = self.search_title();
+        let none = hits.is_empty() && (title.is_some() || !self.search_query().trim().is_empty());
+        let state = if self.is_reading() {
+            Some("Reading the documents of the project…")
+        } else {
+            none.then_some("Nothing was found.")
+        };
+        let mut head = column![].spacing(2);
+        head = head.push(title.map(|title| text(title).size(13)));
+        head = head.push(state.map(|state| text(state).size(12).color(muted)));
+        let unread = self.unread().iter();
+        head = head.extend(unread.map(|why| {
+            let red = theme::colors().red;
+            text(why.as_str()).size(12).color(red).into()
+        }));
         let mut entries = column![];
-        if hits.is_empty() && !self.search_query().trim().is_empty() {
-            let none = text("Nothing in the open graphs matches.").size(12);
-            entries = entries.push(none.color(theme::colors().muted));
-        }
         let range = visible_rows(hits.len(), self.dock_scroll, ROW);
         if range.start > 0 {
             entries = entries.push(space::vertical().height((range.start as u32 * ROW) as f32));
         }
         let shown = hits.iter().enumerate().skip(range.start).take(range.len());
         for (index, hit) in shown {
-            let reveal = Message::Nav(Nav::Reveal(index));
-            let entry = flat(hit.label.as_str(), Some(reveal), false).width(Fill);
-            entries = entries.push(container(entry.clip(true)).height(ROW as f32));
+            let reveal = hit.place.map(|_| Message::Nav(Nav::Reveal(index)));
+            let entry = flat(hit.label.as_str(), reveal, self.is_chosen(index)).width(Fill);
+            let mut line = row![entry.clip(true)].spacing(6);
+            if let Some(which) = self.bookmark_at(index) {
+                let asks = |act: fn(Which) -> Marking| {
+                    let message = Message::Nav(Nav::Mark(act(which)));
+                    which.can_change().then_some(message)
+                };
+                let share = if which.shared {
+                    "Make personal"
+                } else {
+                    "Share"
+                };
+                line = line
+                    .push(flat(share, asks(Marking::Share), false))
+                    .push(flat("Rename", asks(Marking::Rename), false))
+                    .push(flat("Remove", asks(Marking::Remove), false));
+            }
+            entries = entries.push(container(line).height(ROW as f32));
         }
         if range.end < hits.len() {
             let below = (hits.len() - range.end) as u32 * ROW;
@@ -45,7 +74,10 @@ impl Studio {
             .on_scroll(scroll(DockTab::Search, self.workspace.active))
             .height(Fill)
             .width(Fill);
-        let field = crate::access::field("Search in open graphs", field);
-        column![field, list].spacing(6).padding([6, 10]).into()
+        let field = crate::access::field("Search in the project", field);
+        column![field, head, list]
+            .spacing(6)
+            .padding([6, 10])
+            .into()
     }
 }

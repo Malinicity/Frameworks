@@ -28,7 +28,9 @@ const LOCK_EXTENSION: &str = "lock";
 /// A journal that was reported and will not be acted on again.
 const RETIRED_EXTENSION: &str = "reported";
 /// Documents one set may hold, and journals one scan looks at.
-const MAX_ENTRIES: usize = 64;
+const MAX_ENTRIES: usize = 1024;
+/// How many journals one start looks at.
+const MAX_JOURNALS: usize = 64;
 /// A journal holds two paths and four numbers per document.
 const MAX_JOURNAL_BYTES: usize = MAX_ENTRIES * 160 * 1024;
 

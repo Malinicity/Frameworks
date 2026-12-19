@@ -6,15 +6,18 @@ use crate::studio::{GraphTab, Message, Studio};
 use crate::theme;
 use iced::Element;
 use iced::widget::{column, container, row, scrollable, space, text, text_input};
+use visual::semantic::Symbols;
 
 pub(super) fn name_form(form: &NameForm) -> Element<'_, Message> {
-    let (title, accept) = match form.target() {
-        NameTarget::New { .. } => ("New graph", "Create"),
-        NameTarget::Rename(_) => ("Rename graph", "Rename"),
+    let (title, what, accept) = match form.target() {
+        NameTarget::New { .. } => ("New graph", "Graph name", "Create"),
+        NameTarget::Rename(_) => ("Rename graph", "Graph name", "Rename"),
+        NameTarget::Mark(..) => ("Add bookmark", "Bookmark name", "Add"),
+        NameTarget::Renamed(_) => ("Rename bookmark", "Bookmark name", "Rename"),
     };
     let mut body = column![crate::access::field(
-        "Graph name",
-        text_input("Graph name", form.name())
+        what,
+        text_input(what, form.name())
             .id(GRAPH_FIELD_ID)
             .size(13)
             .padding(8)
@@ -77,10 +80,14 @@ impl Studio {
     }
 }
 
-pub(super) fn impact(
-    impact: visual::authoring::Impact,
+/// Most values of tables that are listed one by one.
+const CELLS: usize = 200;
+
+pub(super) fn impact<'a>(
+    (plan, symbols): (&'a visual::authoring::Plan, Option<&Symbols>),
     buttons: Buttons,
-) -> Element<'static, Message> {
+) -> Element<'a, Message> {
+    let impact = plan.impact();
     let mut removed = column![].spacing(4);
     for (count, what) in [
         (impact.graphs, "Function and macro graphs removed"),
@@ -104,6 +111,38 @@ pub(super) fn impact(
             );
         }
     }
+    let mut cells = column![].spacing(2);
+    for cell in plan.cells().iter().take(CELLS) {
+        let place = [&cell.table, " · ", &cell.row, " · ", &cell.field].concat();
+        let value = symbols.map(|symbols| symbols.value_text(&cell.value));
+        cells = cells.push(
+            row![
+                text(place).size(11),
+                space::horizontal(),
+                text(value.into_iter().collect::<String>())
+                    .size(11)
+                    .color(theme::colors().muted),
+            ]
+            .spacing(10)
+            .padding([0, 10]),
+        );
+    }
+    if let Some(more) = plan
+        .cells()
+        .len()
+        .checked_sub(CELLS)
+        .filter(|more| *more > 0)
+    {
+        let more = [&more.to_string(), " more"].concat();
+        cells = cells.push(text(more).size(11));
+    }
+    let cells = (!plan.cells().is_empty()).then(|| {
+        column![
+            text("Values of tables that are lost").size(13),
+            container(scrollable(cells)).max_height(super::LIST_HEIGHT / 2),
+        ]
+        .spacing(4)
+    });
     card(
         "Apply this change?",
         column![
@@ -111,6 +150,7 @@ pub(super) fn impact(
                 "This change removes parts of the document that depend on the declaration. It is one step in history, so Ctrl+Z restores all of it."
             ),
             removed,
+            cells,
             row![
                 space::horizontal(),
                 buttons.secondary("Cancel", Control::Cancel),

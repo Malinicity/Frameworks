@@ -1,70 +1,185 @@
-//! The immutable closure of documents one compilation reads.
+//! The immutable set of documents one compilation reads.
 //!
-//! Capturing an input is the admission step: it follows every import to the
-//! document that declares it, runs the authoring analysis over each document
-//! with exactly those documents available, and refuses anything the analysis
-//! reports as an error, and every import that is missing or stale. Nothing is
+//! Making an input is the admission step: every import leads to a document
+//! that is there, the authoring analysis runs over each document with exactly
+//! those documents available, and anything the analysis reports as an error
+//! is refused, and every import that is missing or stale. Nothing is
 //! executed, and the documents are only read.
 
 use crate::origin::Origin;
-use crate::refusal::{Reason, Refusal};
-use visual::authoring::{Authoring, Code, Severity};
+use crate::refusal::{Reason, Refusal, Unsupported};
+use visual::authoring::{Authoring, Code, Drift, MAX_DOCUMENTS, Severity};
+use visual::catalog::{Availability, Catalog};
 use visual::document::DocumentId;
-
-/// Documents one compilation may hold, the main one included.
-pub const MAX_DOCUMENTS: usize = 16;
+use visual::graph::SymbolId;
+use visual::semantic::NativeSort;
 
 pub struct Input<'a> {
-    main: &'a Authoring,
-    /// The documents `main` depends on, in ascending identity order so that
-    /// the compilation does not depend on the order imports were declared.
-    dependencies: Vec<&'a Authoring>,
+    /// Those whose functions the engine sees, then those they need.
+    documents: Vec<&'a Authoring>,
+    /// How many of them, from the first, the engine sees the functions of.
+    shown: usize,
+    engine: Option<&'a Catalog>,
+    /// Whether they are the tools of the editor, and not the game.
+    tools: bool,
 }
 
 impl<'a> Input<'a> {
-    /// The documents `main` needs, supplied by `open`, admitted as a whole.
+    /// One document and what it needs, supplied by `open`. Only its own
+    /// functions are shown; what it needs follows in ascending identity
+    /// order, whatever the order imports were declared in.
     pub fn capture(
         main: &'a Authoring,
         open: impl Fn(DocumentId) -> Option<&'a Authoring>,
     ) -> Result<Self, Refusal> {
-        let mut dependencies: Vec<&'a Authoring> = Vec::new();
-        let mut pending = vec![main];
-        while let Some(current) = pending.pop() {
-            for import in &current.symbols().imports {
-                let id = import.document;
-                let known = id == main.id() || dependencies.iter().any(|held| held.id() == id);
-                if known {
+        Self::gathered(Vec::from([main]), 1, open)
+    }
+
+    /// The first `shown` documents and those they need.
+    fn gathered(
+        mut documents: Vec<&'a Authoring>,
+        shown: usize,
+        open: impl Fn(DocumentId) -> Option<&'a Authoring>,
+    ) -> Result<Self, Refusal> {
+        let mut next = 0;
+        while let Some(current) = documents.get(next).copied() {
+            next += 1;
+            for id in current.symbols().documents() {
+                if documents.iter().any(|held| held.id() == id) {
                     continue;
                 }
                 let Some(found) = open(id) else {
-                    return Err(Refusal::at(
-                        Reason::MissingDocument,
-                        Origin::glue(current.id(), "import"),
-                    ));
+                    return Err(missing(Reason::MissingDocument, current));
                 };
-                if dependencies.len() + 1 == MAX_DOCUMENTS {
+                if documents.len() == MAX_DOCUMENTS {
                     return Err(Refusal::new(Reason::TooLarge));
                 }
-                dependencies.push(found);
-                pending.push(found);
+                documents.push(found);
             }
         }
-        dependencies.sort_by_key(|document| document.id().number());
-        let input = Self { main, dependencies };
-        input.admit(&open)?;
-        Ok(input)
+        if let Some(needed) = documents.get_mut(shown..) {
+            needed.sort_by_key(|document| document.id().number());
+        }
+        Self::admitted(documents, shown)
     }
 
-    fn admit(&self, open: &impl Fn(DocumentId) -> Option<&'a Authoring>) -> Result<(), Refusal> {
+    /// Every document of a project, in whatever order they were found. Those
+    /// marked as excluded are left out.
+    pub fn project(documents: impl IntoIterator<Item = &'a Authoring>) -> Result<Self, Refusal> {
+        let mut all: Vec<&'a Authoring> = documents.into_iter().collect();
+        all.sort_by_key(|document| document.id().number());
+        let twice = all.iter().zip(all.iter().skip(1));
+        if let Some((same, _)) = { twice }.find(|(a, b)| a.id() == b.id()) {
+            return Err(missing(Reason::RepeatedDocument, same));
+        }
+        let (excluded, held): (Vec<_>, Vec<_>) = all
+            .into_iter()
+            .partition(|document| document.symbols().settings.excluded);
+        let tool = |id| held.iter().find(|other| other.id() == id && is_tool(other));
+        for document in held.iter().filter(|document| !is_tool(document)) {
+            if let Some(tool) = { document.symbols().documents() }.find_map(tool) {
+                return Err(leaves(Unsupported::EditorOnly, document, tool.id()));
+            }
+        }
+        let held: Vec<_> = held.into_iter().filter(|held| !is_tool(held)).collect();
+        if held.len() > MAX_DOCUMENTS {
+            return Err(Refusal::new(Reason::TooLarge));
+        }
+        for document in &held {
+            for needed in document.symbols().documents() {
+                let is = |other: &&Authoring| other.id() == needed;
+                if !held.iter().any(&is) {
+                    let left_out = excluded.iter().any(is);
+                    let reason = if left_out {
+                        Reason::ExcludedDocument
+                    } else {
+                        Reason::MissingDocument
+                    };
+                    return Err(missing(reason, document));
+                }
+            }
+        }
+        let shown = held.len();
+        Self::admitted(held, shown)
+    }
+
+    /// The tools of the editor among the documents of a project, if it has
+    /// any, with the documents they take functions and types from.
+    pub fn tools(
+        documents: impl IntoIterator<Item = &'a Authoring>,
+    ) -> Option<Result<Self, Refusal>> {
+        let mut all: Vec<&'a Authoring> = documents.into_iter().collect();
+        all.sort_by_key(|document| document.id().number());
+        all.retain(|held| !held.symbols().settings.excluded);
+        let held: Vec<&'a Authoring> = all.iter().copied().filter(|held| is_tool(held)).collect();
+        let shown = held.len();
+        let find = |id| all.iter().copied().find(|held| held.id() == id);
+        (shown > 0).then(|| Self::gathered(held, shown, find))
+    }
+
+    /// The same, with no class named like one of the engine `catalog` is of.
+    #[must_use]
+    pub const fn against(mut self, catalog: Option<&'a Catalog>) -> Self {
+        self.engine = catalog;
+        self
+    }
+
+    /// The same, when every member of the engine a node uses is as `catalog`,
+    /// of the engine it will be built with, states it. What scripts declare is
+    /// found while the game runs, and changes with the project.
+    pub fn agreeing(self, catalog: &Catalog) -> Result<Self, Refusal> {
         for document in self.documents() {
-            for found in document.diagnostics_with(open) {
+            let symbols = document.symbols();
+            for (id, drift) in document.drifted(catalog) {
+                let owner = symbols.native_member(id).map(|(native, _)| &native.sort);
+                if matches!(owner, Some(NativeSort::Script { .. })) {
+                    continue;
+                }
+                let Some(origin) = user(document, id) else {
+                    continue;
+                };
+                let reason = match drift {
+                    Drift::Changed(_) => Reason::NativeChanged,
+                    Drift::Gone => Reason::NativeGone,
+                };
+                return Err(Refusal::at(reason, origin));
+            }
+        }
+        Ok(self)
+    }
+
+    fn admitted(documents: Vec<&'a Authoring>, shown: usize) -> Result<Self, Refusal> {
+        let tools = documents.first().is_some_and(|first| is_tool(first));
+        for document in documents.iter().filter(|held| is_tool(held) != tools) {
+            let game = tools && !document.symbols().classes.is_empty();
+            if !tools || game {
+                let why = if tools {
+                    Unsupported::GameClasses
+                } else {
+                    Unsupported::EditorOnly
+                };
+                let needs =
+                    |held: &&&Authoring| held.symbols().documents().any(|id| id == document.id());
+                let user = documents.iter().find(needs).map_or(*document, |held| *held);
+                return Err(leaves(why, user, document.id()));
+            }
+        }
+        let input = Self {
+            documents,
+            shown,
+            engine: None,
+            tools,
+        };
+        for document in input.documents() {
+            for found in document.diagnostics_with(|id| input.document(id)) {
                 let stale = found.code == Code::StaleImport;
                 if found.code.severity() != Severity::Error && !stale {
                     continue;
                 }
-                let origin = match found.node {
-                    Some(node) => Origin::node(document.id(), found.graph, node, &[]),
-                    None => Origin::glue(document.id(), "finding"),
+                let origin = match (found.node, found.symbol) {
+                    (Some(node), _) => Origin::node(document.id(), found.graph, node, &[]),
+                    (None, Some(symbol)) => Origin::declaration(document.id(), symbol),
+                    (None, None) => Origin::glue(document.id(), "finding"),
                 };
                 let reason = if stale {
                     Reason::StaleInterface
@@ -74,19 +189,85 @@ impl<'a> Input<'a> {
                 return Err(Refusal::at(reason, origin));
             }
         }
-        Ok(())
+        Ok(input)
     }
 
-    pub const fn main(&self) -> &'a Authoring {
-        self.main
-    }
-
-    /// The main document, then its dependencies.
+    /// The documents, those that show their functions first.
     pub fn documents(&self) -> impl Iterator<Item = &'a Authoring> + '_ {
-        std::iter::once(self.main).chain(self.dependencies.iter().copied())
+        self.documents.iter().copied()
+    }
+
+    /// Whether the engine sees the free functions of the document at `place`.
+    pub(crate) const fn shows(&self, place: usize) -> bool {
+        place < self.shown
+    }
+
+    pub(crate) const fn is_tools(&self) -> bool {
+        self.tools
+    }
+
+    /// Whether only the Godot editor has the class called `name`.
+    pub(crate) fn is_of_editor(&self, name: &str) -> bool {
+        let owner = self.engine.and_then(|catalog| catalog.owner(name));
+        owner.is_some_and(|owner| owner.availability == Availability::Editor)
+    }
+
+    /// Whether the engine has a class of its own called `name`.
+    pub(crate) fn is_of_engine(&self, name: &str) -> bool {
+        self.engine
+            .is_some_and(|catalog| catalog.owner(name).is_some())
+    }
+
+    /// Whether the engine class called `class` has a member called `name`, of
+    /// its own or of a class above it.
+    pub(crate) fn is_of_base(&self, class: &str, name: &str) -> bool {
+        self.engine
+            .is_some_and(|catalog| catalog.member(class, name, |_| true).is_some())
     }
 
     pub fn document(&self, id: DocumentId) -> Option<&'a Authoring> {
         self.documents().find(|document| document.id() == id)
     }
+}
+
+/// What of `document` uses its member `id`: a node, or the function that takes
+/// its place.
+fn user(document: &Authoring, id: SymbolId) -> Option<Origin> {
+    let mut found = document.graphs().filter_map(|(graph, _)| {
+        let nodes = document.session(graph)?.graph().nodes();
+        let mut using = nodes.filter(|node| node.kind().mentions().any(|held| held == id));
+        Some(Origin::node(document.id(), graph, using.next()?.id(), &[]))
+    });
+    found.next().or_else(|| {
+        let mut functions = document.symbols().functions.iter();
+        let own = functions.find(|function| function.overrides == Some(id))?;
+        Some(Origin::declaration(document.id(), own.id))
+    })
+}
+
+fn is_tool(document: &Authoring) -> bool {
+    document.symbols().settings.tool
+}
+
+/// `document` uses something of the document `other` that it may not: where,
+/// if a node does.
+fn leaves(why: Unsupported, document: &Authoring, other: DocumentId) -> Refusal {
+    let taken = |id| {
+        let held = document.symbols().taken(id);
+        held.is_some_and(|(_, member)| member.origin.document == other)
+    };
+    let mut found = document.graphs().filter_map(|(graph, _)| {
+        let nodes = document.session(graph)?.graph().nodes();
+        let mut using = nodes.filter(|node| node.kind().mentions().any(taken));
+        Some((graph, using.next()?.id()))
+    });
+    let origin = match found.next() {
+        Some((graph, node)) => Origin::node(document.id(), graph, node, &[]),
+        None => Origin::glue(document.id(), "import"),
+    };
+    Refusal::at(Reason::Unsupported(why), origin).and([Origin::glue(other, "tool")])
+}
+
+fn missing(reason: Reason, document: &Authoring) -> Refusal {
+    Refusal::at(reason, Origin::glue(document.id(), "import"))
 }

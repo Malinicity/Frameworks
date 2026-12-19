@@ -7,10 +7,12 @@ use super::stmt::{Cx, statement};
 use super::stores::Plan;
 use super::ty;
 use super::writer::Writer;
-use crate::ir::{Atom, Awaited, Function, Program, Rvalue, Stmt, Term, Ty, Variant};
-use crate::origin::ReceiverRole;
+use crate::aid::Aid;
+use crate::ir::{Atom, Awaited, Function, Program, Qual, Rvalue, Stmt, Term, Ty, Variant};
+use crate::origin::{ReceiverRole, SiteId};
 use crate::refusal::Refusal;
 use crate::structure::{Tree, tree};
+use std::cell::Cell;
 
 fn returns(names: &Names<'_>, results: &[Ty]) -> String {
     match results {
@@ -41,9 +43,15 @@ pub(super) fn leaf(function: &Function) -> bool {
     let plain = |stmt: &Stmt| match stmt {
         Stmt::Collect { .. } => true,
         Stmt::Assign { value, .. } => !matches!(value, Rvalue::Member(..)),
+        Stmt::Native { what, .. } => what.reads,
+        Stmt::Serve { what, .. } => {
+            let sees = what.holds() && !matches!(what, Aid::Row | Aid::Rows);
+            !what.yields() && !sees
+        }
         _ => false,
     };
     function.variant == Variant::Plain
+        && !function.scripted
         && function
             .blocks
             .iter()
@@ -66,24 +74,30 @@ pub(super) fn function(
         function,
         folded,
         needs,
+        own: Cell::new(false),
     };
-    let params: Vec<String> = function
-        .params
-        .iter()
-        .map(|id| {
+    let own = function.owner.map(|class| {
+        let held = ["own: &godot::obj::Gd<", &names.own_path(class), ">"];
+        held.concat()
+    });
+    let params: Vec<String> = own
+        .into_iter()
+        .chain(function.params.iter().map(|id| {
             let held = function
                 .local(*id)
                 .map_or_else(String::new, |local| ty::ty(names, &local.ty));
             let name = cx.local(*id);
+            // The receiver keeps its name for the debugger.
+            let first = function.owner.is_some() && function.params.first() == Some(id);
             let name = if plan.mutable.contains(id) {
                 ["mut ", &name].concat()
-            } else if plan.read.contains(id) {
+            } else if first || plan.read.contains(id) || function.scripted {
                 name
             } else {
                 ["_", &name].concat()
             };
             [&name, ": ", &held].concat()
-        })
+        }))
         .collect();
     let head = [
         "pub fn ",
@@ -98,7 +112,14 @@ pub(super) fn function(
     if needs.of(names, function)? > LARGE {
         w.line("#[inline(never)]");
     }
-    w.open_at(function.site, &head);
+    let place = w.open_at(function.site, &head);
+    w.enter_body(receiver_role(&cx));
+    // What works on the instance takes it as `own`.
+    if function.owner.is_some()
+        && let Some(first) = function.params.first()
+    {
+        w.line(&["let _ = &", &cx.local(*first), ";"].concat());
+    }
     if !leaf(function) {
         let site = function.site.number().to_string();
         w.require(Need::Support);
@@ -106,6 +127,13 @@ pub(super) fn function(
             function.site,
             &["let _activation = support::enter(", &site, ")?;"].concat(),
         );
+        // Where the node the function begins at is stopped at.
+        if let Some(first) = function.block(function.entry) {
+            w.alias_previous(first.site)?;
+        }
+    }
+    if function.scripted {
+        super::facade::give_way(w, names, function);
     }
     for (number, local) in function.locals.iter().enumerate() {
         let id = crate::ir::LocalId(crate::origin::number(number));
@@ -122,23 +150,26 @@ pub(super) fn function(
         w.line(&line);
     }
     let body = tree(function).map_err(found_at)?;
-    w.enter_body(receiver_role(&cx, &plan));
     emit_tree(w, &cx, &plan, &body)?;
+    if function.owner.is_some()
+        && !cx.own.get()
+        && let Some(name) = head.find("own: ")
+    {
+        w.insert(place + name, "_");
+    }
     w.leave_body();
     w.close("}");
     w.line("");
     Ok(())
 }
 
-/// What a frame of the function keeps of the instance it runs for. A
-/// parameter nothing reads is named aside and keeps nothing to read.
-fn receiver_role(cx: &Cx<'_>, plan: &Plan) -> ReceiverRole {
+/// What a frame of the function keeps of the instance it runs for.
+fn receiver_role(cx: &Cx<'_>) -> ReceiverRole {
     if cx.function.owner.is_none() {
         return ReceiverRole::Free;
     }
-    let kept = cx.function.params.first().is_some_and(|id| {
-        cx.local(*id) == "p0" && (plan.read.contains(id) || plan.mutable.contains(id))
-    });
+    let first = cx.function.params.first();
+    let kept = first.is_some_and(|id| cx.local(*id) == "p0");
     if kept {
         ReceiverRole::Receiver
     } else {
@@ -148,6 +179,27 @@ fn receiver_role(cx: &Cx<'_>, plan: &Plan) -> ReceiverRole {
 
 fn label(number: u32) -> String {
     ["'n", &number.to_string()].concat()
+}
+
+/// What makes a wait that starts over forget whoever waits at the same node,
+/// through whichever path they came.
+fn forgotten(cx: &Cx<'_>, class: Qual, awaited: &Awaited, site: SiteId) -> String {
+    let mut out = String::new();
+    if !matches!(awaited, Awaited::Restart(_)) {
+        return out;
+    }
+    let functions = cx.program.functions.iter();
+    for function in functions.filter(|held| held.owner == Some(class)) {
+        for block in &function.blocks {
+            if let Term::Wait { part, site: at, .. } = &block.term
+                && *at == site
+            {
+                let field = cx.names.waits(function, *part);
+                out.push_str(&["object.bind_mut().", &field, ".cancel(); "].concat());
+            }
+        }
+    }
+    out
 }
 
 fn emit_tree(w: &mut Writer, cx: &Cx<'_>, plan: &Plan, node: &Tree) -> Result<(), Refusal> {
@@ -237,21 +289,13 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, plan: &Plan, node: &Tree) -> Result<()
             let tuple = tuple(&sent);
             let number = site.number().to_string();
             w.require(Need::Support);
-            let object = [
-                "support::resolve::<",
-                &cx.names.class_path(class),
-                ">(",
-                &cx.local(receiver),
-                ", ",
-                &number,
-                ")?",
-            ]
-            .concat();
+            let object = cx.object(class, &[Atom::Local(receiver)], site.number());
             let field = cx.names.waits(cx.function, *part);
             let arm = match awaited {
-                Awaited::Time(seconds) => {
+                Awaited::Time(seconds) | Awaited::Restart(seconds) => {
                     let seconds = cx.read(&[*seconds], 0, &none);
                     [
+                        &forgotten(cx, class, awaited, *site),
                         "object.bind_mut().",
                         &field,
                         ".arm(",
@@ -264,16 +308,17 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, plan: &Plan, node: &Tree) -> Result<()
                     ]
                     .concat()
                 }
-                Awaited::Signal(_) => [
-                    "object.bind_mut().",
-                    &field,
-                    ".arm_signal(",
-                    &tuple,
-                    ", ",
-                    &number,
-                    ")?;",
-                ]
-                .concat(),
+                Awaited::Signal {
+                    signal,
+                    source,
+                    limit,
+                } => {
+                    let held = (class, &*field, &*tuple);
+                    super::signals::arm(cx, held, (*signal, *source, *limit), *site)?
+                }
+                Awaited::End { what, args } => {
+                    super::serve::arm(cx, (class, &field, &tuple), (*what, args), *site)?
+                }
             };
             w.site_line(
                 *site,
@@ -281,17 +326,24 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, plan: &Plan, node: &Tree) -> Result<()
             );
             w.line("return Ok(());");
         }
-        Tree::Return(results) => {
+        Tree::Fail { message, site } => {
+            w.require(Need::Support);
+            let text = cx.seen(*message);
+            let number = site.number().to_string();
+            let line = ["return Err(support::failed(&", &text, ", ", &number, "));"];
+            w.site_line(*site, &line.concat());
+        }
+        Tree::Return(results, site) => {
             let none = crate::live::Set::new();
             let each: Vec<String> = (0..results.len())
                 .map(|at| cx.read(results, at, &none))
                 .collect();
             let value = match each.as_slice() {
                 [] => String::from("()"),
-                [only] => only.clone(),
+                [only] => String::from(super::ty::bare(only)),
                 many => ["(", &many.join(", "), ")"].concat(),
             };
-            w.line(&["return Ok(", &value, ");"].concat());
+            w.site_line(*site, &["return Ok(", &value, ");"].concat());
         }
     }
     Ok(())

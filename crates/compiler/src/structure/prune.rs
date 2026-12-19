@@ -26,7 +26,7 @@ fn collect(tree: &Tree, used: &mut BTreeSet<u32>) {
         }
         Tree::Match { arms, .. } => arms.iter().for_each(|(_, _, arm)| collect(arm, used)),
         Tree::Labelled { body, .. } | Tree::Loop { body, .. } => collect(body, used),
-        Tree::Run(_) | Tree::Return(_) | Tree::Wait { .. } => {}
+        Tree::Run(_) | Tree::Return(..) | Tree::Fail { .. } | Tree::Wait { .. } => {}
     }
 }
 

@@ -5,14 +5,29 @@
 use crate::emit::Generated;
 use crate::fnv::Fnv;
 use crate::origin::Origin;
+use visual::graph::Pin;
 
 /// The version of the compiler.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The shape of what the emitter writes; raised when it changes.
-// Structured conditions now carry executable source positions.
-pub const SCHEMA: u32 = 4;
+// A fault says which input caused it.
+pub const SCHEMA: u32 = 7;
 /// The catalog of operations the compiler understands.
 pub const CATALOG: u32 = 1;
+
+/// The inputs that are ever to blame for a fault.
+fn pinned(hash: &mut Fnv, pin: Option<Pin>) {
+    let (kind, number) = match pin {
+        None => (0, 0),
+        Some(Pin::Target) => (1, 0),
+        Some(Pin::Right) => (2, 0),
+        Some(Pin::Value) => (3, 0),
+        Some(Pin::Port(id)) => (4, id.number()),
+        Some(_) => (5, 0),
+    };
+    hash.feed(&[kind]);
+    hash.number(u128::from(number));
+}
 
 fn origin(hash: &mut Fnv, held: &Origin) {
     match held {
@@ -21,6 +36,7 @@ fn origin(hash: &mut Fnv, held: &Origin) {
             graph,
             node,
             through,
+            pin,
         } => {
             hash.feed(&[1]);
             hash.number(*document);
@@ -31,6 +47,7 @@ fn origin(hash: &mut Fnv, held: &Origin) {
                 hash.number(u128::from(step.graph.number()));
                 hash.number(step.node.number() as u128);
             }
+            pinned(hash, *pin);
         }
         Origin::Declaration { document, symbol } => {
             hash.feed(&[2]);

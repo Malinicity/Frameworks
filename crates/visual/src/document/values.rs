@@ -1,15 +1,17 @@
 //! The written form of types and typed values.
 //!
-//! A type is one word: `f32`, `struct=4`, `list:string`, `map:string:enum=7`,
+//! A type is one word: `f64`, `struct=4`, `list:string`, `map:string:enum=7`,
 //! `list:map:string:set:i64`. A value is written under a known type, so only a
 //! declaration's default and a field inside a structure value state their type
 //! first. Primitive types and values are written exactly as schema 3 wrote
 //! them.
 
 use super::decode::Line;
-use super::names::{TYPES, canonical, name, value};
+use super::names::{TYPES, canonical, name, primitive};
 use super::{Dialect, FormatError, Problem};
-use crate::graph::{DataType, Element, Key, Literal, MAX_DEPTH, MAX_VALUES, SymbolId};
+use crate::graph::{
+    Builtin, DataType, Element, Float, Form, Key, Literal, MAX_DEPTH, MAX_VALUES, Parts, SymbolId,
+};
 
 pub(super) fn write_type(ty: DataType, out: &mut String) {
     let nominal = |prefix: &str, id: SymbolId, out: &mut String| {
@@ -20,6 +22,9 @@ pub(super) fn write_type(ty: DataType, out: &mut String) {
         DataType::Struct(id) => nominal("struct=", id, out),
         DataType::Enum(id) => nominal("enum=", id, out),
         DataType::Object(id) => nominal("object=", id, out),
+        DataType::Weak(id) => nominal("weak=", id, out),
+        DataType::Stored(id) => nominal("stored=", id, out),
+        DataType::Builtin(of) => out.push_str(of.word()),
         DataType::List(of) => {
             out.push_str("list:");
             write_type(of.ty(), out);
@@ -40,31 +45,34 @@ pub(super) fn write_type(ty: DataType, out: &mut String) {
 
 /// The type a word names, if the dialect has it.
 pub(super) fn read_type(word: &str, dialect: Dialect) -> Option<DataType> {
-    within(word, dialect.collections())
+    within(word, dialect.collections(), dialect)
 }
 
 /// The type a word names, holding at most `collections` collections inside
 /// one another. The bound also bounds how deep a hostile word is followed.
-fn within(word: &str, collections: usize) -> Option<DataType> {
+fn within(word: &str, collections: usize, dialect: Dialect) -> Option<DataType> {
     if let Some(rest) = word.strip_prefix("list:") {
-        let held = within(rest, collections.checked_sub(1)?)?;
+        let held = within(rest, collections.checked_sub(1)?, dialect)?;
         return Some(DataType::List(Element::of(held)?));
     }
     if let Some(rest) = word.strip_prefix("set:") {
         collections.checked_sub(1)?;
-        return Some(DataType::Set(Key::of(single(rest)?)?));
+        return Some(DataType::Set(Key::of(single(rest, dialect)?)?));
     }
     if let Some(rest) = word.strip_prefix("map:") {
         let (key, of) = rest.split_once(':')?;
-        let held = within(of, collections.checked_sub(1)?)?;
-        return Some(DataType::Map(Key::of(single(key)?)?, Element::of(held)?));
+        let held = within(of, collections.checked_sub(1)?, dialect)?;
+        return Some(DataType::Map(
+            Key::of(single(key, dialect)?)?,
+            Element::of(held)?,
+        ));
     }
-    single(word)
+    single(word, dialect)
 }
 
 /// A type that is not a collection.
-fn single(word: &str) -> Option<DataType> {
-    if let Some(found) = value(&TYPES, word) {
+fn single(word: &str, dialect: Dialect) -> Option<DataType> {
+    if let Some(found) = primitive(word, dialect) {
         return Some(found);
     }
     let id = |prefix: &str| Some(SymbolId::new(canonical(word.strip_prefix(prefix)?)?));
@@ -72,8 +80,16 @@ fn single(word: &str) -> Option<DataType> {
         Some(DataType::Struct(id))
     } else if let Some(id) = id("enum=") {
         Some(DataType::Enum(id))
+    } else if let Some(id) = id("object=") {
+        Some(DataType::Object(id))
+    } else if !dialect.engine() {
+        None
+    } else if let Some(id) = id("weak=") {
+        Some(DataType::Weak(id))
+    } else if let Some(id) = id("stored=") {
+        Some(DataType::Stored(id))
     } else {
-        id("object=").map(DataType::Object)
+        Builtin::of_word(word).map(DataType::Builtin)
     }
 }
 
@@ -102,7 +118,19 @@ pub(super) fn write_body(held: &Literal, out: &mut String) {
         Literal::Text(text) => quote(text, out),
         Literal::Float(_) | Literal::Integer(_) | Literal::Boolean(_) => out.push_str(&held.text()),
         Literal::Absent(_) => out.push_str("none"),
-        Literal::Null(_) => out.push_str("null"),
+        Literal::Null(_) | Literal::Released(_) | Literal::Builtin(_, Parts::Nothing) => {
+            out.push_str("null");
+        }
+        Literal::Stored { uid, path, .. } => {
+            quote(uid, out);
+            out.push(' ');
+            quote(path, out);
+        }
+        Literal::Builtin(_, Parts::Text(text)) => quote(text, out),
+        Literal::Builtin(_, Parts::Reals(held)) => {
+            numbers(held.iter().map(|held| held.get()), out);
+        }
+        Literal::Builtin(_, Parts::Wholes(held)) => numbers(held.iter(), out),
         Literal::Case { case, .. } => {
             out.push('@');
             out.push_str(&case.number().to_string());
@@ -136,6 +164,15 @@ pub(super) fn write_body(held: &Literal, out: &mut String) {
             out.push_str(" ]");
         }
     }
+}
+
+fn numbers(held: impl Iterator<Item = impl ToString>, out: &mut String) {
+    out.push('(');
+    for held in held {
+        out.push(' ');
+        out.push_str(&held.to_string());
+    }
+    out.push_str(" )");
 }
 
 /// Append the type of `held` and then its value.
@@ -179,6 +216,21 @@ fn next<'a>(line: &mut Line<'a>) -> Result<Token<'a>, FormatError> {
     }
 }
 
+/// Exactly `count` numbers and the parenthesis that closes them.
+fn parts<T>(
+    line: &mut Line<'_>,
+    count: usize,
+    read: impl Fn(&str) -> Option<T>,
+) -> Result<Box<[T]>, FormatError> {
+    let mut held = Vec::new();
+    for _ in 0..count {
+        let word = line.word()?;
+        held.push(read(word).ok_or(line.fail(Problem::Malformed))?);
+    }
+    line.keyword(")")?;
+    Ok(held.into_boxed_slice())
+}
+
 struct Reader {
     dialect: Dialect,
 }
@@ -198,6 +250,13 @@ impl Reader {
             (Token::Text(text), DataType::Text) => {
                 return Literal::parse(ty, &text).map_err(|_| malformed);
             }
+            (Token::Text(text), DataType::Builtin(of)) if of.form() == Form::Text => {
+                return Ok(Literal::Builtin(of, Parts::Text(text.into())));
+            }
+            (Token::Text(uid), DataType::Stored(of)) => {
+                let (uid, path) = (uid.into(), line.text()?.into());
+                return Ok(Literal::Stored { of, uid, path });
+            }
             (Token::Word("none"), DataType::Text) if self.dialect.extended() => {
                 return Ok(Literal::Absent(ty));
             }
@@ -214,6 +273,19 @@ impl Reader {
             }
             DataType::Object(class) if word == "null" => Ok(Literal::Null(class)),
             DataType::Object(_) => Err(malformed),
+            DataType::Weak(class) if word == "null" => Ok(Literal::Released(class)),
+            DataType::Builtin(of) if word == "null" => Ok(Literal::Builtin(of, Parts::Nothing)),
+            DataType::Builtin(of) if word == "(" => {
+                let names = of.components().len();
+                let parts = match of.form() {
+                    Form::Reals(_) => Parts::Reals(parts(line, names, |word| {
+                        word.parse().ok().and_then(Float::new)
+                    })?),
+                    Form::Wholes(_) => Parts::Wholes(parts(line, names, |word| word.parse().ok())?),
+                    Form::Text | Form::Handle => return Err(malformed),
+                };
+                Ok(Literal::Builtin(of, parts))
+            }
             DataType::Enum(of) => {
                 let case = word.strip_prefix('@').and_then(canonical);
                 let case = SymbolId::new(case.ok_or(malformed)?);

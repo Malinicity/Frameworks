@@ -2,10 +2,13 @@
 //! to the one node that stands for it, so a copy of that node takes a copy of
 //! the body, declared and placed in the same step.
 
+use super::plan::Draft;
 use super::removal::{Renamed, remap};
 use super::{Authoring, StructureError};
 use crate::document::GraphId;
-use crate::graph::{Fragment, FramePaste, GraphError, Kind, NodeId, Pin, Position, Wire};
+use crate::graph::{
+    Fragment, FramePaste, GraphError, Kind, NodeId, NodeTemplate, Pin, Position, Wire,
+};
 
 impl Authoring {
     /// Whether a node of `kind` stands for a collapsed graph.
@@ -60,12 +63,26 @@ impl Authoring {
                 Wire::Inserted(to, pin(to, input)),
             )
         });
+        let links = links.collect();
+        let frames = FramePaste::of(fragment, position)?;
+        self.insert_copies(graph, draft, templates, links, frames)
+    }
+
+    /// Commit `draft` with `templates` added to `graph`, and give the nodes.
+    pub(super) fn insert_copies(
+        &mut self,
+        graph: GraphId,
+        mut draft: Draft,
+        templates: Vec<NodeTemplate>,
+        links: Vec<(Wire, Wire)>,
+        frames: FramePaste,
+    ) -> Result<Vec<NodeId>, StructureError> {
         let session = self.session(graph).ok_or(GraphError::StaleRevision)?;
         let before: Vec<NodeId> = session.graph().nodes().map(|node| node.id()).collect();
         let rewrite = draft.rewrite(graph)?;
         rewrite.insert = templates;
-        rewrite.connect = links.collect();
-        rewrite.frames = FramePaste::of(fragment, position)?;
+        rewrite.connect = links;
+        rewrite.frames = frames;
         let plan = self.consequences(draft)?;
         self.commit(plan)?;
         let session = self.session(graph).ok_or(GraphError::StaleRevision)?;

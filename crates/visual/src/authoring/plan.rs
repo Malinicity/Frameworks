@@ -15,7 +15,7 @@ use super::history::Change;
 use super::{Authoring, HISTORY_RESERVE, NODE_RESERVE, Slot, StructureError};
 use crate::document::Problem;
 use crate::document::{GraphId, MAX_GRAPHS, NamedGraph};
-use crate::graph::{GraphError, NodeId, Session, Staged, SymbolId};
+use crate::graph::{GraphError, Literal, NodeId, Session, Staged, SymbolId};
 use crate::semantic::Symbols;
 use std::sync::Arc;
 
@@ -39,6 +39,15 @@ pub struct Impact {
     pub overrides: usize,
     /// Variables, ports and fields left with a type that is no longer declared.
     pub types: usize,
+}
+
+/// A value of a table that a change takes away.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Cell {
+    pub table: Box<str>,
+    pub row: Box<str>,
+    pub field: Box<str>,
+    pub value: Literal,
 }
 
 impl Impact {
@@ -67,6 +76,7 @@ pub struct Plan {
     instance: Arc<()>,
     stamp: u64,
     impact: Impact,
+    cells: Vec<Cell>,
     draft: Draft,
 }
 
@@ -74,20 +84,34 @@ impl Plan {
     pub const fn impact(&self) -> Impact {
         self.impact
     }
+
+    /// What the tables of the document lose, value by value.
+    pub fn cells(&self) -> &[Cell] {
+        &self.cells
+    }
 }
 
 impl Authoring {
     /// Prepare `refactor` against the document as it is now. Changes nothing.
     pub fn plan(&self, refactor: &Refactor) -> Result<Plan, StructureError> {
+        if refactor
+            .graph()
+            .is_some_and(|graph| self.is_borrowed(graph))
+        {
+            return Err(StructureError::DeclaredElsewhere);
+        }
         let draft = match refactor {
             Refactor::CreateVariable { scope, ty } => self.create_variable(*scope, *ty)?,
+            Refactor::CreateConstant(ty) => self.create_constant(*ty)?,
             Refactor::RenameVariable { id, name } => self.rename_variable(*id, name)?,
             Refactor::RetypeVariable { id, ty } => self.retype_variable(*id, *ty)?,
             Refactor::SetDefault { id, value } => self.set_default(*id, value)?,
             Refactor::SetAccess { id, access } => self.set_access(*id, *access)?,
+            Refactor::SetExport { id, export } => self.set_export(*id, export.as_deref())?,
             Refactor::DeleteVariable(id) => self.delete_variable(*id)?,
             Refactor::DuplicateVariable(id) => self.duplicate_variable(*id)?,
             Refactor::CreateFunction => self.create_function()?,
+            Refactor::Construct(class) => self.construct(*class)?,
             Refactor::DeleteFunction(id) => self.delete_function(*id)?,
             Refactor::DuplicateFunction(id) => self.duplicate_function(*id)?,
             Refactor::SetSignature {
@@ -102,8 +126,17 @@ impl Authoring {
             } => self.promote(*graph, *endpoint, *output)?,
             Refactor::CreateStructure => self.create_structure()?,
             Refactor::CreateEnumeration => self.create_enumeration()?,
+            Refactor::CreateTable(of) => self.create_table(*of)?,
+            Refactor::CreateTimeline(owner) => self.create_timeline(*owner)?,
+            Refactor::SetContent { id, what } => self.set_content(*id, what)?,
             Refactor::CreateSignal { owner } => self.create_signal(*owner)?,
             Refactor::CreateClass => self.create_class()?,
+            Refactor::CreateInterface => self.create_interface()?,
+            Refactor::Implement {
+                class,
+                interface,
+                has,
+            } => self.implement(*class, *interface, *has)?,
             Refactor::CreateMacro => self.create_macro()?,
             Refactor::Adopt(merged) => self.adopt(merged)?,
             Refactor::Rename { id, name } => self.rename_declaration(*id, name)?,
@@ -120,12 +153,39 @@ impl Authoring {
             Refactor::SetVisibility { id, visibility } => self.set_visibility(*id, *visibility)?,
             Refactor::SetOwner { id, owner } => self.set_owner(*id, *owner)?,
             Refactor::Reparent { class, base } => self.reparent(*class, *base)?,
+            Refactor::SetAbstract { class, is_abstract } => {
+                self.set_abstract(*class, *is_abstract)?
+            }
+            Refactor::SetStart {
+                class,
+                member,
+                value,
+            } => self.set_start(*class, *member, value.as_ref())?,
+            Refactor::Configure(settings) => self.configure(settings)?,
+            Refactor::Extend { class, base } => self.extend(*class, base)?,
             Refactor::SetOverride { function, target } => self.set_override(*function, *target)?,
+            Refactor::Override { class, inherited } => {
+                self.override_inherited(*class, inherited)?
+            }
             Refactor::Import {
                 document,
                 symbol,
                 name,
-            } => self.import_class(*document, *symbol, name)?,
+            } => self.import_class(*document, Some(*symbol), name)?,
+            Refactor::ImportLibrary { document, name } => {
+                self.import_class(*document, None, name)?
+            }
+            Refactor::Borrow(loans) => self.borrow(loans)?,
+            Refactor::Replace { graph, node, kind } => self.replace(*graph, *node, *kind)?,
+            Refactor::Place(wanted) => self.place_asset(wanted)?,
+            Refactor::Derive { name, base } => self.derive_class(name, base)?,
+            Refactor::Take(offer) => self.take_native(offer)?,
+            Refactor::Use(wanted) => self.use_native(wanted)?,
+            Refactor::UpdateNatives(offers) => self.update_natives(offers)?,
+            Refactor::Declare(native) => self.state(*native)?,
+            Refactor::SetReceiver { id, receiver } => self.set_receiver(*id, *receiver)?,
+            Refactor::SetDispatch { id, dispatch } => self.set_dispatch(*id, *dispatch)?,
+            Refactor::SetRemote { id, remote } => self.set_remote(*id, *remote)?,
             Refactor::SetPurity { id, purity } => self.set_purity(*id, *purity)?,
             Refactor::UpdateImport { id, interface } => self.update_import(*id, interface)?,
             Refactor::Extract { graph, nodes, into } => self.extract(*graph, nodes, *into)?,

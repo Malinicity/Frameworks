@@ -1,0 +1,130 @@
+//! All the documents of a project as one program.
+
+use super::support::{Fixture, Made, Outcome};
+use compiler::{Generated, Input, Origin, Reason, Refusal, compile};
+use visual::authoring::{Authoring, Refactor};
+use visual::graph::SymbolId;
+use visual::semantic::Settings;
+
+/// A document with one free function and the library `name`.
+fn part(document: u128, name: Option<&str>) -> Made<Fixture> {
+    let mut fixture = Fixture::new(document)?;
+    fixture.function("work", Vec::new(), Vec::new())?;
+    configure(&mut fixture, name, false)?;
+    Ok(fixture)
+}
+
+fn configure(fixture: &mut Fixture, name: Option<&str>, excluded: bool) -> Outcome {
+    let settings = Settings {
+        library: name.map(Box::from),
+        excluded,
+        ..Settings::default()
+    };
+    if fixture.authoring.symbols().settings != settings {
+        fixture.commit(&Refactor::Configure(settings))?;
+    }
+    Ok(())
+}
+
+fn built(parts: &[&Fixture]) -> Result<Generated, Refusal> {
+    let documents = parts.iter().map(|part| &part.authoring);
+    compile(&Input::project(documents)?)
+}
+
+/// Import `class` of `from`.
+fn import(fixture: &mut Fixture, from: &Authoring, class: SymbolId, name: &str) -> Outcome {
+    fixture.declare(&Refactor::Import {
+        document: from.id(),
+        symbol: class,
+        name: name.into(),
+    })?;
+    Ok(())
+}
+
+fn exported(generated: &Generated) -> Vec<String> {
+    let facade = generated
+        .files
+        .iter()
+        .find(|file| file.path == "src/facade.rs");
+    let lines = facade.into_iter().flat_map(|file| file.text.lines());
+    let named = lines.filter(|line| line.starts_with("#[class("));
+    named.map(String::from).collect()
+}
+
+#[test]
+fn every_document_shows_its_functions_whatever_the_order() -> Outcome {
+    let (one, two) = (part(1, None)?, part(2, Some("Combat"))?);
+    let mut quiet = Fixture::new(3)?;
+    quiet.class("Shield")?;
+    let first = built(&[&one, &two, &quiet])?;
+    let again = built(&[&quiet, &two, &one])?;
+    assert_eq!(first.identity(), again.identity());
+    assert_eq!(first.documents, [1, 2, 3]);
+    assert_eq!(
+        exported(&first),
+        [
+            "#[class(init, base=RefCounted)]",
+            "#[class(init, base=RefCounted, rename=Combat)]",
+        ],
+        "a document with nothing to show has no class for it"
+    );
+    Ok(())
+}
+
+#[test]
+fn documents_that_refer_to_each_other_build_together() -> Outcome {
+    let mut one = Fixture::new(1)?;
+    let hero = one.class("Hero")?;
+    let mut two = Fixture::new(2)?;
+    let villain = two.class("Villain")?;
+    let mut three = Fixture::new(3)?;
+    let judge = three.class("Judge")?;
+    import(&mut two, &one.authoring, hero, "Hero")?;
+    import(&mut three, &two.authoring, villain, "Villain")?;
+    import(&mut one, &three.authoring, judge, "Judge")?;
+    let built = built(&[&one, &two, &three])?;
+    let classes = built
+        .files
+        .iter()
+        .find(|file| file.path == "src/classes.rs");
+    let classes = classes.ok_or("no classes")?;
+    for name in ["Hero", "Villain", "Judge"] {
+        assert!(classes.text.contains(name), "{name}");
+    }
+    let alone = Input::project([&one.authoring, &two.authoring]);
+    assert_eq!(
+        alone.err().map(|found| found.reason),
+        Some(Reason::MissingDocument)
+    );
+    Ok(())
+}
+
+#[test]
+fn an_excluded_document_is_left_out_unless_another_needs_it() -> Outcome {
+    let one = part(1, Some("First"))?;
+    let mut two = part(2, Some("Second"))?;
+    let class = two.class("Villain")?;
+    configure(&mut two, Some("Second"), true)?;
+    assert_eq!(built(&[&one, &two])?.documents, [1]);
+    let mut needs = part(3, Some("Third"))?;
+    import(&mut needs, &two.authoring, class, "Villain")?;
+    let refused = built(&[&one, &two, &needs]).err().ok_or("admitted")?;
+    assert_eq!(refused.reason, Reason::ExcludedDocument);
+    assert_eq!(refused.origin.map(|at| at.document()), Some(3));
+    Ok(())
+}
+
+#[test]
+fn two_of_one_name_or_one_identity_are_refused_with_both_places() -> Outcome {
+    let refused = built(&[&part(1, None)?, &part(2, None)?]);
+    let refused = refused.err().ok_or("admitted")?;
+    let places = [refused.origin, refused.others.first().cloned()];
+    let places = places.map(|held| held.as_ref().map(Origin::document));
+    assert_eq!(places, [Some(2), Some(1)]);
+    let refused = built(&[&part(7, Some("First"))?, &part(7, Some("Second"))?]);
+    assert_eq!(
+        refused.err().map(|found| found.reason),
+        Some(Reason::RepeatedDocument)
+    );
+    Ok(())
+}

@@ -67,7 +67,14 @@ pub enum StructureError {
     MacroGraph,
     OwnsCollapsed,
     IncompatibleOverride,
+    UnsuitedClass,
     InvalidImport,
+    DeclaredElsewhere,
+    NeedsImport,
+    /// A table or a timeline is used, and they stay in their document.
+    KeptHere,
+    Unavailable,
+    SeveralResults,
     Selection(SelectionError),
     Merge(crate::document::MergeError),
     /// A document offered in place of this one could not be opened.
@@ -92,7 +99,23 @@ impl StructureError {
             Self::IncompatibleOverride => {
                 "A function overrides an inherited, non-private function with the same name, parameter types and result types."
             }
+            Self::UnsuitedClass => {
+                "The objects of this interface extend an engine class that this class does not."
+            }
+            Self::DeclaredElsewhere => {
+                "That is declared by the engine or by another document. Change it there."
+            }
+            Self::NeedsImport => {
+                "That uses functions or members this document does not have. Import what they belong to first."
+            }
+            Self::KeptHere => {
+                "That uses a table or a timeline, which other documents reach only through a function of this one."
+            }
             Self::InvalidImport => "That class is declared here or is already imported.",
+            Self::Unavailable => {
+                "A type of that member cannot be stated here. Refresh the project catalog."
+            }
+            Self::SeveralResults => "A function called by its name gives at most one result.",
             Self::Selection(error) => error.message(),
             Self::Merge(error) => error.message(),
             Self::Candidate(problem) => problem.message(),

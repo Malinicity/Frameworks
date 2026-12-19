@@ -3,22 +3,31 @@
 //! A literal always states its type, including the absence of a value. It is
 //! authoring data, never evaluated here.
 
-use super::{DataType, Element, Key, SymbolId};
+use super::{Builtin, DataType, Element, Key, Parts, SymbolId};
 use std::cmp::Ordering;
 
-/// A finite `f32`, compared and stored by its bits so that equal values
+/// A finite `f64`, compared and stored by its bits so that equal values
 /// serialize to equal bytes. Negative zero keeps its sign.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct Float(u32);
+pub struct Float(u64);
 
 impl Float {
+    pub const ZERO: Self = Self(0.0_f64.to_bits());
+    pub const ONE: Self = Self(1.0_f64.to_bits());
+    pub const FIVE: Self = Self(5.0_f64.to_bits());
+
     /// `None` for NaN and the infinities, which no document holds.
-    pub fn new(value: f32) -> Option<Self> {
+    pub fn new(value: f64) -> Option<Self> {
         value.is_finite().then_some(Self(value.to_bits()))
     }
 
-    pub const fn get(self) -> f32 {
-        f32::from_bits(self.0)
+    pub const fn get(self) -> f64 {
+        f64::from_bits(self.0)
+    }
+
+    /// Whether the nearest single-precision number is finite too.
+    pub fn is_single(self) -> bool {
+        (self.get() as f32).is_finite()
     }
 }
 
@@ -39,6 +48,16 @@ pub enum Literal {
     Absent(DataType),
     /// The explicit null reference of a class.
     Null(SymbolId),
+    /// The weak reference of a class that names no object.
+    Released(SymbolId),
+    /// Where a resource of the class is stored. Both are empty for none.
+    Stored {
+        of: SymbolId,
+        uid: Box<str>,
+        path: Box<str>,
+    },
+    /// A value of an engine type.
+    Builtin(Builtin, Parts),
     /// One case of an enumeration.
     Case {
         of: SymbolId,
@@ -79,6 +98,8 @@ pub enum LiteralError {
     Mismatch,
     /// Keys, items or fields are repeated or not in canonical order.
     Order,
+    /// The parts of an engine value are not the ones its type has.
+    Parts,
     /// Only primitive values are read from a single line of text.
     Structured,
 }
@@ -94,7 +115,10 @@ impl LiteralError {
             Self::TooLarge => "A value holds at most 4096 elements.",
             Self::Mismatch => "A value inside does not have the declared type.",
             Self::Order => "Keys and fields must be unique.",
-            Self::Structured => "This type is not written as a single value.",
+            Self::Parts => {
+                "An engine value has the wrong number of parts, or one the engine cannot hold."
+            }
+            Self::Structured => "Write it in the form it is shown, such as (1, 2) or [1, 2].",
         }
     }
 }
@@ -106,6 +130,16 @@ pub fn key_order(first: &Literal, second: &Literal) -> Option<Ordering> {
         (Literal::Boolean(a), Literal::Boolean(b)) => Some(a.cmp(b)),
         (Literal::Text(a), Literal::Text(b)) => Some(a.cmp(b)),
         (Literal::Case { case: a, .. }, Literal::Case { case: b, .. }) => Some(a.cmp(b)),
+        (Literal::Builtin(a, Parts::Text(one)), Literal::Builtin(b, Parts::Text(other)))
+            if a == b =>
+        {
+            Some(one.cmp(other))
+        }
+        (Literal::Builtin(a, Parts::Wholes(one)), Literal::Builtin(b, Parts::Wholes(other)))
+            if a == b =>
+        {
+            Some(one.cmp(other))
+        }
         _ => None,
     }
 }
@@ -137,6 +171,13 @@ impl Literal {
                 fields: Box::default(),
             },
             DataType::Enum(_) | DataType::Object(_) => Self::Absent(ty),
+            DataType::Weak(of) => Self::Released(of),
+            DataType::Stored(of) => Self::Stored {
+                of,
+                uid: Box::default(),
+                path: Box::default(),
+            },
+            DataType::Builtin(of) => Self::Builtin(of, of.start()),
             DataType::List(of) => Self::List {
                 of,
                 items: Box::default(),
@@ -157,9 +198,19 @@ impl Literal {
     pub fn renamed(&self, rename: &impl Fn(SymbolId) -> SymbolId) -> Self {
         let inner = |items: &[Self]| items.iter().map(|item| item.renamed(rename)).collect();
         match self {
-            Self::Float(_) | Self::Integer(_) | Self::Boolean(_) | Self::Text(_) => self.clone(),
+            Self::Float(_)
+            | Self::Integer(_)
+            | Self::Boolean(_)
+            | Self::Text(_)
+            | Self::Builtin(..) => self.clone(),
             Self::Absent(ty) => Self::Absent(ty.renamed(rename)),
             Self::Null(class) => Self::Null(rename(*class)),
+            Self::Released(class) => Self::Released(rename(*class)),
+            Self::Stored { of, uid, path } => Self::Stored {
+                of: rename(*of),
+                uid: uid.clone(),
+                path: path.clone(),
+            },
             Self::Case { of, case } => Self::Case {
                 of: rename(*of),
                 case: rename(*case),
@@ -202,6 +253,9 @@ impl Literal {
             Self::Text(_) => DataType::Text,
             Self::Absent(ty) => *ty,
             Self::Null(class) => DataType::Object(*class),
+            Self::Released(class) => DataType::Weak(*class),
+            Self::Stored { of, .. } => DataType::Stored(*of),
+            Self::Builtin(of, _) => DataType::Builtin(*of),
             Self::Case { of, .. } => DataType::Enum(*of),
             Self::Record { of, .. } => DataType::Struct(*of),
             Self::List { of, .. } => DataType::List(*of),
@@ -210,16 +264,25 @@ impl Literal {
         }
     }
 
+    /// Whether this value, or anything inside it, is of a type that `test`
+    /// admits.
+    pub(crate) fn has_type(&self, test: &impl Fn(DataType) -> bool) -> bool {
+        let inside = |items: &[Self]| items.iter().any(|held| held.has_type(test));
+        test(self.data_type())
+            || match self {
+                Self::Record { fields, .. } => fields.iter().any(|(_, held)| held.has_type(test)),
+                Self::List { items, .. } | Self::Set { items, .. } => inside(items),
+                Self::Map { entries, .. } => entries
+                    .iter()
+                    .any(|(at, held)| at.has_type(test) || held.has_type(test)),
+                _ => false,
+            }
+    }
+
     /// Whether this value, or anything inside it, is a collection that holds
     /// collections.
     pub(crate) fn nests(&self) -> bool {
-        let here = self.data_type().nests();
-        match self {
-            Self::Record { fields, .. } => fields.iter().any(|(_, held)| held.nests()),
-            Self::List { items, .. } => here || items.iter().any(Self::nests),
-            Self::Map { entries, .. } => here || entries.iter().any(|(_, held)| held.nests()),
-            _ => here,
-        }
+        self.has_type(&DataType::nests)
     }
 
     /// Whether this is a primitive value, which every schema can hold.
@@ -249,7 +312,14 @@ impl Literal {
             | Self::Boolean(_)
             | Self::Absent(_)
             | Self::Null(_)
+            | Self::Released(_)
             | Self::Case { .. } => Ok(()),
+            Self::Stored { uid, path, .. } => {
+                admit_text(uid)?;
+                admit_text(path)
+            }
+            Self::Builtin(of, parts) if of.admits(parts) => Ok(()),
+            Self::Builtin(..) => Err(LiteralError::Parts),
             Self::Record { fields, .. } => {
                 if !fields.is_sorted_by(|(a, _), (b, _)| a < b) {
                     return Err(LiteralError::Order);
@@ -345,6 +415,19 @@ impl Literal {
             Self::Boolean(value) => value.to_string(),
             Self::Text(value) => String::from(&**value),
             _ => String::new(),
+        }
+    }
+
+    /// What tells one value from another at a glance. A value made of
+    /// declarations gives nothing: their names are not known here.
+    pub fn brief(&self) -> String {
+        match self {
+            Self::Null(_) | Self::Released(_) => String::from("null"),
+            Self::Stored { uid, path, .. } => {
+                String::from(if path.is_empty() { &**uid } else { &**path })
+            }
+            Self::Builtin(_, parts) => parts.text(),
+            other => other.text(),
         }
     }
 }

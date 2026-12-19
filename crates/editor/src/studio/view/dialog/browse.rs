@@ -1,0 +1,130 @@
+//! The integrated file chooser.
+
+use super::{LIST_HEIGHT, card, file, primary, secondary};
+use crate::access::button;
+use crate::studio::Message;
+use crate::studio::files::{Action, Browser, NAME_ID, Purpose};
+use crate::theme;
+use iced::widget::{column, container, row, scrollable, space, text, text_input};
+use iced::{Element, Fill};
+
+pub(super) fn browse(browser: &Browser) -> Element<'_, Message> {
+    let (title, accept, label) = match browser.purpose() {
+        Purpose::Open => ("Open document", "Open", "File name"),
+        Purpose::Compare { .. } => ("Compare with a file", "Compare", "File name"),
+        Purpose::Project => (
+            "New project",
+            "Use folder",
+            "New folder, or empty for this one",
+        ),
+        Purpose::Rows { .. } => ("Import rows", "Read", "File name"),
+        Purpose::Save { .. } => ("Save document as", "Save", "File name"),
+    };
+    let idle = !browser.busy();
+    let choose = |entry: &crate::studio::files::Entry, label: &str| {
+        let mut content = row![].spacing(8);
+        content = content.push(
+            text(if entry.folder { "›" } else { "◇" })
+                .size(12)
+                .width(12)
+                .color(theme::colors().accent),
+        );
+        button(content.push(text(label.to_owned()).size(12)))
+            .width(Fill)
+            .padding([5, 8])
+            .style(if !entry.folder && entry.name == browser.name() {
+                theme::selected
+            } else {
+                theme::flat
+            })
+            .on_press_maybe(idle.then(|| file(Action::Choose(entry.clone()))))
+    };
+    let up = button(text("›  ..").size(12))
+        .width(Fill)
+        .padding([5, 8])
+        .style(theme::flat)
+        .on_press_maybe(idle.then(|| {
+            file(Action::Choose(crate::studio::files::Entry {
+                folder: true,
+                name: String::from(".."),
+            }))
+        }));
+    let mut rows = column![up].spacing(1);
+    let folders = browser.purpose() == Purpose::Project;
+    for entry in browser
+        .entries()
+        .iter()
+        .filter(|held| held.folder || !folders)
+    {
+        rows = rows.push(choose(entry, &entry.name));
+    }
+    let mut body = column![
+        row![
+            crate::access::field(
+                "Folder",
+                text_input("Folder", browser.location())
+                    .size(12)
+                    .padding(7)
+                    .on_input(|value| file(Action::Location(value)))
+                    .on_submit(file(Action::Go))
+            ),
+            secondary("Go", idle.then(|| file(Action::Go))),
+        ]
+        .spacing(8),
+        container(scrollable(rows).height(Fill).width(Fill))
+            .height(LIST_HEIGHT)
+            .padding(4)
+            .style(|_| theme::surface(theme::colors().dock)),
+        crate::access::field(
+            label,
+            text_input(label, browser.name())
+                .id(NAME_ID)
+                .size(13)
+                .padding(8)
+                .on_input(|value| file(Action::Name(value)))
+                .on_submit(file(Action::Submit))
+        ),
+    ]
+    .spacing(10);
+    let (more, unreadable) = browser.omitted();
+    if more > 0 {
+        let note = row![
+            text(more).size(11),
+            text("more entries are not listed. Type a file name to open one of them.")
+                .size(11)
+                .color(theme::colors().muted),
+        ];
+        body = body.push(note.spacing(5).wrap());
+    }
+    if unreadable > 0 {
+        let note = row![
+            text(unreadable).size(11),
+            text("entries in this folder could not be read.")
+                .size(11)
+                .color(theme::colors().muted),
+        ];
+        body = body.push(note.spacing(5).wrap());
+    }
+    if let Some((error, at)) = browser.error() {
+        let mut notice = row![text(error).size(12).color(theme::colors().red)].spacing(6);
+        if let Some(number) = at {
+            notice = notice.push(text("Line").size(12).color(theme::colors().red));
+            notice = notice.push(text(number).size(12).color(theme::colors().red));
+        }
+        body = body.push(notice.wrap());
+    }
+    if browser.busy() {
+        body = body.push(text("Reading…").size(12).color(theme::colors().muted));
+    }
+    card(
+        title,
+        body.push(
+            row![
+                space::horizontal(),
+                secondary("Cancel", Some(file(Action::Cancel))),
+                primary(accept, idle.then(|| file(Action::Submit))),
+            ]
+            .spacing(8),
+        ),
+    )
+}

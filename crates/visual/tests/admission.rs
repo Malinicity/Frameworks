@@ -273,6 +273,7 @@ fn with_default(default: Literal) -> DocumentData {
         access: Access::ReadWrite,
         scope: Scope::Member,
         visibility: Visibility::Public,
+        export: None,
     });
     data
 }
@@ -340,8 +341,8 @@ fn a_port_default_is_admitted_like_any_other_value() -> Outcome {
 #[test]
 fn numeric_extremes_and_negative_zero_round_trip_exactly() -> Outcome {
     let negative_zero = Float::new(-0.0).ok_or(Failure("finite"))?;
-    let largest = Float::new(f32::MAX).ok_or(Failure("finite"))?;
-    let smallest = Float::new(f32::from_bits(1)).ok_or(Failure("finite"))?;
+    let largest = Float::new(f64::MAX).ok_or(Failure("finite"))?;
+    let smallest = Float::new(f64::from_bits(1)).ok_or(Failure("finite"))?;
     for value in [
         Literal::Integer(i64::MIN),
         Literal::Integer(i64::MAX),
@@ -352,8 +353,8 @@ fn numeric_extremes_and_negative_zero_round_trip_exactly() -> Outcome {
         let data = with_default(value);
         assert_eq!(read(&written(&data)?)?, data);
     }
-    assert!(Float::new(f32::NAN).is_none());
-    assert!(Float::new(f32::INFINITY).is_none());
+    assert!(Float::new(f64::NAN).is_none());
+    assert!(Float::new(f64::INFINITY).is_none());
     Ok(())
 }
 

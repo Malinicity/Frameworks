@@ -1,8 +1,10 @@
 //! The changes to a document's declarations that can be planned.
 
+use crate::authoring::{Loans, Placing, Use, Whose};
+use crate::catalog::Offer;
 use crate::document::{DocumentData, DocumentId, GraphId};
 use crate::graph::{DataType, Endpoint, Kind, Literal, NodeId, SymbolId};
-use crate::semantic::{Access, Carries, Scope, Visibility};
+use crate::semantic::{Access, Carries, Exported, Held, Scope, Settings, Visibility};
 
 /// A parameter, result or field as an editor proposes it. `id` names the port
 /// it continues; `None` declares a new one.
@@ -45,6 +47,8 @@ pub enum Refactor {
         scope: Scope,
         ty: DataType,
     },
+    /// A value of the document, the same wherever it is read.
+    CreateConstant(DataType),
     RenameVariable {
         id: SymbolId,
         name: String,
@@ -62,9 +66,16 @@ pub enum Refactor {
         id: SymbolId,
         access: Access,
     },
+    /// Shows a member of a class in Godot, or stops showing it.
+    SetExport {
+        id: SymbolId,
+        export: Option<Box<Exported>>,
+    },
     DeleteVariable(SymbolId),
     DuplicateVariable(SymbolId),
     CreateFunction,
+    /// Give a class the function that makes it what it is.
+    Construct(SymbolId),
     DeleteFunction(SymbolId),
     DuplicateFunction(SymbolId),
     SetSignature {
@@ -80,11 +91,21 @@ pub enum Refactor {
         output: bool,
     },
     CreateStructure,
+    /// A table of rows of the structure.
+    CreateTable(SymbolId),
+    /// A timeline that each object of the class has.
+    CreateTimeline(SymbolId),
+    /// Other rows for a table, or other tracks and keys for a timeline.
+    SetContent {
+        id: SymbolId,
+        what: Box<Held>,
+    },
     CreateEnumeration,
     CreateSignal {
         owner: Option<SymbolId>,
     },
     CreateClass,
+    CreateInterface,
     CreateMacro,
     /// Makes the document equal to a merged version of itself.
     Adopt(Box<DocumentData>),
@@ -130,20 +151,96 @@ pub enum Refactor {
         class: SymbolId,
         base: Option<SymbolId>,
     },
+    /// Say whether a class is only there to be inherited from.
+    SetAbstract {
+        class: SymbolId,
+        is_abstract: bool,
+    },
+    /// Say whether a class has an interface. It is given the functions it
+    /// lacks.
+    Implement {
+        class: SymbolId,
+        interface: SymbolId,
+        has: bool,
+    },
+    /// Give a variable a class inherits another beginning in it, or take back
+    /// the one it was given.
+    SetStart {
+        class: SymbolId,
+        member: SymbolId,
+        value: Option<Literal>,
+    },
+    /// State what the document is to the project it belongs to.
+    Configure(Settings),
+    /// Make a class extend one of the engine, taken in the same step.
+    Extend {
+        class: SymbolId,
+        base: Box<Offer>,
+    },
     SetOverride {
         function: SymbolId,
         target: Option<SymbolId>,
+    },
+    /// Give a class its own function in place of one it inherits.
+    Override {
+        class: SymbolId,
+        inherited: crate::authoring::Inherited,
     },
     /// Take the members of an imported class as that class offers them now.
     UpdateImport {
         id: SymbolId,
         interface: crate::authoring::Interface,
     },
+    /// Keep a class or a member of the engine.
+    Take(Box<Offer>),
+    /// Keep a member of the engine and place a node that uses it.
+    Use(Box<Use>),
+    /// Put a node that has a meaning in the place of one that has none.
+    Replace {
+        graph: GraphId,
+        node: NodeId,
+        kind: Kind,
+    },
+    /// Place the nodes that use something of the project.
+    Place(Box<Placing>),
+    /// A new class for what a scene is.
+    Derive {
+        name: String,
+        base: Whose,
+    },
+    /// Take the members of the engine again as a catalog states them now.
+    UpdateNatives(Vec<Offer>),
+    /// Adds a function to what the document knows of an object that is not its
+    /// own, with the signature its author gives it. It is called by its name.
+    Declare(SymbolId),
     /// Declare whether a function is called for its results alone.
     SetPurity {
         id: SymbolId,
         purity: crate::semantic::Purity,
     },
+    /// Declare whether a function of a class needs an instance of it.
+    SetReceiver {
+        id: SymbolId,
+        receiver: crate::semantic::Receiver,
+    },
+    /// Declare whether a script may put its own function in its place.
+    SetDispatch {
+        id: SymbolId,
+        dispatch: crate::semantic::Dispatch,
+    },
+    /// Say whether the games of others can ask for a function, and how.
+    SetRemote {
+        id: SymbolId,
+        remote: Option<crate::semantic::Remote>,
+    },
+    /// Take the functions of another document that belong to no class.
+    ImportLibrary {
+        document: DocumentId,
+        name: String,
+    },
+    /// Hold types or macros of another document, or take them again as they
+    /// are there now.
+    Borrow(Box<Loans>),
     Import {
         document: DocumentId,
         symbol: SymbolId,
@@ -180,4 +277,19 @@ pub enum Refactor {
         node: NodeId,
         kind: Kind,
     },
+}
+
+impl Refactor {
+    /// The graph whose nodes it changes, if it is about one.
+    pub(super) const fn graph(&self) -> Option<GraphId> {
+        match self {
+            Self::Promote { graph, .. }
+            | Self::Extract { graph, .. }
+            | Self::ExpandNode { graph, .. }
+            | Self::Split { graph, .. }
+            | Self::Recombine { graph, .. }
+            | Self::ReplaceNode { graph, .. } => Some(*graph),
+            _ => None,
+        }
+    }
 }

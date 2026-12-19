@@ -1,7 +1,7 @@
 //! Selections derived from the current one.
 
 use super::{Combine, Reach};
-use crate::studio::{Message, Studio};
+use crate::studio::{Message, RightTab, Studio};
 use visual::graph::{Edit, Endpoint, GraphError, Kind, NodeId, Pin, Position};
 
 type Outcome = Result<(), GraphError>;
@@ -84,5 +84,22 @@ fn removing_leaves_what_was_not_named() -> Outcome {
     studio.select_nodes(&[second, third], Combine::Remove);
     assert!(studio.selection.contains(&first));
     assert!(!studio.selection.contains(&second) && !studio.selection.contains(&third));
+    Ok(())
+}
+
+#[test]
+fn the_side_panel_begins_again_only_when_it_shows_another_thing() -> Outcome {
+    let (mut studio, [first, second, ..]) = line()?;
+    studio.select(Some(first));
+    let node = studio.beside();
+    studio.select(Some(first));
+    assert!(node == studio.beside());
+    studio.select(Some(second));
+    assert!(node != studio.beside());
+    // A node added from the Palette does not move the Palette.
+    studio.right = RightTab::Palette;
+    let palette = studio.beside();
+    studio.select(Some(first));
+    assert!(palette == studio.beside());
     Ok(())
 }

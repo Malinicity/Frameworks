@@ -8,29 +8,25 @@
 #[path = "../../compiler/tests/cases/corpus.rs"]
 mod corpus;
 mod engine;
+#[path = "export/pack.rs"]
+mod pack;
 #[path = "../../compiler/tests/cases/support.rs"]
 mod support;
 
 use builder::{Profile, Store, install};
 use compiler::{Generated, Origin};
 use engine::{generated, repository};
+use pack::{godot, presets, run, templates};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::atomic::AtomicBool;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use support::{Made, Outcome};
 
 const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"AOT export\"\nrun/main_scene=\"res://main.tscn\"\n";
 const SCENE: &str = "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n";
 const FIXTURE: &str = include_str!("export/export-consumer-main.gd");
-const PRESETS: &str = include_str!("export/export_presets.cfg");
-const VERSION: &str = "4.8.stable";
-
-fn godot() -> Made<PathBuf> {
-    let configured = std::env::var_os("GDRUST_GODOT_BIN").ok_or("GDRUST_GODOT_BIN is not set")?;
-    Ok(PathBuf::from(configured))
-}
 
 /// The precise operation called by WIDE, independently of the reported site.
 fn expected_wide() -> Made<Origin> {
@@ -108,82 +104,6 @@ fn fixture() -> Result<String, &'static str> {
         after,
     ]
     .concat())
-}
-
-fn presented(path: &Path) -> String {
-    let text = path.to_string_lossy().into_owned();
-    let text = text
-        .strip_prefix(r"\\?\")
-        .map_or(text.as_str(), |held| held);
-    text.replace('\\', "/")
-}
-
-/// The preset of the evidence with the templates of this machine.
-fn presets(templates: &Path) -> Made<String> {
-    let mut text = String::new();
-    let mut replaced = [0, 0];
-    for line in PRESETS.lines() {
-        let chosen = ["debug", "release"]
-            .into_iter()
-            .enumerate()
-            .find(|(_, kind)| line.starts_with(&["custom_template/", kind, "="].concat()));
-        match chosen {
-            Some((at, kind)) => {
-                let file = templates.join(["windows_", kind, "_x86_64.exe"].concat());
-                if !file.is_file() {
-                    return Err(["no export template ", &presented(&file)].concat().into());
-                }
-                text.extend(["custom_template/", kind, "=\"", &presented(&file), "\"\n"]);
-                if let Some(count) = replaced.get_mut(at) {
-                    *count += 1;
-                }
-            }
-            None => text.extend([line, "\n"]),
-        }
-    }
-    if replaced != [1, 1] {
-        return Err("the preset does not name each template once".into());
-    }
-    Ok(text)
-}
-
-fn templates() -> Made<PathBuf> {
-    let held = std::env::var_os("FRAMEWORKS_AOT_TEMPLATES")
-        .map_or_else(|| repository().join("target/templates"), PathBuf::from);
-    let version = fs::read_to_string(held.join("version.txt")).map_err(|_| {
-        "no export templates: put the official ones under target/templates or set FRAMEWORKS_AOT_TEMPLATES"
-    })?;
-    if version.trim() != VERSION {
-        return Err("the export templates are of another engine version".into());
-    }
-    Ok(held)
-}
-
-/// Run a program to its end within `limit`, everything it prints into `log`.
-fn run(command: &mut Command, log: &Path, limit: Duration) -> Made<Duration> {
-    let sink = fs::File::create(log)?;
-    let started = Instant::now();
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(sink.try_clone()?)
-        .stderr(sink)
-        .spawn()?;
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        if started.elapsed() > limit {
-            child.kill()?;
-            child.wait()?;
-            return Err(["no end in time, see ", &presented(log)].concat().into());
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    };
-    if !status.success() {
-        let text = fs::read_to_string(log)?;
-        return Err([&status.to_string(), "\n", &text].concat().into());
-    }
-    Ok(started.elapsed())
 }
 
 /// Every library in the exported folder.
@@ -279,6 +199,14 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
         fs::write(project.join("main.tscn"), SCENE)?;
         fs::write(project.join("main.gd"), fixture()?)?;
         fs::write(project.join("export_presets.cfg"), &presets)?;
+        // Where the tools of the editor go: neither listed nor exported.
+        let tools = project.join("frameworks_tools/1");
+        fs::create_dir_all(&tools)?;
+        fs::write(project.join("frameworks_tools/.gdignore"), "")?;
+        fs::copy(
+            other.generation.library(),
+            tools.join("frameworks_tools_1.dll"),
+        )?;
 
         let engine = |arguments: &[&str]| {
             let mut command = Command::new(godot()?);
@@ -301,6 +229,9 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
             return Err("the package does not hold exactly one library".into());
         };
         assert_eq!(fs::read(packed)?, made, "another library was packaged");
+        let pack = fs::read(game.with_extension("pck"))?;
+        let named = b"frameworks_tools";
+        assert!(!pack.windows(named.len()).any(|part| part == named));
 
         // The game has nothing of the project or the store to lean on.
         let away = root.join(name).join("project-away");

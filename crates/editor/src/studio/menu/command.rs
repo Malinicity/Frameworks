@@ -1,7 +1,8 @@
 //! What a menu entry or a shortcut can ask for, and the message it becomes.
 
 use crate::graph::{Arrangement, CameraAction};
-use crate::studio::build::Msg;
+use crate::studio::assets::Msg as Asset;
+use crate::studio::build::{Event, Msg};
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::files::{Action as FileAction, FileCommand as F, GraphCommand as GC};
 use crate::studio::menu::MenuKey;
@@ -53,9 +54,15 @@ pub enum Command {
     Delete,
     Rename,
     Validate,
+    SyncReference,
+    UpdateMembers,
+    Assets(crate::studio::assets::Sort),
+    OpenGodot,
+    Connection,
     Compile,
     Build,
     CancelBuild,
+    Export(builder::Profile),
     Run,
     StopRun,
     PauseRun,
@@ -70,7 +77,7 @@ pub enum Command {
     Minimap,
     Focus,
     Camera(CameraAction),
-    About,
+    Aid(crate::studio::help::Aid),
 }
 
 impl Command {
@@ -91,6 +98,8 @@ impl Command {
             Self::Extract(into) => selected.then_some(Message::Declare(Act::Extract(into))),
             Self::Expand => selected.then_some(Message::Declare(Act::Expand)),
             Self::Replace => selected.then_some(Message::Declare(Act::Replace)),
+            Self::Export(profile) => (!studio.build.building())
+                .then_some(Message::Build(Msg::Export(Event::Ask(profile)))),
             Self::Copy => selected.then_some(Message::Copy),
             Self::Cut => selected.then_some(Message::Cut),
             Self::Paste(position) => studio
@@ -172,6 +181,11 @@ impl Command {
             Self::Rename => (studio.selected().is_some() || studio.selected_frame.is_some())
                 .then_some(Message::BeginRename),
             Self::Validate => Some(Message::Validate),
+            Self::SyncReference => Some(Message::Reference(crate::studio::reference::Msg::Sync)),
+            Self::UpdateMembers => Some(Message::Reference(crate::studio::reference::Msg::Update)),
+            Self::Assets(sort) => Some(Message::Assets(Asset::Pick(sort))),
+            Self::Connection => Some(Message::Bridge(crate::studio::bridge::Msg::Settings)),
+            Self::OpenGodot => Some(Message::Assets(Asset::Open(None))),
             Self::Compile => Some(Message::Build(Msg::Compile)),
             Self::Build => Some(Message::Build(Msg::Build)),
             Self::CancelBuild => studio
@@ -207,7 +221,7 @@ impl Command {
             Self::Minimap => Some(Message::Minimap),
             Self::Focus => Some(Message::Focus),
             Self::Camera(action) => Some(Message::Camera(action)),
-            Self::About => Some(Message::About),
+            Self::Aid(aid) => Some(Message::Aid(aid)),
         }
     }
 }

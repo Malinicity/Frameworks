@@ -1,16 +1,72 @@
 //! Generated libraries, built by Cargo and loaded by the real engine.
 
+#[path = "engine/bridge.rs"]
+mod bridge;
+#[path = "engine/catalog.rs"]
+mod catalog;
+#[path = "engine/construct.rs"]
+mod construct;
 #[path = "../../compiler/tests/cases/corpus.rs"]
 mod corpus;
+#[path = "engine/costs.rs"]
+mod costs;
+#[path = "engine/defaults.rs"]
+mod defaults;
+#[path = "engine/desk.rs"]
+mod desk;
 mod engine;
+#[path = "engine/flow.rs"]
+mod flow;
+#[path = "engine/growth.rs"]
+mod growth;
+#[path = "engine/heirs.rs"]
+mod heirs;
+#[path = "engine/interface.rs"]
+mod interface;
+#[path = "engine/lasting.rs"]
+mod lasting;
 #[path = "engine/launch.rs"]
 mod launch;
+#[path = "engine/listeners.rs"]
+mod listeners;
+#[path = "engine/members.rs"]
+mod members;
+#[path = "engine/moving.rs"]
+mod moving;
+#[path = "engine/network.rs"]
+mod network;
 #[path = "../../compiler/tests/cases/owners.rs"]
 mod owners;
+#[path = "export/pack.rs"]
+mod pack;
+#[path = "engine/player.rs"]
+mod player;
+#[path = "engine/project.rs"]
+mod project;
+#[path = "engine/projectile.rs"]
+mod projectile;
+#[path = "engine/promises.rs"]
+mod promises;
+#[path = "engine/properties.rs"]
+mod properties;
+#[path = "engine/saving.rs"]
+mod saving;
+#[path = "engine/scripts.rs"]
+mod scripts;
+#[path = "engine/services.rs"]
+mod services;
 #[path = "../../compiler/tests/cases/support.rs"]
 mod support;
 #[path = "../../compiler/tests/cases/terms.rs"]
 mod terms;
+#[path = "engine/tools.rs"]
+mod tools;
+#[path = "engine/travel.rs"]
+mod travel;
+#[path = "engine/words.rs"]
+mod words;
+#[path = "engine/wrap.rs"]
+mod wrap;
 
 use engine::{generated, repository};
 use launch::{godot, prepare};
@@ -401,7 +457,7 @@ func _initialize():
 	print("NULL ", caller.ask(), " ", Functions.fault_kind())
 	var plain = Node.new()
 	root.add_child(plain)
-	caller.remember(plain)
+	_wrong(caller, plain)
 	print("WRONG ", caller.ask(), " ", Functions.fault_kind())
 	var target = Receiver.new()
 	root.add_child(target)
@@ -428,6 +484,9 @@ func _initialize():
 			Functions.leave_by_emit(leaving)
 		target.poked.disconnect(heard)
 		print("LEFT ", is_instance_valid(leaving), " [", Functions.fault_kind(), "]")
+# The engine leaves the function whose call it refuses.
+func _wrong(caller, plain):
+	caller.remember(plain)
 func _process(_delta):
 	frames += 1
 	if frames == 2:
@@ -453,7 +512,7 @@ fn a_call_checks_its_receiver_and_an_owner_freed_by_what_it_called_goes_no_furth
         &printed,
         &[
             "NULL 0 Null",
-            "WRONG 0 WrongClass",
+            "WRONG 0 Null",
             "GOOD 17 [] -1",
             "FREED 0 Freed",
             "LEFT false []",
@@ -461,9 +520,12 @@ fn a_call_checks_its_receiver_and_an_owner_freed_by_what_it_called_goes_no_furth
         ],
     );
     assert_eq!(printed.matches("LEFT false []").count(), 2, "{printed}");
-    for never in ["after poke", "after emit", "resumed", "SCRIPT ERROR"] {
+    for never in ["after poke", "after emit", "resumed"] {
         assert!(!printed.contains(never), "`{never}` in:\n{printed}");
     }
+    // An object of another class does not get past the boundary.
+    assert_eq!(printed.matches("cannot convert to class").count(), 1);
+    assert_eq!(printed.matches("SCRIPT ERROR").count(), 1, "{printed}");
     assert_eq!(printed.matches("Frameworks fault ").count(), 3, "{printed}");
     Ok(())
 }
@@ -628,7 +690,8 @@ func _initialize():
 	print("EDGE ", Functions.descend(1023), " [", Functions.fault_kind(), "] ", Functions.fault_site() >= 0)
 	print("SHALLOW ", Functions.descend(5), " [", Functions.fault_kind(), "]")
 	print("NAN ", Functions.scale(3, NAN), " [", Functions.fault_kind(), "]")
-	print("WIDE ", Functions.scale(3, 1.0e39), " [", Functions.fault_kind(), "]")
+	print("TENTH ", Functions.scale(1, 0.1) == 0.1, " [", Functions.fault_kind(), "]")
+	print("WIDE ", Functions.scale(3, 1.0e308), " [", Functions.fault_kind(), "]")
 	print("INF ", Functions.scale(3, INF), " [", Functions.fault_kind(), "]")
 	print("ZERO ", Functions.scale(0, 1.5), " [", Functions.fault_kind(), "]")
 	print("BIG ", Functions.square(4294967296), " [", Functions.fault_kind(), "]")
@@ -649,7 +712,9 @@ fn the_boundary_keeps_the_depth_limit_for_leaf_calls_refuses_non_finite_floats_a
         "EDGE 0 [Depth] true",
         "SHALLOW 1 []",
         "NAN 0.0 [NotFinite]",
-        // Finite as a double, not as an f32: narrowed at the boundary.
+        // What the engine holds as 0.1 comes back as the same number.
+        "TENTH true []",
+        // Finite as it arrives; three times it is not.
         "WIDE 0.0 [NotFinite]",
         "INF 0.0 [NotFinite]",
         // A real zero is not a failure.
@@ -799,7 +864,7 @@ func _initialize():
 	show("RATIO_ZERO", Functions.ratio(1.0, 0.0))
 	show("RATIO_NEGZERO", Functions.ratio(1.0, -0.0))
 	show("RATIO_NOTHING", Functions.ratio(0.0, 0.0))
-	show("RATIO_WIDE", Functions.ratio(3.0e38, 0.01))
+	show("RATIO_WIDE", Functions.ratio(1.0e308, 0.01))
 	show("TRUNC", Functions.truncate(-1.9))
 	show("FLOOR", Functions.floor(-1.9))
 	show("CEIL", Functions.ceiling(-1.9))
@@ -808,7 +873,7 @@ func _initialize():
 	show("TRUNC_NEGZERO", Functions.truncate(-0.0))
 	show("TRUNC_HUGE", Functions.truncate(9.3e18))
 	show("FLOOR_HUGE", Functions.floor(-9.3e18))
-	show("EDGE_BELOW", Functions.truncate(9223371487098961920.0))
+	show("EDGE_BELOW", Functions.truncate(9223372036854774784.0))
 	show("EDGE", Functions.truncate(9223372036854775808.0))
 	show("EDGE_LOW", Functions.truncate(-9223372036854775808.0))
 	show("GUARD_ZERO", Functions.guarded(7, 0))
@@ -860,7 +925,7 @@ fn numbers(profile: Profile, name: &str) -> Outcome {
         "TRUNC_NEGZERO 0 []",
         "TRUNC_HUGE 0 [OutOfRange]",
         "FLOOR_HUGE 0 [OutOfRange]",
-        "EDGE_BELOW 9223371487098961920 []",
+        "EDGE_BELOW 9223372036854774784 []",
         "EDGE 0 [OutOfRange]",
         "EDGE_LOW -9223372036854775808 []",
         // The division is not worked out for the divisor that would fault it.

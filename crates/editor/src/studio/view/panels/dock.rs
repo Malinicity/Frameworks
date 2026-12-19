@@ -1,4 +1,4 @@
-use super::property;
+use crate::studio::menu::Command;
 use crate::studio::view::{action, flat, icon_action, line};
 use crate::studio::{DOCK_SCROLL_ID, DockTab, GraphTab, Message, Studio};
 use crate::{icons::Icon, theme};
@@ -18,144 +18,21 @@ pub(super) fn scroll(dock: DockTab, graph: GraphTab) -> impl Fn(scrollable::View
 
 const BOTTOM_HEIGHT: u32 = 250;
 
-/// One gutter for every row of a listing, sized for its last line number.
-fn gutter_width(last_line: usize) -> u32 {
-    if last_line > 99 { 66 } else { 38 }
-}
-
 impl Studio {
+    /// What stands where the generated source will, before there is any.
     fn source_preview(&self) -> Element<'_, Message> {
-        let mut lines = column![].spacing(3);
-        let mono = iced::Font::with_name("Consolas");
-        let initial = self.workspace.is_pristine_sample();
-        let gutter = gutter_width(if initial {
-            0
-        } else {
-            self.session().graph().nodes().count() + 4
-        });
-        let mut index = 1_u32;
-        let line = move |number: u32, content: &'static str, color: iced::Color| {
-            row![
-                container(
-                    text(number)
-                        .size(12)
-                        .font(mono)
-                        .color(theme::colors().muted)
-                )
-                .width(gutter)
-                .align_x(iced::alignment::Horizontal::Right)
-                .padding([0, 12]),
-                text(content).size(12).font(mono).color(color)
+        container(
+            column![
+                text("This document is not compiled yet, or changed since it was.").size(13),
+                text("Compile it to read the Rust it becomes, node by node.")
+                    .size(12)
+                    .color(theme::colors().muted),
+                action("Compile", Command::Compile.message(self)),
             ]
-            .spacing(0)
-        };
-        let comment = iced::Color::from_rgb8(143, 155, 139);
-        for content in [
-            "// Frameworks · Rust source preview",
-            "// Not compiled — native design reference",
-        ] {
-            lines = lines.push(line(index, content, comment));
-            index += 1;
-        }
-        lines = lines.push(row![
-            container(text(index).font(mono).size(12).color(theme::colors().muted))
-                .width(gutter)
-                .align_x(iced::alignment::Horizontal::Right)
-                .padding([0, 12]),
-            text("// ").font(mono).size(12).color(comment),
-            text(self.workspace.label(self.workspace.active))
-                .font(mono)
-                .size(12)
-                .color(comment),
-            text(" · revision ").font(mono).size(12).color(comment),
-            text(self.workspace.revision())
-                .font(mono)
-                .size(12)
-                .color(comment)
-        ]);
-        index += 1;
-        if initial {
-            for content in [
-                "",
-                "pub fn on_damage_received(&mut self, amount: f32) {",
-                "    let current = self.health;",
-                "    let new_health = (current - amount);",
-                "    self.set_health(new_health);",
-                "    if new_health <= 0.0 {",
-                "        self.handle_death();",
-                "    }",
-                "}",
-            ] {
-                lines = lines.push(line(index, content, theme::colors().text));
-                index += 1;
-            }
-        } else {
-            lines = lines.push(line(
-                index,
-                "// Native lowering pending; current graph topology:",
-                comment,
-            ));
-            index += 1;
-            let nodes = self.session().graph().nodes();
-            let count = self.session().graph().nodes().count();
-            let range = visible_rows(count, self.dock_scroll, 19);
-            if range.start > 0 {
-                lines = lines.push(space::vertical().height((range.start * 19 - 3) as f32));
-                index += range.start as u32;
-            }
-            for node in nodes.skip(range.start).take(range.len()) {
-                lines = lines.push(
-                    row![
-                        container(text(index).font(mono).size(12).color(theme::colors().muted))
-                            .width(gutter)
-                            .align_x(iced::alignment::Horizontal::Right)
-                            .padding([0, 12]),
-                        text("// ").font(mono).size(12).color(comment),
-                        text(node.title())
-                            .font(mono)
-                            .size(12)
-                            .color(comment)
-                            .wrapping(iced::widget::text::Wrapping::None)
-                    ]
-                    .height(16)
-                    .clip(true),
-                );
-                index += 1;
-            }
-            if range.end < count {
-                lines = lines.push(space::vertical().height(((count - range.end) * 19 - 3) as f32));
-            }
-        }
-        row![
-            scrollable(container(lines).padding([10, 0]))
-                .id(DOCK_SCROLL_ID)
-                .on_scroll(scroll(DockTab::Source, self.workspace.active))
-                .height(Fill)
-                .width(Fill),
-            container(space::vertical()).width(1).style(theme::divider),
-            container(
-                column![
-                    text("Generated Rust").size(13),
-                    property("Language", "Rust (GDExtension)"),
-                    property("Target", "Godot 4.8"),
-                    property("Mode", "AOT · design preview"),
-                    row![
-                        text("Revision").size(12).color(theme::colors().muted),
-                        space::horizontal(),
-                        text(self.workspace.revision()).size(12)
-                    ],
-                    row![
-                        text("State").size(12).color(theme::colors().muted),
-                        space::horizontal(),
-                        text("Not compiled").size(12).color(theme::colors().accent)
-                    ],
-                    icon_action(Icon::Save, "Download preview", None, false, false),
-                ]
-                .spacing(8)
-            )
-            .width(239)
-            .padding(12),
-        ]
+            .spacing(8),
+        )
+        .padding(14)
+        .width(Fill)
         .height(Fill)
         .into()
     }
@@ -168,6 +45,7 @@ impl Studio {
             (DockTab::Source, "Generated Rust", Icon::Code),
             (DockTab::Debugger, "Debugger", Icon::Bug),
             (DockTab::Search, "Search", Icon::Search),
+            (DockTab::Timeline, "Timeline", Icon::Layers),
             (DockTab::Output, "Output", Icon::File),
         ] {
             tabs = tabs.push(icon_action(
@@ -276,6 +154,7 @@ impl Studio {
             DockTab::Debugger => self.debugger_view(),
             DockTab::Search => self.search_results(),
             DockTab::Output => self.output_view(),
+            DockTab::Timeline => self.timeline_view(),
         };
         container(column![
             container(tabs)
@@ -295,13 +174,6 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn gutter_fits_the_last_line_number_of_the_listing() {
-        assert_eq!(gutter_width(99), 38);
-        assert_eq!(gutter_width(100), 66);
-        assert_eq!(gutter_width(16_388), 66);
-    }
 
     #[test]
     fn dock_window_keeps_viewport_and_handles_shrinking_results() {

@@ -2,10 +2,11 @@
 //! what the wait hands over.
 
 use super::{bad, local_ty};
-use crate::ir::{Awaited, Function, LocalId, Program, Qual, Term, Ty, Variant};
+use crate::ir::{
+    Awaited, Function, LocalId, Program, Qual, Signal, SignalId, Term, Ty, Variant, Woken,
+};
 use crate::refusal::Refusal;
 use std::collections::{BTreeMap, BTreeSet};
-use visual::graph::SymbolId;
 
 /// A handler or one of its parts: the function it belongs to, the class it
 /// runs as, the handler and the part, 0 being the handler itself.
@@ -14,8 +15,8 @@ type Key = (Qual, Qual, u32, u32);
 /// The part `function` is, when it can wait or be waited for.
 fn key(function: &Function) -> Result<Option<Key>, Refusal> {
     let (handler, part) = match function.variant {
-        Variant::Plain => return Ok(None),
-        Variant::Handler { index, .. } => (index, 0),
+        Variant::Plain | Variant::Any(_) => return Ok(None),
+        Variant::Handler { index, .. } | Variant::Moment { index, .. } => (index, 0),
         Variant::Resume { handler, part, .. } => {
             if part == 0 || !function.results.is_empty() {
                 return Err(bad("a resume that is not a part"));
@@ -27,14 +28,20 @@ fn key(function: &Function) -> Result<Option<Key>, Refusal> {
     Ok(Some((function.id, owner, handler, part)))
 }
 
+/// The signal an instance of `owner` has.
+fn has(program: &Program, owner: Qual, signal: SignalId) -> Result<&Signal, Refusal> {
+    let declared = program.signal(signal);
+    let declared = declared.filter(|_| program.inherits(owner, signal.owner));
+    declared.ok_or(bad("a signal the class lacks"))
+}
+
 /// A handler takes its instance and then what its signal carries.
-fn signature(program: &Program, function: &Function, signal: SymbolId) -> Result<(), Refusal> {
+fn signature(program: &Program, function: &Function, signal: SignalId) -> Result<(), Refusal> {
     let owner = function.owner.ok_or(bad("a handler without an owner"))?;
     let class = program.class(owner).ok_or(bad("an unknown class"))?;
-    let declared = class.signals.iter().find(|item| item.id == signal);
-    let declared = declared.ok_or(bad("a handler of a signal the class lacks"))?;
-    let expected =
-        std::iter::once(Ty::Object(owner)).chain(declared.params.iter().map(|(_, ty)| ty.clone()));
+    let declared = has(program, owner, signal)?;
+    let own = std::iter::once(Ty::Object(owner, class.holding));
+    let expected = own.chain(declared.params.iter().map(|(_, ty)| ty.clone()));
     let mut held = Vec::with_capacity(function.params.len());
     for id in &function.params {
         held.push(local_ty(function, *id)?);
@@ -66,6 +73,14 @@ pub(super) fn program(program: &Program) -> Result<(), Refusal> {
         if let Variant::Handler { signal, .. } = function.variant {
             signature(program, function, signal)?;
         }
+        if let Variant::Moment { timeline, .. } = function.variant {
+            let owner = function.owner.and_then(|owner| program.class(owner));
+            let held = owner.into_iter().flat_map(|class| &class.timelines);
+            let own = held.into_iter().any(|held| held.id == timeline);
+            if !own || function.params.len() != 1 {
+                return Err(bad("a moment of a timeline the class lacks"));
+            }
+        }
     }
     let mut reached = BTreeSet::new();
     for (&(id, owner, handler, _), source) in &parts {
@@ -74,6 +89,7 @@ pub(super) fn program(program: &Program) -> Result<(), Refusal> {
                 awaited,
                 part,
                 captured,
+                carries,
                 ..
             } = &block.term
             else {
@@ -83,7 +99,8 @@ pub(super) fn program(program: &Program) -> Result<(), Refusal> {
             let target = parts.get(&key).filter(|_| *part > 0);
             let target = target.ok_or(bad("a wait without its resume"))?;
             resumes(program, source, target, awaited)?;
-            captures(source, target, captured)?;
+            captures(source, target, captured, carries.len())?;
+            carried(program, target, carries)?;
             reached.insert(key);
         }
     }
@@ -101,33 +118,78 @@ fn resumes(
     target: &Function,
     awaited: &Awaited,
 ) -> Result<(), Refusal> {
-    let Variant::Resume { signal: woken, .. } = target.variant else {
+    let Variant::Resume { by, .. } = target.variant else {
         return Err(bad("a wait that resumes something else"));
     };
     match awaited {
-        Awaited::Time(seconds) => {
+        Awaited::Time(seconds) | Awaited::Restart(seconds) => {
             super::expect(source, *seconds, &Ty::Float)?;
-            if woken.is_some() {
+            if by != Woken::Time {
                 return Err(bad("a timed wait resumed by a signal"));
             }
         }
-        Awaited::Signal(signal) => {
-            let owner = source.owner.ok_or(bad("a handler without an owner"))?;
-            let class = program.class(owner).ok_or(bad("an unknown class"))?;
-            if !class.signals.iter().any(|item| item.id == *signal) {
-                return Err(bad("a wait for a signal the class lacks"));
-            }
-            if woken != Some(*signal) {
+        Awaited::Signal {
+            signal,
+            source: object,
+            limit,
+        } => {
+            program.signal(*signal).ok_or(bad("an undeclared signal"))?;
+            super::instance(program, source, *object, signal.owner)?;
+            super::expect(source, *limit, &Ty::Float)?;
+            if by != Woken::Signal(*signal) {
                 return Err(bad("a wait resumed by another signal"));
+            }
+        }
+        Awaited::End { .. } => {
+            if by != Woken::End {
+                return Err(bad("the end of a job resumed by something else"));
             }
         }
     }
     Ok(())
 }
 
+/// After what was captured, the resume takes whether the signal arrived,
+/// whether the time ran out, and what the signal carries.
+fn carried(program: &Program, target: &Function, ids: &[LocalId]) -> Result<(), Refusal> {
+    let Variant::Resume { by, .. } = target.variant else {
+        return Err(bad("a wait that resumes something else"));
+    };
+    let params = match by {
+        Woken::Time if ids.is_empty() => return Ok(()),
+        Woken::Time => return Err(bad("a timed wait that carries something")),
+        Woken::Signal(signal) => {
+            let signal = program.signal(signal).ok_or(bad("an undeclared signal"))?;
+            signal.params.as_slice()
+        }
+        Woken::End => &[],
+    };
+    let flags = [Ty::Bool, Ty::Bool].into_iter();
+    let expected = flags.chain(params.iter().map(|(_, ty)| ty.clone()));
+    let mut held = Vec::with_capacity(ids.len());
+    for id in ids {
+        held.push(local_ty(target, *id)?);
+    }
+    if target.params.ends_with(ids) && expected.eq(held) {
+        Ok(())
+    } else {
+        Err(bad("a resume that does not take what its signal carries"))
+    }
+}
+
+fn is_own(function: &Function, receiver: LocalId, owner: Qual) -> Result<bool, Refusal> {
+    let ty = local_ty(function, receiver)?;
+    Ok(matches!(ty, Ty::Object(class, _) if class == owner))
+}
+
 /// The resume takes the instance and then the captured locals, in ascending
 /// order, each of the type it had where it was captured.
-fn captures(source: &Function, target: &Function, ids: &[LocalId]) -> Result<(), Refusal> {
+fn captures(
+    source: &Function,
+    target: &Function,
+    ids: &[LocalId],
+    given: usize,
+) -> Result<(), Refusal> {
     let owner = source.owner.ok_or(bad("a handler without an owner"))?;
     let receiver = *source
         .params
@@ -137,12 +199,13 @@ fn captures(source: &Function, target: &Function, ids: &[LocalId]) -> Result<(),
         .params
         .split_first()
         .ok_or(bad("a resume without an instance"))?;
+    let (rest, _) = rest.split_at(rest.len().saturating_sub(given));
     if *first != receiver
         || rest != ids
         || ids.contains(&receiver)
         || ids.windows(2).any(|pair| pair.first() >= pair.last())
-        || local_ty(source, receiver)? != Ty::Object(owner)
-        || local_ty(target, receiver)? != Ty::Object(owner)
+        || !is_own(source, receiver, owner)?
+        || !is_own(target, receiver, owner)?
     {
         return Err(bad("a resume that does not take what was captured"));
     }

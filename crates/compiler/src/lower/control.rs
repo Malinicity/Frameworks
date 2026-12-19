@@ -2,7 +2,7 @@
 
 use super::frames::FrameId;
 use super::function::{At, Builder};
-use crate::ir::{Atom, Callee, Qual, Rvalue, Stmt, Term};
+use crate::ir::{Atom, Callee, Qual, Reach, Rvalue, Stmt, Term};
 use crate::origin::SiteId;
 use crate::refusal::{Refusal, Unsupported};
 use visual::graph::{Kind, Node, NodeId, Pin};
@@ -16,14 +16,14 @@ impl Builder<'_, '_> {
         variable: visual::graph::SymbolId,
         site: SiteId,
     ) -> Result<Term, Refusal> {
-        let declared = self.doc.symbols().variable(variable);
-        let scope = declared
-            .ok_or(Refusal::internal("set of an unknown variable"))?
-            .scope;
-        match scope {
+        let Some(declared) = self.doc.symbols().variable(variable) else {
+            self.outside_write(variable, frame, id, site)?;
+            return self.goto(frame, id, Pin::Next);
+        };
+        match declared.scope {
             Scope::Local(_) => {
                 let value = self.demand(frame, id, Pin::Value)?;
-                let dst = self.variable(variable)?;
+                let dst = self.variable(frame, variable)?;
                 self.emit(Stmt::Assign {
                     dst,
                     value: Rvalue::Use(value),
@@ -60,7 +60,7 @@ impl Builder<'_, '_> {
         let mut arms = Vec::new();
         for case in &declared.cases {
             let target = self.follow(frame, id, Pin::Port(case.id))?;
-            arms.push((of, case.id, target));
+            arms.push((of, self.doc.part(case.id), target));
         }
         Ok(Term::Switch { value, arms })
     }
@@ -102,17 +102,26 @@ impl Builder<'_, '_> {
         callee: visual::graph::SymbolId,
         site: SiteId,
     ) -> Result<(), Refusal> {
-        let target = self.callee(callee)?;
+        if self.doc.symbols().native_member(callee).is_some() {
+            return self.native_call(frame, node, callee, site);
+        }
+        let target = self.doc.member(callee);
         let declared = self.node(frame, node)?;
         let mut args = Vec::new();
-        let owner = self
-            .doc
-            .symbols()
-            .function(callee)
-            .and_then(|held| held.owner);
-        if let Some(class) = owner {
-            args.push(self.receiver(frame, node, class)?);
-        }
+        let parent = declared.kind() == Kind::Parent(callee);
+        let callee_of = match self.doc.symbols().instance_of(Kind::Call(callee)) {
+            // What this body replaces, and not what replaces it.
+            Some(class) if parent => {
+                args.push(Atom::Local(self.itself(class)?));
+                Callee::Function(target, self.own.map(|(class, _)| class))
+            }
+            Some(class) => {
+                let (receiver, place) = self.place(frame, node, class, site)?;
+                args.push(receiver);
+                self.reach(place, target)
+            }
+            None => Callee::Function(target, None),
+        };
         for spec in declared.inputs() {
             if matches!(spec.pin, Pin::Port(_)) {
                 args.push(self.demand(frame, node, spec.pin)?);
@@ -124,32 +133,33 @@ impl Builder<'_, '_> {
         let mut dsts = Vec::new();
         for spec in declared.outputs() {
             if let (Pin::Port(_), visual::graph::ValueType::Data(ty)) = (spec.pin, spec.ty) {
-                let local = self.temp(self.doc.ty(ty))?;
-                let key = (frame, node, spec.pin);
-                if pure {
+                let ty = self.doc.ty(ty);
+                let local = if pure {
+                    let local = self.temp(ty)?;
+                    let key = (frame, node, spec.pin);
                     self.memo.insert(key, Atom::Local(local));
+                    local
                 } else {
-                    self.bound.insert(key, Atom::Local(local));
-                }
+                    self.output((frame, node), spec.pin, ty)?
+                };
                 dsts.push(Some(local));
             }
         }
         self.emit(Stmt::Call {
             dsts,
-            callee: Callee::Function(target),
+            callee: callee_of,
             args,
             site,
         })?;
         Ok(())
     }
 
-    pub(super) fn callee(&self, id: visual::graph::SymbolId) -> Result<Qual, Refusal> {
-        match self.doc.symbols().taken(id) {
-            Some((_, taken)) => Ok(Qual {
-                document: taken.origin.document.number(),
-                id: taken.origin.symbol,
-            }),
-            None => Ok(self.doc.qual(id)),
+    /// What a call of `method` enters on an object of the class `place`, or
+    /// of one only known when it runs.
+    fn reach(&mut self, place: Option<Qual>, method: Qual) -> Callee {
+        match place {
+            Some(class) => Callee::Function(self.family.runs(class, method), Some(class)),
+            None => self.any(method, Reach::Call),
         }
     }
 }

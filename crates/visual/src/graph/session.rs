@@ -51,6 +51,8 @@ pub enum Edit {
     Rename(NodeId, String),
     Properties(NodeId, Properties),
     Literal(NodeId, Literal),
+    /// Take the breakpoint out of every node.
+    ClearBreakpoints,
     Delete(NodeId),
     Duplicate(NodeId),
     Paste(NodeTemplate, Position),
@@ -220,6 +222,15 @@ impl Session {
             .ok_or(GraphError::Exhausted)
     }
 
+    /// A node whose record this version can write anew.
+    fn known(&self, id: NodeId) -> Result<&Node, GraphError> {
+        let node = self.graph.node(id).ok_or(GraphError::MissingNode)?;
+        match node.kind() {
+            Kind::Unknown(_) => Err(GraphError::Unresolved),
+            _ => Ok(node),
+        }
+    }
+
     fn admit_edit(&self, expected: Revision) -> Result<Revision, GraphError> {
         let revision = self.next_revision(expected)?;
         if self.cursor == self.history_limit {
@@ -245,7 +256,7 @@ impl Session {
         self.graph.nodes.push(None);
         self.visited.push(false);
         Ok(Change::Presence {
-            node: (id, Some(node)),
+            node: Box::new((id, Some(node))),
             outgoing: Vec::new(),
         })
     }
@@ -256,7 +267,7 @@ impl Session {
             slot.node != id && (link.from.node == id || link.to.node == id)
         })?;
         Ok(Change::Presence {
-            node: (id, None),
+            node: Box::new((id, None)),
             outgoing,
         })
     }
@@ -297,7 +308,7 @@ impl Session {
             }
             Edit::Rename(id, title) => {
                 let title = valid_title(&title)?;
-                let node = self.graph.node(id).ok_or(GraphError::MissingNode)?;
+                let node = self.known(id)?;
                 if title == node.title() {
                     return Err(GraphError::NoChange);
                 }
@@ -305,11 +316,30 @@ impl Session {
                 (Change::Rename { id, alternate }, Some(id))
             }
             Edit::Properties(id, alternate) => {
-                let node = self.graph.node(id).ok_or(GraphError::MissingNode)?;
+                let node = self.known(id)?;
                 if node.properties() == alternate {
                     return Err(GraphError::NoChange);
                 }
                 (Change::Properties { id, alternate }, Some(id))
+            }
+            Edit::ClearBreakpoints => {
+                let marked = self
+                    .graph
+                    .nodes()
+                    .filter(|node| node.properties().breakpoint);
+                let steps: Vec<Change> = marked
+                    .map(|node| Change::Properties {
+                        id: node.id(),
+                        alternate: Properties {
+                            breakpoint: false,
+                            ..node.properties()
+                        },
+                    })
+                    .collect();
+                if steps.is_empty() {
+                    return Err(GraphError::NoChange);
+                }
+                (Change::Batch { steps, done: false }, None)
             }
             Edit::Literal(id, value) => {
                 let node = self.graph.node(id).ok_or(GraphError::MissingNode)?;

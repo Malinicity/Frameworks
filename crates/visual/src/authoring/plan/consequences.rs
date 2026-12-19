@@ -2,11 +2,11 @@
 //! removed declarations, connections whose pin is gone or changed type, and
 //! stored values that no longer fit their type.
 
-use super::{Draft, Impact, Plan};
+use super::{Cell, Draft, Impact, Plan};
 use crate::authoring::{Authoring, Slot, StructureError};
 use crate::document::{GraphId, same_name, valid_graph_name};
 use crate::graph::{Literal, Node, NodeId, Nominals, Rewrite, SymbolId, ValueType};
-use crate::semantic::{Carries, Symbols};
+use crate::semantic::{Carries, Content, Symbols};
 use std::sync::Arc;
 
 impl Authoring {
@@ -54,19 +54,29 @@ impl Authoring {
         mut draft: Draft,
     ) -> Result<Plan, StructureError> {
         let mut impact = draft.impact;
+        let mut cells = Vec::new();
         if !draft.adopted {
-            impact.values += conform_defaults(&mut draft.symbols);
+            impact.values += conform_defaults(&mut draft.symbols, &self.symbols, &mut cells);
+            impact.values += conform_starts(&mut draft.symbols);
+            conform_exports(&mut draft.symbols);
+            conform_checks(&mut draft.symbols);
         }
         let orphaned = |value: &Literal| {
             let ty = value.data_type();
             self.symbols.declares_type(ty) && !draft.symbols.declares_type(ty)
         };
         impact.types += draft.symbols.each_default().filter(|v| orphaned(v)).count();
+        let tables = draft.symbols.contents.iter().filter_map(Content::table);
+        let declares = |held: &Symbols, id| held.structure(id).is_some();
+        let orphaned = |of| declares(&self.symbols, of) && !declares(&draft.symbols, of);
+        impact.types += tables.filter(|held| orphaned(held.of)).count();
         self.admit_graph_names(&draft)?;
         draft
             .symbols
             .admit(|id| self.name_after(&draft, id), draft.next_symbol)?;
-        for graph in &draft.remove {
+        // A graph that is replaced is not lost.
+        let replaced = |id: GraphId| !draft.adopted && draft.insert.iter().any(|(_, g)| g.id == id);
+        for graph in draft.remove.iter().filter(|id| !replaced(**id)) {
             impact.graphs += 1;
             if let Some(slot) = self.slots.iter().find(|slot| slot.id == *graph) {
                 impact.body_nodes += slot.session.graph().nodes().count();
@@ -97,6 +107,7 @@ impl Authoring {
             instance: Arc::clone(&self.instance),
             stamp: self.stamp,
             impact,
+            cells,
             draft,
         })
     }
@@ -186,9 +197,81 @@ impl Authoring {
     }
 }
 
+/// Let go of what no longer stands of how Godot shows the members: all of it
+/// for one that belongs to no class now, and the functions that are gone.
+fn conform_exports(symbols: &mut Symbols) {
+    let functions = &symbols.functions;
+    for variable in &mut symbols.variables {
+        let crate::semantic::Scope::Class(class) = variable.scope else {
+            variable.export = None;
+            continue;
+        };
+        if let Some(export) = &mut variable.export {
+            let here = |id: &SymbolId| {
+                let mut all = functions.iter();
+                all.any(|held| held.id == *id && held.owner == Some(class))
+            };
+            let held = &mut export.accessors;
+            (held.get, held.set) = (held.get.filter(here), held.set.filter(here));
+        }
+    }
+}
+
+/// Let in every request for a function whose check is gone.
+fn conform_checks(symbols: &mut Symbols) {
+    let held: Vec<SymbolId> = symbols.functions.iter().map(|held| held.id).collect();
+    for function in &mut symbols.functions {
+        if let Some(remote) = &mut function.remote {
+            remote.check = remote.check.filter(|id| held.contains(id));
+        }
+    }
+}
+
+/// Let go of the beginnings classes give to variables they no longer inherit,
+/// or that changed type. Returns how many.
+fn conform_starts(symbols: &mut Symbols) -> usize {
+    let mut stale: Vec<(SymbolId, SymbolId)> = Vec::new();
+    for class in &symbols.classes {
+        for (member, value) in &class.defaults {
+            if !symbols.starts(class.id, *member, value.data_type()) {
+                stale.push((class.id, *member));
+            }
+        }
+    }
+    for class in &mut symbols.classes {
+        let id = class.id;
+        class
+            .defaults
+            .retain(|(member, _)| !stale.contains(&(id, *member)));
+    }
+    stale.len()
+}
+
+/// Add what the rows of `content` hold that the document no longer admits.
+fn lost_cells((before, after): (&Symbols, &Symbols), content: &Content, cells: &mut Vec<Cell>) {
+    for row in content.table().into_iter().flat_map(|table| &table.rows) {
+        let Literal::Record { of, fields } = &row.value else {
+            continue;
+        };
+        let Literal::Record { fields: kept, .. } = after.conform(&row.value) else {
+            continue;
+        };
+        for (id, value) in fields.iter().filter(|held| !kept.contains(*held)) {
+            let owner = before.structure(*of);
+            let field = owner.and_then(|held| held.fields.iter().find(|field| field.id == *id));
+            cells.push(Cell {
+                table: content.name.clone(),
+                row: row.name.clone(),
+                field: field.map(|field| field.name.clone()).into_iter().collect(),
+                value: value.clone(),
+            });
+        }
+    }
+}
+
 /// Bring every default of `symbols` in line with the types it declares.
 /// Returns how many changed.
-fn conform_defaults(symbols: &mut Symbols) -> usize {
+fn conform_defaults(symbols: &mut Symbols, before: &Symbols, cells: &mut Vec<Cell>) -> usize {
     let reference = symbols.clone();
     let mut changed = 0;
     let mut conform = |value: &mut Literal| {
@@ -201,6 +284,12 @@ fn conform_defaults(symbols: &mut Symbols) -> usize {
     for variable in &mut symbols.variables {
         conform(&mut variable.default);
     }
+    for class in &mut symbols.classes {
+        class
+            .defaults
+            .iter_mut()
+            .for_each(|(_, held)| conform(held));
+    }
     for function in &mut symbols.functions {
         let ports = function.inputs.iter_mut().chain(&mut function.outputs);
         ports.for_each(|port| conform(&mut port.default));
@@ -208,6 +297,10 @@ fn conform_defaults(symbols: &mut Symbols) -> usize {
     for structure in &mut symbols.structures {
         let fields = structure.fields.iter_mut();
         fields.for_each(|field| conform(&mut field.default));
+    }
+    for content in &mut symbols.contents {
+        lost_cells((before, &reference), content, cells);
+        content.values_mut().for_each(&mut conform);
     }
     for signal in &mut symbols.signals {
         let parameters = signal.parameters.iter_mut();

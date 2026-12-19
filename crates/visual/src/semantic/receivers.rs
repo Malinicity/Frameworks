@@ -5,7 +5,7 @@
 //! and uses its own member unless it is given another object. All other code
 //! runs as no instance of it and must be given one.
 
-use super::Symbols;
+use super::{Receiver, Symbols};
 use crate::document::GraphId;
 use crate::graph::{DataType, Kind, Pin, PinSpec, SymbolId};
 
@@ -14,17 +14,34 @@ impl Symbols {
     /// node that uses no member of a class.
     pub fn instance_of(&self, kind: Kind) -> Option<SymbolId> {
         let id = match kind {
-            Kind::Get(id) | Kind::Set(id) | Kind::Call(id) => id,
+            Kind::Get(id) | Kind::Set(id) | Kind::Call(id) | Kind::Reference(id) => id,
+            Kind::Send(_, id) => id,
             Kind::Emit(id) | Kind::Handler(id) | Kind::Await(id) => id,
+            Kind::Listen(link) => link.signal,
             _ => return None,
         };
+        let held = self.function(id).map(|held| held.receiver);
+        let held = held.or_else(|| Some(self.taken(id)?.1.receiver));
+        if held == Some(Receiver::Static) {
+            return None;
+        }
         Some(self.membership(id)?.0)
     }
 
     /// Whether code in `graph` runs as an instance of `class`.
     pub fn runs_as(&self, class: SymbolId, graph: GraphId) -> bool {
-        let context = self.context(graph);
-        context.is_some_and(|own| self.inherits(own, class))
+        let own = self.function_of(self.home(graph));
+        let own = own.and_then(super::Function::runs_for);
+        own.is_some_and(|own| self.inherits(own, class))
+    }
+
+    /// The engine value whose member a node of `kind` uses.
+    fn value_target(&self, kind: Kind) -> Option<DataType> {
+        let (Kind::Get(id) | Kind::Set(id) | Kind::Call(id)) = kind else {
+            return None;
+        };
+        let (native, member) = self.native_member(id)?;
+        native.instance().filter(|_| member.needs_instance())
     }
 
     /// The input through which a node of `kind` is given the object it works
@@ -33,7 +50,13 @@ impl Symbols {
         if matches!(kind, Kind::Handler(_) | Kind::Await(_)) {
             return None;
         }
-        let ty = DataType::Object(self.instance_of(kind)?).value();
-        Some(PinSpec::named(Pin::Target, ty, Pin::Target.label()))
+        if matches!(kind, Kind::Call(id) if self.waits(id)) {
+            return None;
+        }
+        let ty = match self.instance_of(kind) {
+            Some(class) => DataType::Object(class),
+            None => self.value_target(kind)?,
+        };
+        Some(PinSpec::named(Pin::Target, ty.value(), Pin::Target.label()))
     }
 }

@@ -1,0 +1,381 @@
+//! Values of the documents in files of the player.
+//!
+//! A file is a header, a digest and one value of the engine that holds no
+//! object, so reading it creates nothing and runs nothing.
+
+use crate::collections::{OrderedMap, OrderedSet};
+use crate::support::{Fault, FaultKind, Numbered, Outcome, Stored};
+use godot::classes::file_access::ModeFlags;
+use godot::classes::{DirAccess, FileAccess};
+use godot::global::{Error, bytes_to_var, var_to_bytes};
+use godot::prelude::*;
+use std::hash::Hash;
+
+const MARK: &[u8; 4] = b"FWSV";
+/// How the file is laid out. Another layout has another number.
+const FORMAT: u32 = 1;
+/// The mark, the format and the digest.
+const HEADER: usize = 16;
+/// Most bytes of a file that is read.
+const MOST: u64 = 64 * 1024 * 1024;
+/// How deep the values of a file may be.
+const DEPTH: usize = 64;
+const USER: &str = "user://";
+
+/// Why what was read is not a value of the type.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Trouble {
+    Damaged,
+    /// A later version of the game wrote it.
+    Newer,
+}
+
+type Read<T> = Result<T, Trouble>;
+
+/// What can be written in a file and read back.
+pub trait Saved: Sized {
+    fn saved(&self) -> Variant;
+    fn read(given: &Variant, depth: usize) -> Read<Self>;
+}
+
+/// A structure: its fields by their identity, with the version of it that
+/// wrote them.
+pub trait Record: Saved {
+    /// The document and the declaration.
+    const WHOSE: [&'static str; 2];
+    const VERSION: i64;
+
+    /// The value whose fields are all as they are declared.
+    fn start() -> Self;
+}
+
+/// The fields of one structure, as they were written.
+pub struct Fields {
+    held: VarDictionary,
+    is_older: bool,
+    depth: usize,
+}
+
+impl Fields {
+    pub fn of(given: &Variant, version: i64, depth: usize) -> Read<Self> {
+        let depth = depth.checked_sub(1).ok_or(Trouble::Damaged)?;
+        let parts = given.try_to::<VarArray>().map_err(|_| Trouble::Damaged)?;
+        let wrote = parts.get(0).and_then(|held| held.try_to::<i64>().ok());
+        let held = parts.get(1).and_then(|held| held.try_to::<VarDictionary>().ok());
+        match wrote.zip(held) {
+            Some((wrote, _)) if wrote > version => Err(Trouble::Newer),
+            Some((wrote, held)) => Ok(Self {
+                held,
+                is_older: wrote < version,
+                depth,
+            }),
+            None => Err(Trouble::Damaged),
+        }
+    }
+
+    /// One field. What an earlier version did not have, or had of another
+    /// type, starts as the field does.
+    pub fn take<T: Saved>(&self, id: i64, start: T) -> Read<T> {
+        let found = self.held.get(id).map(|held| T::read(&held, self.depth));
+        match found {
+            Some(Ok(held)) => Ok(held),
+            Some(Err(Trouble::Newer)) => Err(Trouble::Newer),
+            _ if self.is_older => Ok(start),
+            _ => Err(Trouble::Damaged),
+        }
+    }
+}
+
+/// An array of the engine with these values.
+fn list(held: impl IntoIterator<Item = Variant>) -> Variant {
+    let all: VarArray = held.into_iter().collect();
+    all.to_variant()
+}
+
+pub fn fields(version: i64, held: &[(i64, Variant)]) -> Variant {
+    let pairs = held.iter().map(|(id, value)| (id.to_variant(), value.clone()));
+    let all: VarDictionary = pairs.collect();
+    list([version.to_variant(), all.to_variant()])
+}
+
+macro_rules! plain {
+    ($($ty:ty),* $(,)?) => {$(
+        impl Saved for $ty {
+            fn saved(&self) -> Variant {
+                self.to_variant()
+            }
+
+            fn read(given: &Variant, _: usize) -> Read<Self> {
+                given.try_to::<Self>().map_err(|_| Trouble::Damaged)
+            }
+        }
+    )*};
+}
+
+plain!(
+    i64, bool, StringName, NodePath, Vector2i, Vector3i, Vector4i, Rect2i,
+);
+
+/// Numbers that are read only when every one of them is finite.
+macro_rules! finite {
+    ($($ty:ty),* $(,)?) => {$(
+        impl Saved for $ty {
+            fn saved(&self) -> Variant {
+                self.to_variant()
+            }
+
+            fn read(given: &Variant, _: usize) -> Read<Self> {
+                let held = given.try_to::<Self>().map_err(|_| Trouble::Damaged)?;
+                if held.is_finite() { Ok(held) } else { Err(Trouble::Damaged) }
+            }
+        }
+    )*};
+}
+
+finite!(
+    f64, Vector2, Vector3, Vector4, Rect2, Transform2D, Transform3D, Basis, Quaternion, Aabb,
+    Plane, Projection, Color,
+);
+
+trait Finite {
+    fn is_finite(&self) -> bool;
+}
+
+macro_rules! parts {
+    ($($ty:ty: |$held:ident| $($part:expr),+;)*) => {$(
+        impl Finite for $ty {
+            fn is_finite(&self) -> bool {
+                let $held = self;
+                $($part.is_finite())&&+
+            }
+        }
+    )*};
+}
+
+parts! {
+    Vector4: |held| held.x, held.y, held.z, held.w;
+    Rect2: |held| held.position, held.size;
+    Transform2D: |held| held.a, held.b, held.origin;
+    Basis: |held| held.rows[0], held.rows[1], held.rows[2];
+    Transform3D: |held| held.basis, held.origin;
+    Aabb: |held| held.position, held.size;
+    Plane: |held| held.normal, held.d;
+    Projection: |held| held.cols[0], held.cols[1], held.cols[2], held.cols[3];
+    Color: |held| held.r, held.g, held.b, held.a;
+}
+
+impl Saved for String {
+    fn saved(&self) -> Variant {
+        GString::from(self).to_variant()
+    }
+
+    fn read(given: &Variant, _: usize) -> Read<Self> {
+        let held = given.try_to::<GString>().map_err(|_| Trouble::Damaged)?;
+        Ok(held.to_string())
+    }
+}
+
+impl Saved for Stored {
+    fn saved(&self) -> Variant {
+        list([self.uid.saved(), self.path.saved()])
+    }
+
+    fn read(given: &Variant, depth: usize) -> Read<Self> {
+        let mut parts = Vec::<String>::read(given, depth)?.into_iter();
+        match (parts.next(), parts.next()) {
+            (Some(uid), Some(path)) => Ok(Self { uid, path }),
+            _ => Err(Trouble::Damaged),
+        }
+    }
+}
+
+impl<T: Saved> Saved for Vec<T> {
+    fn saved(&self) -> Variant {
+        list(self.iter().map(Saved::saved))
+    }
+
+    fn read(given: &Variant, depth: usize) -> Read<Self> {
+        let depth = depth.checked_sub(1).ok_or(Trouble::Damaged)?;
+        let held = given.try_to::<VarArray>().map_err(|_| Trouble::Damaged)?;
+        held.iter_shared().map(|item| T::read(&item, depth)).collect()
+    }
+}
+
+impl<K: Saved + Clone + Eq + Hash> Saved for OrderedSet<K> {
+    fn saved(&self) -> Variant {
+        list(self.items().iter().map(Saved::saved))
+    }
+
+    fn read(given: &Variant, depth: usize) -> Read<Self> {
+        let items = Vec::<K>::read(given, depth)?;
+        let count = items.len();
+        let held = Self::from_items(items);
+        if held.items().len() == count { Ok(held) } else { Err(Trouble::Damaged) }
+    }
+}
+
+impl<K: Saved + Clone + Eq + Hash, V: Saved> Saved for OrderedMap<K, V> {
+    fn saved(&self) -> Variant {
+        list(self.entries().flat_map(|(key, value)| [key.saved(), value.saved()]))
+    }
+
+    fn read(given: &Variant, depth: usize) -> Read<Self> {
+        let depth = depth.checked_sub(1).ok_or(Trouble::Damaged)?;
+        let held = given.try_to::<VarArray>().map_err(|_| Trouble::Damaged)?;
+        let mut items = held.iter_shared();
+        let mut entries = Vec::new();
+        while let Some(key) = items.next() {
+            let value = items.next().ok_or(Trouble::Damaged)?;
+            entries.push((K::read(&key, depth)?, V::read(&value, depth)?));
+        }
+        let count = entries.len();
+        let held = Self::from_entries(entries);
+        if held.entries().count() == count { Ok(held) } else { Err(Trouble::Damaged) }
+    }
+}
+
+/// A case of an enumeration by its number, which is never another's.
+pub fn read_case<T: Numbered>(given: &Variant) -> Read<T> {
+    let number = given.try_to::<i64>().map_err(|_| Trouble::Damaged)?;
+    T::of(number).ok_or(Trouble::Damaged)
+}
+
+/// Catches damage. It is no defence against a deliberate forger.
+fn digest(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |held, byte| {
+        (held ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// The path of a file of the player, without its detours. One that leads out
+/// of its folder is a fault, however it is written.
+fn placed(file: &str, site: u32) -> Outcome<String> {
+    inside(file).ok_or(Fault {
+        site,
+        kind: FaultKind::OutsidePlace,
+    })
+}
+
+fn inside(file: &str) -> Option<String> {
+    let mut steps = Vec::new();
+    for step in file.strip_prefix(USER)?.split('/') {
+        match step {
+            "" | "." => {}
+            ".." => drop(steps.pop()?),
+            step if step.contains(['\\', ':']) => return None,
+            step => steps.push(step),
+        }
+    }
+    let path = steps.join("/");
+    (!path.is_empty()).then(|| [USER, &path].concat())
+}
+
+fn beside(path: &str, end: &str) -> GString {
+    GString::from(&[path, end].concat())
+}
+
+fn written(path: &GString, bytes: &PackedByteArray) -> bool {
+    let Some(mut file) = FileAccess::open(path, ModeFlags::WRITE) else {
+        return false;
+    };
+    let stored = file.store_buffer(bytes);
+    file.flush();
+    let is_whole = stored && file.get_error() == Error::OK;
+    file.close();
+    is_whole && FileAccess::get_file_as_bytes(path).as_slice() == bytes.as_slice()
+}
+
+/// Write the value beside the file, read it back, and only then put it in its
+/// place. What was there is kept with another name.
+pub fn save<T: Record>(value: &T, file: &str, site: u32) -> Outcome<bool> {
+    let path = placed(file, site)?;
+    let [document, declaration] = T::WHOSE;
+    let whose = [document, declaration].map(|held| GString::from(held).to_variant());
+    let held = list(whose.into_iter().chain([value.saved()]));
+    let body = var_to_bytes(&held);
+    let mut bytes = Vec::with_capacity(HEADER + body.len());
+    bytes.extend_from_slice(MARK);
+    bytes.extend_from_slice(&FORMAT.to_le_bytes());
+    bytes.extend_from_slice(&digest(body.as_slice()).to_le_bytes());
+    bytes.extend_from_slice(body.as_slice());
+    let bytes = PackedByteArray::from(bytes);
+    let (target, next) = (GString::from(&path), beside(&path, ".tmp"));
+    if DirAccess::make_dir_recursive_absolute(&target.get_base_dir()) != Error::OK
+        || !written(&next, &bytes)
+    {
+        DirAccess::remove_absolute(&next);
+        return Ok(false);
+    }
+    let (before, kept) = (FileAccess::file_exists(&target), beside(&path, ".bak"));
+    if before && DirAccess::rename_absolute(&target, &kept) != Error::OK {
+        DirAccess::remove_absolute(&next);
+        return Ok(false);
+    }
+    if DirAccess::rename_absolute(&next, &target) == Error::OK {
+        return Ok(true);
+    }
+    DirAccess::remove_absolute(&next);
+    if before {
+        DirAccess::rename_absolute(&kept, &target);
+    }
+    Ok(false)
+}
+
+/// The bytes of a file. `None` when there is none.
+fn bytes_of(path: &GString) -> Option<Read<Vec<u8>>> {
+    if !FileAccess::file_exists(path) {
+        return None;
+    }
+    let file = FileAccess::open(path, ModeFlags::READ);
+    Some(match file.map(|file| file.get_length()) {
+        Some(length) if length <= MOST => {
+            Ok(FileAccess::get_file_as_bytes(path).as_slice().to_vec())
+        }
+        _ => Err(Trouble::Damaged),
+    })
+}
+
+fn understood<T: Record>(bytes: &[u8]) -> Read<(T, i64)> {
+    let (head, body) = bytes.split_at_checked(HEADER).ok_or(Trouble::Damaged)?;
+    let (mark, rest) = head.split_at_checked(MARK.len()).ok_or(Trouble::Damaged)?;
+    let (format, kept) = rest.split_at_checked(4).ok_or(Trouble::Damaged)?;
+    let format = <[u8; 4]>::try_from(format).map_err(|_| Trouble::Damaged)?;
+    let kept = <[u8; 8]>::try_from(kept).map_err(|_| Trouble::Damaged)?;
+    if mark != MARK {
+        return Err(Trouble::Damaged);
+    }
+    if u32::from_le_bytes(format) > FORMAT {
+        return Err(Trouble::Newer);
+    }
+    if u64::from_le_bytes(kept) != digest(body) {
+        return Err(Trouble::Damaged);
+    }
+    let held = bytes_to_var(&PackedByteArray::from(body));
+    let held = held.try_to::<VarArray>().map_err(|_| Trouble::Damaged)?;
+    let said = |at: usize| held.get(at).and_then(|held| held.try_to::<GString>().ok());
+    for (at, wanted) in T::WHOSE.iter().enumerate() {
+        if said(at).is_none_or(|said| said.to_string() != *wanted) {
+            return Err(Trouble::Damaged);
+        }
+    }
+    let value = held.get(2).ok_or(Trouble::Damaged)?;
+    let parts = value.try_to::<VarArray>().map_err(|_| Trouble::Damaged)?;
+    let version = parts.get(0).and_then(|held| held.try_to::<i64>().ok());
+    Ok((T::read(&value, DEPTH)?, version.ok_or(Trouble::Damaged)?))
+}
+
+/// Whether the value was read, whether there is no file, whether the file is
+/// damaged, the value and the version that wrote it. A file that was being
+/// replaced when the game ended is the one it was before.
+pub fn restore<T: Record>(file: &str, site: u32) -> Outcome<(bool, bool, bool, T, i64)> {
+    let path = placed(file, site)?;
+    let found = bytes_of(&GString::from(&path)).or_else(|| bytes_of(&beside(&path, ".bak")));
+    let Some(bytes) = found else {
+        return Ok((false, true, false, T::start(), 0));
+    };
+    Ok(match bytes.and_then(|bytes| understood::<T>(&bytes)) {
+        Ok((value, version)) => (true, false, false, value, version),
+        Err(Trouble::Damaged) => (false, false, true, T::start(), 0),
+        Err(Trouble::Newer) => (false, false, false, T::start(), 0),
+    })
+}

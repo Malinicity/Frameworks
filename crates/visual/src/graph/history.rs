@@ -30,7 +30,7 @@ pub(super) enum Change {
         moves: Vec<(NodeId, Position)>,
     },
     Presence {
-        node: (NodeId, Option<Node>),
+        node: Box<(NodeId, Option<Node>)>,
         outgoing: Vec<SlotChange>,
     },
     GroupPresence {
@@ -92,7 +92,7 @@ impl Change {
                 frame.appearance = revision;
             }
             Self::Presence { node, outgoing } => {
-                toggle_presence(graph, std::slice::from_mut(node), outgoing)?;
+                toggle_presence(graph, std::slice::from_mut(&mut **node), outgoing)?;
             }
             Self::GroupPresence {
                 nodes,

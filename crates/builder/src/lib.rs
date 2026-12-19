@@ -8,22 +8,37 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::panic, clippy::indexing_slicing)]
 
+mod bridge;
+mod catalog;
 mod environment;
+mod export;
 mod install;
 mod json;
 mod manifest;
 mod paths;
 mod probe;
+mod project;
 mod report;
 mod run;
 mod store;
 #[cfg(test)]
 mod tests;
 
+pub use bridge::{Ask, Reply, ask, connect};
+pub use catalog::{Scripts, Snapshot, refresh, refresh_scripts, stored, stored_scripts};
 pub use environment::{
-    CheckReport, Component, Finding, FindingKind, Purpose, Step, check, prove, set_up,
+    CheckReport, Component, Finding, FindingKind, Purpose, Step, check, ignored_variables, prove,
+    set_up, tools_in_use,
 };
-pub use install::{Installed, Project, RESOURCE, install, install_for_run, sandbox};
+pub use export::{ExportError, Order, Receipt, export};
+pub use install::{
+    Installed, Project, RESOURCE, install, install_for_run, install_tools, published, remove_tools,
+    sandbox,
+};
+pub use project::{
+    Asset, Edit, Held, IGNORED, Migration, Preset, SceneNode, Scenes, Use, actions, imported,
+    is_scene, is_skipped, migration, presets, project_files,
+};
 pub use report::{Diagnostic, Level, Located, Place, Report};
 pub use run::{Failure, Output};
 pub use store::{Built, CommitGate, Generation, Profile, Recovery, Spent, Store, StoreError};

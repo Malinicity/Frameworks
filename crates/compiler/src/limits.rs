@@ -54,6 +54,45 @@ pub(crate) struct Budget {
     pub macros: u32,
 }
 
+/// How many documents that use all of their bounds one program may have.
+const WHOLE: usize = 8;
+
+/// What is left for a whole program: every document has its own bounds, and
+/// all of them together have these.
+pub(crate) struct Whole {
+    each: Budget,
+    left: [Left; 4],
+}
+
+impl Budget {
+    const fn counted(&self) -> [Left; 4] {
+        [self.blocks, self.locals, self.statements, self.visits]
+    }
+}
+
+impl Whole {
+    pub(crate) fn of(each: &Budget) -> Self {
+        let left = each
+            .counted()
+            .map(|left| Left(left.0.saturating_mul(WHOLE)));
+        Self { each: *each, left }
+    }
+
+    /// The bounds of the next document.
+    pub(crate) const fn next(&self) -> Budget {
+        self.each
+    }
+
+    /// Pay for the document that left `after` of its bounds.
+    pub(crate) fn close(&mut self, after: &Budget, at: &Origin) -> Result<(), Refusal> {
+        let spent = self.each.counted().into_iter().zip(after.counted());
+        for (left, (before, after)) in self.left.iter_mut().zip(spent) {
+            left.spend(before.0.saturating_sub(after.0), at)?;
+        }
+        Ok(())
+    }
+}
+
 impl Default for Budget {
     fn default() -> Self {
         Self {

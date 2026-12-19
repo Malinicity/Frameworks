@@ -12,6 +12,8 @@ pub enum After {
     Close,
     Exit,
     SaveAll,
+    /// Go on closing the project.
+    Project,
 }
 
 impl Studio {
@@ -36,7 +38,7 @@ impl Studio {
 
     /// Show the document a decision is about. Selection and camera are kept
     /// when it is already in front, so cancelling leaves the view untouched.
-    fn bring_forward(&mut self, key: u64, status: &'static str) -> Task<Message> {
+    pub(super) fn bring_forward(&mut self, key: u64, status: &'static str) -> Task<Message> {
         if self.workspace.active.document() == key {
             self.status = status;
             return Task::none();
@@ -45,7 +47,7 @@ impl Studio {
         self.shown(status)
     }
 
-    fn remove_document(&mut self, key: u64) -> Task<Message> {
+    pub(super) fn remove_document(&mut self, key: u64) -> Task<Message> {
         // The draft is retired only once the document has actually left.
         match self.workspace.remove(key) {
             Ok(()) => Task::batch([self.drop_draft(key), self.shown("Document closed")]),
@@ -66,6 +68,10 @@ impl Studio {
                 self.files.discarded.push(key);
                 self.continue_exit()
             }
+            After::Project => {
+                let removed = self.remove_document(key);
+                Task::batch([removed, self.close_project()])
+            }
             After::Close | After::Stay | After::SaveAll => self.remove_document(key),
         }
     }
@@ -76,11 +82,12 @@ impl Studio {
             After::Close => self.close_document(key),
             After::Exit => self.continue_exit(),
             After::SaveAll => self.save_all(),
+            After::Project => self.close_project(),
         }
     }
 
     pub(super) fn save_all(&mut self) -> Task<Message> {
-        if let Some(set) = self.save_set() {
+        if let Some(set) = self.save_set(|_| true) {
             return set;
         }
         let next = self

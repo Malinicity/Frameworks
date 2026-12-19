@@ -21,14 +21,10 @@ fn engine(dir: &Path, says: &str) -> Result<PathBuf, Box<dyn std::error::Error>>
     Ok(file)
 }
 
-fn project_folder(dir: &Path, scene: bool) -> Result<PathBuf, Box<dyn std::error::Error>> {
+fn project_folder(dir: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let folder = dir.join("game");
     std::fs::create_dir_all(&folder)?;
-    let text = if scene {
-        "[application]\nrun/main_scene=\"res://main.tscn\"\n"
-    } else {
-        "[application]\nconfig/name=\"Empty\"\n"
-    };
+    let text = "[application]\nconfig/name=\"Empty\"\n";
     std::fs::write(folder.join("project.godot"), text)?;
     Ok(folder)
 }
@@ -65,10 +61,7 @@ fn save(studio: &mut Studio) {
 #[test]
 fn an_engine_and_a_project_that_are_valid_are_kept_used_and_stored() -> Outcome {
     let (mut studio, dir) = opened("valid")?;
-    let (program, game) = (
-        engine(&dir, "4.8.stable.test")?,
-        project_folder(&dir, true)?,
-    );
+    let (program, game) = (engine(&dir, "4.8.stable.test")?, project_folder(&dir)?);
     type_in(&mut studio, Field::Engine, &program);
     type_in(&mut studio, Field::Project, &game);
     assert_eq!(form(&studio)?.hint(Field::Engine), &Hint::Found);
@@ -118,7 +111,7 @@ fn what_cannot_be_used_is_refused_in_words_and_changes_nothing() -> Outcome {
         Field::Engine,
         &engine(&dir, "4.8.stable.test")?,
     );
-    type_in(&mut studio, Field::Project, &project_folder(&dir, false)?);
+    type_in(&mut studio, Field::Project, &dir);
     assert!(matches!(
         form(&studio)?.hint(Field::Project),
         Hint::Problem(_)
@@ -127,7 +120,7 @@ fn what_cannot_be_used_is_refused_in_words_and_changes_nothing() -> Outcome {
     assert!(
         form(&studio)?
             .error()
-            .is_some_and(|why| why.contains("main scene"))
+            .is_some_and(|why| why.contains("project.godot"))
     );
 
     assert_eq!(studio.prefs, before);
@@ -181,7 +174,7 @@ fn an_answer_for_a_form_that_was_edited_or_closed_is_not_taken() -> Outcome {
     let check = studio.begin_check().ok_or("no check was started")?;
     assert!(studio.begin_check().is_none(), "a second check was started");
     let answer = check.run();
-    type_in(&mut studio, Field::Project, &project_folder(&dir, true)?);
+    type_in(&mut studio, Field::Project, &project_folder(&dir)?);
     drop(studio.update(Message::File(Action::Checked(check.token, answer))));
     assert!(studio.files.dialog.is_some(), "an edited form was applied");
     assert_eq!(studio.prefs.engine, None);
@@ -199,10 +192,7 @@ fn an_answer_for_a_form_that_was_edited_or_closed_is_not_taken() -> Outcome {
 #[test]
 fn an_empty_field_says_what_the_environment_puts_there() -> Outcome {
     let dir = scratch("environment")?;
-    let (program, game) = (
-        engine(&dir, "4.8.stable.test")?,
-        project_folder(&dir, true)?,
-    );
+    let (program, game) = (engine(&dir, "4.8.stable.test")?, project_folder(&dir)?);
     assert_eq!(
         super::default_project(Some(game.into())),
         Hint::Default("Using FRAMEWORKS_PROJECT from the environment")

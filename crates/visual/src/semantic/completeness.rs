@@ -6,7 +6,7 @@
 //! when each field is, by its own value or by its default.
 
 use super::{Carries, Symbols};
-use crate::graph::{Kind, Literal, Pin, SymbolId};
+use crate::graph::{Flow, Kind, Literal, Pin, SymbolId};
 use std::collections::BTreeMap;
 
 impl Symbols {
@@ -61,17 +61,33 @@ impl Symbols {
     /// The value an input of a node of `kind` takes while nothing is
     /// connected to it, for the inputs whose value a declaration supplies.
     pub fn input_default(&self, kind: Kind, pin: Pin) -> Option<&Literal> {
+        if let (Kind::Service(service, _), Pin::Slot(at)) = (kind, pin) {
+            return service.default(at);
+        }
+        if let Kind::Timeline(_) = kind {
+            return super::resolve::given(pin);
+        }
         let Pin::Port(id) = pin else {
-            return None;
+            const ONE: Literal = Literal::Integer(1);
+            // A range goes up one by one unless its author says otherwise.
+            let steps = kind == Kind::Flow(Flow::For) && pin == Pin::Step;
+            return steps.then_some(&ONE);
         };
-        if let Kind::Call(member) | Kind::Emit(member) = kind
-            && let Some((_, taken)) = self.taken(member)
+        if let Kind::Call(member)
+        | Kind::Parent(member)
+        | Kind::Emit(member)
+        | Kind::Send(_, member)
+        | Kind::Gather(_, member) = kind
+            && let Some((_, shape)) = self.shape(member)
         {
-            let mut ports = taken.shape.ports();
+            let mut ports = shape.ports();
             return Some(&ports.find(|taken| taken.port.id == id)?.port.default);
         }
         let ports = match kind {
-            Kind::Call(function) => &self.function(function)?.inputs,
+            Kind::Call(function)
+            | Kind::Parent(function)
+            | Kind::Send(_, function)
+            | Kind::Gather(_, function) => &self.function(function)?.inputs,
             Kind::Emit(signal) => &self.signal(signal)?.parameters,
             Kind::Make(structure) => &self.structure(structure)?.fields,
             Kind::With(field) => return Some(&self.field(field)?.1.default),

@@ -1,18 +1,22 @@
 use super::Studio;
 use crate::graph::{Arrangement, Direction, arrange};
+use visual::authoring::StructureError;
 use visual::graph::{Edit, Fragment, GraphError, NodeId, Position};
 
 pub(super) const PASTE_STEP: i32 = 35;
 
 impl Studio {
     pub(super) fn copy_selection(&mut self, cut: bool) {
-        let fragment = match Fragment::capture(self.session().graph(), &self.selection) {
-            Ok(fragment) => fragment,
+        let copied = match self.workspace.copy(&self.selection) {
+            Ok(copied) => copied,
             Err(error) => {
                 self.status = error.message();
                 return;
             }
         };
+        // What is deleted is already safe where it is pasted from.
+        self.clipboard = Some(copied);
+        self.paste_offset = PASTE_STEP;
         if cut {
             let revision = self.session().revision();
             if let Err(error) = self
@@ -25,11 +29,6 @@ impl Studio {
             }
             self.select(None);
         }
-        self.clipboard = self
-            .workspace
-            .document()
-            .map(|document| (document.id(), fragment));
-        self.paste_offset = PASTE_STEP;
         self.status = if cut {
             "Selection cut"
         } else {
@@ -52,7 +51,7 @@ impl Studio {
         ))
     }
 
-    fn finish_paste(&mut self, result: Result<Vec<NodeId>, GraphError>) {
+    fn finish_paste(&mut self, result: Result<Vec<NodeId>, StructureError>) {
         match result {
             Ok(ids) => {
                 self.selected_frame = None;
@@ -66,20 +65,20 @@ impl Studio {
     }
 
     pub(super) fn paste(&mut self, position: Option<Position>) {
-        let Some((origin, fragment)) = self.clipboard.as_ref() else {
+        let Some(copied) = self.clipboard.as_ref() else {
             self.status = "Clipboard is empty";
             return;
         };
         let cascade = position.is_none();
-        let position = match position.map_or_else(|| Self::offset(fragment, self.paste_offset), Ok)
-        {
+        let beside = || Self::offset(copied.fragment(), self.paste_offset);
+        let position = match position.map_or_else(beside, Ok) {
             Ok(position) => position,
             Err(error) => {
                 self.status = error.message();
                 return;
             }
         };
-        let result = self.workspace.paste(*origin, fragment, position);
+        let result = self.workspace.paste(copied, position);
         if cascade && result.is_ok() {
             self.paste_offset = self.paste_offset.saturating_add(PASTE_STEP);
         }
@@ -87,12 +86,14 @@ impl Studio {
     }
 
     pub(super) fn duplicate_selection(&mut self) {
-        let result =
-            Fragment::capture(self.session().graph(), &self.selection).and_then(|fragment| {
-                let origin = self.workspace.document().ok_or(GraphError::StaleRevision)?;
-                let position = Self::offset(&fragment, PASTE_STEP)?;
-                self.workspace.paste(origin.id(), &fragment, position)
-            });
+        let copied = self.workspace.copy(&self.selection);
+        let placed = copied.and_then(|copied| {
+            let position = Self::offset(copied.fragment(), PASTE_STEP)?;
+            Ok((copied, position))
+        });
+        let result = placed
+            .map_err(StructureError::from)
+            .and_then(|(copied, position)| self.workspace.paste(&copied, position));
         self.finish_paste(result);
     }
 

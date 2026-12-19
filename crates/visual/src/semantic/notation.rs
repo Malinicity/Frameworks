@@ -6,8 +6,13 @@
 //! typed, and is quoted only inside a collection or a structure.
 
 use super::Symbols;
-use crate::graph::{DataType, Literal, LiteralError, MAX_DEPTH, key_order};
+use crate::graph::{
+    Builtin, DataType, Float, Form, Literal, LiteralError, MAX_DEPTH, Parts, key_order,
+};
 use std::cmp::Ordering;
+
+/// Most numbers one engine value is made of.
+const MAX_PARTS: usize = 16;
 
 /// Keys of one type are always comparable; a mismatch is refused by admission.
 fn order(left: &Literal, right: &Literal) -> Ordering {
@@ -32,7 +37,7 @@ impl Symbols {
     /// `value` as it is typed back into [`Symbols::parse_value`].
     pub fn value_text(&self, value: &Literal) -> String {
         match value {
-            Literal::Text(text) => String::from(&**text),
+            Literal::Text(text) | Literal::Builtin(_, Parts::Text(text)) => String::from(&**text),
             other => {
                 let mut out = String::new();
                 self.write_value(other, &mut out);
@@ -43,9 +48,15 @@ impl Symbols {
 
     fn write_value(&self, value: &Literal, out: &mut String) {
         match value {
-            Literal::Text(text) => quoted(text, out),
+            Literal::Text(text) | Literal::Builtin(_, Parts::Text(text)) => quoted(text, out),
             Literal::Absent(_) => {}
-            Literal::Null(_) => out.push_str("null"),
+            Literal::Null(_) | Literal::Released(_) | Literal::Builtin(_, Parts::Nothing) => {
+                out.push_str("null");
+            }
+            Literal::Stored { uid, path, .. } => {
+                quoted(if path.is_empty() { uid } else { path }, out);
+            }
+            Literal::Builtin(_, parts) => out.push_str(&parts.text()),
             Literal::Case { of, case } => {
                 let owner = self.enumeration(*of);
                 if let Some(case) = owner.and_then(|owner| owner.case(*case)) {
@@ -94,6 +105,12 @@ impl Symbols {
     pub fn parse_value(&self, ty: DataType, text: &str) -> Result<Literal, LiteralError> {
         if ty == DataType::Text {
             return Literal::parse(ty, text);
+        }
+        if let DataType::Builtin(of) = ty
+            && of.form() == Form::Text
+        {
+            let value = Literal::Builtin(of, Parts::Text(text.into()));
+            return value.admit().map(|()| value);
         }
         let mut reader = Reader {
             symbols: self,
@@ -148,7 +165,7 @@ impl<'a> Reader<'a> {
 
     /// Everything up to the next separator, trimmed.
     fn word(&mut self) -> &'a str {
-        let end = self.rest.find([',', ':', ']', '}']);
+        let end = self.rest.find([',', ':', ']', '}', ')']);
         let (word, rest) = match end.and_then(|end| self.rest.split_at_checked(end)) {
             Some(parts) => parts,
             None => (self.rest, ""),
@@ -197,6 +214,12 @@ impl<'a> Reader<'a> {
                 "null" => Ok(Literal::Null(class)),
                 _ => Err(LiteralError::Mismatch),
             },
+            DataType::Weak(class) => match self.word() {
+                "null" => Ok(Literal::Released(class)),
+                _ => Err(LiteralError::Mismatch),
+            },
+            DataType::Stored(of) => self.stored(of),
+            DataType::Builtin(of) => self.parts(of),
             DataType::Struct(of) => self.record(of, depth),
             DataType::List(of) => {
                 let items = self.items(of.ty(), depth)?;
@@ -232,6 +255,65 @@ impl<'a> Reader<'a> {
                 })
             }
         }
+    }
+
+    /// A resource by the path or the unique identifier it is stored under.
+    fn stored(&mut self, of: crate::graph::SymbolId) -> Result<Literal, LiteralError> {
+        let text: Box<str> = if self.rest.starts_with('"') {
+            match self.text()? {
+                Literal::Text(text) => text,
+                _ => return Err(LiteralError::Structured),
+            }
+        } else {
+            let text = self.rest;
+            self.rest = "";
+            text.trim().into()
+        };
+        let (uid, path) = if text.starts_with("uid://") {
+            (text, Box::default())
+        } else {
+            (Box::default(), text)
+        };
+        Ok(Literal::Stored { of, uid, path })
+    }
+
+    fn parts(&mut self, of: Builtin) -> Result<Literal, LiteralError> {
+        let parts = match of.form() {
+            Form::Text => match self.text()? {
+                Literal::Text(text) => Parts::Text(text),
+                _ => return Err(LiteralError::Structured),
+            },
+            Form::Handle => match self.word() {
+                "null" => Parts::Nothing,
+                _ => return Err(LiteralError::Mismatch),
+            },
+            Form::Reals(_) => Parts::Reals(self.numbers(|word| {
+                let value = word.parse().ok().and_then(Float::new);
+                value.ok_or(LiteralError::Float)
+            })?),
+            Form::Wholes(_) => {
+                Parts::Wholes(self.numbers(|word| word.parse().map_err(|_| LiteralError::Integer))?)
+            }
+        };
+        Ok(Literal::Builtin(of, parts))
+    }
+
+    fn numbers<T>(
+        &mut self,
+        read: impl Fn(&str) -> Result<T, LiteralError>,
+    ) -> Result<Box<[T]>, LiteralError> {
+        self.expect_token('(')?;
+        let mut held = Vec::new();
+        while !self.eat(')') {
+            if !held.is_empty() {
+                self.expect_token(',')?;
+            }
+            if held.len() > MAX_PARTS {
+                return Err(LiteralError::Parts);
+            }
+            held.push(read(self.word())?);
+        }
+        Ok(held.into())
     }
 
     fn items(&mut self, of: DataType, depth: usize) -> Result<Vec<Literal>, LiteralError> {

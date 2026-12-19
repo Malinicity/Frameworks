@@ -1,0 +1,85 @@
+//! The decisions that wait for the user, one at a time.
+
+use super::{After, Browser, NameForm, Offers, Question, RecentList, Recovery, Review};
+use crate::storage::{Base, Expect};
+use crate::studio::workspace::GraphTab;
+use std::path::PathBuf;
+
+#[derive(Clone, Debug)]
+pub enum Dialog {
+    Browse(Browser),
+    /// Saving needs an explicit decision before it touches this path. The
+    /// decision covers the content in `expect` and nothing newer.
+    Confirm {
+        key: u64,
+        after: After,
+        path: PathBuf,
+        expect: Expect,
+        outside: bool,
+    },
+    Unsaved {
+        key: u64,
+        after: After,
+    },
+    Conflict {
+        key: u64,
+        after: After,
+        path: PathBuf,
+        observed: Expect,
+    },
+    /// Replacing this schema 1 file needs consent; a copy of it is kept first.
+    Upgrade {
+        key: u64,
+        after: After,
+        path: PathBuf,
+        expect: Expect,
+    },
+    /// The last publication of this document could not be read back.
+    Unverified {
+        key: u64,
+    },
+    Recovery(Recovery),
+    /// A record of an interrupted save that this editor cannot show it wrote.
+    /// Nothing happens until the user allows it, and `files` are what it would
+    /// replace.
+    Unproven {
+        journal: PathBuf,
+        files: Vec<PathBuf>,
+        seal: Base,
+    },
+    GraphName(NameForm),
+    Settings(Box<crate::studio::settings::Form>),
+    Recent(RecentList),
+    Revert(Question),
+    Merge(Review),
+    Connect(Offers),
+    /// Code of a project is about to run for the first time.
+    Trust(Box<crate::studio::trust::Question>),
+    /// What to export the game with, and where to.
+    Export(Box<crate::studio::build::Form>),
+    /// A scene, a node or a resource of the project is being chosen.
+    Assets(Box<crate::studio::assets::Form>),
+    /// What the rows of a spreadsheet would change in a table, or why they
+    /// cannot be taken.
+    Rows(Box<crate::studio::contents::Sheet>),
+    /// Scenes of the project use something a new library changes.
+    Migrate(std::sync::Arc<builder::Migration>),
+    /// What a new name changes in other documents of the project.
+    Spread(Box<crate::studio::navigate::Spread>),
+    /// Whether the project gets the plugin that listens to the editor.
+    Bridge(PathBuf),
+    DeleteGraph {
+        tab: GraphTab,
+    },
+    Notice {
+        title: &'static str,
+        message: &'static str,
+        path: String,
+    },
+    /// A change of declarations that removes nodes, connections or graphs.
+    /// Nothing happens until it is confirmed.
+    Impact {
+        key: u64,
+        plan: Box<visual::authoring::Plan>,
+    },
+}

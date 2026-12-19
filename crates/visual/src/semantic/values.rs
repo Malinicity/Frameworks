@@ -12,14 +12,34 @@ impl Symbols {
             DataType::Float | DataType::Integer | DataType::Boolean | DataType::Text => true,
             DataType::Struct(id) => self.structure(id).is_some(),
             DataType::Enum(id) => self.enumeration(id).is_some(),
-            DataType::Object(id) => self.class(id).is_some() || self.import(id).is_some(),
+            DataType::Builtin(_) => true,
+            DataType::Object(id) | DataType::Weak(id) | DataType::Stored(id) => self.is_class(id),
             DataType::List(of) => self.declares_type(of.ty()),
             DataType::Set(by) => self.declares_type(by.ty()),
             DataType::Map(by, of) => self.declares_type(by.ty()) && self.declares_type(of.ty()),
         }
     }
 
-    /// The type as an author reads it: `DamageInfo`, `list<f32>`.
+    /// Whether instances of `id` exist: a class declared here, taken of another
+    /// document or of the engine.
+    pub fn is_class(&self, id: SymbolId) -> bool {
+        let native =
+            |native: &super::Native| matches!(native.instance(), Some(DataType::Object(_)));
+        let import = |import: &super::Import| import.symbol.is_some();
+        self.class(id).is_some()
+            || self.import(id).is_some_and(import)
+            || self.native(id).is_some_and(native)
+    }
+
+    /// What the class `id` is called.
+    pub fn class_name(&self, id: SymbolId) -> Option<&str> {
+        let class = self.class(id).map(|item| &*item.name);
+        let import = || self.import(id).map(|item| &*item.name);
+        let native = || self.native(id).map(|item| &*item.name);
+        class.or_else(import).or_else(native)
+    }
+
+    /// The type as an author reads it: `DamageInfo`, `list<f64>`.
     pub fn type_name(&self, ty: DataType) -> String {
         let mut out = String::new();
         self.write_type(ty, &mut out);
@@ -36,9 +56,16 @@ impl Symbols {
         match ty {
             DataType::Struct(id) => named(self.structure(id).map(|item| &*item.name), out),
             DataType::Enum(id) => named(self.enumeration(id).map(|item| &*item.name), out),
-            DataType::Object(id) => {
-                let class = self.class(id).map(|item| &*item.name);
-                named(class.or(self.import(id).map(|item| &*item.name)), out);
+            DataType::Object(id) => named(self.class_name(id), out),
+            DataType::Weak(id) => {
+                out.push_str("weak<");
+                named(self.class_name(id), out);
+                out.push('>');
+            }
+            DataType::Stored(id) => {
+                out.push_str("stored<");
+                named(self.class_name(id), out);
+                out.push('>');
             }
             DataType::List(of) => {
                 out.push_str("list<");
@@ -208,11 +235,18 @@ impl Symbols {
         let enumerations = self.enumerations.iter().map(|item| item.id);
         let classes = self.classes.iter().map(|item| item.id);
         let imports = self.imports.iter().map(|item| item.id);
+        let natives = self.natives.iter().map(|item| item.id);
         let declared = structures.chain(enumerations).chain(classes).chain(imports);
+        let declared = declared.chain(natives);
         let classes = self.classes.iter().map(|item| item.id);
         let related = classes.chain(self.imports.iter().map(|item| item.id));
+        let related = related.chain(self.natives.iter().map(|item| item.id));
         let bases = related.filter_map(|id| Some((id, self.superclass(id)?)));
+        let classes = self.classes.iter().map(|item| item.id);
+        let having = classes.chain(self.imports.iter().map(|item| item.id));
+        let had = having.flat_map(|id| self.interfaces(id).into_iter().map(move |had| (id, had)));
         let nominals = crate::graph::Nominals::new(declared.collect(), bases.collect());
+        let nominals = nominals.with(had.collect());
         std::sync::Arc::new(nominals)
     }
 }

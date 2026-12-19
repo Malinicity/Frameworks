@@ -1,7 +1,9 @@
-use super::{GraphTab, Studio};
+use super::{Command, DOCK_SCROLL_ID, GraphTab, Message, RightTab, SIDE_SCROLL_ID, Studio, keys};
 use crate::graph::node_bounds;
-use iced::Rectangle;
-use visual::graph::{FrameId, GraphError, Node, NodeId, Revision};
+use iced::advanced::widget::{operate, operation::focusable::count};
+use iced::widget::{operation, scrollable::AbsoluteOffset};
+use iced::{Rectangle, Task};
+use visual::graph::{FrameId, GraphError, Node, NodeId, Revision, SymbolId};
 
 /// How a set of nodes is folded into the selection.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -22,7 +24,49 @@ pub enum Reach {
     Downstream,
 }
 
+/// Carry out `command` unless something is being written in a field, where its
+/// keys mean the text.
+pub(super) fn outside(command: Command) -> Task<Message> {
+    operate(count()).then(move |found| match found.focused {
+        Some(_) => Task::none(),
+        None => Task::done(Message::Shortcut(command)),
+    })
+}
+
+const TOP: AbsoluteOffset = AbsoluteOffset { x: 0.0, y: 0.0 };
+
+/// What the right panel is about. Another thing is read from its beginning.
+#[derive(PartialEq)]
+pub(super) struct Shown {
+    panel: RightTab,
+    /// The graph, the declaration or the part of the graph in the Inspector.
+    graph: Option<GraphTab>,
+    symbol: Option<SymbolId>,
+    node: Option<NodeId>,
+    frame: Option<FrameId>,
+}
+
 impl Studio {
+    pub(super) fn beside(&self) -> Shown {
+        let inspects = self.right == RightTab::Inspector;
+        Shown {
+            panel: self.right,
+            graph: inspects.then_some(self.workspace.active),
+            symbol: self.declarations.selected().filter(|_| inspects),
+            node: self.selected().filter(|_| inspects),
+            frame: self.selected_frame.filter(|_| inspects),
+        }
+    }
+
+    pub(super) fn reset_side_scroll(&self) -> Task<Message> {
+        operation::scroll_to(SIDE_SCROLL_ID, TOP)
+    }
+
+    pub(super) fn reset_dock_scroll(&mut self) -> Task<Message> {
+        self.dock_scroll = 0;
+        operation::scroll_to(DOCK_SCROLL_ID, TOP)
+    }
+
     pub(super) fn selected(&self) -> Option<NodeId> {
         match self.selection.as_slice() {
             [id] => Some(*id),
@@ -51,6 +95,17 @@ impl Studio {
         self.selection.clear();
         self.selected_frame = Some(id);
         self.refresh_selection();
+    }
+
+    /// Put the keyboard in the name of what is selected.
+    pub(super) fn begin_rename(&mut self) -> Task<Message> {
+        if self.selected().is_none() && self.selected_frame.is_none() {
+            return Task::none();
+        }
+        self.refresh_selection();
+        self.inspector = true;
+        self.right = RightTab::Inspector;
+        operation::focus(keys::NAME_ID).chain(operation::select_all(keys::NAME_ID))
     }
 
     pub(super) fn clear_name_error(&mut self) {

@@ -53,26 +53,34 @@ impl Studio {
         }
     }
 
-    /// The lines of the engine's own log, after the game ended.
-    pub(super) fn engine_lines(&self, code: u32) -> Vec<Line> {
+    /// The faults of the game, and then the lines of the engine's own log.
+    pub(super) fn engine_lines(&self, ended: &str) -> Vec<Line> {
         let note = |text: String| Line {
             level: Level::Note,
             text,
             target: None,
         };
-        let head = [
-            "The game ended with exit code ",
-            &code.to_string(),
-            ". Engine output:",
-        ]
-        .concat();
-        let mut lines = vec![note(head)];
+        let mut lines = vec![note([ended, ". Engine output:"].concat())];
         if let Ok(log) = std::fs::read_to_string(&self.run.log) {
+            lines = self.faults(&log).into_iter().chain(lines).collect();
             let all: Vec<&str> = log.lines().collect();
             let from = all.len().saturating_sub(200);
-            lines.extend(all.iter().skip(from).map(|held| note((*held).to_owned())));
+            lines.extend(all.iter().skip(from).map(|held| Line {
+                target: self.written_at(held),
+                ..note((*held).to_owned())
+            }));
         }
         lines
+    }
+
+    /// Show what the engine said until the game `ended`, in place of what the
+    /// build said but for its warnings.
+    pub(super) fn said(&mut self, ended: &str) {
+        let output = self.engine_lines(ended);
+        self.build
+            .lines
+            .retain(|line| matches!(line.level, Level::Warning));
+        self.build.lines.extend(output);
     }
 
     /// Whether the document marks a breakpoint on the node of `target`.
@@ -115,7 +123,7 @@ impl Studio {
                         self.build.lines.push(Line {
                             level: Level::Warning,
                             text: String::from(
-                                "Breakpoint unavailable: no executable line for this node",
+                                "This node has no code of its own to stop at: its value is worked out where it is used. Mark the node that uses it.",
                             ),
                             target: Some(Target::Node {
                                 document,

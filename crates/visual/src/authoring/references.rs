@@ -99,7 +99,8 @@ fn role_of(symbols: &Symbols, node: &Node, symbol: SymbolId) -> Option<Role> {
         _ if !mentioned => None,
         Kind::Get(_) => Some(Role::Read),
         Kind::Set(_) => Some(Role::Write),
-        Kind::Call(_) => Some(Role::Call),
+        Kind::Call(_) | Kind::Parent(_) | Kind::Send(..) | Kind::Gather(..) => Some(Role::Call),
+        Kind::Reference(_) => Some(Role::Handle),
         Kind::Entry(_) => Some(Role::Entry),
         Kind::Return(_) => Some(Role::Return),
         Kind::Make(_) => Some(Role::Construct),
@@ -107,7 +108,7 @@ fn role_of(symbols: &Symbols, node: &Node, symbol: SymbolId) -> Option<Role> {
         Kind::Switch(_) => Some(Role::Branch),
         Kind::Equal(_) => Some(Role::Compare),
         Kind::Emit(_) => Some(Role::Emit),
-        Kind::Handler(_) | Kind::Await(_) => Some(Role::Handle),
+        Kind::Handler(_) | Kind::Await(_) | Kind::Listen(_) => Some(Role::Handle),
         Kind::Expand(_) => Some(Role::Expansion),
         Kind::Inputs(_) | Kind::Outputs(_) => Some(Role::Tunnel),
         _ => Some(Role::Value),
@@ -140,7 +141,9 @@ impl Authoring {
         }]);
         let typed = symbols.each_default();
         let typed = typed.filter(|value| value.data_type().nominals().any(|id| id == symbol));
-        found.extend(typed.map(|_| Reference {
+        let contents = symbols.contents.iter();
+        let contents = contents.filter(|held| held.refers() == symbol).map(|_| ());
+        found.extend(typed.map(|_| ()).chain(contents).map(|()| Reference {
             role: Role::Type,
             graph: None,
             node: None,

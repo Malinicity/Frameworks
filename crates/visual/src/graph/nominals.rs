@@ -14,13 +14,25 @@ pub(crate) struct Nominals {
     /// Each class or import with the nearest class or import it inherits from,
     /// ascending.
     bases: Vec<(SymbolId, SymbolId)>,
+    /// Each class with an interface it has.
+    interfaces: Vec<(SymbolId, SymbolId)>,
 }
 
 impl Nominals {
     pub(crate) fn new(mut declared: Vec<SymbolId>, mut bases: Vec<(SymbolId, SymbolId)>) -> Self {
         declared.sort_unstable();
         bases.sort_unstable();
-        Self { declared, bases }
+        let interfaces = Vec::new();
+        Self {
+            declared,
+            bases,
+            interfaces,
+        }
+    }
+
+    pub(crate) fn with(mut self, interfaces: Vec<(SymbolId, SymbolId)>) -> Self {
+        self.interfaces = interfaces;
+        self
     }
 
     fn base(&self, class: SymbolId) -> Option<SymbolId> {
@@ -35,6 +47,7 @@ impl Nominals {
         for _ in 0..=self.bases.len() {
             match current {
                 Some(found) if found == ancestor => return true,
+                Some(found) if self.interfaces.contains(&(found, ancestor)) => return true,
                 Some(found) => current = self.base(found),
                 None => return false,
             }
@@ -66,6 +79,11 @@ impl Nominals {
             }
             _ if output == input => Ok(output),
             (ValueType::Data(DataType::Object(class)), ValueType::Data(DataType::Object(base)))
+                if self.is_a(class, base) =>
+            {
+                Ok(output)
+            }
+            (ValueType::Data(DataType::Stored(class)), ValueType::Data(DataType::Stored(base)))
                 if self.is_a(class, base) =>
             {
                 Ok(output)

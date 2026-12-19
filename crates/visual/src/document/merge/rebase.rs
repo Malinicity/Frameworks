@@ -5,7 +5,7 @@
 //! arrive with the same number. They are different things, and merging must
 //! not mistake one for the other.
 
-use super::{DocumentData, GraphId, MergeError};
+use super::{DocumentData, GraphId, MergeError, natives};
 use crate::graph::{Literal, Pin, SymbolId};
 use crate::semantic::{Carries, Shape};
 
@@ -18,15 +18,22 @@ pub(super) fn rebased(
     // shifted counters fit, so does every shifted identity.
     let symbol_shift = local.next_symbol.saturating_sub(base.next_symbol);
     let graph_shift = local.next_graph.saturating_sub(base.next_graph);
+    let aliases = natives::aliases(&local.symbols, &external.symbols, base.next_symbol);
     let symbol = |id: SymbolId| {
-        if id.number() < base.next_symbol {
+        if let Some((_, ours)) = aliases.iter().find(|(theirs, _)| *theirs == id) {
+            *ours
+        } else if id.number() < base.next_symbol {
             id
         } else {
             SymbolId::new(id.number().saturating_add(symbol_shift))
         }
     };
+    let bodies = natives::bodies(&local.symbols, &external.symbols);
     let graph = |id: GraphId| {
-        if id.number() < base.next_graph {
+        let shared = bodies.iter().find(|(theirs, _)| *theirs == id);
+        if let Some((_, ours)) = shared.filter(|(_, ours)| ours.number() >= base.next_graph) {
+            *ours
+        } else if id.number() < base.next_graph {
             id
         } else {
             GraphId::new(id.number().saturating_add(graph_shift))
@@ -38,9 +45,11 @@ pub(super) fn rebased(
     let next_graph = external.next_graph.checked_add(graph_shift);
     result.next_graph = next_graph.ok_or(MergeError::Exhausted)?;
     declarations(&mut result, &symbol, &graph);
+    let mut marks = std::mem::take(&mut result.symbols.settings.marks);
     for named in &mut result.graphs {
         let original = base.graphs.iter().find(|known| known.id == named.id);
         let own = local.graphs.iter().find(|known| known.id == named.id);
+        let graph_before = named.id;
         named.id = graph(named.id);
         let shifts = match (original, own) {
             (Some(original), Some(own)) => {
@@ -62,6 +71,9 @@ pub(super) fn rebased(
             Pin::Port(id) => Pin::Port(symbol(id)),
             other => other,
         };
+        for mark in marks.iter_mut().filter(|mark| mark.graph == graph_before) {
+            mark.node = mark.node.map(node_id);
+        }
         let data = &mut named.data;
         if let Some((_, nodes, edges, frames)) = shifts {
             let counters = &mut data.counters;
@@ -100,6 +112,10 @@ pub(super) fn rebased(
             }
         }
     }
+    for mark in &mut marks {
+        mark.graph = graph(mark.graph);
+    }
+    result.symbols.settings.marks = marks;
     Ok(result)
 }
 
@@ -113,6 +129,10 @@ fn declarations(
     for item in &mut symbols.variables {
         item.id = symbol(item.id);
         value(&mut item.default);
+        if let Some(export) = &mut item.export {
+            let held = &mut export.accessors;
+            (held.get, held.set) = (held.get.map(symbol), held.set.map(symbol));
+        }
         item.scope = match item.scope {
             crate::semantic::Scope::Local(owner) => crate::semantic::Scope::Local(symbol(owner)),
             crate::semantic::Scope::Class(owner) => crate::semantic::Scope::Class(symbol(owner)),
@@ -124,6 +144,9 @@ fn declarations(
         item.graph = graph(item.graph);
         item.owner = item.owner.map(symbol);
         item.overrides = item.overrides.map(symbol);
+        if let Some(remote) = &mut item.remote {
+            remote.check = remote.check.map(symbol);
+        }
         for port in item.inputs.iter_mut().chain(&mut item.outputs) {
             port.id = symbol(port.id);
             value(&mut port.default);
@@ -153,6 +176,15 @@ fn declarations(
     for item in &mut symbols.classes {
         item.id = symbol(item.id);
         item.base = item.base.map(symbol);
+        for held in &mut item.implements {
+            *held = symbol(*held);
+        }
+        item.implements.sort_unstable();
+        for (member, held) in &mut item.defaults {
+            *member = symbol(*member);
+            value(held);
+        }
+        item.defaults.sort_by_key(|(member, _)| *member);
     }
     for item in &mut symbols.imports {
         // Declarations of the other document keep their identities there;
@@ -168,6 +200,25 @@ fn declarations(
                 value(&mut taken.port.default);
             }
         }
+    }
+    for item in &mut symbols.natives {
+        item.id = symbol(item.id);
+        for member in &mut item.members {
+            member.id = symbol(member.id);
+            if let Shape::Variable { default, .. } = &mut member.shape {
+                value(default);
+            }
+            for taken in member.shape.ports_mut() {
+                taken.port.id = symbol(taken.port.id);
+                taken.origin = taken.port.id;
+                value(&mut taken.port.default);
+            }
+        }
+        item.members.sort_by_key(|member| member.id);
+    }
+    for item in &mut symbols.contents {
+        item.id = symbol(item.id);
+        item.renamed(symbol);
     }
     for item in &mut symbols.macros {
         item.id = symbol(item.id);

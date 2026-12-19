@@ -4,13 +4,19 @@
 //! nodes, connections or graphs waits for a decision; the rest commit at once.
 
 mod actions;
+mod borrow;
+mod classes;
+mod exported;
 mod shape;
 mod state;
 #[cfg(test)]
 mod tests;
+mod values;
 
-pub(super) use shape::PortRow;
-pub(super) use state::Declarations;
+pub(super) use classes::ClassChange;
+pub(super) use exported::{Change, Part, text_of};
+pub(super) use shape::{Held, PortRow};
+pub(super) use state::{Declarations, declared_name, full_name};
 
 use super::files::Dialog;
 use super::{DockTab, Message, RightTab, Studio};
@@ -32,8 +38,15 @@ pub enum NewSymbol {
     Structure,
     Enumeration,
     Class,
+    Interface,
     Signal(Option<SymbolId>),
     Macro,
+    Table(SymbolId),
+    Timeline(SymbolId),
+    /// A function the objects of this class have and nobody declares.
+    Stated(SymbolId),
+    /// What makes the objects of this class before they are ready.
+    Construction(SymbolId),
 }
 
 /// One change to the signature form, which is applied as a whole.
@@ -51,6 +64,8 @@ pub enum PortEdit {
 #[derive(Clone, Debug)]
 pub enum Act {
     Select(SymbolId),
+    /// Put a node that has a meaning in the place of one that has none.
+    Stand(NodeId, visual::graph::Kind),
     Create(NewSymbol),
     Name(String),
     CommitName,
@@ -61,8 +76,19 @@ pub enum Act {
     /// Give the inspected reference variable a null default.
     Null,
     Access(Access),
+    /// Type the class that shows the functions of the document.
+    Library(String),
+    CommitLibrary,
+    /// Leave the document out when its project is built.
+    Exclude(bool),
+    /// Whether the document works in the Godot editor and not in the game.
+    Tool(bool),
+    /// Change how Godot shows the inspected member.
+    Export(Change),
     /// Declare whether the inspected function is called for its results alone.
     Purity(Purity),
+    /// Change what calls a function and what it runs for.
+    Function(Box<Refactor>),
     Delete(SymbolId),
     Duplicate(SymbolId),
     Place(Kind),
@@ -77,20 +103,31 @@ pub enum Act {
     Promote(Endpoint, bool),
     NodeValue(String),
     CommitNodeValue,
+    /// Give the constant in front this value at once.
+    ChooseNodeValue(String),
     NodeFlag(bool),
     Visibility(Visibility),
     Owner(Option<SymbolId>),
     Base(Option<SymbolId>),
+    /// Change what the inspected class is to those that inherit from it, or
+    /// how it starts what it inherits.
+    Class(ClassChange),
     Override(Option<SymbolId>),
     Extract(Extraction),
     Expand,
     Split(Endpoint, bool),
     Recombine,
     Replace,
+    /// Make the selected node another one of its family.
+    Recast(Kind),
     /// Refer to a public class that another open document declares.
-    Import(DocumentId, SymbolId),
+    Import(DocumentId, Option<SymbolId>),
     /// Take the members of an imported class as that class offers them now.
     TakeMembers(SymbolId),
+    /// The same, with the types of other documents those members need.
+    TakeTypes(SymbolId),
+    /// Take a type or a macro of another document as it is there now.
+    TakeAgain(SymbolId),
 }
 
 impl Studio {
@@ -115,6 +152,20 @@ impl Studio {
                 }
             }
             Act::Null => self.commit_null(),
+            Act::Library(text) => self.declarations.library = Some(text),
+            Act::CommitLibrary => {
+                if let Some(name) = self.declarations.library.take() {
+                    let library = Some(name.trim()).filter(|name| !name.is_empty());
+                    self.configure(|settings| settings.library = library.map(Box::from));
+                }
+            }
+            Act::Tool(tool) => self.configure(|settings| settings.tool = tool),
+            Act::Exclude(excluded) => self.configure(|settings| settings.excluded = excluded),
+            Act::Export(change) => self.export(change),
+            Act::Class(change) => self.change_class(change),
+            Act::Function(change) => {
+                self.refactor(&change, "Function changed");
+            }
             Act::Purity(purity) => {
                 if let Some(id) = self.declarations.selected() {
                     self.refactor(&Refactor::SetPurity { id, purity }, "Purity changed");
@@ -143,12 +194,23 @@ impl Studio {
                 return self.reset_dock_scroll();
             }
             Act::Definition => self.go_to_definition(),
-            Act::Import(document, class) => self.import_class(document, class),
-            Act::TakeMembers(id) => self.take_members(id),
+            Act::Import(document, symbol) => self.import(document, symbol),
+            Act::TakeMembers(id) => self.take_members(id, false),
+            Act::TakeTypes(id) => self.take_members(id, true),
+            Act::TakeAgain(id) => self.take_again(id),
             Act::Goto(graph, node) => return self.go_to(graph, node),
             Act::Promote(endpoint, output) => self.promote(endpoint, output),
+            Act::Stand(node, kind) => {
+                let graph = self.workspace.active.graph();
+                let replace = Refactor::Replace { graph, node, kind };
+                self.refactor(&replace, "Node replaced");
+            }
             Act::NodeValue(value) => self.declarations.node_value = value,
             Act::CommitNodeValue => self.commit_literal(),
+            Act::ChooseNodeValue(value) => {
+                self.declarations.node_value = value;
+                self.commit_literal();
+            }
             Act::NodeFlag(flag) => {
                 if let Some(id) = self.selected() {
                     let revision = self.session().revision();
@@ -163,6 +225,7 @@ impl Studio {
             | Act::Expand
             | Act::Split(..)
             | Act::Recombine
+            | Act::Recast(_)
             | Act::Replace => return self.structural(act),
         }
         Task::none()
@@ -177,7 +240,11 @@ impl Studio {
 
     /// Commit `refactor`, or ask first if it takes anything away. Returns the
     /// declaration it created or changed when it was committed at once.
-    fn refactor(&mut self, refactor: &Refactor, status: &'static str) -> Option<SymbolId> {
+    pub(super) fn refactor(
+        &mut self,
+        refactor: &Refactor,
+        status: &'static str,
+    ) -> Option<SymbolId> {
         let key = self.workspace.active.document();
         let planned = self.workspace.document()?.plan(refactor);
         let plan = match planned {
@@ -212,12 +279,14 @@ impl Studio {
         }
     }
 
-    fn refuse(&mut self, message: &'static str) {
+    pub(super) fn refuse(&mut self, message: &'static str) {
         self.status = message;
         self.declarations.error = Some(message);
     }
 
-    fn refresh_selection_keeping_symbol(&mut self) {
+    /// What is inspected stays, so one can go on with it after a change or
+    /// a step of history.
+    pub(super) fn refresh_selection_keeping_symbol(&mut self) {
         let symbol = self.declarations.selected();
         self.refresh_selection();
         self.declarations.select(symbol);
@@ -233,40 +302,6 @@ impl Studio {
             }
             Err(error) => self.refuse(error.message()),
         }
-    }
-
-    fn commit_default(&mut self) {
-        let Some(document) = self.workspace.document() else {
-            return;
-        };
-        let Some(id) = self.declarations.selected() else {
-            return;
-        };
-        let Some(variable) = document.authoring().symbols().variable(id) else {
-            return;
-        };
-        let symbols = document.authoring().symbols();
-        match symbols.parse_value(variable.ty(), &self.declarations.value) {
-            Ok(value) => {
-                self.refactor(&Refactor::SetDefault { id, value }, "Default changed");
-            }
-            Err(error) => self.refuse(error.message()),
-        }
-    }
-
-    fn commit_null(&mut self) {
-        let Some(document) = self.workspace.document() else {
-            return;
-        };
-        let Some(id) = self.declarations.selected() else {
-            return;
-        };
-        let symbols = document.authoring().symbols();
-        let Some(DataType::Object(class)) = symbols.variable(id).map(|item| item.ty()) else {
-            return;
-        };
-        let value = Literal::Null(class);
-        self.refactor(&Refactor::SetDefault { id, value }, "Default changed");
     }
 
     /// Where a finding leads: the node it is about, the declaration of the
@@ -351,31 +386,6 @@ impl Studio {
         match document.authoring().symbols().field(id) {
             Some((structure, _)) => structure.id,
             None => id,
-        }
-    }
-
-    fn commit_literal(&mut self) {
-        let Some(node) = self
-            .selected()
-            .and_then(|id| self.session().graph().node(id))
-        else {
-            return;
-        };
-        let Kind::Literal(ty) = node.kind() else {
-            return;
-        };
-        let id = node.id();
-        let Some(document) = self.workspace.document() else {
-            return;
-        };
-        let symbols = document.authoring().symbols();
-        match symbols.parse_value(ty, &self.declarations.node_value) {
-            Ok(value) if node.literal() == Some(&value) => {}
-            Ok(value) => {
-                let revision = self.session().revision();
-                self.commit(revision, Edit::Literal(id, value));
-            }
-            Err(error) => self.refuse(error.message()),
         }
     }
 

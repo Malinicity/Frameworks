@@ -1,11 +1,14 @@
 //! User signals and nominal classes: what they declare, where their members
 //! may be used and what moving them takes away.
 
-use crate::support::{Fixture, Made, Outcome, field};
-use visual::authoring::{Refactor, StructureError};
+use crate::support::{Fixture, Made, Outcome, field, port};
+use visual::authoring::{Code, Inherited, Refactor, StructureError};
 use visual::document::DocumentId;
-use visual::graph::{DataType, GraphError, Kind, Literal, Pin, Position, SymbolId};
-use visual::semantic::{Scope, SymbolError, Visibility};
+use visual::graph::{
+    DataType, Element, Gather, GraphError, Kind, Listen, Literal, Pin, Position, Refer, Several,
+    SymbolId,
+};
+use visual::semantic::{Purity, Receiver, Scope, SymbolError, Visibility};
 
 #[test]
 fn emit_and_handler_present_the_declared_parameters() -> Outcome {
@@ -279,6 +282,257 @@ fn an_import_is_identified_by_document_and_declaration() -> Outcome {
         fixture.authoring.plan(&import),
         Err(StructureError::InvalidImport)
     ));
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
+    Ok(())
+}
+
+#[test]
+fn a_class_starts_what_it_inherits_its_own_way_and_says_so_when_reopened() -> Outcome {
+    let (mut fixture, base, derived) = stats()?;
+    let scope = Scope::Class(base);
+    let ty = DataType::Integer;
+    let health = fixture.declare(&Refactor::CreateVariable { scope, ty })?;
+    let start = |class, value| Refactor::SetStart {
+        class,
+        member: health,
+        value,
+    };
+    fixture.plan_commit(&start(derived, Some(Literal::Integer(7))))?;
+    let is_abstract = true;
+    fixture.plan_commit(&Refactor::SetAbstract {
+        class: base,
+        is_abstract,
+    })?;
+    let symbols = fixture.authoring.symbols();
+    assert_eq!(symbols.start(derived, health), Some(&Literal::Integer(7)));
+    assert_eq!(symbols.start(base, health), Some(&Literal::Integer(0)));
+    // Only what is inherited, and only with a value of its type.
+    for refused in [
+        start(base, Some(Literal::Integer(1))),
+        start(derived, Some(Literal::Boolean(true))),
+    ] {
+        assert!(fixture.authoring.plan(&refused).is_err());
+    }
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
+
+    // A change of type takes the value away, and undoing it brings it back.
+    fixture.plan_commit(&Refactor::RetypeVariable {
+        id: health,
+        ty: DataType::Text,
+    })?;
+    let text = Literal::default_of(DataType::Text);
+    let now = fixture.authoring.symbols().start(derived, health);
+    assert_eq!(now, Some(&text));
+    fixture.undo()?;
+    let now = fixture.authoring.symbols().start(derived, health);
+    assert_eq!(now, Some(&Literal::Integer(7)));
+    Ok(())
+}
+
+#[test]
+fn only_what_replaces_a_function_calls_the_one_it_replaces() -> Outcome {
+    let (mut fixture, base, derived) = stats()?;
+    let heal = method(&mut fixture, base, "heal")?;
+    let parent = Kind::Parent(heal);
+    let itself = Kind::Refer(Refer::Itself(base));
+    let at = Position::new(0, 200);
+    let main = visual::document::GraphId::new(0);
+    for kind in [parent, itself] {
+        let placed = fixture.authoring.place(main, kind, at);
+        assert_eq!(placed, Err(GraphError::OutOfScope));
+    }
+    let inherited = Inherited::Known(heal);
+    let class = derived;
+    let made = fixture.plan_commit(&Refactor::Override { class, inherited })?;
+    let graph = made.graph.ok_or("no body")?;
+    for kind in [
+        parent,
+        itself,
+        Kind::Refer(Refer::Valid(derived)),
+        Kind::Refer(Refer::Is(base, derived)),
+        Kind::Refer(Refer::Cast(base, derived)),
+    ] {
+        let placed = fixture.authoring.place(graph, kind, at);
+        assert!(placed.map_err(GraphError::message)?.is_some());
+    }
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
+    // What it replaces goes back to itself through no call of its own.
+    let found = fixture.authoring.diagnostics();
+    assert!(!found.iter().any(|held| held.code == Code::RecursiveCall));
+    Ok(())
+}
+
+#[test]
+fn a_class_owes_what_its_interface_states() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let interface = fixture.declare(&Refactor::CreateInterface)?;
+    let hurt = method(&mut fixture, interface, "hurt")?;
+    let amount = port(None, "amount", Literal::Integer(0));
+    fixture.plan_commit(&Refactor::SetSignature {
+        id: hurt,
+        inputs: vec![amount.clone()],
+        outputs: Vec::new(),
+    })?;
+    let class = fixture.declare(&Refactor::CreateClass)?;
+    let has = |has| Refactor::Implement {
+        class,
+        interface,
+        has,
+    };
+    fixture.plan_commit(&has(true))?;
+    let symbols = fixture.authoring.symbols();
+    assert!(symbols.inherits(class, interface));
+    assert!(!symbols.inherits(interface, class));
+    let given = fixture.authoring.provider(class, hurt);
+    let given = given.ok_or("it was not given the function")?;
+    assert!(fixture.authoring.diagnostics().is_empty());
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
+
+    // A change of the interface leaves the class owing it until it is fixed.
+    fixture.plan_commit(&Refactor::SetSignature {
+        id: hurt,
+        inputs: vec![amount.clone(), port(None, "again", Literal::Boolean(false))],
+        outputs: Vec::new(),
+    })?;
+    let codes = |fixture: &Fixture| {
+        let found = fixture.authoring.diagnostics().into_iter();
+        found.map(|held| held.code).collect::<Vec<_>>()
+    };
+    assert_eq!(codes(&fixture), [Code::UnkeptInterface]);
+    fixture.undo()?;
+    assert!(codes(&fixture).is_empty());
+    fixture.plan_commit(&Refactor::DeleteFunction(given))?;
+    assert_eq!(codes(&fixture), [Code::UnkeptInterface]);
+    fixture.plan_commit(&has(true))?;
+    assert!(codes(&fixture).is_empty());
+
+    // It states functions, and has nothing else of a class.
+    let symbols = fixture.authoring.symbols();
+    let graph = symbols.function(hurt).ok_or("no function")?.graph;
+    fixture.place_in(graph, Kind::Branch, 300)?;
+    assert_eq!(codes(&fixture), [Code::InterfaceBody]);
+    let scope = Scope::Class(interface);
+    let refused = [
+        Refactor::CreateVariable {
+            scope,
+            ty: DataType::Integer,
+        },
+        Refactor::Reparent {
+            class,
+            base: Some(interface),
+        },
+        Refactor::SetVisibility {
+            id: hurt,
+            visibility: Visibility::Private,
+        },
+    ];
+    for refactor in refused {
+        assert!(fixture.authoring.plan(&refactor).is_err());
+    }
+    fixture.plan_commit(&has(false))?;
+    let symbols = fixture.authoring.symbols();
+    assert!(!symbols.inherits(class, interface));
+    Ok(())
+}
+
+#[test]
+fn a_static_function_is_called_without_an_object() -> Outcome {
+    let (mut fixture, base, derived) = stats()?;
+    let heal = method(&mut fixture, base, "heal")?;
+    let call = fixture.place(Kind::Call(heal))?;
+    // The arrival and, while it needs one, the object.
+    assert_eq!(fixture.inputs(call), 2);
+    let receiver = Receiver::Static;
+    fixture.plan_commit(&Refactor::SetReceiver { id: heal, receiver })?;
+    assert_eq!(fixture.inputs(call), 1);
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
+    // It runs as nobody, and nobody replaces it.
+    let symbols = fixture.authoring.symbols();
+    let graph = symbols.function(heal).ok_or("no function")?.graph;
+    assert!(!symbols.runs_as(base, graph));
+    let replaces = Refactor::Override {
+        class: derived,
+        inherited: Inherited::Known(heal),
+    };
+    assert!(fixture.authoring.plan(&replaces).is_err());
+    fixture.undo()?;
+    assert_eq!(fixture.inputs(call), 2);
+    Ok(())
+}
+
+#[test]
+fn a_signal_is_joined_only_to_a_function_that_takes_what_it_carries() -> Outcome {
+    let (mut fixture, base, derived) = stats()?;
+    let owner = Some(base);
+    let signal = fixture.declare(&Refactor::CreateSignal { owner })?;
+    let parameters = Vec::from([port(None, "by", Literal::Null(derived))]);
+    let id = signal;
+    fixture.plan_commit(&Refactor::SetParameters { id, parameters })?;
+    let hear = method(&mut fixture, base, "hear")?;
+    for link in Listen::of(signal) {
+        fixture.place(Kind::Listen(link))?;
+    }
+    let codes = |fixture: &Fixture| {
+        let found = fixture.authoring.diagnostics().into_iter();
+        let found = found.map(|held| held.code);
+        found.filter(|code| *code == Code::UnsuitedListener).count()
+    };
+    assert_eq!(codes(&fixture), 3, "no function was chosen");
+    let [link, ..] = Listen::of(signal);
+    let method = Some(hear);
+    fixture.place(Kind::Listen(Listen { method, ..link }))?;
+    assert_eq!(codes(&fixture), 4);
+    let symbols = fixture.authoring.symbols();
+    assert!(!symbols.answers(signal, hear));
+    // An object of the derived class is one of the base.
+    fixture.plan_commit(&Refactor::SetSignature {
+        id: hear,
+        inputs: Vec::from([port(None, "who", Literal::Null(base))]),
+        outputs: Vec::new(),
+    })?;
+    assert_eq!(codes(&fixture), 3);
+    assert!(fixture.authoring.symbols().answers(signal, hear));
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
+    Ok(())
+}
+
+#[test]
+fn a_list_is_gone_over_only_with_a_pure_function_that_takes_its_items() -> Outcome {
+    let (mut fixture, base, _) = stats()?;
+    let function = fixture.declare(&Refactor::CreateFunction)?;
+    let id = function;
+    fixture.plan_commit(&Refactor::SetSignature {
+        id,
+        inputs: Vec::from([
+            port(None, "item", Literal::Text(Box::default())),
+            port(None, "limit", Literal::Integer(3)),
+        ]),
+        outputs: Vec::from([port(None, "out", Literal::Boolean(false))]),
+    })?;
+    let contract = |fixture: &Fixture, gather| {
+        let symbols = fixture.authoring.symbols();
+        symbols.contract(Kind::Gather(gather, id), |graph| {
+            fixture.authoring.name(graph)
+        })
+    };
+    assert!(contract(&fixture, Gather::Filter).is_none(), "it runs");
+    let purity = Purity::Pure;
+    fixture.plan_commit(&Refactor::SetPurity { id, purity })?;
+    let filter = contract(&fixture, Gather::Filter).ok_or("no filter")?;
+    let texts = DataType::List(Element::Text).value();
+    let inputs: Vec<_> = filter.inputs().iter().map(|spec| spec.ty).collect();
+    assert_eq!(inputs, [texts, DataType::Integer.value()]);
+    let map = contract(&fixture, Gather::Map).ok_or("no map")?;
+    let flags = DataType::List(Element::Boolean).value();
+    assert!(map.outputs().iter().all(|spec| spec.ty == flags));
+    assert!(contract(&fixture, Gather::Sort).is_none(), "no order");
+    assert!(contract(&fixture, Gather::Reduce).is_none());
+    fixture.place(Kind::Gather(Gather::Filter, id))?;
+    fixture.place(Kind::Several(Several::List(Element::Integer, 3)))?;
+    fixture.place(Kind::Several(Several::Text(2)))?;
+    let hear = method(&mut fixture, base, "hear")?;
+    fixture.place(Kind::Reference(hear))?;
+    assert!(fixture.place(Kind::Several(Several::Text(0))).is_err());
     assert_eq!(fixture.reopened()?, fixture.snapshot()?);
     Ok(())
 }

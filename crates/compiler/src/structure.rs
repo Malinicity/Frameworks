@@ -47,7 +47,12 @@ pub(crate) enum Tree {
     },
     Break(u32),
     Continue(u32),
-    Return(Vec<Atom>),
+    /// What it gives, and the node that gives it.
+    Return(Vec<Atom>, SiteId),
+    Fail {
+        message: Atom,
+        site: SiteId,
+    },
     Wait {
         awaited: crate::ir::Awaited,
         part: u32,
@@ -80,7 +85,7 @@ pub(crate) fn successors(term: &Term) -> Vec<BlockId> {
             then, otherwise, ..
         } => vec![*then, *otherwise],
         Term::Switch { arms, .. } => arms.iter().map(|(_, _, target)| *target).collect(),
-        Term::Return(_) | Term::Wait { .. } => Vec::new(),
+        Term::Return(_) | Term::Fail { .. } | Term::Wait { .. } => Vec::new(),
     }
 }
 
@@ -324,12 +329,14 @@ impl<'f> Shape<'f> {
                     arms: cases,
                 }
             }
-            Term::Return(results) => Tree::Return(results),
+            Term::Return(results) => Tree::Return(results, site),
+            Term::Fail { message, site } => Tree::Fail { message, site },
             Term::Wait {
                 awaited,
                 part,
                 captured,
                 site,
+                ..
             } => Tree::Wait {
                 awaited,
                 part,

@@ -3,8 +3,9 @@
 use super::support::{Fixture, Made, Outcome, port};
 use compiler::{Input, Origin, Reason, compile};
 use visual::authoring::Refactor;
-use visual::graph::{DataType, Element, Float, Kind, Literal, NodeId, Pin};
-use visual::semantic::Scope;
+use visual::document::GraphId;
+use visual::graph::{DataType, Edit, Float, Kind, Literal, NodeId, Pin, Service};
+use visual::semantic::{Access, Scope};
 
 /// The identifier the compiler refuses `fixture` with.
 fn refused(fixture: &Fixture) -> Made<(String, Option<Origin>)> {
@@ -125,11 +126,25 @@ fn a_variable_of_the_document_has_no_instance_to_live_in() -> Outcome {
     fixture.connect_in(f.graph, (get, Pin::Value), (ret, out))?;
     fixture.connect_in(f.graph, (f.entry, Pin::Next), (ret, Pin::Enter))?;
     assert_eq!(refused(&fixture)?.0, "FC0011");
+    // One that nothing writes is the same wherever it is read.
+    let access = Access::ReadOnly;
+    fixture.commit(&Refactor::SetAccess {
+        id: variable,
+        access,
+    })?;
+    let value = Literal::Float(Float::new(7.0).ok_or("not finite")?);
+    fixture.commit(&Refactor::SetDefault {
+        id: variable,
+        value,
+    })?;
+    let input = Input::capture(&fixture.authoring, |_| None)?.against(None);
+    let built = compile(&input)?;
+    assert!(built.files.iter().any(|file| file.text.contains("7.0_f64")));
     Ok(())
 }
 
 #[test]
-fn inheritance_between_compiled_classes_is_refused_not_ignored() -> Outcome {
+fn a_class_is_generated_with_what_it_inherits() -> Outcome {
     let mut fixture = Fixture::new(3)?;
     let base = fixture.class("Base")?;
     let derived = fixture.class("Derived")?;
@@ -137,7 +152,12 @@ fn inheritance_between_compiled_classes_is_refused_not_ignored() -> Outcome {
         class: derived,
         base: Some(base),
     })?;
-    assert_eq!(refused(&fixture)?.0, "FC0010");
+    let built =
+        compiler::compile(&compiler::Input::capture(&fixture.authoring, |_| None)?.against(None))?;
+    let mut files = built.files.iter();
+    let classes = files.find(|file| file.path == "src/classes.rs");
+    let classes = &classes.ok_or("no classes")?.text;
+    assert_eq!(classes.matches("#[class(").count(), 2);
     Ok(())
 }
 
@@ -281,15 +301,15 @@ fn an_untyped_function_node_is_refused_at_the_node_and_never_compiled_to_a_stub(
 }
 
 #[test]
-fn a_signal_parameter_the_engine_cannot_carry_as_one_word_is_refused_at_its_declaration() -> Outcome
-{
+fn a_signal_parameter_the_engine_cannot_carry_is_refused_at_its_declaration() -> Outcome {
     let mut fixture = Fixture::new(3)?;
     let class = fixture.class("Hero")?;
-    let list = Literal::List {
-        of: Element::Integer,
-        items: Box::new([]),
+    let of = fixture.declare(&Refactor::CreateStructure)?;
+    let whole = Literal::Record {
+        of,
+        fields: Box::new([]),
     };
-    let signal = fixture.signal(class, "hurt", vec![port("amounts", list)])?;
+    let signal = fixture.signal(class, "hurt", vec![port("wound", whole)])?;
     let (id, origin) = refused(&fixture)?;
     assert_eq!(id, "FC0013");
     assert!(matches!(origin, Some(Origin::Declaration { symbol, .. }) if symbol == signal));
@@ -420,5 +440,93 @@ fn a_signal_parameter_spelled_by_its_place_never_repeats_an_authored_label() -> 
         "{}",
         classes.text
     );
+    Ok(())
+}
+
+#[test]
+fn what_a_file_cannot_hold_is_refused_at_the_node_that_saves_it() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let class = fixture.class("Hero")?;
+    let inner = fixture.declare(&Refactor::CreateStructure)?;
+    let fields = vec![port("held", Literal::Null(class))];
+    fixture.commit(&Refactor::SetFields { id: inner, fields })?;
+    let outer = fixture.declare(&Refactor::CreateStructure)?;
+    let fields = vec![port("inner", Literal::default_of(DataType::Struct(inner)))];
+    fixture.commit(&Refactor::SetFields { id: outer, fields })?;
+    let load = fixture.function("load", vec![], vec![])?;
+    let node = fixture.place_in(load.graph, Kind::Service(Service::Restore, Some(outer)))?;
+    fixture.connect_in(load.graph, (load.entry, Pin::Next), (node, Pin::Enter))?;
+    let (id, origin) = refused(&fixture)?;
+    assert_eq!(id, "FC0026");
+    assert!(matches!(origin, Some(Origin::Node { node: at, .. }) if at == node));
+    Ok(())
+}
+
+/// Turn `node` of `graph` off.
+fn turn_off(fixture: &mut Fixture, graph: GraphId, node: NodeId) -> Outcome {
+    let session = fixture.authoring.session(graph).ok_or("missing graph")?;
+    let revision = session.revision();
+    let held = session.graph().node(node).ok_or("missing node")?;
+    let mut properties = held.properties();
+    properties.enabled = false;
+    let edit = Edit::Properties(node, properties);
+    let applied = fixture.authoring.edit(graph).apply(revision, edit);
+    applied.map_err(|error| error.message())?;
+    Ok(())
+}
+
+#[test]
+fn execution_passes_over_the_nodes_that_are_turned_off() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let int = |name| port(name, Literal::Integer(0));
+    let mut f = fixture.function("kept", vec![], vec![int("out")])?;
+    let held = fixture.variable(f.id, "held", DataType::Integer)?;
+    let ret = fixture.returns(&mut f)?;
+    let out = fixture.port_of(f.id, false, 0)?;
+    let mut last = f.entry;
+    let mut sets = Vec::new();
+    for value in [41, 42, 43] {
+        let set = fixture.place_in(f.graph, Kind::Set(held))?;
+        let value = fixture.literal_in(f.graph, Literal::Integer(value))?;
+        fixture.connect_in(f.graph, (value, Pin::Value), (set, Pin::Value))?;
+        fixture.connect_in(f.graph, (last, Pin::Next), (set, Pin::Enter))?;
+        sets.push(set);
+        last = set;
+    }
+    let get = fixture.place_in(f.graph, Kind::Get(held))?;
+    fixture.connect_in(f.graph, (get, Pin::Value), (ret, out))?;
+    fixture.connect_in(f.graph, (last, Pin::Next), (ret, Pin::Enter))?;
+    for set in sets.iter().skip(1) {
+        turn_off(&mut fixture, f.graph, *set)?;
+    }
+    let generated = compile(&Input::capture(&fixture.authoring, |_| None)?)?;
+    let mut files = generated.files.iter();
+    let file = files.find(|file| file.path == "src/functions.rs");
+    let text = &file.ok_or("functions.rs was not generated")?.text;
+    assert!(text.contains("41"), "{text}");
+    assert!(!text.contains("42") && !text.contains("43"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn a_node_that_is_off_and_cannot_be_passed_over_is_refused() -> Outcome {
+    // Its value is used.
+    let (mut fixture, node) = fed_by(Kind::Health)?;
+    let graph = fixture.authoring.graphs().map(|(id, _)| id).find(|id| {
+        let session = fixture.authoring.session(*id);
+        session.is_some_and(|session| session.graph().node(node).is_some())
+    });
+    let graph = graph.ok_or("no graph")?;
+    turn_off(&mut fixture, graph, node)?;
+    let (id, origin) = refused(&fixture)?;
+    assert_eq!(id, "FC0032");
+    assert!(matches!(origin, Some(Origin::Node { node: held, .. }) if held == node));
+    // Execution leaves it by two ways.
+    let mut fixture = Fixture::new(3)?;
+    let f = fixture.function("test", vec![], vec![])?;
+    let branch = fixture.place_in(f.graph, Kind::Branch)?;
+    fixture.connect_in(f.graph, (f.entry, Pin::Next), (branch, Pin::Enter))?;
+    turn_off(&mut fixture, f.graph, branch)?;
+    assert_eq!(refused(&fixture)?.0, "FC0032");
     Ok(())
 }

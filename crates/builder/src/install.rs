@@ -11,13 +11,15 @@ mod transaction;
 use crate::manifest::hex;
 use crate::paths;
 use crate::store::Generation;
-use compiler::Fnv;
+use compiler::{Contract, Fnv};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 mod project;
+mod tools;
 pub use project::{Installed, Project};
+pub use tools::{install_tools, remove_tools};
 pub(crate) use transaction::Step;
 
 /// How the engine names the extension this installs.
@@ -30,6 +32,9 @@ const OWNER: &[u8] = b"Frameworks native install v1\n";
 const LEGACY: &str = "frameworks_game.gdextension";
 const SANDBOX: &str = "frameworks.sandbox";
 const SANDBOX_OWNER: &[u8] = b"Frameworks sandbox v1\n";
+/// What the installed library offers, in the folder of its state.
+const CONTRACT: &str = "contract";
+const CONTRACTS: u64 = 16 << 20;
 /// The largest text file the installer reads or writes.
 const TEXT: u64 = 1 << 20;
 
@@ -219,6 +224,7 @@ pub fn install_for_run(
     generation: &Generation,
     project: &Path,
     own: Option<&Project>,
+    contract: &Contract,
 ) -> io::Result<Installed> {
     if own.is_some_and(|held| held.dir() != project) {
         return Err(io::Error::other("a different project was requested"));
@@ -229,7 +235,29 @@ pub fn install_for_run(
             return Err(io::Error::other("an unowned sandbox cannot be launched"));
         }
     }
-    publish_locked(generation, project, own, &|_| Ok(()))
+    let installed = publish_locked(generation, project, own, &|_| Ok(()))?;
+    // A stop before this leaves what the library before it offered, which
+    // is compared again: nothing uses it any more.
+    let state = project.join(OWNED).join("state");
+    let held = paths::read(&state.join(CONTRACT), CONTRACTS)?;
+    let text = contract.text();
+    if held.as_deref() != Some(text.as_bytes()) {
+        let path = state.join(CONTRACT);
+        paths::replace(&path, &state, held.as_deref(), Some(text.as_bytes()))?;
+    }
+    Ok(installed)
+}
+
+/// What the library installed in `project` offers to its scenes, when one is
+/// and says so.
+pub fn published(project: &Path) -> io::Result<Option<Contract>> {
+    let path = project.join(OWNED).join("state").join(CONTRACT);
+    if !paths::present(&project.join(OWNED))? {
+        return Ok(None);
+    }
+    let held = paths::read(&path, CONTRACTS)?;
+    let text = held.and_then(|bytes| String::from_utf8(bytes).ok());
+    Ok(text.and_then(|text| Contract::parse(&text)))
 }
 
 fn publish_locked(

@@ -126,7 +126,7 @@ fn an_invalid_name_is_explained_and_changes_nothing() -> Outcome {
     assert!(studio.declarations.error.is_some());
     let document = studio.workspace.document().ok_or(GraphError::Unresolved)?;
     let variable = document.authoring().symbols().variable(id);
-    assert_eq!(variable.map(|found| &*found.name), Some("variable"));
+    assert_eq!(variable.map(|found| &*found.name), Some("constant"));
     Ok(())
 }
 
@@ -282,6 +282,7 @@ fn diagnostics_follow_every_change_and_clear_when_fixed() -> Outcome {
     let mut studio = studio()?;
     act(&mut studio, Act::Create(NewSymbol::Member));
     let id = selected(&studio)?;
+    act(&mut studio, Act::Access(Access::ReadWrite));
     assert!(studio.declarations.findings().is_empty());
     let set = add(&mut studio, Kind::Set(id))?;
     assert_eq!(studio.declarations.findings().len(), 1);
@@ -373,6 +374,7 @@ fn placed(node: &visual::graph::Node) -> (NodeId, iced::Rectangle) {
 }
 
 mod interfaces;
+mod natives;
 mod nominal;
 mod purity;
 

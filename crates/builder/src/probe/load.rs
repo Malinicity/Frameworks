@@ -42,6 +42,19 @@ func check_method(row: PackedStringArray) -> bool:
 		return str(result["type"]) == row[4] and is_static == (row[5] == "1")
 	return false
 
+func check_property(row: PackedStringArray) -> bool:
+	var cls := StringName(row[1])
+	for item in ClassDB.class_get_property_list(cls, true):
+		if str(item["name"]) != row[2]:
+			continue
+		var told := "%d:%s" % [item["hint"], item["hint_string"]]
+		if str(item["type"]) != row[3] or (row[4] != "" and told != row[4]):
+			return false
+		if (int(item["usage"]) & PROPERTY_USAGE_STORAGE) == 0:
+			return false
+		return row[5] == "" or ClassDB.class_get_property_default_value(cls, row[2]) == str_to_var(row[5])
+	return false
+
 func _initialize() -> void:
 	var data := FileAccess.open("res://expected.tsv", FileAccess.READ)
 	if data == null:
@@ -59,6 +72,8 @@ func _initialize() -> void:
 			ok = str(ClassDB.get_parent_class(cls)) == row[2]
 		elif ok and (row[0] == "M" or row[0] == "S"):
 			ok = check_method(row)
+		elif ok and row[0] == "P":
+			ok = check_property(row)
 		else:
 			ok = false
 		if not ok:
@@ -66,9 +81,6 @@ func _initialize() -> void:
 			quit(4)
 			return
 		seen += 1
-	if seen == 0:
-		quit(5)
-		return
 	var receipt := FileAccess.open("res://receipt.txt", FileAccess.WRITE)
 	if receipt == null:
 		quit(6)
@@ -120,13 +132,15 @@ fn run(scratch: &Path, engine: &Engine, rows: &str, cancel: &AtomicBool) -> Resu
         let line = line.trim_start();
         line.starts_with("ERROR:") || line.starts_with("SCRIPT ERROR")
     });
-    if !answer.success || !proven || failed || rows.is_empty() {
+    if !answer.success || !proven || failed {
         return Err(StoreError::Rejected(tail(&said)));
     }
     Ok(())
 }
 
 /// Load a copy of `library` in `engine` and check that it registers `rows`.
+/// The game of a project that only has tools registers nothing: then it only has
+/// to load.
 /// The scratch project is made under `root`, which this program owns, and
 /// removed afterwards.
 pub(crate) fn verify(

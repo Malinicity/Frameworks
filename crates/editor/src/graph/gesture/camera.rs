@@ -110,8 +110,12 @@ impl Interaction {
             }
             action => {
                 let center = Point::new(bounds.width * 0.5, bounds.height * 0.5);
-                let world = self.world(center);
+                let world = match action {
+                    CameraAction::Center(at) => Point::new(at.x() as f32, at.y() as f32),
+                    _ => self.world(center),
+                };
                 self.zoom = match action {
+                    CameraAction::Center(_) => self.zoom,
                     CameraAction::ZoomIn => self.zoom * 1.15,
                     CameraAction::ZoomOut => self.zoom / 1.15,
                     _ => 1.0,

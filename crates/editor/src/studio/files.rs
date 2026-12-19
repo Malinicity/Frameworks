@@ -6,11 +6,14 @@
 
 mod browse;
 mod close;
+mod compare;
 mod connect;
 mod decide;
+mod dialog;
 mod focus;
 mod graphs;
 mod merge;
+mod projects;
 mod recent;
 mod recovery;
 mod report;
@@ -25,9 +28,11 @@ mod verify;
 pub use browse::{Browser, Entry, Listing, Purpose};
 pub use close::After;
 pub use connect::Offers;
+pub use dialog::Dialog;
 pub use focus::Control;
 pub use graphs::{FIELD_ID as GRAPH_FIELD_ID, GraphCommand, NameForm, NameTarget};
 pub use merge::Review;
+use projects::Ready;
 pub use recent::{RecentChoice, RecentList};
 pub use recovery::{Choice, Recovery};
 pub use revert::Question;
@@ -35,8 +40,7 @@ pub use save::Receipt;
 pub use set::SetReceipt;
 
 use super::{Message, Studio};
-use crate::storage::{self, Base, Expect, Loaded, StoreError};
-use crate::studio::workspace::GraphTab;
+use crate::storage::{self, Loaded, StoreError};
 use iced::Task;
 use std::path::PathBuf;
 
@@ -48,6 +52,8 @@ pub(super) const NO_FIELD_ID: &str = "frameworks-no-field";
 pub enum FileCommand {
     New,
     NewSample,
+    NewProject,
+    CloseProject,
     Open,
     Save,
     SaveAs,
@@ -57,6 +63,9 @@ pub enum FileCommand {
     Recent,
     Revert,
     Merge,
+    /// Show what is different from the saved file, or from another one.
+    Compare,
+    CompareWith,
     Preferences,
     Exit,
 }
@@ -83,6 +92,10 @@ pub enum Action {
     Recovery(Choice),
     Listed(u64, Result<Listing, StoreError>),
     Loaded(u64, Result<Loaded, StoreError>),
+    /// The text of a spreadsheet chosen for a table.
+    Rows(u64, Result<String, &'static str>),
+    /// The project that was asked for is ready, or could not be started.
+    Begun(u64, Result<Ready, StoreError>),
     Saved(Receipt),
     SavedSet(SetReceipt),
     /// What became of sets that an earlier run left unfinished.
@@ -93,6 +106,8 @@ pub enum Action {
     Recent(recent::Event),
     RecentChoice(RecentChoice),
     Reverted(revert::Request),
+    /// The file that was asked to compare with.
+    Compared(u64, Result<Loaded, StoreError>),
     MergeRead(merge::Request),
     MergeCheck(merge::Recheck),
     MergeSide(usize),
@@ -101,70 +116,6 @@ pub enum Action {
     Connect(usize),
     /// What the engine named in the preferences answered.
     Checked(u64, Result<Option<std::path::PathBuf>, String>),
-}
-
-#[derive(Clone, Debug)]
-pub enum Dialog {
-    Browse(Browser),
-    /// Saving needs an explicit decision before it touches this path. The
-    /// decision covers the content in `expect` and nothing newer.
-    Confirm {
-        key: u64,
-        after: After,
-        path: PathBuf,
-        expect: Expect,
-        outside: bool,
-    },
-    Unsaved {
-        key: u64,
-        after: After,
-    },
-    Conflict {
-        key: u64,
-        after: After,
-        path: PathBuf,
-        observed: Expect,
-    },
-    /// Replacing this schema 1 file needs consent; a copy of it is kept first.
-    Upgrade {
-        key: u64,
-        after: After,
-        path: PathBuf,
-        expect: Expect,
-    },
-    /// The last publication of this document could not be read back.
-    Unverified {
-        key: u64,
-    },
-    Recovery(Recovery),
-    /// A record of an interrupted save that this editor cannot show it wrote.
-    /// Nothing happens until the user allows it, and `files` are what it would
-    /// replace.
-    Unproven {
-        journal: PathBuf,
-        files: Vec<PathBuf>,
-        seal: Base,
-    },
-    GraphName(NameForm),
-    Settings(Box<super::settings::Form>),
-    Recent(RecentList),
-    Revert(Question),
-    Merge(Review),
-    Connect(Offers),
-    DeleteGraph {
-        tab: GraphTab,
-    },
-    Notice {
-        title: &'static str,
-        message: &'static str,
-        path: String,
-    },
-    /// A change of declarations that removes nodes, connections or graphs.
-    /// Nothing happens until it is confirmed.
-    Impact {
-        key: u64,
-        plan: Box<visual::authoring::Plan>,
-    },
 }
 
 pub struct Files {
@@ -189,6 +140,8 @@ pub struct Files {
     /// The revert read whose result is still wanted.
     reverting: Option<u64>,
     merging: Option<u64>,
+    /// The comparison whose file is still wanted, and its document.
+    comparing: Option<(u64, u64)>,
     /// Background work waits here in tests, so a test decides when and in
     /// which order it runs, or that its worker is lost.
     #[cfg(test)]
@@ -230,6 +183,7 @@ impl Files {
             recents: recent::Recents::new(drafts.as_deref()),
             reverting: None,
             merging: None,
+            comparing: None,
             drafts: recovery::Drafts::new(drafts),
             #[cfg(test)]
             pending: std::collections::VecDeque::new(),
@@ -359,10 +313,16 @@ impl Studio {
             },
             Action::Discard => match self.files.dialog {
                 Some(Dialog::Unproven { .. }) => self.set_journal_aside(),
+                Some(Dialog::Trust(_)) => self.decline_trust(),
                 _ => self.discard_changes(),
             },
             Action::Recovery(choice) => self.recovery_choice(choice),
             Action::Loaded(generation, result) => self.finish_open(generation, result),
+            Action::Rows(generation, read) => {
+                self.finish_rows(generation, read);
+                Task::none()
+            }
+            Action::Begun(generation, result) => self.project_begun(generation, result),
             Action::Saved(receipt) => self.finish_save(receipt),
             Action::SavedSet(receipt) => self.finish_set(receipt),
             Action::Journals(outcomes) => {
@@ -374,6 +334,7 @@ impl Studio {
             Action::Recent(event) => self.recent_event(event),
             Action::RecentChoice(choice) => self.recent_choice(choice),
             Action::Reverted(request) => self.finish_revert(request),
+            Action::Compared(operation, read) => self.finish_comparison(operation, read),
             Action::MergeRead(request) => self.finish_merge_read(request),
             Action::MergeCheck(recheck) => self.finish_merge_check(recheck),
             Action::MergeSide(index) => self.choose_merge_side(index),
@@ -403,6 +364,8 @@ impl Studio {
                     }
                 }
             }
+            FileCommand::NewProject => self.browse(Purpose::Project),
+            FileCommand::CloseProject => self.close_project(),
             FileCommand::Open => self.browse(Purpose::Open),
             FileCommand::Save => self.save(active, After::Stay),
             FileCommand::SaveAs => self.browse(Purpose::Save {
@@ -415,6 +378,8 @@ impl Studio {
             FileCommand::Recent => self.show_recent(),
             FileCommand::Revert => self.request_revert(),
             FileCommand::Merge => self.request_merge(),
+            FileCommand::Compare => self.compare_saved(),
+            FileCommand::CompareWith => self.compare_with(),
             FileCommand::Preferences => self.open_settings(),
             FileCommand::Exit => self.request_exit(),
         }

@@ -9,13 +9,17 @@ use std::fs;
 use visual::graph::{Edit, GraphError, Kind};
 
 mod closing;
+mod comparing;
 mod conflicts;
 mod documents;
 mod drafts;
 mod graphs;
 mod merging;
 mod operations;
+mod projects;
 mod sets;
+mod spread;
+mod tables;
 mod unknown;
 mod unverified;
 
@@ -132,17 +136,13 @@ impl Editor {
     }
 
     fn dirty(&self) -> bool {
-        self.studio
-            .workspace
-            .document()
-            .is_some_and(|document| document.is_dirty())
+        let document = self.studio.workspace.document();
+        document.is_some_and(|document| document.is_dirty())
     }
 
     fn bound(&self) -> bool {
-        self.studio
-            .workspace
-            .document()
-            .is_some_and(|document| document.binding().is_some())
+        let document = self.studio.workspace.document();
+        document.is_some_and(|document| document.binding().is_some())
     }
 
     fn documents(&self) -> usize {
@@ -286,7 +286,7 @@ fn an_occupied_destination_needs_explicit_replacement() -> Outcome {
     editor.act(Action::Confirm);
     editor.settle();
     assert!(editor.bound());
-    assert!(fs::read_to_string(&file)?.starts_with("frameworks-document 1\n"));
+    assert!(fs::read_to_string(&file)?.starts_with("frameworks-document "));
     Ok(())
 }
 
@@ -370,7 +370,7 @@ fn a_rejected_file_reports_its_line_and_changes_nothing() -> Outcome {
     editor.save_as("Good");
     editor.settle();
     let text = fs::read_to_string(editor.scratch.file("Good.fwdoc"))?;
-    let broken = text.replacen("damage character", "teleport character", 1);
+    let broken = text.replacen("counters nodes=", "counters knots=", 1);
     fs::write(editor.scratch.file("Broken.fwdoc"), broken)?;
     editor.send(Message::SelectAll);
     let selected = editor.studio.selection.clone();
@@ -379,7 +379,7 @@ fn a_rejected_file_reports_its_line_and_changes_nothing() -> Outcome {
     let Some(Dialog::Browse(browser)) = editor.dialog() else {
         return Err(Box::new(Failure("the chooser closed on a rejected file")));
     };
-    assert_eq!(browser.error().and_then(|(_, line)| line), Some(6),);
+    assert_eq!(browser.error().and_then(|(_, line)| line), Some(14));
     assert_eq!(editor.documents(), 1);
     assert_eq!(editor.studio.workspace.active, active);
     assert_eq!(editor.studio.selection, selected);

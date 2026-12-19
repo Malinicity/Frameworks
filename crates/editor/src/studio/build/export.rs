@@ -1,0 +1,223 @@
+//! Exporting the game of the project: what is asked first, and what is said
+//! when it ends.
+
+use super::project::Folder;
+use super::release::{self, Making};
+use super::{Level, Line, Msg, worker};
+use crate::storage;
+use crate::studio::files::Dialog;
+use crate::studio::run::project;
+use crate::studio::{DockTab, Message, Studio};
+use builder::{Preset, Profile};
+use iced::Task;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+#[derive(Clone, Debug)]
+pub enum Event {
+    Ask(Profile),
+    /// Use this preset of the project.
+    Preset(usize),
+    Output(String),
+    Start,
+    Done(Result<String, String>),
+}
+
+/// What is asked before an export.
+#[derive(Clone, Debug)]
+pub struct Form {
+    pub profile: Profile,
+    pub presets: Vec<Preset>,
+    pub chosen: usize,
+    pub output: String,
+    /// Whether there is a game at that place.
+    pub replaces: bool,
+    pub error: Option<&'static str>,
+    project: PathBuf,
+}
+
+const NO_PROJECT: &str = "Choose the folder of your project in File > Preferences first.";
+const UNSAVED: &str =
+    "An export is made from the files of the project. Save all its documents first.";
+const NO_PRESET: &str =
+    "The project has no Windows Desktop preset. Make one in Godot, in Project > Export.";
+const NO_PROGRAM: &str = "Write where the game goes: a file that ends in .exe";
+
+impl Form {
+    /// Where the game goes, from the project when only a part is said.
+    fn target(&self) -> PathBuf {
+        self.project
+            .join(self.output.trim().trim_matches('"').trim())
+    }
+
+    fn set(&mut self, output: String) {
+        self.output = output;
+        self.error = None;
+        self.replaces = self.target().is_file();
+    }
+
+    fn choose(&mut self, at: usize) {
+        if let Some(preset) = self.presets.get(at) {
+            self.chosen = at;
+            let output = preset.output.clone();
+            self.set(output);
+        }
+    }
+}
+
+fn presets(folder: &Folder) -> Result<Vec<Preset>, String> {
+    builder::presets(folder.path()).map_err(|error| error.to_string())
+}
+
+impl Studio {
+    pub(in crate::studio) fn export_message(&mut self, event: Event) -> Task<Message> {
+        match event {
+            Event::Ask(profile) => return self.ask_export(profile),
+            Event::Start => return self.start_export(),
+            Event::Preset(at) => {
+                if let Some(Dialog::Export(form)) = &mut self.files.dialog {
+                    form.choose(at);
+                }
+            }
+            Event::Output(text) => {
+                if let Some(Dialog::Export(form)) = &mut self.files.dialog {
+                    form.set(text);
+                }
+            }
+            Event::Done(answer) => {
+                self.build.exporting = None;
+                self.dock = DockTab::Output;
+                let (level, text) = match answer {
+                    Ok(text) => {
+                        self.status = "The game was exported · see Output";
+                        (Level::Note, text)
+                    }
+                    Err(text) => {
+                        self.status = "The game was not exported · see Output";
+                        (Level::Error, text)
+                    }
+                };
+                self.build.lines = text
+                    .lines()
+                    .map(|text| Line {
+                        level,
+                        text: text.to_owned(),
+                        target: None,
+                    })
+                    .collect();
+            }
+        }
+        Task::none()
+    }
+
+    fn refuse_export(&mut self, message: &'static str, path: &Path) -> Task<Message> {
+        self.status = message;
+        self.files.ask(Dialog::Notice {
+            title: "Nothing was exported",
+            message,
+            path: storage::display(path),
+        });
+        Task::none()
+    }
+
+    fn ask_export(&mut self, profile: Profile) -> Task<Message> {
+        if self.files.dialog.is_some() {
+            return Task::none();
+        }
+        if self.build.building() {
+            self.status = "A build is running · wait until it is done";
+            return Task::none();
+        }
+        let Some(folder) = self.project_folder() else {
+            return self.refuse_export(NO_PROJECT, Path::new(""));
+        };
+        let unsaved = |held: &&crate::studio::workspace::Document| {
+            held.is_dirty() && held.path().is_some_and(|path| folder.admits(path))
+        };
+        if let Some(held) = self.workspace.documents().iter().find(unsaved) {
+            let path = held.path().map(Path::to_path_buf);
+            return self.refuse_export(UNSAVED, path.as_deref().map_or(folder.path(), |path| path));
+        }
+        let held = match presets(&folder) {
+            Ok(held) if held.is_empty() => return self.refuse_export(NO_PRESET, folder.path()),
+            Ok(held) => held,
+            Err(why) => {
+                drop(self.export_message(Event::Done(Err(why))));
+                return Task::none();
+            }
+        };
+        if let Some(project) = self.stranger() {
+            let then = Message::Build(Msg::Export(Event::Ask(profile)));
+            return self.ask_trust(project, then, None);
+        }
+        let mut form = Form {
+            profile,
+            presets: held,
+            chosen: 0,
+            output: String::new(),
+            replaces: false,
+            error: None,
+            project: folder.path().to_path_buf(),
+        };
+        form.choose(0);
+        self.files.ask(Dialog::Export(Box::new(form)));
+        Task::none()
+    }
+
+    fn start_export(&mut self) -> Task<Message> {
+        let state = self.build.store.as_deref().and_then(Path::parent);
+        let state = state.map(Path::to_path_buf);
+        let engine = project::engine(self.prefs.engine.as_deref());
+        let Some(Dialog::Export(form)) = &mut self.files.dialog else {
+            return Task::none();
+        };
+        let output = form.target();
+        let program = output.extension();
+        if !program.is_some_and(|held| held.eq_ignore_ascii_case("exe")) {
+            form.error = Some(NO_PROGRAM);
+            return Task::none();
+        }
+        let (engine, state) = match (engine, state) {
+            (Ok(engine), Some(state)) => (engine, state),
+            (Err(why), _) => {
+                form.error = Some(why);
+                return Task::none();
+            }
+            (_, None) => {
+                form.error = Some("There is no state folder to build in");
+                return Task::none();
+            }
+        };
+        let Some(preset) = form.presets.get(form.chosen).map(|held| held.name.clone()) else {
+            return Task::none();
+        };
+        let making = Making {
+            state,
+            project: form.project.clone(),
+            engine,
+            profile: form.profile,
+        };
+        let replace = form.replaces;
+        self.files.dialog = None;
+        self.status = "Exporting the game…";
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.build.exporting = Some(Arc::clone(&cancel));
+        worker::spawn(
+            move || {
+                let done = making.export((&preset, &output, replace), &cancel)?;
+                let (made, receipt) = done;
+                let mut lines = made.notes;
+                lines.push(release::told(&receipt));
+                Ok(lines.join("\n"))
+            },
+            |answer: Result<Result<String, String>, &'static str>| {
+                let answer = answer.map_err(str::to_owned).and_then(|done| done);
+                Message::Build(Msg::Export(Event::Done(answer)))
+            },
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests;

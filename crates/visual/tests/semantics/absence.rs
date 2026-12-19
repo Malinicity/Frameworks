@@ -97,6 +97,20 @@ fn a_required_parameter_is_reported_at_the_call_until_it_is_connected() -> Outco
     Ok(())
 }
 
+#[test]
+fn what_a_node_works_on_is_reported_until_it_is_connected() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let kind = unset(&mut fixture)?;
+    let switch = fixture.place(Kind::Switch(kind))?;
+    assert_eq!(missing(&fixture), [(Some(switch), Some(Pin::Value))]);
+    let held = member(&mut fixture, DataType::Enum(kind))?;
+    let read = fixture.place(Kind::Get(held))?;
+    fixture.connect((read, Pin::Value), (switch, Pin::Value))?;
+    // What remains is the member itself.
+    assert_eq!(missing(&fixture), [(None, None)]);
+    Ok(())
+}
+
 /// A structure with one field that has no default, inside `fixture`.
 fn partial(fixture: &mut Fixture) -> Made<(SymbolId, SymbolId, SymbolId)> {
     let kind = unset(fixture)?;

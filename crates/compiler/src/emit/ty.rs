@@ -2,6 +2,7 @@
 
 use super::names::Names;
 use crate::ir::{Const, Ty};
+use visual::semantic::Holding;
 
 /// `ty` as a module other than the one that declares the types writes it.
 pub(super) fn ty(names: &Names<'_>, ty: &Ty) -> String {
@@ -17,14 +18,17 @@ fn spelled(names: &Names<'_>, ty: &Ty, local: bool) -> String {
     let held = |ty: &Ty| spelled(names, ty, local);
     match ty {
         Ty::Int => String::from("i64"),
-        Ty::Float => String::from("f32"),
+        Ty::Float => String::from("f64"),
         Ty::Bool => String::from("bool"),
         Ty::Text => String::from("String"),
         Ty::Struct(of) if local => names.structure(*of),
         Ty::Enum(of) if local => names.enumeration(*of),
         Ty::Struct(of) => names.structure_path(*of),
         Ty::Enum(of) => names.enumeration_path(*of),
-        Ty::Object(_) => String::from("crate::support::Ref"),
+        Ty::Object(_, Holding::Counted) => String::from("crate::support::Held"),
+        Ty::Object(..) | Ty::Weak(_) => String::from("crate::support::Ref"),
+        Ty::Stored(_) => String::from("crate::support::Stored"),
+        Ty::Builtin(of) => super::cross::builtin(*of),
         Ty::List(of) => ["Vec<", &held(of), ">"].concat(),
         Ty::Set(of) => ["crate::collections::OrderedSet<", &held(of), ">"].concat(),
         Ty::Maybe(of) => ["Option<", &held(of), ">"].concat(),
@@ -56,27 +60,32 @@ pub(super) fn int(value: i64) -> String {
 }
 
 /// Exact: a value is spelled by its bits unless it is a whole number that
-/// every `f32` holds, so no decimal rounding can ever change it.
-pub(super) fn float(value: f32) -> String {
-    let whole = value.fract() == 0.0 && value.abs() < 16_777_216.0;
-    if whole && value.to_bits() != (-0.0_f32).to_bits() {
+/// every `f64` holds, so no decimal rounding can ever change it.
+pub(super) fn float(value: f64) -> String {
+    let whole = value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0;
+    if whole && value.to_bits() != (-0.0_f64).to_bits() {
         let mut out = String::from(if value < 0.0 { "(-" } else { "" });
         out.push_str(&value.abs().to_string());
-        out.push_str(".0_f32");
+        out.push_str(".0_f64");
         if value < 0.0 {
             out.push(')');
         }
         return out;
     }
-    ["f32::from_bits(", &value.to_bits().to_string(), ")"].concat()
+    ["f64::from_bits(", &value.to_bits().to_string(), ")"].concat()
 }
 
 pub(super) fn text(value: &str) -> String {
-    let mut out = String::from("String::from(\"");
+    ["String::from(", &quoted(value), ")"].concat()
+}
+
+/// `value` as a literal of Rust.
+pub(super) fn quoted(value: &str) -> String {
+    let mut out = String::from("\"");
     for character in value.chars() {
         out.extend(character.escape_default());
     }
-    out.push_str("\")");
+    out.push('"');
     out
 }
 
@@ -89,7 +98,17 @@ pub(super) fn constant(names: &Names<'_>, value: &Const) -> String {
         Const::Case(of, case) => {
             [&names.enumeration_path(*of), "::", &names.case(*of, *case)].concat()
         }
-        Const::Null(_) => String::from("crate::support::Ref::null()"),
+        Const::Null(_, Holding::Counted) => String::from("crate::support::Held::null()"),
+        Const::Null(..) | Const::Released(_) => String::from("crate::support::Ref::null()"),
+        Const::Stored { uid, path, .. } => [
+            "crate::support::Stored { uid: ",
+            &text(uid),
+            ", path: ",
+            &text(path),
+            " }",
+        ]
+        .concat(),
+        Const::Builtin(of, parts) => super::engine::constant(*of, parts),
         Const::Record(of, fields) => {
             let mut out = names.structure_path(*of);
             out.push_str(" { ");

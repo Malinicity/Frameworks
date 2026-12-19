@@ -28,6 +28,12 @@ impl Authoring {
         }
     }
 
+    /// Whether `graph` is the body of a macro another document declares.
+    pub fn is_borrowed(&self, graph: GraphId) -> bool {
+        let found = self.symbols.macro_of(graph);
+        found.is_some_and(|item| !item.source.is_here())
+    }
+
     /// A new node of `kind` as it would be placed in `graph`.
     pub(crate) fn template(
         &self,
@@ -63,6 +69,9 @@ impl Authoring {
         run: impl FnOnce(&mut Session) -> Result<T, GraphError>,
     ) -> Result<T, GraphError> {
         self.admit_step()?;
+        if self.is_borrowed(graph) {
+            return Err(GraphError::DeclaredElsewhere);
+        }
         let session = &mut self.slot_mut(graph)?.session;
         let before = session.content();
         let full = session.history_is_full();

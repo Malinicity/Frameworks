@@ -3,8 +3,8 @@
 use visual::authoring::{Authoring, Code, PortDraft, Refactor, StructureError};
 use visual::document::{DocumentId, FormatError, GraphId, Problem, decode, encode};
 use visual::graph::{
-    DataType, Edit, Endpoint, GraphError, ImportError, Kind, Literal, NodeId, Pin, Position,
-    SymbolId,
+    DataType, Edit, Endpoint, Float, GraphError, ImportError, Kind, Literal, NodeId, Pin, Position,
+    Relation, SymbolId,
 };
 use visual::semantic::{Access, Scope, SymbolError};
 
@@ -256,5 +256,40 @@ fn invalid_declarations_are_refused() -> Outcome {
         refused(" graph=1", " graph=7"),
         declaration(SymbolError::MissingGraph)
     );
+    Ok(())
+}
+
+#[test]
+fn a_number_of_an_older_document_is_what_its_author_typed() -> Outcome {
+    let mut authoring = Authoring::new(DocumentId::new(1), [])?;
+    authoring.create_graph("Event Graph")?;
+    for kind in [
+        Kind::ToFloat,
+        Kind::Select(DataType::Float),
+        Kind::Relate(Relation::Less, DataType::Float),
+    ] {
+        place(&mut authoring, MAIN, kind)?;
+        assert!(text(&authoring)?.starts_with("frameworks-document 8\n"));
+        authoring.undo()?;
+    }
+    let literal = place(&mut authoring, MAIN, Kind::Literal(DataType::Float))?;
+    let tenth = Float::new(0.1).map(Literal::Float);
+    let edit = Edit::Literal(literal, tenth.ok_or(Failure::MISSING)?);
+    let revision = authoring.session(MAIN).map(|session| session.revision());
+    let revision = revision.ok_or(Failure::MISSING)?;
+    authoring.edit(MAIN).apply(revision, edit)?;
+    place(&mut authoring, MAIN, Kind::Truncate)?;
+    let written = text(&authoring)?;
+    let older = written
+        .replacen("document 8", "document 4", 1)
+        .replace("f64", "f32");
+    // Read with 64 bits: the nearest single to 0.1 is another number.
+    assert_eq!(decode(&older)?, authoring.snapshot()?);
+    let problem = |text: String| decode(&text).err().map(|error| error.problem);
+    let mixed = written.replacen("document 8", "document 4", 1);
+    assert_eq!(problem(mixed), Some(Problem::UnknownName));
+    // The word of an older document is one this schema does not know.
+    let kept = decode(&written.replace("f64", "f32"))?;
+    assert_ne!(kept.symbols.unknown, authoring.symbols().unknown);
     Ok(())
 }

@@ -271,14 +271,16 @@ impl Studio {
         if engine != self.prefs.engine {
             self.authoring.forget();
         }
-        (self.prefs.engine, self.prefs.project) = (engine, project);
-        self.build.epoch = self.build.epoch.wrapping_add(1);
+        self.prefs.engine = engine;
         self.status = "Preferences saved · they apply to the next Build and Run";
-        if let Some(file) = &self.preferences
-            && let Err(error) = crate::storage::preferences::write(file, &self.prefs)
-        {
-            self.status = error.message();
-        }
+        self.choose_project(project);
+    }
+
+    /// Build and run in `project` from now on, and the next time too.
+    pub(super) fn choose_project(&mut self, project: Option<PathBuf>) {
+        self.prefs.project = project;
+        self.build.epoch = self.build.epoch.wrapping_add(1);
+        self.store_preferences();
     }
 }
 

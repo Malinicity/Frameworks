@@ -9,16 +9,16 @@
 mod assignment;
 mod dominance;
 mod passage;
+mod pending;
 
 use super::{Code, Diagnostic};
 use crate::authoring::Authoring;
 use crate::document::GraphId;
-use crate::graph::{Graph, Kind, Node, Pin, SymbolId};
-use crate::semantic::Scope;
+use crate::graph::{Flow as Deciding, Graph, Kind, Node, Pin, SymbolId};
+use crate::semantic::{Command, Scope};
 use assignment::{Assignment, execution, variables_read};
 use dominance::Dominators;
 use passage::Passages;
-use std::collections::BTreeSet;
 
 /// An execution input of a node, by the index of the node.
 type Arrival = (usize, Pin);
@@ -81,7 +81,10 @@ impl<'a> Flow<'a> {
             .map(|(receives, exits)| *receives || !exits.is_empty())
             .collect();
         let shaped = receives.iter().zip(&exits).enumerate();
-        let shaped = shaped.filter(|(_, (receives, exits))| !**receives && !exits.is_empty());
+        // A timeline takes orders, and goes on by itself and not from them.
+        let own = |index: usize| nodes.get(index).is_some_and(|node| node.kind().begins());
+        let shaped = shaped
+            .filter(|(index, (receives, exits))| !exits.is_empty() && (!**receives || own(*index)));
         let (roots, misplaced): (Vec<usize>, Vec<usize>) = shaped
             .map(|(index, _)| index)
             .partition(|index| nodes.get(*index).is_some_and(|node| starts(node.kind())));
@@ -108,40 +111,15 @@ impl<'a> Flow<'a> {
     /// ways out that the ways in taken lead to, so its other exits are dropped
     /// and nothing downstream considers them.
     fn reach(&mut self, passages: &mut Passages<'_>) {
-        let mut reached = vec![false; self.nodes.len()];
-        let mut open: Vec<Option<Vec<Pin>>> = vec![None; self.nodes.len()];
-        let mut entered = BTreeSet::new();
-        let roots = self.roots.iter().map(|root| (*root, None));
-        let mut pending: Vec<(usize, Option<Pin>)> = roots.collect();
-        while let Some((node, way_in)) = pending.pop() {
-            if way_in.is_some_and(|pin| !entered.insert((node, pin))) {
-                continue;
-            }
-            let Some(seen) = reached.get_mut(node) else {
-                continue;
-            };
-            let first = !std::mem::replace(seen, true);
-            let kind = self.kind(node);
-            let ways = way_in.zip(kind);
-            let ways = ways.and_then(|(pin, kind)| passages.ways_out(kind, pin));
-            if ways.is_none() && !first {
-                continue;
-            }
-            if let (Some(ways), Some(slot)) = (&ways, open.get_mut(node)) {
-                slot.get_or_insert_default().extend(ways);
-            }
-            let exits = self.exits.get(node).into_iter().flatten();
-            let taken = exits.filter(|(pin, _)| ways.as_ref().is_none_or(|w| w.contains(pin)));
-            let arrivals = taken.filter_map(|(_, arrival)| *arrival);
-            pending.extend(arrivals.map(|(target, pin)| (target, Some(pin))));
-        }
-        for (exits, open) in self.exits.iter_mut().zip(&open) {
-            if let Some(open) = open {
-                exits.retain(|(pin, _)| open.contains(pin));
+        let starts = self.roots.iter().map(|root| (*root, None)).collect();
+        let walk = self.walk(passages, starts, |_, _| true);
+        for (node, exits) in self.exits.iter_mut().enumerate() {
+            if walk.reaches(node) {
+                exits.retain(|(pin, _)| walk.left.contains(&(node, *pin)));
             }
         }
-        self.reached = reached;
-        self.entered = entered.into_iter().collect();
+        self.reached = walk.reached;
+        self.entered = walk.entered.into_iter().collect();
     }
 
     fn is_reached(&self, node: usize) -> bool {
@@ -158,12 +136,31 @@ impl<'a> Flow<'a> {
         node.is_some_and(|node| execution(node.contract().outputs()).next().is_some())
     }
 
+    /// Whether `source` ran before what `pin` of `node` gives is asked for.
+    fn supplies(&self, before: &Dominators, source: usize, (node, pin): Arrival) -> bool {
+        let order = match self.kind(node) {
+            Some(Kind::Timeline(_)) => Command::taking(pin),
+            _ => None,
+        };
+        // What an order takes is read where that order is given.
+        let Some(order) = order.map(Command::pin) else {
+            return before.strictly(source, node);
+        };
+        let mut all = self.exits.iter().enumerate();
+        all.all(|(from, exits)| {
+            let gives = exits.iter().any(|(_, at)| *at == Some((node, order)));
+            let known = from == source || before.strictly(source, from);
+            !gives || !self.is_reached(from) || known
+        })
+    }
+
     /// The nodes reached from which no path ever ends.
     fn stuck(&self) -> Vec<usize> {
         let mut back = vec![Vec::new(); self.nodes.len()];
         let mut pending = Vec::new();
         for (node, exits) in self.exits.iter().enumerate() {
-            let ends = exits.is_empty() || exits.iter().any(|(_, t)| t.is_none());
+            let begins = self.kind(node).is_some_and(Kind::begins);
+            let ends = begins || exits.is_empty() || exits.iter().any(|(_, t)| t.is_none());
             if ends {
                 pending.push(node);
             }
@@ -225,6 +222,7 @@ impl Authoring {
                 let item = self.symbols.expansion(used);
                 item.is_none_or(|item| item.parent.is_none())
             }
+            Kind::Flow(flow) => flow.ends(Pin::Enter),
             _ => true,
         }
     }
@@ -236,11 +234,9 @@ impl Authoring {
         // A function of a class may also hold the handlers of its signals.
         let handles = owner
             .and_then(|function| self.symbols.function(function))
-            .is_some_and(|function| function.owner.is_some());
+            .is_some_and(|function| function.runs_for().is_some());
         let flow = Flow::of(graph, &mut passages, |kind| match (owner, boundary) {
-            (Some(function), _) => {
-                kind == Kind::Entry(function) || (handles && matches!(kind, Kind::Handler(_)))
-            }
+            (Some(function), _) => kind == Kind::Entry(function) || (handles && kind.begins()),
             (None, Some(body)) => kind == Kind::Inputs(body),
             (None, None) => true,
         });
@@ -276,6 +272,11 @@ impl Authoring {
                 .is_some_and(|session| session.graph().nodes().any(|node| node.kind() == exit));
             !declared.outputs.is_empty() && holds
         });
+        // A path that ends with something pending goes on from there.
+        let settled = flow.settled(&mut passages);
+        let returning = flow.returning(&mut passages, |code, node, pin| {
+            report(code, node, Some(pin));
+        });
         for (node, exits) in flow.exits.iter().enumerate() {
             if flow.runs.get(node).copied() != Some(true) {
                 continue;
@@ -290,13 +291,19 @@ impl Authoring {
                 }
                 continue;
             }
-            if returns {
+            if matches!(flow.kind(node), Some(Kind::Flow(Deciding::Match(..)))) {
+                let default = exits.iter().find(|(pin, _)| *pin == Pin::Fallback);
+                if default.is_some_and(|(_, arrival)| arrival.is_none()) {
+                    report(Code::UnhandledValue, node, Some(Pin::Fallback));
+                }
+            }
+            if returns && settled.reaches(node) {
                 let kind = flow.kind(node).filter(|_| !flow.declares_exits(node));
                 if kind.is_some_and(|kind| self.strands(kind)) {
                     report(Code::FallThrough, node, None);
                 }
                 for (pin, arrival) in exits {
-                    if arrival.is_none() {
+                    if arrival.is_none() && settled.left.contains(&(node, *pin)) {
                         report(Code::FallThrough, node, Some(*pin));
                     }
                 }
@@ -304,7 +311,7 @@ impl Authoring {
         }
         if returns {
             // A use that declares no ways out is reported above, as a whole.
-            for (node, way_in) in &flow.entered {
+            for (node, way_in) in &settled.entered {
                 let kind = flow.kind(*node).filter(|_| flow.declares_exits(*node));
                 if kind.is_some_and(|kind| passages.strands(kind, *way_in)) {
                     report(Code::FallThrough, *node, Some(*way_in));
@@ -334,8 +341,16 @@ impl Authoring {
                 continue;
             }
             for (pin, source) in flow.sources(node) {
-                let produced = flow.runs.get(source).copied() == Some(true);
-                if produced && !dominators.strictly(source, node) {
+                // The values of a timeline are those of where it is, always.
+                let produced = flow.runs.get(source).copied() == Some(true)
+                    && !matches!(flow.kind(source), Some(Kind::Timeline(_)));
+                // What a loop over a collection gives is there only in its body.
+                let each = matches!(flow.kind(source), Some(Kind::Flow(Deciding::Each(_))));
+                let gone = each
+                    && returning
+                        .iter()
+                        .any(|(held, outside)| *held == source && outside.reaches(node));
+                if produced && (gone || !flow.supplies(&dominators, source, (node, pin))) {
                     report(Code::UnavailableValue, node, Some(pin));
                 }
                 let (Some(reader), Some(origin)) = (flow.nodes.get(node), flow.nodes.get(source))

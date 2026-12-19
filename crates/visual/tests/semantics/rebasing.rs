@@ -121,7 +121,7 @@ fn what_each_side_declared_keeps_its_own_references() -> Outcome {
     names.sort_unstable();
     assert_eq!(names, ["Mine", "Theirs"]);
     let import = symbols.imports.first().ok_or("no import")?;
-    assert_eq!(import.symbol, SymbolId::new(0));
+    assert_eq!(import.symbol, Some(SymbolId::new(0)));
     assert!(import.id.number() > 0);
     Ok(())
 }

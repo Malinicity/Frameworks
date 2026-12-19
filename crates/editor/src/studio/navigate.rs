@@ -1,16 +1,26 @@
-//! Moving between graphs: the trail of graphs that were left, and the search
-//! over every graph of every open document.
+//! Moving between graphs: the trail of graphs that were left, and what is
+//! looked for in the documents of the project.
 
+mod marks;
+mod search;
+mod shelf;
+mod spread;
+
+use super::build::Target;
 use super::{DockTab, GraphTab, Message, Studio};
 use crate::graph::CameraAction;
 use iced::Task;
 use iced::widget::operation;
-use visual::graph::{Graph, NodeId, Revision};
+pub use marks::{Marking, Which};
+pub use search::Hit;
+use search::Subject;
+use shelf::Shelf;
+pub use spread::Spread;
+use visual::graph::{NodeId, Position, Revision, SymbolId};
 
 pub(super) const QUERY_ID: &str = "frameworks-graph-search";
-/// Entries kept on the trail, and results kept of one search.
+/// Entries kept on the trail.
 const TRAIL: usize = 128;
-const HITS: usize = 500;
 
 #[derive(Clone, Debug)]
 pub enum Nav {
@@ -19,6 +29,44 @@ pub enum Nav {
     FindAll,
     Query(String),
     Reveal(usize),
+    /// Where the project uses a declaration of the document in front.
+    Uses(SymbolId),
+    /// What the project depends on, with the uses of each.
+    Depends,
+    /// Give what is inspected the name that was typed, in the whole project.
+    Rename,
+    Marks,
+    Mark(Marking),
+    /// Go to the next result, or to the one before.
+    Step(bool),
+    /// Show the result the keyboard is on.
+    Enter,
+    /// What was read of the project for a request, and what it was for.
+    Read(u64, Shelf, Wish),
+}
+
+/// What the documents of the project are read for.
+#[derive(Clone, Debug, Default)]
+pub enum Wish {
+    #[default]
+    Text,
+    Uses(Subject, String),
+    Depends,
+    Marks,
+    /// Rows that something else worked out.
+    Rows(String),
+    Rename(SymbolId, String),
+}
+
+/// Where a result leads.
+#[derive(Clone, Copy, Debug)]
+pub enum Place {
+    Open {
+        tab: GraphTab,
+        node: Option<NodeId>,
+        revision: Revision,
+    },
+    Far(Target),
 }
 
 /// What a menu entry or a shortcut asks for.
@@ -27,6 +75,10 @@ pub enum Go {
     Back,
     Forward,
     FindAll,
+    Depends,
+    Marks,
+    /// Put a bookmark on the selected node, or at a place.
+    Mark(Option<Position>),
 }
 
 #[derive(Debug)]
@@ -41,6 +93,16 @@ pub(super) struct Travel {
     ahead: Vec<Visit>,
     query: String,
     hits: Vec<Hit>,
+    /// The bookmark each result is of, when they are bookmarks.
+    marks: Vec<Which>,
+    /// What the results are of.
+    shown: Wish,
+    /// The result the keyboard is on.
+    chosen: usize,
+    shelf: Shelf,
+    /// The newest reading of the project, and whether it goes on.
+    token: u64,
+    reading: bool,
 }
 
 impl From<Go> for Nav {
@@ -49,6 +111,9 @@ impl From<Go> for Nav {
             Go::Back => Self::Back,
             Go::Forward => Self::Forward,
             Go::FindAll => Self::FindAll,
+            Go::Depends => Self::Depends,
+            Go::Marks => Self::Marks,
+            Go::Mark(at) => Self::Mark(Marking::Add(at)),
         }
     }
 }
@@ -59,34 +124,6 @@ impl Travel {
         self.back.clear();
         self.ahead.clear();
     }
-}
-
-#[derive(Debug)]
-pub(super) struct Hit {
-    pub tab: GraphTab,
-    pub node: Option<NodeId>,
-    revision: Revision,
-    pub label: String,
-}
-
-fn mentions(text: &str, lowered: &str) -> bool {
-    text.to_lowercase().contains(lowered)
-}
-
-fn matching(graph: &Graph, lowered: &str) -> impl Iterator<Item = (Option<NodeId>, String)> {
-    let nodes = graph.nodes().filter_map(move |node| {
-        let title = node.title();
-        if mentions(title, lowered) || mentions(node.kind().category(), lowered) {
-            return Some((Some(node.id()), String::from(title)));
-        }
-        let mut pins = node.inputs().iter().chain(node.outputs());
-        let pin = pins.find(|spec| mentions(spec.label(), lowered))?;
-        Some((Some(node.id()), [title, " · ", pin.label()].concat()))
-    });
-    let frames = graph
-        .frames()
-        .filter(move |frame| mentions(frame.title(), lowered));
-    nodes.chain(frames.map(|frame| (None, [frame.title(), " · comment"].concat())))
 }
 
 impl Studio {
@@ -121,16 +158,49 @@ impl Studio {
             Nav::Forward => self.travel_to(false),
             Nav::Query(query) => {
                 self.travel.query = query;
-                self.search();
+                self.travel.shown = Wish::Text;
+                self.look();
                 Task::none()
             }
             Nav::FindAll => {
-                self.dock = DockTab::Search;
-                self.diagnostics = true;
-                self.search();
-                operation::focus(QUERY_ID).chain(operation::select_all(QUERY_ID))
+                let focus = self.show_search();
+                Task::batch([self.consult(Wish::Text), focus])
             }
             Nav::Reveal(index) => self.reveal(index),
+            Nav::Uses(id) => {
+                let Some(document) = self.workspace.document() else {
+                    return Task::none();
+                };
+                let authoring = document.authoring();
+                let subject = Subject::of(authoring, id);
+                let name = Subject::name(authoring, id);
+                let focus = self.show_search();
+                Task::batch([self.consult(Wish::Uses(subject, name)), focus])
+            }
+            Nav::Depends => {
+                let focus = self.show_search();
+                Task::batch([self.consult(Wish::Depends), focus])
+            }
+            Nav::Marks => {
+                let focus = self.show_search();
+                Task::batch([self.consult(Wish::Marks), focus])
+            }
+            Nav::Mark(act) => self.marking(act),
+            Nav::Step(back) => self.step_hit(back),
+            Nav::Enter => self.reveal(self.travel.chosen),
+            Nav::Rename => match self.declarations.selected() {
+                Some(id) => {
+                    let name = self.declarations.name.trim().to_owned();
+                    self.consult(Wish::Rename(id, name))
+                }
+                None => Task::none(),
+            },
+            Nav::Read(token, shelf, wish) if token == self.travel.token => {
+                self.travel.reading = false;
+                self.travel.shelf = shelf;
+                self.consulted(wish)
+            }
+            Nav::Read(..) => Task::none(),
         }
     }
 
@@ -165,31 +235,101 @@ impl Studio {
         }
     }
 
-    fn search(&mut self) {
-        let lowered = self.travel.query.trim().to_lowercase();
-        self.travel.hits.clear();
-        if lowered.is_empty() {
-            return;
+    /// Show the page with the keyboard in it: arrows go through the results
+    /// and Enter shows one.
+    fn show_search(&mut self) -> Task<Message> {
+        self.dock = DockTab::Search;
+        self.diagnostics = true;
+        self.travel.chosen = 0;
+        operation::focus(QUERY_ID).chain(operation::select_all(QUERY_ID))
+    }
+
+    fn step_hit(&mut self, back: bool) -> Task<Message> {
+        let places = self.travel.hits.iter().enumerate();
+        let mut places = places.filter(|(_, hit)| hit.place.is_some());
+        let from = self.travel.chosen;
+        let next = if back {
+            places.rev().find(|(index, _)| *index < from)
+        } else {
+            places.find(|(index, _)| *index > from)
+        };
+        let Some((index, _)) = next else {
+            return Task::none();
+        };
+        self.travel.chosen = index;
+        let above = (index as u32 * super::SEARCH_ROW).saturating_sub(super::SEARCH_ROW * 2);
+        self.dock_scroll = above;
+        operation::scroll_to(
+            super::DOCK_SCROLL_ID,
+            iced::widget::scrollable::AbsoluteOffset {
+                x: 0.0,
+                y: above as f32,
+            },
+        )
+    }
+
+    pub(super) fn is_chosen(&self, index: usize) -> bool {
+        self.travel.chosen == index
+    }
+
+    /// Do what the project was read for.
+    fn consulted(&mut self, wish: Wish) -> Task<Message> {
+        if let Wish::Rename(id, name) = &wish {
+            return self.ask_spread(*id, name);
         }
-        let mut hits = Vec::new();
-        for document in self.workspace.documents() {
-            let authoring = document.authoring();
-            for (id, name) in authoring.graphs() {
-                let Some(session) = authoring.session(id) else {
-                    continue;
-                };
-                let tab = self.workspace.tab(document.key(), id.number());
-                let room = HITS.saturating_sub(hits.len());
-                let found = matching(session.graph(), &lowered).take(room);
-                hits.extend(found.map(|(node, label)| Hit {
-                    tab,
-                    node,
-                    revision: session.revision(),
-                    label: [name, "  ›  ", label.as_str()].concat(),
-                }));
-            }
-        }
+        self.travel.shown = wish;
+        self.look();
+        self.reset_dock_scroll()
+    }
+
+    /// Show `hits`, which stay as they are until something else is asked.
+    pub(super) fn show_rows(&mut self, title: String, hits: Vec<Hit>) -> Task<Message> {
+        self.travel.shown = Wish::Rows(title);
         self.travel.hits = hits;
+        self.show_search()
+    }
+
+    /// Look again for what is shown, in the documents as they are now.
+    fn look(&mut self) {
+        self.travel.chosen = 0;
+        self.travel.hits = match &self.travel.shown {
+            Wish::Uses(subject, _) => self.uses(subject),
+            Wish::Depends => self.dependencies(),
+            Wish::Rows(_) => return,
+            Wish::Marks => {
+                let (hits, marks) = self.marks().into_iter().unzip();
+                self.travel.marks = marks;
+                hits
+            }
+            Wish::Text | Wish::Rename(..) => {
+                let lowered = self.travel.query.trim().to_lowercase();
+                if lowered.is_empty() {
+                    Vec::new()
+                } else {
+                    self.matches(&lowered)
+                }
+            }
+        };
+    }
+
+    /// What the results are of, when it is not what was typed.
+    pub(super) fn search_title(&self) -> Option<String> {
+        match &self.travel.shown {
+            Wish::Uses(_, name) => Some(["Uses of ", name, " in the project"].concat()),
+            Wish::Depends => Some(String::from("What the project depends on")),
+            Wish::Marks => Some(String::from("Bookmarks")),
+            Wish::Rows(title) => Some(title.clone()),
+            Wish::Text | Wish::Rename(..) => None,
+        }
+    }
+
+    pub(super) const fn is_reading(&self) -> bool {
+        self.travel.reading
+    }
+
+    /// The documents of the project that could not be read, and why.
+    pub(super) fn unread(&self) -> &[String] {
+        &self.travel.shelf.unread
     }
 
     pub(super) fn search_query(&self) -> &str {
@@ -204,15 +344,23 @@ impl Studio {
         let Some(hit) = self.travel.hits.get(index) else {
             return Task::none();
         };
-        let (tab, node, revision) = (hit.tab, hit.node, hit.revision);
+        let (tab, node, revision) = match hit.place {
+            Some(Place::Open {
+                tab,
+                node,
+                revision,
+            }) => (tab, node, revision),
+            Some(Place::Far(target)) => return self.goto(target),
+            None => return Task::none(),
+        };
         if !self.exists(tab) {
-            self.search();
+            self.look();
             self.status = "That graph is no longer open";
             return Task::none();
         }
         let opened = self.update(Message::OpenGraph(tab));
         if self.session().revision() != revision {
-            self.search();
+            self.look();
             self.status = "The graph changed. The results have been refreshed";
             return opened;
         }

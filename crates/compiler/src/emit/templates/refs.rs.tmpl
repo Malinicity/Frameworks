@@ -1,0 +1,253 @@
+//! References to engine objects, and the names the engine keeps.
+
+use crate::support::{Fault, FaultKind, Outcome};
+use godot::classes::{Object, RefCounted};
+use godot::prelude::*;
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+/// A reference to an engine object, by identity. It does not keep the object
+/// alive, and it is checked each time it is used.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub struct Ref(Option<InstanceId>);
+
+/// A reference that counts: the object lives while something holds it.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
+pub struct Held(Option<Gd<RefCounted>>);
+
+/// Where a resource is stored. Nothing is loaded by holding it.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
+pub struct Stored {
+    pub uid: String,
+    pub path: String,
+}
+
+impl Stored {
+    /// What the engine gave: the identity of the resource, or its path.
+    pub fn at(given: &GString) -> Self {
+        let text = given.to_string();
+        if text.starts_with("uid://") {
+            Self {
+                uid: text,
+                path: String::new(),
+            }
+        } else {
+            Self {
+                uid: String::new(),
+                path: text,
+            }
+        }
+    }
+}
+
+/// The same for the engine.
+pub fn located(stored: &Stored) -> GString {
+    GString::from(if stored.uid.is_empty() {
+        &stored.path
+    } else {
+        &stored.uid
+    })
+}
+
+/// What names an object, however it is kept.
+pub trait Reference {
+    fn id(&self) -> Option<InstanceId>;
+}
+
+impl Reference for Ref {
+    fn id(&self) -> Option<InstanceId> {
+        self.0
+    }
+}
+
+impl Reference for Held {
+    fn id(&self) -> Option<InstanceId> {
+        self.0.as_ref().map(Gd::instance_id_unchecked)
+    }
+}
+
+impl<T: Reference> Reference for &T {
+    fn id(&self) -> Option<InstanceId> {
+        T::id(self)
+    }
+}
+
+impl Ref {
+    pub const fn null() -> Self {
+        Self(None)
+    }
+
+    pub fn of<T: GodotClass>(object: &Gd<T>) -> Self {
+        Self(Some(object.instance_id_unchecked()))
+    }
+
+    /// The object `reference` names, without keeping it alive.
+    pub fn to(reference: &impl Reference) -> Self {
+        Self(reference.id())
+    }
+}
+
+impl Held {
+    pub const fn null() -> Self {
+        Self(None)
+    }
+
+    pub fn of<T: Inherits<RefCounted>>(object: &Gd<T>) -> Self {
+        Self(Some(object.clone().upcast()))
+    }
+
+    /// The object `reference` names, which is counted from here on.
+    pub fn gained(reference: impl Reference, site: u32) -> Outcome<Self> {
+        resolve::<RefCounted>(reference, site).map(Self::from)
+    }
+}
+
+impl<T: GodotClass> From<Gd<T>> for Ref {
+    fn from(object: Gd<T>) -> Self {
+        Self::of(&object)
+    }
+}
+
+impl<T: GodotClass> From<Option<Gd<T>>> for Ref {
+    fn from(object: Option<Gd<T>>) -> Self {
+        Self(object.as_ref().map(Gd::instance_id_unchecked))
+    }
+}
+
+impl<T: Inherits<RefCounted>> From<Gd<T>> for Held {
+    fn from(object: Gd<T>) -> Self {
+        Self(Some(object.upcast()))
+    }
+}
+
+impl<T: Inherits<RefCounted>> From<Option<Gd<T>>> for Held {
+    fn from(object: Option<Gd<T>>) -> Self {
+        Self(object.map(Gd::upcast))
+    }
+}
+
+/// Whether `reference` names an object that exists.
+pub fn is_valid(reference: impl Reference) -> bool {
+    reference.id().is_some_and(InstanceId::lookup_validity)
+}
+
+/// Whether `reference` names an object that exists and is of this class.
+pub fn is<T: Inherits<Object>>(reference: impl Reference) -> bool {
+    let id = reference.id();
+    id.is_some_and(|id| Gd::<T>::try_from_instance_id(id).is_ok())
+}
+
+/// Whether `reference` names an object of the class an extension gave the
+/// engine under this name.
+pub fn is_called(reference: impl Reference, name: &str) -> bool {
+    let found = reference.id().map(Gd::<Object>::try_from_instance_id);
+    matches!(found, Some(Ok(object)) if object.is_class(name))
+}
+
+/// Whether `reference` names an object whose script is the one at `path` or
+/// extends it.
+pub fn follows(reference: impl Reference, path: &str) -> bool {
+    let Some(Ok(object)) = reference.id().map(Gd::<Object>::try_from_instance_id) else {
+        return false;
+    };
+    let mut script = object.get_script();
+    while let Some(held) = script {
+        if held.get_path() == path {
+            return true;
+        }
+        script = held.get_base_script();
+    }
+    false
+}
+
+/// `reference`, when it names no object or one of those `known` answers for.
+pub fn among<R: Reference>(
+    reference: R,
+    known: impl Fn(&R) -> bool,
+    site: u32,
+) -> Outcome<R> {
+    if reference.id().is_none() || known(&reference) {
+        return Ok(reference);
+    }
+    Err(Fault {
+        site,
+        kind: FaultKind::WrongClass,
+    })
+}
+
+/// Whether the instance an activation belongs to outlived what it called.
+pub fn still_alive(owner: Ref, site: u32) -> Outcome<()> {
+    if is_valid(owner) {
+        Ok(())
+    } else {
+        Err(Fault {
+            site,
+            kind: FaultKind::Gone,
+        })
+    }
+}
+
+/// The object `reference` names, as the class a node expects it to be.
+pub fn resolve<T: Inherits<Object>>(reference: impl Reference, site: u32) -> Outcome<Gd<T>> {
+    let kind = match reference.id() {
+        None => FaultKind::Null,
+        Some(id) => match Gd::<T>::try_from_instance_id(id) {
+            Ok(object) => return Ok(object),
+            Err(_) if id.lookup_validity() => FaultKind::WrongClass,
+            Err(_) => FaultKind::Freed,
+        },
+    };
+    Err(Fault { site, kind })
+}
+
+/// The same where no object is a value too.
+pub fn optional<T: Inherits<Object>>(
+    reference: impl Reference,
+    site: u32,
+) -> Outcome<Option<Gd<T>>> {
+    if reference.id().is_none() {
+        return Ok(None);
+    }
+    resolve(reference, site).map(Some)
+}
+
+/// The names and paths the program writes, each converted once per thread.
+#[derive(Default)]
+struct Words {
+    names: HashMap<&'static str, StringName>,
+    paths: HashMap<&'static str, NodePath>,
+}
+
+thread_local! {
+    static WORDS: RefCell<Words> = RefCell::default();
+}
+
+pub fn name(text: &'static str) -> StringName {
+    WORDS.with_borrow_mut(|held| {
+        let name = held.names.entry(text);
+        name.or_insert_with(|| StringName::from(text)).clone()
+    })
+}
+
+pub fn path(text: &'static str) -> NodePath {
+    WORDS.with_borrow_mut(|held| {
+        let path = held.paths.entry(text);
+        path.or_insert_with(|| NodePath::from(text)).clone()
+    })
+}
+
+/// Give every word back to the engine, while it is still there.
+pub fn forget_words() {
+    WORDS.with_borrow_mut(|held| *held = Words::default());
+}
+
+/// The instance, where a script of it has a function of its own by this name.
+/// The engine counts one a class only offers to scripts as absent.
+pub fn scripted(this: &impl Reference, name: &str, site: u32) -> Outcome<Option<Gd<Object>>> {
+    let object = resolve::<Object>(this, site)?;
+    Ok(if object.has_method(name) {
+        Some(object)
+    } else {
+        None
+    })
+}

@@ -1,5 +1,5 @@
-//! Classes as engine classes: one `Node` class for each authored class,
-//! holding its members, declaring its signals and exposing its methods.
+//! Classes as engine classes: one for each authored class, extending the
+//! engine class it names and holding its members, declaring its signals and exposing its methods.
 //!
 //! Methods are plain functions that take the instance as a reference (see
 //! `functions`); the class only forwards the engine's calls to them, without
@@ -9,24 +9,22 @@
 //! processing step, so they follow its scene time.
 
 use super::contract::{Auxiliary, auxiliaries, callable};
-use super::facade::{engine_ty, method};
-use super::frame::Needs;
+use super::cross::{Cross, Edge};
+use super::exported;
+use super::facade::{Given, called, method};
 use super::imports::Need;
-use super::names::{Names, ident, is_snake};
+use super::lifecycle;
+use super::names::{ident, is_snake};
 use super::ty;
 use super::writer::Writer;
 use crate::ir::{Class, Function, Program, Variant};
 use crate::refusal::Refusal;
 use std::collections::BTreeSet;
+use visual::semantic::Passing;
 
-pub(super) fn write(
-    w: &mut Writer,
-    program: &Program,
-    names: &Names<'_>,
-    needs: &Needs,
-) -> Result<(), Refusal> {
-    for class in &program.classes {
-        one(w, (program, names, needs), class)?;
+pub(super) fn write(w: &mut Writer, given: Given<'_>) -> Result<(), Refusal> {
+    for class in given.0.built() {
+        one(w, given, class)?;
     }
     w.head("Classes of the documents.");
     Ok(())
@@ -43,7 +41,10 @@ pub(super) fn handlers<'p>(program: &'p Program, class: &Class) -> Vec<&'p Funct
         })
         .collect();
     let rank = |function: &Function| match function.variant {
-        Variant::Handler { signal, .. } => class.signals.iter().position(|held| held.id == signal),
+        Variant::Handler { signal, .. } => {
+            let own = class.signals.iter().position(|held| held.id == signal.id);
+            own.filter(|_| signal.owner == class.id)
+        }
         _ => None,
     };
     found.sort_by_key(|function| rank(function));
@@ -58,24 +59,65 @@ pub(super) fn resumes<'p>(program: &'p Program, class: &Class) -> Vec<&'p Functi
     program.functions.iter().filter(belongs).collect()
 }
 
-fn one(w: &mut Writer, held: (&Program, &Names<'_>, &Needs), class: &Class) -> Result<(), Refusal> {
-    let (program, names, needs) = held;
+/// How many of what `part` takes after its instance was kept for it; the rest
+/// is what the wait gives.
+pub(super) fn kept(program: &Program, part: &Function) -> usize {
+    let taken = part.params.len().saturating_sub(1);
+    if !lifecycle::is_woken(part) {
+        return taken;
+    }
+    let carried = lifecycle::signal_of(part).and_then(|id| program.signal(id));
+    taken.saturating_sub(carried.map_or(0, |held| held.params.len()) + 2)
+}
+
+pub(super) fn is_node(class: &Class) -> bool {
+    class.engine.is_empty() || class.engine.iter().any(|name| name == "Node")
+}
+
+/// The engine class `class` extends.
+pub(super) fn base_of(class: &Class) -> String {
+    let base = class.engine.first();
+    crate::native::class(base.map_or("Node", String::as_str))
+}
+
+fn one(w: &mut Writer, held: Given<'_>, class: &Class) -> Result<(), Refusal> {
+    let (program, names, _) = held;
     let name = names.class(class.id);
     let (events, waiting) = (handlers(program, class), resumes(program, class));
+    let base = base_of(class);
     w.require(Need::Godot);
+    w.uses().engine(&base);
     w.block("#[derive(GodotClass)]");
+    // A node connects its handlers when it is ready. Any other object hears
+    // from the moment it is made, so its beginning is written out.
+    let begins = !events.is_empty() && !is_node(class);
     w.block(
         &[
-            "#[class(init, base=Node, rename=",
+            if begins {
+                "#[class(base="
+            } else {
+                "#[class(init, base="
+            },
+            &base,
+            ", rename=",
             &ident(&class.name),
             ")]",
         ]
         .concat(),
     );
     w.open_at(class.site, &["pub struct ", &name, " {"].concat());
-    w.line("base: Base<Node>,");
+    w.line(&["base: Base<", &base, ">,"].concat());
+    let mut fields = Vec::new();
+    let mut starts = |w: &mut Writer, name: &str, value: String| {
+        if begins {
+            fields.push([name, ": ", &value, ","].concat());
+        } else {
+            w.line(&["#[init(val = ", &value, ")]"].concat());
+        }
+    };
     for member in &class.members {
-        w.line(&["#[init(val = ", &ty::constant(names, &member.init), ")]"].concat());
+        let value = ty::constant(names, &member.init);
+        starts(w, &names.member(class.id, member.id), value);
         let line = [
             "pub ",
             &names.member(class.id, member.id),
@@ -86,27 +128,37 @@ fn one(w: &mut Writer, held: (&Program, &Names<'_>, &Needs), class: &Class) -> R
         w.line(&line.concat());
     }
     for part in &waiting {
-        let held: Vec<String> = part
-            .params
-            .iter()
-            .skip(1)
-            .filter_map(|id| part.local(*id))
-            .map(|local| ty::ty(names, &local.ty))
-            .collect();
+        let kept = kept(program, part);
+        let types = part.params.iter().skip(1);
+        let types = types.filter_map(|id| part.local(*id));
+        let mut held: Vec<String> = types.map(|local| ty::ty(names, &local.ty)).collect();
+        // After what was kept come two flags and what the signal carries.
+        let given = held.split_off(kept.min(held.len()));
+        let given = given.get(2..).map(super::body::tuple);
         w.require(Need::Support);
-        w.line("#[init(val = support::Waits::new())]");
         let field = names.waits_of(part);
+        starts(w, &field, String::from("support::Waits::new()"));
         w.line(
             &[
                 "pub ",
                 &field,
                 ": support::Waits<",
                 &super::body::tuple(&held),
+                &given.map_or_else(String::new, |given| [", ", &given].concat()),
                 ">,",
             ]
             .concat(),
         );
     }
+    for timeline in &class.timelines {
+        w.require(Need::Support);
+        let field = names.player(timeline.id);
+        let playing = timeline.held.starts.to_string();
+        starts(w, &field, ["support::Player::new(", &playing, ")"].concat());
+        w.line(&["pub ", &field, ": support::Player,"].concat());
+    }
+    let shown = exported::fields(w, held, class);
+    fields.extend(shown);
     w.close("}");
     w.line("");
     w.open(&["impl ", &name, " {"].concat());
@@ -117,11 +169,14 @@ fn one(w: &mut Writer, held: (&Program, &Names<'_>, &Needs), class: &Class) -> R
     w.close("}");
     w.close("}");
     w.line("");
-    if !events.is_empty() || !waiting.is_empty() {
-        lifecycle(w, names, class, &events, &waiting);
-    }
+    lifecycle::write(w, held, class, (&events, &waiting), &fields)?;
     w.block("#[godot_api]");
     w.open(&["impl ", &name, " {"].concat());
+    let cross = Cross {
+        names,
+        edge: Edge::Own,
+        site: "0",
+    };
     for signal in &class.signals {
         let labels: Vec<&str> = signal
             .params
@@ -131,255 +186,40 @@ fn one(w: &mut Writer, held: (&Program, &Names<'_>, &Needs), class: &Class) -> R
         let params: Vec<String> = signal_params(&labels)
             .into_iter()
             .zip(&signal.params)
-            .map(|(label, (_, ty))| [label.as_str(), ": ", engine_ty(ty)].concat())
+            .map(|(label, (_, ty))| {
+                let ty = cross.spelled((ty, Passing::Natural));
+                [label.as_str(), ": ", &ty].concat()
+            })
             .collect();
         w.block("#[signal]");
         w.line(&["fn ", &ident(&signal.name), "(", &params.join(", "), ");"].concat());
     }
     for function in callable(program, class) {
-        let engine = ident(&function.name);
-        let rust = if is_snake(&engine) {
-            engine.clone()
-        } else {
-            names.of(function)
-        };
-        method(w, held, function, true, [&engine, &rust])?;
+        let [engine, rust] = called(names, function);
+        method(w, held, function, [&engine, &rust])?;
     }
     for auxiliary in auxiliaries(program, class) {
         match auxiliary {
             Auxiliary::Handler(_, function) => {
-                method(w, held, function, true, [&auxiliary.name(); 2])?;
+                method(w, held, function, [&auxiliary.name(); 2])?;
             }
             Auxiliary::Wake(_, part) => {
-                let ring = names.waits_of(part);
-                w.block("#[func]");
-                w.open(&["fn ", &auxiliary.name(), "(&mut self) {"].concat());
-                w.line(&["if self.", &ring, ".wake() {"].concat());
-                let due = Auxiliary::Resume.name();
-                w.line(&["    self.base_mut().call_deferred(\"", &due, "\", &[]);"].concat());
-                w.line("}");
-                w.close("}");
+                lifecycle::wake(w, held, part, &auxiliary.name());
+            }
+            Auxiliary::Asked(function) => {
+                super::facade::asked(w, held, function, &auxiliary.name());
             }
             // Written around these.
+            Auxiliary::Read(..) | Auxiliary::Write(..) => {}
             Auxiliary::Resume | Auxiliary::Cancel => {}
         }
     }
+    exported::accessors(w, held, class)?;
     if !waiting.is_empty() {
-        resume_due(w, (program, names, needs), &waiting)?;
+        lifecycle::resume_due(w, held, &waiting)?;
     }
     w.close("}");
     w.line("");
-    Ok(())
-}
-
-/// The signal a resume part waits for, when it waits for one.
-pub(super) fn signal_of(part: &Function) -> Option<visual::graph::SymbolId> {
-    match part.variant {
-        Variant::Resume { signal, .. } => signal,
-        _ => None,
-    }
-}
-
-/// Connect the signal an instance waits for to the method that wakes its waits.
-fn wake_connection(
-    w: &mut Writer,
-    names: &Names<'_>,
-    class: &Class,
-    (at, part): (usize, &Function),
-    signal: visual::graph::SymbolId,
-) {
-    let arity = class
-        .signals
-        .iter()
-        .find(|held| held.id == signal)
-        .map_or(0, |held| held.params.len());
-    w.require(Need::Support);
-    let name = names.signal(class.id, signal);
-    let method = Auxiliary::Wake(at, part).name();
-    // The wake takes nothing of what the signal carries. The engine refuses to
-    // unbind no argument, so a signal that carries none is connected as it is.
-    let unbound = match arity {
-        0 => String::new(),
-        _ => [".unbind(", &arity.to_string(), ")"].concat(),
-    };
-    let handler = [
-        "Callable::from_object_method(&this, \"",
-        &method,
-        "\")",
-        &unbound,
-    ]
-    .concat();
-    let connect = [
-        "{ let wake = ",
-        &handler,
-        "; if !self.base().is_connected(\"",
-        &name,
-        "\", &wake) && self.base_mut().connect(\"",
-        &name,
-        "\", &wake) != godot::global::Error::OK { support::report(support::Fault { site: ",
-        &part.site.number().to_string(),
-        ", kind: support::FaultKind::Signal }); } }",
-    ];
-    w.line(&connect.concat());
-}
-
-fn lifecycle(
-    w: &mut Writer,
-    names: &Names<'_>,
-    class: &Class,
-    events: &[&Function],
-    waiting: &[&Function],
-) {
-    w.block("#[godot_api]");
-    w.open(&["impl INode for ", &names.class(class.id), " {"].concat());
-    w.open("fn ready(&mut self) {");
-    if !waiting.is_empty() {
-        w.line("self.base_mut().set_process(true);");
-    }
-    if !events.is_empty() || waiting.iter().any(|part| signal_of(part).is_some()) {
-        w.line("let this = self.to_gd();");
-    }
-    // A wake is connected before any handler, so a wait that a handler arms
-    // while a signal is delivered is not woken by that same delivery.
-    for (at, part) in waiting.iter().enumerate() {
-        if let Some(signal) = signal_of(part) {
-            wake_connection(w, names, class, (at, part), signal);
-        }
-    }
-    for (at, function) in events.iter().enumerate() {
-        if let Variant::Handler { signal, .. } = function.variant {
-            let callable = [
-                "Callable::from_object_method(&this, \"",
-                &Auxiliary::Handler(at, function).name(),
-                "\")",
-            ]
-            .concat();
-            // A node that is made ready again keeps the connection it has; one
-            // the engine refuses is a fault, not something to ignore.
-            let name = names.signal(class.id, signal);
-            w.require(Need::Support);
-            let connect = [
-                "{ let handler = ",
-                &callable,
-                "; if !self.base().is_connected(\"",
-                &name,
-                "\", &handler) && self.base_mut().connect(\"",
-                &name,
-                "\", &handler) != godot::global::Error::OK { support::report(support::Fault { site: ",
-                &function.site.number().to_string(),
-                ", kind: support::FaultKind::Signal }); } }",
-            ];
-            w.line(&connect.concat());
-        }
-    }
-    w.close("}");
-    if !waiting.is_empty() {
-        w.open("fn process(&mut self, delta: f64) {");
-        // A step the engine could not have meant advances no timer.
-        w.line("let delta = delta as f32;");
-        w.open("if !(0.0..=f32::MAX).contains(&delta) {");
-        let refused = [
-            "support::report(support::Fault { site: ",
-            &class.site.number().to_string(),
-            ", kind: support::FaultKind::NotFinite });",
-        ];
-        w.line(&refused.concat());
-        w.line("return;");
-        w.close("}");
-        w.line("let mut due = false;");
-        for part in waiting {
-            w.line(&["due |= self.", &names.waits_of(part), ".advance(delta);"].concat());
-        }
-        w.line("if due {");
-        let due = Auxiliary::Resume.name();
-        w.line(&["    self.base_mut().call_deferred(\"", &due, "\", &[]);"].concat());
-        w.line("}");
-        w.close("}");
-    }
-    w.close("}");
-    w.line("");
-}
-
-/// Resume continuations that are due, earliest first, holding no borrow of
-/// the instance while one runs.
-fn resume_due(
-    w: &mut Writer,
-    (_, names, needs): (&Program, &Names<'_>, &Needs),
-    waiting: &[&Function],
-) -> Result<(), Refusal> {
-    w.require(Need::Support);
-    w.require(Need::Functions);
-    w.block("#[func(gd_self)]");
-    w.open(&["fn ", &Auxiliary::Resume.name(), "(mut this: Gd<Self>) {"].concat());
-    w.line("let horizon = support::horizon();");
-    w.open("loop {");
-    // What a continuation ran may have freed the instance.
-    w.line("if !this.is_instance_valid() { return; }");
-    w.open("let next = {");
-    w.line("let object = this.bind();");
-    w.line("let mut best: Option<(u64, usize)> = None;");
-    for (at, part) in waiting.iter().enumerate() {
-        let ring = names.waits_of(part);
-        w.line(&["if let Some(order) = object.", &ring, ".peek(horizon) {"].concat());
-        w.line(
-            &[
-                "    if best.is_none_or(|held| order < held.0) { best = Some((order, ",
-                &at.to_string(),
-                ")); }",
-            ]
-            .concat(),
-        );
-        w.line("}");
-    }
-    w.line("best");
-    w.close("};");
-    w.line("let Some((_, ring)) = next else { break };");
-    w.open("match ring {");
-    for (at, part) in waiting.iter().enumerate() {
-        w.open(&[&at.to_string(), " => {"].concat());
-        w.line(
-            &[
-                "let taken = this.bind_mut().",
-                &names.waits_of(part),
-                ".take(horizon);",
-            ]
-            .concat(),
-        );
-        let count = part.params.len().saturating_sub(1);
-        let items: Vec<String> = (0..count)
-            .map(|index| ["held.", &index.to_string()].concat())
-            .collect();
-        let mut args = vec![String::from("crate::support::Ref::of(&this)")];
-        args.extend(items);
-        let call = [
-            "support::probe(",
-            &needs.of(names, part)?.to_string(),
-            ", ",
-            &part.site.number().to_string(),
-            ").and_then(|()| functions::",
-            &names.of(part),
-            "(",
-            &args.join(", "),
-            "))",
-        ]
-        .concat();
-        w.open(if count == 0 {
-            "if let Some(_) = taken {"
-        } else {
-            "if let Some(held) = taken {"
-        });
-        w.line("support::clear_fault();");
-        w.open(&["match ", &call, " {"].concat());
-        w.line("Ok(()) => support::clear_fault(),");
-        w.line("Err(fault) => support::report(fault),");
-        w.close("}");
-        w.close("}");
-        w.close("}");
-    }
-    w.line("_ => break,");
-    w.close("}");
-    w.close("}");
-    w.close("}");
     Ok(())
 }
 

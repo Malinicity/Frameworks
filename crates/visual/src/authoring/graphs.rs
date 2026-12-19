@@ -112,6 +112,9 @@ impl Authoring {
     /// it must remain a free identifier, and calls show the new name at once.
     pub fn rename_graph(&mut self, graph: GraphId, name: &str) -> Result<(), StructureError> {
         let index = self.index(graph)?;
+        if self.is_borrowed(graph) {
+            return Err(StructureError::DeclaredElsewhere);
+        }
         self.admit_name(name, Some(graph))?;
         self.symbols.admit(
             |id| {

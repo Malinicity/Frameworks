@@ -1,0 +1,125 @@
+//! Functions that wait.
+//!
+//! What waits belongs to the instance that runs it and to no caller, so such
+//! a function is written where it is called, once for each call, like the body
+//! of a macro. Its parameters, locals and results are then locals of the
+//! handler, kept across a wait like any other, and calling it allocates
+//! nothing. When it ends, what is pending is the call itself.
+
+use super::frames::FrameId;
+use super::function::{At, Builder};
+use super::rest::Rest;
+use crate::ir::{Role, Rvalue, Term};
+use crate::origin::SiteId;
+use crate::refusal::{Refusal, Unsupported};
+use visual::graph::{Kind, Node, Pin, SymbolId, ValueType};
+
+const UNKNOWN: Refusal = Refusal::internal("a waiting function that is gone");
+
+impl Builder<'_, '_> {
+    /// Make the locals the function `id` declares, for one run of its body.
+    pub(super) fn declare_locals(&mut self, frame: FrameId, id: SymbolId) -> Result<(), Refusal> {
+        let symbols = self.doc.symbols();
+        for variable in symbols.locals(id) {
+            if self.variables.contains_key(&(frame, variable.id)) {
+                continue;
+            }
+            let ty = self.doc.ty(variable.ty());
+            let role = Role::Variable(self.doc.qual(variable.id));
+            let local = self.new_local(ty, role)?;
+            self.variables.insert((frame, variable.id), local);
+            if symbols.is_complete(&variable.default) {
+                let value = super::consts::constant(&self.doc, &variable.default)?;
+                self.inits.push((frame, local, value));
+            }
+        }
+        Ok(())
+    }
+
+    /// Run the body of `callee` at the call `at`, or go on after the call when
+    /// the body ended.
+    pub(super) fn run_in_place(
+        &mut self,
+        at: At,
+        callee: SymbolId,
+        site: SiteId,
+    ) -> Result<Term, Refusal> {
+        let (frame, id) = (at.frame, at.node);
+        if at.entry == Some(Pin::Next) {
+            return self.goto(frame, id, Pin::Next);
+        }
+        if !self.handler {
+            return Err(self.refuse(frame, id, Unsupported::Wait));
+        }
+        let declared = self.doc.symbols().function(callee).ok_or(UNKNOWN)?;
+        let body = self.doc.graph(declared.graph)?;
+        let mut nodes = body.nodes();
+        let entry = nodes.find(|node| node.kind() == Kind::Entry(callee));
+        let entry = entry.ok_or(UNKNOWN)?;
+        let child = self.frame_of(frame, id, declared.graph)?;
+        self.declare_locals(child, callee)?;
+        let mut given = Vec::new();
+        for spec in self.node(frame, id)?.inputs() {
+            if let Pin::Port(_) = spec.pin {
+                given.push((spec.pin, self.demand(frame, id, spec.pin)?));
+            }
+        }
+        for (pin, value) in given {
+            let ty = self.atom_type(value)?;
+            let dst = self.output((child, entry.id()), pin, ty)?;
+            self.store(dst, Rvalue::Use(value), site)?;
+        }
+        // What is read after a body that ends without saying so is still there.
+        self.results(at)?;
+        let back = self.rests.make(Rest {
+            frame,
+            node: id,
+            entry: Pin::Next,
+            outer: at.rest,
+        });
+        let begin = self.arrive(At {
+            frame: child,
+            node: entry.id(),
+            entry: None,
+            rest: back,
+        })?;
+        Ok(Term::Goto(begin))
+    }
+
+    /// The locals the results of the call `at` are left in.
+    fn results(&mut self, at: At) -> Result<Vec<(Pin, crate::ir::LocalId)>, Refusal> {
+        let mut found = Vec::new();
+        let call: &Node = self.node(at.frame, at.node)?;
+        for spec in call.outputs() {
+            if let (Pin::Port(_), ValueType::Data(ty)) = (spec.pin, spec.ty) {
+                let ty = self.doc.ty(ty);
+                found.push((spec.pin, self.output((at.frame, at.node), spec.pin, ty)?));
+            }
+        }
+        Ok(found)
+    }
+
+    /// Leave the results where the call hands them out and go on after it,
+    /// whatever the body still had pending.
+    pub(super) fn hand_back(&mut self, at: At, site: SiteId) -> Result<Term, Refusal> {
+        let call = self.frames.get(at.frame)?.parent;
+        let (frame, node) = call.ok_or(UNKNOWN)?;
+        let (outer, steps) = self.rests.outside(at.rest, frame, node);
+        let paid = self.budget.visits.take(steps);
+        self.paid(paid)?;
+        let call = At {
+            frame,
+            node,
+            entry: Some(Pin::Next),
+            rest: outer.ok_or(UNKNOWN)?,
+        };
+        let mut values = Vec::new();
+        for (pin, dst) in self.results(call)? {
+            values.push((dst, self.demand(at.frame, at.node, pin)?));
+        }
+        for (dst, value) in values {
+            self.store(dst, Rvalue::Use(value), site)?;
+        }
+        Ok(Term::Goto(self.arrive(call)?))
+    }
+}

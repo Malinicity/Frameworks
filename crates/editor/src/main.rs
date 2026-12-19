@@ -2,6 +2,7 @@
 
 mod access;
 mod graph;
+mod headless;
 mod icons;
 mod storage;
 mod studio;
@@ -16,7 +17,17 @@ mod corpus;
 #[path = "../../compiler/tests/cases/support.rs"]
 mod support;
 
-fn main() -> iced::Result {
+fn main() -> std::process::ExitCode {
+    if let Some(code) = headless::run() {
+        return code;
+    }
+    match window() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(_) => std::process::ExitCode::FAILURE,
+    }
+}
+
+fn window() -> iced::Result {
     iced::application(studio::App::new, studio::App::update, studio::App::view)
         .subscription(studio::App::subscription)
         .title("")

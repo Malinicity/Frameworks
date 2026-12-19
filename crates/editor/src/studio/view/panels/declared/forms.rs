@@ -7,15 +7,17 @@ use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use iced::Element;
 use iced::widget::{checkbox, column, pick_list, row, text_input};
-use visual::authoring::Authoring;
-use visual::graph::{DataType, Kind, SymbolId};
-use visual::semantic::{Access, Class, Function, Purity, Scope, Symbols, Variable, Visibility};
+use visual::authoring::{Authoring, Refactor};
+use visual::graph::{DataType, Kind, Listen, SymbolId};
+use visual::semantic::{
+    Access, Dispatch, Function, Purity, Receiver, Scope, Symbols, Variable, Visibility,
+};
 
 /// A declaration offered in a pick list, or the absence of one.
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct Choice {
-    id: Option<SymbolId>,
-    label: String,
+pub(in crate::studio::view::panels) struct Choice {
+    pub id: Option<SymbolId>,
+    pub label: String,
 }
 
 impl std::fmt::Display for Choice {
@@ -24,11 +26,11 @@ impl std::fmt::Display for Choice {
     }
 }
 
-fn chooser<'a>(
+pub(in crate::studio::view::panels) fn chooser<'a>(
     name: &'a str,
     choices: Vec<Choice>,
     current: Option<SymbolId>,
-    choose: fn(Option<SymbolId>) -> Act,
+    choose: impl Fn(Option<SymbolId>) -> Act + Copy + 'a,
 ) -> Element<'a, Message> {
     let selected = choices.iter().find(|choice| choice.id == current).cloned();
     field(
@@ -45,7 +47,7 @@ fn chooser<'a>(
     )
 }
 
-fn classes(symbols: &Symbols, none: &str, without: Option<SymbolId>) -> Vec<Choice> {
+pub(super) fn classes(symbols: &Symbols, none: &str, without: Option<SymbolId>) -> Vec<Choice> {
     let mut choices = Vec::from([Choice {
         id: None,
         label: String::from(none),
@@ -86,8 +88,58 @@ fn membership<'a>(
                 .width(190),
             ),
         ));
+        rows = rows.push(muted(
+            "Private and protected are rules of these documents. A script of the game still sees every function and signal.",
+        ));
     }
     rows.into()
+}
+
+/// One thing a function is or is not, which `change` turns.
+pub(super) fn turned<'a>(
+    is: bool,
+    label: &'a str,
+    change: impl Fn(bool) -> Refactor + 'a,
+) -> Element<'a, Message> {
+    let change = move |is| act(Act::Function(Box::new(change(is))));
+    let next = change(!is);
+    let shown = checkbox(is).label(label).on_toggle(change);
+    crate::access::check("", is, Some(next), shown.size(14).text_size(12))
+}
+
+/// Whether a function of a class needs an instance of it.
+fn standing<'a>(id: SymbolId, receiver: Receiver) -> Element<'a, Message> {
+    let label = "Static: called without an object, so it has no members of its own";
+    turned(receiver == Receiver::Static, label, move |alone| {
+        let receiver = if alone {
+            Receiver::Static
+        } else {
+            Receiver::Instance
+        };
+        Refactor::SetReceiver { id, receiver }
+    })
+}
+
+/// Whether a function may take more than a frame.
+fn waiting<'a>(id: SymbolId, purity: Purity) -> Element<'a, Message> {
+    let label = "Waits: it may use Delay, and only handlers of this class call it";
+    turned(purity == Purity::Waits, label, move |waits| {
+        let purity = if waits { Purity::Waits } else { Purity::Impure };
+        Refactor::SetPurity { id, purity }
+    })
+}
+
+/// Whether a script may put its own function in the place of one.
+fn opened<'a>(id: SymbolId, dispatch: Dispatch) -> Element<'a, Message> {
+    let label = "Overridable by scripts: one that extends this class replaces it as _name";
+    turned(dispatch == Dispatch::Scripts, label, move |open| {
+        let dispatch = if open {
+            Dispatch::Scripts
+        } else {
+            Dispatch::Project
+        };
+        Refactor::SetDispatch { id, dispatch }
+    })
 }
 
 impl Studio {
@@ -102,29 +154,32 @@ impl Studio {
         if let Some(function) = symbols.function(id) {
             return Some(self.function_form(authoring, function));
         }
+        let foreign = symbols.is_foreign(id);
         if symbols.structure(id).is_some() {
-            return Some(self.typed_form(
-                symbols,
-                id,
-                "⌄  Structure",
-                Rows::FIELDS,
-                &[("Add Make", Kind::Make(id)), ("Add Break", Kind::Break(id))],
-            ));
+            let uses = [("Add Make", Kind::Make(id)), ("Add Break", Kind::Break(id))];
+            if foreign {
+                return Some(self.foreign_form(authoring, id, &uses));
+            }
+            let title = "⌄  Structure";
+            let form = self.typed_form(symbols, id, title, Rows::FIELDS, &uses);
+            let table = act(Act::Create(NewSymbol::Table(id)));
+            let table = action("+  New table of these", Some(table));
+            return Some(column![form, table].spacing(10).into());
         }
         if symbols.enumeration(id).is_some() {
-            return Some(self.typed_form(
-                symbols,
-                id,
-                "⌄  Enumeration",
-                Rows::CASES,
-                &[
-                    ("Add Switch", Kind::Switch(id)),
-                    ("Add Equal", Kind::Equal(id)),
-                    ("Add value", Kind::Literal(DataType::Enum(id))),
-                ],
-            ));
+            let uses = [
+                ("Add Switch", Kind::Switch(id)),
+                ("Add Equal", Kind::Equal(id)),
+                ("Add value", Kind::Literal(DataType::Enum(id))),
+            ];
+            if foreign {
+                return Some(self.foreign_form(authoring, id, &uses));
+            }
+            let title = "⌄  Enumeration";
+            return Some(self.typed_form(symbols, id, title, Rows::CASES, &uses));
         }
         if let Some(signal) = symbols.signal(id) {
+            let [joins, ..] = Listen::of(id);
             let form = column![
                 section("⌄  Signal"),
                 self.name_field(),
@@ -133,6 +188,7 @@ impl Studio {
                     action("Add Emit", Some(act(Act::Place(Kind::Emit(id))))),
                     action("Add Handler", Some(act(Act::Place(Kind::Handler(id))))),
                     action("Add Await", Some(act(Act::Place(Kind::Await(id))))),
+                    action("Add Connect", Some(act(Act::Place(Kind::Listen(joins))))),
                 ]
                 .spacing(6)
                 .wrap(),
@@ -144,6 +200,9 @@ impl Studio {
             return Some(self.class_form(authoring, class));
         }
         if let Some(item) = symbols.expansion(id) {
+            if foreign {
+                return Some(self.foreign_form(authoring, id, &[("Add use", Kind::Expand(id))]));
+            }
             let collapsed = item.parent.is_some();
             let form = column![
                 section(if collapsed {
@@ -162,7 +221,11 @@ impl Studio {
             ];
             return Some(self.finish(form, id));
         }
-        self.import_form(authoring, id)
+        if let Some(form) = self.content_form(symbols, id) {
+            return Some(form);
+        }
+        let native = self.native_form(symbols, id);
+        native.or_else(|| self.import_form(authoring, id))
     }
 
     pub(super) fn finish<'a>(
@@ -193,71 +256,6 @@ impl Studio {
             self.name_field(),
             uses.wrap(),
             self.port_form(symbols, rows, None),
-        ];
-        self.finish(form, id)
-    }
-
-    fn class_form<'a>(
-        &'a self,
-        authoring: &'a Authoring,
-        class: &'a Class,
-    ) -> Element<'a, Message> {
-        let symbols = authoring.symbols();
-        let id = class.id;
-        let mut bases = classes(symbols, "No base class", Some(id));
-        bases.extend(symbols.imports.iter().map(|import| Choice {
-            id: Some(import.id),
-            label: String::from(&*import.name),
-        }));
-        let mut owned: Vec<(&str, SymbolId)> = Vec::new();
-        let mut list = |label, member| owned.push((label, member));
-        for variable in &symbols.variables {
-            if variable.scope == Scope::Class(id) {
-                list(&variable.name, variable.id);
-            }
-        }
-        for function in &symbols.functions {
-            if function.owner == Some(id)
-                && let Some(name) = authoring.name(function.graph)
-            {
-                list(name, function.id);
-            }
-        }
-        for signal in &symbols.signals {
-            if signal.owner == Some(id) {
-                list(&signal.name, signal.id);
-            }
-        }
-        let mut members = column![].spacing(2);
-        if owned.is_empty() {
-            members = members.push(muted("No members yet"));
-        }
-        for (label, member) in owned {
-            members = members.push(super::flat_owned(
-                String::from(label),
-                act(Act::Select(member)),
-                false,
-            ));
-        }
-        let form = column![
-            section("⌄  Class"),
-            self.name_field(),
-            chooser("Base", bases, class.base, Act::Base),
-            section("⌄  Members"),
-            members,
-            row![
-                action(
-                    "+  Member variable",
-                    Some(act(Act::Create(NewSymbol::ClassMember(id))))
-                ),
-                action(
-                    "+  Member signal",
-                    Some(act(Act::Create(NewSymbol::Signal(Some(id)))))
-                ),
-            ]
-            .spacing(6)
-            .wrap(),
-            muted("A function joins a class from its own Owner field."),
         ];
         self.finish(form, id)
     }
@@ -293,6 +291,16 @@ impl Studio {
                     .size(14)
                     .text_size(12)
             ),
+            function.owner.map(|_| standing(id, function.receiver)),
+            function
+                .runs_for()
+                .filter(|_| function.overrides.is_none())
+                .map(|_| waiting(id, function.purity)),
+            function
+                .runs_for()
+                .filter(|_| function.overrides.is_none())
+                .map(|_| opened(id, function.dispatch)),
+            super::remote::form(authoring, function),
             row![
                 action("Open body", Some(act(Act::OpenBody(id)))),
                 action("Add call", Some(act(Act::Place(Kind::Call(id))))),
@@ -394,7 +402,7 @@ impl Studio {
             }
             _ => None,
         };
-        let rest: [Element<'a, Message>; 4] = [
+        let rest: [Element<'a, Message>; 5] = [
             field(
                 "Access",
                 crate::access::choice(
@@ -410,6 +418,7 @@ impl Studio {
                 ),
             ),
             muted("Press Enter to apply a name or a default value."),
+            self.export_form(authoring, variable),
             section("⌄  Use in the open graph"),
             row![
                 action("Add Get", Some(act(Act::Place(Kind::Get(variable.id))))),

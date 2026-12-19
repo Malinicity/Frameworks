@@ -39,7 +39,7 @@ pub(crate) fn installed(name: &str, script: &str) -> Made<Installed> {
         .library()
         .parent()
         .ok_or("no generation folder")?;
-    let root = store.crate_dir(&generated, Profile::Debug);
+    let root = store.crate_dir(Profile::Debug);
     Ok(Installed {
         symbols: symbols.to_path_buf(),
         generated,

@@ -1,12 +1,17 @@
+mod assets;
 mod assist;
 mod authoring;
+mod bridge;
 mod build;
 mod commands;
+mod contents;
 mod declare;
 #[cfg(test)]
 mod draft;
+mod fields;
 mod files;
 mod frames;
+mod help;
 mod keys;
 mod menu;
 mod run;
@@ -14,20 +19,29 @@ mod settings;
 pub use selection::{Combine, Reach};
 pub use wires::{Place, WireAct};
 mod navigate;
+mod reference;
 mod selection;
 mod symbols;
+mod trust;
 mod update;
 mod view;
 mod wires;
 mod workspace;
+
+pub(crate) use build::{Making, told as exported};
+pub(crate) use trust::may_run;
 
 pub use keys::shortcut;
 pub use menu::{Command, MenuKey};
 use symbols::Group;
 pub use workspace::GraphTab;
 
+/// How high one result of a search is.
+const SEARCH_ROW: u32 = 30;
 const DOCK_SCROLL_ID: iced::advanced::widget::Id =
     iced::advanced::widget::Id::new("frameworks-dock-scroll");
+const SIDE_SCROLL_ID: iced::advanced::widget::Id =
+    iced::advanced::widget::Id::new("frameworks-side-scroll");
 use workspace::Workspace;
 
 use crate::graph::{CameraAction, CameraRequest};
@@ -35,7 +49,7 @@ use crate::theme;
 use iced::Element;
 use iced::widget::{container, text};
 use menu::Submenu;
-use visual::graph::{Edit, Fragment, GraphError, Kind, NodeId, Position, Revision, Session};
+use visual::graph::{Edit, GraphError, Kind, NodeId, Position, Revision, Session};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Menu {
@@ -89,14 +103,19 @@ pub enum FrameAction {
 
 #[derive(Clone, Debug)]
 pub enum Message {
+    Assets(assets::Msg),
+    Bridge(bridge::Msg),
     Authoring(authoring::Msg),
     Build(build::Msg),
     Run(run::Msg),
     File(files::Action),
+    Reference(reference::Msg),
     Menu(Menu),
     MenuKey(MenuKey),
     Shortcut(Command),
     FocusCanvas,
+    /// A command of the canvas given while it has not the keyboard.
+    Outside(Command),
     FocusStep(bool),
     FocusSearch,
     FocusPalette,
@@ -126,7 +145,7 @@ pub enum Message {
     CloseGraph(GraphTab),
     ToggleGroup(Group),
     Declare(declare::Act),
-    SetTarget(visual::graph::Target),
+    Content(contents::Msg),
     SetEnabled(bool),
     SetBreakpoint(bool),
     Snap,
@@ -154,13 +173,14 @@ pub enum Message {
     Undo,
     Redo,
     Search(String),
+    Seek(String),
     Name(String),
     Rename,
     Inspector,
     Explorer,
     Diagnostics,
     Validate,
-    About,
+    Aid(help::Aid),
     Contrast,
     Access(crate::access::Signal),
 }
@@ -182,6 +202,7 @@ pub enum DockTab {
     Debugger,
     Output,
     Search,
+    Timeline,
 }
 
 pub enum App {
@@ -195,10 +216,7 @@ impl App {
             Ok(mut studio) => {
                 let folder = std::env::current_dir().ok();
                 let drafts = crate::storage::draft::directory();
-                studio.preferences = drafts
-                    .as_deref()
-                    .and_then(std::path::Path::parent)
-                    .map(|state| state.join("preferences.txt"));
+                studio.preferences = crate::storage::preferences::file();
                 if let Some(file) = &studio.preferences {
                     studio.prefs = crate::storage::preferences::read(file);
                     crate::theme::set_contrast(studio.prefs.contrast);
@@ -207,9 +225,10 @@ impl App {
                 let recent = studio.load_recent();
                 let scan = studio.scan_drafts(false);
                 let sets = studio.recover_sets();
+                let reference = studio.load_reference();
                 (
                     Self::Ready(Box::new(studio)),
-                    iced::Task::batch([recent, scan, sets]),
+                    iced::Task::batch([recent, scan, sets, reference]),
                 )
             }
             Err(error) => (Self::Failed(error), iced::Task::none()),
@@ -271,6 +290,9 @@ pub struct Studio {
     collapsed: u8,
     snap: bool,
     declarations: declare::Declarations,
+    /// The field with text that is not applied yet.
+    written: Option<fields::Field>,
+    contents: contents::State,
     zoom: std::cell::Cell<u16>,
     selection: Vec<NodeId>,
     selected_frame: Option<visual::graph::FrameId>,
@@ -279,7 +301,7 @@ pub struct Studio {
     offer: Option<wires::Offer>,
     travel: navigate::Travel,
     /// Copied nodes and the document they were copied from.
-    clipboard: Option<(visual::document::DocumentId, Fragment)>,
+    clipboard: Option<visual::authoring::Copied>,
     paste_offset: i32,
     /// Where interface preferences are kept, when there is a state folder.
     preferences: Option<std::path::PathBuf>,
@@ -294,17 +316,22 @@ pub struct Studio {
     right: RightTab,
     dock: DockTab,
     dock_scroll: u32,
-    /// Numbers the engine checks of the preferences: an answer for a dialog
+    /// Numbers what the open dialog asks for, such as the engine checks of the
+    /// preferences: an answer for a dialog
     /// that was closed or edited since is not taken.
     checks: u64,
     camera: CameraRequest,
     minimap: bool,
+    /// What is typed above the nodes to place.
     search: String,
+    /// What is typed above the tree of the project.
+    sought: String,
     name: String,
     name_error: Option<GraphError>,
     status: &'static str,
     build: build::State,
     authoring: authoring::State,
+    reference: reference::State,
     run: run::State,
     explorer: bool,
     inspector: bool,
@@ -318,7 +345,7 @@ impl Studio {
             .session()
             .graph()
             .nodes()
-            .find(|node| node.kind() == Kind::SetHealth);
+            .find(|node| matches!(node.kind(), Kind::Set(_)));
         let mut name = String::with_capacity(320);
         if let Some(node) = selected {
             name.push_str(node.title());
@@ -335,6 +362,8 @@ impl Studio {
             collapsed: 0,
             snap: true,
             declarations: declare::Declarations::default(),
+            written: None,
+            contents: contents::State::default(),
             zoom: std::cell::Cell::new(100),
             selection,
             selected_frame: None,
@@ -357,11 +386,13 @@ impl Studio {
             camera: CameraRequest::default(),
             minimap: true,
             search: String::new(),
+            sought: String::new(),
             name,
             name_error: None,
             status: "Sample document · Godot disconnected",
             build: build::State::new(),
             authoring: authoring::State::default(),
+            reference: reference::State::default(),
             run: run::State::new(),
             explorer: true,
             inspector: true,

@@ -1,26 +1,22 @@
 use super::WireAct;
 use super::build::Timed;
 use super::files::{Action, Dialog};
-use super::{DOCK_SCROLL_ID, MenuKey, Message, RightTab, Studio, keys};
+use super::reference::Msg::{Cancel, Leave, Seek, Taken};
+use super::{MenuKey, Message, RightTab, Studio, keys};
 use crate::graph::CameraRequest;
 use iced::{Task, widget::operation};
 use visual::graph::{Edit, GraphError};
 
 impl Studio {
-    pub(super) fn reset_dock_scroll(&mut self) -> Task<Message> {
-        self.dock_scroll = 0;
-        operation::scroll_to(
-            DOCK_SCROLL_ID,
-            iced::widget::scrollable::AbsoluteOffset { x: 0.0, y: 0.0 },
-        )
-    }
-
-    pub(super) fn update(&mut self, message: Message) -> Task<Message> {
+    pub(super) fn advance(&mut self, message: Message) -> Task<Message> {
+        let narrowed = self.narrows();
+        let shown = self.beside();
         let asked = self.files.dialog.is_some();
         let deciding = matches!(self.files.dialog, Some(Dialog::Impact { .. }));
         let task = self.handle(message);
         self.follow_declarations();
         self.watch_request();
+        let task = Task::batch([task, self.follow_reference()]);
         let task = if self.files.dialog.is_none()
             && let Some(reply) = self.build.resume_reply()
         {
@@ -28,6 +24,14 @@ impl Studio {
         } else {
             task
         };
+        let task = if shown == self.beside() {
+            task
+        } else {
+            Task::batch([task, self.reset_side_scroll()])
+        };
+        if !narrowed && self.narrows() {
+            return Task::batch([task, operation::focus(keys::OFFER_ID)]);
+        }
         if !asked && matches!(self.files.dialog, Some(Dialog::Impact { .. })) {
             // A field behind the decision would otherwise capture Enter.
             return Task::batch([task, operation::focus(super::files::NO_FIELD_ID)]);
@@ -44,13 +48,20 @@ impl Studio {
         // dismisses nothing and is not held back by a pending decision.
         let message = match message {
             Message::Access(signal) => return self.assist(signal),
+            // What the engine answers is not lost to a decision it did not ask.
+            Message::Reference(answer @ Taken(..)) => return self.reference(answer),
             Message::Authoring(msg) => return self.authoring_message(msg),
+            Message::Assets(msg) => return self.assets_message(msg),
+            Message::Bridge(msg) => return self.bridge_message(msg),
             Message::Run(event @ (super::run::Msg::Event(..) | super::run::Msg::Stop)) => {
                 return self.run_message(event);
             }
-            Message::Build(super::build::Msg::Cancel) => {
-                return self.build_message(super::build::Msg::Cancel);
+            Message::Build(super::build::Msg::Export(event)) => {
+                self.menu = None;
+                self.submenu = None;
+                return self.export_message(event);
             }
+            Message::Build(stop @ super::build::Msg::Cancel) => return self.build_message(stop),
             Message::Build(
                 reply @ (super::build::Msg::Done(..)
                 | super::build::Msg::Committed(..)
@@ -76,7 +87,9 @@ impl Studio {
             other => other,
         };
         let report = matches!(&message, Message::File(action) if action.is_report());
-        if self.build.holding() && !report && !leaves_the_build_alone(&message) {
+        // The question about the scenes is part of what is being activated.
+        let asking = matches!(self.files.dialog, Some(Dialog::Migrate(_)));
+        if self.build.holding() && !asking && !report && !leaves_the_build_alone(&message) {
             self.status = "The build is being activated · try again in a moment";
             return Task::none();
         }
@@ -90,6 +103,7 @@ impl Studio {
                     | Message::Shortcut(super::Command::MenuBar)
                     | Message::File(Action::Default)
                     | Message::Search(_)
+                    | Message::Seek(_)
                     | Message::Name(_)
             )
         {
@@ -99,7 +113,10 @@ impl Studio {
         }
         if !report && !matches!(message, Message::DockScroll(..)) {
             self.context = None;
-            if !matches!(message, Message::Wire(WireAct::Choose(_))) {
+            if !matches!(
+                message,
+                Message::Wire(WireAct::Choose(_)) | Message::Reference(Seek(_))
+            ) {
                 self.offer = None;
             }
         }
@@ -129,6 +146,7 @@ impl Studio {
                 }
             }
             Message::FocusCanvas => return operation::focus(crate::graph::CANVAS_ID),
+            Message::Outside(command) => return super::selection::outside(command),
             Message::FocusStep(reverse) => {
                 if self.files.step_focus(reverse) {
                     return Task::none();
@@ -149,15 +167,7 @@ impl Studio {
                 self.add_position = None;
                 return operation::focus(keys::PALETTE_ID);
             }
-            Message::BeginRename => {
-                if self.selected().is_some() || self.selected_frame.is_some() {
-                    self.refresh_selection();
-                    self.inspector = true;
-                    self.right = RightTab::Inspector;
-                    return operation::focus(keys::NAME_ID)
-                        .chain(operation::select_all(keys::NAME_ID));
-                }
-            }
+            Message::BeginRename => return self.begin_rename(),
             Message::CycleTab(reverse) => {
                 let next = self.workspace.next_open(reverse);
                 return self.update(Message::OpenGraph(next));
@@ -202,8 +212,8 @@ impl Studio {
                     self.status = GraphError::StaleRevision.message();
                 }
             }
-            Message::DismissPopup => {}
             Message::Wire(act) => self.wire(act),
+            Message::Reference(message) => return self.reference(message),
             Message::Reject(error) => self.status = error.message(),
             Message::Copy => self.copy_selection(false),
             Message::Cut => self.copy_selection(true),
@@ -216,7 +226,11 @@ impl Studio {
             Message::GraphMenu(tab) => {
                 self.graph_menu = if self.graph_menu == tab { None } else { tab };
             }
-            Message::Access(_) | Message::Authoring(_) => {}
+            Message::Access(_)
+            | Message::Authoring(_)
+            | Message::Assets(_)
+            | Message::Bridge(_)
+            | Message::DismissPopup => {}
             Message::Contrast => {
                 let chosen = crate::theme::contrast().toggled();
                 crate::theme::set_contrast(chosen);
@@ -227,11 +241,7 @@ impl Studio {
                 };
                 // One short line in the state folder; a failure only loses
                 // the preference for the next start.
-                if let Some(file) = &self.preferences
-                    && let Err(error) = crate::storage::preferences::write(file, &self.prefs)
-                {
-                    self.status = error.message();
-                }
+                self.store_preferences();
             }
             Message::Nav(nav) => return self.navigate(nav),
             Message::OpenGraph(tab) => {
@@ -257,6 +267,7 @@ impl Studio {
             }
             Message::ToggleGroup(group) => self.collapsed ^= group.bit(),
             Message::Declare(act) => return self.declare(act),
+            Message::Content(message) => return self.content_message(message),
             Message::Snap => self.snap = !self.snap,
             Message::Menu(menu) => {
                 self.menu = (self.menu != Some(menu)).then_some(menu);
@@ -321,7 +332,7 @@ impl Studio {
                     self.status = GraphError::StaleRevision.message();
                 }
             }
-            Message::SetTarget(_) | Message::SetEnabled(_) | Message::SetBreakpoint(_) => {
+            Message::SetEnabled(_) | Message::SetBreakpoint(_) => {
                 if let Some(node) = self
                     .selected()
                     .and_then(|id| self.session().graph().node(id))
@@ -329,7 +340,6 @@ impl Studio {
                     let id = node.id();
                     let mut properties = node.properties();
                     match message {
-                        Message::SetTarget(target) => properties.target = target,
                         Message::SetEnabled(enabled) => properties.enabled = enabled,
                         Message::SetBreakpoint(breakpoint) => properties.breakpoint = breakpoint,
                         _ => {}
@@ -360,13 +370,18 @@ impl Studio {
                 if result == Ok(true) {
                     return self.shown("History updated in another graph");
                 }
-                self.refresh_selection();
+                self.refresh_selection_keeping_symbol();
                 self.status = match result {
                     Ok(_) => "History updated · new revision",
                     Err(error) => error.message(),
                 };
             }
-            Message::Search(value) => self.search = value,
+            Message::Search(value) => {
+                self.search = value;
+                self.seek_palette();
+                return self.reset_side_scroll();
+            }
+            Message::Seek(value) => self.sought = value,
             Message::Name(value) => {
                 self.name = value;
                 self.clear_name_error();
@@ -385,14 +400,12 @@ impl Studio {
             Message::Run(message) => return self.run_message(message),
             Message::Validate => {
                 self.status = if self.declarations.findings().is_empty() {
-                    "No findings in variables and functions · compilation is not available yet"
+                    "No findings in variables and functions"
                 } else {
-                    "This document has findings, listed in Diagnostics · compilation is not available yet"
+                    "This document has findings, listed in Diagnostics"
                 };
             }
-            Message::About => {
-                self.status = "Frameworks · Rust / Iced 0.14.0 · Godot 4.8 target";
-            }
+            Message::Aid(aid) => return self.aid(aid),
         }
         Task::none()
     }
@@ -411,6 +424,7 @@ fn leaves_the_build_alone(message: &Message) -> bool {
             | Message::MenuKey(_)
             | Message::Shortcut(_)
             | Message::FocusCanvas
+            | Message::Outside(_)
             | Message::DockScroll(..)
             | Message::Dock(_)
             | Message::Right(_)
@@ -421,11 +435,13 @@ fn leaves_the_build_alone(message: &Message) -> bool {
             | Message::Diagnostics
             | Message::Focus
             | Message::Search(_)
+            | Message::Seek(_)
+            | Message::Reference(Cancel | Leave)
             | Message::ToggleGroup(_)
             | Message::DismissPopup
             | Message::Copy
+            | Message::Aid(super::help::Aid::About)
             | Message::Contrast
-            | Message::About
     )
 }
 

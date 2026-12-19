@@ -7,7 +7,7 @@
 //! after the wait, so no coroutine, no state enum and no interpreter is
 //! involved: each part is an ordinary function.
 
-use crate::ir::{Awaited, Block, BlockId, Function, LocalId, Term, Variant};
+use crate::ir::{Awaited, Block, BlockId, Function, LocalId, Term, Variant, Woken};
 use crate::limits::Budget;
 use crate::live::Live;
 use crate::origin::Origin;
@@ -24,27 +24,35 @@ pub(super) fn cut(
     budget: &mut Budget,
     origin: &Origin,
 ) -> Result<Vec<Function>, Refusal> {
-    let mut signals = BTreeMap::new();
+    let mut woken = BTreeMap::new();
     for block in &function.blocks {
         if let Term::Wait {
-            awaited: Awaited::Signal(signal),
+            awaited,
             part,
+            carries,
             ..
         } = &block.term
         {
-            signals.insert(*part, *signal);
+            let by = match awaited {
+                Awaited::Time(_) | Awaited::Restart(_) => continue,
+                Awaited::Signal { signal, .. } => Woken::Signal(*signal),
+                Awaited::End { .. } => Woken::End,
+            };
+            woken.insert(*part, (by, carries.clone()));
         }
     }
     let found_at = |refusal: Refusal| refusal.found_at(Some(origin));
     let live = Live::before_split(&function, resumes).map_err(found_at)?;
     let receiver = function.params.first().copied();
     let mut captured: Vec<Vec<LocalId>> = Vec::new();
-    for block in resumes {
+    for (at, block) in resumes.iter().enumerate() {
+        let given = woken.get(&crate::origin::number(at + 1));
+        let given = given.map_or(&[][..], |(_, carries)| carries);
         let held = live
             .entry(*block)
             .ok_or(Refusal::internal("a resume that is gone"))?;
         let mut held: Vec<LocalId> = held.iter().copied().collect();
-        held.retain(|local| Some(*local) != receiver);
+        held.retain(|local| Some(*local) != receiver && !given.contains(local));
         captured.push(held);
     }
     for block in &mut function.blocks {
@@ -79,12 +87,9 @@ pub(super) fn cut(
         let mut params: Vec<LocalId> = receiver.into_iter().collect();
         params.extend(list.iter().copied());
         let part = crate::origin::number(at + 1);
-        let signal = signals.get(&part).copied();
-        let variant = Variant::Resume {
-            handler,
-            part,
-            signal,
-        };
+        let by = woken.get(&part).map_or(Woken::Time, |(by, _)| *by);
+        params.extend(woken.get(&part).into_iter().flat_map(|held| &held.1));
+        let variant = Variant::Resume { handler, part, by };
         parts.push(copy(*block, params, variant)?);
     }
     Ok(parts)
@@ -167,6 +172,11 @@ fn extract(
         id: whole.id,
         variant,
         owner: whole.owner,
+        from: whole.from,
+        replaced: whole.replaced,
+        scripted: whole.scripted && variant == Variant::Plain,
+        remote: whole.remote.filter(|_| variant == Variant::Plain),
+        hook: whole.hook.clone(),
         name: whole.name.clone(),
         params,
         results,

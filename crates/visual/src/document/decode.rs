@@ -1,10 +1,16 @@
 //! Bounded single-pass parsing into a detached candidate.
 
+mod classes;
+mod contents;
+mod exports;
 mod interfaces;
 mod lines;
+mod natives;
+mod remote;
+mod settings;
 mod symbols;
 
-pub(in crate::document) use lines::Line;
+pub(in crate::document) use lines::{Line, Lines};
 
 use super::names::{KINDS, TARGETS, kind, pin, value};
 use super::values::read_body;
@@ -17,8 +23,8 @@ use crate::graph::{
     Counters, EdgeRecord, FrameRecord, FrameRect, GraphData, ImportError, Kind, NodeRecord, Pin,
     Position, Properties,
 };
-use crate::semantic::Symbols;
-use lines::Lines;
+use crate::semantic::{Keeper, MAX_UNKNOWN, Symbols};
+use std::collections::BTreeMap;
 
 pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
     if text.len() > MAX_BYTES {
@@ -47,20 +53,29 @@ pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
     };
     let mut declared = Symbols::default();
     let mut graphs: Vec<NamedGraph> = Vec::new();
+    let mut keeper = Keeper::default();
     loop {
         let mut line = lines.required()?;
         match line.word()? {
-            word @ ("variable" | "function" | "struct" | "enum" | "signal" | "class" | "import"
-            | "macro")
+            word @ ("variable" | "function" | "struct" | "enum" | "signal" | "class" | "start"
+            | "implements" | "import" | "macro" | "native" | "table" | "timeline")
                 if dialect.semantic() && graphs.is_empty() =>
             {
                 symbols::declaration(word, line, &mut lines, &mut declared, dialect)?;
+            }
+            "export" if dialect.engine() && graphs.is_empty() => {
+                exports::export(line, &mut declared)?;
+            }
+            word @ ("library" | "tool" | "excluded" | "bookmark")
+                if dialect.engine() && graphs.is_empty() && declared.is_empty() =>
+            {
+                settings::setting(word, line, &mut declared.settings)?;
             }
             "graph" => {
                 if graphs.len() == MAX_GRAPHS {
                     return Err(line.fail(Problem::TooManyGraphs));
                 }
-                let graph = graph(line, &mut lines, dialect)?;
+                let graph = graph(line, &mut lines, dialect, &mut keeper)?;
                 for other in &graphs {
                     if other.id == graph.id {
                         return Err(FormatError::new(lines.number(), Problem::DuplicateGraph));
@@ -99,6 +114,7 @@ pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
     if highest.is_some_and(|highest| highest >= next_graph) {
         return Err(FormatError::new(lines.number(), Problem::GraphCounter));
     }
+    declared.unknown = keeper.finish();
     let document = DocumentData {
         id,
         next_graph,
@@ -158,6 +174,7 @@ fn graph(
     mut head: Line<'_>,
     lines: &mut Lines<'_>,
     dialect: Dialect,
+    keeper: &mut Keeper,
 ) -> Result<NamedGraph, FormatError> {
     let id = GraphId::new(head.parse()?);
     let name = head.text()?;
@@ -169,6 +186,8 @@ fn graph(
         counters: counters(lines)?,
         ..GraphData::default()
     };
+    // Bytes each node this version does not know takes so far.
+    let mut unknown: BTreeMap<usize, usize> = BTreeMap::new();
     let mut placed = 0;
     let mut layout = false;
     loop {
@@ -176,13 +195,19 @@ fn graph(
         match line.word()? {
             "node" if !layout && data.edges.is_empty() => {
                 admit(&line, data.nodes.len(), MAX_NODES)?;
-                let node = node(&mut line, dialect)?;
+                let taken = line.clone();
+                let node = match node(&mut line, dialect) {
+                    Err(error) if error.problem == Problem::UnknownName && dialect.keeps() => {
+                        kept(taken, keeper, &mut unknown)?
+                    }
+                    other => other?,
+                };
                 reserve(&mut data.nodes, line.number())?;
                 data.nodes.push(node);
             }
             "edge" if !layout => {
                 admit(&line, data.edges.len(), MAX_EDGES)?;
-                let edge = edge(&mut line, dialect)?;
+                let edge = edge(&mut line, dialect, keeper, &mut unknown)?;
                 reserve(&mut data.edges, line.number())?;
                 data.edges.push(edge);
             }
@@ -291,29 +316,72 @@ fn node(line: &mut Line<'_>, dialect: Dialect) -> Result<NodeRecord, FormatError
     })
 }
 
-fn edge(line: &mut Line<'_>, dialect: Dialect) -> Result<EdgeRecord, FormatError> {
+/// A node whose kind, pin or type this version does not know, as it is
+/// written. Its size is checked before anything of it is kept.
+fn kept(
+    mut line: Line<'_>,
+    keeper: &mut Keeper,
+    unknown: &mut BTreeMap<usize, usize>,
+) -> Result<NodeRecord, FormatError> {
     let id = line.parse()?;
-    let from = endpoint(line, dialect)?;
+    let text = line.rest();
+    if text.len() > MAX_UNKNOWN {
+        return Err(line.fail(Problem::UnknownTooLarge));
+    }
+    unknown.insert(id, text.len());
+    let record = keeper.node(text).ok_or(line.fail(Problem::Exhausted))?;
+    Ok(NodeRecord {
+        id,
+        kind: Kind::Unknown(record),
+        title: None,
+        position: Position::new(0, 0),
+        properties: Properties::default(),
+        literal: None,
+    })
+}
+
+fn edge(
+    line: &mut Line<'_>,
+    dialect: Dialect,
+    keeper: &mut Keeper,
+    unknown: &mut BTreeMap<usize, usize>,
+) -> Result<EdgeRecord, FormatError> {
+    let id = line.parse()?;
+    let from = endpoint(line, dialect, keeper, unknown)?;
     line.keyword("->")?;
-    let to = endpoint(line, dialect)?;
+    let to = endpoint(line, dialect, keeper, unknown)?;
     line.finish()?;
     Ok(EdgeRecord { id, from, to })
 }
 
-fn endpoint(line: &mut Line<'_>, dialect: Dialect) -> Result<(usize, Pin), FormatError> {
+fn endpoint(
+    line: &mut Line<'_>,
+    dialect: Dialect,
+    keeper: &mut Keeper,
+    unknown: &mut BTreeMap<usize, usize>,
+) -> Result<(usize, Pin), FormatError> {
     let (node, pin) = line
         .word()?
         .split_once('.')
         .ok_or(line.fail(Problem::Malformed))?;
     let node = node.parse().map_err(|_| line.fail(Problem::Malformed))?;
-    let pin = self::pin(pin)
-        .filter(|pin| match pin {
-            Pin::Port(_) => dialect.semantic(),
-            Pin::Target => dialect.addresses(),
-            _ => true,
-        })
-        .ok_or(line.fail(Problem::UnknownName))?;
-    Ok((node, pin))
+    let word = pin;
+    let pin = self::pin(word).filter(|pin| match pin {
+        Pin::Port(_) => dialect.semantic(),
+        Pin::Target => dialect.addresses(),
+        _ => true,
+    });
+    if let Some(pin) = pin {
+        return Ok((node, pin));
+    }
+    let taken = unknown.get_mut(&node);
+    let taken = taken.ok_or(line.fail(Problem::UnknownName))?;
+    *taken = taken.saturating_add(word.len());
+    if *taken > MAX_UNKNOWN {
+        return Err(line.fail(Problem::UnknownTooLarge));
+    }
+    let id = keeper.pin(word).ok_or(line.fail(Problem::Exhausted))?;
+    Ok((node, Pin::Word(id)))
 }
 
 fn frame(line: &mut Line<'_>) -> Result<FrameRecord, FormatError> {

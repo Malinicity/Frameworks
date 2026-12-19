@@ -1,0 +1,181 @@
+//! Joining the signals of objects to methods and to continuations.
+
+use crate::ongoing::{Begun, Still};
+use crate::support::{Fault, FaultKind, Outcome, report};
+use crate::waits::next_order;
+use godot::classes::Object;
+use godot::classes::object::ConnectFlags;
+use godot::obj::InstanceId;
+use godot::prelude::*;
+
+const fn unmade(site: u32) -> Fault {
+    Fault {
+        site,
+        kind: FaultKind::Signal,
+    }
+}
+
+fn join(
+    source: &mut Gd<Object>,
+    (signal, callable): (&str, &Callable),
+    flags: ConnectFlags,
+) -> bool {
+    let made = source.connect_flags(signal, callable, flags);
+    made == godot::global::Error::OK
+}
+
+/// The connection that brings one signal to one continuation. The engine ends
+/// it when either object is gone, and after the first emission.
+pub struct Tie {
+    source: InstanceId,
+    signal: &'static str,
+    callable: Callable,
+    order: i64,
+    /// What tells that the signal can still come, for the end of a job.
+    still: Option<Still>,
+    /// Whether the last step found that it cannot.
+    doubted: bool,
+}
+
+impl Tie {
+    /// The identity of the continuation it belongs to.
+    pub const fn order(&self) -> i64 {
+        self.order
+    }
+
+    /// Whether the signal can still come. The engine may tell of an end one
+    /// step after the job stopped, so it is doubted once before.
+    pub fn is_alive(&mut self) -> bool {
+        if !self.source.lookup_validity() {
+            return false;
+        }
+        let Some(still) = &self.still else {
+            return true;
+        };
+        let holds = still.holds(self.source) && self.is_tied();
+        let alive = holds || !self.doubted;
+        self.doubted = !holds;
+        alive
+    }
+
+    fn is_tied(&self) -> bool {
+        Gd::<Object>::try_from_instance_id(self.source)
+            .is_ok_and(|source| source.is_connected(self.signal, &self.callable))
+    }
+
+    pub fn cut(&self) {
+        if let Ok(mut source) = Gd::<Object>::try_from_instance_id(self.source)
+            && source.is_connected(self.signal, &self.callable)
+        {
+            source.disconnect(self.signal, &self.callable);
+        }
+    }
+}
+
+/// Have the next emission of `signal` of `source` call `wake` of `owner`, with
+/// the order of the continuation before what the signal carries. The order is
+/// its identity, so a signal never reaches a later one in the same place.
+pub fn listen<T: Inherits<Object>, S: Inherits<Object>>(
+    owner: &Gd<T>,
+    wake: &'static str,
+    source: &Gd<S>,
+    signal: &'static str,
+    site: u32,
+) -> Outcome<Tie> {
+    let order = next_order(site)?;
+    let mut object = owner.clone().upcast::<Object>();
+    let callable = Callable::from_linked_fn(wake, owner, move |given: &[&Variant]| {
+        let mut all = Vec::with_capacity(given.len() + 1);
+        all.push(order.to_variant());
+        all.extend(given.iter().map(|value| Variant::clone(value)));
+        object.call(wake, &all);
+    });
+    let mut source = source.clone().upcast::<Object>();
+    if !join(&mut source, (signal, &callable), ConnectFlags::ONE_SHOT) {
+        return Err(unmade(site));
+    }
+    Ok(Tie {
+        source: source.instance_id(),
+        signal,
+        callable,
+        order,
+        still: None,
+        doubted: false,
+    })
+}
+
+/// Have the end of what was started call `wake` of `owner`. Nothing is heard
+/// when nothing was started.
+pub fn until<T: Inherits<Object>>(
+    owner: &Gd<T>,
+    wake: &'static str,
+    begun: Begun,
+    site: u32,
+) -> Outcome<Option<Tie>> {
+    let Some(mut going) = begun else {
+        return Ok(None);
+    };
+    let order = next_order(site)?;
+    let mut object = owner.clone().upcast::<Object>();
+    let (source, still) = (going.source.instance_id(), going.still.clone());
+    let callable = Callable::from_linked_fn(wake, owner, move |given: &[&Variant]| {
+        if still.is_met(source, given) {
+            object.call(wake, &[order.to_variant()]);
+        }
+    });
+    let signal = going.still.signal();
+    if !join(&mut going.source, (signal, &callable), ConnectFlags::ONE_SHOT) {
+        return Err(unmade(site));
+    }
+    Ok(Some(Tie {
+        source,
+        signal,
+        callable,
+        order,
+        still: Some(going.still),
+        doubted: false,
+    }))
+}
+
+/// Whether `signal` of `source` runs `callable`.
+pub fn is_joined<S: Inherits<Object>>(source: &Gd<S>, signal: &str, callable: &Callable) -> bool {
+    let source = source.clone().upcast::<Object>();
+    source.is_connected(signal, callable)
+}
+
+/// Have `signal` of `source` run `callable`. What is joined already is told
+/// and left as it is.
+pub fn join_once<S: Inherits<Object>>(
+    source: &Gd<S>,
+    (signal, callable): (&str, &Callable),
+    (deferred, once): (bool, bool),
+    site: u32,
+) -> Outcome<()> {
+    if is_joined(source, signal, callable) {
+        report(unmade(site));
+        return Ok(());
+    }
+    let mut flags = ConnectFlags::from_ord(0);
+    if deferred {
+        flags |= ConnectFlags::DEFERRED;
+    }
+    if once {
+        flags |= ConnectFlags::ONE_SHOT;
+    }
+    let mut source = source.clone().upcast::<Object>();
+    if join(&mut source, (signal, callable), flags) {
+        Ok(())
+    } else {
+        Err(unmade(site))
+    }
+}
+
+/// Undo what `join_once` does. Nothing to undo is told.
+pub fn part<S: Inherits<Object>>(source: &Gd<S>, signal: &str, callable: &Callable, site: u32) {
+    if is_joined(source, signal, callable) {
+        let mut source = source.clone().upcast::<Object>();
+        source.disconnect(signal, callable);
+    } else {
+        report(unmade(site));
+    }
+}

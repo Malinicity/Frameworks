@@ -1,8 +1,9 @@
 //! Using the members of a class that another open document declares.
 
 use super::{Outcome, act, add, rename, selected, studio};
-use crate::studio::declare::{Act, NewSymbol};
-use visual::graph::{GraphError, Kind, SymbolId};
+use crate::studio::declare::{Act, ClassChange, NewSymbol};
+use visual::graph::{GraphError, Kind, Listen, SymbolId};
+use visual::semantic::ClassSort;
 
 /// Two open documents: the first declares a class with one member variable,
 /// the second, in front, has imported that class.
@@ -18,7 +19,7 @@ fn importing() -> Result<(crate::studio::Studio, SymbolId), GraphError> {
     studio.workspace.create()?;
     drop(studio.shown(""));
     studio.follow_declarations();
-    act(&mut studio, Act::Import(source, class));
+    act(&mut studio, Act::Import(source, Some(class)));
     let import = selected(&studio)?;
     Ok((studio, import))
 }
@@ -49,6 +50,45 @@ fn taken_members_are_offered_under_the_name_of_their_class() -> Outcome {
     let labels = offered(&studio);
     assert!(labels.iter().any(|label| label == "Get Stats.health"));
     assert!(labels.iter().any(|label| label == "Set Stats.health"));
+    Ok(())
+}
+
+#[test]
+fn an_heir_is_given_values_and_the_nodes_that_tell_it_apart() -> Outcome {
+    let (mut studio, import) = importing()?;
+    act(&mut studio, Act::TakeMembers(import));
+    act(&mut studio, Act::Create(NewSymbol::Class));
+    let heir = selected(&studio)?;
+    rename(&mut studio, "Heir");
+    act(&mut studio, Act::Base(Some(import)));
+    let found = |studio: &crate::studio::Studio| {
+        let symbols = studio.authoring()?.symbols();
+        let (member, _) = *symbols.inherited_variables(heir).first()?;
+        let start = symbols.start(heir, member).cloned();
+        Some((
+            member,
+            start,
+            symbols.class(heir)?.sort == ClassSort::Abstract,
+        ))
+    };
+    let (member, before, _) = found(&studio).ok_or(GraphError::Unresolved)?;
+    let typed = ClassChange::Typed(member, String::from("12"));
+    for change in [
+        typed,
+        ClassChange::Commit(member),
+        ClassChange::Abstract(true),
+    ] {
+        act(&mut studio, Act::Class(change));
+    }
+    let (_, after, is_abstract) = found(&studio).ok_or(GraphError::Unresolved)?;
+    assert!(is_abstract && before != after);
+    act(&mut studio, Act::Class(ClassChange::Inherit(member)));
+    let (_, now, _) = found(&studio).ok_or(GraphError::Unresolved)?;
+    assert_eq!(now, before);
+    let labels = offered(&studio);
+    for label in ["Is valid · Heir", "Is a Heir", "Cast to Heir"] {
+        assert!(labels.iter().any(|held| held == label), "{label}");
+    }
     Ok(())
 }
 
@@ -109,7 +149,10 @@ fn a_taken_interface_that_its_class_has_outgrown_is_refused_at_compile() -> Outc
             .imports
             .first()
             .ok_or(GraphError::Unresolved)?;
-        (import.document, import.symbol)
+        (
+            import.document,
+            import.symbol.ok_or(GraphError::Unresolved)?,
+        )
     };
     let declaring = studio
         .workspace
@@ -216,5 +259,42 @@ fn compile(studio: &mut crate::studio::Studio) -> Result<(), GraphError> {
     let token = work.token();
     let finished = work.run();
     drop(studio.conclude(token, finished));
+    Ok(())
+}
+
+#[test]
+fn a_signal_is_joined_to_a_function_chosen_in_the_inspector() -> Outcome {
+    let mut studio = studio()?;
+    act(&mut studio, Act::Create(NewSymbol::Interface));
+    act(&mut studio, Act::Create(NewSymbol::Class));
+    let class = selected(&studio)?;
+    let interface = studio.workspace.document().and_then(|held| {
+        let mut classes = held.authoring().symbols().classes.iter();
+        Some(classes.find(|held| held.sort == ClassSort::Interface)?.id)
+    });
+    let interface = interface.ok_or(GraphError::Unresolved)?;
+    act(&mut studio, Act::Class(ClassChange::Has(interface, true)));
+    act(&mut studio, Act::Create(NewSymbol::Signal(Some(class))));
+    let signal = selected(&studio)?;
+    act(&mut studio, Act::Create(NewSymbol::Function));
+    let method = selected(&studio)?;
+    act(&mut studio, Act::Owner(Some(class)));
+    let [link, ..] = Listen::of(signal);
+    add(&mut studio, Kind::Listen(link))?;
+    let joined = Listen {
+        method: Some(method),
+        ..link
+    };
+    act(&mut studio, Act::Recast(Kind::Listen(joined)));
+    let document = studio.workspace.document().ok_or(GraphError::Unresolved)?;
+    let authoring = document.authoring();
+    assert!(authoring.symbols().inherits(class, interface));
+    assert!(authoring.symbols().answers(signal, method));
+    let graph = studio.session().graph();
+    assert!(
+        graph
+            .nodes()
+            .any(|held| held.kind() == Kind::Listen(joined))
+    );
     Ok(())
 }

@@ -22,7 +22,15 @@ fn text(value: &str) -> Literal {
 fn every_admitted_operation_has_a_contract() -> Outcome {
     let mut fixture = Fixture::new()?;
     let mut placed = 0;
-    for ty in [NUMBERS, NAMES, SCORES] {
+    let texts = DataType::List(Element::Text);
+    for ty in [
+        NUMBERS,
+        NAMES,
+        SCORES,
+        texts,
+        DataType::Text,
+        DataType::Float,
+    ] {
         for operation in Operation::ALL.into_iter().filter(|op| op.admits(ty)) {
             fixture.place(Kind::Collection(operation, ty))?;
             placed += 1;
@@ -30,6 +38,7 @@ fn every_admitted_operation_has_a_contract() -> Outcome {
     }
     assert!(placed > 12);
     assert_eq!(fixture.nodes(), placed);
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
     Ok(())
 }
 

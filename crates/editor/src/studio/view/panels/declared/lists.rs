@@ -1,6 +1,8 @@
 //! What the document declares, as Explorer rows and as Palette entries.
 
-use super::{act, catalog_item, contains_ascii, flat_owned, indented, labelled, muted, owner};
+use super::{
+    act, answers, catalog_item, contains_ascii, flat_owned, indented, labelled, muted, owner,
+};
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::symbols::Group;
 use crate::studio::view::flat;
@@ -8,11 +10,14 @@ use crate::studio::{Message, Studio};
 use iced::Element;
 use iced::widget::{column, container};
 use visual::authoring::Authoring;
-use visual::graph::{DataType, Element as Item, Key, Kind, Operation, SymbolId};
-use visual::semantic::{Scope, Shape, Symbols, Variable};
+use visual::graph::{
+    Builtin, DataType, Element as Item, Flow, Key, Kind, Listen, Operation, Operator, Several,
+    SymbolId,
+};
+use visual::semantic::{Access, ClassSort, Native, NativeSort, Scope, Shape, Symbols, Variable};
 
 impl Studio {
-    fn authoring(&self) -> Option<&Authoring> {
+    pub(in crate::studio) fn authoring(&self) -> Option<&Authoring> {
         Some(self.workspace.document()?.authoring())
     }
 
@@ -42,12 +47,24 @@ impl Studio {
                 let symbols = symbols?;
                 Some(symbols.functions.len() + symbols.macros.len())
             }
-            Group::Variables => Some(self.visible_variables().count()),
+            Group::Variables => {
+                let moving = symbols?
+                    .contents
+                    .iter()
+                    .filter(|held| held.timeline().is_some());
+                Some(self.visible_variables().count() + moving.count())
+            }
             Group::Signals => Some(symbols?.signals.len()),
             Group::Types => {
                 let symbols = symbols?;
                 let nominal = symbols.structures.len() + symbols.enumerations.len();
-                Some(nominal + symbols.classes.len() + symbols.imports.len())
+                let natives = symbols.natives.iter().filter(|held| is_object(held));
+                let taken = symbols.imports.len() + natives.count();
+                let tables = symbols
+                    .contents
+                    .iter()
+                    .filter(|held| held.table().is_some());
+                Some(nominal + symbols.classes.len() + taken + tables.count())
             }
             Group::Modules => None,
         }
@@ -96,7 +113,19 @@ impl Studio {
                     }
                     declared.push((label, variable.id));
                 }
-                create.push(("+  New variable", NewSymbol::Member));
+                for item in symbols
+                    .contents
+                    .iter()
+                    .filter(|held| held.timeline().is_some())
+                {
+                    declared.push((suffixed(&item.name, "  · timeline"), item.id));
+                }
+                let graph = symbols.home(self.workspace.active.graph());
+                if let Some(class) = symbols.context(graph) {
+                    create.push(("+  New member variable", NewSymbol::ClassMember(class)));
+                    create.push(("+  New timeline", NewSymbol::Timeline(class)));
+                }
+                create.push(("+  New constant", NewSymbol::Member));
                 if let Some(function) = owner(self) {
                     create.push(("+  New local variable", NewSymbol::Local(function)));
                 }
@@ -114,15 +143,34 @@ impl Studio {
                 for item in &symbols.enumerations {
                     declared.push((suffixed(&item.name, "  · enumeration"), item.id));
                 }
+                for item in symbols
+                    .contents
+                    .iter()
+                    .filter(|held| held.table().is_some())
+                {
+                    declared.push((suffixed(&item.name, "  · table"), item.id));
+                }
                 for item in &symbols.classes {
-                    declared.push((suffixed(&item.name, "  · class"), item.id));
+                    let sort = match item.sort {
+                        ClassSort::Interface => "  · interface",
+                        ClassSort::Abstract | ClassSort::Concrete => "  · class",
+                    };
+                    declared.push((suffixed(&item.name, sort), item.id));
                 }
                 for item in &symbols.imports {
                     declared.push((suffixed(&item.name, "  · imported"), item.id));
                 }
+                for item in symbols.natives.iter().filter(|held| is_object(held)) {
+                    let sort = match item.sort {
+                        NativeSort::Script { .. } => "  · script",
+                        _ => "  · engine",
+                    };
+                    declared.push((suffixed(&item.name, sort), item.id));
+                }
                 create.push(("+  New structure", NewSymbol::Structure));
                 create.push(("+  New enumeration", NewSymbol::Enumeration));
                 create.push(("+  New class", NewSymbol::Class));
+                create.push(("+  New interface", NewSymbol::Interface));
             }
             Group::Modules => {
                 rows = rows.push(indented(
@@ -132,7 +180,7 @@ impl Studio {
             Group::Graphs => {}
         }
         for (label, id) in declared {
-            if contains_ascii(&label, &self.search) {
+            if contains_ascii(&label, &self.sought) {
                 let entry = flat_owned(label, act(Act::Select(id)), selected == Some(id));
                 rows = rows.push(indented(entry));
             }
@@ -160,9 +208,13 @@ impl Studio {
             return items.into();
         };
         let graph = self.workspace.active.graph();
-        for (label, kind) in self.declared_kinds(authoring) {
-            let searched = contains_ascii(&label, &self.search)
-                || contains_ascii(kind.category(), &self.search);
+        let mut kinds = self.declared_kinds(authoring);
+        // They are many, so they wait for a search.
+        if !self.search.is_empty() {
+            kinds.extend(value_kinds(authoring.symbols()));
+        }
+        for (label, kind) in kinds {
+            let searched = answers(&label, kind.category(), &self.search);
             if searched && authoring.symbols().visible(kind, graph).is_ok() {
                 items = items.push(catalog_item(
                     label,
@@ -176,7 +228,8 @@ impl Studio {
 
     pub(in crate::studio) fn declared_kinds(&self, authoring: &Authoring) -> Vec<(String, Kind)> {
         let symbols = authoring.symbols();
-        let mut kinds = Vec::new();
+        let flows = Flow::OFFERED.into_iter().map(Kind::Flow);
+        let mut kinds = titled(symbols, flows);
         for variable in self.visible_variables() {
             kinds.push((labelled("Get ", &variable.name), Kind::Get(variable.id)));
             kinds.push((labelled("Set ", &variable.name), Kind::Set(variable.id)));
@@ -188,6 +241,7 @@ impl Studio {
             kinds.push((labelled("Call ", name), Kind::Call(function.id)));
             kinds.push((labelled("Return from ", name), Kind::Return(function.id)));
         }
+        kinds.extend(self.object_kinds(authoring));
         for item in &symbols.structures {
             kinds.push((labelled("Make ", &item.name), Kind::Make(item.id)));
             kinds.push((labelled("Break ", &item.name), Kind::Break(item.id)));
@@ -198,6 +252,12 @@ impl Studio {
                 kinds.push((labelled("With ", &path), Kind::With(field.id)));
             }
         }
+        let contents = symbols.contents.iter();
+        let contents = contents.flat_map(|held| match held.table() {
+            Some(_) => [Some(Kind::Row(held.id)), Some(Kind::Rows(held.id))],
+            None => [Some(Kind::Timeline(held.id)), None],
+        });
+        kinds.extend(titled(symbols, contents.flatten()));
         for item in &symbols.enumerations {
             kinds.push((labelled("Switch on ", &item.name), Kind::Switch(item.id)));
             kinds.push((labelled("Equal ", &item.name), Kind::Equal(item.id)));
@@ -207,25 +267,20 @@ impl Studio {
         for signal in &symbols.signals {
             kinds.push((labelled("Emit ", &signal.name), Kind::Emit(signal.id)));
             kinds.push((labelled("On ", &signal.name), Kind::Handler(signal.id)));
-            kinds.push((labelled("Await ", &signal.name), Kind::Await(signal.id)));
+            listening(signal.id, &signal.name, &mut kinds);
+        }
+        for native in &symbols.natives {
+            for member in &native.members {
+                let mut path = labelled(&native.name, ".");
+                path.push_str(&member.name);
+                used(&member.shape, member.id, &path, &mut kinds);
+            }
         }
         for import in &symbols.imports {
             for member in &import.members {
                 let mut path = labelled(&import.name, ".");
                 path.push_str(&member.name);
-                let id = member.id;
-                let (first, second) = match member.shape {
-                    Shape::Variable { .. } => {
-                        (("Get ", Kind::Get(id)), Some(("Set ", Kind::Set(id))))
-                    }
-                    Shape::Function { .. } => (("Call ", Kind::Call(id)), None),
-                    Shape::Signal { .. } => {
-                        (("Emit ", Kind::Emit(id)), Some(("On ", Kind::Handler(id))))
-                    }
-                };
-                for (verb, kind) in std::iter::once(first).chain(second) {
-                    kinds.push((labelled(verb, &path), kind));
-                }
+                used(&member.shape, member.id, &path, &mut kinds);
             }
         }
         for item in &symbols.macros {
@@ -238,6 +293,11 @@ impl Studio {
         for ty in collection_types(symbols) {
             let name = symbols.type_name(ty);
             kinds.push((labelled(&name, " literal"), Kind::Literal(ty)));
+            kinds.push((labelled("For Each · ", &name), Kind::Flow(Flow::Each(ty))));
+            if let DataType::List(of) = ty {
+                let made = Kind::Several(Several::List(of, 2));
+                kinds.push((labelled("Make ", &name), made));
+            }
             for operation in Operation::ALL.into_iter().filter(|op| op.admits(ty)) {
                 let mut label = labelled(operation.label(), " · ");
                 label.push_str(&name);
@@ -248,11 +308,51 @@ impl Studio {
     }
 }
 
+/// Whether instances of it are objects a graph may hold.
+pub(super) const fn is_object(native: &Native) -> bool {
+    matches!(native.sort, NativeSort::Class | NativeSort::Script { .. })
+}
+
+/// What can be done with the value types of the engine.
+pub(in crate::studio) fn value_kinds(symbols: &Symbols) -> Vec<(String, Kind)> {
+    let mut kinds = Vec::from([
+        Kind::Same(DataType::Boolean),
+        Kind::Same(DataType::Text),
+        Kind::Several(Several::Text(1)),
+    ]);
+    let text = Operation::ALL.into_iter();
+    kinds.extend(text.map(|held| Kind::Collection(held, DataType::Text)));
+    let shown = [DataType::Integer, DataType::Float, DataType::Boolean];
+    kinds.extend(shown.map(|ty| Kind::Collection(Operation::Show, ty)));
+    for of in Builtin::ALL {
+        let ty = DataType::Builtin(of);
+        kinds.extend([Kind::Literal(ty), Kind::Select(ty), Kind::Same(ty)]);
+        kinds.push(Kind::Collection(Operation::Show, ty));
+        if !of.components().is_empty() {
+            kinds.extend([Kind::Compose(of), Kind::Decompose(of)]);
+        }
+        let mut operators = Vec::from(Operator::ALL);
+        operators.retain(|operator| operator.admits(of));
+        kinds.extend(operators.into_iter().map(|held| Kind::Operate(held, of)));
+    }
+    titled(symbols, kinds.into_iter())
+}
+
+/// Each kind with the name its contract gives it.
+fn titled(symbols: &Symbols, kinds: impl Iterator<Item = Kind>) -> Vec<(String, Kind)> {
+    let titled = kinds.filter_map(|kind| {
+        let contract = symbols.contract(kind, |_| None)?;
+        Some((String::from(contract.title()), kind))
+    });
+    titled.collect()
+}
+
 /// The collection types the document already uses, after one of each shape
 /// that is always offered.
 fn collection_types(symbols: &Symbols) -> Vec<DataType> {
     let mut types = Vec::from([
         DataType::List(Item::Integer),
+        DataType::List(Item::Text),
         DataType::Set(Key::Text),
         DataType::Map(Key::Text, Item::Integer),
     ]);
@@ -274,6 +374,35 @@ fn collection_types(symbols: &Symbols) -> Vec<DataType> {
     types
 }
 
+/// The nodes that wait for a signal of an object and join it to functions.
+fn listening(signal: SymbolId, path: &str, kinds: &mut Vec<(String, Kind)>) {
+    kinds.push((labelled("Await ", path), Kind::Await(signal)));
+    let verbs = ["Connect ", "Disconnect ", "Is connected "];
+    for (verb, link) in verbs.into_iter().zip(Listen::of(signal)) {
+        kinds.push((labelled(verb, path), Kind::Listen(link)));
+    }
+}
+
+/// The nodes that use a member taken from outside the document.
+fn used(shape: &Shape, id: SymbolId, path: &str, kinds: &mut Vec<(String, Kind)>) {
+    let verbs: &[(&str, Kind)] = match shape {
+        Shape::Variable {
+            access: Access::ReadOnly,
+            ..
+        }
+        | Shape::Constant(_) => &[("Get ", Kind::Get(id))],
+        Shape::Variable { .. } => &[("Get ", Kind::Get(id)), ("Set ", Kind::Set(id))],
+        Shape::Function { .. } => &[("Call ", Kind::Call(id))],
+        Shape::Signal { .. } => &[("Emit ", Kind::Emit(id)), ("On ", Kind::Handler(id))],
+    };
+    for (verb, kind) in verbs {
+        kinds.push((labelled(verb, path), *kind));
+    }
+    if matches!(shape, Shape::Signal { .. }) {
+        listening(id, path, kinds);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{DataType, Item, Key, Scope, SymbolId, Symbols, Variable, collection_types};
@@ -293,6 +422,7 @@ mod tests {
             access: Access::default(),
             scope: Scope::Member,
             visibility: Visibility::Public,
+            export: None,
         });
         let types = collection_types(&symbols);
         assert!(types.contains(&index));

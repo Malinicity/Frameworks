@@ -2,7 +2,6 @@
 
 use super::{
     APPROVED_LOCK, BUILD_LOCK, Built, Generation, Profile, Spent, Store, StoreError, lock_file,
-    source_identity,
 };
 use crate::environment::{BuildEnvironment, TARGET};
 use crate::manifest::{self, Manifest, Part, hex};
@@ -116,8 +115,9 @@ fn managed(path: &Path, directory: bool) -> Result<bool, StoreError> {
     Ok(true)
 }
 
-/// Whether the crate at `directory` holds only what `files` says, unchanged.
-fn pristine(directory: &Path, files: &BTreeMap<&str, &str>) -> Result<bool, StoreError> {
+/// Whether the crate at `directory` holds nothing but files a generated crate
+/// has. One that has something else was altered by someone.
+fn ours(directory: &Path, files: &BTreeMap<&str, &str>) -> Result<bool, StoreError> {
     let mut clean = true;
     let folders = [
         (directory.to_path_buf(), ""),
@@ -135,19 +135,14 @@ fn pristine(directory: &Path, files: &BTreeMap<&str, &str>) -> Result<bool, Stor
                 continue;
             }
             managed(&entry.path(), false)?;
-            clean &= match files.get(name.as_str()) {
-                Some(text) => fs::read(entry.path())? == text.as_bytes(),
-                None => name == "Cargo.lock",
-            };
+            clean &= name == "Cargo.lock" || files.contains_key(name.as_str());
         }
     }
     Ok(clean)
 }
 
-/// Make the sources about to be built the newest files there are. One target
-/// directory serves every program of a store and their libraries have one
-/// name, so Cargo tells them apart only by the age of the sources: an older
-/// program built again would otherwise be handed the library of another.
+/// Make the sources about to be built the newest files there are: Cargo tells
+/// what it has built from what it has to build only by their age.
 fn freshen(directory: &Path, generated: &Generated) -> io::Result<()> {
     let now = SystemTime::now();
     for file in &generated.files {
@@ -160,20 +155,22 @@ fn freshen(directory: &Path, generated: &Generated) -> io::Result<()> {
 }
 
 impl Store {
-    /// Write the generated files under the directory of their crate. A crate
-    /// that was altered is set aside and written again from nothing.
-    fn write(&self, generated: &Generated, source: u64) -> Result<PathBuf, StoreError> {
+    /// Write the generated files in the one directory of their profile, in the
+    /// place of those of the last build. The compiler of Rust keeps what it
+    /// worked out for a crate by where the crate is: one that moved is compiled
+    /// whole again. A directory with files of others is set aside.
+    fn write(&self, generated: &Generated, profile: Profile) -> Result<PathBuf, StoreError> {
         let crates = self.root.join("crates");
         if !managed(&crates, true)? {
             return Err(StoreError::Refused("the store has no crate directory"));
         }
-        let directory = crates.join(hex(source));
+        let directory = crates.join(profile.name());
         let files: BTreeMap<&str, &str> = generated
             .files
             .iter()
             .map(|file| (file.path.as_str(), file.text.as_str()))
             .collect();
-        if managed(&directory, true)? && !pristine(&directory, &files)? {
+        if managed(&directory, true)? && !ours(&directory, &files)? {
             fs::rename(&directory, paths::sibling(&directory)?)?;
         }
         let lock = directory.join("Cargo.lock");
@@ -186,16 +183,20 @@ impl Store {
                 "the generated crate held a lockfile that is not the approved one; it was set aside",
             ));
         }
-        paths::descend(&crates, &hex(source))?;
+        paths::descend(&crates, profile.name())?;
         paths::descend(&directory, "src")?;
         if !managed(&lock, false)? {
             paths::new_file(&lock, APPROVED_LOCK.as_bytes())?;
         }
         for (name, text) in files {
             let path = directory.join(name);
-            if !managed(&path, false)? {
-                paths::new_file(&path, text.as_bytes())?;
+            if managed(&path, false)? {
+                if fs::read(&path)? == text.as_bytes() {
+                    continue;
+                }
+                fs::remove_file(&path)?;
             }
+            paths::new_file(&path, text.as_bytes())?;
         }
         Ok(directory)
     }
@@ -215,7 +216,7 @@ impl Store {
         let lock = lock_file(self.root.join(BUILD_LOCK))?;
         await_build_lock(&lock, cancel)?;
 
-        let directory = self.write(generated, source_identity(generated, profile))?;
+        let directory = self.write(generated, profile)?;
         checkpoint(cancel)?;
         let environment =
             BuildEnvironment::capture(&directory, &self.root, self.engine.as_deref(), cancel)?;

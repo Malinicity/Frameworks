@@ -7,7 +7,7 @@ use crate::document::NamedGraph;
 use crate::graph::{
     Counters, GraphData, GraphError, Kind, NodeRecord, Position, Properties, SymbolId,
 };
-use crate::semantic::{Function, Purity};
+use crate::semantic::{CONSTRUCTION, Dispatch, Function, Purity, Receiver, Remote};
 
 impl Authoring {
     pub(super) fn create_function(&self) -> Result<Draft, StructureError> {
@@ -42,16 +42,31 @@ impl Authoring {
         Ok(draft)
     }
 
+    pub(super) fn construct(&self, class: SymbolId) -> Result<Draft, StructureError> {
+        let owner = self.symbols.class(class);
+        let owner = owner.ok_or(StructureError::MissingSymbol)?;
+        let name = [&owner.name, ".", CONSTRUCTION].concat();
+        let mut draft = self.create_function()?;
+        let created = draft.outcome.symbol;
+        let mut functions = draft.symbols.functions.iter_mut();
+        if let Some(function) = functions.find(|held| Some(held.id) == created) {
+            function.owner = Some(class);
+        }
+        for (_, body) in &mut draft.insert {
+            body.name = name.as_str().into();
+        }
+        Ok(draft)
+    }
+
     pub(super) fn set_signature(
         &self,
         id: SymbolId,
         inputs: &[PortDraft],
         outputs: &[PortDraft],
     ) -> Result<Draft, StructureError> {
-        let current = self
-            .symbols
-            .function(id)
-            .ok_or(StructureError::MissingSymbol)?;
+        let Some(current) = self.symbols.function(id) else {
+            return self.set_stated(id, inputs, outputs);
+        };
         let mut draft = self.draft();
         let inputs = proposed_ports(&mut draft, inputs, &current.inputs)?;
         let outputs = proposed_ports(&mut draft, outputs, &current.outputs)?;
@@ -72,6 +87,81 @@ impl Authoring {
 }
 
 impl Authoring {
+    /// Say whether a function of a class needs an instance of it. Calls lose
+    /// or gain the input for the object; what replaced it stops doing so.
+    pub(super) fn set_receiver(
+        &self,
+        id: SymbolId,
+        receiver: Receiver,
+    ) -> Result<Draft, StructureError> {
+        let mut draft = self.draft();
+        let mut functions = draft.symbols.functions.iter_mut();
+        let function = functions
+            .find(|function| function.id == id)
+            .ok_or(StructureError::MissingSymbol)?;
+        if function.receiver == receiver || function.owner.is_none() {
+            return Err(GraphError::NoChange.into());
+        }
+        function.receiver = receiver;
+        if receiver == Receiver::Static {
+            function.settle();
+            draft.impact.overrides += usize::from(function.overrides.take().is_some());
+        }
+        draft.impact.overrides += super::overrides::release_overrides(&mut draft.symbols);
+        draft.outcome.symbol = Some(id);
+        Ok(draft)
+    }
+
+    /// Say whether a script may put its own function in the place of one.
+    pub(super) fn set_dispatch(
+        &self,
+        id: SymbolId,
+        dispatch: Dispatch,
+    ) -> Result<Draft, StructureError> {
+        let mut draft = self.draft();
+        let mut functions = draft.symbols.functions.iter_mut();
+        let function = functions
+            .find(|function| function.id == id)
+            .ok_or(StructureError::MissingSymbol)?;
+        if function.dispatch == dispatch || function.runs_for().is_none() {
+            return Err(GraphError::NoChange.into());
+        }
+        if function.overrides.is_some() {
+            return Err(StructureError::IncompatibleOverride);
+        }
+        function.settle();
+        function.dispatch = dispatch;
+        draft.outcome.symbol = Some(id);
+        Ok(draft)
+    }
+
+    /// Say whether the games of others can ask for a function, and how. What
+    /// asks for one that no longer can be is removed.
+    pub(super) fn set_remote(
+        &self,
+        id: SymbolId,
+        remote: Option<Remote>,
+    ) -> Result<Draft, StructureError> {
+        let mut draft = self.draft();
+        let mut functions = draft.symbols.functions.iter_mut();
+        let function = functions
+            .find(|function| function.id == id)
+            .ok_or(StructureError::MissingSymbol)?;
+        if function.remote == remote || function.runs_for().is_none() {
+            return Err(GraphError::NoChange.into());
+        }
+        if function.overrides.is_some() {
+            return Err(StructureError::IncompatibleOverride);
+        }
+        if function.remote.is_none() {
+            function.settle();
+            function.purity = Purity::Impure;
+        }
+        function.remote = remote;
+        draft.outcome.symbol = Some(id);
+        Ok(draft)
+    }
+
     pub(super) fn set_purity(&self, id: SymbolId, purity: Purity) -> Result<Draft, StructureError> {
         let mut draft = self.draft();
         let mut functions = draft.symbols.functions.iter_mut();
@@ -80,6 +170,16 @@ impl Authoring {
             .ok_or(StructureError::MissingSymbol)?;
         if function.purity == purity {
             return Err(GraphError::NoChange.into());
+        }
+        if purity == Purity::Waits {
+            let own = function.runs_for().filter(|_| function.overrides.is_none());
+            if own.is_none_or(|class| self.symbols.is_interface(class)) {
+                return Err(StructureError::IncompatibleOverride);
+            }
+            function.settle();
+        }
+        if purity == Purity::Pure {
+            function.remote = None;
         }
         function.purity = purity;
         draft.outcome.symbol = Some(id);

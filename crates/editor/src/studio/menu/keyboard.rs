@@ -3,7 +3,8 @@
 
 use super::{Entry, entries, submenus::subentries};
 use crate::graph::Direction;
-use crate::studio::{Menu, Message, Studio};
+use crate::studio::navigate::Nav;
+use crate::studio::{DockTab, Menu, Message, Studio};
 use iced::Task;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -104,6 +105,11 @@ impl Studio {
             return Task::none();
         }
         if self.menu.is_none() {
+            let searching = self.dock == DockTab::Search && self.diagnostics;
+            if let (true, MenuKey::Move(way @ (Direction::Up | Direction::Down))) = (searching, key)
+            {
+                return self.update(Message::Nav(Nav::Step(way == Direction::Up)));
+            }
             return Task::none();
         }
         match key {
@@ -167,7 +173,7 @@ mod tests {
         let mut studio = studio()?;
         press(&mut studio, MenuKey::Open);
         assert_eq!(studio.menu, Some(Menu::File));
-        assert_eq!(studio.menu_cursor, Some(1));
+        assert_eq!(studio.menu_cursor, Some(0));
         press(&mut studio, MenuKey::Open);
         assert_eq!(studio.menu, None);
         Ok(())
@@ -192,6 +198,8 @@ mod tests {
         let mut studio = studio()?;
         let before = studio.workspace.documents().len();
         press(&mut studio, MenuKey::Open);
+        // Past New Project, which asks where before it makes anything.
+        press(&mut studio, MenuKey::Move(Direction::Down));
         drop(studio.update(Message::File(Action::Default)));
         assert_eq!(studio.menu, None);
         assert_eq!(studio.workspace.documents().len(), before + 1);

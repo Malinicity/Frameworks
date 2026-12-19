@@ -5,9 +5,9 @@ use super::{Act, NewSymbol};
 use crate::studio::{Message, Studio};
 use iced::Task;
 use visual::authoring::{Refactor, StructureError};
-use visual::document::{DocumentId, GraphId};
+use visual::document::GraphId;
 use visual::graph::{DataType, GraphError, Kind, NodeId, SymbolId};
-use visual::semantic::Scope;
+use visual::semantic::{Scope, Settings};
 
 impl NewSymbol {
     fn refactor(self) -> (Refactor, &'static str) {
@@ -16,82 +16,36 @@ impl NewSymbol {
             ty: DataType::Integer,
         };
         match self {
-            Self::Member => (variable(Scope::Member), "Variable created"),
+            Self::Member => (
+                Refactor::CreateConstant(DataType::Integer),
+                "Constant created",
+            ),
             Self::Local(owner) => (variable(Scope::Local(owner)), "Local variable created"),
             Self::ClassMember(owner) => (variable(Scope::Class(owner)), "Member created"),
             Self::Function => (Refactor::CreateFunction, "Function created"),
             Self::Structure => (Refactor::CreateStructure, "Structure created"),
             Self::Enumeration => (Refactor::CreateEnumeration, "Enumeration created"),
             Self::Class => (Refactor::CreateClass, "Class created"),
+            Self::Interface => (Refactor::CreateInterface, "Interface created"),
             Self::Signal(owner) => (Refactor::CreateSignal { owner }, "Signal created"),
+            Self::Table(of) => (Refactor::CreateTable(of), "Table created"),
+            Self::Timeline(owner) => (Refactor::CreateTimeline(owner), "Timeline created"),
             Self::Macro => (Refactor::CreateMacro, "Macro created"),
+            Self::Stated(class) => (Refactor::Declare(class), "Function declared"),
+            Self::Construction(class) => (Refactor::Construct(class), "Construction created"),
         }
     }
 }
 
 impl Studio {
-    /// Classes of the other open documents that this one does not refer to
-    /// yet, each with a label naming the class and its document.
-    pub(in crate::studio) fn importable(&self) -> Vec<(String, DocumentId, SymbolId)> {
-        let Some(document) = self.workspace.document() else {
-            return Vec::new();
-        };
-        let imports = &document.authoring().symbols().imports;
-        let mut offered = Vec::new();
-        let others = self.workspace.documents().iter();
-        for other in others.filter(|other| other.id() != document.id()) {
-            for class in &other.authoring().symbols().classes {
-                let mut known = imports.iter();
-                if known.any(|item| item.document == other.id() && item.symbol == class.id) {
-                    continue;
-                }
-                let mut label = String::from("+  Import ");
-                label.push_str(&class.name);
-                label.push_str("  · ");
-                label.push_str(other.name());
-                offered.push((label, other.id(), class.id));
-            }
-        }
-        offered
-    }
-
-    pub(super) fn import_class(&mut self, document: DocumentId, class: SymbolId) {
-        let mut open = self.workspace.documents().iter();
-        let source = open.find(|open| open.id() == document);
-        let found = source.and_then(|source| source.authoring().symbols().class(class));
-        let Some(name) = found.map(|found| String::from(&*found.name)) else {
-            return self.refuse("That class is no longer declared in an open document");
-        };
-        let refactor = Refactor::Import {
-            document,
-            symbol: class,
-            name,
-        };
-        if let Some(id) = self.refactor(&refactor, "Class imported") {
-            self.inspect_symbol(id);
-        }
-    }
-
-    pub(super) fn take_members(&mut self, id: SymbolId) {
+    /// Change what the document states about itself.
+    pub(super) fn configure(&mut self, change: impl FnOnce(&mut Settings)) {
         let Some(document) = self.workspace.document() else {
             return;
         };
-        let authoring = document.authoring();
-        let interface = authoring.interface_of(id, |wanted| {
-            let mut open = self.workspace.documents().iter();
-            Some(open.find(|other| other.id() == wanted)?.authoring())
-        });
-        let Some(interface) = interface else {
-            return self
-                .refuse("Open the document this class comes from and the ones it inherits from");
-        };
-        let import = authoring.symbols().import(id);
-        if import.is_some_and(|import| interface.matches(import)) {
-            self.status = "The members of this class are up to date";
-            return;
-        }
-        let refactor = Refactor::UpdateImport { id, interface };
-        self.refactor(&refactor, "Members taken from the class");
+        let mut settings = document.authoring().symbols().settings.clone();
+        change(&mut settings);
+        self.refactor(&Refactor::Configure(settings), "Document settings changed");
     }
 
     /// The graph that is the body of `id`, if it is a function or a macro.
@@ -205,10 +159,14 @@ impl Studio {
     /// Put a node of `kind` where the node waiting to be replaced is.
     pub(in crate::studio) fn replace_with(&mut self, node: NodeId, kind: Kind) {
         let graph = self.workspace.active.graph();
-        self.refactor(
-            &Refactor::ReplaceNode { graph, node, kind },
-            "Node replaced",
-        );
+        let before = self.workspace.revision();
+        let refactor = Refactor::ReplaceNode { graph, node, kind };
+        self.refactor(&refactor, "Node replaced");
+        if self.workspace.revision() != before {
+            let nodes = self.session().graph().nodes();
+            let placed = nodes.map(|node| node.id()).max();
+            self.select(placed);
+        }
     }
 
     /// The nodes a command about the selection applies to.
@@ -234,6 +192,12 @@ impl Studio {
                 )),
                 None => Task::none(),
             };
+        }
+        if let Act::Recast(kind) = act {
+            if let Some(node) = node {
+                self.replace_with(node, kind);
+            }
+            return Task::none();
         }
         let refactor = match act {
             Act::Visibility(visibility) => {

@@ -38,6 +38,7 @@ const fn can_fault(value: &Rvalue) -> bool {
             | Rvalue::Float(..)
             | Rvalue::DivideOr(..)
             | Rvalue::ToInt(..)
+            | Rvalue::Turns(..)
             | Rvalue::Member(..)
     )
 }
@@ -137,7 +138,12 @@ impl Plan {
                 self.read.extend(crate::live::local_of(atom));
             }
             // A method checks its receiver after it calls or emits.
-            let leaves = |stmt: &Stmt| matches!(stmt, Stmt::Call { .. } | Stmt::Emit { .. });
+            let leaves = |stmt: &Stmt| match stmt {
+                Stmt::Call { .. } | Stmt::Emit { .. } => true,
+                Stmt::Native { what, .. } => !what.reads,
+                Stmt::Serve { what, .. } => what.yields(),
+                _ => false,
+            };
             if function.owner.is_some() && block.stmts.iter().any(leaves) {
                 self.read.extend(function.params.first().copied());
             }

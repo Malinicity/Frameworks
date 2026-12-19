@@ -7,9 +7,12 @@
 //! with its own frame, as if its nodes were written in place.
 
 use super::doc::{Doc, View};
+use super::family::Family;
 use super::frames::{FrameId, Frames};
+use super::rest::{RestId, Rests};
 use super::shared::Shared;
-use crate::ir::{Atom, Awaited, Block, BlockId, Const, Local, LocalId, Rvalue, Stmt, Term};
+use super::state::States;
+use crate::ir::{Atom, Block, BlockId, Const, Local, LocalId, Moment, Qual, Rvalue, Stmt, Term};
 use crate::limits::Budget;
 use crate::origin::{Origin, SiteId, Sites};
 use crate::refusal::{Reason, Refusal, Unsupported};
@@ -19,15 +22,42 @@ mod start;
 use std::collections::BTreeMap;
 use visual::document::GraphId;
 use visual::graph::{Kind, Node, NodeId, Pin};
-use visual::semantic::{Function as Declared, Purity};
+use visual::semantic::{Function as Declared, Holding, Purity, Symbols};
 
-/// Where execution arrives: a node of a frame, and for the nodes that have
-/// several execution inputs that mean different things, which one.
+/// The inputs of `node` that can be to blame for a fault of it: the object it
+/// is done to, a divisor, a number that becomes another and what goes to the
+/// engine.
+fn blamed<'n>(symbols: &'n Symbols, node: &'n Node) -> impl Iterator<Item = Pin> + 'n {
+    let kind = node.kind();
+    let mut mentioned = kind.mentions();
+    let native = mentioned.any(|id| symbols.native_member(id).is_some());
+    let divides = matches!(
+        kind,
+        Kind::DivideInteger | Kind::Divide | Kind::RemainderInteger | Kind::Remainder
+    );
+    let turns = matches!(
+        kind,
+        Kind::Truncate | Kind::Floor | Kind::Ceiling | Kind::Round
+    );
+    let pins = node.inputs().iter().map(|held| held.pin);
+    pins.filter(move |pin| match pin {
+        Pin::Target => true,
+        Pin::Right => divides,
+        Pin::Value => native || turns,
+        Pin::Port(_) => native,
+        _ => false,
+    })
+}
+
+/// Where execution arrives: a node of a frame, for the nodes that have
+/// several execution inputs that mean different things which one, and what
+/// follows when the path ends.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct At {
     pub frame: FrameId,
     pub node: NodeId,
     pub entry: Option<Pin>,
+    pub rest: RestId,
 }
 
 /// Where the body of a function begins.
@@ -36,10 +66,25 @@ pub(super) enum Start {
     Entry,
     /// A handler node and its position among the handlers of the function.
     Handler(NodeId, u32),
+    /// An output of a timeline, with its position among the handlers too.
+    Moment(NodeId, Pin, Moment, u32),
+}
+
+impl Start {
+    /// Give it its position among the handlers of the function.
+    pub fn count(&mut self, at: u32) {
+        match self {
+            Self::Entry => {}
+            Self::Handler(_, index) | Self::Moment(.., index) => *index = at,
+        }
+    }
 }
 
 pub(super) struct Builder<'a, 'i> {
     pub doc: Doc<'a>,
+    pub(super) family: &'i Family<'a>,
+    /// The class whose instance the body runs as, which may inherit it.
+    pub own: Option<(Qual, Holding)>,
     pub(super) sites: &'i mut Sites,
     pub(super) budget: &'i mut Budget,
     /// The node being lowered or worked out: what a bound is refused at.
@@ -47,6 +92,12 @@ pub(super) struct Builder<'a, 'i> {
     /// How many arrivals are being lowered one inside the other.
     control: u32,
     pub(super) warnings: &'i mut Vec<SiteId>,
+    pub(super) states: &'i mut States,
+    pub(super) rests: Rests,
+    /// What is pending where the block being built is.
+    pub(super) rest: RestId,
+    /// What each loop keeps from one turn to the next.
+    pub(super) turns: BTreeMap<(FrameId, NodeId, u8), Atom>,
     /// How many sides that are not certain to run enclose the value being worked out.
     pub(super) guarded: u32,
     pub declared: &'a Declared,
@@ -64,14 +115,15 @@ pub(super) struct Builder<'a, 'i> {
     /// The block whose statements are being collected in `cur`. A lazy value
     /// closes it and goes on in a later one.
     pub(super) here: BlockId,
-    pub variables: BTreeMap<visual::graph::SymbolId, LocalId>,
+    /// The locals of each function that is being run, by the frame of its body.
+    pub variables: BTreeMap<(FrameId, visual::graph::SymbolId), LocalId>,
     /// The first parameter of a method: the instance it runs as.
     pub receiver_local: Option<LocalId>,
     /// Whether the body is a handler, which may wait and has no results.
     pub handler: bool,
     /// The block each wait continues at; a wait names it by position plus one.
     pub resumes: Vec<BlockId>,
-    pub(super) inits: Vec<(LocalId, Const)>,
+    pub(super) inits: Vec<(FrameId, LocalId, Const)>,
     /// How many values are being worked out one inside the other.
     pub(super) depth: u32,
     pub(super) shared: Shared,
@@ -80,18 +132,26 @@ pub(super) struct Builder<'a, 'i> {
 impl<'a, 'i> Builder<'a, 'i> {
     pub fn new(
         doc: Doc<'a>,
+        (family, own): (&'i Family<'a>, Option<(Qual, Holding)>),
         sites: &'i mut Sites,
         budget: &'i mut Budget,
         warnings: &'i mut Vec<SiteId>,
+        states: &'i mut States,
         declared: &'a Declared,
     ) -> Self {
         Self {
             doc,
+            family,
+            own,
             sites,
             budget,
             at: None,
             control: 0,
             warnings,
+            states,
+            rests: Rests::default(),
+            rest: RestId::default(),
+            turns: BTreeMap::new(),
             guarded: 0,
             declared,
             frames: Frames::new(declared.graph),
@@ -120,7 +180,16 @@ impl<'a, 'i> Builder<'a, 'i> {
         let origin = Origin::node(self.doc.authoring.id(), graph, node, &through);
         // Checked before the number is made, which would not fit in the table.
         self.paid(self.sites.len() < self.budget.sites)?;
-        Ok(self.sites.intern(origin))
+        let known = self.sites.len();
+        let site = self.sites.intern(origin.clone());
+        if self.sites.len() > known {
+            let held = self.node(frame, node)?;
+            for pin in blamed(self.doc.symbols(), held) {
+                self.paid(self.sites.len() < self.budget.sites)?;
+                self.sites.intern(origin.input(pin));
+            }
+        }
+        Ok(site)
     }
 
     pub fn declaration_site(&mut self) -> SiteId {
@@ -132,7 +201,9 @@ impl<'a, 'i> Builder<'a, 'i> {
         let graph = self.frames.get(frame)?.graph;
         if !self.views.contains_key(&graph) {
             let content = self.doc.graph(graph)?;
-            self.views.insert(graph, View::new(content));
+            let view = View::new(content);
+            let view = view.map_err(|node| self.refuse(frame, node, Unsupported::TurnedOff))?;
+            self.views.insert(graph, view);
         }
         self.views
             .get(&graph)
@@ -247,10 +318,12 @@ impl<'a, 'i> Builder<'a, 'i> {
         let outer_memo = std::mem::take(&mut self.memo);
         let outer_shared = std::mem::take(&mut self.shared);
         let outer_here = std::mem::replace(&mut self.here, id);
+        let outer_rest = std::mem::replace(&mut self.rest, at.rest);
         let term = self.protect(at).and_then(|()| self.node_term(at));
         let tail = std::mem::replace(&mut self.here, outer_here);
         let stmts = std::mem::replace(&mut self.cur, outer);
         self.memo = outer_memo;
+        self.rest = outer_rest;
         let site = self.site(at.frame, at.node);
         let filled = term.and_then(|term| {
             let site = site?;
@@ -266,14 +339,20 @@ impl<'a, 'i> Builder<'a, 'i> {
     pub fn follow(&mut self, frame: FrameId, node: NodeId, out: Pin) -> Result<BlockId, Refusal> {
         let target = self.view(frame)?.next.get(&(node, out)).copied();
         let Some((next, pin)) = target else {
-            return self.end_block();
+            return self.finish();
         };
         let kind = self.node(frame, next)?.kind();
-        let entry = matches!(kind, Kind::Expand(_) | Kind::Outputs(_)).then_some(pin);
+        if matches!(kind, Kind::Flow(_) | Kind::Service(..)) {
+            let at = self.approach(frame, next, kind.returns(), pin)?;
+            return self.arrive(at);
+        }
+        let entry =
+            matches!(kind, Kind::Expand(_) | Kind::Outputs(_) | Kind::Timeline(_)).then_some(pin);
         self.arrive(At {
             frame,
             node: next,
             entry,
+            rest: self.rest,
         })
     }
 
@@ -281,120 +360,20 @@ impl<'a, 'i> Builder<'a, 'i> {
         Ok(Term::Goto(self.follow(frame, node, out)?))
     }
 
-    /// The statements of the node arrived at, left in `cur`, and where
-    /// execution goes from it.
-    fn node_term(&mut self, at: At) -> Result<Term, Refusal> {
-        let (frame, id) = (at.frame, at.node);
-        let node = self.node(frame, id)?;
-        let site = self.site(frame, id)?;
-        match node.kind() {
-            Kind::Entry(_) | Kind::Handler(_) => {
-                let inits = self.inits.clone();
-                for (dst, value) in inits {
-                    let value = Rvalue::Const(value);
-                    self.emit(Stmt::Assign { dst, value, site })?;
-                }
-                self.goto(frame, id, Pin::Next)
+    /// The local of a variable that the function `frame` is a part of declares.
+    pub fn variable(
+        &self,
+        frame: FrameId,
+        id: visual::graph::SymbolId,
+    ) -> Result<LocalId, Refusal> {
+        let mut at = Some(frame);
+        while let Some(frame) = at {
+            if let Some(found) = self.variables.get(&(frame, id)) {
+                return Ok(*found);
             }
-            Kind::Return(_) if self.handler => Ok(Term::Return(Vec::new())),
-            Kind::Return(_) => {
-                let mut results = Vec::new();
-                for port in &self.declared.outputs {
-                    results.push(self.demand(frame, id, Pin::Port(port.id))?);
-                }
-                Ok(Term::Return(results))
-            }
-            Kind::Branch => {
-                let condition = self.demand(frame, id, Pin::Condition)?;
-                // A side a constant never takes is not lowered at all.
-                if let Atom::Bool(value) = condition {
-                    let out = if value { Pin::True } else { Pin::False };
-                    return self.goto(frame, id, out);
-                }
-                let then = self.follow(frame, id, Pin::True)?;
-                let otherwise = self.follow(frame, id, Pin::False)?;
-                Ok(Term::Branch {
-                    condition,
-                    then,
-                    otherwise,
-                })
-            }
-            Kind::Merge | Kind::Relay(None) => self.goto(frame, id, Pin::Next),
-            Kind::Print => {
-                let text = self.demand(frame, id, Pin::Message)?;
-                self.emit(Stmt::Print { text, site })?;
-                self.goto(frame, id, Pin::Next)
-            }
-            Kind::Set(variable) => self.set(frame, id, variable, site),
-            Kind::Emit(signal) => {
-                self.emit_signal(frame, id, signal, site)?;
-                self.goto(frame, id, Pin::Next)
-            }
-            Kind::Call(callee) => self.call(frame, id, callee, site),
-            Kind::Switch(enumeration) => self.switch(frame, id, enumeration),
-            Kind::Expand(used) => self.enter(at, used),
-            Kind::Outputs(_) => self.leave(at),
-            Kind::Function | Kind::Macro => Err(self.refuse(frame, id, Unsupported::Placeholder)),
-            Kind::Delay if self.handler => {
-                let seconds = self.demand(frame, id, Pin::Seconds)?;
-                let resume = self.follow(frame, id, Pin::Completed)?;
-                self.resumes.push(resume);
-                let part = crate::origin::number(self.resumes.len());
-                Ok(Term::Wait {
-                    awaited: Awaited::Time(seconds),
-                    part,
-                    captured: Vec::new(),
-                    site,
-                })
-            }
-            Kind::Await(signal) if self.handler && self.owns_signal(signal) => {
-                let resume = self.follow(frame, id, Pin::Completed)?;
-                self.resumes.push(resume);
-                let part = crate::origin::number(self.resumes.len());
-                Ok(Term::Wait {
-                    awaited: Awaited::Signal(signal),
-                    part,
-                    captured: Vec::new(),
-                    site,
-                })
-            }
-            Kind::Await(_) => Err(self.refuse(frame, id, Unsupported::Wait)),
-            Kind::CancelWaits => {
-                let class = self.declared.owner.map(|class| self.doc.qual(class));
-                let receiver = self.receiver_local;
-                let (Some(class), Some(receiver)) = (class, receiver) else {
-                    return Err(self.refuse(frame, id, Unsupported::Wait));
-                };
-                let receiver = Atom::Local(receiver);
-                self.emit(Stmt::CancelWaits {
-                    class,
-                    receiver,
-                    site,
-                })?;
-                self.goto(frame, id, Pin::Next)
-            }
-            Kind::Delay => Err(self.refuse(frame, id, Unsupported::Wait)),
-            Kind::Damage | Kind::SetHealth | Kind::Death => {
-                Err(self.refuse(frame, id, Unsupported::SampleGameplay))
-            }
-            _ => Err(Refusal::internal(
-                "node without execution inputs was arrived at",
-            )),
-        }
-    }
-
-    /// The local of a variable declared by the function, made on first use.
-    pub fn variable(&mut self, id: visual::graph::SymbolId) -> Result<LocalId, Refusal> {
-        if let Some(found) = self.variables.get(&id) {
-            return Ok(*found);
+            at = self.frames.get(frame)?.parent.map(|(outer, _)| outer);
         }
         Err(Refusal::internal("variable of another owner"))
-    }
-
-    /// Whether `signal` is declared by the class this body belongs to.
-    fn owns_signal(&self, signal: visual::graph::SymbolId) -> bool {
-        let class = self.doc.symbols().instance_of(Kind::Await(signal));
-        class.is_some() && class == self.declared.owner
     }
 
     pub fn calls_pure(&self, callee: visual::graph::SymbolId) -> bool {

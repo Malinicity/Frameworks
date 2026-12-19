@@ -6,12 +6,13 @@ use super::names::{self, Names};
 use super::ty;
 use super::values::assign;
 use super::writer::Writer;
-use crate::ir::{Atom, Callee, Const, Function, LocalId, Program, Stmt, Ty};
+use crate::ir::{Atom, Callee, Const, Function, LocalId, Program, Qual, Stmt, Ty};
 use crate::live::{Set, atoms_of};
 use crate::origin::SiteId;
 use crate::refusal::Refusal;
+use std::cell::Cell;
 use std::collections::BTreeMap;
-use visual::graph::Operation;
+use visual::graph::Pin;
 
 pub(super) struct Cx<'p> {
     pub program: &'p Program,
@@ -21,6 +22,8 @@ pub(super) struct Cx<'p> {
     pub folded: BTreeMap<LocalId, Vec<Const>>,
     /// What entering each function needs.
     pub needs: &'p Needs,
+    /// Whether anything written asks for the instance the method runs for.
+    pub own: Cell<bool>,
 }
 
 impl Cx<'_> {
@@ -58,8 +61,90 @@ impl Cx<'_> {
         }
     }
 
+    /// An atom to look at where it is, without taking it.
+    pub fn seen(&self, atom: Atom) -> String {
+        match atom {
+            Atom::Int(value) => ty::int(value),
+            Atom::Float(value) => ty::float(value),
+            Atom::Bool(value) => value.to_string(),
+            Atom::Local(id) => self.local(id),
+        }
+    }
+
+    pub fn atom_ty(&self, atom: Atom) -> Option<&Ty> {
+        match atom {
+            Atom::Local(id) => self.ty_of(id),
+            _ => None,
+        }
+    }
+
+    /// Whether reading the atom copies it.
+    pub fn is_plain(&self, atom: Atom) -> bool {
+        self.atom_ty(atom).is_none_or(Ty::is_plain)
+    }
+
+    /// The site of a fault that the input `pin` of the node at `site` causes.
+    pub fn blame(&self, site: SiteId, pin: Pin) -> String {
+        let site = self.program.sites.input(site, pin);
+        site.number().to_string()
+    }
+
+    /// Whether `atom` is the instance the method runs for. While the method
+    /// runs it is alive: what may free it is followed by a check.
+    pub fn is_own(&self, atom: Option<Atom>) -> bool {
+        let first = self.function.params.first();
+        let first = first.filter(|_| self.function.owner.is_some());
+        matches!((atom, first), (Some(Atom::Local(id)), Some(first)) if id == *first)
+    }
+
+    /// The instance the method runs for, where the first of `atoms` is it and
+    /// it is held as one of `class`: what entered the method has it already,
+    /// so that nothing has to look for it and ask what it is.
+    pub fn own(&self, class: Qual, atoms: &[Atom]) -> Option<&'static str> {
+        let same = self.function.owner == Some(class) && self.is_own(atoms.first().copied());
+        same.then(|| {
+            self.own.set(true);
+            "own"
+        })
+    }
+
+    /// The object the first of `atoms` refers to, which is of `class` and of
+    /// no other.
+    pub fn object(&self, class: Qual, atoms: &[Atom], site: u32) -> String {
+        if let Some(own) = self.own(class, atoms) {
+            return [own, ".clone()"].concat();
+        }
+        self.object_as(&self.names.own_path(class), atoms, site)
+    }
+
+    /// The same, held as whatever all that `class` stands for are.
+    pub fn shared(&self, class: Qual, atoms: &[Atom], site: u32) -> String {
+        if let Some(own) = self.own(class, atoms) {
+            return [own, ".clone()"].concat();
+        }
+        self.object_as(&self.names.class_path(class), atoms, site)
+    }
+
+    fn object_as(&self, class: &str, atoms: &[Atom], site: u32) -> String {
+        let place = atoms.first().map_or_else(String::new, |atom| {
+            let sign = if self.is_plain(*atom) { "" } else { "&" };
+            [sign, &self.seen(*atom)].concat()
+        });
+        let site = self.blame(SiteId(site), Pin::Target);
+        [
+            "support::resolve::<",
+            class,
+            ">(",
+            &place,
+            ", ",
+            &site,
+            ")?",
+        ]
+        .concat()
+    }
+
     /// A local to look at without taking it.
-    fn borrow(&self, atoms: &[Atom], at: usize) -> String {
+    pub fn borrow(&self, atoms: &[Atom], at: usize) -> String {
         match atoms.get(at) {
             Some(Atom::Local(id)) => ["&", &self.local(*id)].concat(),
             Some(Atom::Int(value)) => ["&", &ty::int(*value)].concat(),
@@ -71,12 +156,16 @@ impl Cx<'_> {
 
     /// After code that may have freed it, check that the instance this
     /// activation belongs to is still there. The line belongs to no node.
-    fn outlived(&self, w: &mut Writer, site: SiteId) -> Result<(), Refusal> {
+    pub fn outlived(&self, w: &mut Writer, site: SiteId) -> Result<(), Refusal> {
         if self.function.owner.is_none() {
             return Ok(());
         }
         let receiver = self.function.params.first().copied();
         let receiver = receiver.ok_or(Refusal::internal("a method without its receiver"))?;
+        // An instance that is counted lives while the activation holds it.
+        if !self.is_plain(Atom::Local(receiver)) {
+            return Ok(());
+        }
         w.require(Need::Support);
         let check = [
             "support::still_alive(",
@@ -90,7 +179,7 @@ impl Cx<'_> {
     }
 
     /// Where a result goes: nowhere when nothing reads it afterwards.
-    fn target(&self, dst: Option<LocalId>, live: &Set) -> String {
+    pub fn target(&self, dst: Option<LocalId>, live: &Set) -> String {
         match dst {
             Some(id) if live.contains(&id) => self.local(id),
             _ => String::from("_"),
@@ -111,7 +200,10 @@ pub(super) fn statement(
         | Stmt::Call { site, .. }
         | Stmt::SetMember { site, .. }
         | Stmt::Emit { site, .. }
+        | Stmt::Listen { site, .. }
+        | Stmt::Native { site, .. }
         | Stmt::CancelWaits { site, .. }
+        | Stmt::Serve { site, .. }
         | Stmt::Print { site, .. } => *site,
     };
     if matches!(
@@ -135,16 +227,7 @@ pub(super) fn statement(
             w.site_line(site, &line);
         }
         Stmt::SetMember { class, field, .. } => {
-            let object = [
-                "support::resolve::<",
-                &cx.names.class_path(*class),
-                ">(",
-                &cx.read(&atoms, 0, live),
-                ", ",
-                &site.number().to_string(),
-                ")?",
-            ]
-            .concat();
+            let object = cx.object(*class, &atoms, site.number());
             let write = [
                 "object.bind_mut().",
                 &cx.names.member(*class, *field),
@@ -158,17 +241,24 @@ pub(super) fn statement(
                 &["{ let mut object = ", &object, "; ", &write, " }"].concat(),
             );
         }
+        Stmt::Native {
+            dst,
+            what,
+            receiver,
+            args,
+            ..
+        } => {
+            let held = super::native::Use {
+                dst: *dst,
+                what,
+                receiver: *receiver,
+                args,
+                site,
+            };
+            super::native::write(w, cx, &held, live)?;
+        }
         Stmt::CancelWaits { class, .. } => {
-            let object = [
-                "support::resolve::<",
-                &cx.names.class_path(*class),
-                ">(",
-                &cx.read(&atoms, 0, live),
-                ", ",
-                &site.number().to_string(),
-                ")?",
-            ]
-            .concat();
+            let object = cx.object(*class, &atoms, site.number());
             let text = [
                 "{ let mut object = ",
                 &object,
@@ -176,88 +266,42 @@ pub(super) fn statement(
             ];
             w.site_line(site, &text.concat());
         }
-        Stmt::Emit { class, signal, .. } => {
-            let object = [
-                "support::resolve::<",
-                &cx.names.class_path(*class),
-                ">(",
-                &cx.read(&atoms, 0, live),
-                ", ",
-                &site.number().to_string(),
-                ")?",
-            ]
-            .concat();
-            let declared = cx
-                .program
-                .class(*class)
-                .and_then(|item| item.signals.iter().find(|held| held.id == *signal));
-            let mut sent = Vec::new();
-            for (at, (_, ty)) in declared
-                .iter()
-                .flat_map(|held| held.params.iter())
-                .enumerate()
-            {
-                let value = cx.read(&atoms, at + 1, live);
-                sent.push(match ty {
-                    Ty::Text => ["GString::from(", &value, ".as_str()).to_variant()"].concat(),
-                    Ty::Enum(_) => ["(", &value, " as i64).to_variant()"].concat(),
-                    _ => [&value, ".to_variant()"].concat(),
-                });
-            }
-            // An argument is handed over as the engine's own value.
-            if !sent.is_empty() {
-                w.require(Need::Godot);
-            }
-            let emit = [
-                "object.emit_signal(\"",
-                &cx.names.signal(*class, *signal),
-                "\", &[",
-                &sent.join(", "),
-                "]);",
-            ]
-            .concat();
-            let number = site.number().to_string();
-            // The engine refuses an emission only while signals are blocked; one that
-            // nobody listens to answers `ERR_UNAVAILABLE`, which is not a refusal.
-            // And whatever the handlers did,
-            // the emitter may no longer exist: then the activation ends, quietly.
-            let refused = [
-                " if sent != godot::global::Error::OK && sent != godot::global::Error::ERR_UNAVAILABLE { return Err(support::Fault { site: ",
-                &number,
-                ", kind: support::FaultKind::Signal }); }",
-            ]
-            .concat();
-            let gone = [
-                " if !object.is_instance_valid() { return Err(support::Fault { site: ",
-                &number,
-                ", kind: support::FaultKind::Gone }); }",
-            ]
-            .concat();
-            w.site_line(
-                site,
-                &[
-                    "{ let mut object = ",
-                    &object,
-                    "; let sent = ",
-                    &emit,
-                    &refused,
-                    &gone,
-                    " }",
-                ]
-                .concat(),
-            );
-            cx.outlived(w, site)?;
+        Stmt::Emit { signal, .. } => {
+            super::signals::emit(w, cx, *signal, (&atoms, site))?;
         }
+        Stmt::Listen {
+            dst,
+            tie,
+            signal,
+            method,
+            ..
+        } => {
+            let to = cx.target(*dst, live);
+            super::signals::listen(w, cx, (*tie, *signal, method), (&atoms, site), &to)?;
+        }
+        Stmt::Serve {
+            dsts, what, class, ..
+        } => super::serve::write(w, cx, (*what, *class, dsts), (&atoms, live, site))?,
         Stmt::Print { .. } => {
             let text = cx.borrow(&atoms, 0);
             w.site_line(site, &["support::print(", &text, ");"].concat());
         }
         Stmt::Call { dsts, callee, .. } => {
-            let Callee::Function(target) = callee;
-            let name = ["crate::functions::", &cx.names.function(*target)].concat();
-            let args: Vec<String> = (0..atoms.len())
+            let held = cx.program.called(*callee);
+            let held = held.ok_or(Refusal::internal("a call of an unknown function"))?;
+            let name = ["crate::functions::", &cx.names.of(held)].concat();
+            let mut args: Vec<String> = (0..atoms.len())
                 .map(|at| cx.read(&atoms, at, live))
                 .collect();
+            // The receiver is what it claims to be before anything runs.
+            if let Some(owner) = held.owner {
+                w.require(Need::Support);
+                let own = match cx.own(owner, &atoms) {
+                    Some(own) => String::from(own),
+                    None => ["&", &cx.object(owner, &atoms, site.number())].concat(),
+                };
+                args.insert(0, own);
+            }
             let targets: Vec<String> = dsts.iter().map(|dst| cx.target(*dst, live)).collect();
             let binding = match targets.len() {
                 0 => String::new(),
@@ -268,8 +312,6 @@ pub(super) fn statement(
             // Depth and room for the callee's frame are asked before it is
             // entered, at the site of its declaration. The line belongs to no
             // node, so the first line of the node is the call itself.
-            let held = cx.program.function(*target);
-            let held = held.ok_or(Refusal::internal("a call of an unknown function"))?;
             let probe = [
                 "_activation.probe(",
                 &cx.needs.of(cx.names, held)?.to_string(),
@@ -278,22 +320,15 @@ pub(super) fn statement(
                 ")?;",
             ];
             w.line(&probe.concat());
-            // The receiver is what it claims to be before anything runs.
-            if let Some(owner) = held.owner {
+            if let (Callee::Any(..), Some(Ty::Object(class, _))) =
+                (callee, atoms.first().and_then(|atom| cx.atom_ty(*atom)))
+            {
                 w.require(Need::Support);
-                let reference = args.first();
-                let reference =
-                    reference.ok_or(Refusal::internal("a call without its receiver"))?;
-                let check = [
-                    "drop(support::resolve::<",
-                    &cx.names.class_path(owner),
-                    ">(",
-                    reference,
-                    ", ",
-                    &site.number().to_string(),
-                    ")?);",
-                ];
-                w.line(&check.concat());
+                let object = cx.shared(*class, &atoms, site.number());
+                w.line(&["drop(", &object, ");"].concat());
+                let seen = cx.borrow(&atoms, 0);
+                let known = cx.names.among(*class, &seen, &site.number().to_string());
+                w.line(&["let _ = ", &known, ";"].concat());
             }
             w.site_line(site, &[binding.as_str(), call.as_str()].concat());
             cx.outlived(w, site)?;
@@ -301,96 +336,13 @@ pub(super) fn statement(
         Stmt::Collect {
             dsts,
             op,
-            ty: collection,
+            ty,
             missing,
             ..
         } => {
-            if let Some(Atom::Local(id)) = atoms.first()
-                && let Some(items) = cx.folded.get(id)
-            {
-                let first = cx.target(dsts.first().copied().flatten(), live);
-                let value = if *op == Operation::Length {
-                    let set = matches!(collection, Ty::Set(_));
-                    [&super::fold::length(items, set).to_string(), "_i64"].concat()
-                } else {
-                    super::fold::contains(cx.names, items, &cx.borrow(&atoms, 1))
-                };
-                w.site_line(site, &format_assign(&first, &value));
-                return Ok(());
-            }
-            w.require(Need::Collections);
-            let first = cx.target(dsts.first().copied().flatten(), live);
-            let second = cx.target(dsts.get(1).copied().flatten(), live);
-            let flat = |name: &str, args: &[String]| {
-                ["collections::", name, "(", &args.join(", "), ")"].concat()
-            };
-            let kind = match collection {
-                Ty::List(_) => "list",
-                Ty::Set(_) => "set",
-                _ => "map",
-            };
-            let call = |verb: &str, args: &[String]| flat(&[kind, "_", verb].concat(), args);
-            let owned = |at: usize| cx.read(&atoms, at, live);
-            let seen = |at: usize| cx.borrow(&atoms, at);
-            let text = match op {
-                Operation::Length => format_assign(&first, &call("length", &[seen(0)])),
-                Operation::Contains => {
-                    format_assign(&first, &call("contains", &[seen(0), seen(1)]))
-                }
-                Operation::Get => {
-                    let default = match missing {
-                        Some(value) => ty::constant(cx.names, value),
-                        None => String::from("Default::default()"),
-                    };
-                    let looked = call("get", &[seen(0), seen(1)]);
-                    [
-                        "match ",
-                        &looked,
-                        " { Some(found) => { ",
-                        &first,
-                        " = found; ",
-                        &second,
-                        " = true; } None => { ",
-                        &first,
-                        " = ",
-                        &default,
-                        "; ",
-                        &second,
-                        " = false; } }",
-                    ]
-                    .concat()
-                }
-                Operation::Append
-                | Operation::Insert
-                | Operation::Union
-                | Operation::Intersection
-                | Operation::Difference => {
-                    let verb = match op {
-                        Operation::Append => "append",
-                        Operation::Insert => "insert",
-                        Operation::Union => "union",
-                        Operation::Intersection => "intersection",
-                        _ => "difference",
-                    };
-                    let args: Vec<String> = (0..atoms.len()).map(owned).collect();
-                    format_assign(&first, &call(verb, &args))
-                }
-                Operation::Replace | Operation::Remove => {
-                    let verb = if *op == Operation::Replace {
-                        "replace"
-                    } else {
-                        "remove"
-                    };
-                    let args: Vec<String> = (0..atoms.len()).map(owned).collect();
-                    ["(", &first, ", ", &second, ") = ", &call(verb, &args), ";"].concat()
-                }
-            };
-            w.site_line(site, &text);
+            let given = (dsts, missing.as_ref());
+            super::collect::collect(w, cx, (*op, ty), given, (&atoms, live, site));
         }
     }
     Ok(())
-}
-
-fn format_assign(target: &str, value: &str) -> String {
-    [target, " = ", value, ";"].concat()
 }

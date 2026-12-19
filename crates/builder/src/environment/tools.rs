@@ -3,7 +3,8 @@
 
 use super::findings::{Component, Finding, FindingKind, Refusal};
 use super::{
-    LINKING, PATIENCE, Private, TARGET, digest, disown, last_words, msvc, system, toolchain,
+    LINKING, PATIENCE, Private, TARGET, TOOLCHAIN, cargo_home, config, digest, disown, last_words,
+    msvc, system, toolchain,
 };
 use crate::manifest::hex;
 use crate::run::{Failure, capture};
@@ -106,6 +107,31 @@ fn held() -> MutexGuard<'static, Option<Tools>> {
     }
 }
 
+/// The programs validated in this session, with where each is, if any were.
+pub fn tools_in_use() -> Option<Vec<(&'static str, String)>> {
+    let held = held();
+    let tools = held.as_ref()?;
+    let shown = |path: &Path| path.to_string_lossy().into_owned();
+    Some(Vec::from([
+        ("Rust compiler", shown(&tools.rust.rustc)),
+        ("Cargo", shown(&tools.rust.cargo)),
+        ("Toolchain", String::from(TOOLCHAIN)),
+        ("Linker", shown(&tools.msvc.linker)),
+        ("Windows SDK", tools.msvc.sdk.version.clone()),
+    ]))
+}
+
+/// The variables that are set and that a build leaves out, because they would
+/// change what it makes.
+pub fn ignored_variables() -> Vec<String> {
+    let names = std::env::vars_os().map(|(name, _)| name.to_string_lossy().into_owned());
+    let mut names: Vec<String> = names
+        .filter(|name| config::conflicting(&name.to_ascii_uppercase()))
+        .collect();
+    names.sort_unstable();
+    names
+}
+
 impl Tools {
     /// Cargo as the validated tools run it in `dir`. Nothing inherited can put
     /// another program in the place of one of them.
@@ -117,6 +143,9 @@ impl Tools {
             .envs(self.msvc.vars.iter())
             .env("RUSTC", &self.rust.rustc)
             .env(toolchain::SELECTED, toolchain::name());
+        if let Some(home) = cargo_home() {
+            command.env("CARGO_HOME", home);
+        }
         command
     }
 

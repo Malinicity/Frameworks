@@ -8,9 +8,11 @@ use super::GraphTab;
 use super::ancestry::Ancestry;
 use crate::storage::{self, Base};
 use std::path::{Path, PathBuf};
-use visual::authoring::{Authoring, Editing, Outcome, Plan, Refactor, StructureError, Version};
+use visual::authoring::{
+    Authoring, Copied, Editing, Outcome, Plan, Refactor, StructureError, Version,
+};
 use visual::document::{DocumentData, DocumentId, GraphId};
-use visual::graph::{Fragment, GraphError, ImportError, Kind, NodeId, Position, Revision, Session};
+use visual::graph::{GraphError, ImportError, Kind, NodeId, Position, Revision, Session};
 
 /// A publication that named its content at `binding` but could not be read
 /// back. It settles nothing until the file is seen to hold those bytes.
@@ -50,7 +52,6 @@ pub struct Document {
     baselines: Vec<(GraphId, Revision)>,
     /// Content that exists only in memory or in a recovery draft.
     unwritten: bool,
-    sample: bool,
     ancestry: Ancestry,
 }
 
@@ -59,23 +60,16 @@ impl Document {
         key: u64,
         name: String,
         graphs: impl IntoIterator<Item = (Box<str>, Session)>,
-        sample: bool,
     ) -> Result<Self, GraphError> {
         let authoring = Authoring::new(storage::new_identity(), graphs);
         let authoring = authoring.map_err(|error| match error {
             StructureError::Graph(error) => error,
             _ => GraphError::Capacity,
         })?;
-        Ok(Self::around(key, name, None, authoring, sample))
+        Ok(Self::around(key, name, None, authoring))
     }
 
-    fn around(
-        key: u64,
-        name: String,
-        binding: Option<Binding>,
-        authoring: Authoring,
-        sample: bool,
-    ) -> Self {
+    fn around(key: u64, name: String, binding: Option<Binding>, authoring: Authoring) -> Self {
         let mut document = Self {
             key,
             name,
@@ -86,7 +80,6 @@ impl Document {
             held: 0,
             baselines: Vec::new(),
             unwritten: false,
-            sample,
             ancestry: Ancestry::default(),
         };
         document.note_graphs();
@@ -100,7 +93,17 @@ impl Document {
             visual::authoring::NODE_RESERVE,
             visual::authoring::HISTORY_RESERVE,
         )?;
-        Self::assemble(key, name, [("Event Graph".into(), session)], false)
+        Self::assemble(key, name, [("Event Graph".into(), session)])
+    }
+
+    /// The demonstration, as a document that was never changed.
+    pub(super) fn sample(key: u64) -> Result<Self, GraphError> {
+        let mut made = Self::untitled(key, 0)?;
+        super::sample::fill(&mut made.authoring)?;
+        let data = made.authoring.snapshot()?;
+        let authoring = Authoring::restore(&data).map_err(|_| GraphError::Capacity)?;
+        let name = String::from("PlayerHealth");
+        Ok(Self::around(key, name, None, authoring))
     }
 
     pub(super) fn restore(
@@ -111,7 +114,7 @@ impl Document {
     ) -> Result<Self, ImportError> {
         // Content without a file behind it has not been written anywhere.
         let unwritten = binding.is_none();
-        let mut document = Self::around(key, name, binding, Authoring::restore(data)?, false);
+        let mut document = Self::around(key, name, binding, Authoring::restore(data)?);
         document.unwritten = unwritten;
         if !unwritten {
             document.ancestry = Ancestry::opened(data);
@@ -190,7 +193,6 @@ impl Document {
         }
         self.binding = Some(binding);
         self.unwritten = false;
-        self.sample = false;
         self.ancestry.published(&self.authoring, version);
     }
 
@@ -277,15 +279,6 @@ impl Document {
         }
     }
 
-    pub(super) fn is_pristine_sample(&self, graph: GraphId) -> bool {
-        self.sample
-            && !self.authoring.restructured()
-            && graph == GraphId::default()
-            && self
-                .session(graph)
-                .is_some_and(|session| Some(session.revision()) == self.baseline(graph))
-    }
-
     pub fn can_undo(&self) -> bool {
         self.authoring.can_undo()
     }
@@ -310,11 +303,10 @@ impl Document {
     pub(super) fn paste(
         &mut self,
         graph: GraphId,
-        origin: DocumentId,
-        fragment: &Fragment,
+        copied: &Copied,
         position: Position,
-    ) -> Result<Vec<NodeId>, GraphError> {
-        self.authoring.paste(graph, origin, fragment, position)
+    ) -> Result<Vec<NodeId>, StructureError> {
+        self.authoring.paste_copied(graph, copied, position)
     }
 
     pub(in crate::studio) fn plan(&self, refactor: &Refactor) -> Result<Plan, StructureError> {

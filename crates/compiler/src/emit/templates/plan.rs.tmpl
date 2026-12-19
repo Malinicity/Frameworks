@@ -1,0 +1,92 @@
+//! What a tool of the Godot editor wants to change. Nothing changes here: the
+//! plugin of the project shows it, applies it whole and can undo it.
+
+use crate::support::{Fault, FaultKind, Outcome, Ref};
+use godot::classes::{EditorInterface, Object};
+use godot::prelude::*;
+use std::cell::RefCell;
+
+enum Change {
+    /// A property, with what it holds now.
+    Set {
+        object: Gd<Object>,
+        name: &'static str,
+        before: Variant,
+        after: Variant,
+    },
+    Move {
+        from: GString,
+        to: GString,
+    },
+}
+
+#[derive(Default)]
+struct Plan {
+    /// The selection it was made from, if it looked at it.
+    chosen: Option<VarArray>,
+    changes: Vec<Change>,
+}
+
+thread_local! {
+    static PLAN: RefCell<Plan> = RefCell::default();
+}
+
+/// The selected nodes that are `known`. The plan holds for this selection.
+pub fn selected<L: FromIterator<Ref>>(known: impl Fn(&Ref) -> bool, site: u32) -> Outcome<L> {
+    let selection = EditorInterface::singleton().get_selection();
+    let selection = selection.ok_or(Fault {
+        site,
+        kind: FaultKind::Null,
+    })?;
+    let nodes = selection.get_selected_nodes();
+    let ids = nodes.iter_shared().map(|node| node.instance_id().to_variant());
+    let ids: VarArray = ids.collect();
+    PLAN.with_borrow_mut(|plan| plan.chosen = Some(ids));
+    let nodes = nodes.iter_shared().map(Ref::from);
+    Ok(nodes.filter(|held| known(held)).collect())
+}
+
+/// Set a property of a node or a resource.
+pub fn set(object: Gd<Object>, name: &'static str, value: &Variant, site: u32) -> Outcome<()> {
+    let before = crate::support::read(object.clone(), name, site)?;
+    let after = value.clone();
+    PLAN.with_borrow_mut(|plan| {
+        // The last one said is what stays.
+        plan.changes.retain(|held| {
+            !matches!(held, Change::Set { object: other, name: said, .. }
+                if *other == object && *said == name)
+        });
+        plan.changes.push(Change::Set {
+            object,
+            name,
+            before,
+            after,
+        });
+    });
+    Ok(())
+}
+
+/// Give a file another name or folder.
+pub fn plan_rename(from: &str, to: &str, _site: u32) -> Outcome<()> {
+    let (from, to) = (GString::from(from), GString::from(to));
+    PLAN.with_borrow_mut(|plan| plan.changes.push(Change::Move { from, to }));
+    Ok(())
+}
+
+/// Everything planned since the last time: the selection or nothing, and the
+/// changes in the order they were said.
+pub fn take() -> VarArray {
+    let plan = PLAN.take();
+    let changes = plan.changes.into_iter().map(|change| match change {
+        Change::Set {
+            object,
+            name,
+            before,
+            after,
+        } => varray!["set", &object, name, &before, &after].to_variant(),
+        Change::Move { from, to } => varray!["move", &from, &to].to_variant(),
+    });
+    let changes: VarArray = changes.collect();
+    let chosen = plan.chosen.map_or_else(Variant::nil, |held| held.to_variant());
+    varray![&chosen, &changes]
+}

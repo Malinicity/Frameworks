@@ -8,7 +8,7 @@ use crate::graph::{
     Counters, DataType, Endpoint, GraphData, GraphError, Kind, NodeId, NodeRecord, NodeTemplate,
     Pin, Position, Properties, SymbolId, ValueType, Wire,
 };
-use crate::semantic::{Carries, Macro, Tunnel};
+use crate::semantic::{Carries, Macro, Source, Tunnel};
 
 /// How far a node inserted beside another is placed from it.
 const BESIDE: i32 = 260;
@@ -70,6 +70,7 @@ impl Authoring {
             parent: None,
             inputs,
             outputs,
+            source: Source::Here,
         });
         let body = NamedGraph {
             id: graph,
@@ -103,6 +104,7 @@ impl Authoring {
             .symbols
             .expansion(id)
             .ok_or(StructureError::MissingSymbol)?;
+        self.own(id)?;
         let mut draft = self.draft();
         let inputs = proposed_tunnels(&mut draft, inputs, &current.inputs)?;
         let outputs = proposed_tunnels(&mut draft, outputs, &current.outputs)?;
@@ -202,7 +204,14 @@ impl Authoring {
         }
         let mut draft = self.draft();
         draft.symbols.visible(kind, graph)?;
-        let mut template = NodeTemplate::new(kind, node.position());
+        // The same node with another number of outputs or another type is
+        // still the one its author named, disabled or put a breakpoint in.
+        let same = std::mem::discriminant(&kind) == std::mem::discriminant(&node.kind());
+        let mut template = if same && node.literal().is_none() {
+            node.template().rebound(kind, None)
+        } else {
+            NodeTemplate::new(kind, node.position())
+        };
         if kind.is_resolved() {
             let contract = draft.symbols.contract(kind, |id| self.name(id));
             template = template.with_contract(contract.ok_or(GraphError::Unresolved)?);
@@ -244,6 +253,7 @@ impl Authoring {
         rewrite.delete.push(id);
         rewrite.insert.push(template);
         rewrite.moved = connect;
+        rewrite.heirs.push((id, 0));
         draft.outcome.graph = Some(graph);
         Ok(draft)
     }
