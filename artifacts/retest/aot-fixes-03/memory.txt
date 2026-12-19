@@ -1,0 +1,4 @@
+game, medium fixture, 5 s after start, minimized: private 735 MiB, working set 508 MiB, peak working set 529 MiB, dedicated GPU 96 MiB
+editor, debug build, sample document, 20 s idle: private 292 MiB, working set 190 MiB, peak working set 190 MiB, dedicated GPU 124 MiB
+headless, empty project: private 60 MiB, working set 98 MiB
+headless, medium fixture with its library: private 60 MiB, working set 103 MiB

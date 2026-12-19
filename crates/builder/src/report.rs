@@ -120,6 +120,27 @@ fn diagnostic(message: &Json) -> Option<Diagnostic> {
     })
 }
 
+/// The lint rustc puts the linker's own output under.
+const LINKER_MESSAGES: &str = "linker_messages";
+/// What Microsoft's linker names when it links a DLL.
+const IMPORT_LIBRARY: &str = ".dll.lib";
+const EXPORT_FILE: &str = ".dll.exp";
+/// What every warning and error code of that linker starts with.
+const LINKER_CODE: &str = "LNK";
+
+/// Whether the linker only said which import library it wrote, which it says
+/// for every DLL, in the language it speaks. Anything else it says is kept.
+fn import_library_notice(found: &Diagnostic) -> bool {
+    if found.code.as_deref() != Some(LINKER_MESSAGES) {
+        return false;
+    }
+    let mut lines = found.message.lines().filter(|line| !line.trim().is_empty());
+    let (Some(said), None) = (lines.next(), lines.next()) else {
+        return false;
+    };
+    said.contains(IMPORT_LIBRARY) && said.contains(EXPORT_FILE) && !said.contains(LINKER_CODE)
+}
+
 fn library(artifact: &Json) -> Option<PathBuf> {
     let target = artifact.get("target")?;
     let kinds = target.get("kind")?.list();
@@ -154,7 +175,8 @@ impl Report {
                 }
             }
             Some("compiler-message") => {
-                if let Some(found) = message.get("message").and_then(diagnostic) {
+                let said = message.get("message").and_then(diagnostic);
+                if let Some(found) = said.filter(|found| !import_library_notice(found)) {
                     let held: usize = self.diagnostics.iter().map(|d| d.rendered.len()).sum();
                     if self.diagnostics.len() < DIAGNOSTICS && held + found.rendered.len() <= TEXT {
                         self.diagnostics.push(found);

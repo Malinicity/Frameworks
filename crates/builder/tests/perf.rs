@@ -20,6 +20,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
+use std::time::{SystemTime, UNIX_EPOCH};
 use support::{Made, Outcome};
 
 /// The name Rust gives the function of the document that starts with `prefix`.
@@ -124,12 +125,18 @@ fn generated_functions_are_measured_against_handwritten_rust() -> Outcome {
         .env("CARGO_TARGET_DIR", root.join("target"))
         .output()?;
     let log = String::from_utf8(run.stderr)?;
-    fs::write(root.join("pair.stderr.log"), &log)?;
-    let file = match only {
-        Some(_) => "pair-filtered.tsv",
-        None => "pair.tsv",
+    // Every run keeps its own files: a repeated one replaces nothing.
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)?
+        .as_secs()
+        .to_string();
+    let stem = match only {
+        Some(_) => "pair-filtered-",
+        None => "pair-",
     };
-    fs::write(root.join(file), &run.stdout)?;
+    let kept = |end: &str| root.join([stem, &stamp, end].concat());
+    fs::write(kept(".stderr.log"), &log)?;
+    fs::write(kept(".tsv"), &run.stdout)?;
     if !run.status.success() {
         return Err(log.into());
     }
@@ -138,8 +145,13 @@ fn generated_functions_are_measured_against_handwritten_rust() -> Outcome {
         .filter(|held| only.as_deref().is_none_or(|name| name == held.0))
         .collect();
     let samples = report::parse(&String::from_utf8(run.stdout)?, &expected)?;
+    let processor = log
+        .lines()
+        .find_map(|held| held.strip_prefix("PROCESSOR\t"))
+        .ok_or("the harness did not say which processor it ran on")?;
     let summary = report::summary(&samples, &expected)?;
-    fs::write(root.join("pair-summary.txt"), &summary)?;
+    let summary = ["processor ", processor, "\n", &summary].concat();
+    fs::write(kept("-summary.txt"), &summary)?;
     assert!(report::allocation_free(&samples), "{summary}");
     raised_by_an_addition(&generated, &log, "twice")?;
     raised_by_an_addition(&generated, &log, "poly")?;

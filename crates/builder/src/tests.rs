@@ -129,6 +129,41 @@ fn a_diagnostic_without_a_span_is_kept_and_unplaced() -> Outcome {
     Ok(())
 }
 
+fn linker(said: &str) -> String {
+    [
+        r#"{"reason":"compiler-message","message":{"message":"linker stdout: "#,
+        said,
+        r#"","level":"warning","code":{"code":"linker_messages"},"spans":[],"children":[]}}"#,
+    ]
+    .concat()
+}
+
+/// Microsoft's linker says which import library it made for every DLL it links.
+#[test]
+fn the_notice_of_an_import_library_is_not_a_warning() {
+    let notices = [
+        r"   Creating library C:\\t\\frameworks_game.dll.lib and object C:\\t\\frameworks_game.dll.exp",
+        r"   Creando biblioteca C:\\t\\frameworks_game.dll.lib y objeto C:\\t\\frameworks_game.dll.exp\r\n",
+    ];
+    for said in notices {
+        let found = report(&[&linker(said), FINISHED]);
+        assert!(found.diagnostics.is_empty(), "{said}");
+    }
+}
+
+#[test]
+fn what_else_the_linker_says_is_still_a_warning() {
+    let notices = [
+        r"LINK : warning LNK4099: PDB 'game.pdb' was not found",
+        r"LINK : warning LNK4197: frameworks_game.dll.lib frameworks_game.dll.exp",
+        r"Creating library a.dll.lib and object a.dll.exp\nLINK : warning LNK4098: conflicts",
+    ];
+    for said in notices {
+        let found = report(&[&linker(said), FINISHED]);
+        assert_eq!(found.diagnostics.len(), 1, "{said}");
+    }
+}
+
 #[test]
 fn secondary_spans_and_children_are_kept_with_their_own_places() -> Outcome {
     let message = r#"{"reason":"compiler-message","message":{"message":"mismatched types","level":"error","code":null,"spans":[{"file_name":"src/functions.rs","byte_start":41,"byte_end":47,"line_start":3,"is_primary":true,"label":"expected `i64`"},{"file_name":"src/types.rs","byte_start":5,"byte_end":9,"line_start":1,"is_primary":false,"label":"defined here"}],"children":[{"message":"consider a conversion","level":"help","spans":[{"file_name":"src/functions.rs","byte_start":41,"byte_end":47,"line_start":3,"is_primary":true,"label":null}],"children":[],"rendered":null}],"rendered":"error: mismatched types\n"}}"#;
@@ -268,7 +303,17 @@ fn an_engine_is_identified_by_its_bytes_and_must_be_4_8() -> Outcome {
         two.text(),
         "another engine is another generation"
     );
-    for refused in ["4.7.stable", "4.80.stable", "14.8"] {
+    of(&engine("patch.cmd", "4.8.1.stable.c")?).map_err(|_| "a patch of 4.8 refused")?;
+    for refused in [
+        "4.7.stable",
+        "4.80.stable",
+        "14.8",
+        "4.8",
+        "4.8.rc1.official",
+        "4.8.dev",
+        "4.8.1.beta2",
+        "4.8.stablest",
+    ] {
         let old = engine("old.cmd", refused)?;
         assert!(of(&old).is_err(), "{refused} was accepted");
     }

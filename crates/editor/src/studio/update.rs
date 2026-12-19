@@ -1,4 +1,5 @@
 use super::WireAct;
+use super::build::Timed;
 use super::files::{Action, Dialog};
 use super::{DOCK_SCROLL_ID, MenuKey, Message, RightTab, Studio, keys};
 use crate::graph::CameraRequest;
@@ -43,6 +44,7 @@ impl Studio {
         // dismisses nothing and is not held back by a pending decision.
         let message = match message {
             Message::Access(signal) => return self.assist(signal),
+            Message::Authoring(msg) => return self.authoring_message(msg),
             Message::Run(event @ (super::run::Msg::Event(..) | super::run::Msg::Stop)) => {
                 return self.run_message(event);
             }
@@ -55,7 +57,10 @@ impl Studio {
                 | super::build::Msg::Installed(..)),
             ) => {
                 if self.files.dialog.is_some() {
-                    self.build.defer(reply);
+                    if let Some(token) = self.build.defer(reply) {
+                        // What follows waits for the user; its times are apart.
+                        self.note_stage(token, Timed::Deferred, None);
+                    }
                     return Task::none();
                 }
                 return self.build_message(reply);
@@ -211,7 +216,7 @@ impl Studio {
             Message::GraphMenu(tab) => {
                 self.graph_menu = if self.graph_menu == tab { None } else { tab };
             }
-            Message::Access(_) => {}
+            Message::Access(_) | Message::Authoring(_) => {}
             Message::Contrast => {
                 let chosen = crate::theme::contrast().toggled();
                 crate::theme::set_contrast(chosen);

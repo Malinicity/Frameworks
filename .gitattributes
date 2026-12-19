@@ -1,7 +1,10 @@
 * text=auto
 *.rs text eol=lf
+*.tmpl text eol=lf
 *.toml text eol=lf
 Cargo.lock text eol=lf
+approved.lock text eol=lf
+*.fwdoc text eol=lf
 *.gd text eol=lf
 *.gdextension text eol=lf
 *.godot text eol=lf

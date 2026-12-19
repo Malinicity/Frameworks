@@ -1,9 +1,0 @@
-git rev-parse HEAD exit=0 elapsed_ms=34
-git status --short exit=0 elapsed_ms=24
-rustc -vV exit=0 elapsed_ms=56
-cargo -V exit=0 elapsed_ms=43
-cargo fmt --all -- --check exit=0 elapsed_ms=190
-cargo xtask visual exit=1 elapsed_ms=1260
-cargo lint exit=1 elapsed_ms=1201
-cargo build --locked -p editor exit=0 elapsed_ms=284
-cargo test --locked -p editor -p visual -p xtask exit=0 elapsed_ms=2239

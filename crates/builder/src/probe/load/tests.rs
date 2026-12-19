@@ -10,10 +10,15 @@ use std::sync::atomic::AtomicBool;
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 fn fresh(name: &str) -> std::io::Result<PathBuf> {
-    let root =
-        crate::paths::sibling(&std::env::temp_dir().join(["frameworks-probe-", name].concat()))?;
-    fs::create_dir(&root)?;
-    Ok(root)
+    let base = std::env::temp_dir().join(["frameworks-probe-", name].concat());
+    loop {
+        let root = crate::paths::sibling(&base)?;
+        match fs::create_dir(&root) {
+            // Left by an ended process that had this process id.
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            made => return made.map(|()| root),
+        }
+    }
 }
 
 const ROWS: &str = "C\tFunctions\tRefCounted\t\t\t\n";
@@ -26,6 +31,7 @@ fn an_engine_that_exits_without_a_receipt_proves_nothing() -> Outcome {
     let engine = Engine {
         path: program,
         sum: 0,
+        version: String::new(),
     };
     let library = root.join("frameworks_game_1.dll");
     fs::write(&library, b"not a library")?;

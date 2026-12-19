@@ -5,6 +5,7 @@ use crate::report::Report;
 use std::io::{self, BufRead, BufReader, Read};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -40,15 +41,16 @@ const LINE: usize = 1 << 20;
 /// The longest a build may run.
 pub const BUILD: Duration = Duration::from_secs(30 * 60);
 
-/// Read `reader` to its end, keeping at most `limit` bytes.
-fn drain(mut reader: impl Read, limit: usize) -> io::Result<String> {
+/// Read `reader` to its end, keeping at most `limit` bytes, and say whether
+/// any were left out.
+fn keep(mut reader: impl Read, limit: usize) -> io::Result<(Vec<u8>, bool)> {
     let mut kept = Vec::new();
     let mut buf = [0_u8; 8192];
     let mut cut = false;
     loop {
         let n = reader.read(&mut buf)?;
         if n == 0 {
-            break;
+            return Ok((kept, cut));
         }
         let take = n.min(limit.saturating_sub(kept.len()));
         if let Some(bytes) = buf.get(..take) {
@@ -56,6 +58,10 @@ fn drain(mut reader: impl Read, limit: usize) -> io::Result<String> {
         }
         cut |= take < n;
     }
+}
+
+fn drain(reader: impl Read, limit: usize) -> io::Result<String> {
+    let (kept, cut) = keep(reader, limit)?;
     let mut text = String::from_utf8_lossy(&kept).into_owned();
     if cut {
         text.push_str("\n[stderr truncated]\n");
@@ -194,4 +200,96 @@ pub fn capture(
         stdout: answer?,
         stderr: errors?,
     })
+}
+
+/// Run a tool whose standard output is not UTF-8, within `limit`: whether it
+/// exited successfully and the bytes it wrote.
+pub fn capture_raw(
+    mut command: Command,
+    cancel: &AtomicBool,
+    limit: Duration,
+) -> Result<(bool, Vec<u8>), Failure> {
+    let mut child = piped(&mut command)?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| io::Error::other("no stdout"))?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| io::Error::other("no stderr"))?;
+    let answer = thread::spawn(move || keep(stdout, STDERR));
+    let errors = thread::spawn(move || drain(stderr, STDERR));
+    let outcome = supervise(&mut child, cancel, limit);
+    let answer = joined(answer);
+    joined(errors)?;
+    let success = outcome?;
+    Ok((success, answer?.0))
+}
+
+/// The lines of one stream, sent as they are written; a line longer than
+/// [`LINE`] is sent cut.
+fn lines(reader: impl Read, send: &mpsc::Sender<String>) -> io::Result<()> {
+    let mut reader = BufReader::new(reader);
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if (&mut reader)
+            .take(LINE as u64)
+            .read_until(b'\n', &mut line)?
+            == 0
+        {
+            return Ok(());
+        }
+        let said = String::from_utf8_lossy(&line).trim_end().to_string();
+        if send.send(said).is_err() {
+            return Ok(());
+        }
+    }
+}
+
+/// Run a tool, telling `said` each line it writes on either stream as it is
+/// written. It is killed when cancelled or after `limit`.
+pub fn follow(
+    mut command: Command,
+    cancel: &AtomicBool,
+    limit: Duration,
+    said: &mut dyn FnMut(&str),
+) -> Result<bool, Failure> {
+    let mut child = piped(&mut command)?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| io::Error::other("no stdout"))?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| io::Error::other("no stderr"))?;
+    let (send, receive) = mpsc::channel();
+    let other = send.clone();
+    let answer = thread::spawn(move || lines(stdout, &send));
+    let errors = thread::spawn(move || lines(stderr, &other));
+    let started = Instant::now();
+    let exited = loop {
+        if let Ok(line) = receive.recv_timeout(Duration::from_millis(20)) {
+            said(&line);
+        }
+        if cancel.load(Ordering::Acquire) {
+            stop(&mut child)?;
+            return Err(Failure::Cancelled);
+        }
+        if started.elapsed() > limit {
+            stop(&mut child)?;
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "a process took too long").into());
+        }
+        if let Some(status) = child.try_wait()? {
+            break status.success();
+        }
+    };
+    joined(answer)?;
+    joined(errors)?;
+    for line in receive.try_iter() {
+        said(&line);
+    }
+    Ok(exited)
 }

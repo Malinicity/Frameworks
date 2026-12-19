@@ -1,8 +1,13 @@
+mod iteration;
 mod with_engine;
 
-use super::{Finished, Msg, Next, Progress, Target, Work};
+use super::{Finished, Msg, Next, Progress, Target, Work, worker};
+use crate::studio::authoring::Blocked;
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::{DockTab, Message, Studio};
+use builder::{Component, Finding, FindingKind, StoreError};
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
 use visual::graph::{Edit, GraphError, Kind, Position};
 
 type Outcome = Result<(), &'static str>;
@@ -227,5 +232,60 @@ fn a_build_without_the_engine_that_was_chosen_says_so_and_starts_nothing() -> Ou
         first.is_some_and(|text| text.contains("chosen in Settings")),
         "{first:?}"
     );
+    Ok(())
+}
+
+#[test]
+fn a_lack_of_the_machine_blames_no_node_and_names_the_blocked_operation() -> Outcome {
+    let generated = crate::studio::authoring::proof().map_err(|_| "no proof program")?;
+    let lack = Finding {
+        component: Component::Dependencies,
+        kind: FindingKind::Missing,
+        detail: String::from("offline"),
+    };
+    let unused = (Path::new("engine"), Path::new("state"));
+    let mut finished = Finished::default();
+    let error = StoreError::Environment(vec![lack]);
+    let cancel = AtomicBool::new(false);
+    worker::unlocated(&generated, &error, unused, &cancel, &mut finished);
+    let told = finished.lines.first().map(|line| line.text.as_str());
+    let expected = "Required build dependencies are not available offline.";
+    assert_eq!(told, Some(expected));
+    assert!(finished.lines.iter().all(|line| line.target.is_none()));
+
+    let mut studio = studio()?;
+    pretend_engine(&mut studio, "lack")?;
+    studio.run.start_waiting();
+    let work = studio.admit(true).ok_or("no request was taken")?;
+    drop(studio.conclude(work.token(), finished.clone()));
+    assert_eq!(studio.authoring.blocked, Some(Blocked::Run));
+    assert_eq!(studio.build.progress, Progress::Failed);
+    assert!(!studio.run.waiting());
+
+    // An answer that no longer counts blocks nothing.
+    studio.authoring.blocked = None;
+    let work = studio.admit(true).ok_or("no second request")?;
+    let token = work.token();
+    drop(studio.update(Message::Build(Msg::Cancel)));
+    drop(studio.conclude(token, finished));
+    assert_eq!(studio.build.progress, Progress::Canceled);
+    assert_eq!(studio.authoring.blocked, None);
+    Ok(())
+}
+
+#[test]
+fn a_canceled_recheck_says_nothing_of_the_machine() -> Outcome {
+    let generated = crate::studio::authoring::proof().map_err(|_| "no proof program")?;
+    let root = std::env::temp_dir().join("frameworks-recheck");
+    let error = StoreError::Failed {
+        report: builder::Report::default(),
+        stderr: String::from("boom"),
+    };
+    let asked = (Path::new("engine"), root.as_path());
+    let cancel = AtomicBool::new(true);
+    let mut finished = Finished::default();
+    worker::unlocated(&generated, &error, asked, &cancel, &mut finished);
+    assert!(finished.canceled);
+    assert!(finished.lacks.is_empty());
     Ok(())
 }

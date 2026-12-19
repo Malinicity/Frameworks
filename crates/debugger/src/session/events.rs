@@ -153,6 +153,7 @@ impl Drop for Session {
     /// holds one of its events, so the held event is let go and the rest
     /// are drained until the exit is reported.
     fn drop(&mut self) {
+        sys::symbols_stop(self.process);
         if self.ended.is_some() {
             return;
         }

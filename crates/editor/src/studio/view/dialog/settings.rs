@@ -1,8 +1,9 @@
 //! The preferences: where the engine and the user's own project are, and the
 //! contrast of the interface.
 
-use super::{card, file, primary, secondary};
+use super::{authoring, card, file, primary, secondary};
 use crate::studio::Message;
+use crate::studio::authoring::State;
 use crate::studio::files::Action;
 use crate::studio::settings::{ENGINE_FIELD, Field, Form, Hint, PROJECT_FIELD};
 use crate::theme;
@@ -68,7 +69,7 @@ fn entry<'a>(form: &'a Form, item: &'a Entry) -> Element<'a, Message> {
     .into()
 }
 
-pub(super) fn preferences(form: &Form) -> Element<'_, Message> {
+pub(super) fn preferences<'a>(form: &'a Form, held: &'a State) -> Element<'a, Message> {
     let high = crate::theme::contrast() == crate::theme::Contrast::High;
     let mut body = column![
             ENTRIES
@@ -83,6 +84,7 @@ pub(super) fn preferences(form: &Form) -> Element<'_, Message> {
             text("Build and Run use the engine chosen here, else GDRUST_GODOT_BIN; Run uses the project chosen here, else FRAMEWORKS_PROJECT, else the sandbox. Changes apply to the next Build and Run.")
                 .size(12)
                 .color(theme::colors().muted),
+            authoring::section(held),
         ]
         .spacing(12);
     if let Some(error) = form.error() {

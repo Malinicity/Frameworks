@@ -232,7 +232,12 @@ fn library(program: &Program) -> SourceFile {
         .iter()
         .filter_map(|(present, line)| present.then_some(*line))
         .collect();
-    file("src/lib.rs", &LIB.replacen("// @exports\n", &shown, 1))
+    // The marker without its line end: a checkout that ends lines with CR LF
+    // must not leave the crate without its exports.
+    file(
+        "src/lib.rs",
+        &LIB.replacen("// @exports", shown.trim_end(), 1),
+    )
 }
 
 fn file(path: &str, text: &str) -> SourceFile {

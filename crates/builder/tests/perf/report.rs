@@ -3,7 +3,11 @@
 
 use std::collections::BTreeMap;
 
-pub const ROUNDS: usize = 31;
+pub const ROUNDS: usize = 100;
+/// A shorter sample is too close to the resolution of the clock to compare.
+const SHORTEST: u64 = 1_000_000;
+/// The ratios of generated to handwritten a series may reach.
+const LIMITS: [(&str, f64, &str); 2] = [("p50", 1.05, "1.05"), ("p95", 1.10, "1.10")];
 
 /// A series, the calls one sample makes and the units it is divided by.
 pub type Series = (&'static str, u64, u64);
@@ -13,11 +17,11 @@ pub const SERIES: [Series; 9] = [
     ("count", 16, 16_000_000),
     ("calls", 4_000_000, 4_000_000),
     ("calls without the contract", 4_000_000, 4_000_000),
-    ("fill 1k", 200, 200_000),
-    ("fill 10k", 20, 200_000),
-    ("fill 10k same error type", 20, 200_000),
-    ("fill 1k without the checks", 200, 200_000),
-    ("fill 10k without the checks", 20, 200_000),
+    ("fill 1k", 2_000, 2_000_000),
+    ("fill 10k", 200, 2_000_000),
+    ("fill 10k same error type", 200, 2_000_000),
+    ("fill 1k without the checks", 2_000, 2_000_000),
+    ("fill 10k without the checks", 200, 2_000_000),
 ];
 
 /// One round of one series: the time and allocations of each side.
@@ -29,6 +33,15 @@ pub struct Row {
 }
 
 pub type Samples = BTreeMap<&'static str, Vec<Row>>;
+
+/// Which side runs first in a round: blocks of two rounds, ABBA then BAAB.
+fn order(round: usize) -> &'static str {
+    if (round / 2 + round % 2).is_multiple_of(2) {
+        "GH"
+    } else {
+        "HG"
+    }
+}
 
 fn number(column: Option<&str>) -> Result<u64, &'static str> {
     let text = column.ok_or("a column is missing")?;
@@ -51,6 +64,9 @@ pub fn parse(text: &str, expected: &[Series]) -> Result<Samples, &'static str> {
         let &(name, calls, units) = series.ok_or("an unknown series")?;
         let round = number(columns.next())?;
         let round = usize::try_from(round).map_err(|_| "a round out of range")?;
+        if columns.next().ok_or("a column is missing")? != order(round) {
+            return Err("a round out of order");
+        }
         if number(columns.next())? != calls || number(columns.next())? != units {
             return Err("another amount of work");
         }
@@ -60,8 +76,8 @@ pub fn parse(text: &str, expected: &[Series]) -> Result<Samples, &'static str> {
         if columns.next().is_some() {
             return Err("a column too many");
         }
-        if nanos.contains(&0) {
-            return Err("a sample without time");
+        if nanos.iter().any(|held| *held < SHORTEST) {
+            return Err("a sample shorter than a millisecond");
         }
         if results[0] != results[1] {
             return Err("the two sides answered differently");
@@ -85,14 +101,14 @@ pub fn parse(text: &str, expected: &[Series]) -> Result<Samples, &'static str> {
     Ok(samples)
 }
 
-/// The median, the 95th and the 99th percentile of 31 samples.
+/// The median, the 95th and the 99th percentile of 100 samples, by nearest rank.
 pub fn distribution(rows: &[f64]) -> Option<[f64; 3]> {
     if rows.len() != ROUNDS || rows.iter().any(|x| !x.is_finite() || *x <= 0.0) {
         return None;
     }
     let mut sorted = rows.to_vec();
     sorted.sort_by(f64::total_cmp);
-    Some([*sorted.get(15)?, *sorted.get(29)?, *sorted.get(30)?])
+    Some([*sorted.get(49)?, *sorted.get(94)?, *sorted.get(98)?])
 }
 
 /// The allocations of one side over every round.
@@ -146,7 +162,7 @@ pub fn summary(samples: &Samples, expected: &[Series]) -> Result<String, &'stati
                 .filter_map(|row| row.nanos.get(side))
                 .map(|nanos| *nanos as f64 / units as f64)
                 .collect();
-            distribution(&each).ok_or("not 31 samples")
+            distribution(&each).ok_or("not 100 samples")
         };
         let (generated, hand) = (per_unit(0)?, per_unit(1)?);
         out.extend([name, "\n"]);
@@ -163,6 +179,16 @@ pub fn summary(samples: &Samples, expected: &[Series]) -> Result<String, &'stati
                 "\n",
             ]);
         }
+        let verdicts: Vec<String> = LIMITS
+            .iter()
+            .zip(generated.iter().zip(hand))
+            .map(|(&(label, limit, told), (g, h))| {
+                let side = if g / h <= limit { "within" } else { "over" };
+                [label, " ", side, " ", told].concat()
+            })
+            .collect();
+        out.extend(["  ", &verdicts.join(", "), "\n"]);
+
         for (side, label) in ["generated", "handwritten"].iter().enumerate() {
             let held = allocations(rows, side);
             let per_round = held.sum as f64 / ROUNDS as f64;
@@ -193,22 +219,33 @@ pub fn summary(samples: &Samples, expected: &[Series]) -> Result<String, &'stati
 mod tests {
     use super::{Series, allocation_free, allocations, distribution, parse, summary};
 
-    const FILL: Series = ("fill 10k", 20, 200_000);
+    const FILL: Series = ("fill 10k", 200, 2_000_000);
     const POLY: Series = ("poly", 4_000_000, 4_000_000);
 
-    /// 31 rounds of `series`, with `made` allocations in round `at`.
-    fn rows(series: Series, at: usize, made: u64) -> String {
+    /// Which side runs first in a round: blocks of two rounds, ABBA then BAAB.
+    fn order(round: usize) -> &'static str {
+        if (round / 2 + round % 2).is_multiple_of(2) {
+            "GH"
+        } else {
+            "HG"
+        }
+    }
+
+    /// 100 rounds of `series`, with `made` allocations in round `at`. The
+    /// generated side takes `generated` per cent of the handwritten one.
+    fn timed(series: Series, at: usize, made: u64, generated: u64) -> String {
         let mut text = String::new();
-        for round in 0..31 {
+        for round in 0..100 {
             let held = if round == at { made } else { 0 };
-            let time = ((round + 1) * 100).to_string();
+            let hand = (round as u64 + 1) * 1_000_000;
             let row = [
                 series.0.to_string(),
                 round.to_string(),
+                order(round).to_string(),
                 series.1.to_string(),
                 series.2.to_string(),
-                time.clone(),
-                time,
+                (hand / 100 * generated).to_string(),
+                hand.to_string(),
                 held.to_string(),
                 "0".to_string(),
                 "7".to_string(),
@@ -218,6 +255,10 @@ mod tests {
             text.push('\n');
         }
         text
+    }
+
+    fn rows(series: Series, at: usize, made: u64) -> String {
+        timed(series, at, made, 100)
     }
 
     #[test]
@@ -244,6 +285,18 @@ mod tests {
     }
 
     #[test]
+    fn rounds_run_in_blocks_of_abba_and_baab_and_no_sample_is_too_short() {
+        let whole = rows(FILL, 0, 0);
+        let swapped = whole.replacen("\t1\tHG\t", "\t1\tGH\t", 1);
+        assert_eq!(parse(&swapped, &[FILL]), Err("a round out of order"));
+        let short = whole.replacen("\t1000000\t1000000\t", "\t999999\t1000000\t", 1);
+        assert_eq!(
+            parse(&short, &[FILL]),
+            Err("a sample shorter than a millisecond")
+        );
+    }
+
+    #[test]
     fn one_allocation_in_one_round_is_neither_lost_nor_rounded_away()
     -> Result<(), Box<dyn std::error::Error>> {
         let samples = parse(&rows(POLY, 17, 1), &[POLY])?;
@@ -254,9 +307,9 @@ mod tests {
         let held = allocations(samples.get("fill 10k").ok_or("no rows")?, 0);
         assert_eq!((held.sum, held.least, held.most), (200, 0, 200));
         let text = summary(&samples, &[FILL])?;
-        // 200 in one of 31 rounds, over 20 calls and 200 000 elements.
-        let per_call = 200.0 / 31.0 / 20.0;
-        let per_unit = 200.0 / 31.0 / 200_000.0;
+        // 200 in one of 100 rounds, over 200 calls and 2 000 000 elements.
+        let per_call = 200.0 / 100.0 / 200.0;
+        let per_unit = 200.0 / 100.0 / 2_000_000.0;
         let expected = [
             "per call ",
             &per_call.to_string(),
@@ -269,13 +322,27 @@ mod tests {
     }
 
     #[test]
-    fn the_percentiles_are_those_of_the_31_samples() {
-        let held: Vec<f64> = (1..=31).rev().map(f64::from).collect();
-        assert_eq!(distribution(&held), Some([16.0, 30.0, 31.0]));
+    fn the_percentiles_are_those_of_the_100_samples() {
+        let held: Vec<f64> = (1..=100).rev().map(f64::from).collect();
+        assert_eq!(distribution(&held), Some([50.0, 95.0, 99.0]));
         assert_eq!(distribution(held.get(1..).map_or(&[], |rows| rows)), None);
         let mut none = held.clone();
-        none.truncate(30);
+        none.truncate(99);
         none.push(f64::NAN);
         assert_eq!(distribution(&none), None);
+    }
+
+    #[test]
+    fn each_series_is_told_against_its_two_limits() -> Result<(), Box<dyn std::error::Error>> {
+        for (generated, verdict) in [
+            (100, "p50 within 1.05, p95 within 1.10"),
+            (106, "p50 over 1.05, p95 within 1.10"),
+            (111, "p50 over 1.05, p95 over 1.10"),
+        ] {
+            let samples = parse(&timed(FILL, 0, 0, generated), &[FILL])?;
+            let text = summary(&samples, &[FILL])?;
+            assert!(text.contains(verdict), "{text}");
+        }
+        Ok(())
     }
 }

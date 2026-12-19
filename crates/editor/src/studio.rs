@@ -1,4 +1,5 @@
 mod assist;
+mod authoring;
 mod build;
 mod commands;
 mod declare;
@@ -88,6 +89,7 @@ pub enum FrameAction {
 
 #[derive(Clone, Debug)]
 pub enum Message {
+    Authoring(authoring::Msg),
     Build(build::Msg),
     Run(run::Msg),
     File(files::Action),
@@ -302,6 +304,7 @@ pub struct Studio {
     name_error: Option<GraphError>,
     status: &'static str,
     build: build::State,
+    authoring: authoring::State,
     run: run::State,
     explorer: bool,
     inspector: bool,
@@ -358,6 +361,7 @@ impl Studio {
             name_error: None,
             status: "Sample document · Godot disconnected",
             build: build::State::new(),
+            authoring: authoring::State::default(),
             run: run::State::new(),
             explorer: true,
             inspector: true,

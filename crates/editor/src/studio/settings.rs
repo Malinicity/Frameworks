@@ -268,6 +268,9 @@ impl Studio {
             self.status = "Preferences unchanged";
             return;
         }
+        if engine != self.prefs.engine {
+            self.authoring.forget();
+        }
         (self.prefs.engine, self.prefs.project) = (engine, project);
         self.build.epoch = self.build.epoch.wrapping_add(1);
         self.status = "Preferences saved · they apply to the next Build and Run";

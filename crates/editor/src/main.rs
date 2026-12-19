@@ -7,6 +7,15 @@ mod storage;
 mod studio;
 mod theme;
 
+// The compiler's own test documents, which the iteration is measured on. They
+// name `crate::support`, so they are declared at the root.
+#[cfg(test)]
+#[path = "../../compiler/tests/cases/corpus.rs"]
+mod corpus;
+#[cfg(test)]
+#[path = "../../compiler/tests/cases/support.rs"]
+mod support;
+
 fn main() -> iced::Result {
     iced::application(studio::App::new, studio::App::update, studio::App::view)
         .subscription(studio::App::subscription)

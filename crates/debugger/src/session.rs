@@ -19,6 +19,9 @@ mod traps;
 use traps::Trap;
 
 const DEBUG_ONLY_THIS_PROCESS: u32 = 0x2;
+/// Windows gives a process started by a debugger its debugging heap, under which
+/// the engine took seconds longer to start. This variable keeps the normal one.
+const NORMAL_HEAP: (&str, &str) = ("_NO_DEBUG_HEAP", "1");
 const TRAP: u32 = 0x100;
 const INT3: u8 = 0xcc;
 const RSP: u32 = 335;
@@ -77,6 +80,7 @@ impl Session {
         let child = Command::new(&launch.program)
             .args(&launch.arguments)
             .creation_flags(DEBUG_ONLY_THIS_PROCESS)
+            .env(NORMAL_HEAP.0, NORMAL_HEAP.1)
             .stdin(Stdio::null())
             .stdout(log.try_clone()?)
             .stderr(log)

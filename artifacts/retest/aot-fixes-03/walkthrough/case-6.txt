@@ -1,0 +1,12 @@
+Case 6: Branch and Switch, breakpoints on the heads and on every body
+
+The game calls each function with true and then false. Eight stops, in order,
+each showing its own node, and no other stop:
+  pick   Branch             functions.rs:10
+  pick   Print TAKEN_TRUE   functions.rs:12
+  route  Switch             functions.rs:44
+  route  Print WENT_LEFT    functions.rs:47
+  pick   Branch             functions.rs:10
+  pick   Print TAKEN_FALSE  functions.rs:17
+  route  Switch             functions.rs:44
+  route  Print WENT_RIGHT   functions.rs:52

@@ -1,0 +1,133 @@
+headless game, outside the protocol: a reference
+large debug · 63 graphs, 6458 nodes, 61 functions
+large debug cold
+  n 1, built by Cargo 1
+  activate p50 248 ms, p95 248 ms
+  capture p50 1 ms, p95 1 ms
+  cargo p50 48487 ms, p95 48487 ms
+  compile p50 178 ms, p95 178 ms
+  edit p50 0 ms, p95 0 ms
+  install p50 107 ms, p95 107 ms
+  launch p50 4 ms, p95 4 ms
+  prepare p50 1912 ms, p95 1912 ms
+  proof p50 678 ms, p95 678 ms
+  total p50 52234 ms, p95 52234 ms
+  work p50 51260 ms, p95 51260 ms
+large debug logic
+  n 5, built by Cargo 5
+  activate p50 374 ms, p95 390 ms
+  capture p50 0 ms, p95 1 ms
+  cargo p50 2988 ms, p95 3431 ms
+  compile p50 190 ms, p95 196 ms
+  edit p50 0 ms, p95 0 ms
+  install p50 110 ms, p95 115 ms
+  launch p50 4 ms, p95 6 ms
+  prepare p50 195 ms, p95 207 ms
+  proof p50 597 ms, p95 665 ms
+  total p50 5165 ms, p95 5538 ms
+  work p50 4021 ms, p95 4436 ms
+large debug structural
+  n 5, built by Cargo 5
+  activate p50 396 ms, p95 525 ms
+  capture p50 0 ms, p95 1 ms
+  cargo p50 2966 ms, p95 3002 ms
+  compile p50 179 ms, p95 194 ms
+  edit p50 100 ms, p95 101 ms
+  install p50 113 ms, p95 147 ms
+  launch p50 5 ms, p95 5 ms
+  prepare p50 187 ms, p95 224 ms
+  proof p50 678 ms, p95 696 ms
+  total p50 5130 ms, p95 5148 ms
+  work p50 3992 ms, p95 4064 ms
+large debug none
+  n 1, built by Cargo 0
+  activate p50 378 ms, p95 378 ms
+  capture p50 1 ms, p95 1 ms
+  cargo p50 N/A ms, p95 N/A ms
+  compile p50 176 ms, p95 176 ms
+  edit p50 0 ms, p95 0 ms
+  install p50 91 ms, p95 91 ms
+  launch p50 4 ms, p95 4 ms
+  prepare p50 253 ms, p95 253 ms
+  proof p50 205 ms, p95 205 ms
+  total p50 1693 ms, p95 1693 ms
+  work p50 637 ms, p95 637 ms
+large debug layout
+  n 1, built by Cargo 0
+  activate p50 368 ms, p95 368 ms
+  capture p50 1 ms, p95 1 ms
+  cargo p50 N/A ms, p95 N/A ms
+  compile p50 178 ms, p95 178 ms
+  edit p50 0 ms, p95 0 ms
+  install p50 90 ms, p95 90 ms
+  launch p50 4 ms, p95 4 ms
+  prepare p50 283 ms, p95 283 ms
+  proof p50 184 ms, p95 184 ms
+  total p50 1686 ms, p95 1686 ms
+  work p50 648 ms, p95 648 ms
+medium release · 63 graphs, 2361 nodes, 61 functions
+medium release cold
+  n 1, built by Cargo 1
+  activate p50 169 ms, p95 169 ms
+  capture p50 0 ms, p95 0 ms
+  cargo p50 81586 ms, p95 81586 ms
+  compile p50 154 ms, p95 154 ms
+  edit p50 0 ms, p95 0 ms
+  install p50 36 ms, p95 36 ms
+  launch p50 1 ms, p95 1 ms
+  prepare p50 180 ms, p95 180 ms
+  proof p50 368 ms, p95 368 ms
+  total p50 83079 ms, p95 83079 ms
+  work p50 82292 ms, p95 82292 ms
+medium release logic
+  n 5, built by Cargo 5
+  activate p50 177 ms, p95 186 ms
+  capture p50 0 ms, p95 0 ms
+  cargo p50 7803 ms, p95 8124 ms
+  compile p50 163 ms, p95 174 ms
+  edit p50 0 ms, p95 0 ms
+  install p50 44 ms, p95 47 ms
+  launch p50 1 ms, p95 1 ms
+  prepare p50 191 ms, p95 196 ms
+  proof p50 367 ms, p95 376 ms
+  total p50 9326 ms, p95 9678 ms
+  work p50 8531 ms, p95 8870 ms
+medium release structural
+  n 5, built by Cargo 5
+  activate p50 176 ms, p95 184 ms
+  capture p50 0 ms, p95 1 ms
+  cargo p50 7319 ms, p95 8376 ms
+  compile p50 161 ms, p95 168 ms
+  edit p50 59 ms, p95 65 ms
+  install p50 39 ms, p95 40 ms
+  launch p50 1 ms, p95 1 ms
+  prepare p50 195 ms, p95 197 ms
+  proof p50 362 ms, p95 446 ms
+  total p50 8842 ms, p95 10011 ms
+  work p50 8032 ms, p95 9175 ms
+medium release none
+  n 1, built by Cargo 0
+  activate p50 173 ms, p95 173 ms
+  capture p50 0 ms, p95 0 ms
+  cargo p50 N/A ms, p95 N/A ms
+  compile p50 155 ms, p95 155 ms
+  edit p50 0 ms, p95 0 ms
+  install p50 27 ms, p95 27 ms
+  launch p50 1 ms, p95 1 ms
+  prepare p50 185 ms, p95 185 ms
+  proof p50 185 ms, p95 185 ms
+  total p50 1326 ms, p95 1326 ms
+  work p50 529 ms, p95 529 ms
+medium release layout
+  n 1, built by Cargo 0
+  activate p50 183 ms, p95 183 ms
+  capture p50 1 ms, p95 1 ms
+  cargo p50 N/A ms, p95 N/A ms
+  compile p50 159 ms, p95 159 ms
+  edit p50 0 ms, p95 0 ms
+  install p50 28 ms, p95 28 ms
+  launch p50 1 ms, p95 1 ms
+  prepare p50 194 ms, p95 194 ms
+  proof p50 217 ms, p95 217 ms
+  total p50 1367 ms, p95 1367 ms
+  work p50 574 ms, p95 574 ms

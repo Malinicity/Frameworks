@@ -1,0 +1,16 @@
+Closing gates (order section 11): one run of each on the final tree, authorized by the owner, 2026-12-18.
+Base revision 54a70511328a71562d3e04f4dc43b836a6ce9d58; sources 0e989bc1e4d6506ad422e38ba6e4197f2bdc07fde054b35bc9fe7ce177e90f1b (how it is computed: Editor_Retest.md).
+rustc 1.100.1 (20ddd0171 2026-11-25); engine 4.8 named by GDRUST_GODOT_BIN.
+
+fmt-check exit=0 seconds=1
+diff-check exit=0 seconds=1
+visual exit=0 seconds=21
+lint exit=0 seconds=2
+build exit=0 seconds=4
+test exit=0 seconds=276
+
+Commands: cargo fmt --all -- --check; git diff --check; cargo xtask visual (GDRUST_GODOT_BIN removed for that process);
+cargo lint; cargo build --locked -p editor; cargo test --locked --workspace --all-features --no-fail-fast.
+Tests: 39 targets, 1080 passed, 0 failed, 2 ignored.
+FRAMEWORKS_LINT_PASS (native tests NOT_RUN)
+FRAMEWORKS_VISUAL_VERIFY_PASS (Godot, GUI and export NOT_RUN)

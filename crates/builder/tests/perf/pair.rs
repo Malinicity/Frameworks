@@ -3,7 +3,7 @@
 //! that fails is never counted as a fast one.
 //!
 //! One line per series and round on standard output, tab separated:
-//! name, round, calls, units, generated ns, handwritten ns, generated
+//! name, round, order, calls, units, generated ns, handwritten ns, generated
 //! allocations, handwritten allocations, generated result, handwritten result.
 
 mod hand;
@@ -40,12 +40,14 @@ static COUNTER: Counting = Counting;
 unsafe extern "system" {
     fn GetCurrentThread() -> isize;
     fn SetThreadAffinityMask(thread: isize, mask: usize) -> usize;
+    fn GetCurrentProcessorNumber() -> u32;
 }
 
 /// Keeps both sides of every pair on one logical processor. A processor with
 /// cores of two kinds times the same code twice as long on one as on the
 /// other, so a migration between two samples would read as a difference
-/// between the sides. `FRAMEWORKS_PERF_PROCESSOR` names another one.
+/// between the sides. `FRAMEWORKS_PERF_PROCESSOR` names another one. That the
+/// thread runs there afterwards is checked and told, not assumed.
 fn pin() -> Result<(), &'static str> {
     let processor: u32 = match std::env::var("FRAMEWORKS_PERF_PROCESSOR") {
         Ok(text) => text.parse().map_err(|_| "not a processor number")?,
@@ -55,18 +57,23 @@ fn pin() -> Result<(), &'static str> {
     if unsafe { SetThreadAffinityMask(GetCurrentThread(), mask) } == 0 {
         return Err("no such processor");
     }
+    if unsafe { GetCurrentProcessorNumber() } != processor {
+        return Err("the thread did not move to the processor");
+    }
+    let mut out = std::io::stderr().lock();
+    writeln!(out, "PROCESSOR\t{processor}").map_err(|_| "no standard error")?;
     Ok(())
 }
 
 const SMALL: i64 = 1_000;
 const LARGE: i64 = 10_000;
 /// Repetitions per sample, so that a sample lasts long enough to be timed.
-const SMALL_RUNS: i64 = 200;
-const LARGE_RUNS: i64 = 20;
+const SMALL_RUNS: i64 = 2_000;
+const LARGE_RUNS: i64 = 200;
 const POLY_CALLS: i64 = 4_000_000;
 const COUNT_RUNS: i64 = 16;
 const COUNT_TO: i64 = 1_000_000;
-const SAMPLES: usize = 31;
+const SAMPLES: usize = 100;
 
 type Work = fn() -> Result<u64, &'static str>;
 
@@ -300,8 +307,14 @@ fn pair(series: &Series) -> Result<(), &'static str> {
     }
     let mut rows = Vec::with_capacity(SAMPLES);
     for round in 0..SAMPLES {
-        // Alternate which side runs first so neither one owns the warm cache.
-        let (g, h) = if round % 2 == 0 {
+        // Blocks of two rounds, ABBA then BAAB, so that neither side owns the
+        // warm cache nor the drift of the clock.
+        let order = if (round / 2 + round % 2).is_multiple_of(2) {
+            "GH"
+        } else {
+            "HG"
+        };
+        let (g, h) = if order == "GH" {
             (once(generated)?, once(hand)?)
         } else {
             let h = once(hand)?;
@@ -310,13 +323,13 @@ fn pair(series: &Series) -> Result<(), &'static str> {
         if g.result != h.result {
             return Err("round mismatch");
         }
-        rows.push((round, g, h));
+        rows.push((round, order, g, h));
     }
     let mut out = std::io::stdout().lock();
-    for (round, g, h) in rows {
+    for (round, order, g, h) in rows {
         writeln!(
             out,
-            "{}\t{round}\t{calls}\t{units}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "{}\t{round}\t{order}\t{calls}\t{units}\t{}\t{}\t{}\t{}\t{}\t{}",
             series.name, g.nanos, h.nanos, g.allocations, h.allocations, g.result, h.result
         )
         .map_err(|_| "sample write failed")?;

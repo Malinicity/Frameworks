@@ -1,5 +1,6 @@
 //! Modal surfaces for file decisions, drawn inside the editor window.
 
+mod authoring;
 mod documents;
 mod graphs;
 mod merge;
@@ -117,7 +118,7 @@ impl Studio {
             Dialog::Merge(review) => merge::review(review, buttons),
             Dialog::Connect(list) => graphs::connections(list, buttons),
             Dialog::GraphName(form) => graphs::name_form(form),
-            Dialog::Settings(form) => settings::preferences(form),
+            Dialog::Settings(form) => settings::preferences(form, &self.authoring),
             Dialog::DeleteGraph { tab } => self.deletion(*tab, buttons),
             Dialog::Impact { plan, .. } => graphs::impact(plan.impact(), buttons),
             Dialog::Notice {

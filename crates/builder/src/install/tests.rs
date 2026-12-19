@@ -22,9 +22,14 @@ const STEPS: [Step; 6] = [
 
 fn fresh(name: &str) -> io::Result<PathBuf> {
     let base = std::env::temp_dir().join(["frameworks-install-", name].concat());
-    let root = crate::paths::sibling(&base)?;
-    fs::create_dir(&root)?;
-    Ok(root)
+    loop {
+        let root = crate::paths::sibling(&base)?;
+        match fs::create_dir(&root) {
+            // Left by an ended process that had this process id.
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            made => return made.map(|()| root),
+        }
+    }
 }
 
 /// A directory shaped like a published generation, without a compiler.
