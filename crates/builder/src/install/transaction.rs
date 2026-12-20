@@ -195,10 +195,15 @@ impl Target {
         let installed = version.join(library);
         let reused = if paths::present(&version)? {
             paths::ordinary(&version, true)?;
-            let mut entries = fs::read_dir(&version)?;
-            let only = entries.next().transpose()?;
-            let alone = only.is_some_and(|e| e.file_name() == *library) && entries.next().is_none();
-            if !alone || !self.holds(&record.slot())? {
+            // The editor of Godot loads a library from a copy beside it, which
+            // stays while it runs and after it is ended.
+            let copy = ["~", library].concat();
+            let mut ours = true;
+            for entry in fs::read_dir(&version)? {
+                let name = entry?.file_name();
+                ours &= name == *library || name == *copy;
+            }
+            if !ours || !self.holds(&record.slot())? {
                 return Err(io::Error::other(
                     "the version directory holds something else",
                 ));

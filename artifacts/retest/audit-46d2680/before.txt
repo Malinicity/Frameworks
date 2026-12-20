@@ -1,0 +1,8 @@
+relative include and relative entry, before (tool test on d4b5dc5 with the new cases):
+missing `WRITTEN res://glow.gdshader has a relative reference to common.gdshaderinc` in:
+WRITTEN
+WRITTEN
+WRITTEN
+
+an engine copy beside the library, before:
+install::tests::copies::a_copy_the_engine_made_of_the_library_does_not_stop_an_installation FAILED

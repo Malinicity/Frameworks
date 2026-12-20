@@ -147,6 +147,16 @@ func _outgoing_paths(history):
 	var expanded = tools._expand(absolute)
 	if not denied.why.is_empty() and same.why == "" and expanded.why == "":
 		print("OUTGOING CONTROLS PASS")
+	# The engine also reads an include of a shader and an entry of a text
+	# resource from the folder of the file that writes them.
+	_write("res://common.gdshaderinc", "float half(float x) { return x * 0.5; }\n")
+	_write("res://glow.gdshader", "shader_type canvas_item;\n#include \"common.gdshaderinc\"\n")
+	_write("res://close.tres", "[gd_resource type=\"Resource\" format=3]\n\n[ext_resource type=\"Gradient\" path=\"thing.tres\" id=\"1\"]\n\n[resource]\n")
+	for file in ["glow.gdshader", "close.tres", "common.gdshaderinc"]:
+		print("WRITTEN ", tools._expand([["move", "res://" + file, "res://kept/" + file]]).why)
+	for file in ["common.gdshaderinc", "glow.gdshader", "close.tres"]:
+		DirAccess.remove_absolute("res://" + file)
+		DirAccess.remove_absolute("res://" + file + ".uid")
 	# Looked at again when it is applied, and when it is undone.
 	var plan = {"why": "", "title": "Absolute", "chosen": null, "changes": absolute, "moves": expanded.rows}
 	_write("res://absolute.gd", relative)
@@ -398,6 +408,9 @@ fn the_editor_shows_applies_and_undoes_what_a_tool_plans() -> Outcome {
             "OUTGOING res://moving.gd has a relative reference to thing.tres",
             "UNMOVED truetrue false true",
             "OUTGOING CONTROLS PASS",
+            "WRITTEN res://glow.gdshader has a relative reference to common.gdshaderinc",
+            "WRITTEN res://close.tres has a relative reference to thing.tres",
+            "WRITTEN res://glow.gdshader refers to res://common.gdshaderinc",
             "EDITED 'res://absolute.gd has a relative reference to thing.tres",
             "truefalse true",
             "MOVED '' falsetrue",

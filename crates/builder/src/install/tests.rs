@@ -10,6 +10,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+mod copies;
+
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 const STEPS: [Step; 6] = [

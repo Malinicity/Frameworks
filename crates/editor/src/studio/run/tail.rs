@@ -132,7 +132,7 @@ impl Studio {
 mod tests {
     use super::*;
     use crate::studio::Message;
-    use crate::studio::run::Msg;
+    use crate::studio::run::{Msg, NOT_STARTED, PREPARING, Standing};
     use std::io::Write;
 
     fn texts(printed: &Printed) -> Vec<&str> {
@@ -169,6 +169,28 @@ mod tests {
             printed.push(b"line");
         }
         assert_eq!((printed.lines.len(), printed.skipped), (KEPT, 3));
+    }
+
+    #[test]
+    fn a_run_says_its_game_started_only_once_the_game_prints()
+    -> Result<(), visual::graph::GraphError> {
+        let mut studio = Studio::new()?;
+        let token = studio.run.token;
+        let mut printed = Printed::default();
+        printed.push(b"ready");
+        (studio.status, studio.run.held) = (PREPARING, Some("started"));
+        let _ = studio.update(Message::Run(Msg::Printed(token, printed.clone())));
+        assert_eq!((studio.status, studio.run.held), ("started", None));
+        // A status said meanwhile stays.
+        (studio.status, studio.run.held) = ("paused", Some("started"));
+        let _ = studio.update(Message::Run(Msg::Printed(token, printed)));
+        assert_eq!(studio.status, "paused");
+        // Stopped before it, no game is said to have been ended.
+        studio.run.standing = Standing::Running;
+        studio.run.held = Some("started");
+        let _ = studio.update(Message::Run(Msg::Stop));
+        assert_eq!(studio.status, NOT_STARTED);
+        Ok(())
     }
 
     #[test]

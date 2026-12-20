@@ -327,6 +327,16 @@ fn a_completion_record_of_another_is_neither_trusted_nor_replaced() -> Outcome {
 
 #[cfg(windows)]
 #[test]
+fn an_import_stopped_before_it_starts_launches_nothing() -> Outcome {
+    let root = folder("import-stopped-before")?;
+    let engine = engine(&root, COUNTED)?;
+    let result = super::import(&engine, &root, &AtomicBool::new(true));
+    assert!(matches!(&result, Err(error) if error.kind() == ErrorKind::Interrupted));
+    assert!(!root.join("tries").exists());
+    Ok(())
+}
+
+#[test]
 fn stopping_an_import_does_not_start_another_process() -> Outcome {
     let root = folder("import-stopped-in-flight")?;
     let held = [COUNTED, PREPARED, ":hold\r\ngoto hold\r\n"].concat();

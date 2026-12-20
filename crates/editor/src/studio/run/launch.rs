@@ -2,7 +2,7 @@
 
 use super::sites::Sites;
 use super::worker::{Command, Handle};
-use super::{Msg, project, tail};
+use super::{Msg, PREPARING, project, tail};
 use crate::studio::build::{Destination, End, Library, Line, Timed};
 use crate::studio::{Message, Studio};
 use builder::Level;
@@ -118,6 +118,7 @@ impl Studio {
         self.run.worker = Some(worker);
         self.run.built = Some(product.source.clone());
         self.run.stopped = None;
+        self.run.held = None;
         let follow = self.follow_log()?;
         if preview.is_some() {
             self.status = "Showing what the class makes · see Output";
@@ -130,8 +131,7 @@ impl Studio {
             };
             return Ok(Task::batch([follow, kept, self.ask(Command::Resume)]));
         }
-        self.status = match (debug, game) {
-            _ if unimported => "Running your project · Godot is preparing its files",
+        let started = match (debug, game) {
             (false, _) => "Running a release build · breakpoints need a debug build",
             (true, project::Game::Preview(_)) => "Showing what the class makes · see Output",
             (true, project::Game::Own(_)) => "Running your project · its main scene was started",
@@ -139,6 +139,8 @@ impl Studio {
                 "Running the sandbox · choose your project in File > Preferences to run it instead"
             }
         };
+        self.run.held = unimported.then_some(started);
+        self.status = if unimported { PREPARING } else { started };
         Ok(Task::batch([follow, self.ask(Command::Resume)]))
     }
 

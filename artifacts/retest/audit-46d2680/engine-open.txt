@@ -1,0 +1,7 @@
+Godot 4.8, project of a copy of Aleteo, same sources compiled again each time.
+
+new binary, Godot's editor closed                  The project has generation 3
+Godot's editor open: frameworks_generated holds    d2ee65fc4b6918b2-3/~frameworks_game_3.dll
+binary of d4b5dc5, Godot's editor open             the version directory holds something else
+new binary, Godot's editor open                    The project has generation 3
+after ending Godot, the copy is still there        d2ee65fc4b6918b2-3/~frameworks_game_3.dll

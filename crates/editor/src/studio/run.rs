@@ -94,7 +94,13 @@ pub struct State {
     ended: Arc<AtomicBool>,
     /// The class the next run shows instead of the game.
     preview: Option<String>,
+    /// What the status says once the game prints: it does not start while
+    /// Godot prepares the files of its project.
+    held: Option<&'static str>,
 }
+
+const PREPARING: &str = "Running your project · Godot is preparing its files";
+const NOT_STARTED: &str = "Stopped · the game had not started";
 
 /// More than this many are not a list anyone chooses from.
 const INSTANCES: usize = 24;
@@ -114,6 +120,7 @@ impl State {
             live: VecDeque::new(),
             ended: Arc::default(),
             preview: None,
+            held: None,
         }
     }
 
@@ -244,8 +251,15 @@ impl Studio {
                 }
                 if self.run.active() {
                     self.run.end();
-                    self.status = "Stopped · the game was ended · see Output";
-                    self.said("The game was stopped");
+                    let (status, note) = match self.run.held.take() {
+                        Some(_) => (NOT_STARTED, "The run was stopped before the game started"),
+                        None => (
+                            "Stopped · the game was ended · see Output",
+                            "The game was stopped",
+                        ),
+                    };
+                    self.status = status;
+                    self.said(note);
                 }
                 Task::none()
             }
@@ -278,6 +292,10 @@ impl Studio {
             }
             Msg::Printed(token, printed) => {
                 if token == self.run.token {
+                    let held = self.run.held.take();
+                    if let Some(status) = held.filter(|_| self.status == PREPARING) {
+                        self.status = status;
+                    }
                     self.printed(printed);
                 }
                 Task::none()

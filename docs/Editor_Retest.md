@@ -3556,3 +3556,37 @@ was released. The tests and the real import above cover that path.
 plays, as the line of the earlier build did: it is set once, when the Run starts.
 
 Q07 is not resolved by this lot. Nothing was committed or pushed.
+
+## Audit of 46d2680 and the Stop button by hand (2026-12-19)
+
+Base `d4b5dc5`, the owner's commit of the lot above. The audit
+`Frameworks_Auditoria_Forense_46d2680.md` asks for the same Q01-Q06; contrasting it and driving the
+editor by hand found four more things. Evidence in `artifacts/retest/audit-46d2680/`.
+
+| Found | Cause | Correction | Test |
+|---|---|---|---|
+| Moving a `.gdshader` with a relative `#include`, or a `.tres`/`.tscn` with a relative `ext_resource`, broke it | Only scripts were checked (Q01) | The relative paths of each of these kinds are checked | `the_editor_shows_applies_and_undoes_what_a_tool_plans` |
+| Moving a `.gdshaderinc` that a shader includes by a relative path was allowed, and broke the shader | Older than this lot: references were read relative only in scripts, and Godot reports no dependencies for a shader | The same reader serves both directions | same test |
+| After Stop during an import, the next Run failed: `the version directory holds something else`. So did a Run of unchanged sources with Godot's editor open | Godot loads a library in its editor from a copy `~name.dll` beside it, held while it runs and left when it is ended | The installation accepts that one copy of its own library, and leaves it | `install::tests::copies` |
+| The status kept saying Godot was preparing files while the game played, and a Stop during the preparation said the game had been ended | The status was set once, at launch | It changes when the game first prints; a Stop before that says the game had not started | `a_run_says_its_game_started_only_once_the_game_prints` |
+
+The audit also asks for a test that a Run already stopped launches nothing:
+`an_import_stopped_before_it_starts_launches_nothing`, which passed as the code was.
+
+**By hand** (`by-hand.txt`): Stop during the import, the second Run that imports and the third that
+does not, and an export over a foreign and over an abandoned lock. The Godot editor moves of the
+audit's manual list are covered by the tool test in the real editor, not by hand.
+
+**Not covered.** A 3D model that names files beside it (`.gltf`, `.obj`) is not looked into before
+a tool moves it. The audit's Q07 (intermittent installation error on Windows) was left out by the
+owner and is not investigated.
+
+**Gate** (`gate-and-sandbox.txt`). `cargo xtask export --templates target/templates`: pass, 1364
+passed, 0 failed, 8 ignored, 362 s. `cargo build --locked -p editor` and `git diff --check` pass.
+Tested tree `e68b1406def9edf623f908735d36601ad87bc80a`: `d4b5dc5` with the sources and README of these corrections.
+
+**Sandbox.** Redeployed to `OpenRPG\Frameworks` (crates identical). Combat check 42 ok and the 5
+expected failures, `blow(50)=150.0`, debug and release exports run, the Aleteo copy compiles with
+its 3 FW0038 warnings, and the files of the game are unchanged.
+
+Nothing of these corrections was committed or pushed.

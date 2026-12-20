@@ -9,8 +9,14 @@ const NAMING: PackedStringArray = [
 ]
 const BINARY: PackedStringArray = ["res", "scn"]
 const DEEPEST := 32
-# What a script loads by a path written from its own folder.
+# What a file of each kind names by a path written from its own folder.
 const LOADS := "(?:\\bload|preload|extends)\\s*\\(?\\s*[\"']([^\"']+)[\"']"
+const INCLUDES := "#include\\s+\"([^\"]+)\""
+const ENTRIES := "\\[ext_resource\\s[^\\]]*?\\bpath=\"([^\"]+)\""
+const WRITTEN := {
+	"gd": LOADS, "gdshader": INCLUDES, "gdshaderinc": INCLUDES,
+	"tres": ENTRIES, "tscn": ENTRIES,
+}
 const DOCK := ". Move it in the FileSystem dock of Godot, which updates what refers to it"
 
 # Why the files cannot move, or nothing when no other file names them, by path
@@ -63,9 +69,8 @@ static func _naming(file: String, wanted: Dictionary) -> String:
 	var read := PackedStringArray()
 	if ResourceLoader.exists(file):
 		read = ResourceLoader.get_dependencies(file)
-	if file.get_extension().to_lower() == "gd":
-		for path in relative_loads(text):
-			read.append(file.get_base_dir().path_join(path).simplify_path())
+	for path in relative_paths(file, text):
+		read.append(file.get_base_dir().path_join(path).simplify_path())
 	for from: String in wanted:
 		if from == file:
 			continue
@@ -77,17 +82,20 @@ static func _naming(file: String, wanted: Dictionary) -> String:
 	return ""
 
 # The same literal paths used to look for references to another file.
-static func relative_loads(text: String) -> PackedStringArray:
+static func relative_paths(file: String, text: String) -> PackedStringArray:
 	var paths := PackedStringArray()
-	for found in RegEx.create_from_string(LOADS).search_all(text):
+	var written: String = WRITTEN.get(file.get_extension().to_lower(), "")
+	if written.is_empty():
+		return paths
+	for found in RegEx.create_from_string(written).search_all(text):
 		var path := found.get_string(1)
 		if not "://" in path and not path.is_absolute_path():
 			paths.append(path)
 	return paths
 
-# A script's own relative loads must still mean the same thing after a move.
+# The relative paths of a file must still mean the same thing after it moves.
 static func relocation(from: String, to: String) -> String:
-	if from.get_extension().to_lower() != "gd":
+	if not from.get_extension().to_lower() in WRITTEN:
 		return ""
 	var before := from.get_base_dir()
 	var after := to.get_base_dir()
@@ -98,7 +106,7 @@ static func relocation(from: String, to: String) -> String:
 		return "Not read, so nothing moves: " + from
 	var text := opened.get_as_text()
 	opened.close()
-	for path in relative_loads(text):
+	for path in relative_paths(from, text):
 		if before.path_join(path).simplify_path() != after.path_join(path).simplify_path():
 			return from + " has a relative reference to " + path + DOCK
 	return ""

@@ -1,0 +1,10 @@
+Editor on screen, copy of Aleteo without .godot and with 6000 extra pictures.
+
+Run, then Stop during the import   imported stopped at 3995 files and stayed; no record; no Godot process
+Run again (build of d4b5dc5)       Built - installation failed: the version directory holds something else
+Run again (after the correction)   imported 12137 files; record written 23:19:55; the game opened
+Run a third time                   no --import process; record unchanged; the game opened
+
+Export from the command line into a folder with a file of the lock's name:
+  foreign bytes                    refused "Not a Frameworks export lock; left unchanged"; bytes kept
+  signature of an ended export     exported; the lock is gone
