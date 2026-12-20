@@ -14,6 +14,8 @@ const LOCK: &str = "lock";
 const PENDING: &str = "pending";
 pub(super) const PREVIOUS: &str = "previous";
 const PREVIOUS_NEXT: &str = "previous-next";
+/// The previous one of before, held while its place is taken.
+const PREVIOUS_OLD: &str = "previous-old";
 
 /// A path that is not a file of the player.
 fn outside() -> io::Error {
@@ -205,8 +207,17 @@ pub(super) fn slot(parent: &Path, target: &Path, create: bool) -> io::Result<Opt
     }))
 }
 
+/// Another name for what `from` holds, or a copy where the disk has no links.
+fn kept(from: &Path, to: &Path, most: u64) -> io::Result<()> {
+    if fs::hard_link(from, to).is_ok() {
+        return Ok(());
+    }
+    let held = bounded(from, most)?.ok_or_else(|| io::Error::other("the save went"))?;
+    write_new(to, &held)
+}
+
 /// Put `bytes` at `target`. With `rotate`, what is there is first kept as the
-/// previous one of the slot. A failure leaves `target` as it was.
+/// previous one of the slot. A failure leaves both as they were.
 pub(super) fn publish(
     target: &Path,
     slot: &Slot,
@@ -217,8 +228,9 @@ pub(super) fn publish(
     let next = slot.dir.join(PENDING);
     let previous = slot.dir.join(PREVIOUS);
     let previous_next = slot.dir.join(PREVIOUS_NEXT);
+    let older = slot.dir.join(PREVIOUS_OLD);
     // What a writer that ended part way left is its slot's to remove.
-    for left in [&next, &previous_next] {
+    for left in [&next, &previous_next, &older] {
         if ordinary(left)? {
             fs::remove_file(left)?;
         }
@@ -227,16 +239,28 @@ pub(super) fn publish(
     if bounded(&next, most)?.as_deref() != Some(bytes) {
         return Err(io::Error::other("the save did not keep what was written"));
     }
-    if rotate && ordinary(target)? {
+    let rotated = rotate && ordinary(target)?;
+    if rotated {
         // The target stays until the new one is renamed over it.
-        if fs::hard_link(target, &previous_next).is_err() {
-            let before = bounded(target, most)?;
-            let before = before.ok_or_else(|| io::Error::other("the save went"))?;
-            write_new(&previous_next, &before)?;
+        kept(target, &previous_next, most)?;
+        if ordinary(&previous)? {
+            kept(&previous, &older, most)?;
         }
-        ordinary(&previous)?;
         fs::rename(&previous_next, &previous)?;
     }
-    ordinary(target)?;
-    fs::rename(&next, target)
+    let placed = ordinary(target).and_then(|_| fs::rename(&next, target));
+    if rotated && placed.is_err() {
+        // Nothing was replaced, so the previous one is the one of before.
+        if ordinary(&older)? {
+            fs::rename(&older, &previous)?;
+        } else {
+            fs::remove_file(&previous)?;
+        }
+    } else if rotated {
+        // The save stands: what cannot go now goes before the next one.
+        match fs::remove_file(&older) {
+            Ok(()) | Err(_) => {}
+        }
+    }
+    placed
 }

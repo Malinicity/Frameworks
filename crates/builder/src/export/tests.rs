@@ -1,4 +1,4 @@
-use super::place::{Staged, publish};
+use super::place::{Staged, publish, recover};
 use super::{ExportError, check};
 use std::cell::Cell;
 use std::ffi::OsStr;
@@ -32,7 +32,11 @@ fn exported(
     let mut stage = Staged::beside(target)?;
     let mut names = Vec::new();
     for (name, text) in files {
-        fs::write(stage.path.join(name), text)?;
+        let path = stage.path.join(name);
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        fs::write(path, text)?;
         names.push(PathBuf::from(name));
     }
     let to = (OsStr::new(EXE), replace);
@@ -212,5 +216,117 @@ fn a_game_holds_the_library_it_was_built_with_and_nothing_of_the_editor() -> Out
     check(&target, &files(&["plugin.dll"]), None)?;
     assert!(check(&target, &files(&["frameworks_game_1.dll"]), None).is_err());
     assert!(check(&target, &files(&["frameworks_tools_1.dll"]), None).is_err());
+    Ok(())
+}
+
+const BEFORE: [(&str, &str); 2] = [(EXE, "one"), (PCK, "data")];
+const AFTER: [(&str, &str); 3] = [(EXE, "two"), (PCK, "data"), ("more/notes.txt", "new")];
+
+/// An export that ends where it stands after `moves` moves, as a process that
+/// is killed does: nothing of it runs again.
+fn interrupted(target: &Path, moves: usize) -> bool {
+    let done = Cell::new(0);
+    let run = std::panic::AssertUnwindSafe(|| {
+        exported(target, true, &AFTER, &|_| {
+            done.set(done.get() + 1);
+            if done.get() == moves {
+                std::panic::resume_unwind(Box::new("killed"));
+            }
+            Ok(())
+        })
+    });
+    std::panic::catch_unwind(run).is_err()
+}
+
+/// What `target` holds: every name and, for a file, its text.
+fn held(target: &Path) -> Result<Vec<(String, Option<String>)>, std::io::Error> {
+    let found = names(target)?;
+    Ok(found
+        .into_iter()
+        .map(|name| {
+            let text = read(target, &name);
+            (name, text)
+        })
+        .collect())
+}
+
+#[test]
+fn an_export_cut_off_at_any_move_is_put_back_by_the_next() -> Outcome {
+    let mut moves = 1;
+    loop {
+        let target = folder("interrupted")?;
+        exported(&target, false, &BEFORE, &plain)?;
+        let before = held(&target)?;
+        if !interrupted(&target, moves) {
+            break;
+        }
+        recover(&target)?;
+        assert_eq!(held(&target)?, before, "cut after move {moves}");
+        exported(&target, true, &AFTER, &plain)?;
+        assert_eq!(read(&target, EXE).as_deref(), Some("two"));
+        moves += 1;
+    }
+    assert!(moves > 5, "only {moves} moves were cut");
+    Ok(())
+}
+
+#[test]
+fn an_export_that_is_still_running_is_left_alone() -> Outcome {
+    let target = folder("running")?;
+    exported(&target, false, &BEFORE, &plain)?;
+    let asked = Cell::new(0);
+    exported(&target, true, &AFTER, &|_| {
+        asked.set(asked.get() + 1);
+        recover(&target).map_err(|error| std::io::Error::other(error.to_string()))
+    })?;
+    assert!(asked.get() > 0);
+    assert_eq!(read(&target, EXE).as_deref(), Some("two"));
+    Ok(())
+}
+
+#[test]
+fn a_publication_that_fails_leaves_no_folder_it_made() -> Outcome {
+    let target = folder("folders")?;
+    exported(&target, false, &BEFORE, &plain)?;
+    let before = held(&target)?;
+    let failed = exported(
+        &target,
+        true,
+        &AFTER,
+        &|path| match path.ends_with("notes.txt") {
+            true => Err(std::io::Error::other("stopped here")),
+            false => Ok(()),
+        },
+    );
+    assert!(failed.is_err());
+    assert_eq!(held(&target)?, before);
+    // Nor the folder of a game that was never there.
+    let fresh = target.join("deeper").join("game");
+    let failed = exported(&fresh, false, &BEFORE, &|_| {
+        Err(std::io::Error::other("stopped here"))
+    });
+    assert!(failed.is_err());
+    assert_eq!(held(&target)?, before);
+    Ok(())
+}
+
+#[test]
+fn what_another_put_in_the_place_of_a_cut_off_export_is_told() -> Outcome {
+    let target = folder("taken")?;
+    exported(&target, false, &BEFORE, &plain)?;
+    // The program of before is aside and nothing is in its place yet.
+    assert!(interrupted(&target, 1));
+    fs::write(target.join(EXE), "mine")?;
+    let Err(ExportError::Refused(why)) = recover(&target) else {
+        return Err("it was not told".into());
+    };
+    assert_eq!(read(&target, EXE).as_deref(), Some("mine"));
+    let kept = why
+        .split("kept in ")
+        .nth(1)
+        .and_then(|rest| rest.split(". Take").next());
+    let kept = kept.ok_or("no folder is named")?;
+    let backup = Path::new(kept).join(".previous").join(EXE);
+    assert_eq!(fs::read_to_string(backup)?, "one");
     Ok(())
 }

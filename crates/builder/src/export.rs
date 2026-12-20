@@ -241,6 +241,13 @@ pub fn export_checked(
     {
         return Err(refused(&["The game is a program: its name ends in .exe"]));
     }
+    let target = order.output.parent();
+    let name = order.output.file_name();
+    let (target, name) = target
+        .zip(name)
+        .ok_or_else(|| refused(&["Choose a file to export to"]))?;
+    // An export into that folder that was cut off is put back first.
+    place::recover(target)?;
     if !order.replace && paths::present(&order.output)? {
         return Err(ExportError::Present(order.output.clone()));
     }
@@ -254,11 +261,6 @@ pub fn export_checked(
     if let Some(lack) = missing_template(&engine, profile, template) {
         return Err(ExportError::Lacks(vec![lack]));
     }
-    let target = order.output.parent();
-    let name = order.output.file_name();
-    let (target, name) = target
-        .zip(name)
-        .ok_or_else(|| refused(&["Choose a file to export to"]))?;
     still(false)?;
     let mut staged = Staged::beside(target)?;
     let mut command = Command::new(&engine.path);

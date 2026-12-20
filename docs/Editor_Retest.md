@@ -3312,3 +3312,30 @@ Evidence: `artifacts/retest/diagnostics/sandbox-*.txt`.
 **Not tried.** The marks, the jump, the hover text and the pins were seen in the editor of the
 original only. The ghost of a drag was not exercised by dragging. Flappy_Bird was not touched and
 has no new deployment.
+
+## Recovery of an export and of a save (reported by the owner, 2026-12-19)
+
+Base revision `23dd1a6`. Four risks found by reading the code. Each of the first three was
+reproduced by a test against that revision before it was corrected.
+
+| Risk | Reproduced | Cause | Correction |
+|---|---|---|---|
+| R01. An export killed while its files are moved | After one move `game.exe` was gone, and the next export only said files had changed | What had been done was kept in memory alone | A journal of the moves is written and synced in the stage before the first one, and locked while the export lives (`export/place/journal.rs`). The next export into the folder puts a cut-off one back with the `undo` there already was; one that still runs is left alone |
+| R02. A failed export left the folders it made | A new subfolder stayed | `undo` knew files only | The folders that did not exist are listed with the journal and removed while empty, as is the output folder an export had to make |
+| R03. A save that failed changed the previous one | The backup held the current save | The backup was replaced before the save was | The old backup is held aside until the save is in place and returns if it cannot be; where there was none, none is left |
+| R04. Duplicates in `Gathered::add` are searched one by one | Not a cost seen | — | Unchanged, as the report advises: 10,000 errors and 10,000 warnings were admitted in 92 ms |
+
+An export interrupted at each of its moves in turn leaves, after the recovery, the folder as it was
+before, and can be made again. When another file has taken the place of one that was set aside, it
+is not written over: the export refuses and names the folder that keeps the earlier one.
+
+**Limits.** An export cut off by an earlier version of Frameworks has no journal; its folder
+(`.frameworks-export.*.tmp`) keeps the earlier files and has to be read by hand. A cut-off export
+is put back when something is next exported into that folder, not before. Recovery was tried by
+unwinding out of the publication in a test, not by killing a process or cutting the power.
+
+**References.** Orchestrator (`311b31080523172f09e7e12b0a2957a994cfe9a0`): its export plugin only
+adds files to Godot's export (`orchestration_export_plugin.cpp`), so it publishes nothing of its
+own. Unreal's source answered 404 in this session and nothing of its behaviour is claimed. The
+contract is this project's: a failed export leaves the previous one, and a save replaced keeps the
+one of before (`docs/General_Language.md`).

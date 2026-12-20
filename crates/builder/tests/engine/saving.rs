@@ -375,6 +375,18 @@ fn a_file_of_the_player_is_replaced_whole_or_left() -> std::io::Result<()> {
     assert!(slot(&parent, &target, true).is_err());
     assert!(slot(&parent, &target, false).is_err());
     // What a writer that ended part way left goes.
+    // With no previous one yet, a save that fails makes none.
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let open = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&target)?;
+        assert!(publish(&target, &held, b"none", MOST, true).is_err());
+        drop(open);
+        assert!(!held.dir.join(PREVIOUS).exists());
+    }
     fs::write(held.dir.join("pending"), "half")?;
     publish(&target, &held, b"two", MOST, true)?;
     assert_eq!(fs::read(&target)?, b"two");
@@ -387,6 +399,10 @@ fn a_file_of_the_player_is_replaced_whole_or_left() -> std::io::Result<()> {
             .share_mode(1)
             .open(&target)?;
         assert!(publish(&target, &held, b"three", MOST, false).is_err());
+        // A save that fails leaves the previous one as it was, too.
+        assert!(publish(&target, &held, b"three", MOST, true).is_err());
+        assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"one");
+        assert_eq!(fs::read(&target)?, b"two");
         drop(open);
         assert_eq!(fs::read(&target)?, b"two");
         // Another way to write the name is the same file.

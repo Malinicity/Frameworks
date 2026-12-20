@@ -2,9 +2,14 @@
 //! Frameworks is known to have written are replaced, and either every file
 //! takes its place or all is as it was.
 
+mod journal;
+
+pub(super) use journal::recover;
+
 use super::{ExportError, LIBRARY, refused};
 use crate::{manifest, paths};
 use compiler::Fnv;
+use journal::Journal;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fs;
@@ -21,6 +26,7 @@ const RECORD_LIMIT: u64 = 16 << 20;
 pub(super) struct Staged {
     pub(super) path: PathBuf,
     retain: bool,
+    made: Vec<PathBuf>,
 }
 
 impl Drop for Staged {
@@ -30,18 +36,28 @@ impl Drop for Staged {
             match fs::remove_dir_all(&self.path) {
                 Ok(()) | Err(_) => {}
             }
+            // Only those still empty go: a folder that holds a game stays.
+            for folder in &self.made {
+                match fs::remove_dir(folder) {
+                    Ok(()) | Err(_) => {}
+                }
+            }
         }
     }
 }
 
 impl Staged {
     pub(super) fn beside(folder: &Path) -> Result<Self, ExportError> {
+        let made = folder.ancestors();
+        let made = made.take_while(|held| !held.as_os_str().is_empty() && !held.exists());
+        let made = made.map(Path::to_path_buf).collect();
         fs::create_dir_all(folder)?;
         let path = paths::sibling(&folder.join(RECORD))?;
         paths::create_dir(&path)?;
         Ok(Self {
             path,
             retain: false,
+            made,
         })
     }
 }
@@ -337,7 +353,7 @@ fn apply<'e>(
 
 /// Put back what `ledger` says was done. What cannot be is told, and its copy
 /// stays.
-fn undo(staged: &Path, target: &Path, ledger: &[Moved<'_>]) -> Vec<String> {
+fn undo(staged: &Path, target: &Path, ledger: &[Moved<'_>], made: &[PathBuf]) -> Vec<String> {
     let mut left = Vec::new();
     for held in ledger.iter().rev() {
         let to = target.join(&held.entry.relative);
@@ -356,6 +372,16 @@ fn undo(staged: &Path, target: &Path, ledger: &[Moved<'_>]) -> Vec<String> {
                 let kept = named(&backup);
                 left.push(["not restored: ", &name, " (kept at ", &kept, ")"].concat());
             }
+        }
+    }
+    for folder in made {
+        let path = target.join(folder);
+        match fs::remove_dir(&path) {
+            Ok(()) => {}
+            // Gone already, or it holds what another put there.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => {}
+            Err(_) => left.push(["not removed: ", &named(&path)].concat()),
         }
     }
     left
@@ -377,15 +403,19 @@ pub(super) fn publish(
         .ok_or_else(|| refused(&["Choose a file name that can be written down"]))?;
     let entries = plan(&stage.path, target, (output, replace), files)?;
     confirm(false)?;
+    let folders = journal::missing(target, &entries)?;
+    let mut journal = Journal::open(&stage.path, &entries, &folders)?;
     stage.retain = true;
     let mut ledger = Vec::new();
     let done = apply(&stage.path, target, &entries, &mut ledger, step);
-    let Err(why) = done.and_then(|()| confirm(true)) else {
+    let done = done.and_then(|()| confirm(true));
+    let Err(why) = done.and_then(|()| journal.close()) else {
         stage.retain = false;
         return Ok(());
     };
-    let left = undo(&stage.path, target, &ledger);
+    let left = undo(&stage.path, target, &ledger, &folders);
     if left.is_empty() {
+        journal.close()?;
         stage.retain = false;
         return Err(why);
     }
