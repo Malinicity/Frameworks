@@ -39,7 +39,7 @@ fn atom_ty(function: &Function, atom: Atom) -> Result<Ty, Refusal> {
     match atom {
         Atom::Int(_) => Ok(Ty::Int),
         Atom::Float(_) => Ok(Ty::Float),
-        Atom::Bool(_) => Ok(Ty::Bool),
+        Atom::Bool(_) | Atom::Development => Ok(Ty::Bool),
         Atom::Local(id) => local_ty(function, id),
     }
 }

@@ -181,7 +181,9 @@ impl Studio {
         }
         for (label, id) in declared {
             if contains_ascii(&label, &self.sought) {
-                let entry = flat_owned(label, act(Act::Select(id)), selected == Some(id));
+                let variable = symbols.variables.iter().any(|held| held.id == id);
+                let grab = variable.then(|| act(Act::Carry(id)));
+                let entry = flat_owned(label, act(Act::Select(id)), selected == Some(id), grab);
                 rows = rows.push(indented(entry));
             }
         }
@@ -191,7 +193,7 @@ impl Studio {
         if group == Group::Types {
             for (label, document, class) in self.importable() {
                 let import = act(Act::Import(document, class));
-                rows = rows.push(indented(flat_owned(label, import, false)));
+                rows = rows.push(indented(flat_owned(label, import, false, None)));
             }
         }
         rows.into()

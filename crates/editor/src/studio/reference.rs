@@ -14,6 +14,7 @@ pub(super) use scripts::Reading;
 
 use super::build::spawn;
 use super::{Message, Studio};
+use crate::storage::preferences::Favorite;
 use iced::Task;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -87,6 +88,8 @@ pub enum Msg {
     Engine,
     Cancel,
     Taken(u64, Result<Option<Shared>, String>),
+    /// Keep this entry of the palette at hand, or stop doing so.
+    Favorite(Favorite),
     /// Use what the palette shows at this place.
     Pick(usize),
     /// Show the palette with this typed in it.
@@ -286,6 +289,11 @@ impl Studio {
                 self.seek_palette();
                 return self.update(Message::FocusPalette);
             }
+            Msg::Favorite(entry) => {
+                self.prefs.favor(entry);
+                self.store_preferences();
+                self.seek_palette();
+            }
             Msg::Seek(text) => self.seek_offer(Some(text)),
             Msg::Leave => self.offer = None,
         }
@@ -308,14 +316,14 @@ impl Studio {
     /// Find again what the palette shows of the engine.
     pub(super) fn seek_palette(&mut self) {
         let found = match (self.reference.held(), self.authoring()) {
-            (Some(held), Some(authoring)) if !self.search.trim().is_empty() => {
+            (Some(held), Some(authoring)) => {
                 let seen = Seen {
                     symbols: authoring.symbols(),
                     writing: self.writing(),
                     inspected: self.declarations.selected(),
                     wire: None,
                 };
-                picks(held, &seen, &self.search)
+                answers_of(held, &seen, &self.search, &self.prefs.favorites)
             }
             _ => Vec::new(),
         };
@@ -371,4 +379,19 @@ impl Studio {
             Err(error) => self.status = error.message(),
         }
     }
+}
+
+/// What the palette shows of the engine: what answers `typed`, the favorites
+/// first, and only the favorites while nothing is typed.
+fn answers_of(held: &Held, seen: &Seen<'_>, typed: &str, favorites: &[Favorite]) -> Vec<Pick> {
+    if typed.trim().is_empty() {
+        let kept = favorites.iter().filter_map(|kept| {
+            let found = picks(held, seen, &kept.label);
+            found.into_iter().find(|pick| pick.favorite() == *kept)
+        });
+        return kept.collect();
+    }
+    let mut found = picks(held, seen, typed);
+    found.sort_by_key(|pick| !favorites.contains(&pick.favorite()));
+    found
 }

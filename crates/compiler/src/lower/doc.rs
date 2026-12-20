@@ -155,12 +155,18 @@ impl<'a> View<'a> {
             let node = graph.node(id);
             node.filter(|node| !node.properties().enabled)
         };
+        // What only a Debug build runs has no value a Release build can read.
+        let development = |id: NodeId| {
+            let node = graph.node(id);
+            node.is_some_and(|node| node.properties().development && node.properties().enabled)
+        };
+        let skipped = |id: NodeId| off(id).is_some() || development(id);
         let lost = graph
             .nodes()
-            .find(|node| off(node.id()).is_some() && node.is_step() && !node.is_passable());
-        let used = source
-            .iter()
-            .find(|(to, from)| off(from.0).is_some() && off(to.0).is_none());
+            .find(|node| skipped(node.id()) && node.is_step() && !node.is_passable());
+        let used = source.iter().find(|(to, from)| {
+            development(from.0) || (off(from.0).is_some() && off(to.0).is_none())
+        });
         if let Some(id) = lost.map(Node::id).or(used.map(|(_, from)| from.0)) {
             return Err(id);
         }

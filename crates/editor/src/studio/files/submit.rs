@@ -1,5 +1,7 @@
 //! Accepting the file chooser: admitting an opened document or a save target.
 
+mod template;
+
 use super::{Action, Dialog, Purpose};
 use crate::storage::{self, Alias, Disk, Expect, Loaded, StoreError};
 use crate::studio::workspace::Binding;
@@ -26,6 +28,10 @@ impl Studio {
                 return Task::none();
             }
         };
+        if browser.purpose() == Purpose::InsertTemplate {
+            self.insert_template(&loaded.document);
+            return Task::none();
+        }
         let mut existing = None;
         for document in self.workspace.documents() {
             let Some(path) = document.path() else {
@@ -115,13 +121,22 @@ impl Studio {
         if browser.purpose() == Purpose::Project {
             return self.new_project(path);
         }
-        if let Some(parent) = path.parent() {
+        let purpose = browser.purpose();
+        if purpose == Purpose::SaveTemplate {
+            // A publication is allowed to the resolved path only.
+            return match storage::resolve(&path) {
+                Ok(path) => self.save_template(&path),
+                Err(error) => self.refuse_choice(error.message()),
+            };
+        }
+        if purpose != Purpose::InsertTemplate
+            && let Some(parent) = path.parent()
+        {
             self.files.folder = parent.to_path_buf();
         }
-        let purpose = browser.purpose();
         match purpose {
-            Purpose::Project => Task::none(),
-            Purpose::Open => {
+            Purpose::Project | Purpose::SaveTemplate => Task::none(),
+            Purpose::Open | Purpose::InsertTemplate => {
                 let generation = browser.wait();
                 let lost = Action::Loaded(generation, Err(StoreError::Interrupted));
                 self.background(lost, move || {

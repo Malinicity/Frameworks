@@ -393,7 +393,7 @@ impl Studio {
         self.rewire(place, &choice.rewire)
     }
 
-    fn rewire(
+    pub(super) fn rewire(
         &mut self,
         place: Option<(Kind, Position)>,
         rewire: &Rewire,
@@ -411,6 +411,7 @@ impl Studio {
     }
 }
 
+mod settled;
 #[cfg(test)]
 mod tests;
 

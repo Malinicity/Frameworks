@@ -1,7 +1,10 @@
 //! What the engine offers for what is typed in the palette.
 
 use super::{catalog_item, section};
+use crate::icons::Icon;
+use crate::storage::preferences::Favorite;
 use crate::studio::reference::{Msg, Pick};
+use crate::studio::view::icon_action;
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{column, container, row, space, text, tooltip};
@@ -23,6 +26,20 @@ pub(super) fn explained<'a>(
     let shown = end.and_then(|at| help.get(..at)).map_or(help, |cut| cut);
     let tip = container(text(shown).size(11)).padding(8).width(TIP_WIDTH);
     tooltip(content, tip.style(theme::popup), tooltip::Position::Left).into()
+}
+
+/// `item` with the star that keeps it at hand.
+pub(super) fn starred<'a>(
+    item: impl Into<Element<'a, Message>>,
+    entry: Favorite,
+    kept: bool,
+) -> Element<'a, Message> {
+    let toggle = Some(Message::Reference(Msg::Favorite(entry)));
+    let star = icon_action(Icon::Star, "", toggle, kept, false);
+    row![item.into(), star]
+        .spacing(2)
+        .align_y(iced::alignment::Vertical::Center)
+        .into()
 }
 
 impl Studio {
@@ -49,7 +66,8 @@ impl Studio {
             let usable = add && pick.is_usable();
             let chosen = usable.then_some(Message::Reference(Msg::Pick(at)));
             let item = catalog_item(label.clone(), owner.clone(), chosen);
-            items = items.push(explained(item, help));
+            let kept = self.prefs.favorites.contains(&pick.favorite());
+            items = items.push(starred(explained(item, help), pick.favorite(), kept));
         }
         if state.held().is_some() && self.search.trim().is_empty() {
             items = items.push(

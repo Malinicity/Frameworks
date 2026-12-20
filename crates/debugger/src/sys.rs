@@ -16,7 +16,8 @@ use std::path::PathBuf;
 
 mod symbols;
 pub use symbols::{
-    address_of, function_at, line_at, local, symbols_load, symbols_start, symbols_stop,
+    address_of, function_at, line_at, local, module_of, symbol_address, symbols_load,
+    symbols_start, symbols_stop,
 };
 
 type Handle = *mut c_void;
@@ -262,6 +263,39 @@ pub fn registers(thread: u32) -> io::Result<Registers> {
         })
     })?;
     seen.ok_or_else(|| io::Error::other("no registers"))
+}
+
+/// How far out a stack is walked at most.
+const DEPTH: usize = 256;
+
+/// The registers of each frame of `thread` whose code is in the module at
+/// `base`, innermost first.
+pub fn stack(process: usize, thread: u32, base: u64) -> io::Result<Vec<Registers>> {
+    let mut found = Vec::new();
+    let first = registers(thread)?;
+    with_context(thread, |context| {
+        let mut walk = symbols::Walk::at(&first);
+        for _ in 0..DEPTH {
+            let area = (&raw mut *context).cast();
+            // The thread handle is only passed back to callbacks that are not given.
+            if !symbols::walk(process, std::ptr::null_mut(), &mut walk, area) {
+                break;
+            }
+            // The context now holds the registers of the frame found.
+            let rip = walk.found();
+            if module_of(process, rip) == base {
+                found.push(Registers {
+                    rip,
+                    rsp: get64(context, RSP_AT),
+                    rbp: get64(context, RBP_AT),
+                    eflags: first.eflags,
+                });
+            }
+        }
+        // Only a copy was walked: nothing is written back to the thread.
+        None::<()>
+    })?;
+    Ok(found)
 }
 
 /// Set the instruction pointer and the flags register of `thread`.

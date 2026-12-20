@@ -52,6 +52,7 @@ fn function(blocks: Vec<Block>) -> Function {
         name: String::from("sample"),
         params: Vec::new(),
         results: vec![Ty::Int],
+        shown: Vec::new(),
         locals: vec![local(Ty::Int), local(Ty::Int), local(Ty::Bool)],
         blocks,
         entry: BlockId(0),

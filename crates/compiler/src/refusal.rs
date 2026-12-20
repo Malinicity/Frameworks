@@ -206,7 +206,7 @@ impl Reason {
                 "An editor tool cannot import a document with classes: the library of the game already has them in the editor. Move what it needs to a document of functions and types."
             }
             Self::Unsupported(Unsupported::TurnedOff) => {
-                "This node is turned off and cannot be passed over: execution does not go through it by one way only, or its values are used. Turn it on, or remove it."
+                "This node is turned off, or runs in a Debug build only, and cannot be passed over: execution does not go through it by one way only, it waits, or its values are used. Turn it on for every build, or remove it."
             }
             Self::Unsupported(Unsupported::Reentry) => Code::Reentry.message(),
             Self::Unsupported(Unsupported::OutsideLoop) => Code::OutsideLoop.message(),

@@ -53,6 +53,8 @@ pub enum Purpose {
         key: u64,
         after: After,
     },
+    SaveTemplate,
+    InsertTemplate,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -163,7 +165,7 @@ impl Browser {
                 _ => Err(StoreError::InvalidPath),
             };
         }
-        let saving = matches!(self.purpose, Purpose::Save { .. });
+        let saving = matches!(self.purpose, Purpose::Save { .. } | Purpose::SaveTemplate);
         if name.trim().is_empty() || (saving && !creatable(name)) {
             return Err(StoreError::InvalidPath);
         }
@@ -171,7 +173,7 @@ impl Browser {
         let has_extension = path
             .extension()
             .is_some_and(|value| value.eq_ignore_ascii_case(EXTENSION));
-        if matches!(self.purpose, Purpose::Save { .. }) && !has_extension {
+        if saving && !has_extension {
             let mut named = std::ffi::OsString::from(name);
             named.push(".");
             named.push(EXTENSION);
@@ -234,6 +236,22 @@ fn list(folder: &Path, purpose: Purpose) -> Result<Listing, StoreError> {
 impl Studio {
     pub(in crate::studio) fn browse(&mut self, purpose: Purpose) -> Task<Message> {
         let (folder, name) = match purpose {
+            Purpose::SaveTemplate | Purpose::InsertTemplate => {
+                let drafts = self.files.drafts.folder.as_deref();
+                let Some(folder) = drafts.map(|held| held.with_file_name("templates")) else {
+                    self.status = "There is no state folder to keep templates in";
+                    return Task::none();
+                };
+                if let Err(error) = std::fs::create_dir_all(&folder) {
+                    self.status = storage::classify(&error).message();
+                    return Task::none();
+                }
+                let name = match purpose {
+                    Purpose::SaveTemplate => self.template_name(),
+                    _ => String::new(),
+                };
+                (folder, name)
+            }
             Purpose::Open | Purpose::Compare { .. } | Purpose::Project | Purpose::Rows { .. } => {
                 (self.files.folder.clone(), String::new())
             }
@@ -329,5 +347,17 @@ impl Studio {
             Action::Listed(generation, Err(StoreError::Interrupted)),
             move || Action::Listed(generation, list(&folder, purpose)),
         )
+    }
+}
+
+impl Studio {
+    /// What a template of the selection is offered to be called.
+    fn template_name(&self) -> String {
+        let graph = self.workspace.session().graph();
+        let frame = self.selected_frame.and_then(|id| graph.frame(id));
+        match frame {
+            Some(frame) if creatable(frame.title()) => frame.title().to_owned(),
+            _ => String::from("Template"),
+        }
     }
 }

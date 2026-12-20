@@ -80,7 +80,11 @@ impl Session {
                             self.hold(event, event.thread);
                             return Ok(Some(Ev::Hit(address)));
                         }
-                        if self.breaking {
+                        if self.lifted.contains(&address) {
+                            // Run the instruction the trap stood on.
+                            let eflags = self.registers_of(event.thread)?.eflags;
+                            sys::jump(event.thread, address, eflags)?;
+                        } else if self.breaking {
                             self.breaking = false;
                             self.hold(event, self.main);
                             return Ok(Some(Ev::Interrupted));

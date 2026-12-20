@@ -1,4 +1,5 @@
 use super::project;
+use super::report::Marks;
 use super::sites::Sites;
 use super::worker::{Command, Event, Handle};
 use super::{Msg, Standing};
@@ -38,6 +39,8 @@ fn a_game_that_ends_is_reported_with_its_exit_code_and_the_session_closes() -> O
         Arc::<Sites>::default(),
         None,
         None,
+        None,
+        None,
     )?;
     let event = answer(&handle, Command::Resume);
     assert!(
@@ -75,6 +78,8 @@ fn played(engine: &str, project: &Path) -> Result<Option<Event>, Box<dyn std::er
         Arc::<Sites>::default(),
         None,
         import,
+        None,
+        None,
     )?;
     Ok(answer(&handle, Command::Resume))
 }
@@ -148,6 +153,8 @@ fn a_project_that_cannot_be_imported_is_reported_and_its_game_does_not_start() -
         Arc::<Sites>::default(),
         None,
         Some(project.clone()),
+        None,
+        None,
     )?;
     let event = answer(&handle, Command::Resume);
     assert!(
@@ -165,6 +172,8 @@ fn a_program_that_cannot_start_is_reported_as_a_failure() -> Outcome {
         launch("no-such-program-for-the-game", &[]),
         Vec::new(),
         Arc::<Sites>::default(),
+        None,
+        None,
         None,
         None,
     )?;
@@ -316,6 +325,8 @@ fn a_game_that_goes_on_is_no_longer_reported_as_held() -> Outcome {
             Arc::<Sites>::default(),
             None,
             None,
+            None,
+            None,
         )?);
         studio.run.standing = Standing::Stopped;
         studio.status = held;
@@ -323,5 +334,37 @@ fn a_game_that_goes_on_is_no_longer_reported_as_held() -> Outcome {
         assert_eq!(studio.run.standing, Standing::Running);
         assert_eq!(studio.status, "Running · the game was resumed");
     }
+    Ok(())
+}
+
+#[test]
+fn a_breakpoint_toggled_while_the_game_runs_is_sent_to_it() -> Outcome {
+    let mut studio = Studio::new().map_err(|error| error.message())?;
+    let document = studio.workspace.document().ok_or("no document")?;
+    let input = compiler::Input::capture(document.authoring(), |_| None)?;
+    let generated = compiler::compile(&input)?;
+    studio.run.sites = Arc::new(Sites::new(&generated, Path::new(r"C:\Work\crate")));
+    let mut handle = Handle::start(
+        launch("cmd", &["/c", "exit 0"]),
+        Vec::new(),
+        Arc::<Sites>::default(),
+        None,
+        None,
+        None,
+        None,
+    )?;
+    let (send, sent) = std::sync::mpsc::channel();
+    handle.marks = Some(Marks::new(send, Vec::new()));
+    studio.run.worker = Some(handle);
+    studio.arm_breakpoints();
+    assert!(sent.try_recv().is_err(), "nothing changed");
+    drop(studio.update(Message::SetBreakpoint(true)));
+    studio.arm_breakpoints();
+    assert!(!sent.try_recv()?.is_empty());
+    studio.arm_breakpoints();
+    assert!(sent.try_recv().is_err(), "the same ones are not sent twice");
+    drop(studio.update(Message::SetBreakpoint(false)));
+    studio.arm_breakpoints();
+    assert!(sent.try_recv()?.is_empty());
     Ok(())
 }

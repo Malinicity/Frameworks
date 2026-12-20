@@ -191,6 +191,10 @@ mod tests {
                 popup_open: false,
                 read_only: false,
                 flags: Vec::new(),
+                related: None,
+                carried: false,
+                values: Vec::new(),
+                lit: None,
                 symbols: None,
                 declared: 0,
             };

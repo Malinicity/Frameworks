@@ -23,6 +23,10 @@ fn view<'a>(session: &'a Session, selected: &'a [NodeId], zoom: &'a Cell<u16>) -
         popup_open: false,
         read_only: false,
         flags: Vec::new(),
+        related: None,
+        carried: false,
+        values: Vec::new(),
+        lit: None,
         symbols: None,
         declared: 0,
     }

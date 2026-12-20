@@ -145,6 +145,7 @@ pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
         {
             Some('f') => Some(Command::Camera(CameraAction::FrameSelection)),
             Some('c') => Some(Command::AddFrame),
+            Some('q') => Some(Command::Arrange(crate::graph::Arrangement::Straighten)),
             _ => None,
         },
     }
@@ -155,6 +156,9 @@ pub(super) fn unhandled(
     status: event::Status,
     _window: window::Id,
 ) -> Option<Message> {
+    if let Event::Window(window::Event::FileDropped(path)) = event {
+        return Some(Message::Assets(super::assets::Msg::Dropped(path)));
+    }
     if matches!(event, Event::Window(window::Event::Unfocused)) {
         return Some(Message::DismissPopup);
     }

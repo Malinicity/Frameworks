@@ -173,6 +173,7 @@ impl Builder<'_, '_> {
         }
         let local = self.temp(ty)?;
         self.bound.insert(key, Atom::Local(local));
+        self.show(frame, node, pin, local)?;
         Ok(local)
     }
 

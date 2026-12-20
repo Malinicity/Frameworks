@@ -3,7 +3,7 @@ use crate::graph::node_bounds;
 use iced::advanced::widget::{operate, operation::focusable::count};
 use iced::widget::{operation, scrollable::AbsoluteOffset};
 use iced::{Rectangle, Task};
-use visual::graph::{FrameId, GraphError, Node, NodeId, Revision, SymbolId};
+use visual::graph::{FrameId, Graph, GraphError, Node, NodeId, Revision, SymbolId};
 
 /// How a set of nodes is folded into the selection.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -200,23 +200,46 @@ impl Studio {
             self.select_nodes(&all, Combine::Toggle);
             return;
         }
-        // Each pass admits what the previous one led to; a node is admitted once.
-        let mut reached = self.selection.clone();
-        let mut next = 0;
-        while let Some(id) = reached.get(next).copied() {
-            next += 1;
-            for link in graph.edges() {
-                let (near, far) = match reach {
-                    Reach::Upstream => (link.to.node, link.from.node),
-                    Reach::Downstream | Reach::Invert => (link.from.node, link.to.node),
-                };
-                if near == id && !reached.contains(&far) {
-                    reached.push(far);
-                }
-            }
-        }
+        let mut reached = linked(graph, &self.selection, reach == Reach::Upstream);
+        reached.extend_from_slice(&self.selection);
         self.select_nodes(&reached, Combine::Add);
     }
+
+    /// The nodes to show in full while only what is related is asked for:
+    /// the selection, what leads to it and what it leads to, in order.
+    pub(super) fn related_nodes(&self) -> Option<Vec<NodeId>> {
+        if !self.travel.isolated || self.selection.is_empty() {
+            return None;
+        }
+        let graph = self.workspace.session().graph();
+        let mut related = linked(graph, &self.selection, true);
+        related.extend(linked(graph, &self.selection, false));
+        related.extend_from_slice(&self.selection);
+        related.sort_unstable();
+        related.dedup();
+        Some(related)
+    }
+}
+
+/// Everything wires lead to from `seeds`, following them backwards when
+/// `upstream`. A node is admitted once, whatever loops there are.
+fn linked(graph: &Graph, seeds: &[NodeId], upstream: bool) -> Vec<NodeId> {
+    let mut reached = seeds.to_vec();
+    let mut next = 0;
+    while let Some(id) = reached.get(next).copied() {
+        next += 1;
+        for link in graph.edges() {
+            let (near, far) = if upstream {
+                (link.to.node, link.from.node)
+            } else {
+                (link.from.node, link.to.node)
+            };
+            if near == id && !reached.contains(&far) {
+                reached.push(far);
+            }
+        }
+    }
+    reached
 }
 
 #[cfg(test)]

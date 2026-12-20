@@ -13,6 +13,8 @@ use visual::semantic::unqualified;
 #[derive(Default)]
 pub struct Declarations {
     selected: Option<SymbolId>,
+    /// The variable being dragged onto the graph.
+    pub(in crate::studio) carried: Option<SymbolId>,
     pub name: String,
     pub value: String,
     form: Option<Form>,

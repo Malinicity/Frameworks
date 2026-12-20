@@ -123,6 +123,7 @@ impl Studio {
                 String::from(label),
                 act(Act::Select(member)),
                 false,
+                None,
             ));
         }
         let only_base = class.sort == ClassSort::Abstract;
@@ -132,7 +133,7 @@ impl Studio {
         for name in missing {
             let find = Message::Reference(Msg::Find(String::from(name)));
             let label = ["Its base asks for ", name].concat();
-            required = required.push(super::flat_owned(label, find, false));
+            required = required.push(super::flat_owned(label, find, false, None));
         }
         if interface {
             let form = column![

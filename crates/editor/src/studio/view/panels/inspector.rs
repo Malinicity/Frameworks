@@ -116,6 +116,19 @@ impl Studio {
                 ),
             )
         });
+        let development = (node.is_passable() || props.development).then(|| {
+            field(
+                "Development only",
+                crate::access::check(
+                    "Development only",
+                    props.development,
+                    Some(Message::SetDevelopment(!props.development)),
+                    checkbox(props.development)
+                        .on_toggle(Message::SetDevelopment)
+                        .size(14),
+                ),
+            )
+        });
         let mut fields = column![
             row![
                 container(Icon::Layers.view(theme::colors().accent))
@@ -154,7 +167,7 @@ impl Studio {
                 )
             ),
             self.name_feedback(),
-            column(switch),
+            column(switch.into_iter().chain(development)),
             self.node_declaration(node),
             match (node.kind(), self.workspace.document()) {
                 (Kind::Listen(link), Some(held)) if link.takes_method() => {

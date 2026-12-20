@@ -171,6 +171,7 @@ pub(super) fn lower(
         name: shape.name,
         params: std::iter::once(whole).chain(given).collect(),
         results: shape.gives,
+        shown: Vec::new(),
         locals: draft.locals,
         blocks: draft.blocks,
         entry: BlockId(0),

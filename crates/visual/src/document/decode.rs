@@ -301,6 +301,9 @@ fn node(line: &mut Line<'_>, dialect: Dialect) -> Result<NodeRecord, FormatError
                 properties.enabled = false;
             }
             "breakpoint" if !properties.breakpoint => properties.breakpoint = true,
+            "development" if dialect.development() && !properties.development => {
+                properties.development = true;
+            }
             "value" if literal.is_none() => {
                 let Kind::Literal(ty) = kind else {
                     return Err(line.fail(Problem::Malformed));

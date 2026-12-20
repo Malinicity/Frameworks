@@ -2,6 +2,9 @@
 //! one: what it holds, what uses a class, and what a graph takes of it. They
 //! are read as data, and changed only in Godot.
 
+mod dropped;
+#[cfg(test)]
+use dropped::resource_path;
 #[cfg(test)]
 mod tests;
 
@@ -12,7 +15,7 @@ use super::files::Dialog;
 use super::{Message, RightTab, Studio};
 use builder::{Asset, Held, Scenes};
 use iced::Task;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use visual::authoring::{Asset as Taken, Placing, Refactor, Whose};
@@ -24,6 +27,8 @@ const MOST: usize = 200;
 const UNKNOWN: &str = "Nothing known here is of that class · open the document that declares it, or sync the project catalog";
 const HELD: &str = "The build is being activated · try again in a moment";
 const UNREAD: &str = "What this node is could not be read";
+pub const OUTSIDE: &str = "Only a file of the project can be referred to";
+const NOT_OF_GRAPHS: &str = "The project holds nothing a graph can refer to under that name";
 
 /// What is being chosen.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -73,6 +78,10 @@ pub enum Msg {
     Derive(usize),
     /// Open the project in Godot, at a scene when one is said.
     Open(Option<usize>),
+    /// A file was dropped on the window.
+    Dropped(PathBuf),
+    /// The file at this resource path, among what the project holds.
+    Located(String, Result<Arc<Found>, String>),
 }
 
 impl Form {
@@ -153,6 +162,8 @@ impl Studio {
                     form.error = None;
                 }
             }
+            Msg::Dropped(path) => return self.locate(&path),
+            Msg::Located(path, found) => self.refer_to(&path, found),
             Msg::Take(at) => self.use_asset(at, None),
             Msg::Node(at, node) => self.use_asset(at, Some(node)),
             Msg::Derive(at) => self.derive_class(at),
@@ -232,14 +243,17 @@ impl Studio {
         }
     }
 
-    /// Place what refers to a file, or to a node of it.
     fn use_asset(&mut self, at: usize, node: Option<usize>) {
+        if let Some(asset) = self.asset_form().and_then(|form| form.asset(at).cloned()) {
+            self.place_asset(&asset, node);
+        }
+    }
+
+    /// Place what refers to a file, or to a node of it.
+    fn place_asset(&mut self, asset: &Asset, node: Option<usize>) {
         if self.build.holding() {
             return self.refuse_asset(HELD);
         }
-        let Some(asset) = self.asset_form().and_then(|form| form.asset(at).cloned()) else {
-            return;
-        };
         let (taken, held) = match node {
             Some(node) => {
                 let Some(node) = asset.nodes.get(node) else {

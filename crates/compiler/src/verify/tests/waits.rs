@@ -99,6 +99,7 @@ fn part(variant: Variant, params: &[u32], blocks: Vec<Block>) -> Function {
         name: String::from("part"),
         params: params.iter().map(|id| LocalId(*id)).collect(),
         results: Vec::new(),
+        shown: Vec::new(),
         locals: vec![
             local(Ty::Object(named(CLASS), Holding::Identity)),
             local(Ty::Int),

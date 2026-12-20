@@ -18,6 +18,7 @@ mod timeline;
 use explorer::document_row;
 
 use crate::access::button;
+use crate::storage::preferences::Favorite;
 use crate::studio::files::{Action, FileCommand, GraphCommand};
 use crate::studio::symbols::Group;
 use crate::studio::{Message, RightTab, Studio};
@@ -139,6 +140,15 @@ fn catalog_item(
 impl Studio {
     pub(in crate::studio) fn catalog(&self, add: bool) -> Element<'_, Message> {
         let mut items = column![].spacing(4);
+        let kinds = || Kind::OFFERED.into_iter().chain(Kind::GENERAL);
+        let shown = |kind: &Kind| answers(kind.title(), kind.category(), &self.search);
+        let kept = |kind: &Kind| {
+            let entry = Favorite::new("", kind.title());
+            self.prefs.favorites.contains(&entry)
+        };
+        for kind in kinds().filter(kept).filter(shown) {
+            items = items.push(self.kind_item(kind, add, true));
+        }
         if answers("Comment", "Layout", &self.search) {
             items = items.push(catalog_item(
                 "Comment",
@@ -146,19 +156,19 @@ impl Studio {
                 add.then_some(Message::AddFrame),
             ));
         }
-        for kind in Kind::OFFERED.into_iter().chain(Kind::GENERAL) {
-            if answers(kind.title(), kind.category(), &self.search) {
-                items = items.push(catalog_item(
-                    kind.title(),
-                    kind.category(),
-                    add.then_some(Message::Add(kind)),
-                ));
-            }
+        for kind in kinds().filter(|kind| !kept(kind)).filter(shown) {
+            items = items.push(self.kind_item(kind, add, false));
         }
         items
             .push(self.declared_catalog(add))
             .push(self.engine_catalog(add))
             .into()
+    }
+
+    fn kind_item(&self, kind: Kind, add: bool, kept: bool) -> Element<'static, Message> {
+        let message = add.then_some(Message::Add(kind));
+        let item = catalog_item(kind.title(), kind.category(), message);
+        palette::starred(item, Favorite::new("", kind.title()), kept)
     }
 
     /// Counts follow the open content. A heading without content has none.

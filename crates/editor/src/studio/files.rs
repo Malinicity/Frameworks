@@ -72,6 +72,8 @@ pub enum FileCommand {
     CompareWith,
     Preferences,
     Exit,
+    SaveTemplate,
+    InsertTemplate,
 }
 
 #[derive(Clone, Debug)]
@@ -416,6 +418,8 @@ impl Studio {
             FileCommand::CompareWith => self.compare_with(),
             FileCommand::Preferences => self.open_settings(),
             FileCommand::Exit => self.request_exit(),
+            FileCommand::SaveTemplate => self.browse(Purpose::SaveTemplate),
+            FileCommand::InsertTemplate => self.browse(Purpose::InsertTemplate),
         }
     }
 

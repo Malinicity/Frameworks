@@ -19,6 +19,7 @@ use debugger::{Error, Local, ReceiverRole, Session, Stop};
 use fixture::{SAY, TWINS, installed, launch_of, lines_with, log, session};
 use std::fs;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use support::Outcome;
 
@@ -241,5 +242,116 @@ fn only_the_installed_library_is_debugged() -> Outcome {
     let asked = debug.add_breakpoint(point.ok_or("no print line")?);
     assert!(matches!(asked, Err(Error::NoSymbols(_))), "{asked:?}");
     assert_eq!(debug.run(Duration::from_secs(90))?, Stop::Exited(0));
+    Ok(())
+}
+
+const TWICE: &str =
+    "extends SceneTree\nfunc _initialize():\n\tprint(\"GOT \", Functions.twice(21))\n\tquit()\n";
+
+#[test]
+fn a_stop_tells_the_calls_that_led_to_it_and_what_each_holds() -> Outcome {
+    let held = installed("stack", TWICE)?;
+    let mut debug = session(&held, None)?;
+    for point in lines_with(&held, "return Ok(") {
+        debug.add_breakpoint(point)?;
+    }
+    let mut stop = debug.run(Duration::from_secs(90))?;
+    // Other functions of the corpus may return first.
+    for _ in 0..8 {
+        let Stop::Breakpoint { frame, .. } = &stop else {
+            return Err("expected a breakpoint".into());
+        };
+        if frame
+            .function
+            .as_deref()
+            .is_some_and(|name| name.contains("add_"))
+        {
+            break;
+        }
+        stop = debug.run(Duration::from_secs(90))?;
+    }
+    let stack = debug.stack()?;
+    let names: Vec<&str> = stack
+        .iter()
+        .filter(|frame| {
+            frame
+                .file
+                .as_deref()
+                .is_some_and(|file| file.ends_with("functions.rs"))
+        })
+        .filter_map(|frame| frame.function.as_deref())
+        .collect();
+    assert!(
+        matches!(names.as_slice(), [first, second, ..] if first.contains("add_") && second.contains("twice_")),
+        "{names:?}"
+    );
+    // Both values of the callee, and the one its caller holds.
+    assert_eq!(debug.local_of(0, "p0", 8), Local::Known(21));
+    assert_eq!(debug.local_of(0, "p1", 8), Local::Known(21));
+    assert_eq!(debug.local_of(1, "p0", 8), Local::Known(21));
+    assert_eq!(debug.local_of(0, "nothing", 8), Local::Unavailable);
+    // The caller returns next, and then nothing is left.
+    assert!(matches!(
+        debug.run(Duration::from_secs(90))?,
+        Stop::Breakpoint { .. }
+    ));
+    assert_eq!(debug.run(Duration::from_secs(90))?, Stop::Exited(0));
+    Ok(())
+}
+
+#[test]
+fn the_nodes_execution_reaches_are_heard_without_stopping_the_game_for_them() -> Outcome {
+    let held = installed("passed", TWICE)?;
+    let mut debug = session(&held, None)?;
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let into = Arc::clone(&heard);
+    debug.follow(
+        compiler::PASSED_SYMBOL,
+        Box::new(move |passage| {
+            if let Ok(mut into) = into.lock() {
+                into.append(&mut passage.passes);
+            }
+        }),
+    );
+    // One stop, so that the game is still there when what led to it is read.
+    for point in lines_with(&held, "return Ok(") {
+        debug.add_breakpoint(point)?;
+    }
+    let stop = debug.run(Duration::from_secs(90))?;
+    assert!(matches!(stop, Stop::Breakpoint { .. }), "{stop:?}");
+    let heard = heard.lock().map_err(|_| "the sink failed")?;
+    // None of these functions runs for an instance.
+    assert!(!heard.is_empty(), "nothing was heard");
+    assert!(heard.iter().all(|pass| pass.instance == 0), "{heard:?}");
+    Ok(())
+}
+
+/// Says something ten times a second for twenty seconds.
+const REPEATING: &str = "extends SceneTree\nfunc _initialize():\n\tfor index in 200:\n\t\tFunctions.say(\"again\")\n\t\tOS.delay_msec(100)\n\tprint(\"REPEATED\")\n\tquit()\n";
+
+#[test]
+fn a_breakpoint_set_or_taken_while_the_game_runs_counts_at_once() -> Outcome {
+    let held = installed("live_marks", REPEATING)?;
+    let points: Vec<_> = lines_with(&held, "support::print(")
+        .into_iter()
+        .map(|point| vec![vec![point]])
+        .collect();
+    let mut debug = session(&held, None)?;
+    let (marks, changes) = std::sync::mpsc::channel();
+    debug.take_points_from(changes);
+    let later = marks.clone();
+    let asker = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(5));
+        later.send(points)
+    });
+    let stop = debug.run(Duration::from_secs(90))?;
+    asker.join().map_err(|_| "the asking thread failed")??;
+    assert!(matches!(stop, Stop::Breakpoint { .. }), "{stop:?}");
+    assert!(!log(&held.project)?.contains("REPEATED"));
+    // Every one is taken away again, and the game runs to its end.
+    marks.send(Vec::new())?;
+    let end = debug.run(Duration::from_secs(90))?;
+    assert_eq!(end, Stop::Exited(0), "{end:?}");
+    assert!(log(&held.project)?.contains("REPEATED"));
     Ok(())
 }

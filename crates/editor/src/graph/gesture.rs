@@ -1,11 +1,14 @@
 mod camera;
+mod edge;
+pub mod held;
 mod hover;
 mod looking;
+mod release;
 mod wires;
 use wires::over_minimap;
 
 pub(super) use super::coordinates::{drag_position, marquee};
-use super::frames::{FrameDrag, drag_frame, hit_frame};
+use super::frames::{FrameDrag, hit_frame};
 use super::geometry::{Minimap, NodeHit, body_below, hit_node};
 use super::{GraphView, context};
 use crate::studio::{Combine, Message};
@@ -64,6 +67,8 @@ pub struct Interaction {
     /// The last press, which decides whether the next one is a double click.
     click: Option<iced::advanced::mouse::Click>,
     pub(super) hover: Option<hover::Hover>,
+    held: Option<held::Letter>,
+    followed: Option<std::time::Instant>,
 }
 
 impl Default for Interaction {
@@ -78,6 +83,8 @@ impl Default for Interaction {
             focused: false,
             click: None,
             hover: None,
+            held: None,
+            followed: None,
         }
     }
 }
@@ -116,6 +123,7 @@ impl Interaction {
             if matches!(event, Event::Window(iced::window::Event::Unfocused)) {
                 // Keyboard focus survives deactivation; only held state is dropped.
                 self.modifiers = keyboard::Modifiers::default();
+                self.held = None;
             }
             if let Some(Gesture::Pan { origin, .. }) = self.active {
                 self.offset = origin;
@@ -138,7 +146,17 @@ impl Interaction {
                 shell.publish(Message::FocusCanvas);
             }
         }
+        if let Event::Window(iced::window::Event::RedrawRequested(now)) = event {
+            return self.follow(*now, bounds, cursor, shell);
+        }
         if let Event::Keyboard(key_event) = event {
+            let ready = self.focused
+                && self.active.is_none()
+                && !view.popup_open
+                && !shell.is_event_captured();
+            if self.letter(key_event, ready, shell) {
+                return;
+            }
             if self.focused
                 && self.active.is_none()
                 && !view.popup_open
@@ -172,6 +190,13 @@ impl Interaction {
                     );
                     shell.capture_event();
                     shell.request_redraw();
+                    return;
+                }
+                if hit_node(view.graph, point, radius).is_none()
+                    && hit_frame(view.graph, point).is_none()
+                    && self.made_at(view, point, shell)
+                {
+                    shell.capture_event();
                     return;
                 }
                 if wires::doubled(self, view, point, cursor, radius, shell) {
@@ -288,106 +313,11 @@ impl Interaction {
                 }
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
-                if matches!(self.active, Some(Gesture::Pan { .. })) {
+                if self.landed(view, point, screen, shell) {
                     return;
                 }
-                let Some(gesture) = self.active.take() else {
+                if !self.release(view, point, bounds, cursor, shell) {
                     return;
-                };
-                // A marquee spans to the canvas edge; other gestures cancel outside it.
-                let point = match gesture {
-                    Gesture::Marquee { .. } => point.or_else(|| {
-                        let pointer = cursor.position()?;
-                        Some(self.world(Point::new(
-                            (pointer.x - bounds.x).clamp(0.0, bounds.width),
-                            (pointer.y - bounds.y).clamp(0.0, bounds.height),
-                        )))
-                    }),
-                    _ => point,
-                };
-                if let Some(point) = point {
-                    let command = match gesture {
-                        Gesture::Move {
-                            id,
-                            revision,
-                            start,
-                            origin,
-                        } => {
-                            match drag_position(origin, start, point, view.snap) {
-                                Ok(position) if position != origin => shell
-                                    .publish(Message::MoveGroup(view.tab, revision, id, position)),
-                                Ok(_) => {}
-                                Err(error) => shell.publish(Message::Reject(error)),
-                            }
-                            None
-                        }
-                        Gesture::Frame {
-                            id,
-                            revision,
-                            original,
-                            start,
-                            mode,
-                        } => {
-                            match drag_frame(original, start, point, mode, view.snap) {
-                                Ok(rect) if rect != original => shell
-                                    .publish(Message::FrameCommit(view.tab, revision, id, rect)),
-                                Ok(_) => {}
-                                Err(error) => shell.publish(Message::Reject(error)),
-                            }
-                            None
-                        }
-                        Gesture::Marquee {
-                            start,
-                            revision,
-                            combine,
-                        } => {
-                            if (point.x - start.x).abs() + (point.y - start.y).abs() > 2.0 {
-                                shell.publish(Message::SelectArea(
-                                    view.tab,
-                                    revision,
-                                    marquee(start, point),
-                                    combine,
-                                ));
-                            } else if combine == Combine::Replace {
-                                shell.publish(Message::Select(None));
-                            }
-                            None
-                        }
-                        Gesture::Link {
-                            endpoint,
-                            output,
-                            revision,
-                        } => {
-                            let drop = wires::Drop {
-                                endpoint,
-                                output,
-                                revision,
-                                point,
-                                radius,
-                            };
-                            drop.connect(view, bounds, cursor, shell);
-                            None
-                        }
-                        Gesture::Transfer {
-                            endpoint,
-                            output,
-                            revision,
-                        } => {
-                            let drop = wires::Drop {
-                                endpoint,
-                                output,
-                                revision,
-                                point,
-                                radius,
-                            };
-                            drop.transfer(view, shell);
-                            None
-                        }
-                        Gesture::Pan { .. } => None,
-                    };
-                    if let Some((revision, edit)) = command {
-                        shell.publish(Message::Commit(view.tab, revision, edit));
-                    }
                 }
             }
             Event::Mouse(mouse::Event::ButtonReleased(

@@ -182,6 +182,7 @@ fn extract(
         results,
         locals: whole.locals.clone(),
         blocks,
+        shown: whole.shown.clone(),
         entry: BlockId(0),
         site: whole.site,
     })

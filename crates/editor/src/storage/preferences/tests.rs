@@ -1,4 +1,4 @@
-use super::{Preferences, read, write};
+use super::{Fade, Favorite, Preferences, read, write};
 use crate::theme::Contrast;
 use std::error::Error;
 use std::path::PathBuf;
@@ -20,9 +20,14 @@ fn everything_the_user_chose_comes_back() -> Outcome {
     let chosen = Preferences {
         contrast: Contrast::High,
         jump_to_errors: true,
+        fade: Fade::Long,
         engine: Some(PathBuf::from(r"C:\Games\Godot 4.8\godot.exe")),
         project: Some(PathBuf::from(r"D:\Mis proyectos\Ñandú")),
         trusted: vec![PathBuf::from(r"D:\Mis proyectos\Ñandú")],
+        favorites: Vec::from([
+            Favorite::new("", "Branch"),
+            Favorite::new("Node", "Call add child"),
+        ]),
         marks: [None, Some(7)]
             .map(|node| {
                 let mark = Mark {

@@ -4,9 +4,13 @@
 //! Pausing and ending are flags, because the thread is busy while the game
 //! runs.
 
+use super::report::Marks;
 use super::sites::{Group, Sites};
+use super::values::Call;
 use crate::studio::build::Library;
+use debugger::Passage;
 use debugger::{Launch, Session, Stop};
+use iced::futures::channel::mpsc as stream;
 use iced::futures::channel::oneshot;
 use std::io;
 use std::path::PathBuf;
@@ -35,6 +39,8 @@ pub enum Event {
         stop: Stop,
         /// The instance the stopped code runs for, when the frame holds it.
         instance: Option<u64>,
+        /// The calls it is inside of, innermost first, with what each holds.
+        levels: Vec<Call>,
         /// Instances that reached a breakpoint during this run and were passed
         /// over because another one was selected.
         passed: Vec<u64>,
@@ -54,6 +60,8 @@ pub(super) struct Handle {
     ending: Arc<AtomicBool>,
     /// The one instance whose breakpoints stop the game; 0 is all of them.
     only: Arc<AtomicU64>,
+    /// What keeps its breakpoints those of the documents, in a debug run.
+    pub(super) marks: Option<Marks>,
 }
 
 impl Handle {
@@ -65,6 +73,8 @@ impl Handle {
         sites: Arc<Sites>,
         installed: Option<Arc<Library>>,
         import: Option<PathBuf>,
+        heard: Option<stream::Sender<Passage>>,
+        changes: Option<mpsc::Receiver<Vec<Group>>>,
     ) -> io::Result<Self> {
         let pause = Arc::new(AtomicBool::new(false));
         launch.pause = Arc::clone(&pause);
@@ -76,10 +86,12 @@ impl Handle {
         std::thread::Builder::new()
             .name(String::from("debug session"))
             .spawn(move || {
-                work(&Work {
+                work(Work {
                     launch,
                     installed,
                     import,
+                    heard,
+                    changes,
                     points,
                     sites,
                     requests: receive,
@@ -92,6 +104,7 @@ impl Handle {
             pause,
             ending,
             only,
+            marks: None,
         })
     }
 
@@ -119,6 +132,10 @@ impl Handle {
 
 /// What the thread of a session is given when it starts.
 struct Work {
+    /// Where what the game passes through is told, when it records it.
+    heard: Option<stream::Sender<Passage>>,
+    /// Where later breakpoints come from.
+    changes: Option<mpsc::Receiver<Vec<Group>>>,
     installed: Option<Arc<Library>>,
     /// The project whose files Godot has to import before the game starts.
     import: Option<PathBuf>,
@@ -142,7 +159,8 @@ fn instance_of(session: &Session, sites: &Sites, stop: &Stop) -> Option<u64> {
     session.instance(sites.role(file, line))
 }
 
-fn work(job: &Work) {
+fn work(mut job: Work) {
+    let changes = job.changes.take();
     let validated = match (&job.installed, &job.launch.library) {
         (Some(ready), Some(path)) if ready.installed.library() == path => ready.installed.check(),
         (None, None) => Ok(()),
@@ -165,6 +183,18 @@ fn work(job: &Work) {
     let started = Session::launch(&job.launch).and_then(|mut session| {
         for group in &job.points {
             session.add_group(group.clone())?;
+        }
+        if let Some(changes) = changes {
+            session.take_points_from(changes);
+        }
+        if let Some(mut heard) = job.heard.clone() {
+            let sink = move |passage: &mut Passage| {
+                // The interface is busy: what arrived waits for it.
+                if let Err(full) = heard.try_send(std::mem::take(passage)) {
+                    *passage = full.into_inner();
+                }
+            };
+            session.follow(compiler::PASSED_SYMBOL, Box::new(sink));
         }
         Ok(session)
     });
@@ -208,6 +238,7 @@ fn work(job: &Work) {
                 Event::Stopped {
                     stop: Stop::Exited(code),
                     instance: None,
+                    levels: Vec::new(),
                     passed,
                     unresolved,
                 },
@@ -215,10 +246,12 @@ fn work(job: &Work) {
             ),
             Ok(stop) => {
                 let instance = instance_of(&session, &job.sites, &stop);
+                let levels = super::values::levels(&mut session, &job.sites);
                 (
                     Event::Stopped {
                         stop,
                         instance,
+                        levels,
                         passed,
                         unresolved,
                     },

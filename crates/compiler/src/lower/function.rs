@@ -15,11 +15,12 @@ use super::state::States;
 use crate::ir::{Atom, Block, BlockId, Const, Local, LocalId, Moment, Qual, Rvalue, Stmt, Term};
 use crate::limits::Budget;
 use crate::origin::{Origin, SiteId, Sites};
+use crate::readable::Label;
 use crate::refusal::{Reason, Refusal, Unsupported};
 mod paid;
 mod start;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use visual::document::GraphId;
 use visual::graph::{Kind, Node, NodeId, Pin};
 use visual::semantic::{Function as Declared, Holding, Purity, Symbols};
@@ -115,6 +116,10 @@ pub(super) struct Builder<'a, 'i> {
     /// The block whose statements are being collected in `cur`. A lazy value
     /// closes it and goes on in a later one.
     pub(super) here: BlockId,
+    /// The locals that hold what a pin or a variable has, for a debugger.
+    pub(super) shown: BTreeSet<(SiteId, Label, LocalId)>,
+    /// The arrival being lowered inside the guard of a Debug build.
+    pub(super) guarding: Option<At>,
     /// The locals of each function that is being run, by the frame of its body.
     pub variables: BTreeMap<(FrameId, visual::graph::SymbolId), LocalId>,
     /// The first parameter of a method: the instance it runs as.
@@ -164,6 +169,8 @@ impl<'a, 'i> Builder<'a, 'i> {
             memo: BTreeMap::new(),
             cur: Vec::new(),
             here: BlockId(0),
+            guarding: None,
+            shown: BTreeSet::new(),
             variables: BTreeMap::new(),
             receiver_local: None,
             handler: false,
@@ -215,6 +222,19 @@ impl<'a, 'i> Builder<'a, 'i> {
         graph
             .node(id)
             .ok_or(Refusal::internal("connection to a node that is gone"))
+    }
+
+    /// Say a debugger that `local` holds what `pin` of the node gave.
+    pub(super) fn show(
+        &mut self,
+        frame: FrameId,
+        node: NodeId,
+        pin: Pin,
+        local: LocalId,
+    ) -> Result<(), Refusal> {
+        let site = self.site(frame, node)?;
+        self.shown.insert((site, Label::Output(pin), local));
+        Ok(())
     }
 
     pub fn refuse(&mut self, frame: FrameId, node: NodeId, why: Unsupported) -> Refusal {
@@ -314,6 +334,39 @@ impl<'a, 'i> Builder<'a, 'i> {
     fn arrive_fresh(&mut self, at: At) -> Result<BlockId, Refusal> {
         let id = self.reserve()?;
         self.arrivals.insert(at, id);
+        self.build(at, id)
+    }
+
+    /// Go through the node of `at` in a Debug build, and straight to what
+    /// follows it in a Release one. One that waits cannot be passed over
+    /// without changing what comes after.
+    pub(super) fn only_in_debug(
+        &mut self,
+        at: At,
+        kind: Kind,
+        out: Option<Pin>,
+    ) -> Result<Term, Refusal> {
+        let waits = match kind {
+            Kind::Delay | Kind::Await(_) | Kind::Timeline(_) => true,
+            Kind::Call(callee) => self.doc.symbols().waits(callee),
+            _ => false,
+        };
+        let Some(out) = out.filter(|_| !waits) else {
+            return Err(self.refuse(at.frame, at.node, Unsupported::TurnedOff));
+        };
+        let inside = self.reserve()?;
+        let outer = self.guarding.replace(at);
+        let built = self.build(at, inside);
+        self.guarding = outer;
+        Ok(Term::Branch {
+            condition: Atom::Development,
+            then: built?,
+            otherwise: self.follow(at.frame, at.node, out)?,
+        })
+    }
+
+    /// Lower the node of `at` into the block `id`.
+    fn build(&mut self, at: At, id: BlockId) -> Result<BlockId, Refusal> {
         let outer = std::mem::take(&mut self.cur);
         let outer_memo = std::mem::take(&mut self.memo);
         let outer_shared = std::mem::take(&mut self.shared);

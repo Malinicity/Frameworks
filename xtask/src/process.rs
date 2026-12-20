@@ -21,6 +21,8 @@ pub struct Runner {
     report: File,
     cargo: PathBuf,
     godot: Option<PathBuf>,
+    /// What every program started from here on is given.
+    env: Vec<(&'static str, String)>,
 }
 
 impl Runner {
@@ -34,11 +36,16 @@ impl Runner {
             report,
             cargo,
             godot: None,
+            env: Vec::new(),
         })
     }
 
     pub fn set_godot(&mut self, path: PathBuf) {
         self.godot = Some(path);
+    }
+
+    pub fn give(&mut self, name: &'static str, value: String) {
+        self.env.push((name, value));
     }
 
     pub fn note(&mut self, message: &str) -> io::Result<()> {
@@ -101,6 +108,7 @@ impl Runner {
         if let Some(engine) = &self.godot {
             command.env("GDRUST_GODOT_BIN", engine);
         }
+        command.envs(self.env.iter().map(|(name, value)| (name, value)));
         command
             .args(args)
             .stdin(stdin)

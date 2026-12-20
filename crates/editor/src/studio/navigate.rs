@@ -37,6 +37,7 @@ pub enum Nav {
     Rename,
     Marks,
     Mark(Marking),
+    Isolate,
     /// Go to the next result, or to the one before.
     Step(bool),
     /// Show the result the keyboard is on.
@@ -79,6 +80,8 @@ pub enum Go {
     Marks,
     /// Put a bookmark on the selected node, or at a place.
     Mark(Option<Position>),
+    /// Show in full only what is related to the selection, or everything.
+    Isolate,
 }
 
 #[derive(Debug)]
@@ -89,6 +92,8 @@ struct Visit {
 
 #[derive(Debug, Default)]
 pub(super) struct Travel {
+    /// Whether only what is related to the selection is shown in full.
+    pub(super) isolated: bool,
     back: Vec<Visit>,
     ahead: Vec<Visit>,
     query: String,
@@ -114,6 +119,7 @@ impl From<Go> for Nav {
             Go::Depends => Self::Depends,
             Go::Marks => Self::Marks,
             Go::Mark(at) => Self::Mark(Marking::Add(at)),
+            Go::Isolate => Self::Isolate,
         }
     }
 }
@@ -184,6 +190,10 @@ impl Studio {
             Nav::Marks => {
                 let focus = self.show_search();
                 Task::batch([self.consult(Wish::Marks), focus])
+            }
+            Nav::Isolate => {
+                self.travel.isolated = !self.travel.isolated;
+                Task::none()
             }
             Nav::Mark(act) => self.marking(act),
             Nav::Step(back) => self.step_hit(back),

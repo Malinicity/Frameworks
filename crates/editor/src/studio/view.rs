@@ -308,6 +308,10 @@ impl Studio {
             popup_open: self.popup_open(),
             read_only: false,
             flags: self.flags(),
+            related: self.related_nodes(),
+            carried: self.declarations.carried.is_some(),
+            values: self.run_values(),
+            lit: self.run_lit(),
         }
         .into();
         let mut central = column![

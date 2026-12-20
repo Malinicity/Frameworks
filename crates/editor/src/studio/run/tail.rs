@@ -178,16 +178,16 @@ mod tests {
         let token = studio.run.token;
         let mut printed = Printed::default();
         printed.push(b"ready");
-        (studio.status, studio.run.held) = (PREPARING, Some("started"));
+        (studio.status, studio.run.waited) = (PREPARING, Some("started"));
         let _ = studio.update(Message::Run(Msg::Printed(token, printed.clone())));
-        assert_eq!((studio.status, studio.run.held), ("started", None));
+        assert_eq!((studio.status, studio.run.waited), ("started", None));
         // A status said meanwhile stays.
-        (studio.status, studio.run.held) = ("paused", Some("started"));
+        (studio.status, studio.run.waited) = ("paused", Some("started"));
         let _ = studio.update(Message::Run(Msg::Printed(token, printed)));
         assert_eq!(studio.status, "paused");
         // Stopped before it, no game is said to have been ended.
         studio.run.standing = Standing::Running;
-        studio.run.held = Some("started");
+        studio.run.waited = Some("started");
         let _ = studio.update(Message::Run(Msg::Stop));
         assert_eq!(studio.status, NOT_STARTED);
         Ok(())

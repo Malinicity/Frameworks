@@ -5,6 +5,7 @@
 
 mod actions;
 mod borrow;
+mod carry;
 mod classes;
 mod exported;
 mod shape;
@@ -12,6 +13,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod values;
+pub use carry::Landing;
 
 pub(super) use classes::ClassChange;
 pub(super) use exported::{Change, Part, text_of};
@@ -64,6 +66,9 @@ pub enum PortEdit {
 #[derive(Clone, Debug)]
 pub enum Act {
     Select(SymbolId),
+    /// A variable was taken hold of, to be dragged onto the graph.
+    Carry(SymbolId),
+    Land(Option<Landing>),
     /// Put a node that has a meaning in the place of one that has none.
     Stand(NodeId, visual::graph::Kind),
     Create(NewSymbol),
@@ -178,6 +183,8 @@ impl Studio {
             }
             Act::Delete(id) => self.delete_symbol(id),
             Act::Duplicate(id) => return self.duplicate_symbol(id),
+            Act::Carry(id) => self.declarations.carried = Some(id),
+            Act::Land(landing) => self.land(landing),
             Act::Place(kind) => return self.update(Message::Add(kind)),
             Act::OpenBody(id) => {
                 if let Some(graph) = self.body_graph(id) {

@@ -159,3 +159,32 @@ fn files_are_found_by_class_and_imported_ones_are_resources() -> Outcome {
     );
     Ok(())
 }
+
+#[test]
+fn a_scene_of_the_project_dropped_on_the_window_is_referred_to() -> Outcome {
+    let mut desk = Desk::new()?;
+    let file = desk.scratch.file("big foe.tscn");
+    let res = super::resource_path(desk.scratch.path(), &file).ok_or("not of the project")?;
+    assert_eq!(res, "res://big foe.tscn");
+    let found = read(desk.scratch.path(), None);
+    desk.say(Msg::Located(res, found));
+    let held = desk.studio.session().graph().nodes().last().ok_or("none")?;
+    assert!(
+        matches!(held.kind(), Kind::Literal(DataType::Stored(_))),
+        "{}",
+        desk.studio.status
+    );
+    Ok(())
+}
+
+#[test]
+fn a_file_of_elsewhere_dropped_on_the_window_is_refused() -> Outcome {
+    let mut desk = Desk::new()?;
+    let other = Scratch::new()?;
+    fs::write(other.file("away.tscn"), SCENE)?;
+    let before = desk.studio.session().graph().nodes().count();
+    desk.say(Msg::Dropped(other.file("away.tscn")));
+    assert_eq!(desk.studio.session().graph().nodes().count(), before);
+    assert_eq!(desk.studio.status, super::OUTSIDE);
+    Ok(())
+}

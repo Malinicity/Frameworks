@@ -341,6 +341,9 @@ impl Studio {
             }
             Message::DisconnectSelection => self.disconnect_selection(),
             Message::Arrange(arrangement) => self.arrange_selection(arrangement),
+            Message::Create(tab, revision, made, at) => {
+                return self.create(tab, revision, made, at);
+            }
             Message::Commit(tab, revision, edit) => {
                 if tab == self.workspace.active {
                     self.commit(revision, edit);
@@ -348,7 +351,7 @@ impl Studio {
                     self.status = GraphError::StaleRevision.message();
                 }
             }
-            Message::SetEnabled(_) | Message::SetBreakpoint(_) => {
+            Message::SetEnabled(_) | Message::SetBreakpoint(_) | Message::SetDevelopment(_) => {
                 if let Some(node) = self
                     .selected()
                     .and_then(|id| self.session().graph().node(id))
@@ -358,6 +361,7 @@ impl Studio {
                     match message {
                         Message::SetEnabled(enabled) => properties.enabled = enabled,
                         Message::SetBreakpoint(breakpoint) => properties.breakpoint = breakpoint,
+                        Message::SetDevelopment(only) => properties.development = only,
                         _ => {}
                     }
                     self.commit(revision, Edit::Properties(id, properties));

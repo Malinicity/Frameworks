@@ -5,7 +5,8 @@ mod bridge;
 mod build;
 mod commands;
 mod contents;
-mod declare;
+mod create;
+pub(crate) mod declare;
 #[cfg(test)]
 mod draft;
 mod express;
@@ -153,6 +154,7 @@ pub enum Message {
     Content(contents::Msg),
     SetEnabled(bool),
     SetBreakpoint(bool),
+    SetDevelopment(bool),
     Snap,
     Submenu(Submenu),
     Right(RightTab),
@@ -170,6 +172,8 @@ pub enum Message {
     DisconnectSelection,
     Arrange(crate::graph::Arrangement),
     Commit(GraphTab, Revision, Edit),
+    /// Make what a held letter stands for, where the canvas was clicked.
+    Create(GraphTab, Revision, crate::graph::Made, Position),
     Wire(WireAct),
     Given(given::Msg),
     Nav(navigate::Nav),
@@ -251,7 +255,7 @@ impl App {
                     _ => studio.bridge.refresh(),
                 };
                 let task = studio.update(message);
-                iced::Task::batch([task, studio.watch_drafts(), walk])
+                iced::Task::batch([task, studio.settle(), walk])
             }
             Self::Failed(_) => match message {
                 Message::Access(crate::access::Signal::Opened(id)) => {

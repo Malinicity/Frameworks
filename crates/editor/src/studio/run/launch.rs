@@ -1,13 +1,16 @@
 //! Starting the engine on the library that was just installed.
 
+use super::report::Marks;
 use super::sites::Sites;
 use super::worker::{Command, Handle};
 use super::{Msg, PREPARING, project, tail};
+use crate::graph::Lit;
 use crate::studio::build::{Destination, End, Library, Line, Timed};
 use crate::studio::{Message, Studio};
 use builder::Level;
 use debugger::Launch;
 use iced::Task;
+use iced::futures::channel::mpsc;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
@@ -112,14 +115,27 @@ impl Studio {
         let unimported =
             matches!(game, project::Game::Own(_)) && builder::never_imported(game.dir());
         let import = unimported.then(|| game.dir().to_path_buf());
-        let worker = Handle::start(launch, points, sites, Some(library), import)
-            .map_err(|error| error.to_string())?;
+        // A release build records nowhere it has been.
+        let (heard, passed) = mpsc::channel(4);
+        let heard = debug.then_some(heard);
+        let (marks, changes) = std::sync::mpsc::channel();
+        let given = debug.then(|| Marks::new(marks, points.clone()));
+        let changes = debug.then_some(changes);
+        let mut worker =
+            Handle::start(launch, points, sites, Some(library), import, heard, changes)
+                .map_err(|error| error.to_string())?;
+        worker.marks = given;
         self.run.token += 1;
         self.run.worker = Some(worker);
         self.run.built = Some(product.source.clone());
         self.run.stopped = None;
-        self.run.held = None;
-        let follow = self.follow_log()?;
+        self.run.waited = None;
+        self.run.lit = Lit::new(self.prefs.fade.duration());
+        let token = self.run.token;
+        let lit = Task::run(passed, move |passage| {
+            Message::Run(Msg::Passed(token, passage))
+        });
+        let follow = Task::batch([self.follow_log()?, lit]);
         if preview.is_some() {
             self.status = "Showing what the class makes · see Output";
             let kept = match kept {
@@ -139,7 +155,7 @@ impl Studio {
                 "Running the sandbox · choose your project in File > Preferences to run it instead"
             }
         };
-        self.run.held = unimported.then_some(started);
+        self.run.waited = unimported.then_some(started);
         self.status = if unimported { PREPARING } else { started };
         Ok(Task::batch([follow, self.ask(Command::Resume)]))
     }

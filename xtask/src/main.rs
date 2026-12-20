@@ -1,5 +1,6 @@
 mod consumer;
 mod native;
+mod package;
 mod process;
 
 use process::{Runner, failure, write_line};
@@ -175,6 +176,10 @@ fn run(runner: &mut Runner) -> io::Result<()> {
                 runner.note("FRAMEWORKS_LOCAL_VERIFY_PASS (GUI and export NOT_RUN)")
             }
         }
+        Some("package") if !open && godot.is_none() => {
+            package::package(runner)?;
+            runner.note("FRAMEWORKS_PACKAGE_PASS (verification NOT_RUN)")
+        }
         Some("editor") => {
             let engine = native::prepare(runner, godot)?;
             native::build_editor(runner)?;
@@ -185,7 +190,7 @@ fn run(runner: &mut Runner) -> io::Result<()> {
             Ok(())
         }
         _ => Err(failure(
-            "usage: cargo xtask visual|lint|check|test|verify|export [--godot PATH] [--templates PATH] | editor [--godot PATH] [--open]",
+            "usage: cargo xtask visual|lint|check|test|verify|export [--godot PATH] [--templates PATH] | editor [--godot PATH] [--open] | package",
         )),
     }
 }

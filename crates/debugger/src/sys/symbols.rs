@@ -54,8 +54,65 @@ struct StackFrame {
     reserved2: u32,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Address {
+    offset: u64,
+    segment: u16,
+    mode: u32,
+}
+
+/// `STACKFRAME64`: the addresses the walk fills, and what it keeps for itself.
+#[repr(C)]
+#[derive(Default)]
+pub(super) struct Walk {
+    pc: Address,
+    ret: Address,
+    frame: Address,
+    stack: Address,
+    backing: Address,
+    own: [u64; 23],
+}
+
+const FLAT: u32 = 3;
+const AMD64: u32 = 0x8664;
+
+impl Walk {
+    pub(super) fn at(regs: &Registers) -> Self {
+        let flat = |offset| Address {
+            offset,
+            segment: 0,
+            mode: FLAT,
+        };
+        Self {
+            pc: flat(regs.rip),
+            frame: flat(regs.rbp),
+            stack: flat(regs.rsp),
+            ..Self::default()
+        }
+    }
+
+    /// Where the frame the last step found runs.
+    pub(super) const fn found(&self) -> u64 {
+        self.pc.offset
+    }
+}
+
 #[link(name = "dbghelp")]
 unsafe extern "system" {
+    fn StackWalk64(
+        machine: u32,
+        process: Handle,
+        thread: Handle,
+        frame: *mut Walk,
+        context: *mut c_void,
+        read: *const c_void,
+        table: unsafe extern "system" fn(Handle, u64) -> *mut c_void,
+        base: unsafe extern "system" fn(Handle, u64) -> u64,
+        translate: *const c_void,
+    ) -> i32;
+    fn SymFunctionTableAccess64(process: Handle, address: u64) -> *mut c_void;
+    fn SymGetModuleBase64(process: Handle, address: u64) -> u64;
     fn SymSetOptions(options: u32) -> u32;
     fn SymInitializeW(process: Handle, path: *const u16, invade: i32) -> i32;
     fn SymCleanup(process: Handle) -> i32;
@@ -98,6 +155,33 @@ unsafe extern "system" {
         out: *mut c_void,
     ) -> i32;
     fn SymSetContext(process: Handle, frame: *mut StackFrame, context: *mut c_void) -> i32;
+}
+
+/// The next frame outwards of `thread`, whose registers `context` holds; it is
+/// changed as the walk goes. `false` when there is none.
+pub(super) fn walk(process: usize, thread: Handle, frame: &mut Walk, context: *mut c_void) -> bool {
+    // SAFETY: `frame` is live and of the documented size; `context` is the
+    // caller's live CONTEXT; the callbacks are dbghelp's own.
+    let status = unsafe {
+        StackWalk64(
+            AMD64,
+            handle(process),
+            thread,
+            frame,
+            context,
+            std::ptr::null(),
+            SymFunctionTableAccess64,
+            SymGetModuleBase64,
+            std::ptr::null(),
+        )
+    };
+    status != 0 && frame.pc.offset != 0
+}
+
+/// The base of the loaded module that holds `address`, or 0.
+pub fn module_of(process: usize, address: u64) -> u64 {
+    // SAFETY: plain integers.
+    unsafe { SymGetModuleBase64(handle(process), address) }
 }
 
 pub fn symbols_start(process: usize, search: &str) -> io::Result<()> {
@@ -216,6 +300,15 @@ fn blank_symbol() -> SymbolW {
     }
 }
 
+/// Where the variable or function called `name` is, once its library is loaded.
+pub fn symbol_address(process: usize, name: &str) -> Option<u64> {
+    let wanted = wide(name);
+    let mut symbol = blank_symbol();
+    // SAFETY: `wanted` is nul-terminated; `symbol` has room for its name.
+    let status = unsafe { SymFromNameW(handle(process), wanted.as_ptr(), &raw mut symbol) };
+    (status != 0 && symbol.address != 0).then_some(symbol.address)
+}
+
 /// The name of the function that holds `address`.
 pub fn function_at(process: usize, address: u64) -> Option<String> {
     let mut symbol = blank_symbol();
@@ -241,8 +334,13 @@ pub fn function_at(process: usize, address: u64) -> Option<String> {
 
 /// Where a local or parameter of the frame at `rip`/`rsp`/`rbp` is kept:
 /// the CodeView register it is relative to and the offset from it. Only an
-/// eight-byte value of the module at `base` is answered.
-pub fn local(process: usize, regs: &Registers, base: u64, name: &str) -> Option<(u32, i64)> {
+/// value of the module at `base` that is `size` bytes long is answered.
+pub fn local(
+    process: usize,
+    regs: &Registers,
+    base: u64,
+    (name, size): (&str, u64),
+) -> Option<(u32, i64)> {
     let mut frame = StackFrame {
         instruction: regs.rip,
         ret: 0,
@@ -268,7 +366,7 @@ pub fn local(process: usize, regs: &Registers, base: u64, name: &str) -> Option<
     let status = unsafe { SymFromNameW(handle(process), wanted.as_ptr(), &raw mut symbol) };
     // Register-relative (0x10) symbols are the ones a debug build keeps.
     let held = status != 0 && symbol.flags & 0x10 != 0 && symbol.module == base;
-    (held && type_length(process, &symbol) == Some(8))
+    (held && type_length(process, &symbol) == Some(size))
         .then_some((symbol.register, symbol.address as i64))
 }
 
@@ -297,6 +395,7 @@ mod tests {
     fn structures_have_the_sizes_the_system_documents() {
         assert_eq!(std::mem::size_of::<LineW>(), 40);
         assert_eq!(std::mem::size_of::<StackFrame>(), 128);
+        assert_eq!(std::mem::size_of::<Walk>(), 264);
         assert_eq!(std::mem::offset_of!(SymbolW, name), 84);
     }
 

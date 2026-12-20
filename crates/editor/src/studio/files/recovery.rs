@@ -44,7 +44,7 @@ struct Track {
 }
 
 pub(super) struct Drafts {
-    folder: Option<PathBuf>,
+    pub(super) folder: Option<PathBuf>,
     /// Distinguishes the drafts of this process from those of any other.
     run: u64,
     /// Held from the first draft until exit, so other editors leave ours alone.

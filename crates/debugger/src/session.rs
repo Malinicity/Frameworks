@@ -1,8 +1,9 @@
 //! A debugging session over one process.
 
+use crate::passes::Tap;
 use crate::sys::{self, Registers};
-use crate::{Breakpoint, Error, Frame, Launch, Local, ReceiverRole, Stop};
-use std::collections::BTreeMap;
+use crate::{Breakpoint, Error, Frame, Launch, Local, ReceiverRole, Sink, Stop, Writings};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
@@ -10,6 +11,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 mod events;
@@ -60,16 +62,25 @@ pub struct Session {
     module: Option<Module>,
     /// The breakpoints asked for, by the number each was given: for every
     /// time its code was written, the positions of that writing in order.
-    points: Vec<Vec<Vec<Breakpoint>>>,
+    points: Vec<Writings>,
     unresolved: Vec<Breakpoint>,
     traps: BTreeMap<u64, Trap>,
     held: Option<Held>,
+    /// The registers of each frame of the last stack that was asked for.
+    walked: Vec<Registers>,
     /// A trap lifted to run the instruction it covers.
     rearm: Option<u64>,
     breaking: bool,
     started: bool,
     ended: Option<u32>,
     pause: Arc<AtomicBool>,
+    /// The table of arrivals that is read while the game runs.
+    tap: Option<Tap>,
+    /// Where the breakpoints to hold from now on arrive.
+    changes: Option<Receiver<Vec<Writings>>>,
+    /// Addresses that held a trap: a thread may still report one it had
+    /// already run when the byte was put back.
+    lifted: BTreeSet<u64>,
 }
 
 impl Session {
@@ -104,12 +115,28 @@ impl Session {
             unresolved: Vec::new(),
             traps: BTreeMap::new(),
             held: None,
+            walked: Vec::new(),
             rearm: None,
             breaking: false,
             started: false,
             ended: None,
             pause: Arc::clone(&launch.pause),
+            tap: None,
+            changes: None,
+            lifted: BTreeSet::new(),
         })
+    }
+
+    /// Take the breakpoints anew from `changes` each time one arrives there,
+    /// whether the game is held or running.
+    pub fn take_points_from(&mut self, changes: Receiver<Vec<Writings>>) {
+        self.changes = Some(changes);
+    }
+
+    /// Hand `sink` what execution arrives at while the game runs, read from the
+    /// table named `symbol`.
+    pub fn follow(&mut self, symbol: &str, sink: Sink) {
+        self.tap = Some(Tap::new(symbol, sink));
     }
 
     /// Occurrences skipped when other writings of their node resolved.
@@ -202,13 +229,33 @@ impl Session {
         let Some(held) = self.held else {
             return Local::Unavailable;
         };
-        let Ok(regs) = sys::registers(held.focus) else {
+        match sys::registers(held.focus) {
+            Ok(regs) => self.read_in(&regs, name, 8),
+            Err(_) => Local::Unavailable,
+        }
+    }
+
+    /// A parameter or local of `size` bytes, one or eight, of the frame
+    /// `depth` calls out in the last stack that was asked for.
+    pub fn local_of(&self, depth: usize, name: &str, size: u64) -> Local {
+        let Some(regs) = self.walked.get(depth) else {
             return Local::Unavailable;
         };
+        let mut regs = *regs;
+        // A caller is at the address it returns to: its names are those of the
+        // call, which is just before.
+        if depth > 0 {
+            regs.rip = regs.rip.saturating_sub(1);
+        }
+        self.read_in(&regs, name, size)
+    }
+
+    fn read_in(&self, regs: &Registers, name: &str, size: u64) -> Local {
         let Some(module) = &self.module else {
             return Local::Unavailable;
         };
-        let Some((register, offset)) = sys::local(self.process, &regs, module.base, name) else {
+        let found = sys::local(self.process, regs, module.base, (name, size));
+        let Some((register, offset)) = found else {
             return Local::Unavailable;
         };
         let base = match register {
@@ -217,13 +264,39 @@ impl Session {
             _ => return Local::Unavailable,
         };
         let mut word = [0u8; 8];
-        let Some(address) = base.checked_add_signed(offset) else {
+        let held = usize::try_from(size)
+            .ok()
+            .and_then(|size| word.get_mut(..size));
+        let (Some(address), Some(held)) = (base.checked_add_signed(offset), held) else {
             return Local::Unavailable;
         };
-        match sys::read(self.process, address, &mut word) {
+        match sys::read(self.process, address, held) {
             Ok(()) => Local::Known(u64::from_le_bytes(word)),
             Err(_) => Local::Unavailable,
         }
+    }
+
+    /// The calls the stopped thread is inside of whose code is the library's,
+    /// innermost first. What the engine does between two of them is not told.
+    pub fn stack(&mut self) -> Result<Vec<Frame>, Error> {
+        let held = self.held.ok_or(Error::NotStopped)?;
+        let module = self.module.as_ref().ok_or(Error::NotStopped)?;
+        self.walked = sys::stack(self.process, held.focus, module.base)?;
+        let library = module.path.clone();
+        let numbered = self.walked.iter().enumerate();
+        let frames = numbered.map(|(depth, regs)| {
+            let at = regs.rip.saturating_sub(u64::from(depth > 0));
+            let place = sys::line_at(self.process, at);
+            Frame {
+                thread: held.focus,
+                address: regs.rip,
+                function: sys::function_at(self.process, at),
+                file: place.as_ref().map(|found| found.0.clone()),
+                line: place.map(|found| found.1),
+                library: Some(library.clone()),
+            }
+        });
+        Ok(frames.collect())
     }
 
     /// The frame where execution is stopped.
@@ -252,7 +325,9 @@ impl Session {
         if self.ended.is_some() {
             return Err(Error::Ended);
         }
+        self.take_points()?;
         if self.started {
+            self.walked.clear();
             let held = self.held.take().ok_or(Error::NotStopped)?;
             let regs = sys::registers(held.focus)?;
             let over = self.armed(regs.rip);
@@ -302,6 +377,10 @@ impl Session {
 
     fn wait_event(&mut self, deadline: Instant) -> Result<Ev, Error> {
         loop {
+            if let Some(tap) = &mut self.tap {
+                tap.look(self.process, false);
+            }
+            self.take_points()?;
             let asked = self.pause.swap(false, Ordering::AcqRel);
             if !self.breaking && (asked || Instant::now() >= deadline) {
                 sys::interrupt(self.process)?;
@@ -311,6 +390,10 @@ impl Session {
                 continue;
             };
             if let Some(found) = self.handle(&event)? {
+                // What led to the stop is handed on with it.
+                if let Some(tap) = &mut self.tap {
+                    tap.look(self.process, true);
+                }
                 return Ok(found);
             }
         }

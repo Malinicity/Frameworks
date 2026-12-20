@@ -129,7 +129,7 @@ impl Studio {
         let mut list = column![muted("Choose a timeline to see its tracks and keys.")].spacing(4);
         for content in contents.iter().filter(|held| held.timeline().is_some()) {
             let open = Message::Declare(crate::studio::declare::Act::Select(content.id));
-            list = list.push(flat_owned(String::from(&*content.name), open, false));
+            list = list.push(flat_owned(String::from(&*content.name), open, false, None));
         }
         if contents.iter().all(|held| held.timeline().is_none()) {
             list = list.push(muted(

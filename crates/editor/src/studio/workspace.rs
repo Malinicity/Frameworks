@@ -34,6 +34,11 @@ impl GraphTab {
         self.graph
     }
 
+    /// The tab of another graph of the same document.
+    pub const fn on(self, graph: GraphId) -> Self {
+        Self { graph, ..self }
+    }
+
     /// Another graph of the same open document.
     pub const fn with_graph(self, graph: GraphId) -> Self {
         Self { graph, ..self }

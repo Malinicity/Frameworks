@@ -62,6 +62,7 @@ impl Meaning<'_> {
 struct Marked<'a> {
     inner: Element<'a, Message>,
     meaning: Meaning<'a>,
+    grab: Option<Message>,
 }
 
 impl Widget<Message, Theme, Renderer> for Marked<'_> {
@@ -130,6 +131,12 @@ impl Widget<Message, Theme, Renderer> for Marked<'_> {
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        if let (Some(grab), Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))) =
+            (&self.grab, event)
+            && cursor.is_over(layout.bounds())
+        {
+            shell.publish(grab.clone());
+        }
         self.inner.as_widget_mut().update(
             tree, event, layout, cursor, renderer, clipboard, shell, viewport,
         );
@@ -184,6 +191,7 @@ fn marked<'a>(
     Element::new(Marked {
         inner: inner.into(),
         meaning,
+        grab: None,
     })
 }
 
@@ -193,6 +201,7 @@ pub struct Button<'a> {
     inner: iced::widget::Button<'a, Message>,
     name: Option<&'a str>,
     press: Option<Message>,
+    grab: Option<Message>,
 }
 
 pub fn button<'a>(content: impl Into<Element<'a, Message>>) -> Button<'a> {
@@ -200,6 +209,7 @@ pub fn button<'a>(content: impl Into<Element<'a, Message>>) -> Button<'a> {
         inner: iced::widget::button(content),
         name: None,
         press: None,
+        grab: None,
     }
 }
 
@@ -234,6 +244,13 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// What a press says at once, before it is known to be a click: the
+    /// start of a drag.
+    pub fn on_grab(mut self, message: Message) -> Self {
+        self.grab = Some(message);
+        self
+    }
+
     pub fn on_press(self, message: Message) -> Self {
         self.on_press_maybe(Some(message))
     }
@@ -247,7 +264,11 @@ impl<'a> Button<'a> {
 
 impl<'a> From<Button<'a>> for Element<'a, Message> {
     fn from(button: Button<'a>) -> Self {
-        marked(Meaning::Button(button.name, button.press), button.inner)
+        Element::new(Marked {
+            inner: button.inner.into(),
+            meaning: Meaning::Button(button.name, button.press),
+            grab: button.grab,
+        })
     }
 }
 

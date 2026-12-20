@@ -1,7 +1,8 @@
 //! Targets without a supported native debugger.
 
-use crate::{Breakpoint, Error, Launch, ReceiverRole, Stop};
+use crate::{Breakpoint, Error, Frame, Launch, Local, ReceiverRole, Sink, Stop, Writings};
 use std::sync::atomic::AtomicU64;
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 pub struct Session;
@@ -18,6 +19,10 @@ impl Session {
     pub fn add_group(&mut self, _writings: Vec<Vec<Breakpoint>>) -> Result<usize, Error> {
         Err(Error::Unsupported)
     }
+
+    pub fn take_points_from(&mut self, _changes: Receiver<Vec<Writings>>) {}
+
+    pub fn follow(&mut self, _symbol: &str, _sink: Sink) {}
 
     pub fn take_unresolved(&mut self) -> Vec<Breakpoint> {
         Vec::new()
@@ -45,6 +50,14 @@ impl Session {
 
     pub fn instance(&self, _role: ReceiverRole) -> Option<u64> {
         None
+    }
+
+    pub fn stack(&mut self) -> Result<Vec<Frame>, Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub fn local_of(&self, _depth: usize, _name: &str, _size: u64) -> Local {
+        Local::Unavailable
     }
 
     pub fn run(&mut self, _limit: Duration) -> Result<Stop, Error> {

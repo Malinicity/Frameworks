@@ -190,7 +190,15 @@ impl Studio {
     }
 
     pub(super) fn arrange_selection(&mut self, arrangement: Arrangement) {
-        let result = arrange(self.session().graph(), &self.selection, arrangement);
+        let graph = self.session().graph();
+        // With nothing to choose between, the whole graph is arranged.
+        let all = matches!(arrangement, Arrangement::Auto) && self.selection.len() < 2;
+        let result = if all {
+            let all: Vec<NodeId> = graph.nodes().map(visual::graph::Node::id).collect();
+            arrange(graph, &all, arrangement)
+        } else {
+            arrange(graph, &self.selection, arrangement)
+        };
         self.apply_positions(result);
     }
 }

@@ -1,0 +1,42 @@
+cargo xtask package: FRAMEWORKS_PACKAGE_PASS, 177 crates, TOTAL PASS 64521 ms (release already built)
+editor.exe: 22359040 bytes
+licence folders and files: 152
+user name found in the binary: 0 times
+static imports (dumpbin /DEPENDENTS):
+  kernel32.dll
+  user32.dll
+  uiautomationcore.dll
+  oleaut32.dll
+  combase.dll
+  bcryptprimitives.dll
+  dbghelp.dll
+  KERNEL32.dll
+  USER32.dll
+  SHELL32.dll
+  GDI32.dll
+  ADVAPI32.dll
+  api-ms-win-core-synch-l1-2-0.dll
+  imm32.dll
+  ole32.dll
+  dwmapi.dll
+  uxtheme.dll
+  opengl32.dll
+  ntdll.dll
+crates covered without a text of their own:
+  accesskit 0.25.2 · MIT OR Apache-2.0 · under Apache-2.0, licenses/apache-2.0
+  accesskit_consumer 0.39.3 · MIT OR Apache-2.0 · under Apache-2.0, licenses/apache-2.0
+  accesskit_windows 0.35.3 · MIT OR Apache-2.0 · under Apache-2.0, licenses/apache-2.0
+  clipboard-win 5.5.0 · BSL-1.0 · asks no notice of machine code
+  gpu-alloc 0.6.2 · MIT OR Apache-2.0 · under Apache-2.0, licenses/apache-2.0
+  gpu-alloc-types 0.3.1 · MIT OR Apache-2.0 · under Apache-2.0, licenses/apache-2.0
+  gpu-descriptor 0.3.2 · MIT OR Apache-2.0 · under Apache-2.0, licenses/apache-2.0
+  gpu-descriptor-types 0.2.0 · MIT OR Apache-2.0 · under Apache-2.0, licenses/apache-2.0
+  hexf-parse 0.2.1 · CC0-1.0 · asks no notice of machine code
+  lyon 1.0.19 · MIT OR Apache-2.0 · under Apache-2.0, licenses/apache-2.0
+  lyon_algorithms 1.0.22 · MIT OR Apache-2.0 · under Apache-2.0, licenses/apache-2.0
+  lyon_geom 1.0.20 · MIT OR Apache-2.0 · under Apache-2.0, licenses/apache-2.0
+  lyon_path 1.0.19 · MIT OR Apache-2.0 · under Apache-2.0, licenses/apache-2.0
+  lyon_tessellation 1.0.23 · MIT OR Apache-2.0 · under Apache-2.0, licenses/apache-2.0
+  profiling 1.0.18 · MIT OR Apache-2.0 · under Apache-2.0, licenses/apache-2.0
+  spirv 0.3.0+sdk-1.3.268.0 · Apache-2.0 · under Apache-2.0, licenses/apache-2.0
+  svg_fmt 0.4.5 · MIT/Apache-2.0 · under Apache-2.0, licenses/apache-2.0

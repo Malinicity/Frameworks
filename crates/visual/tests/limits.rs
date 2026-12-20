@@ -14,6 +14,7 @@ fn every_kind_admits_every_node_edit_and_replays_history() -> Result<(), GraphEr
             target: Target::Global,
             enabled: false,
             breakpoint: true,
+            development: false,
         };
         session.apply(session.revision(), Edit::Move(id, Position::new(30, 40)))?;
         session.apply(session.revision(), Edit::Rename(id, String::from("Edited")))?;

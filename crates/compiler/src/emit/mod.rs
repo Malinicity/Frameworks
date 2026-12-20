@@ -23,6 +23,7 @@ mod relied;
 mod remote;
 mod saves;
 mod serve;
+mod shown;
 mod signals;
 mod stmt;
 mod stores;
@@ -126,6 +127,7 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
     let mut map = Map {
         sites: program.sites.clone(),
         spans: Vec::new(),
+        readable: Vec::new(),
     };
     let mut files = vec![
         file("src/support.rs", SUPPORT),
@@ -201,6 +203,7 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
         text: functions.text,
     });
     map.spans.extend(functions.spans);
+    map.readable.extend(functions.readable);
     let class_index = crate::origin::number(files.len());
     let mut classes = Writer::new(class_index, room);
     classes::write(&mut classes, (program, &names, &needs))?;

@@ -88,7 +88,7 @@ impl Target {
         }
     }
 
-    const fn document(self) -> u128 {
+    pub(in crate::studio) const fn document(self) -> u128 {
         match self {
             Self::Node { document, .. }
             | Self::Declaration { document, .. }

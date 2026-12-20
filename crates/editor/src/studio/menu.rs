@@ -4,6 +4,7 @@ mod keyboard;
 mod palette;
 mod submenus;
 
+use crate::graph::Arrangement;
 pub use command::Command;
 pub use keyboard::MenuKey;
 pub(in crate::studio) use palette::shortcuts;
@@ -93,6 +94,12 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Add Signal…", "", Some(C::Declare(NewSymbol::Signal(None)))),
             A("Add Math Expression…", "", Some(C::Formula)),
             A("Add Comment Frame", "C", Some(C::AddFrame)),
+            A(
+                "Save Selection as Template…",
+                "",
+                Some(C::File(F::SaveTemplate)),
+            ),
+            A("Insert Template…", "", Some(C::File(F::InsertTemplate))),
             A("Insert Reroute", "R", None),
             D,
             A(
@@ -107,7 +114,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             ),
             A("Expand Node", "", Some(C::Expand)),
             G("Align & Distribute", Submenu::Align),
-            A("Auto Arrange", "", None),
+            A("Auto Arrange", "", Some(C::Arrange(Arrangement::Auto))),
             A(
                 "Frame Selection",
                 "",
@@ -176,9 +183,9 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Toggle Breakpoint", "F9", Some(C::ToggleBreakpoint)),
             A("Clear Breakpoints", "", Some(C::Aid(Aid::ClearBreakpoints))),
             D,
-            A("Watches…", "", None),
+            A("Watches…", "", Some(C::Dock(DockTab::Debugger))),
             A("Instances…", "", Some(C::Dock(DockTab::Debugger))),
-            A("Call Stack", "", None),
+            A("Call Stack", "", Some(C::Dock(DockTab::Debugger))),
             A("Profiler…", "", None),
         ],
         Menu::View => &[
@@ -194,6 +201,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Bookmarks", "", Some(C::Go(Go::Marks))),
             A("Add Bookmark…", "", Some(C::Go(Go::Mark(None)))),
             A("Minimap", "", Some(C::Minimap)),
+            A("Show Only Related Nodes", "", Some(C::Go(Go::Isolate))),
             A("Focus Mode", "", Some(C::Focus)),
             G("Zoom", Submenu::Zoom),
             A("Snap to Grid", "", Some(C::Snap)),

@@ -1,7 +1,8 @@
+use super::super::values::written;
 use super::Sites;
 use crate::studio::build::Target;
 use crate::studio::draft::{Draft, Made, Outcome};
-use compiler::{Input, compile};
+use compiler::{Input, Label, Scalar, compile};
 use std::path::Path;
 use visual::authoring::{Extraction, PortDraft, Refactor, TunnelDraft};
 use visual::document::GraphId;
@@ -187,5 +188,63 @@ fn only_the_file_that_was_built_is_read_as_the_nodes() -> Outcome {
     assert!(!found(r"C:\Other\crate\src\functions.rs"));
     assert!(!found("ions.rs"));
     assert!(!found(r"C:\Work\crate\src\support.rs"));
+    Ok(())
+}
+
+#[test]
+fn a_line_offers_the_values_held_when_execution_reaches_it() -> Outcome {
+    let mut draft = Draft::new(6)?;
+    let (id, graph, entry) = draft.function("said")?;
+    let number = PortDraft {
+        id: None,
+        name: "number".into(),
+        default: Literal::Integer(0),
+    };
+    draft.commit(&Refactor::SetSignature {
+        id,
+        inputs: vec![number],
+        outputs: Vec::new(),
+    })?;
+    let held = draft.authoring.symbols().function(id);
+    let number = held.and_then(|held| held.inputs.first());
+    let number = Pin::Port(number.ok_or("no input")?.id);
+    let ty = DataType::Integer;
+    let scope = Scope::Local(id);
+    let outcome = draft.commit(&Refactor::CreateVariable { scope, ty })?;
+    let kept = outcome.symbol.ok_or("no variable")?;
+    let set = draft.place(graph, Kind::Set(kept))?;
+    let print = draft.place(graph, Kind::Print)?;
+    let text = draft.place(graph, Kind::Literal(DataType::Text))?;
+    draft.edit(graph, Edit::Literal(text, Literal::Text("here".into())))?;
+    draft.connect(graph, (entry, number), (set, Pin::Value))?;
+    draft.connect(graph, (text, Pin::Value), (print, Pin::Message))?;
+    draft.connect(graph, (entry, Pin::Next), (set, Pin::Enter))?;
+    draft.connect(graph, (set, Pin::Next), (print, Pin::Enter))?;
+    let generated = compile(&Input::capture(&draft.authoring, |_| None)?)?;
+    let sites = Sites::new(&generated, Path::new(r"C:\Work\crate"));
+    let target = Target::Node {
+        document: 6,
+        graph,
+        node: print,
+    };
+    let group = sites.groups(|held| held == target);
+    let point = group.iter().flatten().flatten().next().ok_or("no line")?;
+    let asked = sites.asked(&point.file, point.line);
+    let entry = Target::Node {
+        document: 6,
+        graph,
+        node: entry,
+    };
+    let parameter = asked.iter().find(|(site, label, ..)| {
+        sites.target(*site) == Some(entry) && *label == Label::Output(number)
+    });
+    let (.., name, scalar) = parameter.ok_or("the parameter is not offered")?;
+    // Nothing reads it, so it is named as one that is not.
+    assert_eq!((*name, *scalar), ("_p0", Scalar::Integer));
+    assert_eq!(
+        written(*scalar, debugger::Local::Known(u64::MAX)).as_deref(),
+        Some("-1")
+    );
+    assert_eq!(written(Scalar::Boolean, debugger::Local::Unavailable), None);
     Ok(())
 }

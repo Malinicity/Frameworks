@@ -19,6 +19,8 @@ pub(super) fn browse(browser: &Browser) -> Element<'_, Message> {
         ),
         Purpose::Rows { .. } => ("Import rows", "Read", "File name"),
         Purpose::Save { .. } => ("Save document as", "Save", "File name"),
+        Purpose::SaveTemplate => ("Save selection as template", "Save", "Template name"),
+        Purpose::InsertTemplate => ("Insert template", "Insert", "Template file"),
     };
     let idle = !browser.busy();
     let choose = |entry: &crate::studio::files::Entry, label: &str| {

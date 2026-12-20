@@ -297,9 +297,9 @@ impl<'f> Shape<'f> {
         let found = found.ok_or(Refusal::internal("structuring a block that is gone"))?;
         let site = found.site;
         let term = found.term.clone();
-        if !found.stmts.is_empty() {
-            out.push(Tree::Run(block));
-        }
+        // Every block is written, so that the code tells execution arrived even
+        // at one that does nothing of its own.
+        out.push(Tree::Run(block));
         let exit = match term {
             Term::Goto(target) => {
                 if let Some(jump) = self.jump(block, target, context)? {

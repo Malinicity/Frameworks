@@ -1,5 +1,5 @@
 use super::GraphView;
-use super::frames::{frame_bounds, handle};
+use super::frames::frame_bounds;
 use super::geometry::{CORNER_RADIUS, bounds as node_bounds, paint_bounds, text_bounds};
 use super::gesture::Interaction;
 use super::shapes::{Detail, FULL_DETAIL, NodePaint, WireShape, node_geometry};
@@ -14,6 +14,7 @@ use visual::graph::{EdgeId, FrameId, Graph, GraphError, Node, NodeId, Revision};
 
 mod clip;
 mod layers;
+mod lit;
 mod order;
 mod overlay;
 pub(in crate::graph) mod trace;
@@ -241,7 +242,7 @@ impl Scene {
         while first || run.is_some() {
             layer(renderer, &mut |renderer| {
                 if first {
-                    self.draw_frame_selection(view, renderer);
+                    overlay::frame_selection(renderer, view);
                     self.draw_wires(renderer, visible);
                 }
                 self.outlines(view, renderer, window, below);
@@ -260,7 +261,9 @@ impl Scene {
         let mut said: Option<(&trace::Caption, iced::Point)> = None;
         layer(renderer, &mut |renderer| {
             self.outlines(view, renderer, window, below);
+            overlay::dim(renderer, view, visible);
             overlay::flags(renderer, view, &self.words, visible);
+            lit::draw(renderer, view, &self.wires, visible);
             if let Some(point) = cursor.position_in(bounds).map(|point| camera.world(point)) {
                 overlay::preview(renderer, view, camera, point);
                 let caption = trace::draw(renderer, view, camera, point, &self.replacing);
@@ -302,19 +305,6 @@ impl Scene {
             });
         }
         Ok(())
-    }
-
-    fn draw_frame_selection(&self, view: &GraphView<'_>, renderer: &mut Renderer) {
-        if let Some(frame) = view.selected_frame.and_then(|id| view.graph.frame(id)) {
-            let rect = frame_bounds(frame.rect());
-            quad(
-                renderer,
-                rect,
-                Color::TRANSPARENT,
-                Some(theme::colors().accent),
-            );
-            quad(renderer, handle(rect), theme::colors().accent, None);
-        }
     }
 
     fn draw_wires(&self, renderer: &mut Renderer, visible: Rectangle) {

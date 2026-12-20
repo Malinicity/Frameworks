@@ -1,6 +1,12 @@
 use super::geometry::bounds;
+use super::shapes::WireShape;
 use iced::Rectangle;
+use std::collections::BTreeMap;
 use visual::graph::{Graph, GraphError, NodeId, Position};
+
+mod flow;
+#[cfg(test)]
+mod tests;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Arrangement {
@@ -12,6 +18,10 @@ pub enum Arrangement {
     Bottom,
     Horizontal,
     Vertical,
+    /// Each node moved up or down until the wire that reaches it is level.
+    Straighten,
+    /// Columns that follow the wires, from left to right, without overlaps.
+    Auto,
 }
 
 impl Arrangement {
@@ -30,6 +40,12 @@ pub fn arrange(
 ) -> Result<Vec<(NodeId, Position)>, GraphError> {
     if ids.len() < mode.minimum() {
         return Err(GraphError::NoChange);
+    }
+    if matches!(mode, Arrangement::Straighten) {
+        return straighten(graph, ids);
+    }
+    if matches!(mode, Arrangement::Auto) {
+        return flow::arrange(graph, ids);
     }
     let mut items = Vec::new();
     items
@@ -73,6 +89,7 @@ pub fn arrange(
                 cursor += size(rect) + gap;
                 at
             }
+            Arrangement::Straighten | Arrangement::Auto => return Err(GraphError::NoChange),
         };
         if !(f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&f64::from(at)) {
             return Err(GraphError::Exhausted);
@@ -88,42 +105,42 @@ pub fn arrange(
     Ok(moves)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use visual::graph::{Edit, Kind, Session};
-
-    #[test]
-    fn align_and_distribute_share_rendered_bounds() -> Result<(), GraphError> {
-        let mut session = Session::new(8, 16)?;
-        let mut ids = Vec::new();
-        for (x, y) in [(0, 20), (250, 80), (700, 150)] {
-            ids.push(
-                session
-                    .apply(
-                        session.revision(),
-                        Edit::Add(Kind::Health, Position::new(x, y)),
-                    )?
-                    .ok_or(GraphError::MissingNode)?,
-            );
-        }
-        let moves = arrange(session.graph(), &ids, Arrangement::Top)?;
-        session.move_nodes(session.revision(), moves)?;
-        assert!(
-            session
-                .graph()
-                .nodes()
-                .all(|node| node.position().y() == 20)
-        );
-        let moves = arrange(session.graph(), &ids, Arrangement::Horizontal)?;
-        session.move_nodes(session.revision(), moves)?;
-        let mut nodes = session.graph().nodes();
-        let first = nodes.next().ok_or(GraphError::MissingNode)?;
-        let middle = nodes.next().ok_or(GraphError::MissingNode)?;
-        let last = nodes.next().ok_or(GraphError::MissingNode)?;
-        assert_eq!(first.position().x(), 0);
-        assert_eq!(middle.position().x(), 350);
-        assert_eq!(last.position().x(), 700);
-        Ok(())
+/// Level, from left to right, the wire into the first connected input of each
+/// node: execution comes first, so it is the one a chain is read by.
+fn straighten(graph: &Graph, ids: &[NodeId]) -> Result<Vec<(NodeId, Position)>, GraphError> {
+    let mut order = Vec::new();
+    order
+        .try_reserve_exact(ids.len())
+        .map_err(|_| GraphError::Capacity)?;
+    for id in ids {
+        let node = graph.node(*id).ok_or(GraphError::MissingNode)?;
+        order.push((node.position().x(), node.position().y(), *id));
     }
+    order.sort_unstable();
+    let mut shifts: BTreeMap<NodeId, f32> = BTreeMap::new();
+    let mut moves = Vec::new();
+    moves
+        .try_reserve_exact(ids.len())
+        .map_err(|_| GraphError::Capacity)?;
+    for (x, y, id) in order {
+        let mut level: Option<(usize, f32)> = None;
+        for link in graph.edges().filter(|link| link.to.node == id) {
+            // Only nodes already levelled, so a loop of wires cannot chase itself.
+            let Some(shift) = shifts.get(&link.from.node) else {
+                continue;
+            };
+            let (shape, _, input) = WireShape::resolve(graph, link)?;
+            if level.is_none_or(|(held, _)| input < held) {
+                level = Some((input, shape.from.y + shift - shape.to.y));
+            }
+        }
+        let shift = level.map_or(0.0, |(_, shift)| shift);
+        let at = f64::from(y) + f64::from(shift.round());
+        if !(f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&at) {
+            return Err(GraphError::Exhausted);
+        }
+        shifts.insert(id, shift.round());
+        moves.push((id, Position::new(x, at as i32)));
+    }
+    Ok(moves)
 }

@@ -21,6 +21,7 @@ mod live;
 mod lower;
 mod native;
 mod origin;
+mod readable;
 mod refusal;
 mod structure;
 mod tools;
@@ -38,6 +39,10 @@ pub use fnv::Fnv;
 pub use identity::{CATALOG, SCHEMA, VERSION};
 pub use input::Input;
 pub use origin::{Map, Origin, ReceiverRole, Site, SiteId, Span, Use};
+pub use readable::{Label, Readable, Scalar, Value};
+/// The name, in the symbols of a Debug build of the game, of the table that
+/// records where execution has been.
+pub const PASSED_SYMBOL: &str = "frameworks_game::support::PASSED";
 pub use refusal::{Reason, Refusal, Refusals, Warning};
 
 /// The stack the compilation works on. Lowering follows chains of nodes by

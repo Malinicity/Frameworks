@@ -4,6 +4,7 @@ mod coordinates;
 mod frames;
 mod geometry;
 mod gesture;
+mod lit;
 mod paint;
 mod semantics;
 mod shapes;
@@ -12,6 +13,8 @@ pub use arrangement::{Arrangement, arrange};
 pub use context::{ContextRequest, ContextTarget};
 pub use frames::new_frame_rect;
 pub use geometry::{bounds as node_bounds, footprint, free_position};
+pub use gesture::held::Made;
+pub(crate) use lit::Lit;
 pub use semantics::PinPress;
 #[cfg(test)]
 pub use semantics::describe;
@@ -72,6 +75,33 @@ pub struct Flag<'a> {
     pub said: Vec<&'a str>,
 }
 
+/// What a stopped frame holds at an output, shaped once and painted by
+/// reference.
+pub(crate) struct Bubble {
+    pub(crate) document: u128,
+    pub(crate) graph: visual::document::GraphId,
+    pub(crate) node: NodeId,
+    /// The position of the output among those of the node.
+    pub(crate) output: usize,
+    pub(in crate::graph) caption: paint::trace::Caption,
+}
+
+impl Bubble {
+    pub(crate) fn new(
+        (document, graph, node): (u128, visual::document::GraphId, NodeId),
+        output: usize,
+        value: String,
+    ) -> Self {
+        Self {
+            document,
+            graph,
+            node,
+            output,
+            caption: paint::trace::Caption::new(value),
+        }
+    }
+}
+
 pub struct GraphView<'a> {
     pub graph: &'a Graph,
     pub tab: GraphTab,
@@ -91,6 +121,15 @@ pub struct GraphView<'a> {
     pub read_only: bool,
     /// The nodes the output says something about, and what it says.
     pub flags: Vec<Flag<'a>>,
+    /// The values of the frame the game is stopped in that belong to this graph.
+    pub(crate) values: Vec<&'a Bubble>,
+    /// Where the running game has been, and the document this graph is of.
+    pub(crate) lit: Option<(&'a Lit, u128)>,
+    /// When only what is related to the selection is shown in full: those
+    /// nodes, in order.
+    pub related: Option<Vec<NodeId>>,
+    /// Whether a declaration is being dragged over the canvas.
+    pub carried: bool,
 }
 
 #[derive(Default)]
@@ -162,6 +201,12 @@ impl Widget<Message, Theme, Renderer> for GraphView<'_> {
         gesture.apply_request(self, layout.bounds());
         gesture.update(self, event, layout.bounds(), cursor, shell);
         self.zoom.set((gesture.zoom * 100.0).round() as u16);
+        // What execution lit keeps moving and fading on its own.
+        if let Event::Window(iced::window::Event::RedrawRequested(now)) = event
+            && self.lit.is_some_and(|(lit, _)| lit.animating(*now))
+        {
+            shell.request_redraw();
+        }
     }
 
     fn draw(

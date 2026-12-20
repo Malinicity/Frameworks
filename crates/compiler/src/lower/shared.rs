@@ -276,7 +276,7 @@ impl Builder<'_, '_> {
         Ok(match atom {
             Atom::Int(_) => Ty::Int,
             Atom::Float(_) => Ty::Float,
-            Atom::Bool(_) => Ty::Bool,
+            Atom::Bool(_) | Atom::Development => Ty::Bool,
             Atom::Local(id) => {
                 let index = usize::try_from(id.0).ok();
                 let local = index.and_then(|at| self.locals.get(at));
@@ -350,6 +350,7 @@ impl Builder<'_, '_> {
         let mut found = None;
         for (pin, _, result) in results {
             self.memo.insert((frame, from, pin), Atom::Local(result));
+            self.show(frame, from, pin, result)?;
             if pin == out {
                 found = Some(Atom::Local(result));
             }

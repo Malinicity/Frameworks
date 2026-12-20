@@ -68,6 +68,8 @@ pub struct Properties {
     pub target: Target,
     pub enabled: bool,
     pub breakpoint: bool,
+    /// Whether only a Debug build runs it; a Release build passes over it.
+    pub development: bool,
 }
 
 impl Default for Properties {
@@ -76,6 +78,7 @@ impl Default for Properties {
             target: Target::default(),
             enabled: true,
             breakpoint: false,
+            development: false,
         }
     }
 }

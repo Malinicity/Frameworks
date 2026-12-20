@@ -1,15 +1,16 @@
 //! The generated lines of the game that is running, the nodes each stands for,
 //! and the other way round.
 
-use super::super::build::Target;
-use compiler::{Generated, Origin, ReceiverRole};
+use super::super::build::{Target, target_of};
+use super::values::Bodies;
+use compiler::{Generated, Label, Origin, ReceiverRole, Scalar, SiteId};
 use debugger::Breakpoint;
 use std::collections::BTreeMap;
 use std::path::Path;
 
 /// One breakpoint: for every time the node's code was written, its lines in
 /// order. The game stops at the first of them that holds code.
-pub(super) type Group = Vec<Vec<Breakpoint>>;
+pub(super) use debugger::Writings as Group;
 
 /// A node a line was written for.
 #[derive(Clone, Copy, Debug)]
@@ -43,6 +44,8 @@ pub(super) struct Sites {
     lines: BTreeMap<(usize, u32), Line>,
     /// What each numbered place of the game stands for.
     origins: Vec<Origin>,
+    /// Where values are kept in the functions of those files.
+    bodies: Bodies,
 }
 
 fn role(held: ReceiverRole) -> debugger::ReceiverRole {
@@ -108,6 +111,8 @@ impl Sites {
                 });
             }
         }
+        let files = sites.files.clone();
+        sites.bodies = Bodies::new(generated, |name| files.iter().position(|held| held == name));
         sites
     }
 
@@ -123,6 +128,24 @@ impl Sites {
 
     pub(super) fn origin(&self, site: u32) -> Option<&Origin> {
         self.origins.get(usize::try_from(site).ok()?)
+    }
+
+    /// Where the node or declaration of `site` is.
+    pub(super) fn target(&self, site: SiteId) -> Option<Target> {
+        target_of(self.origin(site.number())?)
+    }
+
+    /// The same for the number a site has in the running library.
+    pub(super) fn target_at(&self, site: u32) -> Option<Target> {
+        target_of(self.origin(site)?)
+    }
+
+    /// The values to read at a line the debugger reports.
+    pub(super) fn asked(&self, reported: &str, line: u32) -> Vec<(SiteId, Label, &str, Scalar)> {
+        match self.found(reported) {
+            Some(file) => self.bodies.asked(file, line),
+            None => Vec::new(),
+        }
     }
 
     /// The generated files a stop is wanted in.

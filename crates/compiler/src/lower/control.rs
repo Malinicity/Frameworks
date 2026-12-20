@@ -138,6 +138,7 @@ impl Builder<'_, '_> {
                     let local = self.temp(ty)?;
                     let key = (frame, node, spec.pin);
                     self.memo.insert(key, Atom::Local(local));
+                    self.show(frame, node, spec.pin, local)?;
                     local
                 } else {
                     self.output((frame, node), spec.pin, ty)?

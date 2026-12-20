@@ -76,6 +76,10 @@ impl Caption {
         &self.label
     }
 
+    pub(super) fn size(&self) -> Size {
+        self.paragraph.min_bounds()
+    }
+
     /// In white, in the middle of `bounds`.
     pub(super) fn center(&self, renderer: &mut Renderer, bounds: Rectangle) {
         let text = self.paragraph.min_bounds();

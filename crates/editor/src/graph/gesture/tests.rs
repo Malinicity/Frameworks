@@ -65,6 +65,10 @@ fn send_flagged(
         flags,
         symbols: None,
         declared: 0,
+        related: None,
+        carried: false,
+        values: Vec::new(),
+        lit: None,
     };
     let mut messages = Vec::new();
     state.update(
@@ -223,6 +227,10 @@ fn window_focus_loss_cancels_the_gesture_and_keeps_keyboard_focus() -> Result<()
         popup_open: false,
         read_only: false,
         flags: Vec::new(),
+        related: None,
+        carried: false,
+        values: Vec::new(),
+        lit: None,
         symbols: None,
         declared: 0,
     };
@@ -310,6 +318,7 @@ fn every_pin_of_every_kind_is_hit_at_every_admitted_scale() -> Result<(), GraphE
     Ok(())
 }
 
+mod aids;
 mod hover;
 mod selection;
 mod wiring;
@@ -339,6 +348,10 @@ fn asked_at(
         popup_open: false,
         read_only: false,
         flags: Vec::new(),
+        related: None,
+        carried: false,
+        values: Vec::new(),
+        lit: None,
         symbols: Some(&symbols),
         declared: 0,
     };

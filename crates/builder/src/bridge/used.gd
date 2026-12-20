@@ -4,8 +4,8 @@ extends RefCounted
 
 # Files that can name another by its path or unique id.
 const NAMING: PackedStringArray = [
-	"cfg", "cs", "fwdoc", "gd", "gdextension", "gdshader", "gdshaderinc", "godot", "json",
-	"res", "scn", "tres", "tscn",
+	"cfg", "cs", "fwdoc", "gd", "gdextension", "gdshader", "gdshaderinc", "gltf", "godot",
+	"json", "mtl", "obj", "res", "scn", "tres", "tscn",
 ]
 const BINARY: PackedStringArray = ["res", "scn"]
 const DEEPEST := 32
@@ -13,9 +13,14 @@ const DEEPEST := 32
 const LOADS := "(?:\\bload|preload|extends)\\s*\\(?\\s*[\"']([^\"']+)[\"']"
 const INCLUDES := "#include\\s+\"([^\"]+)\""
 const ENTRIES := "\\[ext_resource\\s[^\\]]*?\\bpath=\"([^\"]+)\""
+# A model names its buffers and images, its materials, and their textures.
+const URIS := "\"uri\"\\s*:\\s*\"([^\"]+)\""
+const LIBRARIES := "(?m)^\\s*mtllib\\s+([^\\r\\n]+?)\\s*$"
+const TEXTURES := "(?m)^\\s*(?:map_\\w+|bump|disp|decal|refl|norm)\\s+(?:-\\w+(?:\\s+(?:on|off|[rgbmlz]|-?[0-9.]+))*\\s+)*([^\\r\\n]+?)\\s*$"
 const WRITTEN := {
 	"gd": LOADS, "gdshader": INCLUDES, "gdshaderinc": INCLUDES,
 	"tres": ENTRIES, "tscn": ENTRIES,
+	"gltf": URIS, "obj": LIBRARIES, "mtl": TEXTURES,
 }
 const DOCK := ". Move it in the FileSystem dock of Godot, which updates what refers to it"
 
@@ -89,6 +94,12 @@ static func relative_paths(file: String, text: String) -> PackedStringArray:
 		return paths
 	for found in RegEx.create_from_string(written).search_all(text):
 		var path := found.get_string(1)
+		# A URI of glTF writes what a path cannot hold as percent codes, and
+		# may carry its data itself.
+		if file.get_extension().to_lower() == "gltf":
+			if path.begins_with("data:"):
+				continue
+			path = path.uri_decode()
 		if not "://" in path and not path.is_absolute_path():
 			paths.append(path)
 	return paths

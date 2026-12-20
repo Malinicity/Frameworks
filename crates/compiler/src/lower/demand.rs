@@ -74,6 +74,9 @@ impl Builder<'_, '_> {
         let evaluated = self.produce(frame, from, out);
         self.depth -= 1;
         let atom = evaluated?;
+        if let Atom::Local(local) = atom {
+            self.show(frame, from, out, local)?;
+        }
         self.memo.insert((frame, from, out), atom);
         Ok(atom)
     }

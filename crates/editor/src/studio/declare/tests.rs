@@ -373,6 +373,7 @@ fn placed(node: &visual::graph::Node) -> (NodeId, iced::Rectangle) {
     (node.id(), crate::graph::node_bounds(node))
 }
 
+mod carry;
 mod interfaces;
 mod natives;
 mod nominal;

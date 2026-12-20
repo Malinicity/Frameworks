@@ -118,6 +118,7 @@ fn node_facts(side: &Side, graph: GraphId, node: &Node, said: &mut Said) {
     let properties = node.properties();
     say(said, "Enabled", yes(properties.enabled));
     say(said, "Breakpoint", yes(properties.breakpoint));
+    say(said, "Development only", yes(properties.development));
     let at = node.position();
     say(said, "Position", place(at.x(), at.y()));
     if let Some(literal) = node.literal() {

@@ -157,6 +157,15 @@ func _outgoing_paths(history):
 	for file in ["common.gdshaderinc", "glow.gdshader", "close.tres"]:
 		DirAccess.remove_absolute("res://" + file)
 		DirAccess.remove_absolute("res://" + file + ".uid")
+	# A model names its buffers, materials and images from its own folder.
+	_write("res://part.gltf", "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"uri\":\"data:application/octet-stream;base64,AA==\",\"byteLength\":1},{\"uri\":\"part%20data.bin\",\"byteLength\":1}]}")
+	_write("res://shape.obj", "mtllib shape.mtl\nv 0 0 0\n")
+	_write("res://shape.mtl", "newmtl skin\nmap_Kd -o 0 0 0 skin.png\n")
+	_write("res://part data.bin", "0")
+	for file in ["part.gltf", "shape.obj", "shape.mtl", "part data.bin"]:
+		print("MODEL ", tools._expand([["move", "res://" + file, "res://kept/" + file]]).why)
+	for file in ["part.gltf", "shape.obj", "shape.mtl", "part data.bin"]:
+		DirAccess.remove_absolute("res://" + file)
 	# Looked at again when it is applied, and when it is undone.
 	var plan = {"why": "", "title": "Absolute", "chosen": null, "changes": absolute, "moves": expanded.rows}
 	_write("res://absolute.gd", relative)
@@ -411,6 +420,10 @@ fn the_editor_shows_applies_and_undoes_what_a_tool_plans() -> Outcome {
             "WRITTEN res://glow.gdshader has a relative reference to common.gdshaderinc",
             "WRITTEN res://close.tres has a relative reference to thing.tres",
             "WRITTEN res://glow.gdshader refers to res://common.gdshaderinc",
+            "MODEL res://part.gltf has a relative reference to part data.bin",
+            "MODEL res://shape.obj has a relative reference to shape.mtl",
+            "MODEL res://shape.mtl has a relative reference to skin.png",
+            "MODEL res://part.gltf refers to res://part data.bin",
             "EDITED 'res://absolute.gd has a relative reference to thing.tres",
             "truefalse true",
             "MOVED '' falsetrue",

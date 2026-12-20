@@ -182,9 +182,14 @@ pub(super) fn flat_owned(
     label: String,
     message: Message,
     selected: bool,
+    grab: Option<Message>,
 ) -> Element<'static, Message> {
-    crate::access::button(text(label).size(12))
-        .padding([6, 8])
+    let row = crate::access::button(text(label).size(12));
+    let row = match grab {
+        Some(grab) => row.on_grab(grab),
+        None => row,
+    };
+    row.padding([6, 8])
         .width(Fill)
         .style(if selected {
             theme::selected

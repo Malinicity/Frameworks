@@ -8,7 +8,7 @@ use super::stores::Plan;
 use super::ty;
 use super::writer::Writer;
 use crate::aid::Aid;
-use crate::ir::{Atom, Awaited, Function, Program, Qual, Rvalue, Stmt, Term, Ty, Variant};
+use crate::ir::{Atom, Awaited, Function, LocalId, Program, Qual, Rvalue, Stmt, Term, Ty, Variant};
 use crate::origin::{ReceiverRole, SiteId};
 use crate::refusal::Refusal;
 use crate::structure::{Tree, tree};
@@ -58,6 +58,19 @@ pub(super) fn leaf(function: &Function) -> bool {
             .all(|block| !matches!(block.term, Term::Wait { .. }) && block.stmts.iter().all(plain))
 }
 
+/// The name a parameter is given: one nobody reads says so.
+pub(super) fn param_name(cx: &Cx<'_>, plan: &Plan, id: LocalId) -> String {
+    let function = cx.function;
+    let name = cx.local(id);
+    // The receiver keeps its name for the debugger.
+    let first = function.owner.is_some() && function.params.first() == Some(&id);
+    if first || plan.mutable.contains(&id) || plan.read.contains(&id) || function.scripted {
+        name
+    } else {
+        ["_", &name].concat()
+    }
+}
+
 pub(super) fn function(
     w: &mut Writer,
     program: &Program,
@@ -91,15 +104,11 @@ pub(super) fn function(
             let held = function
                 .local(*id)
                 .map_or_else(String::new, |local| ty::ty(names, &local.ty));
-            let name = cx.local(*id);
-            // The receiver keeps its name for the debugger.
-            let first = function.owner.is_some() && function.params.first() == Some(id);
+            let name = param_name(&cx, &plan, *id);
             let name = if plan.mutable.contains(id) {
                 ["mut ", &name].concat()
-            } else if first || plan.read.contains(id) || function.scripted {
-                name
             } else {
-                ["_", &name].concat()
+                name
             };
             [&name, ": ", &held].concat()
         }))
@@ -164,6 +173,7 @@ pub(super) fn function(
     }
     w.leave_body();
     w.close("}");
+    super::shown::record(w, &cx, &plan, place);
     w.line("");
     Ok(())
 }
@@ -180,6 +190,20 @@ fn receiver_role(cx: &Cx<'_>) -> ReceiverRole {
     } else {
         ReceiverRole::Unavailable
     }
+}
+
+/// Tell that execution arrived at the node of `site`, for the instance the
+/// body runs for.
+fn arrived(w: &mut Writer, cx: &Cx<'_>, site: SiteId) {
+    let instance = match cx.function.owner {
+        Some(_) => {
+            cx.own.set(true);
+            "own.instance_id_unchecked().to_i64()"
+        }
+        None => "0",
+    };
+    let site = site.number().to_string();
+    w.before_next(&["crate::support::passed(", &site, ", ", instance, ");"].concat());
 }
 
 fn label(number: u32) -> String {
@@ -215,6 +239,7 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, plan: &Plan, node: &Tree) -> Result<()
             let empty = crate::live::Set::new();
             let mut index = 0;
             w.next_block();
+            arrived(w, cx, found.site);
             while let Some(stmt) = found.stmts.get(index) {
                 let after_of = |at: usize| match plan.live.after(*block, at) {
                     Some(found) => found,

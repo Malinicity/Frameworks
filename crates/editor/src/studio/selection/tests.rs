@@ -103,3 +103,19 @@ fn the_side_panel_begins_again_only_when_it_shows_another_thing() -> Outcome {
     assert!(palette == studio.beside());
     Ok(())
 }
+
+#[test]
+fn only_what_is_related_to_the_selection_is_shown_in_full() -> Outcome {
+    let (mut studio, [first, second, third, alone]) = line()?;
+    assert_eq!(studio.related_nodes(), None);
+    drop(studio.update(Message::Nav(crate::studio::navigate::Nav::Isolate)));
+    // Nothing chosen: there is nothing to relate the rest to.
+    assert_eq!(studio.related_nodes(), None);
+    studio.select(Some(second));
+    assert_eq!(studio.related_nodes(), Some(vec![first, second, third]));
+    studio.select(Some(alone));
+    assert_eq!(studio.related_nodes(), Some(vec![alone]));
+    drop(studio.update(Message::Nav(crate::studio::navigate::Nav::Isolate)));
+    assert_eq!(studio.related_nodes(), None);
+    Ok(())
+}

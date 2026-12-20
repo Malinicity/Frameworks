@@ -76,7 +76,7 @@ fn local_size(program: &Program, function: &Function, id: LocalId) -> Result<usi
 fn atom_size(program: &Program, function: &Function, atom: &Atom) -> Result<usize, Refusal> {
     match atom {
         Atom::Local(id) => local_size(program, function, *id),
-        Atom::Int(_) | Atom::Float(_) | Atom::Bool(_) => Ok(8),
+        Atom::Int(_) | Atom::Float(_) | Atom::Bool(_) | Atom::Development => Ok(8),
     }
 }
 

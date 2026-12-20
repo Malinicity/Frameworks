@@ -174,6 +174,8 @@ pub struct Span {
 pub struct Map {
     pub sites: Sites,
     pub spans: Vec<Span>,
+    /// What a debugger can read in each function body.
+    pub readable: Vec<crate::readable::Readable>,
 }
 
 pub type Site = (SiteId, Origin);

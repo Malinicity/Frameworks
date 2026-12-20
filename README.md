@@ -16,7 +16,7 @@ A Rust-first framework for Godot 4.8: professional visual programming compiled a
 
 A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model, and an ahead-of-time compiler for its graphs.
 
-- **Graph editing**: typed pins, execution and data connections, reroutes (double-click a wire), multiple predecessors of one execution input, values of unconnected inputs edited on the node, math expressions turned into nodes, comment frames, multi-selection, align and distribute, clipboard, minimap, search in every graph of the project, open or not, bookmarks, back and forward between graphs, undo and redo.
+- **Graph editing**: typed pins, execution and data connections, reroutes (double-click a wire), multiple predecessors of one execution input, values of unconnected inputs edited on the node, math expressions turned into nodes, comment frames, multi-selection, align and distribute, straightening wires (Q) and automatic layout, scrolling by dragging to the edge of the canvas, a letter held while clicking to make its node, favorites in the palette, showing only what is related to the selection, variables and files dragged onto a graph, templates of your own, clipboard, minimap, search in every graph of the project, open or not, bookmarks, back and forward between graphs, undo and redo.
 - **Declarations**: variables and locals, functions with parameters and results (pure or not), structures, enumerations, nested collections, classes with inheritance and members imported from other documents, signals, macros and collapsed graphs.
 - **Refactoring**: rename, signature and base-class changes, extract to function or macro, expand, find references and go to definition. A name changes in every document of the project in one step. A change that would remove something says what it removes before it is applied.
 - **Diagnostics**: type and reference problems, unreachable nodes, paths that never return, cycles of counted references, locals read before they are assigned, missing values and waiting inside a function, each with a code and a location.
@@ -30,19 +30,19 @@ A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model,
 - **Compilation**: graphs become Rust source and a GDExtension library. There is no runtime VM. Arithmetic faults, evaluation order, signals, waits, references and collections behave as fixed in [docs/Compiler_Semantics_ADR.md](docs/Compiler_Semantics_ADR.md). What the compiler does not accept is reported at its node.
 - **Build and Run**: Compile, Build (Debug or Release) and Run, in your Godot project or in the editor's sandbox. A library is activated only after the engine has loaded it. Installation writes its own files under `frameworks_generated`, registers the extension in `.godot/extension_list.cfg`, and can be repeated after an interruption. One session owns a project at a time. Godot's Debug export takes the Debug library and its Release export the Release one: run each profile once from the editor after the last change to the graphs. A profile that was not run is left out, and Godot warns that it found no library.
 - **Export**: *File > Export* (native Debug or Release) or `editor export` on a command line build the project and export it with Godot. The new game takes the place of the files an earlier Frameworks export wrote and nobody changed since, only when everything went well; other files stay, and a game without that record is never written over. An export cut off part way is put back by the next one into that folder. On a command line `editor compile` and `editor export` ask nothing: when scenes use something the new library calls another way, they refuse and list it, and `--accept-changes` makes those changes, keeping what the scenes said before. A file that could not be read refuses them either way.
-- **Debugging**: breakpoints on nodes, pause, continue, step into, over and out, and an instance filter. A run-time fault is told in words of the graph and leads to its node. A node can be turned off, and execution passes over it.
+- **Debugging**: breakpoints on nodes, which count at once when set or removed while the game runs, pause, continue, step into, over and out, and an instance filter. A stopped game shows its call stack and the integers, decimals and truth values its nodes gave, on the nodes and in a list where they can be watched. In a Debug build the wires execution goes through light up while the game runs and fade. A run-time fault is told in words of the graph and leads to its node. A node can be turned off, and execution passes over it. A node marked *Development only* is left out of a Release build.
 - **Authoring environment**: Preferences checks Godot, Rust, the C++ build tools, the Windows SDK, the dependencies and the disk, installs the pinned toolchain and downloads the dependencies only after you agree, opens the official page for the rest, and says Ready only after a library has been built, loaded and called. Game builds run offline with a fixed lockfile and inherit no compiler flags or profile settings from the environment. It has not been tried on a machine that lacks these tools.
 - **Verification**: more than 1,300 automated tests, a strict Clippy policy and a locked dependency graph.
 
 ## What does not work yet
 
 - GAS_Core. It will be a direct port of [GAS_Engine](https://github.com/Malinicity/Godot_GAS_Engine/tree/89d829527a036e6b4610966087f993c6e98172b6).
-- Some commands are shown disabled: Watches, Call Stack, Profiler, Build Settings, Project Settings, Auto Arrange, Insert Reroute, Report Issue, the GAS_Core Browser, and the export of Rust source or of a graph document. Keyboard shortcuts are listed and cannot be changed. The debugger reads word-sized locals only.
+- Some commands are shown disabled: Profiler, Build Settings, Project Settings, Insert Reroute, Report Issue, the GAS_Core Browser, and the export of Rust source or of a graph document. Keyboard shortcuts are listed and cannot be changed.
+- The debugger shows integers, decimals and truth values only; texts, vectors, objects and collections are not shown, and a value cannot be changed. When execution arrives faster than the editor can be told, the panel says how many arrivals were not shown.
 - Every function and graph in error is reported, but inside one function the compiler stops at its first error.
 - A node can have no executable line after optimization. A breakpoint there is reported as unavailable.
 - Run starts the game itself, apart from an open Godot editor. A project whose files Frameworks has not seen Godot finish importing is imported first, once, so that the game finds its pictures and sounds. Tools > Connection Settings adds a small plugin with which an open editor shows scenes and offers to restart after a build; a library is never replaced while Godot runs.
 - Exporting from Godot's own window checks nothing: the project may have an old library or none for that profile. File > Export and `editor export` build first and refuse what is not ready.
-- The values of a stopped game are not shown.
 - Scenes, animations and interfaces are made in Godot; there are no graphs for materials, animation states or behavior trees. Loading without stopping the game is not available.
 - A tool of the editor can change properties and rename files. A file that another file of the project names, by path or unique id, is not moved, nor does a script, shader or text resource change folder when its own relative paths would stop resolving: that is done in the FileSystem dock of Godot, which updates them. A path a script puts together as it runs cannot be seen. Adding or removing nodes is refused, and so is anything a tool would do before it is shown.
 - A static function of an extension that has no script, and a script function of any number of arguments, are shown unavailable.
@@ -148,6 +148,12 @@ Run the independent Windows export consumers (needs the Godot 4.8 export templat
 
 ```powershell
 cargo xtask export
+```
+
+Build the editor to run it on another machine (into `target/package/frameworks-editor`, with its licences; it needs no Visual C++ redistributable and names no path of yours):
+
+```powershell
+cargo xtask package
 ```
 
 Close the Godot project before rebuilding the DLL. Plain Cargo commands and IDE builds of the whole workspace do not go through xtask, so they need `GDRUST_GODOT_BIN` in their environment:

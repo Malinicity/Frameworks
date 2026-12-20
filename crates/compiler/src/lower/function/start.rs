@@ -7,6 +7,7 @@ use crate::ir::{Atom, Block, BlockId, Function, Role, Stmt, Term, Ty, Variant};
 use crate::lower::frames::Frames;
 use crate::lower::rest::RestId;
 use crate::origin::{Origin, SiteId};
+use crate::readable::Shown;
 use crate::refusal::{Reason, Refusal, Unsupported};
 use visual::graph::{Kind, Node, Pin, ValueType};
 
@@ -103,6 +104,7 @@ impl Builder<'_, '_> {
                 let local = self.new_local(self.doc.ty(ty), Role::Param)?;
                 self.bound
                     .insert((root, first, spec.pin), Atom::Local(local));
+                self.show(root, first, spec.pin, local)?;
                 params.push(local);
             }
         }
@@ -179,6 +181,11 @@ impl Builder<'_, '_> {
             name: String::from(name),
             params,
             results,
+            shown: self
+                .shown
+                .into_iter()
+                .map(|(site, label, local)| Shown { site, label, local })
+                .collect(),
             locals: self.locals,
             blocks,
             entry: begin,

@@ -123,6 +123,7 @@ fn authored() -> Result<Session, Failure> {
                     target: Target::Global,
                     enabled: false,
                     breakpoint: true,
+                    development: false,
                 },
             ),
         )
@@ -379,7 +380,7 @@ fn every_truncation_is_rejected() -> Outcome {
 fn incompatible_and_unknown_content_is_rejected() -> Outcome {
     let cases = [
         (
-            altered("frameworks-document 1", "frameworks-document 9"),
+            altered("frameworks-document 1", "frameworks-document 10"),
             Problem::NewerSchema,
         ),
         (
@@ -571,5 +572,30 @@ fn every_catalog_kind_survives_a_round_trip_under_a_name_of_its_own() -> Outcome
     unique.dedup();
     assert_eq!(words.len(), kinds.len());
     assert_eq!(unique.len(), kinds.len());
+    Ok(())
+}
+
+/// Only a document that uses it asks for the schema that can say it.
+#[test]
+fn a_node_left_to_the_debug_build_is_saved_and_read_back() -> Outcome {
+    let mut session = Session::new(8, 8).map_err(graph)?;
+    let id = add(&mut session, Kind::Print, 0, 0)?;
+    let plain = encode(&document(&session)?).map_err(format)?;
+    assert!(!plain.contains("development"));
+    assert!(!plain.starts_with("frameworks-document 9\n"), "{plain}");
+    let properties = Properties {
+        development: true,
+        ..Properties::default()
+    };
+    session
+        .apply(session.revision(), Edit::Properties(id, properties))
+        .map_err(graph)?;
+    let told = document(&session)?;
+    let text = encode(&told).map_err(format)?;
+    assert!(text.starts_with("frameworks-document 9\n"), "{text}");
+    assert_eq!(decode(&text).map_err(format)?, told);
+    // The schemas before it do not know the word.
+    let older = text.replacen("frameworks-document 9", "frameworks-document 8", 1);
+    assert!(decode(&older).is_err());
     Ok(())
 }

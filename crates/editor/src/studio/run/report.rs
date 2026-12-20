@@ -7,6 +7,10 @@ use crate::studio::Studio;
 use crate::studio::build::{Line, Target};
 use builder::Level;
 use debugger::Frame;
+use std::sync::mpsc;
+use visual::authoring::Version;
+use visual::document::GraphId;
+use visual::graph::NodeId;
 
 impl Studio {
     pub(super) fn place_of(
@@ -104,7 +108,25 @@ impl Studio {
     }
 
     pub(super) fn report_missing_sites(&mut self, source: &super::Source) {
+        for (document, graph, node) in self.uncoded(source) {
+            self.build.lines.push(Line {
+                level: Level::Warning,
+                text: String::from(
+                    "This node has no code of its own to stop at: its value is worked out where it is used. Mark the node that uses it.",
+                ),
+                target: Some(Target::Node {
+                    document,
+                    graph,
+                    node,
+                }),
+            });
+        }
+    }
+
+    /// The marked nodes of `source` that the generated code has no line for.
+    fn uncoded(&self, source: &super::Source) -> Vec<(u128, GraphId, NodeId)> {
         let mapped = self.run.sites.mapped();
+        let mut uncoded = Vec::new();
         for key in source.keys() {
             let Some(open) = self.workspace.get(key) else {
                 continue;
@@ -114,27 +136,50 @@ impl Studio {
                 let Some(session) = open.authoring().session(graph) else {
                     continue;
                 };
-                for held in session
-                    .graph()
-                    .nodes()
-                    .filter(|node| node.properties().breakpoint)
-                {
-                    let node = held.id();
-                    if !mapped.contains(&(document, graph, node)) {
-                        self.build.lines.push(Line {
-                            level: Level::Warning,
-                            text: String::from(
-                                "This node has no code of its own to stop at: its value is worked out where it is used. Mark the node that uses it.",
-                            ),
-                            target: Some(Target::Node {
-                                document,
-                                graph,
-                                node,
-                            }),
-                        });
+                let nodes = session.graph().nodes();
+                for held in nodes.filter(|node| node.properties().breakpoint) {
+                    let at = (document, graph, held.id());
+                    if !mapped.contains(&at) {
+                        uncoded.push(at);
                     }
                 }
             }
+        }
+        uncoded
+    }
+
+    /// What follows every message, whatever it changed.
+    pub(in crate::studio) fn settle(&mut self) -> iced::Task<crate::studio::Message> {
+        self.arm_breakpoints();
+        self.watch_drafts()
+    }
+
+    /// Give the running game the breakpoints the documents hold now, when
+    /// they are no longer the ones it was given.
+    pub(in crate::studio) fn arm_breakpoints(&mut self) {
+        let worker = self.run.worker.as_mut();
+        let Some(mut marks) = worker.and_then(|worker| worker.marks.take()) else {
+            return;
+        };
+        if marks.moved(self) {
+            let points = self.breakpoints();
+            let source = self.run.built.as_ref();
+            let uncoded = source.map_or(0, |source| self.uncoded(source).len());
+            if uncoded > marks.uncoded {
+                self.status =
+                    "A marked node has no code in the running game: it stops from the next Run";
+            }
+            marks.uncoded = uncoded;
+            if points != marks.held {
+                marks.held.clone_from(&points);
+                // A session that is gone holds nothing to keep in step.
+                if marks.send.send(points).is_err() {
+                    return;
+                }
+            }
+        }
+        if let Some(worker) = self.run.worker.as_mut() {
+            worker.marks = Some(marks);
         }
     }
 
@@ -164,5 +209,45 @@ impl Studio {
     /// source its node became.
     pub(super) fn breakpoints(&self) -> Vec<Group> {
         self.run.sites.groups(|target| self.marked(target))
+    }
+}
+
+/// What the running game holds of the breakpoints of the documents.
+pub(super) struct Marks {
+    send: mpsc::Sender<Vec<Group>>,
+    held: Vec<Group>,
+    /// The documents as they were when `held` was last looked at.
+    seen: Vec<(u64, Version)>,
+    /// Marked nodes that the running code has no line for.
+    uncoded: usize,
+}
+
+impl Marks {
+    pub(super) fn new(send: mpsc::Sender<Vec<Group>>, held: Vec<Group>) -> Self {
+        Self {
+            send,
+            held,
+            seen: Vec::new(),
+            uncoded: 0,
+        }
+    }
+
+    /// Whether a document changed since the last look, which this becomes.
+    fn moved(&mut self, studio: &Studio) -> bool {
+        let documents = studio.workspace.documents();
+        let same = self.seen.len() == documents.len()
+            && documents
+                .iter()
+                .zip(&self.seen)
+                .all(|(held, (key, seen))| held.key() == *key && held.is_at(seen));
+        if !same {
+            self.seen.clear();
+            for held in documents {
+                let mut version = Version::default();
+                held.record(&mut version);
+                self.seen.push((held.key(), version));
+            }
+        }
+        !same
     }
 }

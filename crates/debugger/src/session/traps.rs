@@ -89,6 +89,44 @@ impl Session {
         Ok(())
     }
 
+    /// Hold the breakpoints that last arrived, if any did, in place of the
+    /// ones held. A trap both lists want is not touched.
+    pub(super) fn take_points(&mut self) -> Result<(), Error> {
+        let Some(changes) = &self.changes else {
+            return Ok(());
+        };
+        let Some(points) = changes.try_iter().last() else {
+            return Ok(());
+        };
+        for trap in self.traps.values_mut() {
+            trap.logical.clear();
+        }
+        self.points = points;
+        if self.module.is_some() {
+            for index in 0..self.points.len() {
+                match self.resolve(index..index + 1) {
+                    Err(Error::NotExecutable(at)) => self.unresolved.push(at),
+                    done => done?,
+                }
+            }
+        }
+        let unwanted: Vec<u64> = self
+            .traps
+            .iter()
+            .filter(|(_, trap)| trap.logical.is_empty() && trap.borrowed == 0)
+            .map(|(address, _)| *address)
+            .collect();
+        for address in unwanted {
+            self.set_armed(address, false)?;
+            self.traps.remove(&address);
+            self.lifted.insert(address);
+            if self.rearm == Some(address) {
+                self.rearm = None;
+            }
+        }
+        Ok(())
+    }
+
     /// The address of the code on exactly this line of the loaded library.
     fn address_of(&self, place: &Breakpoint) -> Option<u64> {
         let found = sys::address_of(self.process, &place.file, place.line);

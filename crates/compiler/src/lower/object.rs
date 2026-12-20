@@ -304,6 +304,7 @@ impl Builder<'_, '_> {
             dst = Some(if self.calls_pure(callee) {
                 let local = self.temp(ty)?;
                 self.memo.insert((frame, node, pin), Atom::Local(local));
+                self.show(frame, node, pin, local)?;
                 local
             } else {
                 self.output((frame, node), pin, ty)?

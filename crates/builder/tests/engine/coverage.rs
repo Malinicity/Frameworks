@@ -6,6 +6,19 @@ use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 use visual::graph::Kind;
 
+/// The code of a generated line, without the records of arrival it shares the
+/// line with.
+fn code_of(line: &str) -> &str {
+    let mut code = line.trim_start();
+    while let Some(rest) = code.strip_prefix("crate::support::passed(") {
+        match rest.split_once("; ") {
+            Some((_, next)) => code = next,
+            None => break,
+        }
+    }
+    code
+}
+
 #[test]
 fn control_flow_has_source_positions_of_its_own() -> Outcome {
     let doc = corpus::document()?;
@@ -31,7 +44,7 @@ fn control_flow_has_source_positions_of_its_own() -> Outcome {
                     .and_then(|file| file.text.lines().nth(pos.line.saturating_sub(1) as usize));
                 pos.stop
                     && site == Some(&origin)
-                    && line.is_some_and(|text| text.trim_start().starts_with(keyword))
+                    && line.is_some_and(|text| code_of(text).starts_with(keyword))
             }),
             "{name}"
         );

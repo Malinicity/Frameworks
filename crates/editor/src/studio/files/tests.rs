@@ -20,9 +20,9 @@ mod projects;
 mod sets;
 mod spread;
 mod tables;
+mod templates;
 mod unknown;
 mod unverified;
-
 type Outcome = Result<(), Box<dyn Error>>;
 
 #[derive(Debug)]

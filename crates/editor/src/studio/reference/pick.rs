@@ -2,6 +2,7 @@
 //! are: the entries of the palette and of the choices of a wire.
 
 use super::Held;
+use crate::storage::preferences::Favorite;
 use crate::studio::help::acts;
 use visual::authoring::{Inherited, Refactor, Usage};
 use visual::catalog::{Availability, Dragged, Entry, Form, Offer, Owner, Unavailable, Wanted};
@@ -32,6 +33,11 @@ pub(in crate::studio) struct Pick {
 impl Pick {
     pub const fn is_usable(&self) -> bool {
         !matches!(self.deed, Deed::Refused(_))
+    }
+
+    /// What the user keeps at hand when this is made a favorite.
+    pub fn favorite(&self) -> Favorite {
+        Favorite::new(&self.owner, &self.label)
     }
 }
 

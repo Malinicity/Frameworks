@@ -1,5 +1,8 @@
 //! Statements as Rust.
 
+/// Constant in each profile, so a Release build keeps nothing of what it guards.
+const DEVELOPMENT: &str = "cfg!(debug_assertions)";
+
 use super::frame::Needs;
 use super::imports::Need;
 use super::names::{self, Names};
@@ -52,6 +55,7 @@ impl Cx<'_> {
             Atom::Int(value) => ty::int(value),
             Atom::Float(value) => ty::float(value),
             Atom::Bool(value) => value.to_string(),
+            Atom::Development => String::from(DEVELOPMENT),
             Atom::Local(id) => {
                 let name = self.local(id);
                 let plain = self.ty_of(id).is_some_and(Ty::is_plain);
@@ -74,6 +78,7 @@ impl Cx<'_> {
             Atom::Int(value) => ty::int(value),
             Atom::Float(value) => ty::float(value),
             Atom::Bool(value) => value.to_string(),
+            Atom::Development => String::from(DEVELOPMENT),
             Atom::Local(id) => self.local(id),
         }
     }
@@ -157,6 +162,7 @@ impl Cx<'_> {
             Some(Atom::Int(value)) => ["&", &ty::int(*value)].concat(),
             Some(Atom::Float(value)) => ["&", &ty::float(*value)].concat(),
             Some(Atom::Bool(value)) => ["&", &value.to_string()].concat(),
+            Some(Atom::Development) => ["&", DEVELOPMENT].concat(),
             None => String::new(),
         }
     }

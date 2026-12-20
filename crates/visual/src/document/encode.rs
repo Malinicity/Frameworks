@@ -370,6 +370,9 @@ impl Writer {
             if node.properties.breakpoint {
                 self.word(" breakpoint");
             }
+            if node.properties.development {
+                self.word(" development");
+            }
             if let Some(literal) = &node.literal {
                 self.word(" value ");
                 write_body(literal, &mut self.0);

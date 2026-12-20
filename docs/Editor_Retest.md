@@ -3633,3 +3633,89 @@ expected failures, `blow(50)=150.0`, debug and release exports run, the Aleteo c
 its 3 FW0038 warnings, and the files of the game are unchanged.
 
 Nothing of this was committed or pushed.
+
+## Interactions of canon §9, debugger values and distribution (2026-12-20)
+
+Base `6f5ff2c`, the owner's commit, clean at the start. Evidence in `artifacts/retest/canon9/`.
+The owner asked for everything the previous report listed, debugger items of phase 9 included.
+Each behaviour has a test named below; Unreal Engine 5.9 was the reference, read and not copied.
+
+| Item | What there is now | Tests |
+|---|---|---|
+| Edge autoscroll (UX-N03) | A drag held at the edge of the canvas brings it along | `graph/gesture/tests/aids.rs` |
+| Straighten and arrange (UX-R02) | Q levels the wire into each node; *Auto Arrange* lays the flow left to right | `graph/arrangement/tests.rs` |
+| Creation shortcuts (UX-C06) | A letter held while the canvas is clicked makes its node | `graph/gesture/tests/aids.rs` |
+| Palette favorites (UX-C05) | Kept with the preferences, shown without searching | `studio/reference/tests.rs` |
+| Related nodes (UX-N11) | *Show Only Related Nodes* dims the rest | `studio/selection/tests.rs` |
+| Drag variables and files (UX-C07, C08) | A variable onto the canvas or an input; a scene or file of the project from the window | `studio/declare/tests/carry.rs`, `studio/assets/tests.rs` |
+| Own templates (UX-C12) | A selection saved and inserted in another document | `studio/files/tests/templates.rs` |
+| Development only | A node a release build omits (`cfg!(debug_assertions)`), refused when its value is used or it waits; document schema 9 | `compiler/tests/cases/development.rs`, `visual/tests/document.rs` |
+| Values, watches, call stack (DBG-05, DBG-06) | Read from the frames of the stopped game through the source map; nothing is evaluated again | `compiler/tests/cases/readable.rs`, `builder/tests/debug.rs`, `studio/run/sites/tests.rs` |
+| Execution on the wires (DBG-04, DBG-15) | A debug library records each node reached in a ring of 4096; the editor reads it without stopping the game, fades it and tells what was written over | `compiler/tests/cases/passed.rs`, `debugger/src/passes.rs`, `builder/tests/debug.rs`, `studio/run/passed.rs` |
+| Moving a `.gltf`, `.obj` or `.mtl` | The files it names are checked as the paths of other resources are | `builder/tests/engine/tools.rs` |
+| Distribution (AF-07) | `cargo xtask package`: static C runtime, no path of the building machine, the licences of every linked crate and the Chromium notice; it fails when one is not covered | `xtask/src/package.rs`, `package.txt` |
+
+AF-06 (no breakpoint on a function entry or on some Return nodes) was already corrected at the
+base revision; no code changed for it.
+
+Defects found while doing this and corrected:
+
+- The writer shifted statement positions under a new header and not the ranges of readable
+  locals; `a_stop_offers_what_was_worked_out_before_it` checks them.
+- A block with no statement was not written, so its node was never recorded as reached.
+- A record on a line of its own added a stop to *Step Over* at every node; it now shares the line
+  of the statement it precedes.
+
+The record of reached nodes is instrumentation of the debug profile (canon 17.1, 17.2), stated in
+[Compiler_Semantics_ADR.md](Compiler_Semantics_ADR.md) beside the profile rule, together with
+*Development only*.
+
+Limits: values are integers, decimals and truth values only. `.glb` is not opened. The editor was
+packaged on the machine that built it; it has not been run on a machine without the tools.
+
+### On screen, and what it found
+
+The editor built from this tree ran over a disposable copy of a game (Godot 4.8, Vulkan). Seen
+working: wires and nodes lit while the game runs; a breakpoint set and removed during a run;
+*Step Into* with a stack of two calls; the value on its pin; edge autoscroll; *Straighten*; *Auto
+Arrange*; a template saved and inserted; *Show Only Related Nodes*; a variable dragged onto the
+canvas; the Branch shortcut; a palette favorite. Captures: `live-breakpoint.jpg`,
+`entry-values.jpg`.
+
+Defects it found, each with a test that failed first except where said:
+
+| Defect | Cause | Test |
+|---|---|---|
+| A breakpoint set or removed during a run was ignored until the next Run (also so at the base) | Breakpoints were given to the session at launch only | `builder/tests/debug.rs`; `studio/run/tests.rs` (written with the fix) |
+| Where a function is entered, every value of it was offered before being worked out | The entry line shares its site with the implicit return | `compiler/tests/cases/readable.rs` |
+| No template could be saved in the application | The path was not resolved before publishing; the tests' folder already was | `studio/files/tests/templates.rs` |
+| After a variable was dropped on the canvas, its keys did nothing until a click | The canvas did not take the focus; asking for it after the drop closed the *Get/Set* choice | `graph/gesture/tests/aids.rs` |
+| *Stop* was cut off in a narrow debugger panel; an entry call was named twice | Unwrapped row; node and graph share the name | seen on screen only |
+
+Not seen on screen: *Watches* following several stops, a file dragged from outside the window,
+display scales other than the one of this machine (changing it is a system setting).
+
+### Final runs on this tree
+
+- **Original.** Format check, `cargo lint` and `cargo xtask export --templates target/templates`:
+  PASS, 1402 passed, 0 failed, 8 ignored.
+- **Sandbox.** Redeployed (the simulation showed nothing extra; sources identical), copy built,
+  `OpenRPG` compiled (generation 9), combat check 42 ok and the 5 failures of the game already on
+  record, debug and release exports run, a copy of Aleteo compiled with its three FW0038
+  warnings.
+
+### Iteration with the 20 samples per class (canon 20.3)
+
+Medium fixture (63 graphs, 2361 nodes), Debug, game window minimized, one run with the owner's
+desktop applications left running (`iteration-medium-debug-20.txt`, raw rows in the `.tsv`).
+
+| Change before Run | n | p50 | p95 | Target |
+|---|---:|---:|---:|---:|
+| Logic, warm | 20 | 4186 ms | 4834 ms | p95 at most 5 s |
+| Structural, warm | 20 | 4148 ms | 5034 ms | p95 at most 15 s |
+| None | 1 | 3375 ms | | No Cargo build: none |
+| Layout | 1 | 1867 ms | | No Cargo build: none |
+| Cold | 1 | 54.0 s | | Reported only |
+
+Both warm targets are met for this fixture; logic has 3 % of margin. Release and the large
+fixture were not measured with 20 samples and are not claimed.

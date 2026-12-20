@@ -14,6 +14,10 @@ impl Builder<'_, '_> {
         let (frame, id) = (at.frame, at.node);
         let node = self.node(frame, id)?;
         let site = self.site(frame, id)?;
+        if node.properties().development && self.guarding != Some(at) {
+            let out = node.way_out();
+            return self.only_in_debug(at, node.kind(), out);
+        }
         match node.kind() {
             Kind::Entry(_) | Kind::Handler(_) => self.begin(at, Pin::Next, site),
             Kind::Return(_) if frame != Frames::ROOT => self.hand_back(at, site),

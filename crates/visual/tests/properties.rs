@@ -14,6 +14,7 @@ fn properties_are_reversible_and_allocation_free() -> Result<(), GraphError> {
         target: Target::Global,
         enabled: false,
         breakpoint: true,
+        development: false,
     };
     let mut result = Ok(());
     let measured = allocation_counter::measure(|| {

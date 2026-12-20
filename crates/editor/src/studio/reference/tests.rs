@@ -371,3 +371,20 @@ fn a_wire_of_an_object_of_a_script_offers_its_members_first() -> Outcome {
     assert!(offered.iter().any(|pick| pick.owner == "Node"));
     Ok(())
 }
+
+#[test]
+fn a_favorite_of_the_palette_is_there_without_searching() -> Outcome {
+    let mut studio = editor()?;
+    assert!(search(&mut studio, "").is_empty());
+    let found = search(&mut studio, "add_child");
+    let label = found.first().cloned().ok_or("nothing found")?;
+    let at = studio.reference.picks.first().ok_or("no pick")?;
+    let favorite = at.favorite();
+    drop(studio.update(Message::Reference(Msg::Favorite(favorite.clone()))));
+    assert!(studio.prefs.favorites.contains(&favorite));
+    assert_eq!(search(&mut studio, ""), [label]);
+    drop(studio.update(Message::Reference(Msg::Favorite(favorite))));
+    assert!(studio.prefs.favorites.is_empty());
+    assert!(search(&mut studio, "").is_empty());
+    Ok(())
+}

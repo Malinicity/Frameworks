@@ -1,7 +1,7 @@
 use super::{GraphView, order::DrawOrder, quad};
-use crate::graph::frames::{drag_frame, frame_bounds};
+use crate::graph::frames::{drag_frame, frame_bounds, handle};
 use crate::graph::geometry::{
-    Minimap, anchor, bounds as node_bounds, flag_band, flag_mark, origin,
+    CORNER_RADIUS, Minimap, anchor, bounds as node_bounds, flag_band, flag_mark, origin,
 };
 use crate::graph::gesture::{Gesture, Interaction, drag_position, marquee};
 use crate::graph::paint::trace::Caption;
@@ -54,6 +54,23 @@ pub(super) fn minimap(
             0.0,
         );
     });
+}
+
+/// Cover what is not related to the selection, when only that is asked for.
+pub(super) fn dim(renderer: &mut Renderer, view: &GraphView<'_>, visible: Rectangle) {
+    let Some(related) = &view.related else {
+        return;
+    };
+    let shade = Color {
+        a: 0.78,
+        ..theme::colors().canvas
+    };
+    for node in view.graph.nodes() {
+        let area = node_bounds(node);
+        if related.binary_search(&node.id()).is_err() && area.intersects(&visible) {
+            mini_quad(renderer, area, shade, None, 0.0, CORNER_RADIUS);
+        }
+    }
 }
 
 pub(super) fn mini_quad(
@@ -239,6 +256,7 @@ pub(super) struct Words {
     warning: Caption,
     note: Caption,
     bang: Caption,
+    development: Caption,
 }
 
 impl Words {
@@ -249,12 +267,13 @@ impl Words {
             warning: word("WARNING"),
             note: word("NOTE"),
             bang: word("!"),
+            development: word("DEVELOPMENT ONLY"),
         }
     }
 }
 
 /// Each node the output has something to say about has a mark on its header and
-/// a band under it. Resting the pointer on either reads what it says. Only
+/// a band under it, and each that only a Debug build runs says so there. Resting the pointer on either reads what it says. Only
 /// what is in `visible` is painted.
 pub(super) fn flags(
     renderer: &mut Renderer,
@@ -262,6 +281,14 @@ pub(super) fn flags(
     words: &Words,
     visible: Rectangle,
 ) {
+    for node in view.graph.nodes() {
+        let band = flag_band(node);
+        let flagged = view.flags.iter().any(|flag| flag.node == node.id());
+        if node.properties().development && !flagged && band.intersects(&visible) {
+            mini_quad(renderer, band, theme::colors().accent, None, 0.0, 3.0);
+            words.development.center(renderer, band);
+        }
+    }
     for flag in &view.flags {
         let Some(node) = view.graph.node(flag.node) else {
             continue;
@@ -280,5 +307,39 @@ pub(super) fn flags(
         word.center(renderer, band);
         mini_quad(renderer, mark, fill, Some(Color::WHITE), 1.0, 9.0);
         words.bang.center(renderer, mark);
+    }
+}
+
+/// What the stopped frame holds, beside the outputs that gave it.
+pub(super) fn values(renderer: &mut Renderer, view: &GraphView<'_>, visible: Rectangle) {
+    for held in &view.values {
+        let Some(node) = view.graph.node(held.node) else {
+            continue;
+        };
+        let pin = anchor(node, origin(node), true, held.output);
+        let text = held.caption.size();
+        let bubble = Rectangle::new(
+            Point::new(pin.x + 10.0, pin.y - 9.0),
+            iced::Size::new(text.width + 12.0, 18.0),
+        );
+        if bubble.intersects(&visible) {
+            let colors = theme::colors();
+            mini_quad(renderer, bubble, colors.dock, Some(colors.green), 1.0, 9.0);
+            held.caption.center(renderer, bubble);
+        }
+    }
+}
+
+/// The outline and the handle of the comment that is selected.
+pub(super) fn frame_selection(renderer: &mut Renderer, view: &GraphView<'_>) {
+    if let Some(frame) = view.selected_frame.and_then(|id| view.graph.frame(id)) {
+        let rect = frame_bounds(frame.rect());
+        quad(
+            renderer,
+            rect,
+            Color::TRANSPARENT,
+            Some(theme::colors().accent),
+        );
+        quad(renderer, handle(rect), theme::colors().accent, None);
     }
 }

@@ -14,16 +14,19 @@
 #![deny(clippy::panic, clippy::indexing_slicing)]
 
 #[cfg(all(windows, target_arch = "x86_64"))]
+mod passes;
 mod session;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[allow(unsafe_code)]
 mod sys;
 
-#[cfg(all(windows, target_arch = "x86_64"))]
 pub use session::Session;
 
 mod types;
-pub use types::{Breakpoint, Error, Frame, Launch, Local, ReceiverRole, Step, Stop};
+pub use types::{
+    Breakpoint, Error, Frame, Launch, Local, Pass, Passage, ReceiverRole, Sink, Step, Stop,
+    Writings,
+};
 
 #[cfg(not(all(windows, target_arch = "x86_64")))]
 mod other;

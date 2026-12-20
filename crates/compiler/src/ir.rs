@@ -87,6 +87,8 @@ pub enum Atom {
     Int(i64),
     Float(f64),
     Bool(bool),
+    /// Whether this is a Debug build, known when the crate is compiled.
+    Development,
 }
 
 /// How an `f64` becomes whole before it is an `i64`.
@@ -300,6 +302,24 @@ pub enum Stmt {
     },
 }
 
+impl Stmt {
+    pub const fn site(&self) -> SiteId {
+        match self {
+            Self::Assign { site, .. }
+            | Self::Collect { site, .. }
+            | Self::Call { site, .. }
+            | Self::Print { site, .. }
+            | Self::SetMember { site, .. }
+            | Self::Emit { site, .. }
+            | Self::Native { site, .. }
+            | Self::Unbind { site, .. }
+            | Self::Listen { site, .. }
+            | Self::Serve { site, .. }
+            | Self::CancelWaits { site, .. } => *site,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Term {
     Goto(BlockId),
@@ -397,6 +417,8 @@ pub struct Function {
     pub results: Vec<Ty>,
     pub locals: Vec<Local>,
     pub blocks: Vec<Block>,
+    /// Which locals hold what a pin or a variable of the graph has.
+    pub(crate) shown: Vec<crate::readable::Shown>,
     pub entry: BlockId,
     pub site: SiteId,
 }

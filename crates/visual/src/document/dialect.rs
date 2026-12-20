@@ -10,9 +10,11 @@ use crate::semantic::{ClassSort, Dispatch, Purity, Receiver, Scope, Visibility};
 /// collections, signals, classes and macros, schema 5 admits execution paths
 /// that join at one input, schema 6 admits collections inside
 /// collections, schema 7 addresses the object whose member a node uses, and
-/// schema 8 states floats as `f64`.
+/// schema 8 states floats as `f64`, and schema 9 says which nodes only a Debug
+/// build runs.
 /// Content is written in the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 8;
+pub const SCHEMA_VERSION: u32 = 9;
+const DEVELOPMENT_SCHEMA: u32 = 9;
 const CURRENT_SCHEMA: u32 = 8;
 const ADDRESSED_SCHEMA: u32 = 7;
 const NESTED_SCHEMA: u32 = 6;
@@ -42,6 +44,11 @@ impl Dialect {
     /// Whether documents name the types, classes and members of the engine.
     pub(super) const fn engine(self) -> bool {
         self.0 >= CURRENT_SCHEMA
+    }
+
+    /// Whether a node may say that only a Debug build runs it.
+    pub(super) const fn development(self) -> bool {
+        self.0 >= DEVELOPMENT_SCHEMA
     }
 
     pub(super) const fn semantic(self) -> bool {
@@ -75,7 +82,9 @@ impl Dialect {
 impl DocumentData {
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if self.is_current() {
+        if self.omits_in_release() {
+            DEVELOPMENT_SCHEMA
+        } else if self.is_current() {
             CURRENT_SCHEMA
         } else if self.addresses_instances() {
             ADDRESSED_SCHEMA
@@ -173,6 +182,13 @@ impl DocumentData {
                         || values.any(|held| held.has_type(&newer))
                 })
             })
+    }
+
+    fn omits_in_release(&self) -> bool {
+        self.graphs.iter().any(|graph| {
+            let mut nodes = graph.data.nodes.iter();
+            nodes.any(|node| node.properties.development)
+        })
     }
 
     /// Whether a node is given the object whose member it uses.

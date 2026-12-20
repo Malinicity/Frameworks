@@ -5,6 +5,7 @@
 use super::{Disk, Expect, Fs as _, StoreError, disk, publish};
 use crate::theme::Contrast;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use visual::document::{GraphId, valid_graph_name};
 use visual::graph::Position;
 use visual::semantic::{MAX_MARKS, Mark};
@@ -14,6 +15,57 @@ mod tests;
 
 const HEAD: &str = "frameworks-preferences 1";
 const MAX_BYTES: usize = 256 * 1024;
+/// More than these is a list to search, not a list of favorites.
+const MAX_FAVORITES: usize = 32;
+
+/// An entry of the palette the user keeps at hand.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Favorite {
+    /// The class of the engine it is of; empty for a node of the language.
+    pub owner: String,
+    pub label: String,
+}
+
+impl Favorite {
+    pub fn new(owner: &str, label: &str) -> Self {
+        Self {
+            owner: owner.into(),
+            label: label.into(),
+        }
+    }
+}
+
+/// How long what execution passed through stays lit while the game runs.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Fade {
+    Off,
+    Brief,
+    #[default]
+    Normal,
+    Long,
+}
+
+impl Fade {
+    pub const ALL: [Self; 4] = [Self::Off, Self::Brief, Self::Normal, Self::Long];
+
+    pub const fn duration(self) -> Duration {
+        Duration::from_secs(match self {
+            Self::Off => 0,
+            Self::Brief => 1,
+            Self::Normal => 3,
+            Self::Long => 10,
+        })
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::Brief => "1 s",
+            Self::Normal => "3 s",
+            Self::Long => "10 s",
+        }
+    }
+}
 
 /// What the user chose. Every field is optional by nature: what was never
 /// chosen is the approved default, which for the engine and the project is
@@ -23,6 +75,7 @@ pub struct Preferences {
     pub contrast: Contrast,
     /// Whether a compilation that fails leads to its first error at once.
     pub jump_to_errors: bool,
+    pub fade: Fade,
     /// The Godot executable the game is built against and run with.
     pub engine: Option<PathBuf>,
     /// The engine project Run starts; none runs the editor's own sandbox.
@@ -31,6 +84,21 @@ pub struct Preferences {
     pub trusted: Vec<PathBuf>,
     /// The bookmarks of this person, each with the document it is in.
     pub marks: Vec<(u128, Mark)>,
+    /// The entries of the palette that are listed first.
+    pub favorites: Vec<Favorite>,
+}
+
+impl Preferences {
+    /// Keep `entry` at hand, or stop doing so.
+    pub fn favor(&mut self, entry: Favorite) {
+        match self.favorites.iter().position(|held| *held == entry) {
+            Some(at) => {
+                self.favorites.remove(at);
+            }
+            None if self.favorites.len() < MAX_FAVORITES => self.favorites.push(entry),
+            None => {}
+        }
+    }
 }
 
 /// Where they are kept, when there is a state folder.
@@ -57,6 +125,12 @@ pub fn read(file: &Path) -> Preferences {
         match line.split_once(' ') {
             Some(("contrast", "high")) => held.contrast = Contrast::High,
             Some(("jump-to-errors", "on")) => held.jump_to_errors = true,
+            Some(("trace-fade", word)) => {
+                let mut known = Fade::ALL.into_iter();
+                if let Some(fade) = known.find(|fade| fade.label() == word) {
+                    held.fade = fade;
+                }
+            }
             Some(("engine", path)) if !path.is_empty() => held.engine = Some(PathBuf::from(path)),
             Some(("project", path)) if !path.is_empty() => {
                 held.project = Some(PathBuf::from(path));
@@ -64,6 +138,11 @@ pub fn read(file: &Path) -> Preferences {
             Some(("trusted", path)) if !path.is_empty() => held.trusted.push(PathBuf::from(path)),
             Some(("bookmark", rest)) if held.marks.len() < MAX_MARKS => {
                 held.marks.extend(mark(rest));
+            }
+            Some(("favorite", rest)) if held.favorites.len() < MAX_FAVORITES => {
+                if let Some((owner, label)) = rest.split_once('\t') {
+                    held.favorites.push(Favorite::new(owner, label));
+                }
             }
             _ => {}
         }
@@ -119,6 +198,11 @@ pub fn write(file: &Path, preferences: &Preferences) -> Result<(), StoreError> {
     if preferences.jump_to_errors {
         text.push_str("jump-to-errors on\n");
     }
+    if preferences.fade != Fade::default() {
+        text.push_str("trace-fade ");
+        text.push_str(preferences.fade.label());
+        text.push('\n');
+    }
     let chosen = [
         ("engine ", &preferences.engine),
         ("project ", &preferences.project),
@@ -148,6 +232,15 @@ pub fn write(file: &Path, preferences: &Preferences) -> Result<(), StoreError> {
             '\n' | '\r' => ' ',
             other => other,
         }));
+        text.push('\n');
+    }
+    for favorite in &preferences.favorites {
+        let words = [favorite.owner.as_str(), &favorite.label];
+        if words.iter().any(|word| word.contains(['\t', '\n', '\r'])) {
+            continue;
+        }
+        text.push_str("favorite ");
+        text.push_str(&words.join("\t"));
         text.push('\n');
     }
     let folder = file.parent().ok_or(StoreError::InvalidPath)?;

@@ -45,6 +45,9 @@ pub enum ReceiverRole {
     Unavailable,
 }
 
+/// The lines of one breakpoint, grouped by each writing of its code.
+pub type Writings = Vec<Vec<Breakpoint>>;
+
 /// A position in generated source, as the compiler's map reports it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Breakpoint {
@@ -173,3 +176,22 @@ mod tests {
         assert_eq!(instance(ReceiverRole::Receiver, named), Some(7));
     }
 }
+
+/// One arrival of execution at a node, as a Debug build of the game records it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Pass {
+    pub site: u32,
+    /// The instance it ran for, 0 for none.
+    pub instance: u64,
+}
+
+/// The arrivals since the last look, oldest first.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Passage {
+    pub passes: Vec<Pass>,
+    /// Arrivals that were written over before they could be handed on.
+    pub dropped: u64,
+}
+
+/// What takes the arrivals; it leaves them when it cannot take them yet.
+pub type Sink = Box<dyn FnMut(&mut Passage) + Send>;

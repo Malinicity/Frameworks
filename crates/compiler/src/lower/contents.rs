@@ -81,6 +81,8 @@ impl Builder<'_, '_> {
         let key = |pin| (frame, node, pin);
         self.memo.insert(key(FOUND), Atom::Local(found));
         self.memo.insert(key(Pin::Result), Atom::Local(value));
+        self.show(frame, node, FOUND, found)?;
+        self.show(frame, node, Pin::Result, value)?;
         self.emit(Stmt::Serve {
             dsts: Vec::from([Some(found), Some(value)]),
             what: Aid::Row,

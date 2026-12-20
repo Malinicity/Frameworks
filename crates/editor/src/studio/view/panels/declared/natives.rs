@@ -46,7 +46,7 @@ impl Studio {
         form = form.push(muted("What this document uses of it:"));
         for member in &native.members {
             let label = String::from(&*member.name);
-            form = form.push(flat_owned(label, act(Act::Select(member.id)), false));
+            form = form.push(flat_owned(label, act(Act::Select(member.id)), false, None));
         }
         if matches!(native.sort, NativeSort::Class | NativeSort::Script { .. }) {
             form = form
@@ -84,6 +84,7 @@ impl Studio {
             labelled("Of ", &native.name),
             act(Act::Select(native.id)),
             false,
+            None,
         ));
         if symbols.is_dynamic(id) {
             form = form.push(muted(DYNAMIC));

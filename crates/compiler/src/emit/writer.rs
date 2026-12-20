@@ -13,6 +13,7 @@ pub(super) struct Writer {
     pub text: String,
     depth: usize,
     pub spans: Vec<Span>,
+    pub readable: Vec<crate::readable::Readable>,
     /// What the module has to import for what was written so far.
     uses: Imports,
     /// Inside a function body: what its frames keep of the instance.
@@ -22,6 +23,8 @@ pub(super) struct Writer {
     occurrence: u32,
     /// The node of the last line of the evaluation.
     evaluating: Option<SiteId>,
+    /// Statements the next line written starts with.
+    pending: String,
     /// The most bytes `text` may hold.
     limit: usize,
     /// Set for good by the first text that did not fit.
@@ -35,10 +38,12 @@ impl Writer {
             text: String::new(),
             depth: 0,
             spans: Vec::new(),
+            readable: Vec::new(),
             uses: Imports::default(),
             body: None,
             occurrence: 0,
             evaluating: None,
+            pending: String::new(),
             limit,
             full: false,
         }
@@ -66,6 +71,13 @@ impl Writer {
     /// is evaluated again.
     pub fn next_block(&mut self) {
         self.evaluating = None;
+    }
+
+    /// Begin the next line written with `statement`. It adds no line of its
+    /// own, so what execution can stop at stays as it is.
+    pub fn before_next(&mut self, statement: &str) {
+        self.pending.push_str(statement);
+        self.pending.push(' ');
     }
 
     /// The last line written stands for `site` as well.
@@ -105,9 +117,17 @@ impl Writer {
         }
     }
 
+    fn put_pending(&mut self) {
+        if !self.pending.is_empty() {
+            let pending = std::mem::take(&mut self.pending);
+            self.put(&pending);
+        }
+    }
+
     pub fn line(&mut self, text: &str) {
         if !text.is_empty() {
             self.indent();
+            self.put_pending();
             self.put(text);
         }
         self.put("\n");
@@ -116,6 +136,7 @@ impl Writer {
     /// A line that stands for `site`.
     pub fn site_line(&mut self, site: SiteId, text: &str) {
         self.indent();
+        self.put_pending();
         let start = self.text.len();
         self.put(text);
         let end = self.text.len();
@@ -137,6 +158,14 @@ impl Writer {
             stop: self.body.is_some(),
             occurrence: self.occurrence,
         });
+    }
+
+    pub const fn file(&self) -> u32 {
+        self.file
+    }
+
+    pub fn readable(&mut self, found: crate::readable::Readable) {
+        self.readable.push(found);
     }
 
     /// A line that opens a block, and the indentation of what follows.
@@ -190,6 +219,10 @@ impl Writer {
         for span in &mut self.spans {
             span.start += shift;
             span.end += shift;
+        }
+        for body in &mut self.readable {
+            body.start += shift;
+            body.end += shift;
         }
     }
 

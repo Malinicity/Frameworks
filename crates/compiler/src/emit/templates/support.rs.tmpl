@@ -325,3 +325,37 @@ pub fn refuse_for(property: &str, fault: Fault) {
     godot::global::push_error(&[GString::from(&text).to_variant()]);
     LAST.with(|held| held.set(Some(fault)));
 }
+
+/// How many arrivals the table keeps; newer ones are written over the oldest.
+const KEPT: usize = 4096;
+
+/// Where execution has been, for the editor to show while a Debug build runs:
+/// its debugger reads this table without stopping the game. An entry holds the
+/// number of the arrival with the node it arrived at, and the instance.
+#[repr(C)]
+pub struct Passed {
+    capacity: u64,
+    count: std::sync::atomic::AtomicU64,
+    entries: [[std::sync::atomic::AtomicU64; 2]; KEPT],
+}
+
+pub static PASSED: Passed = Passed {
+    capacity: KEPT as u64,
+    count: std::sync::atomic::AtomicU64::new(0),
+    entries: [const { [const { std::sync::atomic::AtomicU64::new(0) }; 2] }; KEPT],
+};
+
+/// Tell that execution arrived at `site` running for `instance`, 0 for none.
+/// A Release build records nothing.
+#[inline]
+pub fn passed(site: u32, instance: i64) {
+    if cfg!(debug_assertions) {
+        use std::sync::atomic::Ordering;
+        let number = PASSED.count.fetch_add(1, Ordering::Relaxed);
+        let at = usize::try_from(number % PASSED.capacity).ok();
+        if let Some([held, whose]) = at.and_then(|at| PASSED.entries.get(at)) {
+            whose.store(instance.cast_unsigned(), Ordering::Relaxed);
+            held.store(((number + 1) << 32) | u64::from(site), Ordering::Release);
+        }
+    }
+}

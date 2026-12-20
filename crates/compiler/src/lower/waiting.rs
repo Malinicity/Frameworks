@@ -11,6 +11,7 @@ use super::function::{At, Builder};
 use super::rest::Rest;
 use crate::ir::{Role, Rvalue, Term};
 use crate::origin::SiteId;
+use crate::readable::Label;
 use crate::refusal::{Refusal, Unsupported};
 use visual::graph::{Kind, Node, Pin, SymbolId, ValueType};
 
@@ -28,6 +29,9 @@ impl Builder<'_, '_> {
             let role = Role::Variable(self.doc.qual(variable.id));
             let local = self.new_local(ty, role)?;
             self.variables.insert((frame, variable.id), local);
+            let site = self.declaration_site();
+            let label = Label::Variable(variable.id);
+            self.shown.insert((site, label, local));
             if symbols.is_complete(&variable.default) {
                 let value = super::consts::constant(&self.doc, &variable.default)?;
                 self.inits.push((frame, local, value));

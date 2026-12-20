@@ -8,17 +8,21 @@
 
 mod faults;
 mod launch;
+mod passed;
 pub(super) mod project;
 mod report;
 mod sites;
 mod tail;
 #[cfg(test)]
 mod tests;
+mod values;
 mod worker;
 
 use super::build::{Line, Source, Target};
 use super::workspace::Workspace;
 use super::{Message, Studio};
+use crate::graph::{Bubble, Lit};
+use crate::storage::preferences::Fade;
 use builder::Level;
 use debugger::Stop;
 use iced::Task;
@@ -28,6 +32,8 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+pub(in crate::studio) use values::{Call, Reading};
 use worker::{Command, Event, Handle};
 
 /// Shows the construction of a class in a scene of its own.
@@ -48,10 +54,18 @@ pub enum Msg {
     StepOut,
     /// Stop only for breakpoints that this instance reaches; none is all.
     Instance(Option<u64>),
+    /// Show what this call of the stack holds.
+    Level(usize),
+    /// Keep showing a value from stop to stop, or no longer.
+    Watch(Target, compiler::Label),
     /// What the session with this token reported.
     Event(u64, Box<Event>),
     /// What the game of the session with this token printed.
     Printed(u64, tail::Printed),
+    /// Where the game of the session with this token has been.
+    Passed(u64, debugger::Passage),
+    /// How long what execution passed through stays lit.
+    Fade(Fade),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -75,6 +89,15 @@ pub struct Place {
     pub(in crate::studio) targets: Vec<Target>,
 }
 
+/// What the calls of the last stop hold.
+#[derive(Default)]
+pub struct Held {
+    /// Innermost first.
+    pub(in crate::studio) levels: Vec<Call>,
+    pub(in crate::studio) shown: usize,
+    pub(in crate::studio) bubbles: Vec<Bubble>,
+}
+
 pub struct State {
     standing: Standing,
     token: u64,
@@ -83,6 +106,11 @@ pub struct State {
     /// What the running game was built from.
     built: Option<Source>,
     pub(in crate::studio) stopped: Option<Place>,
+    pub(in crate::studio) held: Held,
+    /// What execution passed through lately.
+    pub(in crate::studio) lit: Lit,
+    /// The values followed from stop to stop.
+    pub(in crate::studio) watches: Vec<(Target, compiler::Label)>,
     /// Instances that reached a breakpoint of this run, oldest first.
     pub(in crate::studio) instances: Vec<u64>,
     /// The instance whose breakpoints are the only ones that stop the game.
@@ -96,7 +124,7 @@ pub struct State {
     preview: Option<String>,
     /// What the status says once the game prints: it does not start while
     /// Godot prepares the files of its project.
-    held: Option<&'static str>,
+    waited: Option<&'static str>,
 }
 
 const PREPARING: &str = "Running your project · Godot is preparing its files";
@@ -115,12 +143,15 @@ impl State {
             built: None,
             stopped: None,
             instances: Vec::new(),
+            held: Held::default(),
+            lit: Lit::default(),
+            watches: Vec::new(),
             only: None,
             log: PathBuf::new(),
             live: VecDeque::new(),
             ended: Arc::default(),
             preview: None,
-            held: None,
+            waited: None,
         }
     }
 
@@ -199,6 +230,8 @@ impl State {
         self.ended.store(true, Ordering::Release);
         self.token += 1;
         self.standing = Standing::Idle;
+        self.lit.hold(None);
+        self.held = Held::default();
         self.stopped = None;
         self.instances.clear();
         self.only = None;
@@ -251,7 +284,7 @@ impl Studio {
                 }
                 if self.run.active() {
                     self.run.end();
-                    let (status, note) = match self.run.held.take() {
+                    let (status, note) = match self.run.waited.take() {
                         Some(_) => (NOT_STARTED, "The run was stopped before the game started"),
                         None => (
                             "Stopped · the game was ended · see Output",
@@ -284,6 +317,15 @@ impl Studio {
                 };
                 Task::none()
             }
+            Msg::Level(level) => self.show_level(level),
+            Msg::Watch(target, label) => {
+                let watched = (target, label);
+                match self.run.watches.iter().position(|held| *held == watched) {
+                    Some(at) => drop(self.run.watches.remove(at)),
+                    None => self.run.watches.push(watched),
+                }
+                Task::none()
+            }
             Msg::Event(token, event) => {
                 if token == self.run.token && self.run.worker.is_some() {
                     return self.heard(*event);
@@ -292,12 +334,24 @@ impl Studio {
             }
             Msg::Printed(token, printed) => {
                 if token == self.run.token {
-                    let held = self.run.held.take();
+                    let held = self.run.waited.take();
                     if let Some(status) = held.filter(|_| self.status == PREPARING) {
                         self.status = status;
                     }
                     self.printed(printed);
                 }
+                Task::none()
+            }
+            Msg::Passed(token, passage) => {
+                if token == self.run.token {
+                    self.lit_by(&passage);
+                }
+                Task::none()
+            }
+            Msg::Fade(fade) => {
+                self.prefs.fade = fade;
+                self.run.lit.set_fade(fade.duration());
+                self.store_preferences();
                 Task::none()
             }
         }
@@ -323,6 +377,8 @@ impl Studio {
         }
         self.run.standing = Standing::Running;
         self.run.stopped = None;
+        self.run.held = Held::default();
+        self.run.lit.hold(None);
         let token = self.run.token;
         Task::perform(receive, move |result| {
             let event = match result {
@@ -349,6 +405,7 @@ impl Studio {
             Event::Stopped {
                 stop,
                 instance,
+                levels,
                 passed,
                 unresolved,
             } => {
@@ -368,6 +425,12 @@ impl Studio {
                 self.status = "Stopped · the game is held before the node acts";
                 self.dock = super::DockTab::Debugger;
                 self.run.stopped = Some(place);
+                self.run.lit.hold(Some(Instant::now()));
+                self.run.held = Held {
+                    bubbles: self.bubbles(levels.first()),
+                    levels,
+                    shown: 0,
+                };
                 go.filter(|_| self.files.dialog.is_none())
                     .map_or_else(Task::none, Task::done)
             }

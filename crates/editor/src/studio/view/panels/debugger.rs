@@ -1,11 +1,13 @@
 //! The debugger tab: the state of the running game and where it is stopped.
 
+use crate::storage::preferences::Fade;
+use crate::studio::build::Target;
 use crate::studio::menu::Command;
 use crate::studio::run::Msg;
 use crate::studio::view::{action, flat};
 use crate::studio::{Message, Studio};
 use crate::theme;
-use iced::widget::{column, container, row, text};
+use iced::widget::{Column, column, container, row, scrollable, text};
 use iced::{Element, Fill};
 
 impl Studio {
@@ -22,7 +24,9 @@ impl Studio {
             action("Step out", Command::StepOut.message(self)),
             action("Stop", Command::StopRun.message(self)),
         ]
-        .spacing(6);
+        .spacing(6)
+        .wrap()
+        .vertical_spacing(6);
         let mut body = column![
             text("Debugger").size(14),
             controls,
@@ -76,13 +80,150 @@ impl Studio {
             }
         }
         body = body.push(self.instances_view());
-        body = body.push(
-            text("Watches need typed values read from the stopped frame; the debugger reads word-sized locals only, so none is offered yet (DBG-05).")
-                .size(12)
-                .color(theme::colors().muted),
-        );
-        container(body).padding(12).width(Fill).into()
+        body = body.push(self.highlight_view());
+        let panes = row![
+            body.width(Fill),
+            self.stack_view().width(Fill),
+            self.values_view().width(Fill),
+        ]
+        .spacing(16);
+        scrollable(container(panes).padding(12).width(Fill))
+            .height(Fill)
+            .into()
     }
+}
+
+impl Studio {
+    /// How long the wires and nodes execution passed through stay lit.
+    fn highlight_view(&self) -> Column<'_, Message> {
+        let mut choices = row![text("Execution highlight").size(12)]
+            .spacing(6)
+            .align_y(iced::alignment::Vertical::Center);
+        for fade in Fade::ALL {
+            let chosen = fade == self.prefs.fade;
+            let choose = Message::Run(Msg::Fade(fade));
+            choices = choices.push(flat(fade.label(), Some(choose), chosen));
+        }
+        let mut body = column![choices].spacing(4);
+        let dropped = self.run.lit.dropped;
+        if dropped > 0 {
+            let lost = [&dropped.to_string(), " arrivals came too fast to be shown"].concat();
+            body = body.push(text(lost).size(12).color(theme::colors().muted));
+        }
+        body
+    }
+
+    /// The calls the game is stopped inside of, the innermost first.
+    fn stack_view(&self) -> Column<'_, Message> {
+        let mut body = column![text("Call Stack").size(13)].spacing(4);
+        for (level, call) in self.run.held.levels.iter().enumerate() {
+            let held = call.targets.first();
+            let node = held.and_then(|held| self.node_title(*held));
+            let mut said = String::from("Node");
+            if let Some(title) = node {
+                title.clone_into(&mut said);
+            }
+            // The graph it is in, or the generated function without one.
+            let graph = held.and_then(|held| self.graph_title(*held));
+            let generated = call.function.as_deref();
+            let last = generated.and_then(|name| name.rsplit("::").next());
+            // An entry node is titled as its graph is.
+            if let Some(within) = graph.or(last).filter(|within| *within != said) {
+                said.push_str(" · ");
+                said.push_str(within);
+            }
+            body = body.push(
+                crate::access::button(text(said).size(12))
+                    .padding([4, 8])
+                    .width(Fill)
+                    .style(if level == self.run.held.shown {
+                        theme::selected
+                    } else {
+                        theme::control
+                    })
+                    .on_press(Message::Run(Msg::Level(level))),
+            );
+        }
+        if self.run.held.levels.is_empty() {
+            body = body.push(note("The calls appear here while the game is stopped."));
+        }
+        body
+    }
+
+    /// What the shown call holds, and the values followed from stop to stop.
+    fn values_view(&self) -> Column<'_, Message> {
+        let shown = self.run.held.levels.get(self.run.held.shown);
+        let readings = shown.into_iter().flat_map(|held| &held.readings);
+        let mut body = column![text("Values").size(13)].spacing(4);
+        let mut any = false;
+        for reading in readings {
+            let Some(name) = self.reading_name(reading) else {
+                continue;
+            };
+            any = true;
+            let watched = (reading.target, reading.label);
+            let label = match self.run.watches.contains(&watched) {
+                true => "Unwatch",
+                false => "Watch",
+            };
+            let value = match &reading.value {
+                Some(value) => value.as_str(),
+                None => "not readable",
+            };
+            body = body.push(value_row(name, value, label, watched));
+        }
+        if !any {
+            body = body.push(note(
+                "Numbers and booleans worked out before the stop appear here and on their pins.",
+            ));
+        }
+        if self.run.watches.is_empty() {
+            return body;
+        }
+        body = body.push(text("Watches").size(13));
+        for watched in &self.run.watches {
+            let held = shown.into_iter().flat_map(|held| &held.readings);
+            let mut held = held.filter(|reading| (reading.target, reading.label) == *watched);
+            let found = held.next();
+            let value = match found {
+                Some(crate::studio::run::Reading {
+                    value: Some(value), ..
+                }) => value.as_str(),
+                _ => "not held here",
+            };
+            let reading = crate::studio::run::Reading {
+                target: watched.0,
+                label: watched.1,
+                value: None,
+            };
+            let name = match self.reading_name(&reading) {
+                Some(name) => name,
+                None => String::from("A node that is gone"),
+            };
+            body = body.push(value_row(name, value, "Remove", *watched));
+        }
+        body
+    }
+}
+
+fn note(said: &str) -> Element<'_, Message> {
+    text(said).size(12).color(theme::colors().muted).into()
+}
+
+fn value_row<'a>(
+    name: String,
+    value: &'a str,
+    label: &'a str,
+    (target, of): (Target, compiler::Label),
+) -> Element<'a, Message> {
+    row![
+        text(name).size(12).width(Fill),
+        text(value).size(12),
+        flat(label, Some(Message::Run(Msg::Watch(target, of))), false),
+    ]
+    .spacing(8)
+    .align_y(iced::alignment::Vertical::Center)
+    .into()
 }
 
 impl Studio {

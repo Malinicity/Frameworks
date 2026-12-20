@@ -52,6 +52,11 @@ pub(super) fn subentries(menu: Submenu) -> &'static [Entry] {
                 "",
                 Some(C::Arrange(Arrangement::Vertical)),
             ),
+            A(
+                "Straighten Connections",
+                "Q",
+                Some(C::Arrange(Arrangement::Straighten)),
+            ),
         ],
         Submenu::Connections => &[
             A("Connect Pins…", "Ctrl+L", Some(C::ConnectPins)),
