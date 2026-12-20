@@ -3786,3 +3786,18 @@ in the instants between that check and the rename is not detected, as before.
   unchanged (`sandbox.txt`).
 
 Not done: the copy of Aleteo was not compiled this time. Phase 7 was not started.
+
+## GAS_Core is Rust only: canon 5.6 to 5.7 (2026-12-20)
+
+Owner decision before phase 7, recorded in canon 1.1:
+
+- GAS_Core has no GDScript API, wrapper, hook or script extension point. Its consumers write Rust
+  or graphs compiled to Rust.
+- No baseline of GAS_Engine on Godot 4.8 precedes the port; differences are fixed as they appear.
+- The GDScript original stays only as the frozen comparison reference. The harness that drives it
+  is Rust; GDScript written for a comparison needs the owner's approval first.
+
+Chapters 1.1, 4.1, 5.2, 5.3, 5.5, 6.1, 6.2, 6.4, 6.6, 16, 21, 21.1 and 22 changed to match.
+Consequence for validation: the abilities and GAS bindings of OpenRPG, a GDScript game, have to
+be rewritten in Rust or graphs. The general visual language keeps its GDScript interoperability.
+Documentation only: no code changed, no check run. The sandbox copy was not redeployed.
