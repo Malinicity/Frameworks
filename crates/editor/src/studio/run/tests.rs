@@ -37,6 +37,7 @@ fn a_game_that_ends_is_reported_with_its_exit_code_and_the_session_closes() -> O
         Vec::new(),
         Arc::<Sites>::default(),
         None,
+        None,
     )?;
     let event = answer(&handle, Command::Resume);
     assert!(
@@ -54,12 +55,84 @@ fn a_game_that_ends_is_reported_with_its_exit_code_and_the_session_closes() -> O
     Ok(())
 }
 
+/// A project Godot has never opened has no picture to give its game until it is
+/// imported.
+#[test]
+fn a_project_never_imported_is_imported_before_its_game_starts() -> Outcome {
+    let engine = std::env::var("GDRUST_GODOT_BIN")?;
+    let project = std::env::temp_dir().join("frameworks-run-unimported");
+    if project.exists() {
+        std::fs::remove_dir_all(&project)?;
+    }
+    std::fs::create_dir_all(&project)?;
+    let files = [
+        (
+            "project.godot",
+            "[application]\nrun/main_scene=\"res://main.tscn\"\n",
+        ),
+        (
+            "main.gd",
+            "extends Node\n\nfunc _ready():\n\tget_tree().quit(3 if ResourceLoader.exists(\"res://dot.svg\") else 4)\n",
+        ),
+        (
+            "main.tscn",
+            "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n",
+        ),
+        (
+            "dot.svg",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"><rect width=\"4\" height=\"4\"/></svg>\n",
+        ),
+    ];
+    for (name, text) in files {
+        std::fs::write(project.join(name), text)?;
+    }
+    let path = project.to_str().ok_or("the folder has no name")?;
+    let handle = Handle::start(
+        launch(&engine, &["--headless", "--path", path]),
+        Vec::new(),
+        Arc::<Sites>::default(),
+        None,
+        Some(project.clone()),
+    )?;
+    let event = answer(&handle, Command::Resume);
+    assert!(
+        matches!(
+            event,
+            Some(Event::Stopped {
+                stop: Stop::Exited(3),
+                ..
+            })
+        ),
+        "{event:?}"
+    );
+    std::fs::remove_dir_all(&project)?;
+    Ok(())
+}
+
+#[test]
+fn a_project_that_cannot_be_imported_is_reported_and_its_game_does_not_start() -> Outcome {
+    let handle = Handle::start(
+        launch("no-such-program-for-the-game", &[]),
+        Vec::new(),
+        Arc::<Sites>::default(),
+        None,
+        Some(std::env::temp_dir()),
+    )?;
+    let event = answer(&handle, Command::Resume);
+    assert!(
+        matches!(&event, Some(Event::Failed(why)) if why.starts_with("Godot could not import")),
+        "{event:?}"
+    );
+    Ok(())
+}
+
 #[test]
 fn a_program_that_cannot_start_is_reported_as_a_failure() -> Outcome {
     let handle = Handle::start(
         launch("no-such-program-for-the-game", &[]),
         Vec::new(),
         Arc::<Sites>::default(),
+        None,
         None,
     )?;
     let event = answer(&handle, Command::Resume);
@@ -208,6 +281,7 @@ fn a_game_that_goes_on_is_no_longer_reported_as_held() -> Outcome {
             launch("cmd", &["/c", "exit 0"]),
             Vec::new(),
             Arc::<Sites>::default(),
+            None,
             None,
         )?);
         studio.run.standing = Standing::Stopped;

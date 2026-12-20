@@ -1,0 +1,4 @@
+Working tree over 11d095a, original.
+cargo xtask export --templates target/templates: FRAMEWORKS_LOCAL_VERIFY_PASS (GUI NOT_RUN); 1348 passed, 0 failed, 8 ignored.
+cargo build --locked -p editor: ok. git diff --check: ok.
+4 ignored catalog tests (builder native catalog::): passed, run before the second try of the import was added; the catalog does not use it.

@@ -3445,3 +3445,53 @@ the combat check and in both exports, 42 checks pass and the same 5 fail; the co
 compiles with its three `FW0038` warnings, each now followed by its document, graph and node.
 The game and its addons are unchanged (`sandbox.txt`). The changes to the window itself were seen
 on screen in the original only.
+
+## Run imports a project Godot has never opened (2026-12-19)
+
+Initial revision `11d095a`. Asked by the owner after the walkthrough above.
+
+**Reproduced.** `a_project_never_imported_is_imported_before_its_game_starts` starts a small
+project without `.godot` through the session of the editor: the game did not find its picture and
+exited with 4 instead of 3.
+
+**Cause.** Run launched the engine on the project as it was. Only the editor of Godot and
+`--import` make the imported files a running game reads.
+
+**Reference.** Orchestrator is an addon inside the Godot editor and its guide plays the scene from
+there, so the project is already imported. Unreal's Project Launcher cooks the content before the
+game starts, or as it is asked for. The principle taken: preparing the content is part of running.
+
+**Correction.** When the project of the user has no `.godot/imported`, the session thread runs
+`godot --headless --path <project> --import` before it launches the game (`builder::import`,
+`run/worker.rs`). Stop ends it, a failure is reported with what the engine said, and the status
+line says that Godot imports the files the first time. `.godot` alone does not tell: installing a
+library writes its extension list there. A project already imported is launched as before, since
+the import costs about three seconds even when there is nothing to do. The sandbox and the preview
+projects of the editor have no files to import and are left alone. Files added later, with Godot
+closed, still need Godot to open the project.
+
+**A crash of Godot.** In the first gate the test failed: `--import` ended with `0xC0000005` after
+it had written the imported files and the identifier cache; alone it passed, and 21 imports of
+small projects, four to six at once, all ended well. Why Godot crashes is not known. A failed
+import is now asked once more: it is incremental, so it finishes what is left and otherwise does
+nothing. A second failure is reported. `an_import_the_engine_ends_badly_is_asked_once_more` uses
+an engine that fails only the first time.
+
+**On screen.** The copy of Aleteo with `.godot` removed, run from the debug editor: 123 imported
+files appeared, the menu showed with its pictures and fonts, and the engine log held no error. The
+status text was reworded afterwards and was not seen again on screen. Pressing Stop brought the
+editor to the front, so the walkthrough ended there.
+
+**Gate.** Original, working tree over `11d095a`: `cargo xtask export --templates
+target/templates` passed with 1,348 tests, 0 failed and 8 ignored, and the Debug and Release
+consumers; the editor built and `git diff --check` passed (`checks.txt` in
+`artifacts/retest/run-import-11d095a/`).
+
+**Sandbox.** Redeployed from that tree with nothing removed. The game's copy, with `.godot`
+removed, was compiled and then imported for the first time: `--import` ended well in 20 s with 608
+imported files. Godot printed errors there about the project theme, whose font it had not imported
+yet; what an import that ends well prints is not shown in Output. `blow(50)=150.0` in the combat
+check and in both exports, 42 checks pass and the same 5 fail; the copy of Aleteo compiles with
+its three `FW0038` warnings. The game and its addons are unchanged (`sandbox.txt`). Run is a
+button of the window and was not pressed in the sandbox: it was seen on screen in the original
+only.

@@ -9,6 +9,7 @@ use crate::studio::build::Library;
 use debugger::{Launch, Session, Stop};
 use iced::futures::channel::oneshot;
 use std::io;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
@@ -63,6 +64,7 @@ impl Handle {
         points: Vec<Group>,
         sites: Arc<Sites>,
         installed: Option<Arc<Library>>,
+        import: Option<PathBuf>,
     ) -> io::Result<Self> {
         let pause = Arc::new(AtomicBool::new(false));
         launch.pause = Arc::clone(&pause);
@@ -77,6 +79,7 @@ impl Handle {
                 work(&Work {
                     launch,
                     installed,
+                    import,
                     points,
                     sites,
                     requests: receive,
@@ -117,6 +120,8 @@ impl Handle {
 /// What the thread of a session is given when it starts.
 struct Work {
     installed: Option<Arc<Library>>,
+    /// The project whose files Godot has to import before the game starts.
+    import: Option<PathBuf>,
     launch: Launch,
     points: Vec<Group>,
     /// The generated lines of the game that is running.
@@ -143,13 +148,18 @@ fn work(job: &Work) {
         (None, None) => Ok(()),
         _ => Err(io::Error::other("missing project lease")),
     };
-    if let Err(error) = validated {
+    // Stop ends an import as it ends the game that would follow it.
+    let ready = validated.and_then(|()| match &job.import {
+        Some(project) => builder::import(&job.launch.program, project, &job.ending),
+        None => Ok(()),
+    });
+    if job.ending.load(Ordering::Acquire) {
+        return;
+    }
+    if let Err(error) = ready {
         if let Ok(request) = job.requests.recv() {
             drop(request.reply.send(Event::Failed(error.to_string())));
         }
-        return;
-    }
-    if job.ending.load(Ordering::Acquire) {
         return;
     }
     let started = Session::launch(&job.launch).and_then(|mut session| {

@@ -36,8 +36,8 @@ pub use install::{
     remove_tools, sandbox,
 };
 pub use project::{
-    Asset, Edit, Held, IGNORED, Migration, Preset, SceneNode, Scenes, Use, actions, imported,
-    is_scene, is_skipped, migration, presets, project_files,
+    Asset, Edit, Held, IGNORED, Migration, Preset, SceneNode, Scenes, Use, actions, import,
+    imported, is_scene, is_skipped, migration, never_imported, presets, project_files,
 };
 pub use report::{Diagnostic, Level, Located, Place, Report};
 pub use run::{Failure, Output};

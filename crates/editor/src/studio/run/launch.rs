@@ -108,7 +108,11 @@ impl Studio {
             _ => {}
         }
         let kept = library.scratch.as_ref().and_then(project::Scratch::watch);
-        let worker = Handle::start(launch, points, sites, Some(library))
+        // A project Godot never opened has no picture to give its game yet.
+        let unimported =
+            matches!(game, project::Game::Own(_)) && builder::never_imported(game.dir());
+        let import = unimported.then(|| game.dir().to_path_buf());
+        let worker = Handle::start(launch, points, sites, Some(library), import)
             .map_err(|error| error.to_string())?;
         self.run.token += 1;
         self.run.worker = Some(worker);
@@ -127,6 +131,7 @@ impl Studio {
             return Ok(Task::batch([follow, kept, self.ask(Command::Resume)]));
         }
         self.status = match (debug, game) {
+            _ if unimported => "Running your project · the first time, Godot imports its files",
             (false, _) => "Running a release build · breakpoints need a debug build",
             (true, project::Game::Preview(_)) => "Showing what the class makes · see Output",
             (true, project::Game::Own(_)) => "Running your project · its main scene was started",

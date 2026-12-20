@@ -167,6 +167,15 @@ pub fn run(mut command: Command, cancel: &AtomicBool) -> Result<Output, Failure>
     })
 }
 
+/// The last lines of what a tool said, enough to explain a refusal.
+pub(crate) fn tail(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let from = lines.len().saturating_sub(20);
+    lines
+        .get(from..)
+        .map_or_else(String::new, |held| held.join("\n"))
+}
+
 /// What a tool answered: whether it exited successfully and both streams.
 pub struct Answer {
     pub success: bool,

@@ -245,3 +245,33 @@ fn what_could_not_be_read_stops_a_change_that_is_not_compatible_and_only_that() 
     assert!(made.blocked(), "{made:?}");
     Ok(())
 }
+
+/// Installing a library writes into `.godot`, and that imports nothing.
+#[test]
+fn a_project_is_imported_only_once_godot_keeps_its_files() -> Outcome {
+    let root = folder("unimported")?;
+    fs::create_dir_all(root.join(".godot"))?;
+    assert!(super::never_imported(&root));
+    let stopped = super::import(&std::env::current_exe()?, &root, &AtomicBool::new(true));
+    let said = stopped.err().map(|error| error.to_string());
+    assert_eq!(
+        said.as_deref(),
+        Some("Godot could not import the project: it was stopped")
+    );
+    fs::create_dir_all(root.join(".godot/imported"))?;
+    assert!(!super::never_imported(&root));
+    Ok(())
+}
+
+/// Godot can crash once its work is done: asked again, it has nothing left.
+#[test]
+fn an_import_the_engine_ends_badly_is_asked_once_more() -> Outcome {
+    let root = folder("import-again")?;
+    let engine = root.join("engine.cmd");
+    let script = "@echo off\r\nif exist \"%~3\\tried\" exit /b 0\r\n\
+        type nul > \"%~3\\tried\"\r\nexit /b 1\r\n";
+    fs::write(&engine, script)?;
+    super::import(&engine, &root, &AtomicBool::new(false))?;
+    assert!(root.join("tried").is_file());
+    Ok(())
+}

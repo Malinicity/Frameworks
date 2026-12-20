@@ -5,7 +5,7 @@
 use crate::environment::Engine;
 use crate::install::{EXT, OWNED, RESOURCE, extension_text};
 use crate::paths;
-use crate::run::capture;
+use crate::run::{capture, tail};
 use crate::store::StoreError;
 use std::fs;
 use std::path::Path;
@@ -89,15 +89,6 @@ func _initialize() -> void:
 	receipt.close()
 	quit(0)
 "#;
-
-/// The last lines of what the engine said, enough to explain a refusal.
-fn tail(text: &str) -> String {
-    let lines: Vec<&str> = text.lines().collect();
-    let from = lines.len().saturating_sub(20);
-    lines
-        .get(from..)
-        .map_or_else(String::new, |held| held.join("\n"))
-}
 
 fn lay_out(scratch: &Path, name: &str, library: &[u8], rows: &str) -> std::io::Result<()> {
     let owned = paths::descend(scratch, OWNED)?;
