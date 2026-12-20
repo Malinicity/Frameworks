@@ -29,6 +29,15 @@ fn exported(
     files: &[(&str, &str)],
     step: &dyn Fn(&Path) -> std::io::Result<()>,
 ) -> Result<(), ExportError> {
+    exported_as((target, EXE), replace, files, step)
+}
+
+fn exported_as(
+    (target, output): (&Path, &str),
+    replace: bool,
+    files: &[(&str, &str)],
+    step: &dyn Fn(&Path) -> std::io::Result<()>,
+) -> Result<(), ExportError> {
     let mut stage = Staged::beside(target)?;
     let mut names = Vec::new();
     for (name, text) in files {
@@ -39,7 +48,7 @@ fn exported(
         fs::write(path, text)?;
         names.push(PathBuf::from(name));
     }
-    let to = (OsStr::new(EXE), replace);
+    let to = (OsStr::new(output), replace);
     publish(&mut stage, target, to, &names, &|_| Ok(()), step)
 }
 
@@ -222,20 +231,40 @@ fn a_game_holds_the_library_it_was_built_with_and_nothing_of_the_editor() -> Out
 const BEFORE: [(&str, &str); 2] = [(EXE, "one"), (PCK, "data")];
 const AFTER: [(&str, &str); 3] = [(EXE, "two"), (PCK, "data"), ("more/notes.txt", "new")];
 
-/// An export that ends where it stands after `moves` moves, as a process that
-/// is killed does: nothing of it runs again.
-fn interrupted(target: &Path, moves: usize) -> bool {
+/// What tells a run of these tests to be the export that is killed.
+const KILLED: &str = "FRAMEWORKS_KILLED_EXPORT";
+
+/// The process `interrupted` starts. Run with no order, it does nothing.
+#[test]
+fn an_export_that_is_to_be_killed() -> Outcome {
+    let Ok(order) = std::env::var(KILLED) else {
+        return Ok(());
+    };
+    let (moves, target) = order.split_once(' ').ok_or("no order")?;
+    let moves: usize = moves.parse()?;
     let done = Cell::new(0);
-    let run = std::panic::AssertUnwindSafe(|| {
-        exported(target, true, &AFTER, &|_| {
-            done.set(done.get() + 1);
-            if done.get() == moves {
-                std::panic::resume_unwind(Box::new("killed"));
-            }
-            Ok(())
-        })
-    });
-    std::panic::catch_unwind(run).is_err()
+    exported(Path::new(target), true, &AFTER, &|_| {
+        done.set(done.get() + 1);
+        if done.get() == moves {
+            std::process::abort();
+        }
+        Ok(())
+    })?;
+    Ok(())
+}
+
+/// An export whose process dies after `moves` moves: nothing of it runs
+/// again. `false` when it ended before there were that many.
+fn interrupted(target: &Path, moves: usize) -> Result<bool, Box<dyn std::error::Error>> {
+    let order = [&moves.to_string(), " ", target.to_str().ok_or("no name")?].concat();
+    let mut command = std::process::Command::new(std::env::current_exe()?);
+    command.args(["--exact", "export::tests::an_export_that_is_to_be_killed"]);
+    let ran = command.env(KILLED, order).output()?;
+    // A test that failed ends with 101: that is no kill.
+    if ran.status.code() == Some(101) {
+        return Err(String::from_utf8_lossy(&ran.stdout).into_owned().into());
+    }
+    Ok(!ran.status.success())
 }
 
 /// What `target` holds: every name and, for a file, its text.
@@ -257,7 +286,7 @@ fn an_export_cut_off_at_any_move_is_put_back_by_the_next() -> Outcome {
         let target = folder("interrupted")?;
         exported(&target, false, &BEFORE, &plain)?;
         let before = held(&target)?;
-        if !interrupted(&target, moves) {
+        if !interrupted(&target, moves)? {
             break;
         }
         recover(&target)?;
@@ -315,7 +344,7 @@ fn what_another_put_in_the_place_of_a_cut_off_export_is_told() -> Outcome {
     let target = folder("taken")?;
     exported(&target, false, &BEFORE, &plain)?;
     // The program of before is aside and nothing is in its place yet.
-    assert!(interrupted(&target, 1));
+    assert!(interrupted(&target, 1)?);
     fs::write(target.join(EXE), "mine")?;
     let Err(ExportError::Refused(why)) = recover(&target) else {
         return Err("it was not told".into());
@@ -328,5 +357,73 @@ fn what_another_put_in_the_place_of_a_cut_off_export_is_told() -> Outcome {
     let kept = kept.ok_or("no folder is named")?;
     let backup = Path::new(kept).join(".previous").join(EXE);
     assert_eq!(fs::read_to_string(backup)?, "one");
+    Ok(())
+}
+
+/// What another wrote in the place of `name`, the same as the export holds.
+fn taken_over(target: &Path, name: &str, text: &str) -> std::io::Result<()> {
+    let path = target.join(name);
+    match fs::remove_file(&path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+        Ok(()) | Err(_) => {}
+    }
+    fs::write(path, text)
+}
+
+#[test]
+fn a_file_another_wrote_the_same_is_not_taken_for_one_of_the_export() -> Outcome {
+    // Written before the export reached it, and in the place of what it put.
+    for name in [PCK, EXE] {
+        let target = folder("same-text")?;
+        assert!(interrupted(&target, 1)?);
+        let text = if name == EXE { "two" } else { "data" };
+        taken_over(&target, name, text)?;
+        recover(&target)?;
+        assert_eq!(read(&target, name).as_deref(), Some(text), "{name}");
+    }
+    // The same while the export runs and then fails.
+    let target = folder("same-text")?;
+    let failed = exported(&target, false, &BEFORE, &|path| {
+        if !path.ends_with(EXE) {
+            return Ok(());
+        }
+        taken_over(&target, EXE, "one")?;
+        Err(std::io::Error::other("stopped here"))
+    });
+    assert!(failed.is_err());
+    assert_eq!(read(&target, EXE).as_deref(), Some("one"));
+    Ok(())
+}
+
+#[test]
+fn two_exports_do_not_write_into_one_folder_at_once() -> Outcome {
+    let target = folder("two-writers")?;
+    let asked = Cell::new(0);
+    exported(&target, false, &BEFORE, &|_| {
+        asked.set(asked.get() + 1);
+        let other = [("tool.exe", "tool")];
+        match exported_as((&target, "tool.exe"), false, &other, &plain) {
+            Err(ExportError::Refused(why)) if why.contains("Another export") => Ok(()),
+            _ => Err(std::io::Error::other("a second writer got in")),
+        }
+    })?;
+    assert!(asked.get() > 0);
+    // Once it ended, the folder is free, and nothing of the hold stays.
+    exported_as(
+        (&target, "tool.exe"),
+        false,
+        &[("tool.exe", "tool")],
+        &plain,
+    )?;
+    assert!(!names(&target)?.iter().any(|name| name.starts_with("lock.")));
+    Ok(())
+}
+
+#[test]
+fn a_stage_that_cannot_be_made_leaves_no_folder_of_its_own() -> Outcome {
+    let target = folder("unmade")?;
+    let deeper = target.join("new").join("x".repeat(300));
+    assert!(Staged::beside(&deeper).is_err());
+    assert!(names(&target)?.is_empty());
     Ok(())
 }

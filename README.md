@@ -36,7 +36,7 @@ A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model,
 - Exporting from Godot's own window checks nothing: the project may have an old library or none for that profile. File > Export and `editor export` build first and refuse what is not ready.
 - The values of a stopped game are not shown.
 - Scenes, animations and interfaces are made in Godot; there are no graphs for materials, animation states or behavior trees. Loading without stopping the game is not available.
-- A tool of the editor can change properties and rename files. Adding or removing nodes is refused, and so is anything it would do before it is shown.
+- A tool of the editor can change properties and rename files. A file that another file of the project names, by path or unique id, is not moved: that is done in the FileSystem dock of Godot, which updates them. A path a script puts together as it runs cannot be seen. Adding or removing nodes is refused, and so is anything a tool would do before it is shown.
 - A static function of an extension that has no script, and a script function of any number of arguments, are shown unavailable.
 - A construction preview runs in a folder of its own, without the game's autoloads or scripts, and shows only what is made of engine classes.
 - Performance is measured on one machine. Generated code is within the canon's budget against handwritten Rust with the same checks; the time from a change to the running game has only a few samples. See [docs/Editor_Retest.md](docs/Editor_Retest.md).

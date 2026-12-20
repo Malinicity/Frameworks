@@ -1,7 +1,7 @@
 //! What a publication is about to do, written in its stage before the first
 //! file moves, so that one cut off part way is put back by the next export.
 
-use super::{BACKUPS, Entry, Moved, RECORD, Stamp, above, named, stamp, undo};
+use super::{BACKUPS, Entry, Moved, RECORD, Stamp, above, linked, named, stamp, undo};
 use crate::export::{ExportError, refused};
 use crate::{manifest, paths};
 use std::collections::BTreeSet;
@@ -9,11 +9,44 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
+/// Held by the one export that writes into a folder of a game.
+const LOCK: &str = "lock.frameworks-export";
 /// A name no file of a game can have.
 const MOVES: &str = "moves.frameworks-export";
 const HEADER: &str = "frameworks-export-moves 1";
 const END: &str = "\nend\n";
 const LIMIT: u64 = 16 << 20;
+
+/// The one writer of a folder. Its file goes with it.
+pub(super) struct Hold {
+    path: PathBuf,
+    _file: File,
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        // Still locked, so no other has it: one left behind is taken again.
+        match fs::remove_file(&self.path) {
+            Ok(()) | Err(_) => {}
+        }
+    }
+}
+
+/// The folder `target` to write into, or `None` while another has it.
+pub(super) fn hold(target: &Path) -> io::Result<Option<Hold>> {
+    let path = target.join(LOCK);
+    if paths::present(&path)? {
+        paths::ordinary(&path, false)?;
+    }
+    let mut options = File::options();
+    options.write(true).create(true).truncate(false);
+    let file = options.open(&path)?;
+    // One removed between being opened and locked holds nothing.
+    if file.try_lock().is_err() || !paths::names(&path, &file)? {
+        return Ok(None);
+    }
+    Ok(Some(Hold { path, _file: file }))
+}
 
 /// The folders of `target` that publishing `entries` would make, each before
 /// the one that holds it.
@@ -156,7 +189,10 @@ fn put_back(stage: &Path, target: &Path) -> Result<(), ExportError> {
         }
         let backup = stage.join(BACKUPS).join(&entry.relative);
         let saved = entry.before.is_some() && stamp(&backup)? == entry.before;
-        let published = entry.after.is_some() && now == entry.after;
+        // The same text is not enough: it has to be the link this put there.
+        let published = entry.after.is_some()
+            && now == entry.after
+            && linked(&stage.join(&entry.relative), &to)?;
         if entry.before.is_some() && !saved {
             lost.push(["not restored: ", &named(&to)].concat());
         } else if saved || published {
@@ -183,11 +219,20 @@ fn put_back(stage: &Path, target: &Path) -> Result<(), ExportError> {
     Ok(())
 }
 
-/// Put back every publication into `target` that was cut off.
+/// Put back every publication into `target` that was cut off, unless another
+/// export is writing there, which does so itself.
 pub(in crate::export) fn recover(target: &Path) -> Result<(), ExportError> {
     if !paths::present(target)? {
         return Ok(());
     }
+    match hold(target)? {
+        Some(_held) => put_back_all(target),
+        None => Ok(()),
+    }
+}
+
+/// As `recover`, by whoever holds the folder.
+pub(super) fn put_back_all(target: &Path) -> Result<(), ExportError> {
     let prefix = [RECORD, "."].concat();
     for entry in fs::read_dir(target)? {
         let entry = entry?;

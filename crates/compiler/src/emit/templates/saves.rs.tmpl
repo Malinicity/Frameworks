@@ -358,20 +358,11 @@ fn found(steps: &[&str], file: &str) -> io::Result<Option<Vec<u8>>> {
         return Ok(None);
     };
     let slot: Option<Slot> = save_files::slot(&parent, &target, false)?;
-    if let Some(bytes) = save_files::bounded(&target, MOST)? {
-        return Ok(Some(bytes));
-    }
-    if let Some(slot) = slot {
-        return save_files::bounded(&slot.dir.join(save_files::PREVIOUS), MOST);
-    }
-    // What earlier builds kept beside a file they had replaced.
-    let mut kept = target.into_os_string();
-    kept.push(".bak");
-    let kept = save_files::bounded(&PathBuf::from(kept), MOST)?;
-    if kept.is_some() {
+    let found = save_files::restored(&target, slot.as_ref(), MOST)?;
+    if found.as_ref().is_some_and(|held| held.1) {
         warn(&[file, " is read from ", file, ".bak; save it again"]);
     }
-    Ok(kept)
+    Ok(found.map(|held| held.0))
 }
 
 /// The value of a file, with whether it says it is one of `T`.

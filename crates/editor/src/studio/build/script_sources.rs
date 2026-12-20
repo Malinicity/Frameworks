@@ -50,27 +50,39 @@ fn sum(path: &Path, cancel: &AtomicBool) -> io::Result<Option<u64>> {
     }
 }
 
-/// The Windows libraries the descriptor at `path` names.
+/// Tags of a library that is not the one of this system and processor.
+const ELSEWHERE: [&str; 9] = [
+    "linux", "linuxbsd", "macos", "android", "ios", "web", "x86_32", "arm64", "arm32",
+];
+
+/// The libraries the descriptor at `path` names that this system may load: its
+/// own, those named for no system, and what they need beside them.
 fn libraries(root: &Path, path: &Path, text: &str) -> Vec<PathBuf> {
-    let lines = text.lines().map(str::trim);
-    let listed = lines.skip_while(|line| *line != "[libraries]").skip(1);
-    let listed = listed.take_while(|line| !line.starts_with('['));
-    let windows = listed.filter_map(|line| {
+    let section = |name: &'static str| {
+        let lines = text.lines().map(str::trim);
+        let after = lines.skip_while(move |line| *line != name).skip(1);
+        after.take_while(|line| !line.starts_with('['))
+    };
+    let listed = section("[libraries]").filter_map(|line| {
         let (features, place) = line.split_once('=')?;
-        let features = features.trim();
-        let other = ["x86_32", "arm64", "arm32"];
-        let ours = features.split('.').any(|feature| feature == "windows")
-            && !features.split('.').any(|feature| other.contains(&feature));
+        let mut features = features.trim().split('.');
+        let ours = !features.any(|feature| ELSEWHERE.contains(&feature));
         ours.then(|| place.trim().trim_matches('"'))
     });
+    // Every library named in any of the lists: one too many is only read.
+    let needed = section("[dependencies]")
+        .flat_map(|line| line.split('"').skip(1).step_by(2))
+        .filter(|name| name.to_ascii_lowercase().ends_with(".dll"));
     let beside = match path.parent() {
         Some(folder) => folder,
         None => Path::new(""),
     };
-    let placed = windows.map(|place| match place.strip_prefix("res://") {
-        Some(inside) => root.join(inside),
-        None => beside.join(place),
-    });
+    let placed = listed
+        .chain(needed)
+        .map(|place| match place.strip_prefix("res://") {
+            Some(inside) => root.join(inside),
+            None => beside.join(place),
+        });
     placed.collect()
 }
 

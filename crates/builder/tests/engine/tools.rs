@@ -68,6 +68,7 @@ func _probe():
 	held = tools.plan("Tidy", "gather")
 	root.get_node("One").position = Vector2(5, 5)
 	print("CHANGED '", tools.apply(held), "' ", places())
+	_scripted(history)
 	print("STOPPED ", tools.plan("Tidy", "refuse").why, " ", places())
 	held = tools.plan("Tidy", "rename")
 	for line in tools.shown(held): print("PLANS ", line)
@@ -78,6 +79,7 @@ func _probe():
 	history.redo()
 	print("TWICE '", tools.plan("Tidy", "rename").why, "'")
 	history.undo()
+	_dependents(history)
 	await _moves(history)
 	print("PROBED")
 	# The editor ends as it does when a person closes it.
@@ -85,6 +87,60 @@ func _probe():
 
 func have(path):
 	return FileAccess.file_exists("res://" + path)
+
+# A move that would leave another file pointing at nothing is not made.
+func _dependents(history):
+	var scene = "[gd_scene format=3]\n\n[ext_resource type=\"Resource\" path=\"res://thing.tres\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nmetadata/held = ExtResource(\"1\")\n"
+	var cases = {
+		"uses.tscn": scene,
+		"byid.gd": "extends Node\n\nfunc held():\n\treturn load(\"uid://btools1thing\")\n",
+		"near.gd": "extends Node\n\nconst THING = preload(\"thing.tres\")\n",
+		"game.fwdoc": "a document of the game\nres://thing.tres\n",
+	}
+	for named in cases:
+		_write("res://" + named, cases[named])
+		print("USED ", named, " ", tools.plan("Tidy", "rename").why)
+		DirAccess.remove_absolute("res://" + named)
+	# A binary resource says what it refers to only through the engine.
+	var holder = Resource.new()
+	holder.set_meta("held", load("res://thing.tres"))
+	ResourceSaver.save(holder, "res://holder.res")
+	holder = null
+	print("USED holder.res ", tools.plan("Tidy", "rename").why)
+	DirAccess.remove_absolute("res://holder.res")
+	# One that appears between the plan and the change, or before an undo.
+	var held = tools.plan("Tidy", "rename")
+	_write("res://uses.tscn", scene)
+	print("SINCE '", tools.apply(held), "' ", have("thing.tres"), have("kept/thing.tres"))
+	DirAccess.remove_absolute("res://uses.tscn")
+	held = tools.plan("Tidy", "rename")
+	print("FREE '", tools.apply(held), "' ", have("kept/thing.tres"))
+	_write("res://uses.tscn", scene.replace("res://thing.tres", "res://kept/thing.tres"))
+	history.undo()
+	print("HELD ", have("thing.tres"), have("kept/thing.tres"))
+	DirAccess.remove_absolute("res://uses.tscn")
+	history.redo()
+	history.undo()
+	print("FREED ", have("thing.tres"), have("kept/thing.tres"))
+
+# A script that comes to take over properties is never run by a tool.
+func _scripted(history):
+	var one = EditorInterface.get_edited_scene_root().get_node("One")
+	var script = GDScript.new()
+	script.source_code = "@tool\nextends Node2D\nstatic var reads := 0\nfunc _get(property):\n\tif property == &\"position\": reads += 1\n\treturn null\n"
+	script.reload()
+	var held = tools.plan("Tidy", "gather")
+	one.set_script(script)
+	print("SCRIPTED '", tools.apply(held), "' ", script.reads)
+	one.set_script(null)
+	print("PLAIN '", tools.apply(tools.plan("Tidy", "gather")), "'")
+	one.set_script(script)
+	history.undo()
+	print("KEPT ", one.get_script() == script, " ", script.reads)
+	one.set_script(null)
+	history.redo()
+	history.undo()
+	print("RETURNED ", one.position)
 
 # Files that move together or not at all.
 func _moves(history):
@@ -214,10 +270,18 @@ fn the_editor_shows_applies_and_undoes_what_a_tool_plans() -> Outcome {
     }
     connect(&project)?;
     launch::prepare(&project, "extends SceneTree\n")?;
+    // The document of the tool names what it moves, and is no user of it.
+    let held = desk.fixture.authoring.snapshot();
+    let held = held.map_err(|error| error.message())?;
+    let text = visual::document::encode(&held).map_err(|_| "the document did not encode")?;
+    assert!(text.contains("res://thing.tres"), "{text}");
+    fs::write(project.join("own.fwdoc"), text)?;
     for (name, text) in [
         ("top.tscn", SCENE),
         ("thing.tres", THING),
         ("kept/keep.txt", ""),
+        // The probe names the files it moves: the engine is not to count it.
+        ("addons/probe/.gdignore", ""),
         ("addons/probe/plugin.cfg", PLUGIN),
         ("addons/probe/probe.gd", PROBE),
     ] {
@@ -277,11 +341,27 @@ fn the_editor_shows_applies_and_undoes_what_a_tool_plans() -> Outcome {
             "REDO [(9.0, 4.0), (9.0, 4.0)]",
             "OTHER 'The selection is not the one",
             "CHANGED 'One changed since",
+            "SCRIPTED 'One has another script than the tool looked at",
+            "again' 0",
+            "PLAIN ''",
+            "KEPT true 0",
+            "RETURNED (5.0, 5.0)",
             "STOPPED The tool stopped (Failed)",
             "PLANS res://thing.tres → res://kept/thing.tres",
             "APPLY '' truefalse res://kept/thing.tres",
             "UNDO falsetrue",
             "TWICE 'The project has no file res://thing.tres'",
+            "USED uses.tscn res://uses.tscn refers to res://thing.tres",
+            "USED byid.gd res://byid.gd refers to res://thing.tres",
+            "USED near.gd res://near.gd refers to res://thing.tres",
+            "USED game.fwdoc res://game.fwdoc refers to res://thing.tres",
+            "USED holder.res res://holder.res refers to res://thing.tres. Move it in the FileSystem dock",
+            "SINCE 'res://uses.tscn refers to res://thing.tres",
+            "updates what refers to it' truefalse",
+            "FREE '' true",
+            "Rename was not undone. res://uses.tscn refers to res://kept/thing.tres",
+            "HELD falsetrue",
+            "FREED truefalse",
             "LATE 'The files changed since the plan",
             "BOTH res://thing.tres.uid → res://kept/thing.tres.uid",
             "LOCKED 'Cannot move res://thing.tres.uid",

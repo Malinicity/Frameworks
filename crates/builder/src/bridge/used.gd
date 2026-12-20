@@ -1,0 +1,79 @@
+extends RefCounted
+# Who names a file of the project. A rename is not a refactor of resources, so
+# a file another one names stays where it is.
+
+# Files that can name another by its path or unique id.
+const NAMING: PackedStringArray = [
+	"cfg", "cs", "fwdoc", "gd", "gdextension", "gdshader", "gdshaderinc", "godot", "json",
+	"res", "scn", "tres", "tscn",
+]
+const BINARY: PackedStringArray = ["res", "scn"]
+const DEEPEST := 32
+# What a script loads by a path written from its own folder.
+const LOADS := "(?:\\bload|preload|extends)\\s*\\(?\\s*[\"']([^\"']+)[\"']"
+const DOCK := ". Move it in the FileSystem dock of Godot, which updates what refers to it"
+
+# Why the files cannot move, or nothing when no other file names them, by path
+# or unique id. A path a script puts together as it runs cannot be seen.
+static func holding(moved_from: PackedStringArray) -> String:
+	if moved_from.is_empty():
+		return ""
+	var wanted := {}
+	for from in moved_from:
+		var id := ResourceLoader.get_resource_uid(from)
+		wanted[from] = "" if id == ResourceUID.INVALID_ID else ResourceUID.id_to_text(id)
+	return _within("res://", wanted, 0)
+
+static func _within(folder: String, wanted: Dictionary, depth: int) -> String:
+	var dir := DirAccess.open(folder)
+	if dir == null or depth > DEEPEST:
+		return "Not looked into, so nothing moves: " + folder
+	if dir.file_exists(".gdignore"):
+		return ""
+	dir.include_hidden = true
+	for named in dir.get_files():
+		if named.get_extension().to_lower() in NAMING:
+			var why := _naming(folder.path_join(named), wanted)
+			if not why.is_empty():
+				return why
+	for named in dir.get_directories():
+		if not named.begins_with("."):
+			var why := _within(folder.path_join(named), wanted, depth + 1)
+			if not why.is_empty():
+				return why
+	return ""
+
+# Whether the file names one of those that move. A document of a tool names
+# them to move them, and is no user of them.
+static func _naming(file: String, wanted: Dictionary) -> String:
+	var opened := FileAccess.open(file, FileAccess.READ)
+	if opened == null:
+		return "Not read, so nothing moves: " + file
+	var text := ""
+	if file.get_extension().to_lower() in BINARY:
+		if not opened.get_buffer(4).get_string_from_ascii() in ["RSRC", "RSCC"]:
+			return "Not read, so nothing moves: " + file
+	else:
+		text = opened.get_as_text()
+	opened.close()
+	if file.get_extension().to_lower() == "fwdoc" and "\ntool\n" in text.replace("\r", ""):
+		return ""
+	# What the engine reads of it: all that a binary one says, and a path
+	# written from the folder of the file.
+	var read := PackedStringArray()
+	if ResourceLoader.exists(file):
+		read = ResourceLoader.get_dependencies(file)
+	if file.get_extension().to_lower() == "gd":
+		for found in RegEx.create_from_string(LOADS).search_all(text):
+			var path := found.get_string(1)
+			if not "://" in path:
+				read.append(file.get_base_dir().path_join(path).simplify_path())
+	for from: String in wanted:
+		if from == file:
+			continue
+		for named: String in [from, wanted[from]]:
+			if named.is_empty():
+				continue
+			if named in text or Array(read).any(func(held: String): return named in held):
+				return file + " refers to " + from + DOCK
+	return ""

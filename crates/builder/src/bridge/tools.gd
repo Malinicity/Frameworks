@@ -7,6 +7,7 @@ extends RefCounted
 const LIST := "res://frameworks_tools/tools.txt"
 const BESIDE: PackedStringArray = ["", ".import", ".uid"]
 const RECOVERY := "Recovery required"
+const Used := preload("used.gd")
 
 var loaded := ""
 # How the plugin tells its author what could not be done.
@@ -57,6 +58,11 @@ func plan(kind: String, named: String) -> Dictionary:
 	if not fault.is_empty():
 		return {"why": "The tool stopped (" + fault + "). Nothing changed; Output says where"}
 	var held := {"why": "", "title": named.capitalize(), "chosen": said[0], "changes": said[1]}
+	# The script of each object a property of which is set, as it was looked at.
+	held.scripts = {}
+	for change: Array in held.changes:
+		if change[0] == "set" and is_instance_valid(change[1]):
+			held.scripts[change[1].get_instance_id()] = change[1].get_script()
 	held.why = _refused(held)
 	if held.why.is_empty():
 		# Every file that moves is settled now and shown, and no other moves.
@@ -96,11 +102,12 @@ func _refused(held: Dictionary) -> String:
 		)
 		if now != held.chosen:
 			return "The selection is not the one the tool looked at. Run it again"
-	return _expected(held.changes.filter(func(change): return change[0] == "set"), 3)
+	var sets: Array = held.changes.filter(func(change): return change[0] == "set")
+	return _expected(sets, 3, held.get("scripts", {}))
 
 # Whether every property still holds what the change says at `at`, and can be
 # set back.
-func _expected(sets: Array, at: int) -> String:
+func _expected(sets: Array, at: int, scripts: Dictionary) -> String:
 	var root := EditorInterface.get_edited_scene_root()
 	for change: Array in sets:
 		var object: Variant = change[1]
@@ -111,10 +118,22 @@ func _expected(sets: Array, at: int) -> String:
 		if object is Resource and not object.resource_path.is_empty() \
 				and not object.resource_path.begins_with("res://"):
 			return "The tool changes a resource that is not of this project"
+		# Before anything is read: a script that takes over properties would run.
+		var taken := _taken_over(object, scripts)
+		if not taken.is_empty():
+			return taken
 		if not _writable(object, change[2]):
 			return _called(object) + " has no " + change[2] + " that can be set"
 		if not _same(object.get(change[2]), change[at]):
 			return _called(object) + " changed since the tool looked at it. Run it again"
+	return ""
+
+func _taken_over(object: Object, scripts: Dictionary) -> String:
+	var id := object.get_instance_id()
+	if scripts.has(id) and object.get_script() != scripts[id]:
+		return _called(object) + " has another script than the tool looked at. Run it again"
+	if object.has_method("_get") or object.has_method("_set"):
+		return _called(object) + " has a script that takes over its properties"
 	return ""
 
 func _writable(object: Object, named: String) -> bool:
@@ -190,6 +209,7 @@ func _expand(changes: Array) -> Dictionary:
 	var rows: Array = []
 	var originals := {}
 	var destinations := {}
+	var primaries := PackedStringArray()
 	for change: Array in changes:
 		var from: String = change[1]
 		var to: String = change[2]
@@ -203,6 +223,7 @@ func _expand(changes: Array) -> Dictionary:
 		var why := _unmoved(from, to)
 		if not why.is_empty():
 			return {"why": why}
+		primaries.append(from)
 		for end in BESIDE:
 			var a: String = from + end
 			var b: String = to + end
@@ -221,6 +242,9 @@ func _expand(changes: Array) -> Dictionary:
 	for key in originals:
 		if destinations.has(key):
 			return {"why": "Overlapping source and destination: " + key}
+	var used := Used.holding(primaries)
+	if not used.is_empty():
+		return {"why": used}
 	return {"why": "", "rows": rows}
 
 func _reverse(rows: Array) -> Array:
@@ -305,7 +329,7 @@ func _perform(held: Dictionary, backwards: bool) -> String:
 		rows = _reverse(rows)
 		before = 4
 		after = 3
-	var why := _expected(sets, before)
+	var why := _expected(sets, before, held.get("scripts", {}))
 	if not why.is_empty():
 		return why
 	# Looked at again, so that a file that appeared beside one is not left.

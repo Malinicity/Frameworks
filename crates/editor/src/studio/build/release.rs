@@ -159,7 +159,9 @@ impl Making {
         match outcome {
             Outcome::Ready(library, more) => {
                 let counted = summary(&finished.lines);
-                let mut notes: Vec<_> = finished.lines.into_iter().map(|line| line.text).collect();
+                // Without a window there is nothing to click: each says where.
+                let lines = located(&folder, finished.lines, cancel);
+                let mut notes: Vec<_> = lines.into_iter().map(|line| line.text).collect();
                 notes.extend(counted);
                 notes.extend(changed);
                 notes.extend(more);

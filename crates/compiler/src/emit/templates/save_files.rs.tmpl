@@ -14,6 +14,8 @@ const LOCK: &str = "lock";
 const PENDING: &str = "pending";
 pub(super) const PREVIOUS: &str = "previous";
 const PREVIOUS_NEXT: &str = "previous-next";
+/// Says that a save went through the slot: what earlier builds kept is old.
+const PUBLISHED: &str = "published";
 /// The previous one of before, held while its place is taken.
 const PREVIOUS_OLD: &str = "previous-old";
 
@@ -216,6 +218,49 @@ fn kept(from: &Path, to: &Path, most: u64) -> io::Result<()> {
     write_new(to, &held)
 }
 
+/// Whether a save was cut off while it rotated: the previous one of before is
+/// held until the new save is in place.
+fn cut_off(slot: &Slot) -> io::Result<bool> {
+    Ok(ordinary(&slot.dir.join(PREVIOUS_OLD))? && ordinary(&slot.dir.join(PENDING))?)
+}
+
+fn mark(slot: &Slot) -> io::Result<()> {
+    let published = slot.dir.join(PUBLISHED);
+    if ordinary(&published)? {
+        return Ok(());
+    }
+    write_new(&published, OWNED)
+}
+
+/// What the file at `target` is restored from, with whether it is what an
+/// earlier build kept beside it. Nothing is written to find it.
+pub(super) fn restored(
+    target: &Path,
+    slot: Option<&Slot>,
+    most: u64,
+) -> io::Result<Option<(Vec<u8>, bool)>> {
+    let ours = |bytes| (bytes, false);
+    if let Some(bytes) = bounded(target, most)? {
+        return Ok(Some(ours(bytes)));
+    }
+    if let Some(slot) = slot {
+        let held = match cut_off(slot)? {
+            true => PREVIOUS_OLD,
+            false => PREVIOUS,
+        };
+        if let Some(bytes) = bounded(&slot.dir.join(held), most)? {
+            return Ok(Some(ours(bytes)));
+        }
+        if ordinary(&slot.dir.join(PUBLISHED))? {
+            return Ok(None);
+        }
+    }
+    let mut beside = target.as_os_str().to_os_string();
+    beside.push(".bak");
+    let kept = bounded(&PathBuf::from(beside), most)?;
+    Ok(kept.map(|bytes| (bytes, true)))
+}
+
 /// Put `bytes` at `target`. With `rotate`, what is there is first kept as the
 /// previous one of the slot. A failure leaves both as they were.
 pub(super) fn publish(
@@ -229,6 +274,9 @@ pub(super) fn publish(
     let previous = slot.dir.join(PREVIOUS);
     let previous_next = slot.dir.join(PREVIOUS_NEXT);
     let older = slot.dir.join(PREVIOUS_OLD);
+    if cut_off(slot)? {
+        fs::rename(&older, &previous)?;
+    }
     // What a writer that ended part way left is its slot's to remove.
     for left in [&next, &previous_next, &older] {
         if ordinary(left)? {
@@ -238,6 +286,10 @@ pub(super) fn publish(
     write_new(&next, bytes)?;
     if bounded(&next, most)?.as_deref() != Some(bytes) {
         return Err(io::Error::other("the save did not keep what was written"));
+    }
+    // A file that is there was saved, by this slot or before it.
+    if ordinary(target)? {
+        mark(slot)?;
     }
     let rotated = rotate && ordinary(target)?;
     if rotated {
@@ -259,6 +311,12 @@ pub(super) fn publish(
     } else if rotated {
         // The save stands: what cannot go now goes before the next one.
         match fs::remove_file(&older) {
+            Ok(()) | Err(_) => {}
+        }
+    }
+    // The save stands: what cannot be marked now is by the next one.
+    if placed.is_ok() {
+        match mark(slot) {
             Ok(()) | Err(_) => {}
         }
     }

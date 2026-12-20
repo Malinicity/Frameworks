@@ -23,13 +23,16 @@ fn document(known: &Catalog) -> Result<String, Box<dyn std::error::Error>> {
     let mut body = held.method(hunter, "go", vec![], gives)?;
     let wanted = |form: &Form| matches!(form, Form::Method { .. });
     let (owner, entry) = known.member("Enemy", "twice", wanted).ok_or("no twice")?;
-    held.commit(&Refactor::Use(Box::new(Use {
-        offer: known.offer(owner, entry).ok_or("not offered")?,
-        usage: Usage::Call,
-        graph: body.graph,
-        position: Position::new(0, 600),
-        wire: None,
-    })))?;
+    // The second call is wired to nothing: a warning the build has to place.
+    for height in [900, 600] {
+        held.commit(&Refactor::Use(Box::new(Use {
+            offer: known.offer(owner, entry).ok_or("not offered")?,
+            usage: Usage::Call,
+            graph: body.graph,
+            position: Position::new(0, height),
+            wire: None,
+        })))?;
+    }
     let session = held.authoring.session(body.graph).ok_or("no body")?;
     let mut nodes = session.graph().nodes();
     let call = nodes.find(|node| matches!(node.kind(), Kind::Call(_)));
@@ -75,6 +78,12 @@ fn a_project_is_built_only_with_what_its_scripts_declare_now()
     };
     let made = making.run(&cancel)?;
     assert!(made.generation.is_some());
+    // Without a window a warning says where by its words.
+    let placed = |line: &String| line.starts_with("hunter.fwdoc · Hunter.go · ");
+    let warned = made.notes.iter().filter(|line| line.contains("\nFW"));
+    let warned: Vec<_> = warned.collect();
+    assert!(!warned.is_empty(), "{:?}", made.notes);
+    assert!(warned.iter().all(|line| placed(line)), "{warned:?}");
     // The script no longer has what the document calls.
     std::fs::write(project.join("enemy.gd"), SCRIPT.replace("twice", "thrice"))?;
     let refused = making.run(&cancel).map(|_| ()).err();
@@ -82,5 +91,7 @@ fn a_project_is_built_only_with_what_its_scripts_declare_now()
     assert!(refused.starts_with("FC0031"), "{refused}");
     let named = [" · Hunter.go · ", " (node ", " · Enemy.twice"];
     assert!(named.iter().all(|part| refused.contains(part)), "{refused}");
+    // Each node that uses it says so, not only the first.
+    assert_eq!(refused.matches("FC0031").count(), 2, "{refused}");
     Ok(())
 }

@@ -419,3 +419,74 @@ fn a_file_of_the_player_is_replaced_whole_or_left() -> std::io::Result<()> {
     assert_eq!(fs::read_dir(foreign.join(PRIVATE))?.count(), 1);
     Ok(())
 }
+
+fn fresh(name: &str) -> std::io::Result<std::path::PathBuf> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/save-states");
+    let root = root.join(name);
+    match std::fs::remove_dir_all(&root) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    std::fs::create_dir_all(&root)?;
+    Ok(root)
+}
+
+#[test]
+fn a_save_cut_off_while_it_rotated_gives_back_the_previous_one() -> std::io::Result<()> {
+    use save_files::{PREVIOUS, located, publish, restored, slot};
+    use std::fs;
+    let gone = || std::io::Error::from(std::io::ErrorKind::NotFound);
+    let root = fresh("rotation")?;
+    let (parent, target) = located(&root, &["one"], true)?.ok_or_else(gone)?;
+    let held = slot(&parent, &target, true)?.ok_or_else(gone)?;
+    publish(&target, &held, b"A", MOST, false)?;
+    publish(&target, &held, b"B", MOST, true)?;
+    // What a process killed between rotating and replacing leaves.
+    fs::write(held.dir.join("previous-old"), "A")?;
+    fs::write(held.dir.join(PREVIOUS), "B")?;
+    fs::write(held.dir.join("pending"), "C")?;
+    fs::remove_file(&target)?;
+    let read = restored(&target, Some(&held), MOST)?;
+    assert_eq!(read.map(|found| found.0).as_deref(), Some(&b"A"[..]));
+    fs::write(&target, "B")?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let open = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&target)?;
+        assert!(publish(&target, &held, b"D", MOST, true).is_err());
+        drop(open);
+        assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"A");
+    }
+    publish(&target, &held, b"D", MOST, true)?;
+    assert_eq!(fs::read(&target)?, b"D");
+    assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"B");
+    Ok(())
+}
+
+#[test]
+fn a_backup_of_an_earlier_build_is_read_until_a_save_takes_its_place() -> std::io::Result<()> {
+    use save_files::{located, publish, restored, slot};
+    use std::fs;
+    let gone = || std::io::Error::from(std::io::ErrorKind::NotFound);
+    let root = fresh("legacy")?;
+    fs::write(root.join("one.bak"), "old")?;
+    let (parent, target) = located(&root, &["one"], true)?.ok_or_else(gone)?;
+    let held = slot(&parent, &target, true)?.ok_or_else(gone)?;
+    // A slot that nothing was saved through hides nothing.
+    fs::write(held.dir.join("pending"), "half")?;
+    let read = restored(&target, Some(&held), MOST)?;
+    assert_eq!(read, Some((b"old".to_vec(), true)));
+    publish(&target, &held, b"new", MOST, false)?;
+    assert_eq!(
+        restored(&target, Some(&held), MOST)?,
+        Some((b"new".to_vec(), false))
+    );
+    // Once saved, a save that is deleted does not come back older.
+    fs::remove_file(&target)?;
+    assert_eq!(restored(&target, Some(&held), MOST)?, None);
+    Ok(())
+}

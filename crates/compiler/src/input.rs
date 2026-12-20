@@ -170,14 +170,14 @@ impl<'a> Input<'a> {
                 if !project && matches!(owner, Some(NativeSort::Script { .. })) {
                     continue;
                 }
-                let Some(origin) = user(document, id) else {
-                    continue;
-                };
                 let reason = match drift {
                     Drift::Changed(_) => Reason::NativeChanged,
                     Drift::Gone => Reason::NativeGone,
                 };
-                found.add(Refusal::at(reason, origin).and([named(document, id)]));
+                // Each node that uses it says so: one change breaks them all.
+                for origin in users(document, id) {
+                    found.add(Refusal::at(reason, origin).and([named(document, id)]));
+                }
             }
         }
         found.finish().map_err(|told| told.with(&self.warnings))?;
@@ -275,24 +275,31 @@ impl<'a> Input<'a> {
     }
 }
 
-/// What of `document` uses its member `id`: a node, or the function that takes
-/// its place.
 /// Where a member or a class of the engine is stated, to say which it is.
 fn named(document: &Authoring, id: SymbolId) -> Origin {
     Origin::declaration(document.id(), id)
 }
 
-fn user(document: &Authoring, id: SymbolId) -> Option<Origin> {
-    let mut found = document.graphs().filter_map(|(graph, _)| {
-        let nodes = document.session(graph)?.graph().nodes();
-        let mut using = nodes.filter(|node| node.kind().mentions().any(|held| held == id));
-        Some(Origin::node(document.id(), graph, using.next()?.id(), &[]))
+/// What of `document` uses its member `id`: each node, or the function that
+/// takes its place.
+fn users(document: &Authoring, id: SymbolId) -> Vec<Origin> {
+    let graphs = document.graphs().filter_map(|(graph, _)| {
+        let session = document.session(graph)?;
+        Some((graph, session.graph()))
     });
-    found.next().or_else(|| {
+    let nodes = graphs.flat_map(|(graph, held)| {
+        let using = held
+            .nodes()
+            .filter(move |node| node.kind().mentions().any(|held| held == id));
+        using.map(move |node| Origin::node(document.id(), graph, node.id(), &[]))
+    });
+    let mut found: Vec<_> = nodes.collect();
+    if found.is_empty() {
         let mut functions = document.symbols().functions.iter();
-        let own = functions.find(|function| function.overrides == Some(id))?;
-        Some(Origin::declaration(document.id(), own.id))
-    })
+        let own = functions.find(|function| function.overrides == Some(id));
+        found.extend(own.map(|own| Origin::declaration(document.id(), own.id)));
+    }
+    found
 }
 
 /// The classes of scripts `document` relies on, each with where: a node that
@@ -304,7 +311,7 @@ fn relied(document: &Authoring) -> impl Iterator<Item = (&Native, Origin)> {
         // What is stated of a node is found while the game runs.
         let members = owner.members.iter();
         let typed = members.filter(|member| member.route != Route::Stated);
-        let used = { typed }.find_map(|member| user(document, member.id));
+        let used = { typed }.find_map(|member| users(document, member.id).into_iter().next());
         let used = used.or_else(|| typed_as(document, owner.id));
         used.map(|origin| (owner, origin))
     })

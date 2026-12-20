@@ -7,19 +7,6 @@ use std::sync::Arc;
 
 type Id = (u64, u64);
 
-#[cfg(windows)]
-fn identity(file: &File) -> io::Result<Id> {
-    let info = winapi_util::file::information(file)?;
-    Ok((info.volume_serial_number(), info.file_index()))
-}
-
-#[cfg(unix)]
-fn identity(file: &File) -> io::Result<Id> {
-    use std::os::unix::fs::MetadataExt;
-    let info = file.metadata()?;
-    Ok((info.dev(), info.ino()))
-}
-
 fn open(path: &Path, directory: bool) -> io::Result<File> {
     paths::ordinary(path, directory)?;
     let mut options = OpenOptions::new();
@@ -75,8 +62,8 @@ impl Project {
         let project = Self {
             chosen,
             root,
-            directory: identity(&directory)?,
-            config: identity(&config)?,
+            directory: paths::identity(&directory)?,
+            config: paths::identity(&config)?,
             settings: text.into(),
         };
         Ok((

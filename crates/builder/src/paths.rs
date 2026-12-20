@@ -250,3 +250,29 @@ pub(crate) fn presentation(path: PathBuf) -> PathBuf {
         None => path,
     }
 }
+
+/// Which file of which volume an open handle is on, whatever its names are.
+pub(crate) fn identity(file: &File) -> io::Result<(u64, u64)> {
+    #[cfg(windows)]
+    {
+        let info = winapi_util::file::information(file)?;
+        Ok((info.volume_serial_number(), info.file_index()))
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let info = file.metadata()?;
+        Ok((info.dev(), info.ino()))
+    }
+}
+
+/// Whether `path` is a name of the very file `file` holds open: equal contents
+/// are not enough.
+pub(crate) fn names(path: &Path, file: &File) -> io::Result<bool> {
+    if !present(path)? {
+        return Ok(false);
+    }
+    ordinary(path, false)?;
+    let other = File::open(path).map_err(|error| told(error, "open", &[path]))?;
+    Ok(identity(&other)? == identity(file)?)
+}

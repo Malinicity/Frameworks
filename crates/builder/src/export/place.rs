@@ -33,6 +33,7 @@ impl Drop for Staged {
     fn drop(&mut self) {
         // What cannot be removed stays in a folder that says what it is.
         if !self.retain {
+            // No path is no stage yet.
             match fs::remove_dir_all(&self.path) {
                 Ok(()) | Err(_) => {}
             }
@@ -51,14 +52,17 @@ impl Staged {
         let made = folder.ancestors();
         let made = made.take_while(|held| !held.as_os_str().is_empty() && !held.exists());
         let made = made.map(Path::to_path_buf).collect();
+        // The guard comes first: what was made goes if the rest fails.
+        let mut staged = Self {
+            path: PathBuf::new(),
+            retain: false,
+            made,
+        };
         fs::create_dir_all(folder)?;
         let path = paths::sibling(&folder.join(RECORD))?;
         paths::create_dir(&path)?;
-        Ok(Self {
-            path,
-            retain: false,
-            made,
-        })
+        staged.path = path;
+        Ok(staged)
     }
 }
 
@@ -351,6 +355,14 @@ fn apply<'e>(
     Ok(())
 }
 
+/// Whether `to` is the link to `staged` that publishing it makes.
+fn linked(staged: &Path, to: &Path) -> io::Result<bool> {
+    if !paths::present(staged)? {
+        return Ok(false);
+    }
+    paths::names(to, &fs::File::open(staged)?)
+}
+
 /// Put back what `ledger` says was done. What cannot be is told, and its copy
 /// stays.
 fn undo(staged: &Path, target: &Path, ledger: &[Moved<'_>], made: &[PathBuf]) -> Vec<String> {
@@ -359,7 +371,9 @@ fn undo(staged: &Path, target: &Path, ledger: &[Moved<'_>], made: &[PathBuf]) ->
         let to = target.join(&held.entry.relative);
         let name = named(&to);
         if held.published {
-            let ours = matches!(stamp(&to), Ok(now) if now == held.entry.after);
+            let linked = linked(&staged.join(&held.entry.relative), &to);
+            let ours = matches!(stamp(&to), Ok(now) if now == held.entry.after)
+                && matches!(linked, Ok(true));
             if !ours || fs::remove_file(&to).is_err() {
                 left.push(["not removed: ", &name].concat());
                 continue;
@@ -401,6 +415,10 @@ pub(super) fn publish(
     let output = output
         .to_str()
         .ok_or_else(|| refused(&["Choose a file name that can be written down"]))?;
+    let held = journal::hold(target)?;
+    let _held = held.ok_or_else(|| refused(&["Another export is writing into that folder"]))?;
+    // One that was cut off since this one began is put back first.
+    journal::put_back_all(target)?;
     let entries = plan(&stage.path, target, (output, replace), files)?;
     confirm(false)?;
     let folders = journal::missing(target, &entries)?;

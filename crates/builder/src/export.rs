@@ -213,16 +213,8 @@ fn check(
 /// Export the project of `order` with the library of `generation`, which must
 /// be the one installed in it for its profile. A project without documents has
 /// none.
-pub fn export(
-    order: &Order,
-    generation: Option<&Generation>,
-    engine: &Path,
-    cancel: &AtomicBool,
-) -> Result<Receipt, ExportError> {
-    export_checked(order, generation, engine, cancel, &|_| Ok(()))
-}
-
-/// [`export`], asking `still` whether what the game is made from is as it was:
+///
+/// It asks `still` whether what the game is made from is as it was:
 /// before the engine starts and before the first file is replaced, with `false`,
 /// and once more with all in place, with `true`. A refusal then puts back what
 /// was there; it must not be a cancellation, which is past by then.

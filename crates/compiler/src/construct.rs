@@ -58,25 +58,29 @@ const OUTSIDE: [&str; 8] = [
     "Viewport",
 ];
 
-/// Utility functions that reach an object or make one from data.
-const REACHING: [&str; 4] = [
+/// Utility functions that reach an object, make one from data or seed the
+/// generator of random numbers the whole game shares.
+const REACHING: [&str; 6] = [
     "instance_from_id",
     "str_to_var",
     "bytes_to_var_with_objects",
     "rid_from_int64",
+    "seed",
+    "randomize",
 ];
 
 /// Value types whose functions call or signal whatever they name.
 const INDIRECT: [&str; 2] = ["Callable", "Signal"];
 
 /// Nodes that sound or move by themselves once they are told to.
-const PLAYING: [&str; 6] = [
+const PLAYING: [&str; 7] = [
     "AudioStreamPlayer",
     "AudioStreamPlayer2D",
     "AudioStreamPlayer3D",
     "AnimationMixer",
     "AnimatedSprite2D",
     "AnimatedSprite3D",
+    "VideoStreamPlayer",
 ];
 
 /// Objects that are neither, and only work on what they are given.

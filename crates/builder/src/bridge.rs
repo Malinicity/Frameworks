@@ -11,10 +11,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 const FOLDER: &str = "addons/frameworks_bridge";
-const FILES: [(&str, &str); 3] = [
+const FILES: [(&str, &str); 4] = [
     ("plugin.cfg", include_str!("bridge/plugin.cfg")),
     ("plugin.gd", include_str!("bridge/plugin.gd")),
     ("tools.gd", include_str!("bridge/tools.gd")),
+    ("used.gd", include_str!("bridge/used.gd")),
 ];
 const CACHE: &str = ".godot";
 const PLACE: &str = "frameworks";

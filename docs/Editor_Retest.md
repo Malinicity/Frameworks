@@ -3339,3 +3339,34 @@ adds files to Godot's export (`orchestration_export_plugin.cpp`), so it publishe
 own. Unreal's source answered 404 in this session and nothing of its behaviour is claimed. The
 contract is this project's: a failed export leaves the previous one, and a save replaced keeps the
 one of before (`docs/General_Language.md`).
+
+## Forensic audit of 26908b6 and warnings without a place (2026-12-19)
+
+Base revision `26908b6`. The audit (`Frameworks_Auditoria_Forense_26908b6.md`, given by the owner)
+and one more report from the game: the warnings of a compilation that succeeds did not say where
+they were. Every correction below was preceded by a test or probe that failed without it.
+
+| Item | Reproduced | Correction |
+|---|---|---|
+| Warnings of a successful `compile` or `export` | `FW0010` with no document, graph or node | They are placed as those of a failed one (`studio/build/release.rs`) |
+| N01 a moved resource broke what referred to it | The tool moved a resource used by a scene, by a script through its unique id or a relative `preload`, and by a binary resource | A file another one names stays: the plan, the change and its undo are refused, naming that file (`bridge/used.gd`). Documents of tools do not count |
+| N02 recovery took equal text for its own file | A file another wrote with the same text was removed; a second exporter entered the same folder | Only the very file linked from the stage is removed, by file identity. One export at a time writes into a folder |
+| N03 a save cut off while rotating lost the previous one | The next save removed the only copy | The held one is given back before anything is removed, and is what is read meanwhile |
+| N04 an empty slot hid an earlier `.bak` | `restored` found nothing | A slot says when a save went through it; until then the `.bak` is read, and afterwards it never comes back |
+| N05 a script swapped in after the plan ran | Its `_get` ran three times on apply | The script and the absence of `_get`/`_set` are checked again before anything is read |
+| N06 a stage that could not be made left folders | A new folder stayed | The guard exists before the folders are made |
+| N08 an unchecked `export` | No caller | Removed; `export_checked` remains |
+| N09 libraries of `[dependencies]` or with no system tag | Changes were not noticed | They are part of the fingerprint |
+| N10 a changed member was told on one node | One of two nodes | Each node that uses it says so |
+| N11 construction could seed the shared generator or play a video | Accepted | `seed`, `randomize` and `VideoStreamPlayer.play` are refused |
+
+**Not changed.** N07: a Frameworks library that appears beside the game while it is published is not
+loaded, since the game names its own, and the next export refuses and names it; with one export per
+folder another exporter cannot add one. N12: as documented. R04: as before.
+
+**Limits.** An export is interrupted in the tests by aborting a child process after each of its
+moves; power loss was not tried. The cut rotation of a save is reproduced from the files it leaves,
+not by killing a game. A path that a script builds while it runs is not seen by the move tool. A
+slot written by an earlier build has no mark until it is saved through again.
+
+**Gate.** Results below.

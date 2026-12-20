@@ -343,6 +343,18 @@ fn a_construction_that_reaches_the_game_is_refused_where_it_does() -> Outcome {
         let read = make.method(GLOBAL, "str_to_var")?;
         Ok((Kind::Call(read), None))
     })?;
+    // The generator of random numbers is the whole game's, and a video that
+    // plays is seen and heard.
+    for name in ["seed", "randomize"] {
+        refused(&|make| {
+            let shared = make.method(GLOBAL, name)?;
+            Ok((Kind::Call(shared), None))
+        })?;
+    }
+    refused_on("VideoStreamPlayer", &|make| {
+        let play = make.method("VideoStreamPlayer", "play")?;
+        Ok((Kind::Call(play), Some(play)))
+    })?;
     refused_on("AudioStreamPlayer", &|make| {
         let play = make.method("AudioStreamPlayer", "play")?;
         Ok((Kind::Call(play), Some(play)))

@@ -17,7 +17,10 @@ fn what_the_classes_of_a_project_are_read_from_is_known_to_change() -> Result<()
     write("project.godot", "config_version=5\n")?;
     write("hero.gd", "extends Node\n")?;
     let libraries = "[libraries]\nwindows.x86_64 = \"res://addons/a/a.dll\"\n\
-                     windows.debug.x86_64 = \"b.dll\"\nwindows.arm64 = \"arm.dll\"\n";
+                     windows.debug.x86_64 = \"b.dll\"\nwindows.arm64 = \"arm.dll\"\n\
+                     x86_64 = \"any.dll\"\nlinux.x86_64 = \"lin.so\"\n\
+                     [dependencies]\nwindows.x86_64 = {\n\"res://addons/a/beside.dll\" : \"\"\n}\n\
+                     linux.x86_64 = { \"other.so\" : \"\" }\n";
     write("addons/a/a.gdextension", libraries)?;
     write("addons/a/a.dll", "one")?;
     let cancel = AtomicBool::new(false);
@@ -30,6 +33,9 @@ fn what_the_classes_of_a_project_are_read_from_is_known_to_change() -> Result<()
         ("hero.gd.uid", "uid://a"),
         ("addons/a/a.dll", "two"),
         ("addons/a/b.dll", "came"),
+        // One named for no system is used on this one, and so is what one needs.
+        ("addons/a/any.dll", "came"),
+        ("addons/a/beside.dll", "came"),
     ] {
         let before = Sources::capture(&root, &cancel)?;
         write(name, text)?;
@@ -39,6 +45,8 @@ fn what_the_classes_of_a_project_are_read_from_is_known_to_change() -> Result<()
     let before = Sources::capture(&root, &cancel)?;
     write("notes.txt", "")?;
     write("addons/a/arm.dll", "other")?;
+    write("addons/a/lin.so", "other")?;
+    write("addons/a/other.so", "other")?;
     assert_eq!(before.holds(&cancel), Ok(()));
     Ok(())
 }
