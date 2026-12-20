@@ -1,0 +1,869 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://pair.tscn" id="pair"]
+[ext_resource type="Texture2D" path="res://assets/bird/fly1.png" id="fly1"]
+[ext_resource type="Texture2D" path="res://assets/bird/fly2.png" id="fly2"]
+[ext_resource type="Texture2D" path="res://assets/bird/fly3.png" id="fly3"]
+[ext_resource type="Texture2D" path="res://assets/bird/fly4.png" id="fly4"]
+[ext_resource type="Texture2D" path="res://assets/bird/fly5.png" id="fly5"]
+[ext_resource type="Texture2D" path="res://assets/bird/fly6.png" id="fly6"]
+[ext_resource type="Texture2D" path="res://assets/bird/fly7.png" id="fly7"]
+[ext_resource type="Texture2D" path="res://assets/bird/fly8.png" id="fly8"]
+[ext_resource type="Texture2D" path="res://assets/bird/hit1.png" id="hit1"]
+[ext_resource type="Texture2D" path="res://assets/bird/hit2.png" id="hit2"]
+[ext_resource type="Texture2D" path="res://assets/world/backgroundColorGrass.png" id="sky_g"]
+[ext_resource type="Texture2D" path="res://assets/world/backgroundColorDesert.png" id="sky_d"]
+[ext_resource type="Texture2D" path="res://assets/world/backgroundColorFall.png" id="sky_a"]
+[ext_resource type="Texture2D" path="res://assets/world/backgroundForest.png" id="sky_s"]
+[ext_resource type="Texture2D" path="res://assets/world/groundGrass.png" id="gr_g"]
+[ext_resource type="Texture2D" path="res://assets/world/groundDirt.png" id="gr_d"]
+[ext_resource type="Texture2D" path="res://assets/world/groundSnow.png" id="gr_s"]
+[ext_resource type="Texture2D" path="res://assets/world/puffSmall.png" id="puff"]
+[ext_resource type="Texture2D" path="res://assets/ui/medalBronze.png" id="bronze"]
+[ext_resource type="Texture2D" path="res://assets/ui/medal_none.svg" id="nomedal"]
+[ext_resource type="Texture2D" path="res://assets/ui/medalSilver.png" id="silver"]
+[ext_resource type="Texture2D" path="res://assets/ui/medalGold.png" id="gold"]
+[ext_resource type="Texture2D" path="res://assets/ui/tap.png" id="tap"]
+[ext_resource type="AudioStreamWAV" path="res://assets/audio/music_menu.wav" id="a_music_menu"]
+[ext_resource type="AudioStreamWAV" path="res://assets/audio/music_game.wav" id="a_music_game"]
+[ext_resource type="AudioStreamOggVorbis" path="res://assets/audio/flap.ogg" id="a_flap"]
+[ext_resource type="AudioStreamOggVorbis" path="res://assets/audio/point.ogg" id="a_point"]
+[ext_resource type="AudioStreamOggVorbis" path="res://assets/audio/star.ogg" id="a_star"]
+[ext_resource type="AudioStreamOggVorbis" path="res://assets/audio/hit.ogg" id="a_hit"]
+[ext_resource type="AudioStreamOggVorbis" path="res://assets/audio/fail.ogg" id="a_fail"]
+[ext_resource type="AudioStreamOggVorbis" path="res://assets/audio/click.ogg" id="a_click"]
+[ext_resource type="AudioStreamOggVorbis" path="res://assets/audio/record.ogg" id="a_record"]
+
+[sub_resource type="SpriteFrames" id="bird_frames"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("fly1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("fly2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("fly3")
+}, {
+"duration": 1.0,
+"texture": ExtResource("fly4")
+}, {
+"duration": 1.0,
+"texture": ExtResource("fly5")
+}, {
+"duration": 1.0,
+"texture": ExtResource("fly6")
+}, {
+"duration": 1.0,
+"texture": ExtResource("fly7")
+}, {
+"duration": 1.0,
+"texture": ExtResource("fly8")
+}],
+"loop": true,
+"name": &"fly",
+"speed": 18.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("hit1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("hit2")
+}],
+"loop": true,
+"name": &"hit",
+"speed": 8.0
+}]
+
+[sub_resource type="SpriteFrames" id="sky_frames"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("sky_g")
+}],
+"loop": true,
+"name": &"grass",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("sky_d")
+}],
+"loop": true,
+"name": &"desert",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("sky_a")
+}],
+"loop": true,
+"name": &"autumn",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("sky_s")
+}],
+"loop": true,
+"name": &"snow",
+"speed": 1.0
+}]
+
+[sub_resource type="SpriteFrames" id="ground_frames"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("gr_g")
+}],
+"loop": true,
+"name": &"grass",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("gr_d")
+}],
+"loop": true,
+"name": &"desert",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("gr_d")
+}],
+"loop": true,
+"name": &"autumn",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("gr_s")
+}],
+"loop": true,
+"name": &"snow",
+"speed": 1.0
+}]
+
+[sub_resource type="SpriteFrames" id="medal_frames"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("nomedal")
+}],
+"loop": true,
+"name": &"none",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("bronze")
+}],
+"loop": true,
+"name": &"bronze",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("silver")
+}],
+"loop": true,
+"name": &"silver",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("gold")
+}],
+"loop": true,
+"name": &"gold",
+"speed": 1.0
+}]
+
+[sub_resource type="CircleShape2D" id="bird_shape"]
+radius = 27.0
+
+[sub_resource type="Animation" id="bob"]
+resource_name = "bob"
+length = 2.4
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Title:position")
+tracks/0/interp = 2
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 1.2, 2.4),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [Vector2(540, 66), Vector2(540, 84), Vector2(540, 66)]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Play:scale")
+tracks/1/interp = 2
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.6, 1.2, 1.8, 2.4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector2(1, 1), Vector2(1.045, 1.045), Vector2(1, 1), Vector2(1.045, 1.045), Vector2(1, 1)]
+}
+
+[sub_resource type="AnimationLibrary" id="menu_lib"]
+_data = {
+&"bob": SubResource("bob")
+}
+
+[node name="Main" type="Game" node_paths=PackedStringArray("player", "pair_a", "pair_b", "pair_c", "pair_d", "world", "sky", "ground", "sky_art", "ground_art", "puff", "flash", "menu", "options", "ready_panel", "hud", "pause_panel", "over_panel", "score_label", "over_score", "over_best", "menu_best", "record_badge", "medal_art", "play_button", "options_button", "quit_button", "back_button", "level_button", "retry_button", "menu_button", "resume_button", "leave_button", "pause_button", "music_slider", "sfx_slider", "fullscreen_check", "vsync_check", "shake_check", "music_menu", "music_game", "s_flap", "s_point", "s_star", "s_hit", "s_fail", "s_click", "s_record", "language_button")]
+player = NodePath("World/Bird")
+language_button = NodePath("UI/Options/Language")
+pair_a = NodePath("World/Rocks/PairA")
+pair_b = NodePath("World/Rocks/PairB")
+pair_c = NodePath("World/Rocks/PairC")
+pair_d = NodePath("World/Rocks/PairD")
+world = NodePath("World")
+sky = NodePath("World/Sky")
+ground = NodePath("World/Ground")
+sky_art = NodePath("World/Sky/Art")
+ground_art = NodePath("World/Ground/Art")
+puff = NodePath("World/Puff")
+flash = NodePath("Flash/Rect")
+menu = NodePath("UI/Menu")
+options = NodePath("UI/Options")
+ready_panel = NodePath("UI/Ready")
+hud = NodePath("UI/Hud")
+pause_panel = NodePath("UI/Pause")
+over_panel = NodePath("UI/Over")
+score_label = NodePath("UI/Hud/Score")
+over_score = NodePath("UI/Over/Score")
+over_best = NodePath("UI/Over/Best")
+menu_best = NodePath("UI/Menu/Best")
+record_badge = NodePath("UI/Over/Record")
+medal_art = NodePath("UI/Over/Medal")
+play_button = NodePath("UI/Menu/Play")
+options_button = NodePath("UI/Menu/Options")
+quit_button = NodePath("UI/Menu/Quit")
+back_button = NodePath("UI/Options/Back")
+level_button = NodePath("UI/Menu/Level")
+retry_button = NodePath("UI/Over/Retry")
+menu_button = NodePath("UI/Over/Menu")
+resume_button = NodePath("UI/Pause/Resume")
+leave_button = NodePath("UI/Pause/Leave")
+pause_button = NodePath("UI/Hud/PauseButton")
+music_slider = NodePath("UI/Options/Music")
+sfx_slider = NodePath("UI/Options/Sfx")
+fullscreen_check = NodePath("UI/Options/Fullscreen")
+vsync_check = NodePath("UI/Options/Vsync")
+shake_check = NodePath("UI/Options/Shake")
+music_menu = NodePath("MusicMenu")
+music_game = NodePath("MusicGame")
+s_flap = NodePath("SFlap")
+s_point = NodePath("SPoint")
+s_star = NodePath("SStar")
+s_hit = NodePath("SHit")
+s_fail = NodePath("SFail")
+s_click = NodePath("SClick")
+s_record = NodePath("SRecord")
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="Sky" type="Parallax2D" parent="World"]
+repeat_size = Vector2(1280, 0)
+repeat_times = 3
+autoscroll = Vector2(-30, 0)
+
+[node name="Art" type="AnimatedSprite2D" parent="World/Sky"]
+position = Vector2(0, -270)
+scale = Vector2(1.25, 1.25)
+sprite_frames = SubResource("sky_frames")
+animation = &"grass"
+centered = false
+
+[node name="Rocks" type="Node2D" parent="World"]
+
+[node name="PairA" parent="World/Rocks" instance=ExtResource("pair")]
+position = Vector2(3000, 360)
+
+[node name="PairB" parent="World/Rocks" instance=ExtResource("pair")]
+position = Vector2(3400, 360)
+
+[node name="PairC" parent="World/Rocks" instance=ExtResource("pair")]
+position = Vector2(3800, 360)
+
+[node name="PairD" parent="World/Rocks" instance=ExtResource("pair")]
+position = Vector2(4200, 360)
+
+[node name="Ground" type="Parallax2D" parent="World"]
+repeat_size = Vector2(1292.8, 0)
+repeat_times = 3
+autoscroll = Vector2(-140, 0)
+
+[node name="Art" type="AnimatedSprite2D" parent="World/Ground"]
+position = Vector2(0, 628)
+scale = Vector2(1.6, 1.6)
+sprite_frames = SubResource("ground_frames")
+animation = &"grass"
+centered = false
+
+[node name="Motes" type="CPUParticles2D" parent="World"]
+position = Vector2(1320, 300)
+amount = 26
+lifetime = 10.0
+preprocess = 10.0
+texture = ExtResource("puff")
+emission_shape = 3
+emission_rect_extents = Vector2(10, 300)
+direction = Vector2(-1, 0.1)
+spread = 6.0
+gravity = Vector2(0, 3)
+initial_velocity_min = 130.0
+initial_velocity_max = 220.0
+angular_velocity_min = -40.0
+angular_velocity_max = 40.0
+scale_amount_min = 0.08
+scale_amount_max = 0.22
+color = Color(1, 1, 1, 0.75)
+
+[node name="Puff" type="CPUParticles2D" parent="World"]
+position = Vector2(380, 330)
+emitting = false
+amount = 6
+lifetime = 0.45
+one_shot = true
+explosiveness = 0.9
+texture = ExtResource("puff")
+direction = Vector2(-1, 0.6)
+spread = 40.0
+gravity = Vector2(0, 120)
+initial_velocity_min = 90.0
+initial_velocity_max = 180.0
+scale_amount_min = 0.4
+scale_amount_max = 0.9
+color = Color(1, 1, 1, 0.75)
+
+[node name="Bird" type="Bird" parent="World" node_paths=PackedStringArray("art")]
+position = Vector2(380, 330)
+monitorable = false
+art = NodePath("Art")
+
+[node name="Art" type="AnimatedSprite2D" parent="World/Bird"]
+position = Vector2(-4, 4)
+scale = Vector2(0.36, 0.36)
+sprite_frames = SubResource("bird_frames")
+animation = &"fly"
+autoplay = "fly"
+
+[node name="Shape" type="CollisionShape2D" parent="World/Bird"]
+shape = SubResource("bird_shape")
+
+[node name="Flash" type="CanvasLayer" parent="."]
+layer = 5
+
+[node name="Rect" type="ColorRect" parent="Flash"]
+modulate = Color(1, 1, 1, 0)
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+
+[node name="UI" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="Menu" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Title" type="Label" parent="UI/Menu"]
+layout_mode = 0
+offset_left = 540.0
+offset_top = 66.0
+offset_right = 1180.0
+offset_bottom = 216.0
+theme_override_font_sizes/font_size = 132
+text = "ALETEO"
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(1, 0.84, 0.22, 1)
+theme_override_colors/font_outline_color = Color(0.32, 0.17, 0.05, 1)
+theme_override_constants/outline_size = 30
+theme_override_constants/shadow_offset_y = 10
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.25)
+
+[node name="Subtitle" type="Label" parent="UI/Menu"]
+layout_mode = 0
+offset_left = 540.0
+offset_top = 214.0
+offset_right = 1180.0
+offset_bottom = 254.0
+theme_override_font_sizes/font_size = 30
+text = "fly between the rocks"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Best" type="Label" parent="UI/Menu"]
+layout_mode = 0
+offset_left = 540.0
+offset_top = 256.0
+offset_right = 1180.0
+offset_bottom = 296.0
+theme_override_font_sizes/font_size = 28
+text = "BEST  0"
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(1, 0.9, 0.55, 1)
+
+[node name="Play" type="Button" parent="UI/Menu"]
+layout_mode = 0
+offset_left = 670.0
+offset_top = 310.0
+offset_right = 1050.0
+offset_bottom = 404.0
+theme_type_variation = &"Primary"
+text = "PLAY"
+pivot_offset = Vector2(190, 47)
+
+[node name="Level" type="Button" parent="UI/Menu"]
+layout_mode = 0
+offset_left = 640.0
+offset_top = 422.0
+offset_right = 1080.0
+offset_bottom = 482.0
+text = "DIFFICULTY: NORMAL"
+
+[node name="Options" type="Button" parent="UI/Menu"]
+layout_mode = 0
+offset_left = 640.0
+offset_top = 496.0
+offset_right = 1080.0
+offset_bottom = 556.0
+text = "OPTIONS"
+
+[node name="Quit" type="Button" parent="UI/Menu"]
+layout_mode = 0
+offset_left = 640.0
+offset_top = 570.0
+offset_right = 1080.0
+offset_bottom = 620.0
+text = "QUIT"
+
+[node name="Help" type="Label" parent="UI/Menu"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 656.0
+offset_right = 1280.0
+offset_bottom = 704.0
+theme_override_font_sizes/font_size = 24
+text = "SPACE or CLICK: flap     ESC or P: pause"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Juice" type="AnimationPlayer" parent="UI/Menu"]
+libraries/ = SubResource("menu_lib")
+autoplay = "bob"
+
+[node name="Options" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+visible = false
+
+[node name="Dim" type="ColorRect" parent="UI/Options"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.02, 0.05, 0.12, 0.45)
+
+[node name="Card" type="Panel" parent="UI/Options"]
+layout_mode = 0
+offset_left = 310.0
+offset_top = 40.0
+offset_right = 970.0
+offset_bottom = 696.0
+
+[node name="Title" type="Label" parent="UI/Options"]
+layout_mode = 0
+offset_left = 310.0
+offset_top = 62.0
+offset_right = 970.0
+offset_bottom = 132.0
+theme_override_font_sizes/font_size = 60
+text = "OPTIONS"
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(1, 0.84, 0.22, 1)
+
+[node name="MusicLabel" type="Label" parent="UI/Options"]
+layout_mode = 0
+offset_left = 360.0
+offset_top = 170.0
+offset_right = 620.0
+offset_bottom = 218.0
+theme_override_font_sizes/font_size = 30
+text = "MUSIC"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+[node name="Music" type="HSlider" parent="UI/Options"]
+layout_mode = 0
+offset_left = 650.0
+offset_top = 178.0
+offset_right = 920.0
+offset_bottom = 210.0
+max_value = 1.0
+step = 0.05
+value = 0.6
+
+[node name="SfxLabel" type="Label" parent="UI/Options"]
+layout_mode = 0
+offset_left = 360.0
+offset_top = 246.0
+offset_right = 620.0
+offset_bottom = 294.0
+theme_override_font_sizes/font_size = 30
+text = "EFFECTS"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+[node name="Sfx" type="HSlider" parent="UI/Options"]
+layout_mode = 0
+offset_left = 650.0
+offset_top = 254.0
+offset_right = 920.0
+offset_bottom = 286.0
+max_value = 1.0
+step = 0.05
+value = 0.9
+
+[node name="Fullscreen" type="CheckButton" parent="UI/Options"]
+layout_mode = 0
+offset_left = 360.0
+offset_top = 326.0
+offset_right = 920.0
+offset_bottom = 374.0
+text = "FULLSCREEN"
+
+[node name="Vsync" type="CheckButton" parent="UI/Options"]
+layout_mode = 0
+offset_left = 360.0
+offset_top = 396.0
+offset_right = 920.0
+offset_bottom = 444.0
+button_pressed = true
+text = "VSYNC"
+
+[node name="Shake" type="CheckButton" parent="UI/Options"]
+layout_mode = 0
+offset_left = 360.0
+offset_top = 466.0
+offset_right = 920.0
+offset_bottom = 514.0
+button_pressed = true
+text = "CAMERA SHAKE"
+
+[node name="Language" type="Button" parent="UI/Options"]
+layout_mode = 0
+offset_left = 420.0
+offset_top = 520.0
+offset_right = 860.0
+offset_bottom = 568.0
+text = "LANGUAGE: ENGLISH"
+
+[node name="Back" type="Button" parent="UI/Options"]
+layout_mode = 0
+offset_left = 470.0
+offset_top = 600.0
+offset_right = 810.0
+offset_bottom = 672.0
+theme_type_variation = &"Primary"
+text = "BACK"
+
+[node name="Ready" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+visible = false
+
+[node name="Title" type="Label" parent="UI/Ready"]
+layout_mode = 0
+offset_left = 240.0
+offset_top = 148.0
+offset_right = 1040.0
+offset_bottom = 246.0
+theme_override_font_sizes/font_size = 76
+text = "GET READY!"
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(1, 0.84, 0.22, 1)
+theme_override_constants/outline_size = 20
+
+[node name="Tap" type="TextureRect" parent="UI/Ready"]
+layout_mode = 0
+offset_left = 340.0
+offset_top = 400.0
+offset_right = 440.0
+offset_bottom = 500.0
+mouse_filter = 2
+texture = ExtResource("tap")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Hint" type="Label" parent="UI/Ready"]
+layout_mode = 0
+offset_left = 190.0
+offset_top = 510.0
+offset_right = 590.0
+offset_bottom = 560.0
+theme_override_font_sizes/font_size = 28
+text = "CLICK or SPACE"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Hud" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+visible = false
+
+[node name="Score" type="Label" parent="UI/Hud"]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 18.0
+offset_right = 840.0
+offset_bottom = 138.0
+theme_override_font_sizes/font_size = 96
+text = "0"
+horizontal_alignment = 1
+vertical_alignment = 1
+pivot_offset = Vector2(200, 60)
+theme_override_constants/outline_size = 24
+
+[node name="PauseButton" type="Button" parent="UI/Hud"]
+layout_mode = 0
+offset_left = 1180.0
+offset_top = 24.0
+offset_right = 1252.0
+offset_bottom = 92.0
+text = "II"
+focus_mode = 0
+
+[node name="Pause" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+visible = false
+
+[node name="Dim" type="ColorRect" parent="UI/Pause"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.02, 0.05, 0.12, 0.5)
+
+[node name="Card" type="Panel" parent="UI/Pause"]
+layout_mode = 0
+offset_left = 420.0
+offset_top = 180.0
+offset_right = 860.0
+offset_bottom = 540.0
+
+[node name="Title" type="Label" parent="UI/Pause"]
+layout_mode = 0
+offset_left = 420.0
+offset_top = 204.0
+offset_right = 860.0
+offset_bottom = 284.0
+theme_override_font_sizes/font_size = 64
+text = "PAUSED"
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(1, 0.84, 0.22, 1)
+
+[node name="Resume" type="Button" parent="UI/Pause"]
+layout_mode = 0
+offset_left = 470.0
+offset_top = 310.0
+offset_right = 810.0
+offset_bottom = 396.0
+theme_type_variation = &"Primary"
+text = "RESUME"
+
+[node name="Leave" type="Button" parent="UI/Pause"]
+layout_mode = 0
+offset_left = 470.0
+offset_top = 420.0
+offset_right = 810.0
+offset_bottom = 490.0
+text = "MENU"
+
+[node name="Over" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+visible = false
+
+[node name="Dim" type="ColorRect" parent="UI/Over"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.02, 0.05, 0.12, 0.35)
+
+[node name="Title" type="Label" parent="UI/Over"]
+layout_mode = 0
+offset_left = 240.0
+offset_top = 26.0
+offset_right = 1040.0
+offset_bottom = 122.0
+theme_override_font_sizes/font_size = 70
+text = "GAME OVER"
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(1, 0.84, 0.22, 1)
+theme_override_constants/outline_size = 20
+
+[node name="Card" type="Panel" parent="UI/Over"]
+layout_mode = 0
+offset_left = 370.0
+offset_top = 138.0
+offset_right = 910.0
+offset_bottom = 500.0
+
+[node name="Medal" type="AnimatedSprite2D" parent="UI/Over"]
+position = Vector2(490, 284)
+scale = Vector2(1.5, 1.5)
+sprite_frames = SubResource("medal_frames")
+animation = &"none"
+
+[node name="ScoreTitle" type="Label" parent="UI/Over"]
+layout_mode = 0
+offset_left = 610.0
+offset_top = 162.0
+offset_right = 860.0
+offset_bottom = 200.0
+theme_override_font_sizes/font_size = 28
+text = "SCORE"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Score" type="Label" parent="UI/Over"]
+layout_mode = 0
+offset_left = 610.0
+offset_top = 202.0
+offset_right = 860.0
+offset_bottom = 278.0
+theme_override_font_sizes/font_size = 68
+text = "0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BestTitle" type="Label" parent="UI/Over"]
+layout_mode = 0
+offset_left = 610.0
+offset_top = 296.0
+offset_right = 860.0
+offset_bottom = 334.0
+theme_override_font_sizes/font_size = 28
+text = "BEST"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Best" type="Label" parent="UI/Over"]
+layout_mode = 0
+offset_left = 610.0
+offset_top = 336.0
+offset_right = 860.0
+offset_bottom = 402.0
+theme_override_font_sizes/font_size = 52
+text = "0"
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(1, 0.9, 0.55, 1)
+
+[node name="Record" type="Label" parent="UI/Over"]
+layout_mode = 0
+offset_left = 370.0
+offset_top = 430.0
+offset_right = 910.0
+offset_bottom = 480.0
+theme_override_font_sizes/font_size = 36
+text = "NEW RECORD!"
+horizontal_alignment = 1
+vertical_alignment = 1
+visible = false
+theme_override_colors/font_color = Color(0.45, 1, 0.55, 1)
+
+[node name="Retry" type="Button" parent="UI/Over"]
+layout_mode = 0
+offset_left = 340.0
+offset_top = 514.0
+offset_right = 660.0
+offset_bottom = 588.0
+theme_type_variation = &"Primary"
+text = "RETRY"
+theme_override_font_sizes/font_size = 34
+
+[node name="Menu" type="Button" parent="UI/Over"]
+layout_mode = 0
+offset_left = 700.0
+offset_top = 514.0
+offset_right = 940.0
+offset_bottom = 588.0
+text = "MENU"
+
+[node name="MusicMenu" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("a_music_menu")
+bus = &"Music"
+
+[node name="MusicGame" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("a_music_game")
+bus = &"Music"
+
+[node name="SFlap" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("a_flap")
+bus = &"SFX"
+
+[node name="SPoint" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("a_point")
+bus = &"SFX"
+
+[node name="SStar" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("a_star")
+bus = &"SFX"
+
+[node name="SHit" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("a_hit")
+bus = &"SFX"
+
+[node name="SFail" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("a_fail")
+bus = &"SFX"
+
+[node name="SClick" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("a_click")
+bus = &"SFX"
+
+[node name="SRecord" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("a_record")
+bus = &"SFX"
+

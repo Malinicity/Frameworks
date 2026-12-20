@@ -1,0 +1,155 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/world/rockGrassDown.png" id="d_grass"]
+[ext_resource type="Texture2D" path="res://assets/world/rockDown.png" id="d_plain"]
+[ext_resource type="Texture2D" path="res://assets/world/rockSnowDown.png" id="d_snow"]
+[ext_resource type="Texture2D" path="res://assets/world/rockGrass.png" id="u_grass"]
+[ext_resource type="Texture2D" path="res://assets/world/rock.png" id="u_plain"]
+[ext_resource type="Texture2D" path="res://assets/world/rockSnow.png" id="u_snow"]
+[ext_resource type="Texture2D" path="res://assets/world/starGold.png" id="star"]
+
+[sub_resource type="SpriteFrames" id="down"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("d_grass")
+}],
+"loop": true,
+"name": &"grass",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("d_plain")
+}],
+"loop": true,
+"name": &"desert",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("d_plain")
+}],
+"loop": true,
+"name": &"autumn",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("d_snow")
+}],
+"loop": true,
+"name": &"snow",
+"speed": 1.0
+}]
+
+[sub_resource type="SpriteFrames" id="up"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("u_grass")
+}],
+"loop": true,
+"name": &"grass",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("u_plain")
+}],
+"loop": true,
+"name": &"desert",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("u_plain")
+}],
+"loop": true,
+"name": &"autumn",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("u_snow")
+}],
+"loop": true,
+"name": &"snow",
+"speed": 1.0
+}]
+
+[sub_resource type="Animation" id="pulse"]
+resource_name = "pulse"
+length = 0.8
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Star:scale")
+tracks/0/interp = 2
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.4, 0.8),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [Vector2(1.35, 1.35), Vector2(1.75, 1.75), Vector2(1.35, 1.35)]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Star:rotation")
+tracks/1/interp = 2
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.2, 0.6, 0.8),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 0,
+"values": [0.0, 0.22, -0.22, 0.0]
+}
+
+[sub_resource type="AnimationLibrary" id="pulse_lib"]
+_data = {
+&"pulse": SubResource("pulse")
+}
+
+[node name="Pair" type="Pair" node_paths=PackedStringArray("top", "bottom", "top_art", "bottom_art", "star")]
+top = NodePath("Top")
+bottom = NodePath("Bottom")
+top_art = NodePath("Top/Art")
+bottom_art = NodePath("Bottom/Art")
+star = NodePath("Star")
+
+[node name="Top" type="Area2D" parent="."]
+position = Vector2(0, -102)
+monitoring = false
+
+[node name="Art" type="AnimatedSprite2D" parent="Top"]
+position = Vector2(0, -239)
+scale = Vector2(2, 2)
+sprite_frames = SubResource("down")
+animation = &"grass"
+
+[node name="Shape" type="CollisionPolygon2D" parent="Top"]
+polygon = PackedVector2Array(-104, -478, 104, -478, 30, -4, 18, -4)
+
+[node name="Bottom" type="Area2D" parent="."]
+position = Vector2(0, 102)
+monitoring = false
+
+[node name="Art" type="AnimatedSprite2D" parent="Bottom"]
+position = Vector2(0, 239)
+scale = Vector2(2, 2)
+sprite_frames = SubResource("up")
+animation = &"grass"
+
+[node name="Shape" type="CollisionPolygon2D" parent="Bottom"]
+polygon = PackedVector2Array(18, 4, 30, 4, 104, 478, -104, 478)
+
+[node name="Star" type="Sprite2D" parent="."]
+visible = false
+scale = Vector2(1.5, 1.5)
+texture = ExtResource("star")
+
+[node name="Shine" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("pulse_lib")
+autoplay = "pulse"
