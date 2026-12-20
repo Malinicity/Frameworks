@@ -5,6 +5,7 @@
 mod decode;
 mod dialect;
 mod encode;
+mod explain;
 mod merge;
 mod names;
 mod values;
@@ -16,6 +17,7 @@ pub use merge::{
 pub use decode::decode;
 pub use dialect::SCHEMA_VERSION;
 pub use encode::encode;
+pub use explain::explain;
 
 /// A typed value as a document writes it, on its own.
 pub(crate) fn literal_text(value: &crate::graph::Literal) -> String {

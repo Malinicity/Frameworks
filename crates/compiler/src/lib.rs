@@ -37,8 +37,8 @@ pub use emit::{
 pub use fnv::Fnv;
 pub use identity::{CATALOG, SCHEMA, VERSION};
 pub use input::Input;
-pub use origin::{Map, Origin, ReceiverRole, Site, SiteId, Span};
-pub use refusal::{Reason, Refusal, Warning};
+pub use origin::{Map, Origin, ReceiverRole, Site, SiteId, Span, Use};
+pub use refusal::{Reason, Refusal, Refusals, Warning};
 
 /// The stack the compilation works on. Lowering follows chains of nodes by
 /// recursion, bounded by the document; a thread of its own makes the bound a
@@ -47,26 +47,35 @@ pub use refusal::{Reason, Refusal, Warning};
 const STACK: usize = 64 * 1024 * 1024;
 
 /// Compile the closure of documents in `input` to Rust source.
-pub fn compile(input: &Input<'_>) -> Result<Generated, Refusal> {
-    std::thread::scope(|scope| {
+/// Refused with everything that was found wrong, not only the first of it.
+pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
+    let done = std::thread::scope(|scope| {
         let worker = std::thread::Builder::new()
             .name(String::from("compiler"))
             .stack_size(STACK)
             .spawn_scoped(scope, || {
                 let program = lower::program(input)?;
-                tools::check(&program)?;
-                construct::check(&program)?;
+                let mut found = refusal::Gathered::default();
+                tools::check(&program, &mut found)?;
+                construct::check(&program, &mut found);
+                found.finish()?;
                 verify::program(&program)?;
-                emit::program(&program)
+                emit::program(&program).map_err(Refusals::from)
             });
         match worker {
             Ok(running) => match running.join() {
                 Ok(done) => done,
-                Err(_) => Err(Refusal::internal("the compiler stopped unexpectedly")),
+                Err(_) => Err(Refusal::internal("the compiler stopped unexpectedly").into()),
             },
-            Err(_) => Err(Refusal::internal(
-                "a thread for the compiler could not start",
-            )),
+            Err(_) => Err(Refusal::internal("a thread for the compiler could not start").into()),
         }
-    })
+    });
+    let told = input.warnings();
+    match done {
+        Ok(mut generated) => {
+            generated.warnings.splice(0..0, told.iter().cloned());
+            Ok(generated)
+        }
+        Err(refused) => Err(refused.with(told)),
+    }
 }

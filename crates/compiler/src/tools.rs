@@ -9,14 +9,14 @@ use crate::aid::Aid;
 use crate::ir::{Callee, Function, Program, Qual, Rvalue, Stmt, Term, Ty};
 use crate::native::{Act, Native, NativeClass};
 use crate::origin::{Origin, SiteId};
-use crate::refusal::{Reason, Refusal, Unsupported};
+use crate::refusal::{Gathered, Reason, Refusal, Unsupported};
 use std::collections::VecDeque;
 use visual::semantic::{NativeSort, Receiver};
 
 /// What a tool leaves as it is, apart from the properties it plans.
 const KEPT: [&str; 2] = ["Node", "Resource"];
 
-pub(crate) fn check(program: &Program) -> Result<(), Refusal> {
+pub(crate) fn check(program: &Program, found: &mut Gathered) -> Result<(), Refusal> {
     let finds = if program.tools { undone } else { edits };
     for (at, function) in program.functions.iter().enumerate() {
         let Some((why, site)) = finds(program, function) else {
@@ -25,7 +25,7 @@ pub(crate) fn check(program: &Program) -> Result<(), Refusal> {
         let origin = program.sites.get(site).cloned();
         let origin = origin.ok_or(Refusal::internal("a site that does not exist"))?;
         let refused = Refusal::at(Reason::Unsupported(why), origin);
-        return Err(refused.and(way(program, at)));
+        found.add(refused.and(way(program, at)));
     }
     for class in program.classes.iter().filter(|_| !program.tools) {
         let known = |name: &String| {
@@ -35,7 +35,7 @@ pub(crate) fn check(program: &Program) -> Result<(), Refusal> {
         if class.engine.iter().any(known) {
             let origin = program.sites.get(class.site).cloned();
             let why = Reason::Unsupported(Unsupported::EditorOnly);
-            return Err(Refusal::new(why).found_at(origin.as_ref()));
+            found.add(Refusal::new(why).found_at(origin.as_ref()));
         }
     }
     Ok(())

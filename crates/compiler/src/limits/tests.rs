@@ -9,20 +9,21 @@ use crate::input::Input;
 use crate::ir::Program;
 use crate::live::{Live, Skip};
 use crate::lower::program_within;
-use crate::refusal::{Reason, Refusal};
+use crate::refusal::{Reason, Refusals};
 use crate::structure::tree_within;
 use crate::support;
 use support::{Made, Outcome};
 
 /// Lower the corpus within `budget`.
-fn lowered(budget: &mut Budget) -> Made<Result<Program, Refusal>> {
+fn lowered(budget: &mut Budget) -> Made<Result<Program, Refusals>> {
     let authoring = corpus::document()?;
     let input = Input::capture(&authoring, |_| None)?;
     Ok(program_within(&input, budget))
 }
 
-fn refused_with_an_origin(result: Result<Program, Refusal>) -> Outcome {
-    let refusal = result.err().ok_or("it was admitted")?;
+fn refused_with_an_origin(result: Result<Program, Refusals>) -> Outcome {
+    let told = result.err().ok_or("it was admitted")?;
+    let refusal = told.all().first().ok_or("nothing was said")?;
     assert_eq!(refusal.reason, Reason::TooLarge);
     assert!(refusal.origin.is_some(), "{refusal}");
     Ok(())

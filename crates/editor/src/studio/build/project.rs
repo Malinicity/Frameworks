@@ -5,6 +5,7 @@ use super::{Level, Line};
 use crate::storage::{self, Base, Disk};
 use crate::studio::Studio;
 use crate::studio::run::project::OWN;
+use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use visual::authoring::Refactor;
@@ -51,6 +52,12 @@ fn skipped(name: &str) -> bool {
 }
 
 impl Folder {
+    /// How a document of the project is named where it is not open: by its
+    /// place in the folder.
+    pub(super) fn shown(&self, path: &Path) -> String {
+        storage::display(path.strip_prefix(&self.0).map_or(path, |inside| inside))
+    }
+
     pub(in crate::studio) fn of(dir: &Path) -> Option<Self> {
         storage::resolve(dir).ok().map(Self)
     }
@@ -155,9 +162,17 @@ impl Folder {
             let loaded = storage::load(&Disk, &path).map_err(|error| {
                 let line = error.line().map(|line| line.to_string());
                 let line = line.map(|line| [":", &line].concat());
-                let path = storage::display(&path);
-                let parts = [path.as_str(), line.as_deref().map_or("", |line| line), ": "];
-                [&parts.concat(), error.message()].concat()
+                let shown = storage::display(&path);
+                let parts = [
+                    shown.as_str(),
+                    line.as_deref().map_or("", |line| line),
+                    ": ",
+                ];
+                let mut text = [&parts.concat(), error.message()].concat();
+                if let Some(about) = refused(&path, error.line()) {
+                    text.extend([" (", &about, ")"]);
+                }
+                text
             })?;
             let held = Closed {
                 path: loaded.path,
@@ -179,6 +194,12 @@ impl Folder {
         let now = self.closed(open, cancel)?;
         Ok(now.iter().map(|(held, _)| held).eq(closed))
     }
+}
+
+/// What in the document at `path` is wrong, when it was refused as a whole.
+fn refused(path: &Path, line: Option<usize>) -> Option<String> {
+    let whole = line.is_none().then(|| fs::read_to_string(path).ok())?;
+    visual::document::explain(&whole?)
 }
 
 impl Studio {

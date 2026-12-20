@@ -1,0 +1,8 @@
+== errors
+FW0027: A function runs to completion, and this step waits. Move it to an event graph, or say in the Inspector that the function waits. · errors.fwdoc · pause · Await Timer (node 1)
+FW0027: A function runs to completion, and this step waits. Move it to an event graph, or say in the Inspector that the function waits. · errors.fwdoc · rest · Await Timer (node 1)
+FW0010: Execution never reaches this node. · errors.fwdoc · idle · Branch (node 1)
+2 errors · 1 warning
+== name
+C:\Users\user\AppData\Local\Temp\claude\s\396816802862\scratchpad\sandbox\name\name.fwdoc: That name is already declared where it would be visible. (function "drop" and variable "drop")
+1 error

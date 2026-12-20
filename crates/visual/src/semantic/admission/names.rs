@@ -28,14 +28,43 @@ pub fn valid_identifier(name: &str) -> bool {
 /// A name in some namespace, with the declaration that holds it.
 type Named<'a> = (&'a str, SymbolId);
 
-fn distinct<'a>(names: impl Iterator<Item = &'a str>) -> Result<(), SymbolError> {
+/// A rule of naming that does not hold, and the names it is about: the one
+/// refused, or the one already there and then the one that repeats it.
+pub(super) struct Fault<'a> {
+    pub error: SymbolError,
+    pub names: Option<(&'a str, Option<&'a str>)>,
+}
+
+impl<'a> Fault<'a> {
+    const fn invalid(name: &'a str) -> Self {
+        Self {
+            error: SymbolError::InvalidName,
+            names: Some((name, None)),
+        }
+    }
+
+    const fn taken(there: &'a str, again: &'a str) -> Self {
+        Self {
+            error: SymbolError::NameTaken,
+            names: Some((there, Some(again))),
+        }
+    }
+}
+
+impl From<SymbolError> for Fault<'_> {
+    fn from(error: SymbolError) -> Self {
+        Self { error, names: None }
+    }
+}
+
+fn distinct<'a>(names: impl Iterator<Item = &'a str>) -> Result<(), Fault<'a>> {
     let mut seen: Vec<&str> = Vec::new();
     for name in names {
         if !valid_identifier(name) {
-            return Err(SymbolError::InvalidName);
+            return Err(Fault::invalid(name));
         }
-        if seen.iter().any(|other| same_name(other, name)) {
-            return Err(SymbolError::NameTaken);
+        if let Some(there) = seen.iter().find(|other| same_name(other, name)) {
+            return Err(Fault::taken(there, name));
         }
         seen.push(name);
     }
@@ -157,23 +186,26 @@ impl Symbols {
     pub(super) fn admit_names<'x, 'a: 'x>(
         &'x self,
         graph_name: &impl Fn(GraphId) -> Option<&'a str>,
-    ) -> Result<(), SymbolError> {
+    ) -> Result<(), Fault<'x>> {
         let index = Index::of(self, graph_name)?;
         distinct(index.document.iter().copied())?;
-        let in_document = |name: &str| index.document.iter().any(|other| same_name(other, name));
+        let held = |name: &str| {
+            let mut names = index.document.iter().copied();
+            names.find(|other| same_name(other, name))
+        };
         for (owner, (name, id)) in &index.members {
             if !valid_identifier(name) {
-                return Err(SymbolError::InvalidName);
+                return Err(Fault::invalid(name));
             }
-            if in_document(name) {
-                return Err(SymbolError::NameTaken);
+            if let Some(there) = held(name) {
+                return Err(Fault::taken(there, name));
             }
             let overridden = self.function(*id).and_then(|function| function.overrides);
-            let taken = index.visible_in(self, *owner).any(|(other, holder)| {
+            let taken = index.visible_in(self, *owner).find(|&(other, holder)| {
                 holder != *id && same_name(other, name) && !self.replaces(holder, overridden)
             });
-            if taken {
-                return Err(SymbolError::NameTaken);
+            if let Some((there, _)) = taken {
+                return Err(Fault::taken(there, name));
             }
         }
         for structure in &self.structures {
@@ -199,13 +231,12 @@ impl Symbols {
                 .chain(self.locals(function.id).map(|local| &*local.name))
                 .collect();
             for name in names.iter().copied() {
-                let member = function.owner.is_some_and(|class| {
-                    index
-                        .visible_in(self, class)
-                        .any(|(other, _)| same_name(other, name))
+                let member = function.owner.and_then(|class| {
+                    let mut shown = index.visible_in(self, class);
+                    shown.find(|(other, _)| same_name(other, name))
                 });
-                if in_document(name) || member {
-                    return Err(SymbolError::NameTaken);
+                if let Some(there) = held(name).or(member.map(|(other, _)| other)) {
+                    return Err(Fault::taken(there, name));
                 }
             }
             distinct(names.into_iter())?;

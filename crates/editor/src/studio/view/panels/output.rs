@@ -2,7 +2,7 @@
 
 use super::dock::{scroll, visible_rows};
 use super::property;
-use crate::studio::build::{Line, Msg, Target};
+use crate::studio::build::{Line, Msg, Target, listed, summary};
 use crate::studio::view::{action, flat, icon_action};
 use crate::studio::{DOCK_SCROLL_ID, DockTab, Message, Studio};
 use crate::{icons::Icon, theme};
@@ -115,11 +115,22 @@ impl Studio {
             ),
         ]
         .spacing(6);
+        if let Some(counted) = summary(&self.build.lines) {
+            entries = entries.push(text(counted).size(12));
+        }
         if self.authoring.blocked.is_some() {
             let open = Some(Message::Authoring(crate::studio::authoring::Msg::Open));
             entries = entries.push(action("Set up authoring", open).padding([4, 10]));
         }
-        for held in self.build.lines.iter().chain(&self.run.live) {
+        let (shown, left) = listed(&self.build.lines);
+        for held in shown {
+            entries = entries.push(output_line(held));
+        }
+        if left > 0 {
+            let many = [&left.to_string(), " more lines are not listed"].concat();
+            entries = entries.push(text(many).size(12).color(theme::colors().muted));
+        }
+        for held in &self.run.live {
             entries = entries.push(output_line(held));
         }
         let lines = scrollable(container(entries).padding([4, 10]))

@@ -27,6 +27,15 @@ use crate::semantic::{Keeper, MAX_UNKNOWN, Symbols};
 use std::collections::BTreeMap;
 
 pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
+    let document = parse(text)?;
+    document
+        .admit_declarations()
+        .map_err(|problem| FormatError::new(0, problem))?;
+    Ok(document)
+}
+
+/// The document as its records state it, before its declarations are admitted.
+pub(super) fn parse(text: &str) -> Result<DocumentData, FormatError> {
     if text.len() > MAX_BYTES {
         return Err(FormatError::new(0, Problem::TooLarge));
     }
@@ -122,9 +131,6 @@ pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
         symbols: declared,
         graphs,
     };
-    document
-        .admit_declarations()
-        .map_err(|problem| FormatError::new(0, problem))?;
     Ok(document)
 }
 

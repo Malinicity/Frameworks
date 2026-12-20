@@ -10,10 +10,11 @@ use visual::semantic::{Access, Scope};
 /// The identifier the compiler refuses `fixture` with.
 fn refused(fixture: &Fixture) -> Made<(String, Option<Origin>)> {
     let input = Input::capture(&fixture.authoring, |_| None);
-    let refusal = match input {
+    let told = match input {
         Ok(input) => compile(&input).err().ok_or("it compiled")?,
-        Err(refusal) => refusal,
+        Err(told) => told,
     };
+    let refusal = told.all().first().ok_or("nothing was said")?.clone();
     let id = match refusal.reason {
         Reason::Finding(code) => String::from(code.id()),
         other => String::from(other.id()),
@@ -528,5 +529,80 @@ fn a_node_that_is_off_and_cannot_be_passed_over_is_refused() -> Outcome {
     fixture.connect_in(f.graph, (f.entry, Pin::Next), (branch, Pin::Enter))?;
     turn_off(&mut fixture, f.graph, branch)?;
     assert_eq!(refused(&fixture)?.0, "FC0032");
+    Ok(())
+}
+
+/// One compilation tells everything it can, each at its place: an author does
+/// not mend one node to be told of the next.
+#[test]
+fn every_function_that_cannot_be_compiled_is_told_in_one_answer() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let mut placed = Vec::new();
+    for (name, kind) in [("first", Kind::Health), ("second", Kind::Constant)] {
+        let mut f = fixture.function(name, vec![], vec![float()])?;
+        let ret = fixture.returns(&mut f)?;
+        let out = fixture.port_of(f.id, false, 0)?;
+        let node = fixture.place_in(f.graph, kind)?;
+        fixture.connect_in(f.graph, (node, Pin::Value), (ret, out))?;
+        fixture.connect_in(f.graph, (f.entry, Pin::Next), (ret, Pin::Enter))?;
+        placed.push((f.graph, node));
+    }
+    let input = Input::capture(&fixture.authoring, |_| None)?;
+    let told = compile(&input).err().ok_or("it compiled")?;
+    let said: Vec<_> = told
+        .all()
+        .iter()
+        .filter_map(|refusal| match (&refusal.reason, &refusal.origin) {
+            (reason, Some(Origin::Node { graph, node, .. })) => Some((reason.id(), *graph, *node)),
+            _ => None,
+        })
+        .collect();
+    let [(first, one), (second, two)] = [("FC0003", placed[0]), ("FC0005", placed[1])];
+    assert_eq!(said, [(first, one.0, one.1), (second, two.0, two.1)]);
+    Ok(())
+}
+
+#[test]
+fn every_finding_of_the_analysis_is_told_in_one_answer() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    for name in ["pause", "rest"] {
+        let f = fixture.function(name, vec![], vec![])?;
+        let wait = fixture.place_in(f.graph, Kind::Delay)?;
+        fixture.connect_in(f.graph, (f.entry, Pin::Next), (wait, Pin::Enter))?;
+    }
+    let told = Input::capture(&fixture.authoring, |_| None).err();
+    let told = told.ok_or("it was admitted")?;
+    let said = |held: &compiler::Refusal| match held.reason {
+        Reason::Finding(code) => code.id(),
+        other => other.id(),
+    };
+    let found: Vec<_> = told.all().iter().map(said).collect();
+    assert_eq!(found, ["FW0027", "FW0027"]);
+    Ok(())
+}
+
+#[test]
+fn what_the_analysis_warns_of_is_told_with_the_compilation_it_came_with() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let idle = fixture.function("idle", vec![], vec![])?;
+    let lone = fixture.place_in(idle.graph, Kind::Branch)?;
+    let warned = |warnings: &[compiler::Warning]| -> Vec<_> {
+        let node = |held: &compiler::Warning| match held.origin {
+            Origin::Node { graph, node, .. } => Some((held.id, graph, node)),
+            _ => None,
+        };
+        warnings.iter().filter_map(node).collect()
+    };
+    let expected = [("FW0010", idle.graph, lone)];
+    let generated = compile(&Input::capture(&fixture.authoring, |_| None)?)?;
+    assert_eq!(warned(&generated.warnings), expected);
+    // A compilation that is refused still says them, beside why it was.
+    let pause = fixture.function("pause", vec![], vec![])?;
+    let wait = fixture.place_in(pause.graph, Kind::Delay)?;
+    fixture.connect_in(pause.graph, (pause.entry, Pin::Next), (wait, Pin::Enter))?;
+    let told = Input::capture(&fixture.authoring, |_| None).err();
+    let told = told.ok_or("it was admitted")?;
+    assert_eq!(told.all().len(), 1);
+    assert_eq!(warned(told.warnings()), expected);
     Ok(())
 }

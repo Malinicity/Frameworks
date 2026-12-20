@@ -36,6 +36,7 @@ fn published(studio: &Studio) -> Snapshot {
         minimap: studio.minimap,
         popup_open: false,
         read_only: false,
+        flags: Vec::new(),
         symbols: None,
         declared: 0,
     };

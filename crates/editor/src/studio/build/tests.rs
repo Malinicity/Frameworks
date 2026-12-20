@@ -1,7 +1,8 @@
 mod iteration;
+mod refusals;
 mod with_engine;
 
-use super::{Finished, Msg, Next, Progress, Target, Work, worker};
+use super::{Finished, Line, Msg, Next, Progress, Target, Work, listed, summary, worker};
 use crate::studio::authoring::Blocked;
 use crate::studio::declare::{Act, NewSymbol, full_name};
 use crate::studio::reference::tests::{class, entry, method, plain};
@@ -91,8 +92,10 @@ fn a_document_the_compiler_refuses_says_where_and_leads_to_the_node() -> Outcome
     assert_eq!(studio.build_label(), "Refused");
     assert_eq!(studio.dock, DockTab::Output);
     assert_eq!(studio.build.lines.len(), 1);
+    assert_eq!(summary(&studio.build.lines).as_deref(), Some("1 error"));
     for line in &studio.build.lines {
         assert!(line.text.contains("FC0014"), "{}", line.text);
+        assert!(line.text.contains(" · Branch (node "), "{}", line.text);
         assert!(matches!(line.target, Some(Target::Node { .. })));
     }
     assert!(studio.build.generated.is_none());
@@ -365,6 +368,11 @@ fn a_member_the_engine_changed_stops_at_its_node_and_is_updated_by_the_author() 
     studio.reference.know(known(None, 1)?);
     compiled(&mut studio)?;
     assert!(told(&studio, "FC0031"), "{:?}", studio.build.lines);
+    let gone = studio.build.lines.iter().any(|line| {
+        let named = [" · Call Node.rest (node ", " · Node.rest"];
+        named.iter().all(|part| line.text.contains(part))
+    });
+    assert!(gone, "{:?}", studio.build.lines);
 
     let asks = Vec::from([("time", plain(DataType::Float))]);
     studio.reference.know(known(Some(asks), 2)?);
@@ -380,4 +388,62 @@ fn a_member_the_engine_changed_stops_at_its_node_and_is_updated_by_the_author() 
     compiled(&mut studio)?;
     assert!(!told(&studio, "FC0030"), "{:?}", studio.build.lines);
     Ok(())
+}
+
+#[test]
+fn what_the_analysis_warns_of_is_in_the_output_and_marks_its_node() -> Outcome {
+    let mut studio = studio()?;
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Function))));
+    add(&mut studio);
+    compiled(&mut studio)?;
+    let lines = &studio.build.lines;
+    assert_eq!(studio.build.progress, Progress::Compiled, "{lines:?}");
+    let warned: Vec<_> = { lines.iter() }
+        .filter(|line| line.level == builder::Level::Warning)
+        .collect();
+    assert_eq!(warned.len(), 1, "{lines:?}");
+    assert!(warned.iter().all(|line| line.text.starts_with("FW0010: ")));
+    let marked: Vec<_> = studio.flags().iter().map(|flag| flag.level).collect();
+    assert_eq!(marked, [builder::Level::Warning]);
+    assert_eq!(studio.build_label(), "Compiled with warnings");
+    assert_eq!(summary(&studio.build.lines).as_deref(), Some("1 warning"));
+    Ok(())
+}
+
+#[test]
+fn a_refused_compile_leads_to_the_first_node_in_error_only_when_asked_to() -> Outcome {
+    let mut studio = studio()?;
+    add(&mut studio);
+    let work = studio.admit(false).ok_or("no request was taken")?;
+    assert!(matches!(settle(&mut studio, work), Next::Nothing));
+    studio.prefs.jump_to_errors = true;
+    let work = studio.admit(false).ok_or("no request was taken")?;
+    let next = settle(&mut studio, work);
+    assert!(matches!(next, Next::Jump(Target::Node { .. })));
+    let work = studio.admit(false).ok_or("no request was taken")?;
+    let done = Msg::Done(work.token(), Box::new(work.run()));
+    drop(studio.update(Message::Build(done)));
+    assert!(studio.status.contains("refused"), "{}", studio.status);
+    Ok(())
+}
+
+#[test]
+fn the_panel_lists_the_first_of_each_level_and_says_how_many_it_leaves_out() {
+    let line = |level| Line {
+        level,
+        text: String::new(),
+        target: None,
+    };
+    let warnings = (0..300).map(|_| line(builder::Level::Warning));
+    let mut lines: Vec<_> = warnings.collect();
+    lines.push(line(builder::Level::Error));
+    let (shown, left) = listed(&lines);
+    let shown: Vec<_> = shown.collect();
+    assert_eq!((shown.len(), left), (129, 172));
+    let last = shown.last().map(|held| held.level);
+    assert_eq!(
+        last,
+        Some(builder::Level::Error),
+        "the error is not crowded out"
+    );
 }

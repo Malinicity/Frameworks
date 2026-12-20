@@ -1,14 +1,14 @@
 //! What a line of output, or a stop of the game, points at: a node or a
 //! declaration of one document, which may not be the one in front.
 
-use super::Msg;
-use crate::graph::CameraAction;
+use super::{Level, Line, Msg};
+use crate::graph::{CameraAction, Flag};
 use crate::studio::declare::Act;
 use crate::studio::{Message, Studio};
 use compiler::Origin;
 use iced::Task;
 use std::path::Path;
-use visual::document::GraphId;
+use visual::document::{DocumentId, GraphId};
 use visual::graph::{NodeId, Position, SymbolId};
 
 /// Where a line of output leads.
@@ -73,6 +73,21 @@ impl Target {
         }
     }
 
+    /// The node or the declaration it leads to, as the compiler names it.
+    pub(super) fn origin(self) -> Option<Origin> {
+        match self {
+            Self::Node {
+                document,
+                graph,
+                node,
+            } => Some(Origin::node(DocumentId::new(document), graph, node, &[])),
+            Self::Declaration { document, symbol } => {
+                Some(Origin::declaration(DocumentId::new(document), symbol))
+            }
+            Self::Graph { .. } => None,
+        }
+    }
+
     const fn document(self) -> u128 {
         match self {
             Self::Node { document, .. }
@@ -129,5 +144,51 @@ impl Studio {
                 self.update(Message::Declare(Act::Select(symbol)))
             }
         }
+    }
+}
+
+/// What marks the nodes of one graph: for each that the output says something
+/// about, all it says, the worst first. Read from the output each time it is
+/// shown, so there is nothing of its own to keep in step.
+pub(super) fn flags(lines: &[Line], document: u128, graph: GraphId) -> Vec<Flag<'_>> {
+    let here = lines.iter().filter_map(|line| match line.target {
+        Some(Target::Node {
+            document: held,
+            graph: of,
+            node,
+        }) if held == document && of == graph => Some((node, line)),
+        _ => None,
+    });
+    let mut found: Vec<(NodeId, &Line)> = here.collect();
+    found.sort_by_key(|&(node, line)| (node, weight(line.level)));
+    let runs = found.chunk_by(|a, b| a.0 == b.0);
+    runs.filter_map(|run| {
+        let &(node, worst) = run.first()?;
+        Some(Flag {
+            node,
+            level: worst.level,
+            said: run.iter().map(|(_, line)| line.text.as_str()).collect(),
+        })
+    })
+    .collect()
+}
+
+const fn weight(level: Level) -> u8 {
+    match level {
+        Level::Error => 0,
+        Level::Warning => 1,
+        Level::Note => 2,
+        Level::Help => 3,
+    }
+}
+
+impl Studio {
+    /// [`flags`] of the graph in front.
+    pub(in crate::studio) fn flags(&self) -> Vec<Flag<'_>> {
+        let graph = self.workspace.active.graph();
+        let document = self.authoring().map(|held| held.id().number());
+        document.map_or_else(Vec::new, |document| {
+            flags(&self.build.lines, document, graph)
+        })
     }
 }

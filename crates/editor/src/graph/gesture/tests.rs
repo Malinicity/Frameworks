@@ -39,6 +39,16 @@ fn send(
     event: mouse::Event,
     screen: Point,
 ) -> Vec<Message> {
+    send_flagged(state, session, event, screen, Vec::new())
+}
+
+fn send_flagged(
+    state: &mut Interaction,
+    session: &Session,
+    event: mouse::Event,
+    screen: Point,
+    flags: Vec<crate::graph::Flag<'_>>,
+) -> Vec<Message> {
     let zoom = Cell::new(100);
     let view = GraphView {
         graph: session.graph(),
@@ -52,6 +62,7 @@ fn send(
         minimap: true,
         popup_open: false,
         read_only: false,
+        flags,
         symbols: None,
         declared: 0,
     };
@@ -211,6 +222,7 @@ fn window_focus_loss_cancels_the_gesture_and_keeps_keyboard_focus() -> Result<()
         minimap: true,
         popup_open: false,
         read_only: false,
+        flags: Vec::new(),
         symbols: None,
         declared: 0,
     };
@@ -326,6 +338,7 @@ fn asked_at(
         minimap: false,
         popup_open: false,
         read_only: false,
+        flags: Vec::new(),
         symbols: Some(&symbols),
         declared: 0,
     };

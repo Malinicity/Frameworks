@@ -319,9 +319,10 @@ fn a_construction_that_reaches_the_game_is_refused_where_it_does() -> Outcome {
                 .connect_in(body.graph, (this, Pin::Value), (used, Pin::Target))?;
         }
         let input = Input::capture(&make.fixture.authoring, |_| None)?;
-        let Err(refusal) = compile(&input.against(None)) else {
+        let Err(told) = compile(&input.against(None)) else {
             return Err("it was accepted".into());
         };
+        let refusal = told.all().first().ok_or("nothing was said")?;
         assert_eq!(refusal.reason.id(), "FC0025");
         let expected = Origin::node(make.fixture.authoring.id(), body.graph, used, &[]);
         assert_eq!(refusal.origin, Some(expected));

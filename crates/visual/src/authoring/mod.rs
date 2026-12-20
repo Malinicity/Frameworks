@@ -57,7 +57,8 @@ pub use replacing::replacements;
 
 use crate::document::{DocumentData, DocumentId, GraphId, MAX_GRAPHS, NamedGraph};
 use crate::graph::{
-    Counters, Fragment, GraphError, ImportError, Kind, NodeId, NodeTemplate, Position, Session,
+    Counters, Fragment, GraphError, ImportError, Kind, NodeId, NodeTemplate, Nominals, Position,
+    Session,
 };
 use crate::semantic::Symbols;
 use history::Step;
@@ -197,14 +198,7 @@ impl Authoring {
             .try_reserve_exact(data.graphs.len())
             .map_err(|_| ImportError::Capacity)?;
         for graph in &data.graphs {
-            let resolve = |kind| data.symbols.contract(kind, name_of);
-            let session = Session::restore_with(
-                &graph.data,
-                NODE_RESERVE,
-                HISTORY_RESERVE,
-                resolve,
-                &nominals,
-            )?;
+            let session = session(data, graph, &nominals)?;
             slots.push(Slot {
                 id: graph.id,
                 name: graph.name.clone(),
@@ -425,4 +419,25 @@ impl Authoring {
             slot.session.refresh(resolve, &nominals);
         }
     }
+}
+
+/// The editing session of one stored graph, admitted against the declarations
+/// of its document.
+pub(crate) fn session(
+    data: &DocumentData,
+    graph: &NamedGraph,
+    nominals: &Arc<Nominals>,
+) -> Result<Session, ImportError> {
+    let name_of = |id: GraphId| {
+        let held = data.graphs.iter().find(|held| held.id == id);
+        held.map(|held| &*held.name)
+    };
+    let resolve = |kind| data.symbols.contract(kind, name_of);
+    Session::restore_with(
+        &graph.data,
+        NODE_RESERVE,
+        HISTORY_RESERVE,
+        resolve,
+        nominals,
+    )
 }

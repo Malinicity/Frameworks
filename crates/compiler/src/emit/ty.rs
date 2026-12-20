@@ -43,18 +43,18 @@ fn spelled(names: &Names<'_>, ty: &Ty, local: bool) -> String {
     }
 }
 
+/// A negative number is spelled as a method call, never with a leading `-`: it
+/// then needs no parentheses wherever it lands, as an argument, as what a
+/// member is given or as the receiver of another method. rustc reports
+/// parentheses that are not needed, and the generated crate denies warnings.
 pub(super) fn int(value: i64) -> String {
     if value == i64::MIN {
         return String::from("i64::MIN");
     }
-    let mut out = String::new();
+    let mut out = value.unsigned_abs().to_string();
+    out.push_str("_i64");
     if value < 0 {
-        out.push_str("(-");
-        out.push_str(&value.unsigned_abs().to_string());
-        out.push_str("_i64)");
-    } else {
-        out.push_str(&value.to_string());
-        out.push_str("_i64");
+        out.push_str(".wrapping_neg()");
     }
     out
 }
@@ -64,11 +64,10 @@ pub(super) fn int(value: i64) -> String {
 pub(super) fn float(value: f64) -> String {
     let whole = value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0;
     if whole && value.to_bits() != (-0.0_f64).to_bits() {
-        let mut out = String::from(if value < 0.0 { "(-" } else { "" });
-        out.push_str(&value.abs().to_string());
+        let mut out = value.abs().to_string();
         out.push_str(".0_f64");
         if value < 0.0 {
-            out.push(')');
+            out.push_str(".copysign(-1.0)");
         }
         return out;
     }
@@ -186,7 +185,15 @@ pub(super) fn bare(text: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::bare;
+    use super::{bare, float, int};
+
+    #[test]
+    fn a_number_below_zero_is_spelled_with_nothing_around_it() {
+        assert_eq!(int(-520), "520_i64.wrapping_neg()");
+        assert_eq!(int(i64::MIN), "i64::MIN");
+        assert_eq!(float(-520.0), "520.0_f64.copysign(-1.0)");
+        assert_eq!(float(520.0), "520.0_f64");
+    }
 
     #[test]
     fn one_pair_around_one_expression_goes_and_nothing_else_does() {

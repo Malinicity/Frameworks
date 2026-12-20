@@ -1,5 +1,7 @@
 //! Generated libraries, built by Cargo and loaded by the real engine.
 
+#[path = "../../compiler/tests/cases/below.rs"]
+mod below;
 #[path = "engine/bridge.rs"]
 mod bridge;
 #[path = "engine/catalog.rs"]
@@ -646,6 +648,34 @@ fn what_a_continuation_arms_runs_only_after_the_owner_processes_again() -> Outco
     let between = |from: usize, to: usize| printed.get(from..to).map(|held| held.contains("PASS"));
     assert_eq!(between(first, second), Some(false), "{printed}");
     assert_eq!(between(second, later), Some(true), "{printed}");
+    Ok(())
+}
+
+const BELOW: &str = r#"extends SceneTree
+func _initialize():
+	var below = Below.new()
+	print("BELOW ", below.drop_lift())
+	below.free()
+	quit()
+"#;
+
+/// A number below zero everywhere a constant is written, in a library built
+/// with warnings denied.
+#[test]
+fn a_number_below_zero_is_built_wherever_it_is_written() -> Outcome {
+    let project = {
+        let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+        let authoring = below::document()?;
+        let generated = compile(&Input::capture(&authoring, |_| None)?)?;
+        let store = store_of(Profile::Debug)?;
+        let built = store.build(&generated, Profile::Debug, &AtomicBool::new(false))?;
+        let project = repository().join("target/game-project-below");
+        launch::clear(&project)?;
+        install(&built.generation, &project)?;
+        project
+    };
+    let printed = run(&project, BELOW)?;
+    expect(&printed, &["BELOW [-520.0, -4.0, -7, -3, -9.0, true, -9]"]);
     Ok(())
 }
 

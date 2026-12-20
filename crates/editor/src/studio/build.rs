@@ -21,6 +21,7 @@ mod compile;
 mod diagnostics;
 mod export;
 mod notes;
+mod place;
 pub(super) mod project;
 mod publish;
 mod release;
@@ -54,6 +55,7 @@ pub enum Msg {
     File(usize),
     /// Show what a line of output, or a stop of the game, points at.
     Goto(Target),
+    JumpToErrors,
     /// What the compiler and Cargo made of the request with this token.
     Done(u64, Box<Finished>),
     /// Whether its library became the active one.
@@ -131,12 +133,52 @@ impl Job {
     }
 }
 
+/// How many lines of each level the Output panel lists. It makes a row of
+/// each, and fixing the first ones brings the rest.
+const LISTED: usize = 128;
+
+/// The lines the panel lists, in their order, and how many it leaves out. What
+/// is counted and what marks the nodes is every line.
+pub(in crate::studio) fn listed(lines: &[Line]) -> (impl Iterator<Item = &Line>, usize) {
+    let listed = |level| lines.iter().filter(move |line| line.level == level).count();
+    let levels = [Level::Error, Level::Warning, Level::Note, Level::Help];
+    let left = levels.map(|level| listed(level).saturating_sub(LISTED));
+    let mut taken = [0; 4];
+    let shown = lines.iter().filter(move |line| {
+        let [errors, warnings, notes, helps] = &mut taken;
+        let held = match line.level {
+            Level::Error => errors,
+            Level::Warning => warnings,
+            Level::Note => notes,
+            Level::Help => helps,
+        };
+        *held += 1;
+        *held <= LISTED
+    });
+    (shown, left.into_iter().sum())
+}
+
+/// How many errors and warnings `lines` hold, as the window and the command
+/// line both say it. Nothing where there is neither.
+pub(in crate::studio) fn summary(lines: &[Line]) -> Option<String> {
+    let kinds = [(Level::Error, "error"), (Level::Warning, "warning")];
+    let counted = kinds.into_iter().filter_map(|(level, word)| {
+        let held = lines.iter().filter(|line| line.level == level).count();
+        let many = if held == 1 { "" } else { "s" };
+        (held > 0).then(|| [&held.to_string(), " ", word, many].concat())
+    });
+    let told: Vec<_> = counted.collect();
+    (!told.is_empty()).then(|| told.join(" · "))
+}
+
 /// What the answer of a worker leads to.
 pub(in crate::studio) enum Next {
     Nothing,
     Commit(Committal),
     Install(Installation),
     Launch(Arc<Library>),
+    /// To the first error, as the user asked of a compilation that fails.
+    Jump(Target),
     /// The project has it, and an open Godot editor should know.
     Told,
 }
@@ -267,6 +309,11 @@ impl Studio {
             return "Exporting…";
         }
         let compiled = self.build.compiled.as_ref();
+        let warned = self
+            .build
+            .lines
+            .iter()
+            .any(|line| line.level == Level::Warning);
         match self.build.progress {
             Progress::Idle => "Not compiled",
             Progress::Refused => "Refused",
@@ -276,8 +323,13 @@ impl Studio {
             Progress::Uninstalled => "Built · installation failed",
             Progress::Declined => "Built · not installed",
             Progress::Compiled if compiled.is_some_and(|source| self.workspace.matches(source)) => {
-                "Compiled"
+                if warned {
+                    "Compiled with warnings"
+                } else {
+                    "Compiled"
+                }
             }
+            Progress::Built(_) if self.product_current() && warned => "Built with warnings",
             Progress::Built(_) if self.product_current() => "Built",
             Progress::Compiled | Progress::Built(_) => "Stale",
         }
@@ -346,6 +398,16 @@ impl Studio {
                 Next::Nothing
             }
             Msg::Goto(target) => return self.goto(target),
+            Msg::JumpToErrors => {
+                self.prefs.jump_to_errors = !self.prefs.jump_to_errors;
+                self.status = if self.prefs.jump_to_errors {
+                    "Jump to Error Node on"
+                } else {
+                    "Jump to Error Node off"
+                };
+                self.store_preferences();
+                Next::Nothing
+            }
             Msg::Done(token, finished) => self.conclude(token, *finished),
             Msg::Committed(token, result) => self.committed(token, result),
             Msg::Installed(token, result) => self.installed(token, result),
@@ -354,6 +416,13 @@ impl Studio {
         };
         match next {
             Next::Nothing => Task::none(),
+            Next::Jump(target) => {
+                // The jump is part of the answer: what it said stays.
+                let told = self.status;
+                let task = self.goto(target);
+                self.status = told;
+                task
+            }
             Next::Commit(committal) => committal.spawn(),
             Next::Install(installation) => installation.spawn(),
             Next::Launch(library) => self.launch_run(library),

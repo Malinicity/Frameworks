@@ -21,6 +21,8 @@ const MAX_BYTES: usize = 256 * 1024;
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Preferences {
     pub contrast: Contrast,
+    /// Whether a compilation that fails leads to its first error at once.
+    pub jump_to_errors: bool,
     /// The Godot executable the game is built against and run with.
     pub engine: Option<PathBuf>,
     /// The engine project Run starts; none runs the editor's own sandbox.
@@ -54,6 +56,7 @@ pub fn read(file: &Path) -> Preferences {
     for line in lines {
         match line.split_once(' ') {
             Some(("contrast", "high")) => held.contrast = Contrast::High,
+            Some(("jump-to-errors", "on")) => held.jump_to_errors = true,
             Some(("engine", path)) if !path.is_empty() => held.engine = Some(PathBuf::from(path)),
             Some(("project", path)) if !path.is_empty() => {
                 held.project = Some(PathBuf::from(path));
@@ -113,6 +116,9 @@ pub fn write(file: &Path, preferences: &Preferences) -> Result<(), StoreError> {
         Contrast::High => "high",
     });
     text.push('\n');
+    if preferences.jump_to_errors {
+        text.push_str("jump-to-errors on\n");
+    }
     let chosen = [
         ("engine ", &preferences.engine),
         ("project ", &preferences.project),

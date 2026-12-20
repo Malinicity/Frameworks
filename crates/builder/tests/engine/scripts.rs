@@ -353,11 +353,11 @@ fn with_class(catalog: &Catalog, name: &str, change: Option<&dyn Fn(&mut Owner)>
 fn checked_against_the_project(work: &Work) -> Outcome {
     let capture = || Input::capture(&work.fixture.authoring, |_| None);
     let refused = |catalog: &Catalog| {
-        let input = capture().map_err(|refusal| refusal.reason)?;
+        let input = capture().map_err(|told| told.all().first().map(|held| held.reason))?;
         input
             .agreeing_project(catalog)
             .map(drop)
-            .map_err(|refusal| refusal.reason)
+            .map_err(|told| told.all().first().map(|held| held.reason))
     };
     assert!(capture()?.needs_project_catalog());
     assert_eq!(refused(&work.catalog), Ok(()));
@@ -370,13 +370,13 @@ fn checked_against_the_project(work: &Work) -> Outcome {
             }
         }),
     )?;
-    assert_eq!(refused(&moved), Err(Reason::NativeChanged));
+    assert_eq!(refused(&moved), Err(Some(Reason::NativeChanged)));
     let without: &dyn Fn(&mut Owner) =
         &|owner| owner.members.retain(|held| &*held.name != "strike");
     let lost = with_class(&work.catalog, "Enemy", Some(without))?;
-    assert_eq!(refused(&lost), Err(Reason::NativeGone));
+    assert_eq!(refused(&lost), Err(Some(Reason::NativeGone)));
     let gone = with_class(&work.catalog, "Enemy", None)?;
-    assert_eq!(refused(&gone), Err(Reason::NativeGone));
+    assert_eq!(refused(&gone), Err(Some(Reason::NativeGone)));
     typed_only(&work.catalog, &gone)
 }
 
@@ -399,8 +399,10 @@ fn typed_only(catalog: &Catalog, gone: &Catalog) -> Outcome {
     assert!(capture()?.needs_project_catalog());
     assert!(capture()?.agreeing_project(catalog).is_ok());
     let refused = capture()?.agreeing_project(gone);
-    let refused = refused.map(drop).map_err(|refusal| refusal.reason);
-    assert_eq!(refused, Err(Reason::NativeGone));
+    let refused = refused
+        .map(drop)
+        .map_err(|told| told.all().first().map(|held| held.reason));
+    assert_eq!(refused, Err(Some(Reason::NativeGone)));
     Ok(())
 }
 

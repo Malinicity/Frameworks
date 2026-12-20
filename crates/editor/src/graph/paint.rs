@@ -52,6 +52,7 @@ pub struct Scene {
     nodes: BTreeMap<NodeId, NodePaint>,
     wires: BTreeMap<EdgeId, WirePaint>,
     replacing: trace::Caption,
+    words: overlay::Words,
     clip: Option<clip::Clip>,
 }
 
@@ -71,6 +72,7 @@ impl Default for Scene {
             nodes: BTreeMap::new(),
             wires: BTreeMap::new(),
             replacing: trace::Caption::new(String::from("Replaces this connection")),
+            words: overlay::Words::new(),
             clip: None,
         }
     }
@@ -227,7 +229,7 @@ impl Scene {
         }
         // Each layer opens with the outlines of the level below it: quads
         // precede meshes, so an outline sits above its node and below any
-        // node that covers it.
+        // node that covers it. The pins of an outlined node follow its quad.
         let mut below: &[Placed] = &[];
         let mut runs = self
             .plan
@@ -255,16 +257,24 @@ impl Scene {
                 run = runs.next();
             }
         }
+        let mut said: Option<(&trace::Caption, iced::Point)> = None;
         layer(renderer, &mut |renderer| {
             self.outlines(view, renderer, window, below);
+            overlay::flags(renderer, view, &self.words, visible);
             if let Some(point) = cursor.position_in(bounds).map(|point| camera.world(point)) {
                 overlay::preview(renderer, view, camera, point);
-                trace::draw(renderer, view, camera, point, &self.replacing);
+                let caption = trace::draw(renderer, view, camera, point, &self.replacing);
+                said = caption.map(|caption| (caption, point));
             }
         });
         renderer.with_layer(clip, |renderer| {
             overlay::minimap(renderer, view, &self.order, bounds, visible);
         });
+        if let Some((caption, point)) = said {
+            layer(renderer, &mut |renderer| {
+                caption.draw(renderer, camera, point)
+            });
+        }
         if let Some(error) = failure {
             super::projection_failure(renderer, clip, error);
         }
@@ -368,6 +378,9 @@ impl Scene {
                     Color::TRANSPARENT,
                     Some(theme::colors().accent),
                 );
+                if let Some(paint) = self.nodes.get(&item.id) {
+                    paint.draw_pins(renderer, node);
+                }
             }
         }
     }

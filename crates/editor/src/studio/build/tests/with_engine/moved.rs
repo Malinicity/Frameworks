@@ -1,11 +1,14 @@
 //! A scene that uses what a new library calls another way.
 
 use super::{Outcome, remove, settle, studio};
+use crate::studio::build::release::Making;
 use crate::studio::build::{Msg, Next};
 use crate::studio::declare::{Act, Change, NewSymbol, Part};
 use crate::studio::files::{Action, Dialog};
 use crate::studio::{Message, Studio};
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 const PROJECT: &str = "config_version=5\n\n[application]\nrun/main_scene=\"res://main.tscn\"\n";
 
@@ -147,5 +150,69 @@ fn files_changed_for_a_library_that_never_came_are_put_back() -> Outcome {
     held.undo(&journals).map_err(|_| "not undone")?;
     assert_eq!(read()?, edit.before);
     assert!(migration::pending(&records, &game).is_empty());
+    Ok(())
+}
+
+#[test]
+fn without_a_window_the_scenes_change_only_when_the_command_says_so() -> Outcome {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/editor-migration-headless");
+    let root = std::path::absolute(root).map_err(|_| "no state folder")?;
+    remove(&root)?;
+    let game = root.join("game");
+    std::fs::create_dir_all(&game).map_err(|_| "no project")?;
+    let write = |name: &str, text: &str| {
+        std::fs::write(game.join(name), text).map_err(|_| "the project could not be written")
+    };
+    let read = || std::fs::read_to_string(game.join("main.tscn")).map_err(|_| "no scene");
+    write("project.godot", PROJECT)?;
+
+    let mut desk = studio()?;
+    declare(&mut desk, Act::Create(NewSymbol::Class));
+    named(&mut desk, "Hero");
+    let hero = desk.declarations.selected().ok_or("no class")?;
+    declare(&mut desk, Act::Create(NewSymbol::ClassMember(hero)));
+    named(&mut desk, "speed");
+    let speed = desk.declarations.selected().ok_or("no property")?;
+    declare(&mut desk, Act::Export(Change::Shown(true)));
+    // What a command line builds is what the files of the project say.
+    let save = |desk: &Studio| {
+        let held = desk.workspace.document().ok_or("no document")?;
+        let data = held.authoring().snapshot().map_err(|_| "no snapshot")?;
+        let text = visual::document::encode(&data).map_err(|_| "it did not encode")?;
+        write("game.fwdoc", &text)
+    };
+    let engine = crate::studio::run::project::engine(None).map_err(|_| "no engine")?;
+    let making = |accept_changes| Making {
+        state: root.join("state"),
+        project: game.clone(),
+        engine: engine.clone(),
+        profile: builder::Profile::Debug,
+        accept_changes,
+    };
+    let cancel = Arc::new(AtomicBool::new(false));
+    save(&desk)?;
+    making(false)
+        .run(&cancel)
+        .map_err(|_| "the first build failed")?;
+
+    let scene = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Hero\"]\nspeed = 42\n";
+    write("main.tscn", scene)?;
+    declare(&mut desk, Act::Select(speed));
+    let pace = Change::Typed(Part::Name, "pace".into());
+    declare(&mut desk, Act::Export(pace));
+    declare(&mut desk, Act::Export(Change::Commit(Part::Name)));
+    save(&desk)?;
+
+    let refused = making(false).run(&cancel).map(drop).err();
+    let refused = refused.ok_or("the scene was changed without being asked")?;
+    assert!(refused.contains("--accept-changes"), "{refused}");
+    assert!(refused.contains("main.tscn"), "{refused}");
+    assert_eq!(read()?, scene);
+
+    let made = making(true).run(&cancel);
+    let made = made.map_err(|_| "the accepted build failed")?;
+    assert_eq!(read()?, scene.replace("speed", "pace"));
+    let changed = made.notes.iter().any(|line| line.contains("main.tscn"));
+    assert!(changed, "{:?}", made.notes);
     Ok(())
 }

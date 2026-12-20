@@ -9,7 +9,7 @@ use visual::semantic::{Dispatch, Purity};
 fn refused(fixture: &Fixture) -> Option<String> {
     let input = Input::capture(&fixture.authoring, |_| None).ok()?;
     let refusal = compile(&input).err()?;
-    Some(String::from(refusal.reason.id()))
+    Some(String::from(refusal.all().first()?.reason.id()))
 }
 
 #[test]

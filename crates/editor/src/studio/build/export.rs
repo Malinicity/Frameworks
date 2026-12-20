@@ -197,6 +197,8 @@ impl Studio {
             project: form.project.clone(),
             engine,
             profile: form.profile,
+            // The dialog of the editor asks; an export never answers for it.
+            accept_changes: false,
         };
         let replace = form.replaces;
         self.files.dialog = None;

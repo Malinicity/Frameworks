@@ -1,6 +1,9 @@
 //! What the pointer is over while no gesture is running.
 
 use super::*;
+use crate::graph::Flag;
+use crate::graph::geometry::flag_band;
+use builder::Level;
 use visual::graph::{Endpoint, Pin};
 
 fn linked() -> Result<(Session, NodeId), GraphError> {
@@ -64,6 +67,27 @@ fn leaving_for_empty_canvas_clears_the_description() -> Result<(), GraphError> {
     let pin = at(anchor(node, origin(node), true, 0));
     drop(moved(&mut state, &session, pin));
     drop(moved(&mut state, &session, at(Point::new(400.0, 450.0))));
+    assert_eq!(label(&state), None);
+    Ok(())
+}
+
+#[test]
+fn the_band_under_a_node_tells_what_the_output_says_of_it() -> Result<(), GraphError> {
+    let (session, id) = linked()?;
+    let node = session.graph().node(id).ok_or(GraphError::MissingNode)?;
+    let under = at(flag_band(node).center());
+    let mut state = interaction();
+    let marked = vec![Flag {
+        node: id,
+        level: Level::Error,
+        said: vec!["first thing", "second thing"],
+    }];
+    let event = mouse::Event::CursorMoved { position: under };
+    let messages = send_flagged(&mut state, &session, event, under, marked);
+    assert_eq!(label(&state), Some("first thing\nsecond thing"));
+    assert!(messages.is_empty());
+    // Where nothing is marked there is no band, and nothing to tell.
+    drop(moved(&mut state, &session, under));
     assert_eq!(label(&state), None);
     Ok(())
 }

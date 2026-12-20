@@ -14,6 +14,7 @@ use visual::graph::{Endpoint, Link};
 const SAMPLES: u8 = 40;
 const DOT: f32 = 3.5;
 const LABEL_SIZE: f32 = 11.0;
+const WRAP: f32 = 420.0;
 
 type Paragraph = <Renderer as text::Renderer>::Paragraph;
 
@@ -43,16 +44,25 @@ pub(in crate::graph) struct Caption {
 
 impl Caption {
     pub(in crate::graph) fn new(label: String) -> Self {
+        Self::shaped(label, f32::INFINITY, text::Wrapping::None)
+    }
+
+    /// A label of whole messages, which takes as many lines as it needs.
+    pub(in crate::graph) fn wrapped(label: String) -> Self {
+        Self::shaped(label, WRAP, text::Wrapping::Word)
+    }
+
+    fn shaped(label: String, width: f32, wrapping: text::Wrapping) -> Self {
         let paragraph = Paragraph::with_text(text::Text {
             content: label.as_str(),
-            bounds: Size::new(f32::INFINITY, f32::INFINITY),
+            bounds: Size::new(width, f32::INFINITY),
             size: LABEL_SIZE.into(),
             line_height: text::LineHeight::default(),
             font: Font::default(),
             align_x: text::Alignment::Left,
             align_y: iced::alignment::Vertical::Top,
             shaping: text::Shaping::Basic,
-            wrapping: text::Wrapping::None,
+            wrapping,
         });
         Self {
             paragraph,
@@ -66,14 +76,24 @@ impl Caption {
         &self.label
     }
 
+    /// In white, in the middle of `bounds`.
+    pub(super) fn center(&self, renderer: &mut Renderer, bounds: Rectangle) {
+        let text = self.paragraph.min_bounds();
+        let at = Point::new(
+            bounds.center_x() - text.width * 0.5,
+            bounds.center_y() - text.height * 0.5,
+        );
+        renderer.fill_paragraph(&self.paragraph, at, Color::WHITE, bounds);
+    }
+
     /// Drawn beside `point` at the same size on screen whatever the zoom.
-    fn draw(&self, renderer: &mut Renderer, camera: &Interaction, point: Point) {
+    pub(super) fn draw(&self, renderer: &mut Renderer, camera: &Interaction, point: Point) {
         let text = self.paragraph.min_bounds();
         let bounds = Rectangle {
             x: 14.0,
             y: 18.0,
             width: text.width + 1.2 * LABEL_SIZE,
-            height: LABEL_SIZE * 1.9,
+            height: text.height + 0.6 * LABEL_SIZE,
         };
         let inset = Point::new(
             bounds.x + 0.6 * LABEL_SIZE,
@@ -117,32 +137,31 @@ fn replaced(
     view.graph.replaced_by(from, to)
 }
 
-pub(super) fn draw(
+/// Trace what the pointer is over, and give the label to show beside it, which
+/// goes over everything.
+pub(super) fn draw<'a>(
     renderer: &mut Renderer,
     view: &GraphView<'_>,
-    camera: &Interaction,
+    camera: &'a Interaction,
     point: Point,
-    replacing: &Caption,
-) {
+    replacing: &'a Caption,
+) -> Option<&'a Caption> {
     match camera.active {
         Some(Gesture::Link {
             endpoint, output, ..
         }) => {
-            if let Some(link) = replaced(view, camera, endpoint, output, point) {
-                stroke(renderer, view, link, theme::colors().red);
-                replacing.draw(renderer, camera, point);
-            }
+            let link = replaced(view, camera, endpoint, output, point)?;
+            stroke(renderer, view, link, theme::colors().red);
+            Some(replacing)
         }
-        Some(_) => {}
+        Some(_) => None,
         None => {
             let hover = camera.hover.as_ref();
-            let Some(hover) = hover.filter(|hover| hover.current(view.revision)) else {
-                return;
-            };
+            let hover = hover.filter(|hover| hover.current(view.revision))?;
             for link in view.graph.edges().filter(|link| hover.traces(link)) {
                 stroke(renderer, view, link, theme::colors().accent);
             }
-            hover.caption().draw(renderer, camera, point);
+            Some(hover.caption())
         }
     }
 }

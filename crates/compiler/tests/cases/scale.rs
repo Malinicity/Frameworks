@@ -145,7 +145,8 @@ fn a_shared_value_that_would_be_written_twice_per_level_is_refused() -> Outcome 
     assert!(lines(&choices(8, false)?)? > 0);
     let fixture = choices(24, false)?;
     let refusal = compile(&Input::capture(&fixture.authoring, |_| None)?).err();
-    let refusal = refusal.ok_or("it compiled")?;
+    let told = refusal.ok_or("it compiled")?;
+    let refusal = told.all().first().ok_or("nothing was said")?;
     assert_eq!(refusal.reason, Reason::TooLarge);
     assert!(refusal.origin.is_some(), "{refusal}");
     Ok(())

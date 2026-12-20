@@ -107,7 +107,23 @@ impl Studio {
         self.status = status;
         self.run.give_up();
         self.note_end(token, ended);
-        Next::Nothing
+        self.led_to(ended)
+    }
+
+    /// Where an answer that is not kept leads: to the first error of a
+    /// compilation that fails, when the user asked for that.
+    fn led_to(&self, ended: End) -> Next {
+        let failed = matches!(ended, End::Refused | End::Failed);
+        let errors = self
+            .build
+            .lines
+            .iter()
+            .filter(|line| line.level == Level::Error);
+        let first = { errors }.find_map(|line| line.target);
+        match first.filter(|_| failed && self.prefs.jump_to_errors) {
+            Some(target) => Next::Jump(target),
+            None => Next::Nothing,
+        }
     }
 
     /// Run in the project of the editor what is not part of the chosen one:

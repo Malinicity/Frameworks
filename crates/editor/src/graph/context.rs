@@ -242,6 +242,7 @@ mod layering_tests {
             minimap: false,
             popup_open: false,
             read_only: false,
+            flags: Vec::new(),
             symbols: None,
             declared: 0,
         };

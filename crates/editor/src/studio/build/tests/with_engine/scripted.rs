@@ -71,6 +71,7 @@ fn a_project_is_built_only_with_what_its_scripts_declare_now()
         project: project.clone(),
         engine,
         profile: Profile::Debug,
+        accept_changes: false,
     };
     let made = making.run(&cancel)?;
     assert!(made.generation.is_some());
@@ -79,6 +80,7 @@ fn a_project_is_built_only_with_what_its_scripts_declare_now()
     let refused = making.run(&cancel).map(|_| ()).err();
     let refused = refused.ok_or("a stale member was built")?;
     assert!(refused.starts_with("FC0031"), "{refused}");
-    assert!(refused.ends_with("Hunter.go"), "{refused}");
+    let named = [" · Hunter.go · ", " (node ", " · Enemy.twice"];
+    assert!(named.iter().all(|part| refused.contains(part)), "{refused}");
     Ok(())
 }

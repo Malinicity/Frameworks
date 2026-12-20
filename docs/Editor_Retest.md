@@ -3191,3 +3191,124 @@ gdext was compiled again for another environment. It passed and is not used as a
 
 The deviation of §9.5 recorded in the review against `General_Language.md` (a constant text
 given to a `GString` parameter converted at each call) is closed by F16.
+
+## Three defects found making a game, and how a message leads to its node (2026-12-19)
+
+Base revision `1cea007`. A game made with Frameworks reported three defects. All work is in the
+original; the game was not touched and nothing was deployed to it.
+
+| Defect | Cause | Correction |
+|---|---|---|
+| A node that writes a negative number to a variable did not build: rustc `unused_parens` under `-D warnings`, no graph or node | A negative literal was spelled `(-520_i64)`; as the right side of an assignment the parentheses are unused | A number below zero is spelled with nothing around it: `520_i64.wrapping_neg()`, `520.0_f64.copysign(-1.0)` |
+| `editor compile` did not say where: no names for a repeated name, no graph for a counter below a stored identity, no member for FC0031, no node for FW0031 | The reason alone was printed; a line's node was only a click target | Refusals carry what they are about; without a window each line says its graph and node |
+| `editor compile` and `editor export` could not accept the scene changes a new library needs | No option | `--accept-changes` makes them and keeps the earlier values; a file that could not be read still refuses |
+
+### Reference: Unreal Engine 5.9
+
+Read in `UnrealEngine/UnrealEngine`, branch `release`, commit `57158df66100894d30bfab1ef1050c8ca62b4707`
+(`Build.version` 5.9.0). Source was read only; none was copied, and nothing of its bytecode or
+virtual machine applies here.
+
+| Path under `Engine/Source/Editor` | Observed | Decision |
+|---|---|---|
+| `UnrealEd/Private/EdGraphToken.cpp` | A message holds its node, or its node and pin; the pin is named; a node of a macro also carries the macro instance | A place names the input to blame and each use it was reached through, with its node number |
+| `UnrealEd/Private/Kismet2/CompilerResultsLog.cpp` (`AnnotateNode`) | The node is marked with the most severe of its messages | A mark on the node header (Canon §8.4, header diagnostic), read from the output lines each time: no second list |
+| `KismetCompiler/Private/KismetCompiler.cpp` (`ValidateVariableNames`) | A taken name is told with what already holds it | Each repeated name says what declares it (`variable "bird" and class "Bird"`) |
+| `UnrealEd/Private/Commandlets/CompileAllBlueprintsCommandlet.cpp` | Prints each message's text: node title and asset, no graph or node identity; saves nothing | Kept what Frameworks prints (document, graph, node number); `--accept-changes` has no counterpart there |
+
+Orchestrator (`311b31080523172f09e7e12b0a2957a994cfe9a0`, `src/script/compiler/analyzer.cpp`):
+`push_error` takes the source node and marks it; the same principle.
+
+Both differences seen at first, one error at a time and no message on the node, are closed below.
+
+### Every error at once, and the message on the node
+
+Asked by the owner after the above: both of the differences left are now modelled.
+
+| Unreal 5.9 | Frameworks |
+|---|---|
+| `KismetCompiler.cpp` goes on after an error and generates no code once there is one (`MessageLog.NumErrors`) | `compile` and the admission of documents return `Refusals`: every finding, then every function, class and graph that cannot be lowered or checked. A stage with an error is the last one; an internal fault or a program too large stops at once. Within one function the first error still ends it |
+| `SGraphNode.cpp` (`UpdateErrorInfo`): a band `ERROR!`, `WARNING!` or `NOTE` under the node, the text in its tooltip; all messages of a node joined | A band under the node beside the header mark; resting the pointer on either shows every line the output has for that node, the worst first, in the hover label pins and wires already use |
+
+
+### Warnings in the compilation, the jump to an error, and the summary
+
+Also seen in Unreal, listed for the owner, and modelled at their request. Saving on compile
+(`SaveOnCompile`, off by default there) was not asked for and is not modelled.
+
+| Unreal 5.9 | Frameworks |
+|---|---|
+| Warnings reach the compile log and annotate their nodes (`CompilerResultsLog.cpp`, `AnnotateNode`) | The warning findings of the analysis, discarded at admission before, now come with `Generated` and with `Refusals`, so they reach the output and their nodes whether or not the compilation is refused |
+| `BlueprintEditor.cpp`, `Compile`: jumps to the first node in error when `bJumpToNodeErrors` is set, which is off by default | Build menu, "Jump to Error Node", off by default, kept with the preferences; a refused or failed compile or build then opens the graph of its first error, a closed document included |
+| The log counts errors and warnings, and the compile button shows a state with warnings | The output and the command line end with "1 error · 2 warnings"; the state reads "Compiled with warnings" or "Built with warnings" |
+
+Without a window, a failed build used to leave warnings out; it now prints them, so that the
+count and the list agree.
+
+Seen in the running editor (disposable state and project), evidence in
+`artifacts/retest/diagnostics/`:
+
+- A refused compile from another graph went to the node in error, with the band, the mark and
+  `1 error · 2 warnings`; the option was still on after restarting the editor.
+- Resting on a band showed its message.
+- With no errors the state read `Compiled with warnings`, with `1 warning` and a `WARNING` band.
+
+Three defects seen there, fixed and seen again:
+
+| Defect | Cause | Correction |
+|---|---|---|
+| The message under the pointer was behind the minimap | The minimap was painted after it | The label is painted in a layer of its own, after the minimap |
+| After the jump the status read "Graph opened" instead of the refusal | Going to a graph says so | The jump keeps what the answer said |
+| A document that is not open was named by its whole path, long and with the user's name in it | `storage::display` of the path | It is named by its place in the project folder |
+
+### Two gaps seen reading the changes
+
+| Gap | Cause | Correction |
+|---|---|---|
+| A repeated name said only `"name"` for a table or a timeline, and for what is inside a structure, an enumeration, a signal, a macro or a timeline; a constant and an interface were called variable and class | `declared_as` went through part of the declarations | It goes through every declaration and what is named inside one, with the word of each kind (`visual/tests/declarations.rs`, one case for each) |
+| Thousands of findings would each be a row of the Output panel | Nothing bounded what is listed | The panel lists the first 128 lines of each level and says how many it leaves out. The count, the marks on the nodes and the command line keep every line. A mark out of view is not painted, and the words of the marks are shaped once |
+
+The search for duplicates in `Gathered::add` was not a cost: 10,000 broken nodes in four
+functions gave 10,000 errors and 10,000 warnings, admitted in 92 ms (debug build), so the
+compiler keeps all of them.
+
+### The pins of a selected node were behind its outline (reported by the owner)
+
+| Defect | Cause | Correction |
+|---|---|---|
+| On a selected node the outline ran across the pins of both sides, on an unselected one the pins were over the border | The border of a node is part of its geometry, painted before its pins. The selection outline is a quad of the layer above, so it covered the whole node, pins included | The pins of an outlined node are painted again in that layer, over the quad and under the nodes of the next level (`graph/shapes/pins.rs`) |
+| The same while the pointer held a node without moving it | The ghost of a drag was drawn at the place of the node from the press | The ghost shows once the node has moved |
+
+Seen in the running editor: the duplicate selected on top of another node, with its pins over its
+outline; and the node under it selected, with its outline and pins still covered by the one above
+(`artifacts/retest/diagnostics/pins-over-the-selection-outline.jpg` and
+`pins-under-a-covering-node.jpg`).
+
+### Checks and sandbox, final tree (2026-12-19)
+
+Revision: the uncommitted working tree on `1cea007`.
+
+**In the original.** `cargo fmt --all -- --check`, `cargo xtask visual`, `cargo lint`,
+`cargo test --locked --workspace` (1,332 passed, 0 failed, 8 ignored), `cargo xtask export`,
+`cargo build --locked -p editor`, `git diff --check` and the four catalog tests with the engine
+passed (`artifacts/retest/diagnostics/checks.txt`).
+
+**In the sandbox.** The simulation of the redeploy listed no file to remove; the copy was
+redeployed, its `crates` are identical to the original and its editor was built. The cases ran in
+small projects and in a copy of the game, both outside the sandbox, with that editor and without a
+window. The game of the sandbox kept its `git status` and the SHA-256 over its addons.
+
+| Tried | Seen |
+|---|---|
+| Numbers below zero written by a node, wired and typed on it, `i64` and `f64` | **PASS**: the library builds |
+| Two functions in error and one unreachable node | **PASS**: the three with document, function and node, then `2 errors · 1 warning`, exit 1 |
+| A variable and a function with one name | **PASS**: `(function "drop" and variable "drop")`, exit 1 |
+| An exported property renamed, a scene holding its old name | **PASS**: without `--accept-changes` refused, naming the scene, which was left as it was; with it the scene says the new name and the earlier text is kept |
+| `combat.fwdoc` in a copy of the game, compiled, and its combat check | **PASS**: `blow(50)=150.0`, 42 ok and the same five lines as before |
+| Export of that copy, debug and release, and both games run | **PASS**: both print `blow(50)=150.0` |
+
+Evidence: `artifacts/retest/diagnostics/sandbox-*.txt`.
+
+**Not tried.** The marks, the jump, the hover text and the pins were seen in the editor of the
+original only. The ghost of a drag was not exercised by dragging. Flappy_Bird was not touched and
+has no new deployment.

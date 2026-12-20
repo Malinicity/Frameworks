@@ -2,14 +2,14 @@
 //! and what is emitted without a check (ADR decisions 1 to 4).
 
 use super::support::{Fixture, Function, Made, Outcome, port};
-use compiler::{Generated, Input, Origin, Reason, Refusal, compile};
+use compiler::{Generated, Input, Origin, Reason, Refusals, compile};
 use visual::graph::{Float, Kind, Literal, NodeId, Pin};
 
 fn int(name: &str) -> visual::authoring::PortDraft {
     port(name, Literal::Integer(0))
 }
 
-fn compiled(fixture: &Fixture) -> Made<Result<Generated, Refusal>> {
+fn compiled(fixture: &Fixture) -> Made<Result<Generated, Refusals>> {
     let input = Input::capture(&fixture.authoring, |_| None)?;
     Ok(compile(&input))
 }
@@ -102,8 +102,9 @@ impl Body {
     }
 }
 
-fn refusal_at(result: Made<Result<Generated, Refusal>>) -> Made<(Reason, Option<Origin>)> {
-    let refusal = result?.err().ok_or("it compiled")?;
+fn refusal_at(result: Made<Result<Generated, Refusals>>) -> Made<(Reason, Option<Origin>)> {
+    let told = result?.err().ok_or("it compiled")?;
+    let refusal = told.all().first().ok_or("nothing was said")?.clone();
     Ok((refusal.reason, refusal.origin))
 }
 
@@ -434,7 +435,7 @@ fn an_input_takes_the_value_written_in_its_node() -> Outcome {
         given.map_err(visual::graph::GraphError::message)?;
     }
     body.returns(add)?;
-    let generated = compiled(&body.fixture)?.map_err(|refusal| refusal.reason.message())?;
+    let generated = compiled(&body.fixture)??;
     let text = functions(&generated)?;
     assert!(text.contains("4021") && text.contains("17"), "{text}");
     Ok(())

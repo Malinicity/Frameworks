@@ -1,7 +1,7 @@
 //! All the documents of a project as one program.
 
 use super::support::{Fixture, Made, Outcome};
-use compiler::{Generated, Input, Origin, Reason, Refusal, compile};
+use compiler::{Generated, Input, Origin, Reason, Refusals, compile};
 use visual::authoring::{Authoring, Refactor};
 use visual::graph::SymbolId;
 use visual::semantic::Settings;
@@ -26,7 +26,7 @@ fn configure(fixture: &mut Fixture, name: Option<&str>, excluded: bool) -> Outco
     Ok(())
 }
 
-fn built(parts: &[&Fixture]) -> Result<Generated, Refusal> {
+fn built(parts: &[&Fixture]) -> Result<Generated, Refusals> {
     let documents = parts.iter().map(|part| &part.authoring);
     compile(&Input::project(documents)?)
 }
@@ -93,7 +93,9 @@ fn documents_that_refer_to_each_other_build_together() -> Outcome {
     }
     let alone = Input::project([&one.authoring, &two.authoring]);
     assert_eq!(
-        alone.err().map(|found| found.reason),
+        alone
+            .err()
+            .and_then(|told| told.all().first().map(|found| found.reason)),
         Some(Reason::MissingDocument)
     );
     Ok(())
@@ -108,7 +110,8 @@ fn an_excluded_document_is_left_out_unless_another_needs_it() -> Outcome {
     assert_eq!(built(&[&one, &two])?.documents, [1]);
     let mut needs = part(3, Some("Third"))?;
     import(&mut needs, &two.authoring, class, "Villain")?;
-    let refused = built(&[&one, &two, &needs]).err().ok_or("admitted")?;
+    let told = built(&[&one, &two, &needs]).err().ok_or("admitted")?;
+    let refused = told.all().first().ok_or("nothing was said")?.clone();
     assert_eq!(refused.reason, Reason::ExcludedDocument);
     assert_eq!(refused.origin.map(|at| at.document()), Some(3));
     Ok(())
@@ -117,13 +120,16 @@ fn an_excluded_document_is_left_out_unless_another_needs_it() -> Outcome {
 #[test]
 fn two_of_one_name_or_one_identity_are_refused_with_both_places() -> Outcome {
     let refused = built(&[&part(1, None)?, &part(2, None)?]);
-    let refused = refused.err().ok_or("admitted")?;
+    let told = refused.err().ok_or("admitted")?;
+    let refused = told.all().first().ok_or("nothing was said")?.clone();
     let places = [refused.origin, refused.others.first().cloned()];
     let places = places.map(|held| held.as_ref().map(Origin::document));
     assert_eq!(places, [Some(2), Some(1)]);
     let refused = built(&[&part(7, Some("First"))?, &part(7, Some("Second"))?]);
     assert_eq!(
-        refused.err().map(|found| found.reason),
+        refused
+            .err()
+            .and_then(|told| told.all().first().map(|found| found.reason)),
         Some(Reason::RepeatedDocument)
     );
     Ok(())

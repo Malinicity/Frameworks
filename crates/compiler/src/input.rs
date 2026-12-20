@@ -7,7 +7,7 @@
 //! executed, and the documents are only read.
 
 use crate::origin::Origin;
-use crate::refusal::{Reason, Refusal, Unsupported};
+use crate::refusal::{Gathered, Reason, Refusal, Refusals, Unsupported, Warning};
 use visual::authoring::{Authoring, Code, Drift, MAX_DOCUMENTS, Severity};
 use visual::catalog::{Availability, Catalog};
 use visual::document::DocumentId;
@@ -22,6 +22,8 @@ pub struct Input<'a> {
     engine: Option<&'a Catalog>,
     /// Whether they are the tools of the editor, and not the game.
     tools: bool,
+    /// What the analysis says of them that does not stop the compilation.
+    warnings: Vec<Warning>,
 }
 
 impl<'a> Input<'a> {
@@ -31,7 +33,7 @@ impl<'a> Input<'a> {
     pub fn capture(
         main: &'a Authoring,
         open: impl Fn(DocumentId) -> Option<&'a Authoring>,
-    ) -> Result<Self, Refusal> {
+    ) -> Result<Self, Refusals> {
         Self::gathered(Vec::from([main]), 1, open)
     }
 
@@ -40,7 +42,7 @@ impl<'a> Input<'a> {
         mut documents: Vec<&'a Authoring>,
         shown: usize,
         open: impl Fn(DocumentId) -> Option<&'a Authoring>,
-    ) -> Result<Self, Refusal> {
+    ) -> Result<Self, Refusals> {
         let mut next = 0;
         while let Some(current) = documents.get(next).copied() {
             next += 1;
@@ -49,10 +51,10 @@ impl<'a> Input<'a> {
                     continue;
                 }
                 let Some(found) = open(id) else {
-                    return Err(missing(Reason::MissingDocument, current));
+                    return Err(missing(Reason::MissingDocument, current).into());
                 };
                 if documents.len() == MAX_DOCUMENTS {
-                    return Err(Refusal::new(Reason::TooLarge));
+                    return Err(Refusal::new(Reason::TooLarge).into());
                 }
                 documents.push(found);
             }
@@ -65,12 +67,12 @@ impl<'a> Input<'a> {
 
     /// Every document of a project, in whatever order they were found. Those
     /// marked as excluded are left out.
-    pub fn project(documents: impl IntoIterator<Item = &'a Authoring>) -> Result<Self, Refusal> {
+    pub fn project(documents: impl IntoIterator<Item = &'a Authoring>) -> Result<Self, Refusals> {
         let mut all: Vec<&'a Authoring> = documents.into_iter().collect();
         all.sort_by_key(|document| document.id().number());
         let twice = all.iter().zip(all.iter().skip(1));
         if let Some((same, _)) = { twice }.find(|(a, b)| a.id() == b.id()) {
-            return Err(missing(Reason::RepeatedDocument, same));
+            return Err(missing(Reason::RepeatedDocument, same).into());
         }
         let (excluded, held): (Vec<_>, Vec<_>) = all
             .into_iter()
@@ -78,12 +80,12 @@ impl<'a> Input<'a> {
         let tool = |id| held.iter().find(|other| other.id() == id && is_tool(other));
         for document in held.iter().filter(|document| !is_tool(document)) {
             if let Some(tool) = { document.symbols().documents() }.find_map(tool) {
-                return Err(leaves(Unsupported::EditorOnly, document, tool.id()));
+                return Err(leaves(Unsupported::EditorOnly, document, tool.id()).into());
             }
         }
         let held: Vec<_> = held.into_iter().filter(|held| !is_tool(held)).collect();
         if held.len() > MAX_DOCUMENTS {
-            return Err(Refusal::new(Reason::TooLarge));
+            return Err(Refusal::new(Reason::TooLarge).into());
         }
         for document in &held {
             for needed in document.symbols().documents() {
@@ -95,7 +97,7 @@ impl<'a> Input<'a> {
                     } else {
                         Reason::MissingDocument
                     };
-                    return Err(missing(reason, document));
+                    return Err(missing(reason, document).into());
                 }
             }
         }
@@ -107,7 +109,7 @@ impl<'a> Input<'a> {
     /// any, with the documents they take functions and types from.
     pub fn tools(
         documents: impl IntoIterator<Item = &'a Authoring>,
-    ) -> Option<Result<Self, Refusal>> {
+    ) -> Option<Result<Self, Refusals>> {
         let mut all: Vec<&'a Authoring> = documents.into_iter().collect();
         all.sort_by_key(|document| document.id().number());
         all.retain(|held| !held.symbols().settings.excluded);
@@ -127,7 +129,7 @@ impl<'a> Input<'a> {
     /// The same, when every member of the engine a node uses is as `catalog`,
     /// of the engine it will be built with, states it. What scripts declare is
     /// found while the game runs, and changes with the project.
-    pub fn agreeing(self, catalog: &Catalog) -> Result<Self, Refusal> {
+    pub fn agreeing(self, catalog: &Catalog) -> Result<Self, Refusals> {
         self.agreeing_with(catalog, false)
     }
 
@@ -140,11 +142,12 @@ impl<'a> Input<'a> {
 
     /// [`Input::agreeing`], where `catalog` also says what the scripts of the
     /// project declare now.
-    pub fn agreeing_project(self, catalog: &Catalog) -> Result<Self, Refusal> {
+    pub fn agreeing_project(self, catalog: &Catalog) -> Result<Self, Refusals> {
         self.agreeing_with(catalog, true)
     }
 
-    fn agreeing_with(self, catalog: &Catalog, project: bool) -> Result<Self, Refusal> {
+    fn agreeing_with(self, catalog: &Catalog, project: bool) -> Result<Self, Refusals> {
+        let mut found = Gathered::default();
         for document in self.documents() {
             let symbols = document.symbols();
             for (owner, origin) in relied(document).filter(|_| project) {
@@ -160,7 +163,7 @@ impl<'a> Input<'a> {
                     }
                     Some(_) => continue,
                 };
-                return Err(Refusal::at(reason, origin));
+                found.add(Refusal::at(reason, origin).and([named(document, owner.id)]));
             }
             for (id, drift) in document.drifted(catalog) {
                 let owner = symbols.native_member(id).map(|(native, _)| &native.sort);
@@ -174,13 +177,14 @@ impl<'a> Input<'a> {
                     Drift::Changed(_) => Reason::NativeChanged,
                     Drift::Gone => Reason::NativeGone,
                 };
-                return Err(Refusal::at(reason, origin));
+                found.add(Refusal::at(reason, origin).and([named(document, id)]));
             }
         }
+        found.finish().map_err(|told| told.with(&self.warnings))?;
         Ok(self)
     }
 
-    fn admitted(documents: Vec<&'a Authoring>, shown: usize) -> Result<Self, Refusal> {
+    fn admitted(documents: Vec<&'a Authoring>, shown: usize) -> Result<Self, Refusals> {
         let tools = documents.first().is_some_and(|first| is_tool(first));
         for document in documents.iter().filter(|held| is_tool(held) != tools) {
             let game = tools && !document.symbols().classes.is_empty();
@@ -193,21 +197,21 @@ impl<'a> Input<'a> {
                 let needs =
                     |held: &&&Authoring| held.symbols().documents().any(|id| id == document.id());
                 let user = documents.iter().find(needs).map_or(*document, |held| *held);
-                return Err(leaves(why, user, document.id()));
+                return Err(leaves(why, user, document.id()).into());
             }
         }
-        let input = Self {
+        let mut input = Self {
             documents,
             shown,
             engine: None,
             tools,
+            warnings: Vec::new(),
         };
+        let mut wrong = Gathered::default();
+        let mut warned = Vec::new();
         for document in input.documents() {
             for found in document.diagnostics_with(|id| input.document(id)) {
                 let stale = found.code == Code::StaleImport;
-                if found.code.severity() != Severity::Error && !stale {
-                    continue;
-                }
                 let origin = match (found.node, found.symbol) {
                     (Some(node), _) => Origin::node(document.id(), found.graph, node, &[]),
                     (None, Some(symbol)) => Origin::declaration(document.id(), symbol),
@@ -215,13 +219,22 @@ impl<'a> Input<'a> {
                 };
                 let reason = if stale {
                     Reason::StaleInterface
-                } else {
+                } else if found.code.severity() == Severity::Error {
                     Reason::Finding(found.code)
+                } else {
+                    warned.push(Warning::found(found.code, origin));
+                    continue;
                 };
-                return Err(Refusal::at(reason, origin));
+                wrong.add(Refusal::at(reason, origin));
             }
         }
+        wrong.finish().map_err(|told| told.with(&warned))?;
+        input.warnings = warned;
         Ok(input)
+    }
+
+    pub(crate) fn warnings(&self) -> &[Warning] {
+        &self.warnings
     }
 
     /// The documents, those that show their functions first.
@@ -264,6 +277,11 @@ impl<'a> Input<'a> {
 
 /// What of `document` uses its member `id`: a node, or the function that takes
 /// its place.
+/// Where a member or a class of the engine is stated, to say which it is.
+fn named(document: &Authoring, id: SymbolId) -> Origin {
+    Origin::declaration(document.id(), id)
+}
+
 fn user(document: &Authoring, id: SymbolId) -> Option<Origin> {
     let mut found = document.graphs().filter_map(|(graph, _)| {
         let nodes = document.session(graph)?.graph().nodes();

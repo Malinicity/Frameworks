@@ -18,6 +18,7 @@ pub use semantics::describe;
 pub(crate) use shapes::tint;
 
 use crate::studio::{GraphTab, Message};
+use builder::Level;
 use iced::advanced::widget::{Id, Operation, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, renderer};
 use iced::{Element, Event, Length, Rectangle, Renderer, Size, Theme, mouse};
@@ -63,6 +64,14 @@ pub struct CameraRequest {
     pub action: CameraAction,
 }
 
+/// What the output says of one node, read from its lines as they are.
+pub struct Flag<'a> {
+    pub node: NodeId,
+    /// The worst of them.
+    pub level: Level,
+    pub said: Vec<&'a str>,
+}
+
 pub struct GraphView<'a> {
     pub graph: &'a Graph,
     pub tab: GraphTab,
@@ -80,6 +89,8 @@ pub struct GraphView<'a> {
     /// Only looked at: it pans and zooms, and nothing on it is chosen or
     /// changed.
     pub read_only: bool,
+    /// The nodes the output says something about, and what it says.
+    pub flags: Vec<Flag<'a>>,
 }
 
 #[derive(Default)]

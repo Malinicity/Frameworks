@@ -161,6 +161,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Cancel Build", "", Some(C::CancelBuild)),
             D,
             A("Show Generated Rust", "", Some(C::Dock(DockTab::Source))),
+            A("Jump to Error Node", "", Some(C::JumpToErrors)),
             A("Build Settings…", "", None),
         ],
         Menu::Debug => &[

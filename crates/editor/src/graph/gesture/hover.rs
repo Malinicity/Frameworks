@@ -4,16 +4,20 @@
 use super::super::context::hit_wire;
 use super::super::geometry::{NodeHit, hit_node};
 use super::{GraphView, Interaction};
+use crate::graph::geometry::{flag_band, flag_mark};
 use crate::graph::paint::trace::Caption;
 use crate::studio::Message;
 use iced::Point;
 use iced::advanced::Shell;
-use visual::graph::{Endpoint, Graph, Link, Revision};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use visual::graph::{Endpoint, Link, NodeId, Revision};
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub enum Target {
     Pin(Endpoint, bool),
     Wire(Link),
+    /// What the output says of a node, and a stamp of it.
+    Flag(NodeId, u64),
 }
 
 pub struct Hover {
@@ -34,6 +38,7 @@ impl Hover {
             Target::Pin(endpoint, true) => link.from == endpoint,
             Target::Pin(endpoint, false) => link.to == endpoint,
             Target::Wire(held) => link.id == held.id,
+            Target::Flag(..) => false,
         }
     }
 
@@ -42,7 +47,8 @@ impl Hover {
     }
 }
 
-fn describe(graph: &Graph, target: Target) -> Option<String> {
+fn describe(view: &GraphView<'_>, target: Target) -> Option<String> {
+    let graph = view.graph;
     let parts = match target {
         Target::Pin(endpoint, output) => {
             let node = graph.node(endpoint.node)?;
@@ -59,8 +65,26 @@ fn describe(graph: &Graph, target: Target) -> Option<String> {
             let from = graph.node(link.from.node)?.title();
             [from, " → ", graph.node(link.to.node)?.title(), ""]
         }
+        Target::Flag(id, _) => {
+            let flag = view.flags.iter().find(|flag| flag.node == id)?;
+            return Some(flag.said.join("\n"));
+        }
     };
     Some(parts.concat())
+}
+
+/// The node whose band or mark is at `point`, with a stamp of what is said of
+/// it: what is shown changes when that does, not only when the node does.
+fn flagged(view: &GraphView<'_>, point: Point) -> Option<Target> {
+    view.flags.iter().rev().find_map(|flag| {
+        let node = view.graph.node(flag.node)?;
+        let over = flag_band(node).contains(point) || flag_mark(node).contains(point);
+        over.then(|| {
+            let mut stamp = DefaultHasher::new();
+            flag.said.hash(&mut stamp);
+            Target::Flag(flag.node, stamp.finish())
+        })
+    })
 }
 
 /// Follow the pointer to `point`, and ask for a redraw only when what it is
@@ -73,11 +97,11 @@ pub(super) fn track(
     shell: &mut Shell<'_, Message>,
 ) {
     let target = point.filter(|_| !view.popup_open).and_then(|point| {
-        match hit_node(view.graph, point, radius) {
+        flagged(view, point).or_else(|| match hit_node(view.graph, point, radius) {
             Some(NodeHit::Pin(endpoint, output)) => Some(Target::Pin(endpoint, output)),
             Some(NodeHit::Body(_)) => None,
             None => hit_wire(view.graph, point, radius).map(Target::Wire),
-        }
+        })
     });
     let held = state.hover.as_ref();
     let held = held.filter(|hover| hover.current(view.revision));
@@ -88,7 +112,10 @@ pub(super) fn track(
         Some(Hover {
             target,
             revision: view.revision,
-            caption: Caption::new(describe(view.graph, target)?),
+            caption: match target {
+                Target::Flag(..) => Caption::wrapped(describe(view, target)?),
+                Target::Pin(..) | Target::Wire(_) => Caption::new(describe(view, target)?),
+            },
         })
     });
     shell.request_redraw();

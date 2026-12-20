@@ -290,6 +290,96 @@ impl std::fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
+/// Every reason one compilation was refused, in the order they were found.
+/// Never empty. With them, what the author should look at besides.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Refusals {
+    errors: Vec<Refusal>,
+    warnings: Vec<Warning>,
+}
+
+impl Refusals {
+    pub fn all(&self) -> &[Refusal] {
+        &self.errors
+    }
+
+    pub fn warnings(&self) -> &[Warning] {
+        &self.warnings
+    }
+
+    /// The same, saying `warnings` too.
+    pub(crate) fn with(mut self, warnings: &[Warning]) -> Self {
+        self.warnings.extend_from_slice(warnings);
+        self
+    }
+}
+
+impl From<Refusal> for Refusals {
+    fn from(one: Refusal) -> Self {
+        Self {
+            errors: Vec::from([one]),
+            warnings: Vec::new(),
+        }
+    }
+}
+
+impl std::fmt::Display for Refusals {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for (at, refusal) in self.errors.iter().enumerate() {
+            if at > 0 {
+                formatter.write_str("\n")?;
+            }
+            std::fmt::Display::fmt(refusal, formatter)?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for Refusals {}
+
+/// What a stage finds while it goes on, so that one compilation tells all it
+/// can. A stage that found something is the last one.
+#[derive(Default)]
+pub(crate) struct Gathered(Vec<Refusal>);
+
+impl Gathered {
+    /// Keep `refusal`, unless it was already found: a body is read once for
+    /// each class that has it.
+    pub fn add(&mut self, refusal: Refusal) {
+        if !self.0.contains(&refusal) {
+            self.0.push(refusal);
+        }
+    }
+
+    /// What `done` gave. A refusal is kept and the stage goes on, except one
+    /// that leaves nothing else to be checked.
+    pub fn keep<T>(&mut self, done: Result<T, Refusal>) -> Result<Option<T>, Refusals> {
+        match done {
+            Ok(value) => Ok(Some(value)),
+            Err(refusal) => {
+                let stops = matches!(refusal.reason, Reason::Internal(_) | Reason::TooLarge);
+                self.add(refusal);
+                if stops {
+                    self.finish()?;
+                }
+                Ok(None)
+            }
+        }
+    }
+
+    /// Whether the stage may be followed by the next.
+    pub fn finish(&mut self) -> Result<(), Refusals> {
+        if self.0.is_empty() {
+            Ok(())
+        } else {
+            Err(Refusals {
+                errors: std::mem::take(&mut self.0),
+                warnings: Vec::new(),
+            })
+        }
+    }
+}
+
 /// Something the compiler accepts and the author should look at.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Warning {
@@ -299,6 +389,15 @@ pub struct Warning {
 }
 
 impl Warning {
+    /// What the analysis of a document found that does not stop it.
+    pub(crate) fn found(code: visual::authoring::Code, origin: Origin) -> Self {
+        Self {
+            id: code.id(),
+            message: code.message(),
+            origin,
+        }
+    }
+
     /// An operation on constants that faults whenever a side that is not
     /// certain to run does evaluate it.
     pub(crate) fn may_always_fault(origin: Origin) -> Self {

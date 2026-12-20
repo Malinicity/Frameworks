@@ -1,0 +1,27 @@
+== neg
+FC0011: A variable of the document has no instance to live in. Move it to a class, or make it a constant by reading it only. · neg.fwdoc · drop · Set lift (node 1)
+1 error
+exit=1
+== scenes: first library
+The project has generation 1
+exit=0
+== scenes: renamed, not accepted
+Scenes of the project use something this library changes. Build the project in the editor, which shows what would change and asks, or pass --accept-changes to make those changes. They are:
+res://main.tscn · . · speed = 42
+exit=1
+[gd_scene format=3]
+
+[node name="Main" type="Hero"]
+speed = 42
+== scenes: renamed, accepted
+Changed: res://main.tscn · . · speed = 42
+What the scenes said before is kept in C:/Users/user/AppData/Local/Temp/claude/s/396816802862/scratchpad/sandbox/state-cases\migrations\7818080897029877450
+The project has generation 2
+exit=0
+[gd_scene format=3]
+
+[node name="Main" type="Hero"]
+pace = 42
+== neg: the class with numbers below zero
+The project has generation 3
+exit=0

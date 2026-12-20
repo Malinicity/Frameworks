@@ -1,0 +1,152 @@
+//! What a project that cannot be built says of its documents, where there is
+//! no window to lead to a node.
+
+use super::Outcome;
+use crate::studio::build::place::{located, parts_of, place};
+use crate::studio::build::project::Folder;
+use crate::studio::build::target::flags;
+use crate::studio::build::{Level, Line, Target, summary};
+use compiler::{Origin, Use};
+use std::fs;
+use std::sync::atomic::AtomicBool;
+use visual::authoring::{Authoring, Refactor};
+use visual::document::{DocumentId, GraphId, encode};
+use visual::graph::{DataType, Kind, NodeId, Pin, Position, SymbolId};
+use visual::semantic::Scope;
+
+fn declared(authoring: &mut Authoring, refactor: &Refactor) -> Result<SymbolId, &'static str> {
+    let plan = authoring.plan(refactor).map_err(|error| error.message())?;
+    let done = authoring.commit(plan).map_err(|error| error.message())?;
+    done.symbol.ok_or("nothing was declared")
+}
+
+/// A saved document with a class `Bird`, a variable `puffin` and two nodes, and
+/// those nodes.
+fn saved() -> Result<(String, NodeId, NodeId), &'static str> {
+    let id = DocumentId::new(0x51);
+    let mut authoring = Authoring::new(id, []).map_err(|error| error.message())?;
+    let made = authoring.create_graph("Main");
+    made.map_err(|error| error.message())?;
+    let class = declared(&mut authoring, &Refactor::CreateClass)?;
+    let name = "Bird".into();
+    declared(&mut authoring, &Refactor::Rename { id: class, name })?;
+    let kind = Refactor::CreateVariable {
+        scope: Scope::Member,
+        ty: DataType::Integer,
+    };
+    let id = declared(&mut authoring, &kind)?;
+    let name = "puffin".into();
+    declared(&mut authoring, &Refactor::RenameVariable { id, name })?;
+    let main = GraphId::new(0);
+    let kind = Kind::Literal(DataType::Integer);
+    let placed = authoring.place(main, kind, Position::new(0, 0));
+    let node = placed.map_err(|error| error.message())?;
+    let node = node.ok_or("nothing was placed")?;
+    let second = authoring.place(main, Kind::AddInteger, Position::new(300, 0));
+    let second = second.map_err(|error| error.message())?;
+    let second = second.ok_or("nothing was placed")?;
+    let held = authoring.snapshot().map_err(|_| "it did not save")?;
+    let text = encode(&held).map_err(|_| "it did not encode")?;
+    Ok((text, node, second))
+}
+
+#[test]
+fn a_document_of_the_project_that_cannot_be_read_says_what_in_it_is_wrong() -> Outcome {
+    let root = std::env::temp_dir().join("frameworks-refused-document");
+    fs::create_dir_all(&root).map_err(|_| "no folder")?;
+    let text = saved()?.0.replace("puffin", "bird");
+    fs::write(root.join("game.fwdoc"), text).map_err(|_| "not written")?;
+    let folder = Folder::of(&root).ok_or("no folder")?;
+    let said = folder.closed(&[], &AtomicBool::new(false)).err();
+    let said = said.ok_or("it was read")?;
+    assert!(said.contains("game.fwdoc: "), "{said}");
+    assert!(
+        said.ends_with("(variable \"bird\" and class \"Bird\")"),
+        "{said}"
+    );
+    fs::remove_dir_all(&root).map_err(|_| "not removed")
+}
+
+/// What rustc says of generated code has no place in it: without a window the
+/// graph and the node are written before it.
+#[test]
+fn a_line_that_leads_to_a_node_says_which_where_nothing_can_be_clicked() -> Outcome {
+    let root = std::env::temp_dir().join("frameworks-located-line");
+    fs::create_dir_all(&root).map_err(|_| "no folder")?;
+    let (text, node, _) = saved()?;
+    fs::write(root.join("game.fwdoc"), text).map_err(|_| "not written")?;
+    let folder = Folder::of(&root).ok_or("no folder")?;
+    let line = Line {
+        level: Level::Error,
+        text: String::from("error: broken"),
+        target: Some(Target::Node {
+            document: 0x51,
+            graph: GraphId::new(0),
+            node,
+        }),
+    };
+    let told = located(&folder, vec![line], &AtomicBool::new(false));
+    let said = told.first().ok_or("nothing was said")?;
+    let place = "game.fwdoc · Main · ";
+    assert!(said.text.contains(place), "{}", said.text);
+    assert!(
+        said.text.ends_with(" (node 0)\nerror: broken"),
+        "{}",
+        said.text
+    );
+    fs::remove_dir_all(&root).map_err(|_| "not removed")
+}
+
+/// A node of a collapsed graph is told with the use that reached it, and with
+/// the input that is to blame.
+#[test]
+fn a_place_names_the_use_it_was_reached_through_and_the_input() -> Outcome {
+    let root = std::env::temp_dir().join("frameworks-reached-place");
+    fs::create_dir_all(&root).map_err(|_| "no folder")?;
+    let (text, value, sum) = saved()?;
+    fs::write(root.join("game.fwdoc"), text).map_err(|_| "not written")?;
+    let folder = Folder::of(&root).ok_or("no folder")?;
+    let main = GraphId::new(0);
+    let through = [Use {
+        graph: main,
+        node: value,
+    }];
+    let origin = Origin::node(DocumentId::new(0x51), main, sum, &through);
+    let parts = parts_of(&folder, &AtomicBool::new(false)).ok_or("it was not read")?;
+    let told = place(&parts, &origin.input(Pin::Left));
+    assert!(told.contains("game.fwdoc · Main · "), "{told}");
+    assert!(told.contains(" (node 0) · Main · "), "{told}");
+    assert!(told.ends_with(" (node 1) · input A"), "{told}");
+    fs::remove_dir_all(&root).map_err(|_| "not removed")
+}
+
+/// What marks a node is read from the output, so the two cannot disagree.
+#[test]
+fn a_node_is_marked_with_the_worst_of_what_the_output_says_of_it() -> Outcome {
+    let (first, second) = (GraphId::new(0), GraphId::new(1));
+    let (_, one, two) = saved()?;
+    let line = |level, document, graph, node| Line {
+        level,
+        text: String::new(),
+        target: Some(Target::Node {
+            document,
+            graph,
+            node,
+        }),
+    };
+    let said = [
+        line(Level::Warning, 0x51, first, one),
+        line(Level::Error, 0x51, first, one),
+        line(Level::Note, 0x51, first, one),
+        line(Level::Warning, 0x51, first, two),
+        line(Level::Error, 0x52, first, two),
+        line(Level::Error, 0x51, second, two),
+    ];
+    let marked: Vec<_> = flags(&said, 0x51, first)
+        .into_iter()
+        .map(|flag| (flag.node, flag.level, flag.said.len()))
+        .collect();
+    assert_eq!(marked, [(one, Level::Error, 3), (two, Level::Warning, 1)]);
+    assert_eq!(summary(&said).as_deref(), Some("3 errors · 2 warnings"));
+    Ok(())
+}

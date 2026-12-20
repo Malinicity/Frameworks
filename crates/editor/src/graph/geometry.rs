@@ -338,3 +338,25 @@ mod tests {
 
 #[cfg(test)]
 mod declared;
+
+/// The band under a node the output says something about.
+pub fn flag_band(node: &Node) -> Rectangle {
+    let body = bounds(node);
+    Rectangle {
+        x: body.x,
+        y: body.y + body.height + 2.0,
+        width: body.width,
+        height: 16.0,
+    }
+}
+
+/// The mark on the header of that node.
+pub fn flag_mark(node: &Node) -> Rectangle {
+    let body = bounds(node);
+    Rectangle {
+        x: body.x + body.width - 11.0,
+        y: body.y - 7.0,
+        width: 18.0,
+        height: 18.0,
+    }
+}

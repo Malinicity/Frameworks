@@ -19,6 +19,7 @@ fn everything_the_user_chose_comes_back() -> Outcome {
     let file = folder("round-trip")?.join("preferences.txt");
     let chosen = Preferences {
         contrast: Contrast::High,
+        jump_to_errors: true,
         engine: Some(PathBuf::from(r"C:\Games\Godot 4.8\godot.exe")),
         project: Some(PathBuf::from(r"D:\Mis proyectos\Ñandú")),
         trusted: vec![PathBuf::from(r"D:\Mis proyectos\Ñandú")],

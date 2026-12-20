@@ -1,15 +1,14 @@
 //! From the documents of a request to the program they make.
 
-use super::Line;
 use super::notes::notes;
+use super::place::place;
 use super::project::{Closed, Folder};
 use super::script_sources::Sources;
 use super::target::target_of;
 use super::worker::{Finished, Native};
-use crate::storage;
-use crate::studio::declare::full_name;
+use super::{Level, Line};
 use crate::studio::reference::{self, Shared};
-use compiler::{Generated, Input, Origin, Refusal, compile};
+use compiler::{Generated, Input, Refusals, Warning, compile};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -52,10 +51,10 @@ struct Inspected {
 }
 
 /// One document that takes part, and what to call it.
-struct Part {
+pub(super) struct Part {
     key: Option<u64>,
-    name: String,
-    authoring: Authoring,
+    pub(super) name: String,
+    pub(super) authoring: Authoring,
 }
 
 /// What it made of them, and the files it read.
@@ -77,50 +76,58 @@ fn failed(text: String) -> Box<Finished> {
     Box::new(Finished::failed(text, None))
 }
 
-fn part(key: Option<u64>, name: String, data: &DocumentData) -> Result<Part, Box<Finished>> {
+pub(super) fn part(
+    key: Option<u64>,
+    name: String,
+    data: &DocumentData,
+) -> Result<Part, Box<Finished>> {
     match Authoring::restore(data) {
         Ok(authoring) => Ok(Part {
             key,
             name,
             authoring,
         }),
-        Err(error) => Err(failed([&name, ": ", error.message()].concat())),
+        Err(error) => {
+            let mut text = [&name, ": ", error.message()].concat();
+            if let Some(about) = data.about(error) {
+                text.extend([" (", &about, ")"]);
+            }
+            Err(failed(text))
+        }
     }
 }
 
-/// Where `origin` is, in the author's words.
-fn place(parts: &[Part], origin: &Origin) -> String {
-    let same = |part: &&Part| part.authoring.id().number() == origin.document();
-    let mut held = parts.iter().filter(same);
-    let Some(part) = held.next() else {
-        return String::new();
-    };
-    let mut text = [" · ", &part.name].concat();
-    for other in held {
-        text.extend([" and ", &other.name]);
+/// A line for each reason, in the order found: each leads to its own node.
+/// What the compiler accepts and the author should look at, as a line.
+pub(super) fn warned(warning: &Warning) -> Line {
+    Line {
+        level: Level::Warning,
+        text: [warning.id, ": ", warning.message].concat(),
+        target: target_of(&warning.origin),
     }
-    // The bodies it was used through come first, as the author reads them.
-    if let Origin::Node { graph, through, .. } = origin {
-        let graphs = through.iter().map(|used| used.graph).chain([*graph]);
-        let names = graphs.filter_map(|graph| part.authoring.name(graph));
-        text.extend(names.flat_map(|name| [" · ", name]));
-    }
-    if let Origin::Declaration { symbol, .. } = origin
-        && let Some(name) = full_name(&part.authoring, *symbol)
-    {
-        text.extend([" · ", &name]);
-    }
-    text
 }
 
-fn refused(parts: &[Part], refusal: &Refusal) -> Box<Finished> {
-    let mut text = refusal.to_string();
-    let places = refusal.origin.iter().chain(&refusal.others);
-    text.extend(places.map(|origin| place(parts, origin)));
-    let target = refusal.origin.as_ref().and_then(target_of);
+fn refused(parts: &[Part], refusals: &Refusals) -> Box<Finished> {
+    let lines = refusals.all().iter().map(|refusal| {
+        let mut text = refusal.to_string();
+        let places = refusal.origin.iter().chain(&refusal.others);
+        text.extend(places.map(|origin| place(parts, origin)));
+        let target = refusal.origin.as_ref().and_then(target_of);
+        Line {
+            level: Level::Error,
+            text,
+            target,
+        }
+    });
+    let warnings = refusals.warnings().iter().map(|warning| {
+        let mut line = warned(warning);
+        line.text.push_str(&place(parts, &warning.origin));
+        line
+    });
     Box::new(Finished {
         refused: true,
-        ..Finished::failed(text, target)
+        lines: lines.chain(warnings).collect(),
+        ..Finished::default()
     })
 }
 
@@ -181,7 +188,7 @@ impl Asked {
         let mut closed = Vec::new();
         if let Some(folder) = self.folder.as_ref().filter(|_| self.whole) {
             for (held, data) in folder.closed(&self.paths(), cancel).map_err(failed)? {
-                parts.push(part(None, storage::display(&held.path), &data)?);
+                parts.push(part(None, folder.shown(&held.path), &data)?);
                 closed.push(held);
             }
         }
@@ -240,8 +247,8 @@ impl Asked {
                     scripts: project.map(|held| held.sources),
                 })
             }
-            Err(refusal) => {
-                let mut refused = refused(&parts, &refusal);
+            Err(refusals) => {
+                let mut refused = refused(&parts, &refusals);
                 refused.closed = closed;
                 Err(refused)
             }

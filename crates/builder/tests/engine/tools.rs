@@ -347,7 +347,8 @@ fn a_game_that_reaches_the_editor_through_a_macro_is_refused_with_the_way() -> O
     let catalog = catalog::catalog()?;
     let input = Input::project([&desk.fixture.authoring])?;
     let refused = compile(&input.against(Some(&catalog))).err();
-    let refused = refused.ok_or("the game has the editor")?;
+    let told = refused.ok_or("the game has the editor")?;
+    let refused = told.all().first().ok_or("nothing was said")?;
     assert_eq!(refused.reason.id(), "FC0027");
     let at = refused.origin.as_ref().and_then(node_of);
     assert_eq!(at, Some((body, stop)));
@@ -465,7 +466,8 @@ fn a_tool_that_would_change_something_at_once_is_refused_there() -> Outcome {
             let call = desk.uses(graph, of, Usage::Call)?;
             after(desk, graph, entry, call)
         })?;
-        let refused = compiled(&desk)?.err().ok_or(of.1)?;
+        let told = compiled(&desk)?.err().ok_or(of.1)?;
+        let refused = told.all().first().ok_or("nothing was said")?;
         assert_eq!(refused.reason.id(), "FC0028", "{of:?} {refused:?}");
         let at = refused.origin.as_ref().and_then(node_of);
         assert_eq!(at, Some((graph, used)), "{of:?}");
@@ -492,7 +494,8 @@ fn a_tool_that_would_change_something_at_once_is_refused_there() -> Outcome {
         desk.chain(graph, &[entry, save])?;
         Ok(save)
     })?;
-    let refused = compiled(&desk)?.err().ok_or("a save was accepted")?;
+    let told = compiled(&desk)?.err().ok_or("a save was accepted")?;
+    let refused = told.all().first().ok_or("nothing was said")?;
     assert_eq!(refused.reason.id(), "FC0028", "{refused:?}");
     assert_eq!(
         refused.origin.as_ref().and_then(node_of),
@@ -508,7 +511,8 @@ fn a_tool_that_would_change_something_at_once_is_refused_there() -> Outcome {
         desk.chain(graph, &[entry, call])?;
         Ok(body)
     })?;
-    let refused = compiled(&desk)?.err().ok_or("a macro hid it")?;
+    let told = compiled(&desk)?.err().ok_or("a macro hid it")?;
+    let refused = told.all().first().ok_or("nothing was said")?;
     assert_eq!(refused.reason.id(), "FC0028", "{refused:?}");
     let at = refused.origin.as_ref().and_then(node_of);
     assert_eq!(at.map(|(_, node)| node), Some(used), "{inner:?}");

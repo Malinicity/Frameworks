@@ -132,7 +132,8 @@ fn a_document_whose_import_is_not_there_is_refused_and_not_compiled_without_it()
         Ok(_) => return Err(GraphError::Unresolved),
         Err(refusal) => refusal,
     };
-    assert_eq!(refusal.reason.id(), "FC0001");
+    let first = refusal.all().first().ok_or(GraphError::Unresolved)?;
+    assert_eq!(first.reason.id(), "FC0001");
     Ok(())
 }
 

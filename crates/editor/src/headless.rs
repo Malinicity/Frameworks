@@ -9,12 +9,13 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str = "editor compile --project DIR --godot EXE --profile debug|release [--trust]
-editor export  --project DIR --godot EXE --profile debug|release --preset NAME --output FILE [--replace] [--trust]
+const USAGE: &str = "editor compile --project DIR --godot EXE --profile debug|release [--trust] [--accept-changes]
+editor export  --project DIR --godot EXE --profile debug|release --preset NAME --output FILE [--replace] [--trust] [--accept-changes]
 
 Without arguments the editor opens. Building runs the engine and code of the
 project, so it has to be a project that was allowed to run in the editor, or
---trust has to say so.
+--trust has to say so. Scenes that use something a new library calls another
+way are only changed with --accept-changes; what they said before is kept.
 ";
 
 const STRANGER: &str = "This project has not been allowed to run. Allow it in the editor, or pass --trust if you know where it comes from.";
@@ -29,6 +30,7 @@ struct Asked {
     output: Option<PathBuf>,
     replace: bool,
     trust: bool,
+    accept_changes: bool,
 }
 
 fn wrong(parts: &[&str]) -> String {
@@ -56,6 +58,7 @@ fn read(words: Vec<String>) -> Result<Option<Asked>, String> {
     while let Some(word) = words.next() {
         match word.as_str() {
             "--trust" => asked.trust = true,
+            "--accept-changes" => asked.accept_changes = true,
             "--replace" if export => asked.replace = true,
             _ => {
                 let Some(value) = words.next() else {
@@ -105,6 +108,7 @@ fn work(asked: Asked) -> Result<Vec<String>, String> {
         project,
         engine,
         profile,
+        accept_changes: asked.accept_changes,
     };
     let cancel = Arc::new(AtomicBool::new(false));
     if !asked.export {
@@ -164,7 +168,7 @@ mod tests {
     #[test]
     fn arguments_say_what_to_do_or_why_they_do_not() {
         assert_eq!(read(Vec::new()), Ok(None));
-        let text = "export --project a --godot g.exe --profile release --preset Win --output o.exe --trust";
+        let text = "export --project a --godot g.exe --profile release --preset Win --output o.exe --trust --accept-changes";
         let asked = Asked {
             export: true,
             project: Some("a".into()),
@@ -174,6 +178,7 @@ mod tests {
             output: Some("o.exe".into()),
             replace: false,
             trust: true,
+            accept_changes: true,
         };
         assert_eq!(read(words(text)), Ok(Some(asked)));
         for wrong in [

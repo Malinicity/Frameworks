@@ -1,14 +1,15 @@
 use super::geometry::{
-    CORNER_RADIUS, EXEC_PIN_HALF, PIN_RADIUS, SHADOW_OFFSET, anchor, bounds as layout_bounds,
-    paint_bounds, size,
+    CORNER_RADIUS, SHADOW_OFFSET, anchor, bounds as layout_bounds, paint_bounds, size,
 };
 use crate::theme;
+
 use iced::advanced::text::{self, Paragraph as _};
 use iced::widget::canvas::{self, Cache, Frame, Path, Stroke};
 use iced::{Color, Point, Size, Vector};
 use visual::graph::{CommentFrame, DataType, Flow, Kind, Node, Revision, ValueType};
 use visual::semantic::Symbols;
 
+mod pins;
 pub(super) mod values;
 mod wire;
 
@@ -170,34 +171,7 @@ pub(super) fn node_geometry(
             let corner = point;
             let point = anchor(node, corner, output, index);
             let linked = paint.links & pin_bit(output, index) != 0;
-            let pin_shape = if *ty == ValueType::Execution {
-                Path::new(|path| {
-                    path.move_to(Point::new(point.x - EXEC_PIN_HALF, point.y - EXEC_PIN_HALF));
-                    path.line_to(Point::new(point.x + EXEC_PIN_HALF, point.y));
-                    path.line_to(Point::new(point.x - EXEC_PIN_HALF, point.y + EXEC_PIN_HALF));
-                    path.close();
-                })
-            } else {
-                Path::circle(point, PIN_RADIUS)
-            };
-            frame.fill(
-                &pin_shape,
-                if linked {
-                    tint(*ty).scale_alpha(opacity)
-                } else {
-                    theme::colors().node.scale_alpha(opacity)
-                },
-            );
-            frame.stroke(
-                &pin_shape,
-                Stroke::default()
-                    .with_color(tint(*ty).scale_alpha(opacity))
-                    .with_width(if *ty == ValueType::Execution {
-                        1.4
-                    } else {
-                        1.7
-                    }),
-            );
+            pins::pin(frame, *ty, point, linked, opacity);
             if !text {
                 continue;
             }
@@ -277,6 +251,7 @@ pub(super) struct NodePaint {
     pub(super) bare: Cache,
     pub(super) plain: Cache,
     pub(super) full: Cache,
+    pins: Cache,
 }
 
 impl NodePaint {
@@ -290,6 +265,7 @@ impl NodePaint {
             bare: Cache::with_group(group),
             plain: Cache::with_group(group),
             full: Cache::with_group(group),
+            pins: Cache::with_group(group),
         }
     }
 
@@ -305,6 +281,7 @@ impl NodePaint {
         self.bare.clear();
         self.plain.clear();
         self.full.clear();
+        self.pins.clear();
     }
 }
 

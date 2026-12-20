@@ -141,7 +141,22 @@ impl Symbols {
         if self.has_value_cycle() {
             return Err(SymbolError::ValueCycle);
         }
-        self.admit_names(&graph_name)
+        self.admit_names(&graph_name).map_err(|fault| fault.error)
+    }
+
+    /// The names a table is refused for repeating or misspelling, as written.
+    pub(crate) fn clash<'a>(
+        &'a self,
+        graph_name: impl Fn(GraphId) -> Option<&'a str>,
+    ) -> Option<(&'a str, Option<&'a str>)> {
+        if let Some(library) = self.settings.library.as_deref() {
+            let mut classes = self.classes.iter();
+            let same = classes.find(|class| class.name.eq_ignore_ascii_case(library));
+            if let Some(class) = same {
+                return Some((library, Some(&class.name)));
+            }
+        }
+        self.admit_names(&graph_name).err()?.names
     }
 
     fn admit_shapes<'a>(

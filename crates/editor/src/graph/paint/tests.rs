@@ -21,6 +21,7 @@ fn view<'a>(session: &'a Session, selected: &'a [NodeId], zoom: &'a Cell<u16>) -
         minimap: true,
         popup_open: false,
         read_only: false,
+        flags: Vec::new(),
         symbols: None,
         declared: 0,
     }

@@ -2,11 +2,12 @@
 //! of the menu and the commands without a window are the same work.
 
 use super::compile::Asked;
+use super::place::located;
 use super::project::{Closed, Folder};
 use super::publish::{Library, Outcome};
 use super::script_sources::Sources;
 use super::worker::{Finished, Installation, Native, Work};
-use super::{Level, Line};
+use super::{Line, summary};
 use crate::studio::reference;
 use crate::studio::run::project::{self, Game};
 use builder::{CommitGate, ExportError, Generation, Order, Profile, Project, Receipt, Store};
@@ -22,6 +23,9 @@ pub(crate) struct Making {
     pub project: PathBuf,
     pub engine: PathBuf,
     pub profile: Profile,
+    /// Whether the changes the scenes need for a new library are made: the
+    /// answer of their author, given before being asked.
+    pub accept_changes: bool,
 }
 
 /// What became of it.
@@ -44,15 +48,13 @@ const LEFT: &str = "The project has no documents, and still has a library made o
 const CHANGED: &str = "A document of the project changed while it was building. Try again.";
 const SUPERSEDED: &str =
     "The project changed while the game was being made, so nothing was replaced. Try again.";
-const BROKEN: &str = "Scenes of the project use something this library changes. Build the project in the editor, which shows what would change and asks. They are:";
+const BROKEN: &str = "Scenes of the project use something this library changes. Build the project in the editor, which shows what would change and asks, or pass --accept-changes to make those changes. They are:";
+const UNSEEN: &str = "Some files that may use what this library changes could not be read, so nothing is changed. Fix them and build again. These are:";
 
 fn said(lines: Vec<Line>) -> String {
-    let wrong = lines.iter().any(|line| line.level == Level::Error);
-    let told = lines
-        .into_iter()
-        .filter(|line| !wrong || line.level != Level::Warning);
-    let told: Vec<_> = told.map(|line| line.text).collect();
-    told.join("\n")
+    let counted = summary(&lines);
+    let told = lines.into_iter().map(|line| line.text).chain(counted);
+    told.collect::<Vec<_>>().join("\n")
 }
 
 impl Making {
@@ -103,7 +105,12 @@ impl Making {
             return Err(if finished.canceled {
                 String::from("Canceled")
             } else {
-                said(finished.lines)
+                let lines = match finished.refused {
+                    // What the compiler refuses says where by itself.
+                    true => finished.lines,
+                    false => located(&folder, finished.lines, cancel),
+                };
+                said(lines)
             });
         };
         if !folder.unchanged(&[], &finished.closed, cancel)? {
@@ -118,7 +125,7 @@ impl Making {
                 store.activate_checked(&candidate.generation, cancel, &CommitGate::default())
             })
             .map_err(|error| error.to_string())?;
-        let installation = Installation {
+        let mut installation = Installation {
             token: 0,
             game: Game::Own(game),
             generation: candidate.generation.clone(),
@@ -128,9 +135,33 @@ impl Making {
             allowed: None,
             scripts: finished.scripts.clone(),
         };
-        match installation.run()? {
+        let mut outcome = installation.run()?;
+        let mut changed = Vec::new();
+        // Allowed as they were found: what moves in between is asked again.
+        if let Outcome::Asks(made) = &outcome
+            && self.accept_changes
+            && !made.blocked()
+        {
+            changed.extend(made.uses.iter().map(|held| {
+                [
+                    "Changed: ",
+                    &held.file,
+                    " · ",
+                    &held.place,
+                    " · ",
+                    &held.held,
+                ]
+                .concat()
+            }));
+            installation.allowed = Some(Arc::clone(made));
+            outcome = installation.run()?;
+        }
+        match outcome {
             Outcome::Ready(library, more) => {
+                let counted = summary(&finished.lines);
                 let mut notes: Vec<_> = finished.lines.into_iter().map(|line| line.text).collect();
+                notes.extend(counted);
+                notes.extend(changed);
                 notes.extend(more);
                 Ok(Made {
                     generation: Some(candidate.generation),
@@ -142,7 +173,8 @@ impl Making {
                 })
             }
             Outcome::Asks(made) => {
-                let mut text = String::from(BROKEN);
+                let why = if made.blocked() { UNSEEN } else { BROKEN };
+                let mut text = String::from(why);
                 for held in &made.uses {
                     text.extend(["\n", &held.file, " · ", &held.place, " · ", &held.held]);
                 }

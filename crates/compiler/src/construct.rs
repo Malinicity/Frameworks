@@ -8,7 +8,7 @@ use crate::aid::Aid;
 use crate::ir::{Atom, Const, Function, LocalId, Program, Qual, Rvalue, Stmt, Term};
 use crate::native::{Act, Native, NativeClass};
 use crate::origin::SiteId;
-use crate::refusal::{Reason, Refusal, Unsupported};
+use crate::refusal::{Gathered, Reason, Refusal, Unsupported};
 use std::collections::{BTreeMap, BTreeSet};
 use visual::semantic::{CONSTRUCTION, NativeSort, Receiver};
 
@@ -317,7 +317,7 @@ fn function<'p>(program: &'p Program, held: &'p Function, next: &mut Vec<&'p Fun
 
 /// Refuse a program in which something a class makes itself with reaches
 /// further than the instance.
-pub fn check(program: &Program) -> Result<(), Refusal> {
+pub(crate) fn check(program: &Program, found: &mut Gathered) {
     let mut seen = BTreeSet::new();
     let built = program.classes.iter();
     let mut next: Vec<&Function> = built.filter_map(|class| of(program, class.id)).collect();
@@ -331,11 +331,10 @@ pub fn check(program: &Program) -> Result<(), Refusal> {
         }
         if let Err((why, site)) = function(program, held, &mut next) {
             let reason = Reason::Unsupported(why);
-            return Err(match program.sites.get(site).cloned() {
+            found.add(match program.sites.get(site).cloned() {
                 Some(origin) => Refusal::at(reason, origin),
                 None => Refusal::new(reason),
             });
         }
     }
-    Ok(())
 }

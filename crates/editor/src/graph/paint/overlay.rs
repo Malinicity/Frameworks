@@ -1,10 +1,15 @@
 use super::{GraphView, order::DrawOrder, quad};
 use crate::graph::frames::{drag_frame, frame_bounds};
-use crate::graph::geometry::{Minimap, anchor, bounds as node_bounds, origin};
+use crate::graph::geometry::{
+    Minimap, anchor, bounds as node_bounds, flag_band, flag_mark, origin,
+};
 use crate::graph::gesture::{Gesture, Interaction, drag_position, marquee};
+use crate::graph::paint::trace::Caption;
 use crate::theme;
+use builder::Level;
 use iced::advanced::Renderer as _;
 use iced::advanced::renderer::Quad;
+
 use iced::{Border, Color, Point, Rectangle, Renderer};
 
 pub(super) fn minimap(
@@ -93,7 +98,8 @@ pub(super) fn preview(
             if let Ok(position) = drag_position(origin, start, point, view.snap) {
                 let dx = (i64::from(position.x()) - i64::from(origin.x())) as f32;
                 let dy = (i64::from(position.y()) - i64::from(origin.y())) as f32;
-                for id in view.selected {
+                let ids = view.selected.iter().filter(|_| dx != 0.0 || dy != 0.0);
+                for id in ids {
                     if let Some(node) = view.graph.node(*id) {
                         let mut bounds = node_bounds(node);
                         bounds.x += dx;
@@ -224,5 +230,55 @@ pub(super) fn grid(renderer: &mut Renderer, camera: &Interaction, bounds: Rectan
             quad(renderer, line, color, None);
             y += spacing;
         }
+    }
+}
+
+/// The words of the marks, shaped once and painted by reference.
+pub(super) struct Words {
+    error: Caption,
+    warning: Caption,
+    note: Caption,
+    bang: Caption,
+}
+
+impl Words {
+    pub(super) fn new() -> Self {
+        let word = |text| Caption::new(String::from(text));
+        Self {
+            error: word("ERROR"),
+            warning: word("WARNING"),
+            note: word("NOTE"),
+            bang: word("!"),
+        }
+    }
+}
+
+/// Each node the output has something to say about has a mark on its header and
+/// a band under it. Resting the pointer on either reads what it says. Only
+/// what is in `visible` is painted.
+pub(super) fn flags(
+    renderer: &mut Renderer,
+    view: &GraphView<'_>,
+    words: &Words,
+    visible: Rectangle,
+) {
+    for flag in &view.flags {
+        let Some(node) = view.graph.node(flag.node) else {
+            continue;
+        };
+        let (band, mark) = (flag_band(node), flag_mark(node));
+        if !band.intersects(&visible) && !mark.intersects(&visible) {
+            continue;
+        }
+        let colors = theme::colors();
+        let (fill, word) = match flag.level {
+            Level::Error => (colors.red, &words.error),
+            Level::Warning => (colors.accent, &words.warning),
+            Level::Note | Level::Help => (colors.accent, &words.note),
+        };
+        mini_quad(renderer, band, fill, None, 0.0, 3.0);
+        word.center(renderer, band);
+        mini_quad(renderer, mark, fill, Some(Color::WHITE), 1.0, 9.0);
+        words.bang.center(renderer, mark);
     }
 }

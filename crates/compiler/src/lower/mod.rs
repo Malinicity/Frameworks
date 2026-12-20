@@ -32,7 +32,7 @@ use crate::input::Input;
 use crate::ir::{Case, Enumeration, Field, Library, Program, Qual, Structure};
 use crate::limits::{Budget, Whole};
 use crate::origin::Origin;
-use crate::refusal::{Reason, Refusal, Unsupported};
+use crate::refusal::{Gathered, Reason, Refusal, Refusals, Unsupported};
 use doc::Doc;
 use family::Family;
 use function::{Builder, Start};
@@ -42,12 +42,13 @@ use visual::graph::Kind;
 use visual::semantic::{Holding, Purity};
 
 /// Every declaration and function body of the closure, lowered.
-pub(crate) fn program(input: &Input<'_>) -> Result<Program, Refusal> {
+pub(crate) fn program(input: &Input<'_>) -> Result<Program, Refusals> {
     program_within(input, &mut Budget::default())
 }
 
 /// The same within bounds of the caller's choosing.
-pub(crate) fn program_within(input: &Input<'_>, budget: &mut Budget) -> Result<Program, Refusal> {
+pub(crate) fn program_within(input: &Input<'_>, budget: &mut Budget) -> Result<Program, Refusals> {
+    let mut found = Gathered::default();
     let mut program = Program {
         tools: input.is_tools(),
         ..Program::default()
@@ -74,7 +75,7 @@ pub(crate) fn program_within(input: &Input<'_>, budget: &mut Budget) -> Result<P
             let origin = Origin::glue(authoring.id(), "library");
             let name = symbols.settings.library();
             if input.is_of_engine(name) {
-                return Err(engine_class(origin));
+                return Err(engine_class(origin).into());
             }
             program.libraries.push(Library {
                 document: doc.key,
@@ -127,7 +128,7 @@ pub(crate) fn program_within(input: &Input<'_>, budget: &mut Budget) -> Result<P
                 .and_then(|held| held.graph().nodes().next());
             if let (false, Some(node)) = (body, first) {
                 let origin = Origin::node(authoring.id(), graph, node.id(), &[]);
-                return Err(Refusal::at(
+                found.add(Refusal::at(
                     Reason::Unsupported(Unsupported::FreeGraph),
                     origin,
                 ));
@@ -135,16 +136,20 @@ pub(crate) fn program_within(input: &Input<'_>, budget: &mut Budget) -> Result<P
         }
         for declared in &symbols.classes {
             if input.is_of_engine(&declared.name) {
-                return Err(engine_class(Origin::declaration(
+                found.add(engine_class(Origin::declaration(
                     authoring.id(),
                     declared.id,
                 )));
+                continue;
             }
-            let class = classes::lower(&family, (&doc, declared), &mut program.sites)?;
+            let lowered = classes::lower(&family, (&doc, declared), &mut program.sites);
+            let Some(class) = found.keep(lowered)? else {
+                continue;
+            };
             if let Some(id) = classes::taken(&doc, declared, &class, input) {
                 let origin = Origin::declaration(authoring.id(), id);
                 let why = Reason::Unsupported(Unsupported::EngineName);
-                return Err(Refusal::at(why, origin));
+                found.add(Refusal::at(why, origin));
             }
             program.classes.push(class);
         }
@@ -191,12 +196,16 @@ pub(crate) fn program_within(input: &Input<'_>, budget: &mut Budget) -> Result<P
                         &mut states,
                         declared,
                     );
-                    program.functions.extend(builder.function(start)?);
+                    let lowered = builder.function(start);
+                    program
+                        .functions
+                        .extend(found.keep(lowered)?.into_iter().flatten());
                 }
             }
         }
         whole.close(budget, &Origin::glue(authoring.id(), "document"))?;
     }
+    found.finish()?;
     states.settle(&mut program.classes);
     for reached in states.reached {
         let function = reach::lower(&family, &mut program.sites, reached)?;

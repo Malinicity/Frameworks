@@ -1,12 +1,14 @@
 //! Declarations and typed literals in the document format.
 
-use visual::authoring::{Authoring, Code, PortDraft, Refactor, StructureError};
-use visual::document::{DocumentId, FormatError, GraphId, Problem, decode, encode};
+use visual::authoring::{
+    Authoring, CaseDraft, Code, PortDraft, Refactor, StructureError, TunnelDraft,
+};
+use visual::document::{DocumentId, FormatError, GraphId, Problem, decode, encode, explain};
 use visual::graph::{
     DataType, Edit, Endpoint, Float, GraphError, ImportError, Kind, Literal, NodeId, Pin, Position,
     Relation, SymbolId,
 };
-use visual::semantic::{Access, Scope, SymbolError};
+use visual::semantic::{Access, Carries, Held, Scope, SymbolError, Track, TrackSort};
 
 /// Why a step of a test could not run, in the words the product uses.
 #[derive(Debug, Eq, PartialEq)]
@@ -291,5 +293,156 @@ fn a_number_of_an_older_document_is_what_its_author_typed() -> Outcome {
     // The word of an older document is one this schema does not know.
     let kept = decode(&written.replace("f64", "f32"))?;
     assert_ne!(kept.symbols.unknown, authoring.symbols().unknown);
+    Ok(())
+}
+
+#[test]
+fn a_refused_document_says_which_names_repeat_and_which_graph_is_wrong() -> Outcome {
+    let mut authoring = Authoring::new(DocumentId::new(5), [])?;
+    authoring.create_graph("Main")?;
+    let class = run(&mut authoring, Refactor::CreateClass)?;
+    let rename = Refactor::Rename {
+        id: class,
+        name: "Bird".into(),
+    };
+    run(&mut authoring, rename)?;
+    let variable = run(
+        &mut authoring,
+        Refactor::CreateVariable {
+            scope: Scope::Member,
+            ty: DataType::Integer,
+        },
+    )?;
+    let rename = Refactor::RenameVariable {
+        id: variable,
+        name: "puffin".into(),
+    };
+    run(&mut authoring, rename)?;
+    let value = place(&mut authoring, MAIN, Kind::Literal(DataType::Integer))?;
+    let negate = place(&mut authoring, MAIN, Kind::AddInteger)?;
+    let link = Edit::Connect(
+        Endpoint {
+            node: value,
+            pin: Pin::Value,
+        },
+        Endpoint {
+            node: negate,
+            pin: Pin::Left,
+        },
+    );
+    let session = authoring.session(MAIN).ok_or(Failure::MISSING)?;
+    let revision = session.revision();
+    authoring.edit(MAIN).apply(revision, link)?;
+    let saved = text(&authoring)?;
+    assert_eq!(explain(&saved), None);
+
+    let clashing = saved.replace("puffin", "bird");
+    let refused = decode(&clashing).err().map(|error| error.problem);
+    let taken = ImportError::Declarations(SymbolError::NameTaken);
+    assert_eq!(refused, Some(Problem::Import(taken)));
+    assert_eq!(
+        explain(&clashing).as_deref(),
+        Some("variable \"bird\" and class \"Bird\"")
+    );
+
+    let short = decode(&saved.replace("edges=1", "edges=0"))?;
+    let error = Authoring::restore(&short).err().ok_or(Failure::MISSING)?;
+    assert_eq!(error, ImportError::CounterTooLow);
+    assert_eq!(short.about(error).as_deref(), Some("graph \"Main\""));
+    Ok(())
+}
+
+#[test]
+fn a_repeated_name_says_what_declares_it_whatever_it_is() -> Outcome {
+    let mut authoring = Authoring::new(DocumentId::new(0x71), [])?;
+    authoring.create_graph("Main")?;
+    let named = |authoring: &mut Authoring, made: Refactor, name: &str| {
+        let id = run(authoring, made)?;
+        let name = String::from(name);
+        run(authoring, Refactor::Rename { id, name }).map(|_| id)
+    };
+    let bird = named(&mut authoring, Refactor::CreateClass, "Bird")?;
+    let seed = run(&mut authoring, Refactor::CreateConstant(DataType::Integer))?;
+    let name = String::from("seed");
+    run(&mut authoring, Refactor::RenameVariable { id: seed, name })?;
+    named(&mut authoring, Refactor::CreateInterface, "flies")?;
+    let row = named(&mut authoring, Refactor::CreateStructure, "row")?;
+    let port = |name: &str| PortDraft {
+        id: None,
+        name: String::from(name),
+        default: Literal::Integer(0),
+    };
+    let fields = vec![port("wide"), port("tall")];
+    run(&mut authoring, Refactor::SetFields { id: row, fields })?;
+    named(&mut authoring, Refactor::CreateTable(row), "rows")?;
+    let flight = named(&mut authoring, Refactor::CreateTimeline(bird), "flight")?;
+    let held = authoring.snapshot()?;
+    let content = held.symbols.contents.iter().find(|held| held.id == flight);
+    let mut what = content.ok_or(Failure::MISSING)?.what.clone();
+    let Held::Timeline(timeline) = &mut what else {
+        return Err(Failure::MISSING);
+    };
+    for name in ["near_track", "far_track"] {
+        timeline.tracks.push(Track {
+            id: timeline.next_track,
+            name: name.into(),
+            sort: TrackSort::Event,
+            keys: Vec::new(),
+        });
+        timeline.next_track += 1;
+    }
+    let what = Box::new(what);
+    run(&mut authoring, Refactor::SetContent { id: flight, what })?;
+    let ways = named(&mut authoring, Refactor::CreateEnumeration, "ways")?;
+    let case = |name: &str| CaseDraft {
+        id: None,
+        name: String::from(name),
+    };
+    let cases = vec![case("upward"), case("downward")];
+    run(&mut authoring, Refactor::SetCases { id: ways, cases })?;
+    let made = Refactor::CreateSignal { owner: None };
+    let sung = named(&mut authoring, made, "sung")?;
+    let parameters = vec![port("loud"), port("soft")];
+    let set = Refactor::SetParameters {
+        id: sung,
+        parameters,
+    };
+    run(&mut authoring, set)?;
+    let steer = run(&mut authoring, Refactor::CreateMacro)?;
+    let tunnel = |name: &str| TunnelDraft {
+        id: None,
+        name: String::from(name),
+        carries: Carries::Execution,
+    };
+    let set = Refactor::SetTunnels {
+        id: steer,
+        inputs: vec![tunnel("lefty"), tunnel("righty")],
+        outputs: vec![tunnel("ahead"), tunnel("astern")],
+    };
+    run(&mut authoring, set)?;
+
+    let saved = text(&authoring)?;
+    assert_eq!(explain(&saved), None);
+    let repeated = [
+        ("seed", "Bird", "constant \"Bird\" and class \"Bird\""),
+        ("flies", "Bird", "class \"Bird\" and interface \"Bird\""),
+        ("rows", "Bird", "table \"Bird\" and class \"Bird\""),
+        ("flight", "Bird", "class \"Bird\" and timeline \"Bird\""),
+        ("tall", "wide", "field \"wide\" and field \"wide\""),
+        ("downward", "upward", "case \"upward\" and case \"upward\""),
+        ("soft", "loud", "parameter \"loud\" and parameter \"loud\""),
+        (
+            "far_track",
+            "near_track",
+            "track \"near_track\" and track \"near_track\"",
+        ),
+        ("righty", "lefty", "input \"lefty\" and input \"lefty\""),
+        ("astern", "ahead", "output \"ahead\" and output \"ahead\""),
+    ];
+    for (name, taken, said) in repeated {
+        let [from, to] = [name, taken].map(|word| ["\"", word, "\""].concat());
+        let clashing = saved.replace(&from, &to);
+        assert_eq!(explain(&clashing).as_deref(), Some(said), "{name}");
+    }
     Ok(())
 }

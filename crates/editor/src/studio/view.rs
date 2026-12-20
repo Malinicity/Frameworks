@@ -307,6 +307,7 @@ impl Studio {
             minimap: self.minimap,
             popup_open: self.popup_open(),
             read_only: false,
+            flags: self.flags(),
         }
         .into();
         let mut central = column![

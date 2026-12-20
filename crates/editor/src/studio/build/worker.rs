@@ -1,12 +1,12 @@
 //! The work of a request, done away from the interface. Every piece owns what
 //! it needs and answers with a value; none of them touches the studio.
 
-use super::compile::Asked;
+use super::compile::{Asked, warned};
 use super::project::Closed;
 use super::publish::{Outcome, Publication};
 use super::script_sources::Sources;
 use super::tools::{ALONE, Kit};
-use super::{Line, Msg, Source, Target, diagnostics, target::target_of};
+use super::{Line, Msg, Source, Target, diagnostics};
 use crate::studio::Message;
 use crate::studio::authoring;
 use crate::studio::run::project::Game;
@@ -227,14 +227,7 @@ impl Work {
         });
         let mut done = Finished {
             spent,
-            lines: generated
-                .warnings
-                .iter()
-                .map(|warning| Line {
-                    level: Level::Warning,
-                    text: [warning.id, ": ", warning.message].concat(),
-                    target: target_of(&warning.origin),
-                })
+            lines: { generated.warnings.iter().map(warned) }
                 .chain(notes)
                 .collect(),
             generated: Some(Arc::clone(&generated)),
