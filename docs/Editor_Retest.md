@@ -3590,3 +3590,46 @@ expected failures, `blow(50)=150.0`, debug and release exports run, the Aleteo c
 its 3 FW0038 warnings, and the files of the game are unchanged.
 
 Nothing of these corrections was committed or pushed.
+
+## Q07 and the open debt (2026-12-19)
+
+Base `1bffe10`, the owner's commit. Evidence in `artifacts/retest/q07/`.
+
+**Q07.** `Access is denied (os error 5)`, seen twice in the rename of the installation record over
+the one there. Windows answers that when another handle holds the destination and does not share
+deletion (`mechanism.txt`); 167,544 replacements with no other holder were not refused. Who held the
+file in those two runs is not known. No code of Frameworks opens the record that way. A scanner of
+the system (Defender was running) is an inference, not shown.
+
+**Correction** (`paths.rs`). A rename refused because of a held file (errors 5 and 32) is tried
+again for at most 682 ms; a replacement looks at the content again before every attempt. The
+publications of the compiled library, of the store and of the catalog use the same function. Tests
+`install::tests::held`: an installation waits for a file held for a moment (failed first) and a
+change made while waiting is not written over. Cost: a rename that is really denied takes that much
+longer to say so. The document save of the editor and the save of a game do not wait; they report
+the failure as before.
+
+**Interactions of canon §9 with no code in the editor** (searched by name in `crates/editor/src`;
+none was recorded as open before): edge autoscroll while dragging (UX-N03), focus or hide unrelated
+nodes (UX-N11), favourites in the palette (UX-C05), creation shortcuts other than the comment
+(UX-C06), dragging a variable or an asset onto the graph (UX-C07, C08; the panels offer *Get* and
+*Set* commands), own templates (UX-C12), straightening of wires and automatic layout (UX-R02).
+
+**Comparison with Unreal Engine 5.9.** From its public documentation, its release notes and the
+source of the branch `5.9` of `UnrealEngine/UnrealEngine`, read and not copied. The widest gap is
+the debugger: values of pins, watches, call stack and execution trace (`KismetDebugUtilities`;
+BP-21, phase 9 of the canon), and the execution animated on the wires while the game runs
+(`BlueprintConnectionDrawingPolicy.cpp`). Also there and not here: edge panning while dragging
+(`SNodePanel::ComputeEdgePanAmount`), hiding unrelated nodes and creation shortcuts
+(`BlueprintEditor.cpp`), straightening of connections (`GraphEditorActions.h`) and nodes enabled
+for development builds only (`EnableNodes_DevelopmentOnly`).
+
+**Gate** (`gate-and-sandbox.txt`). `cargo xtask export --templates target/templates`: pass, 1366
+passed, 0 failed, 8 ignored. `cargo build --locked -p editor` and `git diff --check` pass. Tested
+tree `d0c575360834409015dc99488c98a469f5fd38aa`: `1bffe10` with these sources.
+
+**Sandbox.** Redeployed to `OpenRPG\Frameworks` (crates identical). Combat check 42 ok and the 5
+expected failures, `blow(50)=150.0`, debug and release exports run, the Aleteo copy compiles with
+its 3 FW0038 warnings, and the files of the game are unchanged.
+
+Nothing of this was committed or pushed.

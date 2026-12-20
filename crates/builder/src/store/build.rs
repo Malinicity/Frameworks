@@ -395,7 +395,7 @@ impl Store {
             let _alone = self.exclusive()?;
             description.check_files(&staging, true)?;
             checkpoint(cancel)?;
-            fs::rename(&staging, self.directory(number))?;
+            paths::rename(&staging, &self.directory(number))?;
             moved = true;
             fs::remove_file(self.directory(number).join(manifest::MARKER))?;
             Ok::<Generation, StoreError>(self.read(number)?)

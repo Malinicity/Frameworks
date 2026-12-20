@@ -16,6 +16,7 @@ pub use project::{Scripts, refresh_scripts, stored_scripts};
 
 use crate::environment::{Engine, Private, last_words};
 use crate::json;
+use crate::paths;
 use crate::run::{Failure, capture};
 use crate::store::StoreError;
 use notes::Notes;
@@ -158,7 +159,7 @@ fn publish(folder: &Path, dir: &Path, name: &str, catalog: &Catalog) -> Result<(
     fs::write(&fresh, written)?;
     fs::File::options().write(true).open(&fresh)?.sync_all()?;
     let place = folder.join(name);
-    fs::rename(&fresh, &place)?;
+    paths::rename(&fresh, &place)?;
     let others = snapshots(folder).into_iter().filter(|path| *path != place);
     for old in others.skip(1) {
         // One that cannot be removed only takes room.

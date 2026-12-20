@@ -11,6 +11,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 mod copies;
+#[cfg(windows)]
+mod held;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 

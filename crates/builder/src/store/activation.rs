@@ -254,7 +254,7 @@ impl Store {
                 Err(StoreError::Cargo(Failure::Cancelled))
             }
         });
-        let committed = admitted.and_then(|()| Ok(fs::rename(&staged, &path)?));
+        let committed = admitted.and_then(|()| Ok(paths::rename(&staged, &path)?));
         if committed.is_err() && paths::present(&staged)? {
             fs::remove_file(&staged)?;
         }

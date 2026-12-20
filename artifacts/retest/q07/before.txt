@@ -1,0 +1,3 @@
+before the change (install::tests::held):
+an_installation_waits_for_a_file_another_holds_for_a_moment ... FAILED
+rename <state>/record.<n>.tmp (file) <state>/record (file): Access is denied. (os error 5)

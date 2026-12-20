@@ -8,6 +8,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 /// What is at `path` now, for the message of a failure.
 fn there(path: &Path) -> &'static str {
@@ -31,8 +32,29 @@ pub(crate) fn told(error: io::Error, doing: &str, paths: &[&Path]) -> io::Error 
     io::Error::new(error.kind(), text)
 }
 
+/// Rename, waiting out another process that holds one of the two for a
+/// moment, as a scanner can with a file just written.
 pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
-    fs::rename(from, to).map_err(|error| told(error, "rename", &[from, to]))
+    patiently(|| fs::rename(from, to)).map_err(|error| told(error, "rename", &[from, to]))
+}
+
+/// Run `act` again while it is refused because of a held file, for under a
+/// second in all.
+fn patiently(act: impl Fn() -> io::Result<()>) -> io::Result<()> {
+    let mut made = act();
+    for wait in [2, 8, 32, 128, 512] {
+        if !made.as_ref().is_err_and(held_elsewhere) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(wait));
+        made = act();
+    }
+    made
+}
+
+/// ERROR_ACCESS_DENIED and ERROR_SHARING_VIOLATION of Windows.
+fn held_elsewhere(error: &io::Error) -> bool {
+    cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32))
 }
 
 pub(crate) fn hard_link(from: &Path, to: &Path) -> io::Result<()> {
@@ -172,6 +194,16 @@ pub(crate) fn sibling(path: &Path) -> io::Result<PathBuf> {
     Ok(path.with_file_name(unique))
 }
 
+fn unchanged(path: &Path, before: Option<&[u8]>) -> io::Result<()> {
+    let limit = before.map_or(0, <[u8]>::len).max(1 << 20) as u64;
+    if read(path, limit)?.as_deref() != before {
+        return Err(io::Error::other(
+            ["changed by someone else: ", &path.to_string_lossy()].concat(),
+        ));
+    }
+    Ok(())
+}
+
 /// Put `data` at `path`, which must hold exactly `before` when this is
 /// called, staging it in `scratch` on the same volume. A new file is published
 /// by a link that fails if something appeared meanwhile; a replacement is
@@ -183,12 +215,7 @@ pub(crate) fn replace(
     before: Option<&[u8]>,
     data: Option<&[u8]>,
 ) -> io::Result<()> {
-    let limit = before.map_or(0, <[u8]>::len).max(1 << 20) as u64;
-    if read(path, limit)?.as_deref() != before {
-        return Err(io::Error::other(
-            ["changed by someone else: ", &path.to_string_lossy()].concat(),
-        ));
-    }
+    unchanged(path, before)?;
     let Some(data) = data else {
         return if before.is_some() {
             remove_file(path)
@@ -202,7 +229,9 @@ pub(crate) fn replace(
     let staged = sibling(&scratch.join(name))?;
     new_file(&staged, data)?;
     let published = if before.is_some() {
-        rename(&staged, path)
+        // Looked at again before every attempt: a wait gives others time.
+        patiently(|| unchanged(path, before).and_then(|()| fs::rename(&staged, path)))
+            .map_err(|error| told(error, "rename", &[&staged, path]))
     } else {
         hard_link(&staged, path).and_then(|()| remove_file(&staged))
     };

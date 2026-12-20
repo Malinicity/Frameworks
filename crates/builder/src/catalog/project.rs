@@ -6,6 +6,7 @@ use super::extract::{Found, project};
 use super::{DAMAGED, FOLDER, ask, text};
 use crate::environment::{Engine, Private, last_words};
 use crate::json;
+use crate::paths;
 use crate::run::Failure;
 use crate::store::StoreError;
 use compiler::Fnv;
@@ -125,6 +126,6 @@ pub fn refresh_scripts(
     }
     let fresh = dir.join("whole");
     fs::write(&fresh, write(&catalog))?;
-    fs::rename(&fresh, place(root, path))?;
+    paths::rename(&fresh, &place(root, path))?;
     Ok(Scripts { catalog, broken })
 }

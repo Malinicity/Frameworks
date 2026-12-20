@@ -1,0 +1,10 @@
+std::fs::rename over an open file, Rust 1.100.1, Windows 11 26300, NTFS
+(a handle of this same process stands for the other program)
+destination held sharing delete: ok
+destination held without delete: os error 5
+destination held alone: os error 5
+source held sharing delete: ok
+source held without delete: os error 32
+
+12 threads replacing their own file for 45 s with nobody else holding it:
+replacements=167544 refused=0
