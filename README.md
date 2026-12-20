@@ -2,32 +2,35 @@
 
 A Rust-first framework for Godot 4.8: professional visual programming compiled ahead of time to native code, and, later, a native Gameplay Ability System (GAS_Core).
 
-> **Status: early development.** On Windows x86_64 the native editor, the compiler from graphs to a GDExtension, Build and Run, and basic native debugging work. GAS_Core is not implemented. There is no release.
+> **Status: early development.** On Windows x86_64 the native editor, the compiler from graphs to a GDExtension, Build, Run, Export and basic native debugging work. GAS_Core is not implemented. There is no release.
 
 ## What works today
 
 A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model, and an ahead-of-time compiler for its graphs.
 
-- **Graph editing**: typed pins, execution and data connections, reroutes, multiple predecessors of one execution input, comment frames, multi-selection, clipboard, minimap, search in every graph of the project, open or not, bookmarks, back and forward between graphs, undo and redo.
+- **Graph editing**: typed pins, execution and data connections, reroutes (double-click a wire), multiple predecessors of one execution input, values of unconnected inputs edited on the node, math expressions turned into nodes, comment frames, multi-selection, align and distribute, clipboard, minimap, search in every graph of the project, open or not, bookmarks, back and forward between graphs, undo and redo.
 - **Declarations**: variables and locals, functions with parameters and results (pure or not), structures, enumerations, nested collections, classes with inheritance and members imported from other documents, signals, macros and collapsed graphs.
 - **Refactoring**: rename, signature and base-class changes, extract to function or macro, expand, find references and go to definition. A name changes in every document of the project in one step. A change that would remove something says what it removes before it is applied.
-- **Diagnostics**: type and reference problems, unreachable nodes, paths that never return, locals read before they are assigned, missing values and waiting inside a function, each with a code and a location.
-- **Documents**: versioned text format (`.fwdoc`), multiple open documents, recent files, recovery of unsaved work, detection of external changes, comparison with the saved or another version, and a reviewed three-way merge.
+- **Diagnostics**: type and reference problems, unreachable nodes, paths that never return, cycles of counted references, locals read before they are assigned, missing values and waiting inside a function, each with a code and a location.
+- **Compile results**: every error and warning of a compilation is told at once, with a count. A node with one has a mark and an `ERROR` or `WARNING` band, and resting the pointer on either reads the message. *Build > Jump to Error Node*, off by default, opens the graph of the first error.
+- **Panels**: the Rust each node becomes, the output of the running game as it arrives, a grid for the rows of a table and a panel for the keys of a timeline.
+- **Documents**: versioned text format (`.fwdoc`), multiple open documents, recent files, recovery of unsaved work, detection of external changes, side-by-side comparison with the saved or another version, and a reviewed three-way merge.
 - **The engine from a graph**: every class, method, property and signal that the Godot binding has (over 23,000 members), the scripts and extensions of the project, exported properties, scenes and resources, inheritance, interfaces, construction, physics queries, saving and loading, tables and timelines.
 - **Time**: delays, signals with a time limit, animations, tweens, sounds, navigation and scene changes are awaited where they are written, also inside loops and functions.
 - **Network**: remote functions with their permissions and a check of their own, hosting and joining over ENet and WebSocket. Tried with two processes of an exported game on one machine.
 - **Tools for the Godot editor**: a document marked *Editor tool* adds actions to the Godot editor that are shown before they are done and undone in one step. They are never part of the game.
 - **Compilation**: graphs become Rust source and a GDExtension library. There is no runtime VM. Arithmetic faults, evaluation order, signals, waits, references and collections behave as fixed in [docs/Compiler_Semantics_ADR.md](docs/Compiler_Semantics_ADR.md). What the compiler does not accept is reported at its node.
 - **Build and Run**: Compile, Build (Debug or Release) and Run, in your Godot project or in the editor's sandbox. A library is activated only after the engine has loaded it. Installation writes its own files under `frameworks_generated`, registers the extension in `.godot/extension_list.cfg`, and can be repeated after an interruption. One session owns a project at a time. Godot's Debug export takes the Debug library and its Release export the Release one: run each profile once from the editor after the last change to the graphs. A profile that was not run is left out, and Godot warns that it found no library.
-- **Export**: File > Export or `editor export` on a command line build the project and export it with Godot. The new game takes the place of the files an earlier Frameworks export wrote and nobody changed since, only when everything went well; other files stay, and a game without that record is never written over. On a command line `editor compile` and `editor export` ask nothing: when scenes use something the new library calls another way, they refuse and list it, and `--accept-changes` makes those changes, keeping what the scenes said before. A file that could not be read refuses them either way.
+- **Export**: *File > Export* (native Debug or Release) or `editor export` on a command line build the project and export it with Godot. The new game takes the place of the files an earlier Frameworks export wrote and nobody changed since, only when everything went well; other files stay, and a game without that record is never written over. On a command line `editor compile` and `editor export` ask nothing: when scenes use something the new library calls another way, they refuse and list it, and `--accept-changes` makes those changes, keeping what the scenes said before. A file that could not be read refuses them either way.
 - **Debugging**: breakpoints on nodes, pause, continue, step into, over and out, and an instance filter. A run-time fault is told in words of the graph and leads to its node. A node can be turned off, and execution passes over it.
 - **Authoring environment**: Preferences checks Godot, Rust, the C++ build tools, the Windows SDK, the dependencies and the disk, installs the pinned toolchain and downloads the dependencies only after you agree, opens the official page for the rest, and says Ready only after a library has been built, loaded and called. Game builds run offline with a fixed lockfile and inherit no compiler flags or profile settings from the environment. It has not been tried on a machine that lacks these tools.
-- **Verification**: more than 1,000 automated tests, a strict Clippy policy and a locked dependency graph.
+- **Verification**: more than 1,300 automated tests, a strict Clippy policy and a locked dependency graph.
 
 ## What does not work yet
 
 - GAS_Core. It will be a direct port of [GAS_Engine](https://github.com/Malinicity/Godot_GAS_Engine/tree/89d829527a036e6b4610966087f993c6e98172b6).
-- Some commands are shown disabled: Watches, Call Stack, Profiler, Build Settings, Project Settings, Auto Arrange and the GAS_Core Browser. Keyboard shortcuts are listed and cannot be changed. The debugger reads word-sized locals only.
+- Some commands are shown disabled: Watches, Call Stack, Profiler, Build Settings, Project Settings, Auto Arrange, Insert Reroute, Report Issue, the GAS_Core Browser, and the export of Rust source or of a graph document. Keyboard shortcuts are listed and cannot be changed. The debugger reads word-sized locals only.
+- Every function and graph in error is reported, but inside one function the compiler stops at its first error.
 - A node can have no executable line after optimization. A breakpoint there is reported as unavailable.
 - Run starts the game itself, apart from an open Godot editor. Tools > Connection Settings adds a small plugin with which an open editor shows scenes and offers to restart after a build; a library is never replaced while Godot runs.
 - Exporting from Godot's own window checks nothing: the project may have an old library or none for that profile. File > Export and `editor export` build first and refuse what is not ready.
@@ -74,6 +77,20 @@ cargo run --locked -p editor
 In **Edit > Preferences** choose the Godot executable and, to run inside a game, its project folder (the one with `project.godot`). Without a choice the editor takes the engine from `GDRUST_GODOT_BIN` and the project from `FRAMEWORKS_PROJECT`, and otherwise runs its own sandbox project. Stop the game before changing that project's settings on disk. The first build compiles the Godot bindings and takes much longer than the next ones.
 
 Game libraries are built offline. If a dependency has not been downloaded yet, or a tool is missing, the failed build offers **Set up authoring**, which opens the environment check in Preferences.
+
+## Without a window
+
+The editor compiles a project and exports its game from a command line. Each error and warning is one line with its document, graph and node, followed by the count, and the exit code is not zero when something is refused.
+
+```powershell
+cargo run --locked -p editor -- compile --project C:\path\to\game --godot C:\path\to\Godot.exe --profile debug
+```
+
+```powershell
+cargo run --locked -p editor -- export --project C:\path\to\game --godot C:\path\to\Godot.exe --profile release --preset "Windows Desktop" --output C:\path\to\build\game.exe
+```
+
+Building runs the engine and code of the project, so it has to be a project already allowed to run in the editor, or `--trust` has to say so. Exporting over a game that is already there needs `--replace`.
 
 ## Verification
 
