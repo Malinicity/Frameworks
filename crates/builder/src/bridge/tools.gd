@@ -86,7 +86,8 @@ func _is_move(change: Array) -> bool:
 
 func _called(object: Object) -> String:
 	if object is Node:
-		return String(EditorInterface.get_edited_scene_root().get_path_to(object))
+		var root := EditorInterface.get_edited_scene_root()
+		return String(object.name if object == root else root.get_path_to(object))
 	if object is Resource and not object.resource_path.is_empty():
 		return object.resource_path
 	return object.get_class()

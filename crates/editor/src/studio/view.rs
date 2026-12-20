@@ -22,7 +22,7 @@ const CRUMB_HEIGHT: u32 = 38;
 const FOOT_HEIGHT: u32 = 28;
 
 pub(super) fn flat<'a>(
-    label: &'a str,
+    label: impl text::IntoFragment<'a>,
     message: Option<Message>,
     active: bool,
 ) -> crate::access::Button<'a> {

@@ -275,6 +275,7 @@ fn with_default(default: Literal) -> DocumentData {
         scope: Scope::Member,
         visibility: Visibility::Public,
         export: None,
+        deprecated: None,
     });
     data
 }

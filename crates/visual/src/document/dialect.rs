@@ -10,10 +10,11 @@ use crate::semantic::{ClassSort, Dispatch, Purity, Receiver, Scope, Visibility};
 /// collections, signals, classes and macros, schema 5 admits execution paths
 /// that join at one input, schema 6 admits collections inside
 /// collections, schema 7 addresses the object whose member a node uses, and
-/// schema 8 states floats as `f64`, and schema 9 says which nodes only a Debug
-/// build runs.
+/// schema 8 states floats as `f64`, schema 9 says which nodes only a Debug
+/// build runs, and schema 10 which members are not to be used any more.
 /// Content is written in the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 9;
+pub const SCHEMA_VERSION: u32 = 10;
+const DEPRECATION_SCHEMA: u32 = 10;
 const DEVELOPMENT_SCHEMA: u32 = 9;
 const CURRENT_SCHEMA: u32 = 8;
 const ADDRESSED_SCHEMA: u32 = 7;
@@ -51,6 +52,11 @@ impl Dialect {
         self.0 >= DEVELOPMENT_SCHEMA
     }
 
+    /// Whether a member may say that it is not to be used any more.
+    pub(super) const fn deprecations(self) -> bool {
+        self.0 >= DEPRECATION_SCHEMA
+    }
+
     pub(super) const fn semantic(self) -> bool {
         self.0 >= SEMANTIC_SCHEMA
     }
@@ -82,7 +88,9 @@ impl Dialect {
 impl DocumentData {
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if self.omits_in_release() {
+        if self.marks_deprecated() {
+            DEPRECATION_SCHEMA
+        } else if self.omits_in_release() {
             DEVELOPMENT_SCHEMA
         } else if self.is_current() {
             CURRENT_SCHEMA
@@ -182,6 +190,19 @@ impl DocumentData {
                         || values.any(|held| held.has_type(&newer))
                 })
             })
+    }
+
+    fn marks_deprecated(&self) -> bool {
+        let symbols = &self.symbols;
+        let variables = symbols
+            .variables
+            .iter()
+            .any(|item| item.deprecated.is_some());
+        variables
+            || symbols
+                .functions
+                .iter()
+                .any(|item| item.deprecated.is_some())
     }
 
     fn omits_in_release(&self) -> bool {

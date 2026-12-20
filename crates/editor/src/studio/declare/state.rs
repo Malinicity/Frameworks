@@ -25,6 +25,8 @@ pub struct Declarations {
     pub node_value: String,
     /// The name typed for the library of the document, until it is applied.
     pub library: Option<String>,
+    /// What is typed to say instead of a deprecated member, until applied.
+    pub note: Option<String>,
     /// The part typed of how Godot shows the inspected member.
     pub export: Option<(Part, String)>,
     /// The beginning typed for a variable the inspected class inherits.
@@ -58,6 +60,7 @@ impl Declarations {
         self.loaded = None;
         self.form = None;
         self.node = None;
+        self.note = None;
         self.export = None;
         self.start = None;
     }

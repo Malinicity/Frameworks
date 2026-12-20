@@ -430,6 +430,7 @@ mod tests {
             scope: Scope::Member,
             visibility: Visibility::Public,
             export: None,
+            deprecated: None,
         });
         let types = collection_types(&symbols);
         assert!(types.contains(&index));

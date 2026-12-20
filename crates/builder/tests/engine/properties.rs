@@ -62,6 +62,21 @@ func _initialize():
 	print("LOADED ", loaded is Sharp, " ", loaded.power, " ", loaded != sharp)
 	var armed = ResourceLoader.load("res://armed.tscn", "", mode).instantiate()
 	print("ARMED ", armed.perk.power, " ", armed.perk.resource_path)
+	# A cinematic drives an exported property as any other of the engine.
+	var player = AnimationPlayer.new()
+	var library = AnimationLibrary.new()
+	var clip = Animation.new()
+	var track = clip.add_track(Animation.TYPE_VALUE)
+	clip.track_set_path(track, ".:speed")
+	clip.track_insert_key(track, 0.0, 100.0)
+	clip.track_insert_key(track, 1.0, 300.0)
+	library.add_animation("run", clip)
+	player.add_animation_library("", library)
+	hero.add_child(player)
+	root.add_child(hero)
+	player.play("run")
+	player.advance(0.5)
+	print("ANIMATED ", hero.speed)
 	armed.free()
 	hero.free()
 	other.free()
@@ -291,6 +306,7 @@ fn godot_shows_checks_and_keeps_the_members_of_a_class() -> Outcome {
             "SAVED 0",
             "LOADED true 21 true",
             "ARMED 21 res://armed.tscn::Sharp_",
+            "ANIMATED 200.0",
             "Frameworks property Hero.speed refused a value: ",
             "Frameworks property Hero.stance refused a value: InvalidEnum",
         ],

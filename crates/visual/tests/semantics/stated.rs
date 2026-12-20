@@ -167,3 +167,55 @@ fn only_a_function_of_an_instance_is_open_to_scripts() -> Outcome {
     assert_eq!(dispatch(&fixture), Some(Dispatch::Project));
     Ok(())
 }
+
+/// The same script, moved and given another base: a new identity, lineage and
+/// engine class under the name it had.
+fn moved() -> Made<Catalog> {
+    let strike = method(
+        Vec::from([pin("amount", plain(DataType::Integer))]),
+        Some(plain(DataType::Integer)),
+    );
+    let members = Vec::from([entry("strike", strike)]);
+    let script = Owner {
+        sort: NativeSort::Script {
+            uid: "uid://again".into(),
+            path: "res://foes/enemy.gd".into(),
+            engine: "Node".into(),
+        },
+        ..engine::class("Enemy", &["Node", "Object"], members)
+    };
+    let own = Catalog::new("4.8", Vec::from([script]), Vec::new());
+    let own = own.ok_or("the script is not well formed")?;
+    let engine = catalog().ok_or("the engine is not well formed")?;
+    Ok(engine.joined(&own))
+}
+
+#[test]
+fn a_class_stated_otherwise_is_taken_again_under_its_identity() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let strike = take(&mut fixture, "Enemy", "strike")?;
+    let held = fixture.authoring.symbols().native_named("Enemy");
+    let before = held.ok_or("no script")?.id;
+    assert!(fixture.authoring.restated(&known()?).is_empty());
+
+    let offers = fixture.authoring.restated(&moved()?);
+    assert_eq!(offers.len(), 1);
+    fixture.plan_commit(&Refactor::UpdateNatives(offers))?;
+
+    let symbols = fixture.authoring.symbols();
+    assert_eq!(symbols.natives.len(), 1, "no second class of the name");
+    let enemy = symbols.native_named("Enemy").ok_or("no script")?;
+    assert_eq!(enemy.id, before);
+    let NativeSort::Script { uid, engine, .. } = &enemy.sort else {
+        return Err("it is not held as a script".into());
+    };
+    assert_eq!((&**uid, &**engine), ("uid://again", "Node"));
+    assert!(
+        symbols.native_member(strike).is_some(),
+        "members keep theirs"
+    );
+    assert!(fixture.authoring.restated(&moved()?).is_empty());
+    assert!(fixture.authoring.drifted(&moved()?).is_empty());
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
+    Ok(())
+}

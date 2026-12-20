@@ -2,6 +2,7 @@
 
 mod classes;
 mod contents;
+mod deprecated;
 mod exports;
 mod interfaces;
 mod lines;
@@ -71,6 +72,9 @@ pub(super) fn parse(text: &str) -> Result<DocumentData, FormatError> {
                 if dialect.semantic() && graphs.is_empty() =>
             {
                 symbols::declaration(word, line, &mut lines, &mut declared, dialect)?;
+            }
+            "deprecated" if dialect.deprecations() && graphs.is_empty() => {
+                deprecated::read(line, &mut declared)?;
             }
             "export" if dialect.engine() && graphs.is_empty() => {
                 exports::export(line, &mut declared)?;

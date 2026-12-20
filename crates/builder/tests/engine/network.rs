@@ -4,7 +4,7 @@
 use crate::desk::Desk;
 use crate::support::{Made, Outcome, port};
 use crate::{TURN, expect, launch, pack, repository, store_of};
-use builder::{Profile, install};
+use builder::{Profile, connect, install};
 use compiler::{Input, compile};
 use std::fs;
 use std::io::ErrorKind;
@@ -107,7 +107,7 @@ func join():
 	match_.quit_game()
 "#;
 
-const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"match\"\nrun/main_scene=\"res://main.tscn\"\n";
+const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"match\"\nrun/main_scene=\"res://main.tscn\"\n\n[editor_plugins]\n\nenabled=PackedStringArray(\"res://addons/frameworks_bridge/plugin.cfg\")\n";
 const SCENE: &str = r#"[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="1"]
@@ -484,12 +484,21 @@ fn an_exported_game_of_two_agrees_and_refuses_what_is_not_allowed() -> Outcome {
             launch::clear(folder)?;
         }
         install(&built.generation, &project)?;
+        connect(&project)?;
     }
     fs::write(project.join("project.godot"), PROJECT)?;
     fs::write(project.join("main.tscn"), SCENE)?;
     fs::write(project.join("main.gd"), MAIN)?;
     let game = out.join("game.exe");
     export(&project, &game, &out, "--export-debug")?;
+    // The author has the plugin on, and its scripts are not of the game.
+    let packed = fs::read(out.join("game.pck"))?;
+    let shipped = |name: &[u8]| packed.windows(name.len()).any(|held| held == name);
+    assert!(
+        shipped(b"main.gd"),
+        "the pack does not list its files by name"
+    );
+    assert!(!shipped(b"frameworks_bridge/tools.gd"));
 
     let play = |role: &str| {
         let mut command = Command::new(&game);

@@ -3719,3 +3719,70 @@ desktop applications left running (`iteration-medium-debug-20.txt`, raw rows in 
 
 Both warm targets are met for this fixture; logic has 3 % of margin. Release and the large
 fixture were not measured with 20 samples and are not claimed.
+
+## Phase 6 closure: deprecation, restated classes and the §21.1 scenarios (2026-12-20)
+
+Base `a94a93c`, the owner's commit. Evidence in `artifacts/retest/phase6-closure/`.
+The owner asked for Phase 6 to be closed before Phase 7, and for the demonstrations to be done on
+screen with the real editor and Godot.
+
+### Changes
+
+- **BP-05, deprecated.** A variable or function is marked in the Inspector with a message; every
+  node that uses it is warned (FW0046), also from another document. Document schema 10.
+  `semantics::deprecation`, `studio::declare::tests::deprecation`, `visual/tests/document.rs`,
+  `admission.rs`, `editor/src/storage/tests.rs`, `compiler/tests/cases/numbers.rs`.
+- **Cinematics.** An exported property is animated by `AnimationPlayer`
+  (`builder/tests/engine/properties.rs`).
+- **Parity table.** The owner accepted on 2026-12-20 the three differences proposed: BP-05 3D
+  widget and config variable, BP-07 macro colour. BP-14 load without stopping stays blocked.
+
+### Defects found by the scenarios and corrected
+
+Each has a test that failed first.
+
+| Defect | Cause | Correction | Test |
+|---|---|---|---|
+| A script class stated otherwise (a regenerated `.uid`, a moved file) refused every build with FC0030, and *Update Engine Members* did not clear it | Only drifted members were taken again, not the class card | The classes are taken again under their identity; the message names *Sync* first | `visual/tests/semantics/stated.rs` |
+| The preview of an editor tool called the root of the scene `.` | The path of a node from itself | The root goes by its name | `builder/tests/engine/tools.rs` |
+| An exported game with the plugin on carried the scripts of `addons/frameworks_bridge` | Godot exports every script of the project | The plugin folder is written with a `.gdignore`: the plugin still runs, and its scripts are neither scanned nor exported | `builder/tests/engine/network.rs` |
+
+A project that already has the plugin gets the `.gdignore` with *Tools · Connection Settings*.
+
+### The scenarios on screen
+
+Disposable projects, the editor of this tree, Godot 4.8 (Vulkan). A to D, I and J are in the
+earlier sections of this log.
+
+| Scenario | What was done | Negative case and recovery |
+|---|---|---|
+| E, language | The 24 result lines of the engine test, run from the editor | Faults lead to their node (`e-assert-node.jpg`) |
+| F, classes and scenes | Exported properties and migration of saved scenes; deprecated; interface; calls with GDScript in both directions; construction, preview and changed default | *Keep the old library*; FW0046; a missing method and a wrong type; a division by zero in the preview leads to its node |
+| G, time | Waits, races, cancellation, animation, audio, navigation; timeline (22 lines) | The failing waits; a rate that is not a number leads to the timeline node |
+| H, network and tools | Debug export from the editor, host and join as two processes; editor tool previewed, applied, undone and redone in Godot; export of the same project | Refused calls; nothing to change; a tool that faults changes nothing; no tool and no plugin script in the pack (`h-export-content.txt`) |
+| K, data | Row edited and duplicated, CSV imported and undone, field added, type changed, game run, reopened, references found | A repeated row name; a CSV with a word for a number applies nothing; the change of type lists what it would drop (`k-retype-warning.jpg`) |
+
+Observed and not changed: changing the type of a structure field, `i64` to `f64` included, drops
+the values stored for it and resets its default. The dialog lists them before anything is applied
+and one undo restores them; they are not converted.
+
+The automated engine tests run Godot headless, as before.
+
+### Final runs on this tree
+
+The first run of the gate failed on one test of the base revision,
+`install::tests::held::a_change_made_while_waiting_is_not_written_over`. Its holder wrote and
+released at the same instant; when that fell between the check and the rename of a retry, the
+rename went through. A pause put there for the diagnosis reproduced it every time. The holder now
+keeps the file a while after writing; `paths::replace` is unchanged. A writer that changes a file
+in the instants between that check and the rename is not detected, as before.
+
+- **Original.** `cargo xtask export --templates target/templates` (format, lint, every test, the
+  editor, the Debug and Release consumers): PASS in 449 s, 1408 passed, 0 failed, 8 ignored.
+  On screen: the deprecated warning reads `Deprecated · <message>`.
+- **Sandbox.** Redeployed with nothing removed and the copy built. `combat.fwdoc` run from that
+  editor on a copy of the game: `blow(50)=150.0`. Combat check 42 of 47 and the five failures of
+  the game already on record; Debug and Release exports run. The game and its addons are
+  unchanged (`sandbox.txt`).
+
+Not done: the copy of Aleteo was not compiled this time. Phase 7 was not started.

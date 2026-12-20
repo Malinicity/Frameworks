@@ -1,0 +1,11 @@
+BEFORE ["Node:Mine"]
+ONCE ["Node:Mine", "Node2D:@Node2D@2"]
+AGAIN ["Node:Mine", "Node2D:@Node2D@3"] 12
+ADDED false
+READY ["Node:Mine", "Node2D:@Node2D@5"] 13
+BEFORE ["Node:Mine"]
+ONCE ["Node:Mine", "Node2D:@Node2D@6"]
+AGAIN ["Node:Mine", "Node2D:@Node2D@7"] 12
+ADDED true
+READY ["Node:Mine", "Node2D:@Node2D@9"] 13
+LEFT 0.0

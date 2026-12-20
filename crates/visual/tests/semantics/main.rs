@@ -10,6 +10,7 @@ mod collections;
 mod consequences;
 mod contents;
 mod dangling;
+mod deprecation;
 mod engine;
 mod expansion;
 mod exports;

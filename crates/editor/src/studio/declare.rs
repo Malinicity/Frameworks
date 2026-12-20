@@ -81,6 +81,11 @@ pub enum Act {
     /// Give the inspected reference variable a null default.
     Null,
     Access(Access),
+    /// Mark the inspected member as no longer to be used, or take that back.
+    Deprecate(bool),
+    /// Type what to use instead of the inspected member.
+    Note(String),
+    CommitNote,
     /// Type the class that shows the functions of the document.
     Library(String),
     CommitLibrary,
@@ -157,6 +162,13 @@ impl Studio {
                 }
             }
             Act::Null => self.commit_null(),
+            Act::Deprecate(marked) => self.deprecate(marked.then(Box::default)),
+            Act::Note(text) => self.declarations.note = Some(text),
+            Act::CommitNote => {
+                if let Some(text) = self.declarations.note.take() {
+                    self.deprecate(Some(Box::from(text.trim())));
+                }
+            }
             Act::Library(text) => self.declarations.library = Some(text),
             Act::CommitLibrary => {
                 if let Some(name) = self.declarations.library.take() {

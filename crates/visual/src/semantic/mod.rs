@@ -148,6 +148,9 @@ pub struct Variable {
     pub visibility: Visibility,
     /// How Godot shows it, for a member of a class.
     pub export: Option<Box<Exported>>,
+    /// Why it should not be used any more, with what to use instead: empty
+    /// when its author only marked it. `None` while it is current.
+    pub deprecated: Option<Box<str>>,
 }
 
 impl Variable {
@@ -198,6 +201,8 @@ pub struct Function {
     pub dispatch: Dispatch,
     /// What lets the games of others ask for it.
     pub remote: Option<Remote>,
+    /// As that of a variable.
+    pub deprecated: Option<Box<str>>,
 }
 
 impl Function {
@@ -215,6 +220,7 @@ impl Function {
             receiver: Receiver::Instance,
             dispatch: Dispatch::Project,
             remote: None,
+            deprecated: None,
         }
     }
 

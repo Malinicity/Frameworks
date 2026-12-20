@@ -148,7 +148,7 @@ impl Reason {
                 "A taken interface no longer matches its source. Update the import first."
             }
             Self::NativeChanged => {
-                "The engine or the project now states this otherwise than when the document took it. Use Tools · Update Engine Members, and look at its pins."
+                "The engine or the project now states this otherwise than when the document took it. Use Tools · Sync Project Catalog, then Tools · Update Engine Members, and look at its pins."
             }
             Self::NativeGone => {
                 "The engine or the project no longer has this as it is used. Use another, or build with what it was taken from."
@@ -385,6 +385,8 @@ impl Gathered {
 pub struct Warning {
     pub id: &'static str,
     pub message: &'static str,
+    /// What the author of the member it is about says about it.
+    pub note: Option<Box<str>>,
     pub origin: Origin,
 }
 
@@ -395,6 +397,7 @@ impl Warning {
             id: code.id(),
             message: code.message(),
             origin,
+            note: None,
         }
     }
 
@@ -405,6 +408,7 @@ impl Warning {
             id: "FW0001",
             message: "This operation always faults when it is evaluated: its operands are constants. It runs only if the choice that guards it takes that side.",
             origin,
+            note: None,
         }
     }
 }

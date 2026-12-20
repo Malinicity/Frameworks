@@ -152,6 +152,7 @@ mod tests {
             scope: Scope::Member,
             visibility: Visibility::Public,
             export: None,
+            deprecated: None,
         });
         assert!(offered(&symbols, DataType::Boolean).contains(&grid));
         Ok(())

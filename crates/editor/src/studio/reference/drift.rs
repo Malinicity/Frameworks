@@ -19,7 +19,8 @@ impl Studio {
         let Some(authoring) = self.authoring() else {
             return Task::none();
         };
-        let mut offers = Vec::new();
+        // The classes first: their members are taken into them.
+        let mut offers = authoring.restated(catalog);
         let mut gone = Vec::new();
         for (id, drift) in authoring.drifted(catalog) {
             match drift {

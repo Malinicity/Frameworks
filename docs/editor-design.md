@@ -344,7 +344,7 @@ end macro
 
 A document that uses nested collections, the interface of an imported class, a function declared pure or a typed reroute is schema 6, and is written in its older schema again once it uses none of them. A document in which a connection arrives at a `Target` input is schema 7 (`target` pin word), with the same rule; builds that predate it refuse it as an unknown version.
 
-A document that names the types, classes or members of the engine, or writes floats as `f64`, is schema 8. A document with a node marked development only, which a release build omits, is schema 9 (word `development` on that node) and is written in its older schema again once no node is so marked; older builds refuse it as an unknown version.
+A document that names the types, classes or members of the engine, or writes floats as `f64`, is schema 8. A document with a node marked development only, which a release build omits, is schema 9 (word `development` on that node) and is written in its older schema again once no node is so marked; older builds refuse it as an unknown version. A variable or a function marked as deprecated makes the document schema 10 (one `deprecated <id> "<message>"` record each, after the functions), with the same rules.
 
 Type words are `struct=<id>`, `enum=<id>`, `object=<id>`, `list:<type>`, `set:<type>` and `map:<key>:<type>`. Limits are those of schema 3 plus 32 fields or ports per declaration, 64 cases per enumeration and 4,096 declared identities per document. Unknown records, truncated content and dangling structural references reject the whole file.
 

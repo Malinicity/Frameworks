@@ -60,8 +60,11 @@ fn a_change_made_while_waiting_is_not_written_over() -> Outcome {
     let refused = std::thread::scope(|scope| {
         scope.spawn(move || {
             std::thread::sleep(Duration::from_millis(50));
-            // The holder is dropped with this closure, after the write.
-            holder.write_all(b"theirs")
+            // Still held a while after the write, so that no attempt that looked
+            // before it can rename after the release.
+            let written = holder.write_all(b"theirs");
+            std::thread::sleep(Duration::from_millis(200));
+            written
         });
         paths::replace(&file, &root, Some(b"before"), Some(b"ours"))
     });

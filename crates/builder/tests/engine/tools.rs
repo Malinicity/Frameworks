@@ -53,6 +53,8 @@ func _probe():
 	print("CLASS ", ClassDB.class_exists("Tidy"))
 	for line in tools.shown(held): print("PLANS ", line)
 	print("STILL ", places())
+	var whole = [["set", EditorInterface.get_edited_scene_root(), "position", Vector2.ZERO, Vector2.ONE]]
+	print("ROOT ", tools.shown({"changes": whole}))
 	print("APPLY '", tools.apply(held), "' ", places())
 	var actions = EditorInterface.get_editor_undo_redo()
 	var root = EditorInterface.get_edited_scene_root()
@@ -397,6 +399,7 @@ fn the_editor_shows_applies_and_undoes_what_a_tool_plans() -> Outcome {
             "PLANS One · position: (1.0, 1.0) → (9.0, 4.0)",
             "PLANS Two · position: (2.0, 2.0) → (9.0, 4.0)",
             "STILL [(1.0, 1.0), (2.0, 2.0)]",
+            "ROOT [\"Top · position: (0.0, 0.0) → (1.0, 1.0)\"]",
             "APPLY '' [(9.0, 4.0), (9.0, 4.0)]",
             "UNDO [(1.0, 1.0), (2.0, 2.0)]",
             "REDO [(9.0, 4.0), (9.0, 4.0)]",

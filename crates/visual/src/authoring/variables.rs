@@ -96,6 +96,7 @@ impl Authoring {
             scope,
             visibility: Visibility::Public,
             export: None,
+            deprecated: None,
         });
         draft.outcome.symbol = Some(id);
         Ok(draft)
@@ -264,6 +265,7 @@ impl Authoring {
             scope,
             visibility: Visibility::Public,
             export: None,
+            deprecated: None,
         });
         let (kind, offset) = if output {
             (Kind::Set(id), 270)

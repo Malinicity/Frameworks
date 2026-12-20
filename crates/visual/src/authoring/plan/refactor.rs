@@ -148,6 +148,12 @@ pub enum Refactor {
         id: SymbolId,
         visibility: Visibility,
     },
+    /// Say that a member variable or a function should not be used any more,
+    /// with what to use instead, or take that back.
+    SetDeprecated {
+        id: SymbolId,
+        note: Option<Box<str>>,
+    },
     /// Moves a variable, function or signal into a class, or out of one.
     SetOwner {
         id: SymbolId,

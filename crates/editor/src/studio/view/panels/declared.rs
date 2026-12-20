@@ -2,6 +2,7 @@
 
 mod classes;
 mod contents;
+mod deprecation;
 mod document;
 mod exported;
 mod forms;

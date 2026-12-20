@@ -110,6 +110,15 @@ impl Symbols {
 
     /// The owner and visibility of a member declaration. `None` for anything
     /// that is not a member of a class.
+    /// Why the variable or function `id` should not be used any more, if its
+    /// author said so.
+    pub fn deprecation(&self, id: SymbolId) -> Option<&str> {
+        match self.variable(id) {
+            Some(variable) => variable.deprecated.as_deref(),
+            None => self.function(id)?.deprecated.as_deref(),
+        }
+    }
+
     pub fn membership(&self, id: SymbolId) -> Option<(SymbolId, Visibility)> {
         if let Some(variable) = self.variable(id) {
             return match variable.scope {

@@ -39,6 +39,21 @@ impl NewSymbol {
 
 impl Studio {
     /// Change what the document states about itself.
+    /// Say of the inspected member what `note` says: nothing takes it back.
+    pub(super) fn deprecate(&mut self, note: Option<Box<str>>) {
+        let Some(id) = self.declarations.selected() else {
+            return;
+        };
+        let held = self
+            .workspace
+            .document()
+            .map(|document| document.authoring());
+        let said = held.and_then(|authoring| authoring.symbols().deprecation(id));
+        if said != note.as_deref() {
+            self.refactor(&Refactor::SetDeprecated { id, note }, "Deprecation changed");
+        }
+    }
+
     pub(super) fn configure(&mut self, change: impl FnOnce(&mut Settings)) {
         let Some(document) = self.workspace.document() else {
             return;

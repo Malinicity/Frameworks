@@ -222,7 +222,12 @@ impl<'a> Input<'a> {
                 } else if found.code.severity() == Severity::Error {
                     Reason::Finding(found.code)
                 } else {
-                    warned.push(Warning::found(found.code, origin));
+                    let mut warning = Warning::found(found.code, origin);
+                    let used = found.symbol.filter(|_| found.code == Code::DeprecatedUse);
+                    let said = used
+                        .and_then(|id| document.deprecation_of(id, |other| input.document(other)));
+                    warning.note = said.filter(|note| !note.is_empty()).map(Box::from);
+                    warned.push(warning);
                     continue;
                 };
                 wrong.add(Refusal::at(reason, origin));

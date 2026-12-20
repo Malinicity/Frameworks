@@ -7,7 +7,7 @@ use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{column, container, row, scrollable, text};
 use iced::{Element, Fill};
-use visual::authoring::{Authoring, Diagnostic, Severity};
+use visual::authoring::{Authoring, Code, Diagnostic, Severity};
 use visual::document::GraphId;
 
 fn graph_name(authoring: &Authoring, graph: Option<GraphId>) -> &str {
@@ -49,16 +49,26 @@ impl Studio {
                 Severity::Warning => theme::colors().accent,
             };
             let target = Message::Declare(self.finding_target(finding));
+            // What the author of a deprecated member says to use instead.
+            let said = finding
+                .symbol
+                .filter(|_| finding.code == Code::DeprecatedUse);
+            let note = said.and_then(|id| {
+                authoring.deprecation_of(id, |document| {
+                    let mut open = self.workspace.documents().iter();
+                    Some(open.find(|other| other.id() == document)?.authoring())
+                })
+            });
+            let message = match note.filter(|note| !note.is_empty()) {
+                Some(note) => ["Deprecated · ", note].concat(),
+                None => String::from(finding.code.message()),
+            };
             entries = entries.push(
                 row![
                     text(finding.code.id()).size(11).color(color).width(52),
                     text(severity.label()).size(11).color(color).width(54),
-                    container(
-                        flat(finding.code.message(), Some(target), false)
-                            .width(Fill)
-                            .clip(true)
-                    )
-                    .width(Fill),
+                    container(flat(message, Some(target), false).width(Fill).clip(true))
+                        .width(Fill),
                     text(subject(authoring, finding))
                         .size(11)
                         .color(theme::colors().muted),

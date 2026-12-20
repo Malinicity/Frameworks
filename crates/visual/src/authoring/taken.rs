@@ -48,6 +48,18 @@ impl Draft {
         Ok(id)
     }
 
+    /// State the class named as `card` the way `card` does, under the identity
+    /// it has: what an author accepts by bringing it up to date.
+    pub(super) fn restate(&mut self, card: &Card) {
+        let named = |held: &&mut Native| held.name == card.name;
+        if let Some(held) = self.symbols.natives.iter_mut().find(named) {
+            held.sort.clone_from(&card.sort);
+            held.holding = card.holding;
+            held.lineage.clone_from(&card.lineage);
+            held.required.clone_from(&card.required);
+        }
+    }
+
     /// The enumeration `domain`, with any case it did not have yet.
     fn keep_domain(&mut self, domain: &Domain) -> Result<SymbolId, StructureError> {
         let same = |held: &Enumeration| held.source.is_engine() && held.name == domain.name;

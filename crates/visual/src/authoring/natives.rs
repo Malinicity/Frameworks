@@ -134,12 +134,29 @@ impl Authoring {
     pub(super) fn update_natives(&self, offers: &[Offer]) -> Result<Draft, StructureError> {
         let mut draft = self.draft();
         for offer in offers {
+            draft.restate(&offer.owner);
             draft.take(offer)?;
         }
         if draft.symbols == self.symbols {
             return Err(GraphError::NoChange.into());
         }
         Ok(draft)
+    }
+
+    /// The classes this document took that `catalog` states otherwise under
+    /// the same name: another file, base or way of holding them.
+    pub fn restated(&self, catalog: &Catalog) -> Vec<Offer> {
+        let natives = self.symbols.natives.iter();
+        let otherwise = natives.filter(|held| {
+            catalog.owner(&held.name).is_some_and(|found| {
+                found.sort != held.sort
+                    || found.holding != held.holding
+                    || found.lineage != held.lineage
+            })
+        });
+        otherwise
+            .filter_map(|held| catalog.offer_class(&held.name))
+            .collect()
     }
 
     /// The native members this document holds that `catalog` states otherwise.

@@ -3,7 +3,8 @@
 
 use super::support::{Fixture, Function, Made, Outcome, port};
 use compiler::{Generated, Input, Origin, Reason, Refusals, compile};
-use visual::graph::{Float, Kind, Literal, NodeId, Pin};
+use visual::authoring::Refactor;
+use visual::graph::{DataType, Float, Kind, Literal, NodeId, Pin};
 
 fn int(name: &str) -> visual::authoring::PortDraft {
     port(name, Literal::Integer(0))
@@ -438,5 +439,28 @@ fn an_input_takes_the_value_written_in_its_node() -> Outcome {
     let generated = compiled(&body.fixture)??;
     let text = functions(&generated)?;
     assert!(text.contains("4021") && text.contains("17"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn the_warning_of_a_deprecated_member_carries_what_its_author_says() -> Outcome {
+    let mut fixture = Fixture::new(0x46)?;
+    let class = fixture.class("Hero")?;
+    let ty = DataType::Integer;
+    let rank = fixture.member(class, "rank", ty, Literal::Integer(2))?;
+    let note = Some("Use stance instead".into());
+    fixture.commit(&Refactor::SetDeprecated { id: rank, note })?;
+    let out = vec![int("out")];
+    let mut read = fixture.method(class, "read", Vec::new(), out)?;
+    let ret = fixture.returns(&mut read)?;
+    let result = fixture.port_of(read.id, false, 0)?;
+    let get = fixture.place_in(read.graph, Kind::Get(rank))?;
+    fixture.connect_in(read.graph, (read.entry, Pin::Next), (ret, Pin::Enter))?;
+    fixture.connect_in(read.graph, (get, Pin::Value), (ret, result))?;
+
+    let generated = compiled(&fixture)?.map_err(|refusal| refusal.to_string())?;
+    let mut said = generated.warnings.iter().filter(|held| held.id == "FW0046");
+    let warning = said.next().ok_or("no warning")?;
+    assert_eq!(warning.note.as_deref(), Some("Use stance instead"));
     Ok(())
 }

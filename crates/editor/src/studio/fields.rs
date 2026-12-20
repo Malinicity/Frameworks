@@ -21,6 +21,8 @@ pub enum Field {
     /// The value of an input nothing is connected to.
     Given,
     Library,
+    /// What a deprecated member says to use instead.
+    Note,
     Export(Part),
     Start(SymbolId),
     Row(RowPart),
@@ -44,6 +46,8 @@ impl Field {
                 }
                 Act::Library(_) => (Self::Library, false),
                 Act::CommitLibrary => (Self::Library, true),
+                Act::Note(_) => (Self::Note, false),
+                Act::CommitNote | Act::Deprecate(_) => (Self::Note, true),
                 Act::Export(Change::Typed(part, _)) => (Self::Export(*part), false),
                 Act::Export(Change::Commit(part)) => (Self::Export(*part), true),
                 Act::Class(ClassChange::Typed(id, _)) => (Self::Start(*id), false),
@@ -76,6 +80,7 @@ impl Field {
             Self::Literal => Message::Declare(Act::CommitNodeValue),
             Self::Given => Message::Given(Value::Commit),
             Self::Library => Message::Declare(Act::CommitLibrary),
+            Self::Note => Message::Declare(Act::CommitNote),
             Self::Export(part) => Message::Declare(Act::Export(Change::Commit(part))),
             Self::Start(id) => Message::Declare(Act::Class(ClassChange::Commit(id))),
             Self::Row(part) => Message::Content(Content::Rows(RowMsg::Commit(part))),

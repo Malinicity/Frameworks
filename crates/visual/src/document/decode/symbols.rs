@@ -105,6 +105,7 @@ fn variable(
         scope,
         visibility: seen,
         export: None,
+        deprecated: None,
     });
     Ok(())
 }

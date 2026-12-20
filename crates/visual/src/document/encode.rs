@@ -1,6 +1,7 @@
 //! Canonical serialization: the same content always yields the same bytes.
 
 mod contents;
+mod deprecated;
 mod exports;
 mod interfaces;
 mod remote;
@@ -211,6 +212,7 @@ impl Writer {
             self.ports("output ", &function.outputs);
             self.word("end function").line();
         }
+        self.deprecations(symbols);
         for structure in &symbols.structures {
             self.word("struct ").number(structure.id.number());
             self.word(" ").text(&structure.name);

@@ -273,6 +273,7 @@ impl Studio {
             self.name_field(),
             muted("Press Enter to apply the name. Calls follow it."),
             membership(symbols, function.owner, function.visibility),
+            self.deprecation_form(symbols, id),
             crate::access::check(
                 "",
                 function.purity == Purity::Pure,
@@ -427,6 +428,9 @@ impl Studio {
             .spacing(6)
             .into(),
         ];
-        self.finish(form.extend(null).extend(rest), variable.id)
+        // A local is used only inside the function that declares it.
+        let kept = !matches!(variable.scope, Scope::Local(_));
+        let marked = kept.then(|| self.deprecation_form(symbols, variable.id));
+        self.finish(form.extend(null).extend(marked).extend(rest), variable.id)
     }
 }

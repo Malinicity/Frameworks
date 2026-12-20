@@ -156,6 +156,7 @@ impl Authoring {
             Refactor::Delete(id) => self.delete_declaration(*id)?,
             Refactor::Duplicate(id) => self.duplicate_declaration(*id)?,
             Refactor::SetVisibility { id, visibility } => self.set_visibility(*id, *visibility)?,
+            Refactor::SetDeprecated { id, note } => self.set_deprecated(*id, note.as_deref())?,
             Refactor::SetOwner { id, owner } => self.set_owner(*id, *owner)?,
             Refactor::Reparent { class, base } => self.reparent(*class, *base)?,
             Refactor::SetAbstract { class, is_abstract } => {

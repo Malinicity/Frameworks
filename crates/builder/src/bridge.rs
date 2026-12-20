@@ -11,7 +11,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 const FOLDER: &str = "addons/frameworks_bridge";
-const FILES: [(&str, &str); 4] = [
+/// The engine neither scans nor exports a folder with a `.gdignore`, and still
+/// runs the plugin in it: its scripts never ship with the game.
+const FILES: [(&str, &str); 5] = [
+    (".gdignore", ""),
     ("plugin.cfg", include_str!("bridge/plugin.cfg")),
     ("plugin.gd", include_str!("bridge/plugin.gd")),
     ("tools.gd", include_str!("bridge/tools.gd")),

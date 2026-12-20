@@ -45,6 +45,31 @@ impl Authoring {
         Ok(draft)
     }
 
+    pub(super) fn set_deprecated(
+        &self,
+        id: SymbolId,
+        note: Option<&str>,
+    ) -> Result<Draft, StructureError> {
+        let mut draft = self.draft();
+        let symbols = &mut draft.symbols;
+        let variable = symbols.variables.iter_mut().find(|item| item.id == id);
+        // A local is used only inside the function that declares it.
+        let variable = variable.filter(|item| !matches!(item.scope, Scope::Local(_)));
+        let slot = if let Some(item) = variable {
+            &mut item.deprecated
+        } else {
+            let found = symbols.functions.iter_mut().find(|item| item.id == id);
+            &mut found.ok_or(StructureError::MissingSymbol)?.deprecated
+        };
+        let note = note.map(Box::from);
+        if *slot == note {
+            return Err(GraphError::NoChange.into());
+        }
+        *slot = note;
+        draft.outcome.symbol = Some(id);
+        Ok(draft)
+    }
+
     pub(super) fn set_owner(
         &self,
         id: SymbolId,

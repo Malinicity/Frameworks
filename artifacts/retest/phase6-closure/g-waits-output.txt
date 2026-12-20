@@ -1,0 +1,16 @@
+EARLY false
+NONE false false false
+SHOWN 45.0 0 Lives 3 Ana
+go_wave ended
+go_wave failed
+go_wave failed
+go_tone ended
+go_tone failed
+go_turn ended
+AT (50.0, 0.0) (1.0, 1.0, 1.0, 1.0)
+go_turn failed
+go_walk ended
+BODY true
+go_far failed
+go_walk failed
+go_wave failed

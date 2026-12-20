@@ -102,9 +102,13 @@ pub(super) fn part(
 /// A line for each reason, in the order found: each leads to its own node.
 /// What the compiler accepts and the author should look at, as a line.
 pub(super) fn warned(warning: &Warning) -> Line {
+    let mut text = [warning.id, ": ", warning.message].concat();
+    if let Some(note) = &warning.note {
+        text.extend([" · ", note]);
+    }
     Line {
         level: Level::Warning,
-        text: [warning.id, ": ", warning.message].concat(),
+        text,
         target: target_of(&warning.origin),
     }
 }

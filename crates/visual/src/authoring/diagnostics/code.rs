@@ -64,6 +64,8 @@ pub enum Code {
     UnsuitedRemote,
     EditorOnly,
     CountedCycle,
+    /// A node uses a member its author marked as no longer to be used.
+    DeprecatedUse,
 }
 
 impl Code {
@@ -75,7 +77,8 @@ impl Code {
             | Self::StaleImport
             | Self::UnhandledValue
             | Self::LegacyPlaceholder
-            | Self::CountedCycle => Severity::Warning,
+            | Self::CountedCycle
+            | Self::DeprecatedUse => Severity::Warning,
             _ => Severity::Error,
         }
     }
@@ -114,6 +117,7 @@ impl Code {
             Self::UnsuitedRemote => "FW0043",
             Self::EditorOnly => "FW0044",
             Self::CountedCycle => "FW0045",
+            Self::DeprecatedUse => "FW0046",
             Self::EndlessLoop => "FW0015",
             Self::MissingType => "FW0016",
             Self::UnavailableImport => "FW0017",
@@ -218,6 +222,9 @@ impl Code {
             }
             Self::CountedCycle => {
                 "These member types can form a strong reference cycle and keep objects alive. Use a weak reference or explicitly clear a link."
+            }
+            Self::DeprecatedUse => {
+                "This uses a member marked as deprecated. Its declaration says what to use instead."
             }
             Self::MissingValue => {
                 "This has no value yet. Give it a default, or connect the value it needs."

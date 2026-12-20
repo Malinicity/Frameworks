@@ -120,9 +120,8 @@ Dark-only original premium desktop workspace, neutral graphite/carbon, warm acce
 
 **Reference.** Public documentation of Unreal Engine 5.9, read on 2026-12-19. No
 build of the engine was installed or pinned here, so nothing below was compared
-by running Unreal. The owner approves this reference before any claim of parity:
-until then a row may be *verified* as a function of Frameworks, and no row is
-declared equal to Unreal.
+by running Unreal. The owner approved this reference on 2026-12-19. A *verified*
+row states what Frameworks does; no row was compared by running both.
 
 | Key | Page (`dev.epicgames.com/documentation/en-us/unreal-engine/…`) | Read |
 |---|---|---|
@@ -190,7 +189,10 @@ they do not say.
 | BP-05 | Read only, private, protected (VA) | access and read only, checked when compiling | `interfaces::a_protected_member…`, `a_read_only…` | verified | none | 1 = |
 | BP-05 | Changed default and existing instances (not documented here) | the instances that never differed follow it | F; engine `defaults::a_changed_default…` | verified | none | 1 · |
 | BP-05 | Rename, retype or remove with saved instances (not documented here) | migration shown and allowed by the author | F; engine `with_engine::moved` | verified | none | 2 · |
-| BP-05 | Expose to cinematics, 3D widget, config variable, deprecated (VA) | an exported property is animated by `AnimationPlayer`; the rest has no equivalent | — | pending | Godot has no Sequencer and no 3D widget, and keeps its settings in the project | · |
+| BP-05 | Expose to cinematics (VA) | an exported property is animated by `AnimationPlayer` | A; engine `properties::godot_shows…` | verified | Godot has no Sequencer | · |
+| BP-05 | Deprecated, with a message (VA) | a variable or a function marked in the Inspector; every node that uses it is warned (FW0046) with the message, also from another document | `semantics::deprecation`, `declare::tests::deprecation` | verified | variables and functions, not whole classes | 2 · |
+| BP-05 | 3D widget (VA) | the value is typed in the Inspector of Godot | — | accepted difference | Godot draws no handle for an exported value | — |
+| BP-05 | Config variable (VA) | the setting of the project is read with `ProjectSettings.get_setting` | — | accepted difference | read by a node, not filled in by itself | — |
 | BP-05 | SaveGame flag (VA) | a structure is saved whole | D | accepted difference | see BP-25 | · |
 | BP-06 | Parameters, results, defaults, several results (FN) | the same | E; engine `flow::`, corpus | verified | no pass by reference | 3 = |
 | BP-06 | Pure and not pure (FN) | the same; a pure one runs once for each arrival that needs it | corpus `a_producer_shared…` | verified | Unreal runs it once for each connected node | 1 = |
@@ -202,7 +204,7 @@ they do not say.
 | BP-06 | Overloads by number | one function for each name | — | accepted difference | §21.2 | — |
 | BP-07 | Macro with many ways in and out, data only (MA) | the same | E; `macros::`, engine corpus | verified | none | 3 = |
 | BP-07 | Macro library (MA, TY) | macros imported from a document | engine `project::` | verified | none | 2 = |
-| BP-07 | Colour of the macro (MA) | every macro is amber | — | pending | the canon fixes one colour for each family | · |
+| BP-07 | Colour of the macro (MA) | every macro is amber | — | accepted difference | the canon fixes one colour for each family | · |
 | BP-08 | Collapse, expand, turn into function or macro (NO) | the same | E; `macros::collapsing_keeps…`, `expanding…`, `extracting…` | verified | none | 1 = |
 | BP-09 | Interface with functions, defaults (IN) | interface class; a class states what it implements | F; engine `promises::objects_go…` | verified | an object without it takes the other way instead of ignoring the call | 2 = |
 | BP-09 | Replicated interface function (IN) | remote is of the function that implements it | — | accepted difference | see BP-17 | · |
@@ -248,7 +250,9 @@ they do not say.
 | BP-21 | Breakpoints, enable, disable, delete all (DB, ME) | toggle and clear all; stops before the node acts | E, G; `debug::a_breakpoint_stops_before…` | verified | not disabled one by one | 1 = |
 | BP-21 | Step, resume, pause; filter by object (DB) | into, over, out, continue, pause; by instance | `debug::` 16 tests with the real debugger | verified | none | 1 = |
 | BP-21 | Error of the running game leads to its node | fault named with document, node, input and count | `run::faults`, engine | verified | not in the pages read | 1 · |
-| BP-21 | Watches, value of a pin, call stack, execution trace (DB) | — | — | pending | later delivery; no value is shown meanwhile | — |
+| BP-21 | Watches, value of a pin, call stack (DB) | values read from the frames of the stopped game; the stack names each call | E; `readable::`, `debug::`, `run::sites::` | verified | whole numbers, decimals and truth values | 1 = |
+| BP-21 | Execution on the wires (DB) | a debug build records what it reaches and the wires light | E; `passed::`, `debug::`, `run::passed::` | verified | the last 4,096 nodes reached | 0 = |
+| BP-21 | Values of other types (DB) | — | — | pending | advanced debugger (canon 21); none is shown meanwhile | — |
 | BP-22 | Find in Blueprints, find references (ME) | find in all graphs, open or not; uses in the project | I; `navigate::` | verified | none | 2 = |
 | BP-22 | Diff (ME) | compare with the saved file or another version, before and after side by side | I; `files::comparing` | verified | the graphs are listed, not drawn | 2 = |
 | BP-22 | Bookmarks (not listed in ME) | on a node or a place, personal or shared | I; `semantics settings`, `preferences::` | verified | none | 2 · |
@@ -259,7 +263,7 @@ they do not say.
 | BP-23 | Catalog changed with the engine | stops at the node and is updated by the author | I; `build::a_member_the_engine_changed…` | verified | none | 1 · |
 | BP-24 | Compile, results that lead to the node (ME) | the same, with the input that caused it | `build::a_failed_build…`, `store::` | verified | needs Rust and the tools of Microsoft | 1 = |
 | BP-24 | Package a game | export from the menu or the command line | J; `delivery::games_are_delivered_whole…` | verified | Windows x86_64 only | 2 · |
-| BP-24 | Distribution of Frameworks | — | — | pending | §21.2 | — |
+| BP-24 | Distribution of Frameworks | `cargo xtask package`: the editor with its licences and no path of the building machine | `package.txt` in `artifacts/retest/canon9/` | implemented without evidence | never run on a machine without the tools | · |
 | BP-25 | Data table: CSV, rows by name, references (DT) | table of a structure; import from a spreadsheet, refused cell by cell | K; engine `moving::a_table_gives…`, `contents::` | verified | no JSON; the grid of the Data Table panel is read and the chosen row edited in the Inspector | 3 = |
 | BP-25 | Curve table (DT) | a timeline with a curve | G | accepted difference | no table of curves | · |
 | BP-25 | Save and load (not inspected) | a structure saved whole, with its version; the previous whole value is kept | D; engine `saving::` | verified | fields added later take their default | 3 · |
@@ -268,7 +272,8 @@ they do not say.
 The differences marked *accepted difference* outside §2 and §21.2 of
 `docs/General_Language.md` (damage events, SaveGame flag, replicated interface
 function, curve table) were approved by the owner on 2026-12-19, with UE 5.9 as the
-frozen reference.
+frozen reference. The 3D widget, the config variable and the colour of the
+macro were approved on 2026-12-20.
 
 Concrete pages for [nodes](https://dev.epicgames.com/documentation/en-us/unreal-engine/nodes-in-unreal-engine), [menu and diff](https://dev.epicgames.com/documentation/en-us/unreal-engine/menu-for-the-blueprints-visual-scripting-editor-in-unreal-engine), [search](https://dev.epicgames.com/documentation/en-us/unreal-engine/find-result-panel-in-the-blueprints-visual-scripting-editor-for-unreal-engine) and [details](https://dev.epicgames.com/documentation/en-us/unreal-engine/details-panel-in-the-blueprints-visual-scriting-editor-for-unreal-engine). Parity means outcomes a user can reach, not copying the interfaces of Unreal.
 

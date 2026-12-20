@@ -9,6 +9,7 @@ use crate::graph::{
     Endpoint, Graph, GraphError, Kind, Literal, Node, NodeId, Pin, SymbolId, ValueType,
 };
 use crate::semantic::{Access, Purity};
+use std::collections::BTreeSet;
 
 mod calls;
 mod code;
@@ -20,6 +21,16 @@ use calls::Calls;
 pub use code::{Code, Severity};
 
 pub(super) use declarations::{expands, suspends};
+
+/// The member a node of `kind` uses.
+const fn used(kind: Kind) -> Option<SymbolId> {
+    match kind {
+        Kind::Get(id) | Kind::Set(id) | Kind::Call(id) | Kind::Parent(id) | Kind::Send(_, id) => {
+            Some(id)
+        }
+        _ => None,
+    }
+}
 
 /// One finding and where it is.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -45,6 +56,7 @@ impl Authoring {
         open: impl Fn(DocumentId) -> Option<&'a Authoring>,
     ) -> Vec<Diagnostic> {
         let calls = Calls::of(self, &open);
+        let deprecated = self.deprecated(&open);
         let mut found = Vec::new();
         if let (false, Some((graph, _)), Some(import)) = (
             calls.is_complete(),
@@ -71,11 +83,58 @@ impl Authoring {
             for node in session.graph().nodes() {
                 let content = session.graph();
                 self.check_node((graph, content), node, &calls, &mut entered, &mut found);
+                if let Some(used) = used(node.kind()).filter(|id| deprecated.contains(id)) {
+                    found.push(Diagnostic {
+                        code: Code::DeprecatedUse,
+                        graph,
+                        node: Some(node.id()),
+                        pin: None,
+                        symbol: Some(used),
+                    });
+                }
             }
             self.check_flow(graph, session.graph(), &mut found);
         }
         self.check_declarations(&open, &mut found);
         found
+    }
+
+    /// What the author of the member `id` says of using it no more: of one
+    /// declared here, or of one taken from a document that `open` supplies.
+    pub fn deprecation_of<'a>(
+        &'a self,
+        id: SymbolId,
+        open: impl Fn(DocumentId) -> Option<&'a Authoring>,
+    ) -> Option<&'a str> {
+        let mut taken = self
+            .symbols
+            .imports
+            .iter()
+            .flat_map(|import| &import.members);
+        match taken.find(|member| member.id == id) {
+            Some(member) => {
+                let source = open(member.origin.document)?;
+                source.symbols.deprecation(member.origin.symbol)
+            }
+            None => self.symbols.deprecation(id),
+        }
+    }
+
+    /// The members that their authors marked as no longer to be used.
+    fn deprecated<'a>(
+        &'a self,
+        open: &impl Fn(DocumentId) -> Option<&'a Authoring>,
+    ) -> BTreeSet<SymbolId> {
+        let symbols = &self.symbols;
+        let variables = symbols.variables.iter().map(|item| item.id);
+        let functions = symbols.functions.iter().map(|item| item.id);
+        let taken = symbols.imports.iter().flat_map(|import| &import.members);
+        let members = variables
+            .chain(functions)
+            .chain(taken.map(|member| member.id));
+        members
+            .filter(|id| self.deprecation_of(*id, open).is_some())
+            .collect()
     }
 
     /// Whether `graph` belongs to an interface, which has nothing to run.
