@@ -17,17 +17,22 @@ const HEADER: &str = "frameworks-export-moves 1";
 const END: &str = "\nend\n";
 const LIMIT: u64 = 16 << 20;
 
+/// A lock this version recognizes, not an arbitrary file with its name.
+const LOCK_OWNER: &[u8] = b"Frameworks export lock 1\n";
+
 /// The one writer of a folder. Its file goes with it.
 pub(super) struct Hold {
     path: PathBuf,
-    _file: File,
+    file: File,
 }
 
 impl Drop for Hold {
     fn drop(&mut self) {
-        // Still locked, so no other has it: one left behind is taken again.
-        match fs::remove_file(&self.path) {
-            Ok(()) | Err(_) => {}
+        // The OS lock is still held; do not remove a replacement at this name.
+        if matches!(paths::names(&self.path, &self.file), Ok(true)) {
+            match paths::remove_file(&self.path) {
+                Ok(()) | Err(_) => {}
+            }
         }
     }
 }
@@ -35,17 +40,37 @@ impl Drop for Hold {
 /// The folder `target` to write into, or `None` while another has it.
 pub(super) fn hold(target: &Path) -> io::Result<Option<Hold>> {
     let path = target.join(LOCK);
-    if paths::present(&path)? {
-        paths::ordinary(&path, false)?;
+    if !paths::present(&path)? {
+        // Publish the complete signature without ever replacing an existing file.
+        if let Err(error) = paths::replace(&path, target, None, Some(LOCK_OWNER))
+            && !paths::present(&path)?
+        {
+            return Err(error);
+        }
     }
-    let mut options = File::options();
-    options.write(true).create(true).truncate(false);
-    let file = options.open(&path)?;
-    // One removed between being opened and locked holds nothing.
+    paths::ordinary(&path, false)?;
+    let mut file = match File::options().read(true).write(true).open(&path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
     if file.try_lock().is_err() || !paths::names(&path, &file)? {
         return Ok(None);
     }
-    Ok(Some(Hold { path, _file: file }))
+    let mut proof = Vec::new();
+    (&mut file)
+        .take(LOCK_OWNER.len() as u64 + 1)
+        .read_to_end(&mut proof)?;
+    if proof != LOCK_OWNER {
+        return Err(io::Error::other(
+            [
+                "Not a Frameworks export lock; left unchanged: ",
+                &named(&path),
+            ]
+            .concat(),
+        ));
+    }
+    Ok(Some(Hold { path, file }))
 }
 
 /// The folders of `target` that publishing `entries` would make, each before

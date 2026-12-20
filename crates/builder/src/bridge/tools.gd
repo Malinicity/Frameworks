@@ -223,6 +223,9 @@ func _expand(changes: Array) -> Dictionary:
 		var why := _unmoved(from, to)
 		if not why.is_empty():
 			return {"why": why}
+		why = Used.relocation(from, to)
+		if not why.is_empty():
+			return {"why": why}
 		primaries.append(from)
 		for end in BESIDE:
 			var a: String = from + end

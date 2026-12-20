@@ -3495,3 +3495,64 @@ check and in both exports, 42 checks pass and the same 5 fail; the copy of Alete
 its three `FW0038` warnings. The game and its addons are unchanged (`sandbox.txt`). Run is a
 button of the window and was not pressed in the sandbox: it was seen on screen in the original
 only.
+
+## Phase 6 closure: saves, export lock, resource tools and first import (2026-12-19)
+
+Base `46d2680`, which is the base of the owner's prescription
+`Frameworks_Phase6_Closure_Integral_Patch.md`; nothing of it was already in place. Q07 was left
+out by the owner. Evidence in `artifacts/retest/closure-46d2680/`.
+
+**Failing first** (`before.txt`). The new tests on the code of `46d2680`: 6 of the builder's lock
+and import tests, 6 of the save state tests, the tool probe and the Run import test failed.
+
+| Point | Correction | Tests |
+|---|---|---|
+| Q01 | A script whose literal relative loads would resolve elsewhere does not move; checked where a plan is shown, applied, undone and redone (`used.gd`, `tools.gd`) | `the_editor_shows_applies_and_undoes_what_a_tool_plans` |
+| Q03 | The export lock carries a signature, is published whole and is removed only while the name is still its file. Anything else at the name is refused and left (`journal.rs`) | `export::tests::lock` |
+| Q04, Q05 | Value and backup are prepared first, an intent says whether the previous one is replaced, and the rename of the value is the commit; backup and mark are finished after it, by this save or the next (`save_files.rs.tmpl`) | `saving::` |
+| Q02, Q06 | An import is complete only with the record Frameworks writes after it; Stop and a process that cannot run are not retried (`import.rs`) | `project::tests`, `studio::run::tests` |
+
+**Where the prescription was adapted.** The 450-line rule counts test files under `src`, so the
+lock tests are in `export/tests/lock.rs`. Its probe asserts `can_instantiate()` inside the editor,
+which Godot denies to a script without `@tool`: the fixture scripts are tool scripts. The other
+code is the prescribed one.
+
+**A real import stopped midway** (`stopped-import.txt`), through the session thread Stop uses,
+with 600 pictures: one engine running before, none after, the imported files stopped growing and
+no record was written, although the folder of imported files existed. The second run finished the
+import and the game loaded the 600 pictures; the third imported nothing. The Stop button itself
+was not pressed for this: a temporary test drove the thread and was removed.
+
+**What a player or author will notice.**
+- A project Godot had already imported is imported once more on its next Run, since it has no
+  record; on the Aleteo copy an import with nothing left to do took 3.1 s.
+- An empty `lock.frameworks-export` left by a killed export of an earlier build is refused and
+  named: it cannot be told from a file of the owner. Remove it by hand.
+- A save cut off by an earlier build keeps what its files still say. Where they cannot tell
+  whether there was a previous one, none is invented.
+- Process cuts are covered by the states they leave on disk, written by the tests; no game was
+  killed at each step, and a loss of power is not covered.
+
+**A real game killed while it saved** (`killed-save.txt`). A generated game saved 16 MB in a loop
+and was killed while the next value was on disk, before its publication. On the next start the
+current save was whole (round 6), the previous one whole (round 5), and saving worked again. One
+cut, at one point: the other points are those of the state tests.
+
+**Gate** (`gate-and-sandbox.txt`). `cargo xtask export --templates target/templates`: pass, 1361
+passed, 0 failed, 8 ignored, 561 s. `cargo build --locked -p editor` and `git diff --check` pass.
+A first run stopped at clippy after 6 s for a slice in a new test, corrected before this one.
+Tested tree `ccdd0deda5f92a677d90e117d28460e591874419`: `46d2680` with the sources and README of this lot.
+
+**Sandbox.** Redeployed to `OpenRPG\Frameworks` (crates identical). Combat check 42 ok and the 5
+expected failures, `blow(50)=150.0`, debug and release exports run, the Aleteo copy compiles with
+its 3 FW0038 warnings, and the files of the game are unchanged. Same as before this lot.
+
+**Editor on screen**, Aleteo copy without a record: Run built the library, said it was preparing
+the files, wrote the record and opened the game; Stop ended the game and left the record. A second
+Run was not pressed by hand: after Stop the editor came to the front and control in the background
+was released. The tests and the real import above cover that path.
+
+**Status line.** It still reads "Godot is preparing its files" while the game of that first Run
+plays, as the line of the earlier build did: it is set once, when the Run starts.
+
+Q07 is not resolved by this lot. Nothing was committed or pushed.

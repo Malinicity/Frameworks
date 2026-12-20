@@ -490,3 +490,250 @@ fn a_backup_of_an_earlier_build_is_read_until_a_save_takes_its_place() -> std::i
     assert_eq!(restored(&target, Some(&held), MOST)?, None);
     Ok(())
 }
+
+type Held = (std::path::PathBuf, save_files::Slot);
+
+/// The file `one` of a fresh folder and its slot.
+fn one(root: &std::path::Path) -> std::io::Result<Held> {
+    let gone = || std::io::Error::from(std::io::ErrorKind::NotFound);
+    let (parent, target) = save_files::located(root, &["one"], true)?.ok_or_else(gone)?;
+    let held = save_files::slot(&parent, &target, true)?.ok_or_else(gone)?;
+    Ok((target, held))
+}
+
+/// What a save of this build leaves when it is cut: its values, its intent and
+/// the commit that did or did not happen.
+const ROTATING: &[u8] = b"Frameworks save 2 rotate\n";
+const KEEPING: &[u8] = b"Frameworks save 2 keep\n";
+
+fn value(
+    target: &std::path::Path,
+    held: &save_files::Slot,
+) -> std::io::Result<Option<(Vec<u8>, bool)>> {
+    save_files::restored(target, Some(held), MOST)
+}
+
+fn saved(bytes: &[u8]) -> Option<(Vec<u8>, bool)> {
+    Some((bytes.to_vec(), false))
+}
+
+/// A handle that lets the file be read and not replaced.
+#[cfg(windows)]
+fn kept_open(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(path)
+}
+
+#[test]
+fn an_unfinished_save_preparation_never_changes_the_previous_one() -> std::io::Result<()> {
+    use save_files::{PREVIOUS, publish};
+    use std::fs;
+    for (has_previous, intent) in [(false, false), (true, false), (false, true), (true, true)] {
+        let name = [
+            "prepared-",
+            &u8::from(has_previous).to_string(),
+            &u8::from(intent).to_string(),
+        ];
+        let root = fresh(&name.concat())?;
+        let (target, held) = one(&root)?;
+        if has_previous {
+            publish(&target, &held, b"A", MOST, false)?;
+        }
+        publish(&target, &held, b"B", MOST, has_previous)?;
+        // A copy cut before the intent was published, or a whole one with its
+        // intent and the value not yet in place.
+        fs::write(held.dir.join("next-value"), b"C")?;
+        fs::write(held.dir.join("save-meta-next"), b"partial intent")?;
+        if intent {
+            fs::write(held.dir.join("next-backup"), b"B")?;
+            fs::write(held.dir.join("save-intent"), ROTATING)?;
+        } else {
+            fs::write(held.dir.join("next-backup"), b"partial")?;
+        }
+        fs::remove_file(&target)?;
+        let before = has_previous.then_some(&b"A"[..]);
+        assert_eq!(value(&target, &held)?, before.and_then(saved), "{name:?}");
+        fs::write(&target, b"B")?;
+        #[cfg(windows)]
+        {
+            let open = kept_open(&target)?;
+            assert!(publish(&target, &held, b"D", MOST, true).is_err());
+            drop(open);
+            assert_eq!(fs::read(&target)?, b"B");
+            assert_eq!(fs::read(held.dir.join(PREVIOUS)).ok().as_deref(), before);
+        }
+        publish(&target, &held, b"D", MOST, true)?;
+        assert_eq!(fs::read(&target)?, b"D");
+        assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"B", "{name:?}");
+        assert!(!held.dir.join("save-intent").exists());
+        assert!(!held.dir.join("next-backup").exists());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_committed_save_finishes_its_backup_without_reviving_legacy() -> std::io::Result<()> {
+    use save_files::{PREVIOUS, publish};
+    use std::fs;
+    for finalized in [false, true] {
+        let name = if finalized {
+            "committed-finalized"
+        } else {
+            "committed-staged"
+        };
+        let root = fresh(name)?;
+        let (target, held) = one(&root)?;
+        publish(&target, &held, b"A", MOST, false)?;
+        publish(&target, &held, b"B", MOST, true)?;
+        fs::write(root.join("one.bak"), b"obsolete")?;
+        // The commit happened: the new value is at its name.
+        fs::write(&target, b"C")?;
+        fs::write(held.dir.join("save-intent"), ROTATING)?;
+        let backup = if finalized { PREVIOUS } else { "next-backup" };
+        fs::write(held.dir.join(backup), b"B")?;
+        fs::remove_file(&target)?;
+        assert_eq!(value(&target, &held)?, saved(b"B"));
+        // Reading changes nothing: the save is still to be finished.
+        assert!(held.dir.join("save-intent").exists());
+        fs::write(&target, b"C")?;
+        #[cfg(windows)]
+        {
+            let open = kept_open(&target)?;
+            assert!(publish(&target, &held, b"D", MOST, true).is_err());
+            // The one of before was finished even though the next was not.
+            assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"B");
+            drop(open);
+        }
+        publish(&target, &held, b"D", MOST, true)?;
+        assert_eq!(fs::read(&target)?, b"D");
+        assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"C");
+        assert!(!held.dir.join("save-intent").exists());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_first_save_with_unfinished_metadata_does_not_revive_the_legacy_backup() -> std::io::Result<()>
+{
+    use save_files::publish;
+    use std::fs;
+    let root = fresh("first-commit-marker-failure")?;
+    fs::write(root.join("one.bak"), b"old")?;
+    let (target, held) = one(&root)?;
+    assert_eq!(value(&target, &held)?, Some((b"old".to_vec(), true)));
+    // A save cut before its commit leaves the earlier backup eligible.
+    fs::write(held.dir.join("next-value"), b"pending")?;
+    fs::write(held.dir.join("save-intent"), KEEPING)?;
+    assert_eq!(value(&target, &held)?, Some((b"old".to_vec(), true)));
+    // Committed, with no mark yet.
+    fs::remove_file(held.dir.join("next-value"))?;
+    assert_eq!(value(&target, &held)?, None);
+    fs::remove_file(held.dir.join("save-intent"))?;
+
+    let marker = held.dir.join("published");
+    // A mark of another kind refuses before anything is put in place.
+    fs::create_dir(&marker)?;
+    assert!(publish(&target, &held, b"new", MOST, false).is_err());
+    assert!(!target.exists());
+    fs::remove_dir(&marker)?;
+    // Committed, and the mark cannot be written.
+    fs::write(&target, b"new")?;
+    fs::write(held.dir.join("save-intent"), KEEPING)?;
+    fs::create_dir(&marker)?;
+    assert!(publish(&target, &held, b"another", MOST, true).is_err());
+    assert_eq!(fs::read(&target)?, b"new");
+    assert!(held.dir.join("save-intent").is_file());
+    assert!(!held.dir.join("next-value").exists());
+    assert_eq!(value(&target, &held)?, saved(b"new"));
+    fs::remove_file(&target)?;
+    assert_eq!(value(&target, &held)?, None);
+    fs::remove_dir(&marker)?;
+    publish(&target, &held, b"again", MOST, false)?;
+    fs::remove_file(&target)?;
+    assert_eq!(value(&target, &held)?, None);
+    assert_eq!(fs::read(root.join("one.bak"))?, b"old");
+    Ok(())
+}
+
+/// The writer of before wrote `previous-next` before it kept `previous-old`,
+/// and consumed it before it replaced the save: with both `pending` and it, the
+/// previous one was never touched and the older copy may be part of a file.
+#[test]
+fn a_rotation_of_an_earlier_build_cut_before_it_replaced_keeps_the_previous_one()
+-> std::io::Result<()> {
+    use save_files::{PREVIOUS, publish};
+    use std::fs;
+    let root = fresh("earlier-partial")?;
+    let (target, held) = one(&root)?;
+    publish(&target, &held, b"A", MOST, false)?;
+    publish(&target, &held, b"B", MOST, true)?;
+    fs::write(held.dir.join("pending"), b"C")?;
+    fs::write(held.dir.join("previous-next"), b"B")?;
+    fs::write(held.dir.join("previous-old"), b"partial")?;
+    fs::remove_file(&target)?;
+    assert_eq!(value(&target, &held)?, saved(b"A"));
+    fs::write(&target, b"B")?;
+    #[cfg(windows)]
+    {
+        let open = kept_open(&target)?;
+        assert!(publish(&target, &held, b"D", MOST, true).is_err());
+        drop(open);
+        assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"A");
+        for left in ["pending", "previous-next", "previous-old"] {
+            assert!(!held.dir.join(left).exists(), "{left}");
+        }
+    }
+    publish(&target, &held, b"D", MOST, true)?;
+    assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"B");
+    Ok(())
+}
+
+#[test]
+fn metadata_that_is_not_understood_is_left_and_guessed_at_by_nothing() -> std::io::Result<()> {
+    use save_files::publish;
+    use std::fs;
+    for name in ["save-intent", "published"] {
+        let root = fresh(&["unknown-", name].concat())?;
+        let (target, held) = one(&root)?;
+        publish(&target, &held, b"A", MOST, false)?;
+        fs::write(held.dir.join(name), b"mine")?;
+        // A save that is there reads as ever.
+        assert_eq!(value(&target, &held)?, saved(b"A"));
+        assert!(publish(&target, &held, b"B", MOST, true).is_err(), "{name}");
+        assert_eq!(fs::read(&target)?, b"A");
+        assert_eq!(fs::read(held.dir.join(name))?, b"mine");
+        fs::remove_file(&target)?;
+        assert!(value(&target, &held).is_err(), "{name}");
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn a_backup_that_cannot_take_its_place_is_finished_by_the_next_save() -> std::io::Result<()> {
+    use save_files::{PREVIOUS, publish};
+    use std::fs;
+    let root = fresh("blocked-backup")?;
+    let (target, held) = one(&root)?;
+    publish(&target, &held, b"A", MOST, false)?;
+    publish(&target, &held, b"B", MOST, true)?;
+    let open = kept_open(&held.dir.join(PREVIOUS))?;
+    let failed = publish(&target, &held, b"C", MOST, true);
+    let said = failed.err().map(|error| error.to_string());
+    assert!(
+        said.as_ref()
+            .is_some_and(|said| said.contains("finalization is pending")),
+        "{said:?}"
+    );
+    assert_eq!(fs::read(&target)?, b"C");
+    assert_eq!(fs::read(held.dir.join("next-backup"))?, b"B");
+    assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"A");
+    drop(open);
+    publish(&target, &held, b"D", MOST, true)?;
+    assert_eq!(fs::read(&target)?, b"D");
+    assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"C");
+    Ok(())
+}

@@ -64,10 +64,8 @@ static func _naming(file: String, wanted: Dictionary) -> String:
 	if ResourceLoader.exists(file):
 		read = ResourceLoader.get_dependencies(file)
 	if file.get_extension().to_lower() == "gd":
-		for found in RegEx.create_from_string(LOADS).search_all(text):
-			var path := found.get_string(1)
-			if not "://" in path:
-				read.append(file.get_base_dir().path_join(path).simplify_path())
+		for path in relative_loads(text):
+			read.append(file.get_base_dir().path_join(path).simplify_path())
 	for from: String in wanted:
 		if from == file:
 			continue
@@ -76,4 +74,31 @@ static func _naming(file: String, wanted: Dictionary) -> String:
 				continue
 			if named in text or Array(read).any(func(held: String): return named in held):
 				return file + " refers to " + from + DOCK
+	return ""
+
+# The same literal paths used to look for references to another file.
+static func relative_loads(text: String) -> PackedStringArray:
+	var paths := PackedStringArray()
+	for found in RegEx.create_from_string(LOADS).search_all(text):
+		var path := found.get_string(1)
+		if not "://" in path and not path.is_absolute_path():
+			paths.append(path)
+	return paths
+
+# A script's own relative loads must still mean the same thing after a move.
+static func relocation(from: String, to: String) -> String:
+	if from.get_extension().to_lower() != "gd":
+		return ""
+	var before := from.get_base_dir()
+	var after := to.get_base_dir()
+	if before == after:
+		return ""
+	var opened := FileAccess.open(from, FileAccess.READ)
+	if opened == null:
+		return "Not read, so nothing moves: " + from
+	var text := opened.get_as_text()
+	opened.close()
+	for path in relative_loads(text):
+		if before.path_join(path).simplify_path() != after.path_join(path).simplify_path():
+			return from + " has a relative reference to " + path + DOCK
 	return ""

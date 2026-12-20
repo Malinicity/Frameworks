@@ -339,7 +339,7 @@ pub fn save<T: Record>(value: &T, file: &str, site: u32) -> Outcome<bool> {
         Ok(()) => Ok(true),
         Err(error) if error.kind() == io::ErrorKind::InvalidInput => Err(outside(site)),
         Err(error) => {
-            warn(&[file, " was not saved: ", &error.to_string()]);
+            warn(&[file, " save did not complete: ", &error.to_string()]);
             Ok(false)
         }
     }

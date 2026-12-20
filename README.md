@@ -40,7 +40,7 @@ A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model,
 - Some commands are shown disabled: Watches, Call Stack, Profiler, Build Settings, Project Settings, Auto Arrange, Insert Reroute, Report Issue, the GAS_Core Browser, and the export of Rust source or of a graph document. Keyboard shortcuts are listed and cannot be changed. The debugger reads word-sized locals only.
 - Every function and graph in error is reported, but inside one function the compiler stops at its first error.
 - A node can have no executable line after optimization. A breakpoint there is reported as unavailable.
-- Run starts the game itself, apart from an open Godot editor. A project Godot has never opened is imported first, so that the game finds its pictures and sounds. Tools > Connection Settings adds a small plugin with which an open editor shows scenes and offers to restart after a build; a library is never replaced while Godot runs.
+- Run starts the game itself, apart from an open Godot editor. A project whose files Frameworks has not seen Godot finish importing is imported first, once, so that the game finds its pictures and sounds. Tools > Connection Settings adds a small plugin with which an open editor shows scenes and offers to restart after a build; a library is never replaced while Godot runs.
 - Exporting from Godot's own window checks nothing: the project may have an old library or none for that profile. File > Export and `editor export` build first and refuse what is not ready.
 - The values of a stopped game are not shown.
 - Scenes, animations and interfaces are made in Godot; there are no graphs for materials, animation states or behavior trees. Loading without stopping the game is not available.

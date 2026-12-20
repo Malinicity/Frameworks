@@ -5,6 +5,8 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod lock;
+
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 const EXE: &str = "game.exe";

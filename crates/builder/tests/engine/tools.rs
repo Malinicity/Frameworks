@@ -80,6 +80,7 @@ func _probe():
 	print("TWICE '", tools.plan("Tidy", "rename").why, "'")
 	history.undo()
 	_dependents(history)
+	_outgoing_paths(history)
 	await _moves(history)
 	print("PROBED")
 	# The editor ends as it does when a person closes it.
@@ -122,6 +123,47 @@ func _dependents(history):
 	history.redo()
 	history.undo()
 	print("FREED ", have("thing.tres"), have("kept/thing.tres"))
+
+# A script whose own loads would mean something else in another folder stays.
+func _outgoing_paths(history):
+	# The editor instantiates only the scripts of tools.
+	var relative = "@tool\nextends Node\nconst THING = preload(\"thing.tres\")\n"
+	var rooted = "@tool\nextends Node\nconst THING = preload(\"res://thing.tres\")\n"
+	_write("res://moving.gd", relative)
+	_write("res://absolute.gd", rooted)
+	var source := load("res://moving.gd") as Script
+	assert(source != null and source.can_instantiate())
+	var move = [["move", "res://moving.gd", "res://kept/moving.gd"]]
+	var version = history.get_version()
+	var bytes := FileAccess.get_sha256("res://moving.gd")
+	var id := ResourceLoader.get_resource_uid("res://moving.gd")
+	var denied = tools._expand(move)
+	print("OUTGOING ", denied.why)
+	var asked = {"why": "", "title": "Outgoing", "chosen": null, "changes": move, "moves": []}
+	tools.apply(asked)
+	print("UNMOVED ", FileAccess.get_sha256("res://moving.gd") == bytes, ResourceLoader.get_resource_uid("res://moving.gd") == id, " ", have("kept/moving.gd"), " ", history.get_version() == version)
+	var same = tools._expand([["move", "res://moving.gd", "res://renamed.gd"]])
+	var absolute = [["move", "res://absolute.gd", "res://kept/absolute.gd"]]
+	var expanded = tools._expand(absolute)
+	if not denied.why.is_empty() and same.why == "" and expanded.why == "":
+		print("OUTGOING CONTROLS PASS")
+	# Looked at again when it is applied, and when it is undone.
+	var plan = {"why": "", "title": "Absolute", "chosen": null, "changes": absolute, "moves": expanded.rows}
+	_write("res://absolute.gd", relative)
+	print("EDITED '", tools.apply(plan), "' ", have("absolute.gd"), have("kept/absolute.gd"), " ", history.get_version() == version)
+	_write("res://absolute.gd", rooted)
+	plan.moves = tools._expand(absolute).rows
+	print("MOVED '", tools.apply(plan), "' ", have("absolute.gd"), have("kept/absolute.gd"))
+	_write("res://kept/absolute.gd", "extends Node\n\nfunc held():\n\treturn load(\"keep.txt\")\n")
+	history.undo()
+	print("STAYED ", have("absolute.gd"), have("kept/absolute.gd"))
+	history.redo()
+	_write("res://kept/absolute.gd", rooted)
+	history.undo()
+	print("HOMED ", have("absolute.gd"), have("kept/absolute.gd"))
+	for path in ["res://moving.gd", "res://absolute.gd"]:
+		DirAccess.remove_absolute(path)
+		DirAccess.remove_absolute(path + ".uid")
 
 # A script that comes to take over properties is never run by a tool.
 func _scripted(history):
@@ -353,6 +395,15 @@ fn the_editor_shows_applies_and_undoes_what_a_tool_plans() -> Outcome {
             "TWICE 'The project has no file res://thing.tres'",
             "USED uses.tscn res://uses.tscn refers to res://thing.tres",
             "USED byid.gd res://byid.gd refers to res://thing.tres",
+            "OUTGOING res://moving.gd has a relative reference to thing.tres",
+            "UNMOVED truetrue false true",
+            "OUTGOING CONTROLS PASS",
+            "EDITED 'res://absolute.gd has a relative reference to thing.tres",
+            "truefalse true",
+            "MOVED '' falsetrue",
+            "Absolute was not undone. res://kept/absolute.gd has a relative reference to keep.txt",
+            "STAYED falsetrue",
+            "HOMED truefalse",
             "USED near.gd res://near.gd refers to res://thing.tres",
             "USED game.fwdoc res://game.fwdoc refers to res://thing.tres",
             "USED holder.res res://holder.res refers to res://thing.tres. Move it in the FileSystem dock",

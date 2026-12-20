@@ -131,7 +131,7 @@ impl Studio {
             return Ok(Task::batch([follow, kept, self.ask(Command::Resume)]));
         }
         self.status = match (debug, game) {
-            _ if unimported => "Running your project · the first time, Godot imports its files",
+            _ if unimported => "Running your project · Godot is preparing its files",
             (false, _) => "Running a release build · breakpoints need a debug build",
             (true, project::Game::Preview(_)) => "Showing what the class makes · see Output",
             (true, project::Game::Own(_)) => "Running your project · its main scene was started",

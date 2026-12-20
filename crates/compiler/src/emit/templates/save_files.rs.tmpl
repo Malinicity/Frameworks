@@ -11,13 +11,9 @@ pub(super) const PRIVATE: &str = ".frameworks-save";
 const MARKER: &str = "owner";
 const OWNED: &[u8] = b"Frameworks save slot 1\n";
 const LOCK: &str = "lock";
-const PENDING: &str = "pending";
 pub(super) const PREVIOUS: &str = "previous";
-const PREVIOUS_NEXT: &str = "previous-next";
 /// Says that a save went through the slot: what earlier builds kept is old.
 const PUBLISHED: &str = "published";
-/// The previous one of before, held while its place is taken.
-const PREVIOUS_OLD: &str = "previous-old";
 
 /// A path that is not a file of the player.
 fn outside() -> io::Error {
@@ -209,31 +205,142 @@ pub(super) fn slot(parent: &Path, target: &Path, create: bool) -> io::Result<Opt
     }))
 }
 
-/// Another name for what `from` holds, or a copy where the disk has no links.
+// Old staging names (read only as compatibility with the preceding build).
+const PENDING: &str = "pending";
+const PREVIOUS_NEXT: &str = "previous-next";
+const PREVIOUS_OLD: &str = "previous-old";
+
+// New names distinguish an unfinished new preparation from old rotations.
+const NEXT_VALUE: &str = "next-value";
+const NEXT_BACKUP: &str = "next-backup";
+const INTENT: &str = "save-intent";
+const META_NEXT: &str = "save-meta-next";
+const KEEP: &[u8] = b"Frameworks save 2 keep\n";
+const ROTATE: &[u8] = b"Frameworks save 2 rotate\n";
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Rotation {
+    Keep,
+    Replace,
+}
+
+fn remove(path: &Path) -> io::Result<()> {
+    if ordinary(path)? {
+        fs::remove_file(path)?;
+    }
+    Ok(())
+}
+
+/// Whether the legacy publication marker is recognized. Reject an invalid one
+/// before committing a new value.
+fn published(slot: &Slot) -> io::Result<bool> {
+    match bounded(&slot.dir.join(PUBLISHED), OWNED.len() as u64)? {
+        None => Ok(false),
+        Some(proof) if proof == OWNED => Ok(true),
+        Some(_) => Err(io::Error::other("unrecognized save publication marker")),
+    }
+}
+
+/// Metadata is published whole under the existing slot lock.
+fn fact(slot: &Slot, name: &str, bytes: &[u8]) -> io::Result<()> {
+    let path = slot.dir.join(name);
+    match bounded(&path, bytes.len() as u64)? {
+        Some(held) if held == bytes => return Ok(()),
+        Some(_) => return Err(io::Error::other("unrecognized save metadata")),
+        None => {}
+    }
+    let next = slot.dir.join(META_NEXT);
+    remove(&next)?;
+    write_new(&next, bytes)?;
+    fs::rename(&next, &path)
+}
+
+fn intent(slot: &Slot) -> io::Result<Option<Rotation>> {
+    match bounded(&slot.dir.join(INTENT), ROTATE.len() as u64)?.as_deref() {
+        None => Ok(None),
+        Some(held) if held == KEEP => Ok(Some(Rotation::Keep)),
+        Some(held) if held == ROTATE => Ok(Some(Rotation::Replace)),
+        _ => Err(io::Error::other("unrecognized save intent")),
+    }
+}
+
+/// A backup is prepared without replacing the live previous file.
 fn kept(from: &Path, to: &Path, most: u64) -> io::Result<()> {
     if fs::hard_link(from, to).is_ok() {
         return Ok(());
     }
     let held = bounded(from, most)?.ok_or_else(|| io::Error::other("the save went"))?;
-    write_new(to, &held)
-}
-
-/// Whether a save was cut off while it rotated: the previous one of before is
-/// held until the new save is in place.
-fn cut_off(slot: &Slot) -> io::Result<bool> {
-    Ok(ordinary(&slot.dir.join(PREVIOUS_OLD))? && ordinary(&slot.dir.join(PENDING))?)
-}
-
-fn mark(slot: &Slot) -> io::Result<()> {
-    let published = slot.dir.join(PUBLISHED);
-    if ordinary(&published)? {
-        return Ok(());
+    write_new(to, &held)?;
+    if bounded(to, most)?.as_deref() != Some(held.as_slice()) {
+        return Err(io::Error::other("the backup did not keep what was copied"));
     }
-    write_new(&published, OWNED)
+    Ok(())
 }
 
-/// What the file at `target` is restored from, with whether it is what an
-/// earlier build kept beside it. Nothing is written to find it.
+/// With the old writer, previous-next still being present means the rotation
+/// had not changed previous. In that case previous-old might be only a partial
+/// copy. When previous-next was consumed, a kept older file was complete.
+fn legacy_previous(slot: &Slot) -> io::Result<&'static str> {
+    if ordinary(&slot.dir.join(PENDING))?
+        && !ordinary(&slot.dir.join(PREVIOUS_NEXT))?
+        && ordinary(&slot.dir.join(PREVIOUS_OLD))?
+    {
+        Ok(PREVIOUS_OLD)
+    } else {
+        Ok(PREVIOUS)
+    }
+}
+
+fn clear_legacy(slot: &Slot) -> io::Result<()> {
+    if legacy_previous(slot)? == PREVIOUS_OLD {
+        ordinary(&slot.dir.join(PREVIOUS))?;
+        fs::rename(slot.dir.join(PREVIOUS_OLD), slot.dir.join(PREVIOUS))?;
+    } else if ordinary(&slot.dir.join(PREVIOUS_OLD))? && !ordinary(&slot.dir.join(PREVIOUS))? {
+        return Err(io::Error::other("an earlier backup needs recovery"));
+    }
+    // Once the old previous has been restored (or was never moved), pending
+    // goes first. Another cut must not mistake a partial old copy for a backup.
+    for name in [PENDING, PREVIOUS_NEXT, PREVIOUS_OLD] {
+        remove(&slot.dir.join(name))?;
+    }
+    Ok(())
+}
+
+fn finish(slot: &Slot, rotate: Rotation) -> io::Result<()> {
+    if rotate == Rotation::Replace {
+        let backup = slot.dir.join(NEXT_BACKUP);
+        let previous = slot.dir.join(PREVIOUS);
+        if ordinary(&backup)? {
+            ordinary(&previous)?;
+            fs::rename(&backup, &previous)?;
+        } else if !ordinary(&previous)? {
+            return Err(io::Error::other("the prepared backup is missing"));
+        }
+    }
+    fact(slot, PUBLISHED, OWNED)?;
+    // Remove the intent only after all committed metadata is in place.
+    remove(&slot.dir.join(INTENT))
+}
+
+/// Recover under the writer lock. The atomic consumption of NEXT_VALUE by
+/// rename is the publication boundary; before it, previous is untouched.
+fn recover(slot: &Slot) -> io::Result<()> {
+    if let Some(rotate) = intent(slot)? {
+        if ordinary(&slot.dir.join(NEXT_VALUE))? {
+            // An uncommitted intent must go BEFORE its prepared value.
+            remove(&slot.dir.join(INTENT))?;
+        } else {
+            finish(slot, rotate)?;
+        }
+    }
+    for name in [NEXT_VALUE, NEXT_BACKUP, META_NEXT] {
+        remove(&slot.dir.join(name))?;
+    }
+    clear_legacy(slot)
+}
+
+/// Read without changing the player's files, including after a committed save
+/// cut before the backup or the legacy marker was finalized.
 pub(super) fn restored(
     target: &Path,
     slot: Option<&Slot>,
@@ -244,14 +351,26 @@ pub(super) fn restored(
         return Ok(Some(ours(bytes)));
     }
     if let Some(slot) = slot {
-        let held = match cut_off(slot)? {
-            true => PREVIOUS_OLD,
-            false => PREVIOUS,
+        let transaction = intent(slot)?;
+        let committed = transaction.is_some() && !ordinary(&slot.dir.join(NEXT_VALUE))?;
+        let previous = if committed && transaction == Some(Rotation::Replace) {
+            if ordinary(&slot.dir.join(NEXT_BACKUP))? {
+                NEXT_BACKUP
+            } else if ordinary(&slot.dir.join(PREVIOUS))? {
+                PREVIOUS
+            } else {
+                return Err(io::Error::other("the prepared backup is missing"));
+            }
+        } else {
+            legacy_previous(slot)?
         };
-        if let Some(bytes) = bounded(&slot.dir.join(held), most)? {
+        if let Some(bytes) = bounded(&slot.dir.join(previous), most)? {
             return Ok(Some(ours(bytes)));
         }
-        if ordinary(&slot.dir.join(PUBLISHED))? {
+        if committed {
+            return Ok(None);
+        }
+        if published(slot)? {
             return Ok(None);
         }
     }
@@ -261,8 +380,8 @@ pub(super) fn restored(
     Ok(kept.map(|bytes| (bytes, true)))
 }
 
-/// Put `bytes` at `target`. With `rotate`, what is there is first kept as the
-/// previous one of the slot. A failure leaves both as they were.
+/// Prepare both values, publish the current save, then finish its backup.
+/// No write that fails before the commit changes previous.
 pub(super) fn publish(
     target: &Path,
     slot: &Slot,
@@ -270,55 +389,36 @@ pub(super) fn publish(
     most: u64,
     rotate: bool,
 ) -> io::Result<()> {
-    let next = slot.dir.join(PENDING);
-    let previous = slot.dir.join(PREVIOUS);
-    let previous_next = slot.dir.join(PREVIOUS_NEXT);
-    let older = slot.dir.join(PREVIOUS_OLD);
-    if cut_off(slot)? {
-        fs::rename(&older, &previous)?;
-    }
-    // What a writer that ended part way left is its slot's to remove.
-    for left in [&next, &previous_next, &older] {
-        if ordinary(left)? {
-            fs::remove_file(left)?;
-        }
+    recover(slot)?;
+    published(slot)?;
+    let next = slot.dir.join(NEXT_VALUE);
+    let backup = slot.dir.join(NEXT_BACKUP);
+    let present = ordinary(target)?;
+    if rotate && !present {
+        return Err(io::Error::other("the save to keep went"));
     }
     write_new(&next, bytes)?;
     if bounded(&next, most)?.as_deref() != Some(bytes) {
         return Err(io::Error::other("the save did not keep what was written"));
     }
-    // A file that is there was saved, by this slot or before it.
-    if ordinary(target)? {
-        mark(slot)?;
-    }
-    let rotated = rotate && ordinary(target)?;
-    if rotated {
-        // The target stays until the new one is renamed over it.
-        kept(target, &previous_next, most)?;
-        if ordinary(&previous)? {
-            kept(&previous, &older, most)?;
-        }
-        fs::rename(&previous_next, &previous)?;
-    }
-    let placed = ordinary(target).and_then(|_| fs::rename(&next, target));
-    if rotated && placed.is_err() {
-        // Nothing was replaced, so the previous one is the one of before.
-        if ordinary(&older)? {
-            fs::rename(&older, &previous)?;
-        } else {
-            fs::remove_file(&previous)?;
-        }
-    } else if rotated {
-        // The save stands: what cannot go now goes before the next one.
-        match fs::remove_file(&older) {
-            Ok(()) | Err(_) => {}
-        }
-    }
-    // The save stands: what cannot be marked now is by the next one.
-    if placed.is_ok() {
-        match mark(slot) {
-            Ok(()) | Err(_) => {}
-        }
-    }
-    placed
+    let (rotation, proof) = if rotate {
+        kept(target, &backup, most)?;
+        (Rotation::Replace, ROTATE)
+    } else {
+        (Rotation::Keep, KEEP)
+    };
+    fact(slot, INTENT, proof)?;
+    // Same atomic replacement as the existing implementation.
+    ordinary(target)?;
+    fs::rename(&next, target)?;
+    // A failure here leaves the committed intent, not a false success.
+    finish(slot, rotation).map_err(|error| {
+        io::Error::other(
+            [
+                "The value was placed, but save finalization is pending: ",
+                &error.to_string(),
+            ]
+            .concat(),
+        )
+    })
 }

@@ -3,8 +3,10 @@ use super::scenes::Scenes;
 use super::text::{Text, unquoted};
 use compiler::{Contract, Kept, Relied, Seen, Sort};
 use std::fs;
-use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 /// A folder of its own for one test, empty when it begins.
 fn folder(name: &str) -> std::io::Result<PathBuf> {
@@ -246,20 +248,38 @@ fn what_could_not_be_read_stops_a_change_that_is_not_compatible_and_only_that() 
     Ok(())
 }
 
-/// Installing a library writes into `.godot`, and that imports nothing.
+/// A stand-in for the engine: a script that does `body` in the project, which
+/// is its third argument.
+fn engine(root: &Path, body: &str) -> std::io::Result<PathBuf> {
+    let engine = root.join("engine.cmd");
+    fs::write(&engine, ["@echo off\r\n", body].concat())?;
+    Ok(engine)
+}
+
+const COUNTED: &str = ">> \"%~3\\tries\" echo launch\r\n";
+const PREPARED: &str = "mkdir \"%~3\\.godot\\imported\" 2>nul\r\n";
+
+fn tries(root: &Path) -> std::io::Result<usize> {
+    Ok(fs::read_to_string(root.join("tries"))?.lines().count())
+}
+
 #[test]
-fn a_project_is_imported_only_once_godot_keeps_its_files() -> Outcome {
+fn a_partial_import_directory_is_not_a_completion_witness() -> Outcome {
     let root = folder("unimported")?;
-    fs::create_dir_all(root.join(".godot"))?;
+    let cache = root.join(".godot");
+    fs::create_dir_all(cache.join("imported"))?;
     assert!(super::never_imported(&root));
-    let stopped = super::import(&std::env::current_exe()?, &root, &AtomicBool::new(true));
-    let said = stopped.err().map(|error| error.to_string());
-    assert_eq!(
-        said.as_deref(),
-        Some("Godot could not import the project: it was stopped")
-    );
-    fs::create_dir_all(root.join(".godot/imported"))?;
+    let engine = engine(&root, &[COUNTED, "exit /b 0\r\n"].concat())?;
+    let stopped = super::import(&engine, &root, &AtomicBool::new(true));
+    assert!(matches!(&stopped, Err(error) if error.kind() == ErrorKind::Interrupted));
+    assert!(!root.join("tries").exists(), "a stopped import started");
+    assert!(super::never_imported(&root));
+
+    super::import(&engine, &root, &AtomicBool::new(false))?;
+    assert_eq!(tries(&root)?, 1);
     assert!(!super::never_imported(&root));
+    fs::remove_dir_all(cache.join("imported"))?;
+    assert!(super::never_imported(&root));
     Ok(())
 }
 
@@ -267,11 +287,64 @@ fn a_project_is_imported_only_once_godot_keeps_its_files() -> Outcome {
 #[test]
 fn an_import_the_engine_ends_badly_is_asked_once_more() -> Outcome {
     let root = folder("import-again")?;
-    let engine = root.join("engine.cmd");
-    let script = "@echo off\r\nif exist \"%~3\\tried\" exit /b 0\r\n\
-        type nul > \"%~3\\tried\"\r\nexit /b 1\r\n";
-    fs::write(&engine, script)?;
+    let once = "if exist \"%~3\\tried\" exit /b 0\r\ntype nul > \"%~3\\tried\"\r\nexit /b 1\r\n";
+    let engine = engine(&root, &[COUNTED, PREPARED, once].concat())?;
     super::import(&engine, &root, &AtomicBool::new(false))?;
-    assert!(root.join("tried").is_file());
+    assert_eq!(tries(&root)?, 2);
+    assert!(!super::never_imported(&root));
+    Ok(())
+}
+
+#[test]
+fn an_import_that_fails_twice_leaves_no_completion_witness() -> Outcome {
+    let root = folder("import-twice-bad")?;
+    let engine = engine(&root, &[COUNTED, PREPARED, "exit /b 1\r\n"].concat())?;
+    assert!(super::import(&engine, &root, &AtomicBool::new(false)).is_err());
+    assert_eq!(tries(&root)?, 2);
+    assert!(super::never_imported(&root));
+    Ok(())
+}
+
+#[test]
+fn a_completion_record_of_another_is_neither_trusted_nor_replaced() -> Outcome {
+    let root = folder("import-foreign")?;
+    let cache = root.join(".godot");
+    fs::create_dir_all(cache.join("imported"))?;
+    let record = cache.join("frameworks-import-ready");
+    let engine = engine(&root, &[COUNTED, "exit /b 0\r\n"].concat())?;
+    for held in ["mine", "a record longer than the one Frameworks writes"] {
+        fs::write(&record, held)?;
+        assert!(super::never_imported(&root));
+        assert!(super::import(&engine, &root, &AtomicBool::new(false)).is_err());
+        assert!(!root.join("tries").exists());
+        assert_eq!(fs::read_to_string(&record)?, held);
+    }
+    fs::remove_file(&record)?;
+    super::import(&engine, &root, &AtomicBool::new(false))?;
+    assert!(!super::never_imported(&root));
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn stopping_an_import_does_not_start_another_process() -> Outcome {
+    let root = folder("import-stopped-in-flight")?;
+    let held = [COUNTED, PREPARED, ":hold\r\ngoto hold\r\n"].concat();
+    let engine = engine(&root, &held)?;
+    let cancel = AtomicBool::new(false);
+    let result = std::thread::scope(|scope| {
+        let worker = scope.spawn(|| super::import(&engine, &root, &cancel));
+        let started = Instant::now();
+        while !root.join(".godot/imported").is_dir() && started.elapsed() < Duration::from_secs(10)
+        {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        cancel.store(true, Ordering::Release);
+        worker.join()
+    });
+    let result = result.map_err(|_| "the import thread failed")?;
+    assert!(matches!(&result, Err(error) if error.kind() == ErrorKind::Interrupted));
+    assert_eq!(tries(&root)?, 1);
+    assert!(super::never_imported(&root));
     Ok(())
 }

@@ -5,7 +5,7 @@ use super::{Msg, Standing};
 use crate::studio::{Message, Studio};
 use debugger::{Launch, Stop};
 use iced::futures::channel::oneshot;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -55,16 +55,35 @@ fn a_game_that_ends_is_reported_with_its_exit_code_and_the_session_closes() -> O
     Ok(())
 }
 
-/// A project Godot has never opened has no picture to give its game until it is
-/// imported.
+/// An empty folder of the temporary one.
+fn emptied(name: &str) -> std::io::Result<PathBuf> {
+    let dir = std::env::temp_dir().join(name);
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir)?;
+    }
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+/// Run the project as Run does: imported first when the builder says so.
+fn played(engine: &str, project: &Path) -> Result<Option<Event>, Box<dyn std::error::Error>> {
+    let path = project.to_str().ok_or("the folder has no name")?;
+    let import = builder::never_imported(project).then(|| project.to_path_buf());
+    let handle = Handle::start(
+        launch(engine, &["--headless", "--path", path]),
+        Vec::new(),
+        Arc::<Sites>::default(),
+        None,
+        import,
+    )?;
+    Ok(answer(&handle, Command::Resume))
+}
+
+/// A project whose import Godot has not finished has no picture to give its
+/// game, with or without the folder Godot makes for what it imports.
 #[test]
 fn a_project_never_imported_is_imported_before_its_game_starts() -> Outcome {
     let engine = std::env::var("GDRUST_GODOT_BIN")?;
-    let project = std::env::temp_dir().join("frameworks-run-unimported");
-    if project.exists() {
-        std::fs::remove_dir_all(&project)?;
-    }
-    std::fs::create_dir_all(&project)?;
     let files = [
         (
             "project.godot",
@@ -72,7 +91,7 @@ fn a_project_never_imported_is_imported_before_its_game_starts() -> Outcome {
         ),
         (
             "main.gd",
-            "extends Node\n\nfunc _ready():\n\tget_tree().quit(3 if ResourceLoader.exists(\"res://dot.svg\") else 4)\n",
+            "extends Node\n\nfunc _ready():\n\tget_tree().quit(3 if load(\"res://dot.svg\") != null else 4)\n",
         ),
         (
             "main.tscn",
@@ -83,12 +102,48 @@ fn a_project_never_imported_is_imported_before_its_game_starts() -> Outcome {
             "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"><rect width=\"4\" height=\"4\"/></svg>\n",
         ),
     ];
-    for (name, text) in files {
-        std::fs::write(project.join(name), text)?;
+    for partial in [false, true] {
+        let name = if partial {
+            "frameworks-run-partial"
+        } else {
+            "frameworks-run-unimported"
+        };
+        let project = emptied(name)?;
+        for (name, text) in files {
+            std::fs::write(project.join(name), text)?;
+        }
+        if partial {
+            std::fs::create_dir_all(project.join(".godot/imported"))?;
+        }
+        assert!(builder::never_imported(&project), "partial: {partial}");
+        let record = project.join(".godot/frameworks-import-ready");
+        let mut written = None;
+        for _ in 0..2 {
+            let event = played(&engine, &project)?;
+            assert!(
+                matches!(
+                    event,
+                    Some(Event::Stopped {
+                        stop: Stop::Exited(3),
+                        ..
+                    })
+                ),
+                "partial: {partial}, {event:?}"
+            );
+            assert!(!builder::never_imported(&project));
+            // The second run imports nothing and leaves the record alone.
+            let now = std::fs::metadata(&record)?.modified()?;
+            assert_eq!(*written.get_or_insert(now), now);
+        }
+        std::fs::remove_dir_all(&project)?;
     }
-    let path = project.to_str().ok_or("the folder has no name")?;
+    Ok(())
+}
+#[test]
+fn a_project_that_cannot_be_imported_is_reported_and_its_game_does_not_start() -> Outcome {
+    let project = emptied("frameworks-run-refused-import")?;
     let handle = Handle::start(
-        launch(&engine, &["--headless", "--path", path]),
+        launch("no-such-program-for-the-game", &[]),
         Vec::new(),
         Arc::<Sites>::default(),
         None,
@@ -96,33 +151,11 @@ fn a_project_never_imported_is_imported_before_its_game_starts() -> Outcome {
     )?;
     let event = answer(&handle, Command::Resume);
     assert!(
-        matches!(
-            event,
-            Some(Event::Stopped {
-                stop: Stop::Exited(3),
-                ..
-            })
-        ),
-        "{event:?}"
-    );
-    std::fs::remove_dir_all(&project)?;
-    Ok(())
-}
-
-#[test]
-fn a_project_that_cannot_be_imported_is_reported_and_its_game_does_not_start() -> Outcome {
-    let handle = Handle::start(
-        launch("no-such-program-for-the-game", &[]),
-        Vec::new(),
-        Arc::<Sites>::default(),
-        None,
-        Some(std::env::temp_dir()),
-    )?;
-    let event = answer(&handle, Command::Resume);
-    assert!(
         matches!(&event, Some(Event::Failed(why)) if why.starts_with("Godot could not import")),
         "{event:?}"
     );
+    assert!(builder::never_imported(&project));
+    std::fs::remove_dir_all(&project)?;
     Ok(())
 }
 
