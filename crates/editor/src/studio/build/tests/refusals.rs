@@ -1,13 +1,17 @@
 //! What a project that cannot be built says of its documents, where there is
 //! no window to lead to a node.
 
-use super::Outcome;
-use crate::studio::build::place::{located, parts_of, place};
+use super::{Outcome, studio};
+use crate::studio::Message;
+use crate::studio::build::compile::{Part, part};
+use crate::studio::build::export::Event;
+use crate::studio::build::place::{place, placed};
 use crate::studio::build::project::Folder;
 use crate::studio::build::target::flags;
-use crate::studio::build::{Level, Line, Target, summary};
+use crate::studio::build::{Level, Line, Msg, Target, summary};
 use compiler::{Origin, Use};
 use std::fs;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use visual::authoring::{Authoring, Refactor};
 use visual::document::{DocumentId, GraphId, encode};
@@ -18,6 +22,15 @@ fn declared(authoring: &mut Authoring, refactor: &Refactor) -> Result<SymbolId, 
     let plan = authoring.plan(refactor).map_err(|error| error.message())?;
     let done = authoring.commit(plan).map_err(|error| error.message())?;
     done.symbol.ok_or("nothing was declared")
+}
+
+/// The documents of the project, as a build reads them.
+fn parts_of(folder: &Folder) -> Result<Vec<Part>, &'static str> {
+    let closed = folder.closed(&[], &AtomicBool::new(false));
+    let closed = closed.map_err(|_| "it was not read")?.into_iter();
+    let parts = closed.map(|(held, data)| part(None, folder.shown(&held.path), &data));
+    let parts: Result<_, _> = parts.collect();
+    parts.map_err(|_| "it was not read")
 }
 
 /// A saved document with a class `Bird`, a variable `puffin` and two nodes, and
@@ -67,11 +80,11 @@ fn a_document_of_the_project_that_cannot_be_read_says_what_in_it_is_wrong() -> O
     fs::remove_dir_all(&root).map_err(|_| "not removed")
 }
 
-/// What rustc says of generated code has no place in it: without a window the
-/// graph and the node are written before it.
+/// What rustc says of generated code has no place in it: the graph and the node
+/// are written after it, for the window and for where there is none.
 #[test]
-fn a_line_that_leads_to_a_node_says_which_where_nothing_can_be_clicked() -> Outcome {
-    let root = std::env::temp_dir().join("frameworks-located-line");
+fn a_line_that_leads_to_a_node_says_which() -> Outcome {
+    let root = std::env::temp_dir().join("frameworks-placed-line");
     fs::create_dir_all(&root).map_err(|_| "no folder")?;
     let (text, node, _) = saved()?;
     fs::write(root.join("game.fwdoc"), text).map_err(|_| "not written")?;
@@ -85,15 +98,12 @@ fn a_line_that_leads_to_a_node_says_which_where_nothing_can_be_clicked() -> Outc
             node,
         }),
     };
-    let told = located(&folder, vec![line], &AtomicBool::new(false));
-    let said = told.first().ok_or("nothing was said")?;
-    let place = "game.fwdoc · Main · ";
-    assert!(said.text.contains(place), "{}", said.text);
-    assert!(
-        said.text.ends_with(" (node 0)\nerror: broken"),
-        "{}",
-        said.text
-    );
+    let mut lines = [line];
+    placed(&parts_of(&folder)?, &mut lines);
+    let [said] = lines;
+    let place = "error: broken · game.fwdoc · Main · ";
+    assert!(said.text.starts_with(place), "{}", said.text);
+    assert!(said.text.ends_with(" (node 0)"), "{}", said.text);
     fs::remove_dir_all(&root).map_err(|_| "not removed")
 }
 
@@ -112,7 +122,7 @@ fn a_place_names_the_use_it_was_reached_through_and_the_input() -> Outcome {
         node: value,
     }];
     let origin = Origin::node(DocumentId::new(0x51), main, sum, &through);
-    let parts = parts_of(&folder, &AtomicBool::new(false)).ok_or("it was not read")?;
+    let parts = parts_of(&folder)?;
     let told = place(&parts, &origin.input(Pin::Left));
     assert!(told.contains("game.fwdoc · Main · "), "{told}");
     assert!(told.contains(" (node 0) · Main · "), "{told}");
@@ -148,5 +158,17 @@ fn a_node_is_marked_with_the_worst_of_what_the_output_says_of_it() -> Outcome {
         .collect();
     assert_eq!(marked, [(one, Level::Error, 3), (two, Level::Warning, 1)]);
     assert_eq!(summary(&said).as_deref(), Some("3 errors · 2 warnings"));
+    Ok(())
+}
+
+/// Cancelling is the author's own choice, and is not counted against the game.
+#[test]
+fn an_export_that_was_canceled_is_no_error() -> Outcome {
+    let mut desk = studio()?;
+    desk.build.exporting = Some(Arc::new(AtomicBool::new(true)));
+    let done = Event::Done(Err(String::from("Canceled")));
+    drop(desk.update(Message::Build(Msg::Export(done))));
+    assert_eq!(desk.status, "Export canceled · the game was not exported");
+    assert_eq!(summary(&desk.build.lines), None);
     Ok(())
 }

@@ -79,8 +79,8 @@ fn a_project_is_built_only_with_what_its_scripts_declare_now()
     let made = making.run(&cancel)?;
     assert!(made.generation.is_some());
     // Without a window a warning says where by its words.
-    let placed = |line: &String| line.starts_with("hunter.fwdoc · Hunter.go · ");
-    let warned = made.notes.iter().filter(|line| line.contains("\nFW"));
+    let placed = |line: &String| line.contains(" · hunter.fwdoc · Hunter.go · ");
+    let warned = made.notes.iter().filter(|line| line.starts_with("FW"));
     let warned: Vec<_> = warned.collect();
     assert!(!warned.is_empty(), "{:?}", made.notes);
     assert!(warned.iter().all(|line| placed(line)), "{warned:?}");

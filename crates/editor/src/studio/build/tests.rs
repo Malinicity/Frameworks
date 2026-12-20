@@ -402,7 +402,8 @@ fn what_the_analysis_warns_of_is_in_the_output_and_marks_its_node() -> Outcome {
         .filter(|line| line.level == builder::Level::Warning)
         .collect();
     assert_eq!(warned.len(), 1, "{lines:?}");
-    assert!(warned.iter().all(|line| line.text.starts_with("FW0010: ")));
+    let told = |text: &str| text.starts_with("FW0010: ") && text.contains(" (node ");
+    assert!(warned.iter().all(|line| told(&line.text)), "{lines:?}");
     let marked: Vec<_> = studio.flags().iter().map(|flag| flag.level).collect();
     assert_eq!(marked, [builder::Level::Warning]);
     assert_eq!(studio.build_label(), "Compiled with warnings");

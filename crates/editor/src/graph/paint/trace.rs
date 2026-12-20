@@ -8,7 +8,7 @@ use crate::graph::shapes::WireShape;
 use crate::theme;
 use iced::advanced::Renderer as _;
 use iced::advanced::text::{self, Paragraph as _, Renderer as _};
-use iced::{Color, Font, Point, Rectangle, Renderer, Size, Transformation};
+use iced::{Color, Font, Point, Rectangle, Renderer, Size, Transformation, Vector};
 use visual::graph::{Endpoint, Link};
 
 const SAMPLES: u8 = 40;
@@ -86,15 +86,26 @@ impl Caption {
         renderer.fill_paragraph(&self.paragraph, at, Color::WHITE, bounds);
     }
 
-    /// Drawn beside `point` at the same size on screen whatever the zoom.
-    pub(super) fn draw(&self, renderer: &mut Renderer, camera: &Interaction, point: Point) {
+    /// Drawn beside `point` at the same size on screen whatever the zoom, within
+    /// a view of `room`.
+    pub(super) fn draw(
+        &self,
+        renderer: &mut Renderer,
+        camera: &Interaction,
+        point: Point,
+        room: Size,
+    ) {
         let text = self.paragraph.min_bounds();
-        let bounds = Rectangle {
-            x: 14.0,
-            y: 18.0,
-            width: text.width + 1.2 * LABEL_SIZE,
-            height: text.height + 0.6 * LABEL_SIZE,
-        };
+        let size = Size::new(
+            text.width + 1.2 * LABEL_SIZE,
+            text.height + 0.6 * LABEL_SIZE,
+        );
+        let at = Point::new(
+            point.x * camera.zoom + camera.offset.x,
+            point.y * camera.zoom + camera.offset.y,
+        );
+        let place = beside(at, size, room);
+        let bounds = Rectangle::new(Point::ORIGIN + place, size);
         let inset = Point::new(
             bounds.x + 0.6 * LABEL_SIZE,
             bounds.center_y() - text.height * 0.5,
@@ -112,6 +123,20 @@ impl Caption {
             });
         });
     }
+}
+
+/// Where a label of `size` goes from the pointer at `at`, inside a view of
+/// `room`: past it, moved left when the right edge would cut it, and above it
+/// when the bottom would.
+pub(super) fn beside(at: Point, size: Size, room: Size) -> Vector {
+    let x = 14.0_f32.min(room.width - at.x - size.width);
+    let below = 18.0;
+    let y = if at.y + below + size.height > room.height {
+        -(size.height + 8.0)
+    } else {
+        below
+    };
+    Vector::new(x.max(-at.x), y.max(-at.y))
 }
 
 /// The connection that would go away if the wire being dragged from

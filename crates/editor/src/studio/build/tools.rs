@@ -16,7 +16,7 @@ pub enum Kit {
     Built(Box<Generation>, Arc<Generated>),
 }
 
-const READY: &str = "The editor tools are in Godot, under Project > Tools > Frameworks";
+const READY: &str = "The editor tools are built. Godot lists them under Project > Tools > Frameworks with the plugin of Tools > Connection Settings turned on";
 /// A document of tools has no game to run in.
 pub(super) const ALONE: &str = "This document holds tools for the Godot editor. Save it in the project chosen in Preferences and build: the tools go there";
 

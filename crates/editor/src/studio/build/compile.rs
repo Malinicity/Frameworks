@@ -70,6 +70,8 @@ pub(super) struct Compiled {
     pub(super) scripts: Option<Arc<Sources>>,
     /// How long asking took.
     pub(super) inspected: Option<Duration>,
+    /// The documents it read, to say where in them something is.
+    pub(super) parts: Vec<Part>,
 }
 
 fn failed(text: String) -> Box<Finished> {
@@ -245,6 +247,7 @@ impl Asked {
                     notes,
                     inspected: project.as_ref().map(|held| held.took),
                     scripts: project.map(|held| held.sources),
+                    parts,
                 })
             }
             Err(refusals) => {

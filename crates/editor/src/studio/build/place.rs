@@ -1,38 +1,22 @@
 //! Where in the documents of a project something is, in the author's words:
-//! for what cannot be clicked, and beside what can.
+//! beside what can be clicked, and in place of the click where there is no window.
 
-use super::compile::{Part, part};
-use super::project::Folder;
+use super::compile::Part;
 use super::{Line, Target};
 use crate::studio::declare::full_name;
 use compiler::Origin;
-use std::sync::atomic::AtomicBool;
 use visual::authoring::Authoring;
 use visual::document::GraphId;
 use visual::graph::{NodeId, Pin, SymbolId};
 
-/// The documents of the project that can be read.
-pub(super) fn parts_of(folder: &Folder, cancel: &AtomicBool) -> Option<Vec<Part>> {
-    let closed = folder.closed(&[], cancel).ok()?.into_iter();
-    let parts = closed.filter_map(|(held, data)| part(None, folder.shown(&held.path), &data).ok());
-    Some(parts.collect())
-}
-
-/// `lines` that lead to a node or a declaration, each saying which in words
-/// first: without a window there is nothing to click.
-pub(super) fn located(folder: &Folder, lines: Vec<Line>, cancel: &AtomicBool) -> Vec<Line> {
-    let Some(parts) = parts_of(folder, cancel) else {
-        return lines;
-    };
-    let lines = lines.into_iter().map(|mut line| {
-        let origin = line.target.and_then(Target::origin);
-        let told = origin.map(|origin| place(&parts, &origin));
-        if let Some(told) = told.as_deref().and_then(|told| told.strip_prefix(" · ")) {
-            line.text = [told, "\n", &line.text].concat();
+/// Say in words where each of `lines` that leads to a node or a declaration of
+/// `parts` leads, as what the compiler refuses already does.
+pub(super) fn placed(parts: &[Part], lines: &mut [Line]) {
+    for line in lines {
+        if let Some(origin) = line.target.and_then(Target::origin) {
+            line.text.push_str(&place(parts, &origin));
         }
-        line
-    });
-    lines.collect()
+    }
 }
 
 /// The name of the member or of the class of the engine `id` states.

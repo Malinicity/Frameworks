@@ -12,7 +12,7 @@ use builder::{Preset, Profile};
 use iced::Task;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Clone, Debug)]
 pub enum Event {
@@ -86,11 +86,17 @@ impl Studio {
                 }
             }
             Event::Done(answer) => {
-                self.build.exporting = None;
+                let cancel = self.build.exporting.take();
+                let canceled = cancel.is_some_and(|held| held.load(Ordering::Acquire));
                 self.dock = DockTab::Output;
                 let (level, text) = match answer {
                     Ok(text) => {
                         self.status = "The game was exported · see Output";
+                        (Level::Note, text)
+                    }
+                    // Cancelling is the author's own choice, and no error.
+                    Err(text) if canceled => {
+                        self.status = "Export canceled · the game was not exported";
                         (Level::Note, text)
                     }
                     Err(text) => {

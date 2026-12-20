@@ -2,7 +2,6 @@
 //! of the menu and the commands without a window are the same work.
 
 use super::compile::Asked;
-use super::place::located;
 use super::project::{Closed, Folder};
 use super::publish::{Library, Outcome};
 use super::script_sources::Sources;
@@ -105,12 +104,7 @@ impl Making {
             return Err(if finished.canceled {
                 String::from("Canceled")
             } else {
-                let lines = match finished.refused {
-                    // What the compiler refuses says where by itself.
-                    true => finished.lines,
-                    false => located(&folder, finished.lines, cancel),
-                };
-                said(lines)
+                said(finished.lines)
             });
         };
         if !folder.unchanged(&[], &finished.closed, cancel)? {
@@ -159,9 +153,7 @@ impl Making {
         match outcome {
             Outcome::Ready(library, more) => {
                 let counted = summary(&finished.lines);
-                // Without a window there is nothing to click: each says where.
-                let lines = located(&folder, finished.lines, cancel);
-                let mut notes: Vec<_> = lines.into_iter().map(|line| line.text).collect();
+                let mut notes: Vec<_> = finished.lines.into_iter().map(|line| line.text).collect();
                 notes.extend(counted);
                 notes.extend(changed);
                 notes.extend(more);

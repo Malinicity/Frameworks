@@ -1,7 +1,8 @@
 //! The work of a request, done away from the interface. Every piece owns what
 //! it needs and answers with a value; none of them touches the studio.
 
-use super::compile::{Asked, warned};
+use super::compile::{Asked, Part, warned};
+use super::place::placed;
 use super::project::Closed;
 use super::publish::{Outcome, Publication};
 use super::script_sources::Sources;
@@ -189,6 +190,13 @@ impl Work {
     }
 
     pub(in crate::studio) fn run(self) -> Finished {
+        let (mut done, parts) = self.finished();
+        placed(&parts, &mut done.lines);
+        done
+    }
+
+    /// What the request came to, and the documents its lines lead into.
+    fn finished(self) -> (Finished, Vec<Part>) {
         let started = Instant::now();
         let outcome = self.asked.compiled(&self.cancel, self.native.as_ref());
         let mut spent = Durations {
@@ -196,7 +204,7 @@ impl Work {
             inspect: None,
             build: None,
         };
-        let (generated, tools, closed, notes, scripts) = match outcome {
+        let (generated, tools, closed, notes, scripts, parts) = match outcome {
             Ok(held) => {
                 spent.inspect = held.inspected;
                 // What the project was asked is a stage of its own.
@@ -209,12 +217,14 @@ impl Work {
                     held.closed,
                     held.notes,
                     held.scripts,
+                    held.parts,
                 )
             }
             Err(mut refused) => {
                 refused.spent = spent;
                 refused.canceled = self.cancel.load(Ordering::Acquire);
-                return *refused;
+                // What was refused already says where.
+                return (*refused, Vec::new());
             }
         };
         // What is only looked at is what the document in front makes.
@@ -236,14 +246,14 @@ impl Work {
             ..Finished::default()
         };
         let Some(native) = self.native else {
-            return done;
+            return (done, parts);
         };
         if generated.tools {
-            return Finished::failed(ALONE.to_owned(), None);
+            return (Finished::failed(ALONE.to_owned(), None), parts);
         }
         match self.asked.is_elsewhere(&self.cancel) {
             Ok(elsewhere) => done.elsewhere = elsewhere,
-            Err(why) => return Finished::failed(why, None),
+            Err(why) => return (Finished::failed(why, None), parts),
         }
         let asked = (native.engine.as_path(), native.root.as_path());
         let built = Store::open(&native.root)
@@ -281,16 +291,24 @@ impl Work {
                         match store.build(&tools, native.profile, &self.cancel) {
                             Ok(built) => Kit::Built(Box::new(built.generation), tools),
                             Err(error) => {
-                                return unbuilt(done, (&tools, &error), asked, &self.cancel);
+                                return (
+                                    unbuilt(done, (&tools, &error), asked, &self.cancel),
+                                    parts,
+                                );
                             }
                         }
                     }
                 };
                 done.candidate = Some(candidate);
             }
-            Err(error) => return unbuilt(done, (&generated, &error), asked, &self.cancel),
+            Err(error) => {
+                return (
+                    unbuilt(done, (&generated, &error), asked, &self.cancel),
+                    parts,
+                );
+            }
         }
-        done
+        (done, parts)
     }
 }
 

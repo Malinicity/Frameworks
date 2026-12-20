@@ -1,8 +1,9 @@
 use super::layers::Text;
+use super::trace;
 use super::{GraphView, Scene};
 use crate::studio::GraphTab;
 use crate::theme;
-use iced::Rectangle;
+use iced::{Point, Rectangle, Size, Vector};
 use std::cell::Cell;
 use visual::graph::{
     Edit, Endpoint, FrameRect, GraphError, Kind, Node, NodeId, Pin, Position, Properties, Session,
@@ -306,4 +307,17 @@ fn a_clip_change_repaints_only_what_the_previous_clip_cut() -> Result<(), GraphE
     // Only the node far below was still cut by the larger clip.
     assert_eq!(scene.reclip(&view, area(900.0), area(900.0)), 1);
     Ok(())
+}
+
+#[test]
+fn a_label_stays_inside_the_view() {
+    let (size, room) = (Size::new(200.0, 40.0), Size::new(800.0, 600.0));
+    let placed = |x, y| trace::beside(Point::new(x, y), size, room);
+    // Past the pointer while there is room for it.
+    assert_eq!(placed(10.0, 10.0), Vector::new(14.0, 18.0));
+    // Near the right edge it moves left, and near the bottom it goes above.
+    assert_eq!(placed(700.0, 590.0), Vector::new(-100.0, -48.0));
+    // A label wider than the view starts at its left edge.
+    let wide = Size::new(900.0, 40.0);
+    assert_eq!(trace::beside(Point::new(300.0, 10.0), wide, room).x, -300.0);
 }

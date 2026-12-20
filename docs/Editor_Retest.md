@@ -3389,3 +3389,59 @@ and in both exports, 42 checks pass and the same 5 fail; a copy of Aleteo compil
 
 **Running the gate.** `cargo xtask export` already runs format, clippy and the whole suite, so it is
 run alone: running `visual`, `lint` and the tests before it more than doubled the time.
+
+## Walkthrough on screen and its corrections (2026-12-19)
+
+The cases the table above lists as not run by hand, and the screens of the warnings, run on screen
+in the debug editor of revision `bf7d033` with Godot 4.8.stable.steam, on disposable copies with
+their own state folder. The project name of the Aleteo copy was changed, so that the save of the
+real game was not touched. Screens were read during the run and not stored.
+
+| Case | Result | Witness |
+|---|---|---|
+| Three errors in two graphs: listed, jump, marks | PASS | Each line said its graph and node, a click centred it, marks cleared after the next compile |
+| Preview of 2D and 3D children, and a construction that divides by zero | PASS | `Node2D` and `CollisionShape3D` shown; the fault named its node and a click opened it |
+| Tool: gather, apply, undo, redo | PASS | Godot editor: (1, 1) unchanged until Apply, then (9, 4) |
+| Tool: a file that refers to the target made while the preview was open | PASS | Refused, naming `uses.tscn`; nothing moved |
+| Edit, Compile, Run reusing one generation | PASS | Three runs, the installation record stayed at number 1 |
+| Save and restore in a running game | PASS | Language of Aleteo still Spanish after stop and run |
+| Migration with an unreadable file | PASS | Refused naming `broken.tscn` and its line; scene and record byte-identical |
+| The same migration once the file is gone | PASS | `Champion` became `Hero`, generation 2, the game started |
+| Release export canceled during its build | PASS | No destination folder, installed library unchanged, no cargo or rustc left |
+| Editor killed during a release export, then the export again | PASS | No process and no partial file; the next export completed |
+| Debug export over the release one, canceled | PASS | The three files of the earlier export byte-identical |
+| Debug export over the release one | PASS | Old library removed |
+| Exported Debug and Release games start headless | PASS | Exit code 0 (`artifacts/retest/walkthrough-bf7d033/`) |
+| Unsaved work after the editor was killed | PASS | Offered on the next start |
+
+Both exported logs end with `1 resources still in use`: the resource is
+`res://assets/audio/music_menu.wav`, still playing when `--quit-after` ends the game.
+
+**Found and corrected.**
+
+| Finding | Cause | Correction |
+|---|---|---|
+| A warning in the window did not say where it was | Only refusals and the command without a window wrote the place | The build work writes the place after every line that leads to a node, for the window and the command alike; `located` and its second read of the documents are gone |
+| The text of a marker was cut at the right edge of the canvas | A label was always drawn past the pointer | It moves left at the right edge and above the pointer at the bottom |
+| The message said the tools were in the menu of Godot when no plugin was there | The menu comes from the plugin of Tools > Connection Settings | The message and the README name it |
+| A canceled export was counted as an error | Every unfinished export was reported as one | `Export canceled`, listed as a note |
+
+The first, second and fourth each have a test that was seen failing first. The third changes a
+text only and was not seen again on screen. The other three were seen on screen with the
+correction built.
+
+**Seen and not changed.** Run does not import a project that Godot has never opened: a copy of
+Aleteo without its `.godot` folder started without its images and sounds, with the errors in
+Output, until `godot --headless --import` ran once.
+
+**Gate.** Original, working tree over `bf7d033`: `cargo xtask export --templates
+target/templates` passed with 1,344 tests, 0 failed and 8 ignored, and the Debug and Release
+consumers; the editor built, `git diff --check` passed and the 4 ignored catalog tests passed
+(`artifacts/retest/walkthrough-bf7d033/checks.txt`). A first run without `--templates` stopped at
+the export stage for the missing template; the flag was my omission.
+
+**Sandbox.** Redeployed from that tree with nothing removed. With the game: `blow(50)=150.0` in
+the combat check and in both exports, 42 checks pass and the same 5 fail; the copy of Aleteo
+compiles with its three `FW0038` warnings, each now followed by its document, graph and node.
+The game and its addons are unchanged (`sandbox.txt`). The changes to the window itself were seen
+on screen in the original only.

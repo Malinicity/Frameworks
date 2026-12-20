@@ -272,7 +272,7 @@ impl Scene {
         });
         if let Some((caption, point)) = said {
             layer(renderer, &mut |renderer| {
-                caption.draw(renderer, camera, point)
+                caption.draw(renderer, camera, point, bounds.size())
             });
         }
         if let Some(error) = failure {

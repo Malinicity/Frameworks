@@ -4,6 +4,14 @@ A Rust-first framework for Godot 4.8: professional visual programming compiled a
 
 > **Status: early development.** On Windows x86_64 the native editor, the compiler from graphs to a GDExtension, Build, Run, Export and basic native debugging work. GAS_Core is not implemented. There is no release.
 
+## Playable showcase: Aleteo
+
+**574 nodes, 0 lines of GDScript, 0 lines of handwritten Rust.** A complete flappy-style game made with Frameworks: menus, three difficulties, saved best scores, four landscapes, sound, and English and Spanish.
+
+[![Main menu of Aleteo](https://github.com/Malinicity/Frameworks/blob/Flappy-Birds/docs/screenshots/menu.jpg?raw=true)](https://github.com/Malinicity/Frameworks/tree/Flappy-Birds)
+
+[Play it and read its graphs on the `Flappy-Birds` branch](https://github.com/Malinicity/Frameworks/tree/Flappy-Birds).
+
 ## What works today
 
 A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model, and an ahead-of-time compiler for its graphs.
@@ -18,7 +26,7 @@ A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model,
 - **The engine from a graph**: every class, method, property and signal that the Godot binding has (over 23,000 members), the scripts and extensions of the project, exported properties, scenes and resources, inheritance, interfaces, construction, physics queries, saving and loading, tables and timelines.
 - **Time**: delays, signals with a time limit, animations, tweens, sounds, navigation and scene changes are awaited where they are written, also inside loops and functions.
 - **Network**: remote functions with their permissions and a check of their own, hosting and joining over ENet and WebSocket. Tried with two processes of an exported game on one machine.
-- **Tools for the Godot editor**: a document marked *Editor tool* adds actions to the Godot editor that are shown before they are done and undone in one step. They are never part of the game.
+- **Tools for the Godot editor**: a document marked *Editor tool* adds actions to the Godot editor that are shown before they are done and undone in one step. The plugin of Tools > Connection Settings puts them in Project > Tools > Frameworks. They are never part of the game.
 - **Compilation**: graphs become Rust source and a GDExtension library. There is no runtime VM. Arithmetic faults, evaluation order, signals, waits, references and collections behave as fixed in [docs/Compiler_Semantics_ADR.md](docs/Compiler_Semantics_ADR.md). What the compiler does not accept is reported at its node.
 - **Build and Run**: Compile, Build (Debug or Release) and Run, in your Godot project or in the editor's sandbox. A library is activated only after the engine has loaded it. Installation writes its own files under `frameworks_generated`, registers the extension in `.godot/extension_list.cfg`, and can be repeated after an interruption. One session owns a project at a time. Godot's Debug export takes the Debug library and its Release export the Release one: run each profile once from the editor after the last change to the graphs. A profile that was not run is left out, and Godot warns that it found no library.
 - **Export**: *File > Export* (native Debug or Release) or `editor export` on a command line build the project and export it with Godot. The new game takes the place of the files an earlier Frameworks export wrote and nobody changed since, only when everything went well; other files stay, and a game without that record is never written over. An export cut off part way is put back by the next one into that folder. On a command line `editor compile` and `editor export` ask nothing: when scenes use something the new library calls another way, they refuse and list it, and `--accept-changes` makes those changes, keeping what the scenes said before. A file that could not be read refuses them either way.

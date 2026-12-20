@@ -1,0 +1,37 @@
+Sandbox: the copy of Frameworks redeployed from the working tree over bf7d033 (robocopy /MIR; nothing removed).
+git status of the game and SHA-256 over its addons, the same before and after:
+46eae4b2308a4d14
+873cafec2d5ed325
+
+== game: compile
+The project has generation 3
+exit=0
+== game: import
+exit=0
+== game: combat check
+exit=1
+FRAMEWORKS blow(50)=150.0
+FRAMEWORKS probe=1
+ok=42 fail=5
+FAIL a sweep takes the caster's attack plus its own bite              health 30.0, expected 70
+FAIL the battler says it was hurt, once, by that much                 [70.0]
+FAIL and the next blow is read at that attack                         health 0.0, expected 30
+FAIL the battler reports what it actually lost                        []
+FAIL it is downed once, and tagged so                                 downed 0
+== game: export debug
+Exported "Windows Desktop" (debug) to <scratch>\out3\debug\game.exe · frameworks_game_3.dll, game.console.exe, game.exe, game.pck · it holds the library that was built, generation 3, and no other
+exit=0
+FRAMEWORKS blow(50)=150.0
+FRAMEWORKS probe=1
+== game: export release
+Exported "Windows Desktop" (release) to <scratch>\out3\release\game.exe · frameworks_game_4.dll, game.exe, game.pck · it holds the library that was built, generation 4, and no other
+exit=0
+FRAMEWORKS blow(50)=150.0
+FRAMEWORKS probe=1
+== aleteo (a copy): compile
+FW0038: Nothing follows a value that is none of the cases. Connect Default if something should. · graphs\aleteo.fwdoc · Game._physics_process · Switch on i64 (node 3)
+FW0038: Nothing follows a value that is none of the cases. Connect Default if something should. · graphs\aleteo.fwdoc · Game._unhandled_input · Switch on i64 (node 4)
+FW0038: Nothing follows a value that is none of the cases. Connect Default if something should. · graphs\aleteo.fwdoc · Game._unhandled_input · Switch on i64 (node 12)
+3 warnings
+The project has generation 5
+exit=0
