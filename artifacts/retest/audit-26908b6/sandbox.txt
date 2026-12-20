@@ -1,0 +1,21 @@
+Sandbox: the copy of Frameworks is revision 644a2d8 (robocopy /MIR; nothing removed).
+git status of the game and SHA-256 over its addons unchanged: status=46eae4b2308a4d14 addons=873cafec2d5ed325
+
+Console output of the run (paths shortened):
+
+== game: compile
+The project has generation 3
+== game: combat check   (sandbox-combat.txt)
+FRAMEWORKS blow(50)=150.0 · ok=42 fail=5, the five lines that expect the original damage
+== game: export debug
+frameworks_game_3.dll, game.console.exe, game.exe, game.pck · the game prints blow(50)=150.0
+== game: export release
+frameworks_game_4.dll, game.exe, game.pck · the game prints blow(50)=150.0
+== aleteo (a copy of the game): compile
+graphs\aleteo.fwdoc · Game._physics_process · Switch on i64 (node 3)
+FW0038: Nothing follows a value that is none of the cases. Connect Default if something should.
+graphs\aleteo.fwdoc · Game._unhandled_input · Switch on i64 (node 4)
+FW0038: (the same)
+graphs\aleteo.fwdoc · Game._unhandled_input · Switch on i64 (node 12)
+FW0038: (the same)
+3 warnings

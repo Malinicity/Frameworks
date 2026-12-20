@@ -3369,4 +3369,23 @@ moves; power loss was not tried. The cut rotation of a save is reproduced from t
 not by killing a game. A path that a script builds while it runs is not seen by the move tool. A
 slot written by an earlier build has no mark until it is saved through again.
 
-**Gate.** Results below.
+**Gate.**
+
+**Original (revision `644a2d8`).** `cargo xtask export` passed: 1342 tests, 0 failed, 8 ignored,
+with the Debug and Release consumers; then the editor built and the 4 ignored catalog tests
+passed (`artifacts/retest/audit-26908b6/checks.txt`). `git diff --check` flagged trailing spaces
+in an earlier evidence file, `diagnostics/sandbox-combat.txt`; they were trimmed.
+
+The first run of that tree failed in `a_cut_after_any_publication_is_repaired_by_the_next_installation`
+with `Access is denied (os error 5)`, the denial seen once before and recorded above. The message
+now says it was the rename of the installation record over the one there, both present and ordinary.
+The installation code did not change here beyond moving the file identity helper. It passed on the
+second run. The cause is still unknown; no retry was added.
+
+**Sandbox.** Redeployed with nothing removed. With the game: `blow(50)=150.0` in the combat check
+and in both exports, 42 checks pass and the same 5 fail; a copy of Aleteo compiles with its three
+`FW0038` warnings each on its graph and node. The game and its addons are unchanged
+(`sandbox.txt`).
+
+**Running the gate.** `cargo xtask export` already runs format, clippy and the whole suite, so it is
+run alone: running `visual`, `lint` and the tests before it more than doubled the time.
