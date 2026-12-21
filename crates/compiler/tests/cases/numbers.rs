@@ -464,3 +464,21 @@ fn the_warning_of_a_deprecated_member_carries_what_its_author_says() -> Outcome 
     assert_eq!(warning.note.as_deref(), Some("Use stance instead"));
     Ok(())
 }
+
+/// An integer a graph hands back is the literal of its node in the Rust that is generated, the
+/// smallest one is spelled so that a signed parser takes it, and the same graph gives the same
+/// source and the same map every time.
+#[test]
+fn a_returned_integer_is_the_literal_of_its_node_and_is_generated_the_same_every_time() -> Outcome {
+    for (value, spelled) in [(42, "42"), (i64::MIN, "i64::MIN")] {
+        let mut body = Body::new()?;
+        let literal = body.value(Literal::Integer(value))?;
+        body.link((literal, Pin::Value), (body.ret, body.result))?;
+        let first = compiled(&body.fixture)?.map_err(|refusal| refusal.to_string())?;
+        let again = compiled(&body.fixture)?.map_err(|refusal| refusal.to_string())?;
+        assert!(functions(&first)?.contains(spelled), "{spelled}");
+        assert_eq!(functions(&first)?, functions(&again)?);
+        assert_eq!(first.map, again.map);
+    }
+    Ok(())
+}

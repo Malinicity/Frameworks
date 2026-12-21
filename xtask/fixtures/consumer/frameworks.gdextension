@@ -1,8 +1,0 @@
-[configuration]
-entry_symbol = "gdext_rust_init"
-compatibility_minimum = "4.8"
-reloadable = false
-
-[libraries]
-windows.debug.x86_64 = "res://addons/frameworks/bin/frameworks_debug.dll"
-windows.release.x86_64 = "res://addons/frameworks/bin/frameworks_release.dll"

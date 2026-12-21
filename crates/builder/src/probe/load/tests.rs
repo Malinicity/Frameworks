@@ -63,20 +63,17 @@ fn an_engine_that_exits_without_a_receipt_proves_nothing() -> Outcome {
 fn a_variant_result_does_not_satisfy_a_void_contract() -> Outcome {
     let root = fresh("signature")?;
     let godot = crate::environment::engine_path(None)?;
-    fs::write(root.join("project.godot"), super::PROJECT)?;
-    let control = super::SCRIPT.replace("ClassDB.API_EXTENSION", "ClassDB.API_CORE");
-    fs::write(root.join("control.gd"), control)?;
+    crate::development::lay_out(&root, &[])?;
     for (row, code) in [
-        ("M\tObject\tget\t21\t0\t0\n", 4),
-        ("M\tObject\tset\t21,0\t0\t0\n", 0),
+        ("M\tFrameworksControl\tvariant_result\t\t0\t0\n", 1),
+        ("M\tFrameworksControl\tvoid_result\t\t0\t0\n", 0),
     ] {
         fs::write(root.join("expected.tsv"), row)?;
         let mut command = std::process::Command::new(&godot);
-        command
-            .arg("--headless")
-            .arg("--path")
-            .arg(&root)
-            .args(["--script", "res://control.gd"]);
+        command.args(crate::development::arguments(
+            &root,
+            crate::development::Operation::Contract,
+        ));
         let answer = command.output()?;
         assert_eq!(answer.status.code(), Some(code), "{answer:?}");
     }

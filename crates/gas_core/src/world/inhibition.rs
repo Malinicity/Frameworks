@@ -37,20 +37,27 @@ impl World {
             return list;
         };
         let state = &held.reevaluation;
-        list.extend(
-            held.effects
+        let mentions = |active: &ActiveEffect| {
+            state.tags.iter().any(|tag| {
+                active
+                    .spec()
+                    .definition
+                    .requirement_mentions_any(*tag, &self.table)
+            })
+        };
+        if state.all {
+            list.extend(held.effects.iter().filter_map(ActiveEffect::handle));
+        } else {
+            let needy = held
+                .needy
                 .iter()
-                .filter(|active| {
-                    state.all
-                        || state.tags.iter().any(|tag| {
-                            active
-                                .spec()
-                                .definition
-                                .requirement_mentions_any(*tag, &self.table)
-                        })
-                })
-                .filter_map(ActiveEffect::handle),
-        );
+                .filter_map(|at| held.effects.get(usize::from(*at)));
+            list.extend(
+                needy
+                    .filter(|active| mentions(active))
+                    .filter_map(ActiveEffect::handle),
+            );
+        }
         list
     }
 
@@ -65,9 +72,12 @@ impl World {
         }
         let mut list = self.handle_list();
         if let Some(held) = self.entity(entity) {
+            let needy = held
+                .needy
+                .iter()
+                .filter_map(|at| held.effects.get(usize::from(*at)));
             list.extend(
-                held.effects
-                    .iter()
+                needy
                     .filter(|active| {
                         active
                             .spec()

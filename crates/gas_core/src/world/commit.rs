@@ -119,6 +119,7 @@ impl World {
             active.contributions.clone_from(&evaluation.contributions);
             active.granted_tags.extend(spec.definition.granted_tags());
             held.effects.push(active);
+            held.index_added(held.effects.len() - 1);
         }
         self.publish_commit(target, &spec, handle, purge);
         let owns = |world: &Self| world.owns(target, epoch, handle, &spec);

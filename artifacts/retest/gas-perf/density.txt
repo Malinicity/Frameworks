@@ -1,0 +1,6 @@
+stack_miss crowd=16 n=1 p50=400ns p95=500ns p99=500ns limit=100000 ok
+stack_hit_at_end crowd=16 n=1 p50=300ns p95=400ns p99=400ns limit=100000 ok
+stack_miss crowd=128 n=1 p50=1200ns p95=1300ns p99=1300ns limit=100000 ok
+stack_hit_at_end crowd=128 n=1 p50=900ns p95=1000ns p99=1000ns limit=100000 ok
+stack_miss crowd=1000 n=1 p50=8300ns p95=8400ns p99=9400ns limit=100000 ok
+stack_hit_at_end crowd=1000 n=1 p50=5500ns p95=5600ns p99=5700ns limit=100000 ok

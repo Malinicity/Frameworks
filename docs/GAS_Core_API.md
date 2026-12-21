@@ -56,3 +56,20 @@ passes time and nonces.
 | `GasOverlay`, `run_debug_command` | A label that shows one page of one entity; console lines `gas.list`, `gas.activate`, `gas.attributes`, `gas.effects`, `gas.abilities`, `gas.tags`, `gas.ignore_costs`, `gas.ignore_cooldowns`. |
 
 A complete game: `examples/action_sample` (rules in `rules.rs`, the scenario in `lib.rs`).
+
+### Grants by instance
+
+Every function is one call of the world on the grant it is given. A grant of another entity, a stale one or one that is leaving is refused before anything runs (`false` or `null`; the reason goes to the engine's error list). `GasGrant` holds an `AbilityHandle` and nothing else; it is never saved.
+
+| Class | Signature | Operation | Actor | Success | Refusal | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| `AbilitySystemComponent` | `grant_ability_ref(name) -> GasGrant?` | grant once | owner | the exact grant | `null` (unknown name, world full or suppressed) | `gas_godot` unit tests; Rust control in `examples/action_sample/src/extra.rs`; graph case pending |
+| `AbilitySystemComponent` | `ability_grants(name) -> Array[GasGrant]` | query | owner | grants in order, none leaving | empty | as above |
+| `AbilitySystemComponent` | `bind_grant_input(grant, input, exclusive) -> bool` | bind | owner | bound | not this actor's grant, input out of range | as above |
+| `AbilitySystemComponent` | `try_activate_grant(grant) -> bool` | activate | owner | admitted | the core's activation error | as above |
+| `AbilitySystemComponent` | `activate_grant_on(grant, event, target) -> bool` | activate with event | owner to target | admitted, one call, no second event | foreign grant, absent target, unknown tag | as above |
+| `AbilitySystemComponent` | `remove_grant(grant) -> bool` | remove | owner | that grant only, cancelled at once | foreign or stale grant | as above |
+| `AbilitySystemComponent` | `confirm_input()` / `cancel_input()` | decide | owner | delivered to the owner; the signals say what the core decided | no entity | as above |
+| `GasNotice` | `notice_kind`, `grant_ref`, `activation_number`, `commit_succeeded`, `was_cancelled`, `application_succeeded` | read | none | value of the notice | `-1` or `null` when the notice has no such field | as above |
+
+Pending: a hook overridden from a graph and a network operation are proved from Rust only; the graph cases of this table wait for the editor run.

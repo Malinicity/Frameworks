@@ -262,9 +262,7 @@ fn an_ability_that_needs_a_target_is_refused_before_it_starts() -> Outcome {
     let mut needy = ability(&script);
     needy.requires_event_target = true;
     let needy = rig.give(needy)?;
-    let none = rig
-        .world
-        .try_activate(needy, ActivationContext::default());
+    let none = rig.world.try_activate(needy, ActivationContext::default());
     assert_eq!(none, Err(ActivationError::MissingTarget));
     // An event that names no target, or one that is gone, is the same.
     let event = EventData::new(tags.stunned);

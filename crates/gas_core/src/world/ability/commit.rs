@@ -123,6 +123,7 @@ impl World {
                 entity,
                 Notice::AbilityCommitted {
                     handle,
+                    activation,
                     result: told,
                 },
             );
@@ -159,7 +160,7 @@ impl World {
             activation,
             epoch,
             prepared: Vec::new(),
-            journal: WriteJournal::with_capacity(usize::from(self.limits.attributes)),
+            journal: self.journal(),
         };
         if let Err(status) = self.run_transaction(&mut transaction, result) {
             result.status = status;
@@ -170,6 +171,7 @@ impl World {
                 result.cooldowns.clear();
             }
         }
+        self.recycle_journal(transaction.journal);
     }
 
     fn still(&self, transaction: &Transaction) -> Result<(), CommitStatus> {

@@ -107,6 +107,9 @@ fn check(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
 }
 
 fn test(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
+    if !visual_only {
+        native::build_development(runner)?;
+    }
     let mut args = vec!["test"];
     scope(&mut args, visual_only);
     args.push("--all-features");
@@ -177,7 +180,6 @@ fn run(runner: &mut Runner) -> io::Result<()> {
             check(runner, false)?;
             test(runner, false)?;
             native::verify(runner, &engine)?;
-            consumer::verify_debug(runner, &engine)?;
             if action.as_deref() == Some("export") {
                 consumer::verify_exports(runner, &engine, templates)?;
                 runner.note("FRAMEWORKS_LOCAL_VERIFY_PASS (GUI NOT_RUN)")

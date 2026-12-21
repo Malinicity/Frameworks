@@ -19,6 +19,6 @@ pub mod bridge;
 
 pub use ids::{ActorId, DialogueId, SpeakerId, StateId, VarId};
 pub use prompt::{Choice, ChoiceSet, ChoiceState, Input, MAX_CHOICES, Prompt, Segment};
-pub use run::{Action, DialogueError, Flow, Library, ReadView, Script, Step};
+pub use run::{Action, DialogueError, Flow, Library, MAX_ACTIONS, ReadView, Script, Step};
 pub use session::{Memory, Session};
 pub use value::{Value, ValueError};

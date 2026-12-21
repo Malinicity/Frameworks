@@ -123,8 +123,11 @@ fn price(authored: f64, reference: f64, fractional: bool) -> Result<f64, CostSta
 }
 
 /// One instant modifier per attribute that has something to pay.
-fn charge(entries: &[CostEntry]) -> Option<Rc<EffectDefinition>> {
-    let mut totals: Vec<(AttributeId, f64)> = Vec::with_capacity(entries.len());
+fn charge(
+    entries: &[CostEntry],
+    totals: &mut Vec<(AttributeId, f64)>,
+) -> Option<Rc<EffectDefinition>> {
+    totals.clear();
     for entry in entries {
         match totals.iter_mut().find(|total| total.0 == entry.target) {
             Some(total) => total.1 += entry.amount,
@@ -132,7 +135,8 @@ fn charge(entries: &[CostEntry]) -> Option<Rc<EffectDefinition>> {
         }
     }
     let modifiers: Vec<Modifier> = totals
-        .into_iter()
+        .iter()
+        .copied()
         .filter(|total| total.1 > 0.0)
         .map(|(attribute, total)| Modifier {
             attribute: AttributeRef {
@@ -215,7 +219,9 @@ impl World {
                 Err(status) => return ResolvedCost::refused(status),
             }
         }
-        let charge = charge(&entries);
+        let mut totals = crate::world::lend(&mut self.scratch.totals);
+        let charge = charge(&entries, &mut totals);
+        self.scratch.totals.push(totals);
         let mut resolved = ResolvedCost {
             status: CostStatus::Ok,
             entries,

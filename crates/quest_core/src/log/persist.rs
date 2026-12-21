@@ -7,19 +7,23 @@ use snapshot::{Reader, SnapshotError, Writer};
 use std::rc::Rc;
 
 const KIND: u32 = u32::from_le_bytes(*b"QST1");
-const VERSION: u16 = 1;
+const VERSION: u16 = 2;
 const BYTES_PER_QUEST: usize = 1 + 8 * MAX_OBJECTIVES + 2 + 8 + 1;
 
 impl QuestLog {
     /// The most bytes a snapshot of a log of this book can take.
     #[must_use]
     pub fn snapshot_limit(book: &Book) -> usize {
-        64 + book.len() * BYTES_PER_QUEST + book.level_keys * 8
+        72 + book.len() * BYTES_PER_QUEST + book.level_keys * 8
     }
 
     /// States, counts, latches, deadlines and levels.
     pub fn to_bytes(&self) -> Result<Vec<u8>, SnapshotError> {
         let mut writer = Writer::new(KIND, VERSION);
+        if self.book.schema() == 0 {
+            return Err(SnapshotError::Content);
+        }
+        writer.u64(self.book.schema());
         writer.u64(self.clock.to_bits());
         writer.u32(small(self.state.len()));
         for quest in 0..self.state.len() {
@@ -62,6 +66,13 @@ impl QuestLog {
     /// A log of this book from a snapshot, or the reason it cannot be one.
     pub fn from_bytes(book: Rc<Book>, bytes: &[u8]) -> Result<Self, SnapshotError> {
         let mut reader = Reader::open(bytes, KIND, VERSION, Self::snapshot_limit(&book))?;
+        let schema = reader.u64()?;
+        if reader.version() != VERSION {
+            return Err(SnapshotError::Version);
+        }
+        if schema == 0 || schema != book.schema() {
+            return Err(SnapshotError::Content);
+        }
         let mut log = Self::new(Rc::clone(&book));
         log.clock = f64::from_bits(reader.u64()?);
         if !log.clock.is_finite() || reader.u32()? as usize != book.len() {

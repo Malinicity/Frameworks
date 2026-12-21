@@ -9,7 +9,7 @@ use snapshot::{Reader, SnapshotError, Writer};
 use std::rc::Rc;
 
 const KIND: u32 = u32::from_le_bytes(*b"INV1");
-const VERSION: u16 = 1;
+const VERSION: u16 = 2;
 const BYTES_PER_ITEM: usize = 2 + 4 + 4 + 8 * MAX_STATE + 4;
 
 fn refused(_: SnapshotError) -> InventoryError {
@@ -20,12 +20,16 @@ impl Inventory {
     /// The most bytes a snapshot of an inventory with these rules can take.
     #[must_use]
     pub fn snapshot_limit(rules: &Rules) -> usize {
-        64 + usize::from(rules.max_items) * BYTES_PER_ITEM
+        72 + usize::from(rules.max_items) * BYTES_PER_ITEM
     }
 
     /// The whole content, with its revision.
     pub fn to_bytes(&self) -> Result<Vec<u8>, InventoryError> {
         let mut writer = Writer::new(KIND, VERSION);
+        if self.catalog.schema() == 0 {
+            return Err(InventoryError::BadRecord);
+        }
+        writer.u64(self.catalog.schema());
         writer.u64(self.revision);
         writer.u16(u16::try_from(self.len()).map_err(|_| InventoryError::BadRecord)?);
         for (id, item) in self.iter() {
@@ -56,6 +60,10 @@ impl Inventory {
         let mut found = Self::new(catalog, rules).ok_or(InventoryError::BadRecord)?;
         let mut reader =
             Reader::open(bytes, KIND, VERSION, Self::snapshot_limit(&rules)).map_err(refused)?;
+        let schema = reader.u64().map_err(refused)?;
+        if reader.version() != VERSION || schema == 0 || schema != found.catalog.schema() {
+            return Err(InventoryError::BadRecord);
+        }
         found.revision = reader.u64().map_err(refused)?;
         for _ in 0..reader.u16().map_err(refused)? {
             let index = reader.u16().map_err(refused)?;

@@ -353,3 +353,26 @@ fn what_is_written_bounds_its_turn_and_can_rebuild_its_prompt() -> Outcome {
     }
     Ok(())
 }
+
+/// The hash that a save is checked against takes in what is said: a line or an option that
+/// changes alone, with the same states, changes it.
+#[test]
+fn the_hash_of_a_dialogue_follows_the_text_of_its_lines_and_options() {
+    let hash = |symbols: &Symbols| {
+        written(symbols).and_then(|text| {
+            let at = text.find("fn hash(&self) -> u64 {\n        0x")?;
+            text.get(at..at + 60).map(String::from)
+        })
+    };
+    let base = hash(&symbols(vec![("Smith", smith())]));
+    assert!(base.is_some());
+    let mut line = smith();
+    line.beats[0] = say(1, "Welcome, friend.", Then::Beat(1));
+    assert_ne!(base, hash(&symbols(vec![("Smith", line)])));
+    let mut option = smith();
+    if let Beat::Offer { options } = &mut option.beats[1] {
+        options[2].text = "Farewell.".into();
+    }
+    assert_ne!(base, hash(&symbols(vec![("Smith", option)])));
+    assert_eq!(base, hash(&symbols(vec![("Smith", smith())])));
+}

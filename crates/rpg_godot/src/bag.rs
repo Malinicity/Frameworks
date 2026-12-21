@@ -5,12 +5,15 @@
 //! (`item_index_at`), which a graph can store and give back.
 
 use crate::content::{Content, content, current, fail, whole};
-use gas_godot::{AbilitySystemComponent, find_for_node, with_world};
+use gas_godot::{AbilitySystemComponent, find_for_node, with_world, with_world_or_later};
+use godot::classes::notify::NodeNotification;
 use godot::classes::{INode, Node};
 use godot::prelude::*;
 use inventory_core::equipment::Equipment;
 use inventory_core::{Inventory, ItemId, Need, Placement};
 use std::rc::Rc;
+
+mod reads;
 
 #[derive(GodotClass)]
 #[class(init, base=Node)]
@@ -311,106 +314,33 @@ impl ItemBag {
     /// Moves one item into another bag, all or nothing.
     #[func]
     pub fn transfer_item(&mut self, index: i64, mut other: Gd<ItemBag>) -> bool {
-        let id = self.id_of(index);
-        let mut done = false;
-        self.edit(|bag, _| {
+        // The same bag twice would borrow itself twice: refused before the first borrow.
+        if !other.is_instance_valid() || other.instance_id() == self.base().instance_id() {
+            return false;
+        }
+        if current(&self.content).is_none() {
+            fail(&["RPG: the bag is not ready, or no content is installed."]);
+            return false;
+        }
+        let Some(id) = self.id_of(index) else {
+            return false;
+        };
+        let done = {
             let mut there = other.bind_mut();
-            done = match (id, there.inventory.as_mut()) {
-                (Some(id), Some(target)) => bag.transfer(id, target).is_ok(),
+            if current(&there.content).is_none() {
+                return false;
+            }
+            match (self.inventory.as_mut(), there.inventory.as_mut()) {
+                (Some(from), Some(to)) => from.transfer(id, to).is_ok(),
                 _ => false,
-            };
-            done
-        });
+            }
+        };
         if done {
-            other.bind_mut().changed();
+            // Both borrows are over: a listener may read either bag again.
+            other.signals().items_changed().emit();
+            self.changed();
         }
         done
-    }
-
-    #[func]
-    pub fn count_of(&self, name: StringName) -> i64 {
-        let (Some(content), Some(bag)) = (current(&self.content), self.inventory.as_ref()) else {
-            return 0;
-        };
-        content
-            .item(&name.to_string())
-            .map_or(0, |proto| i64::from(bag.count_of(proto)))
-    }
-
-    #[func]
-    pub fn has_item(&self, name: StringName) -> bool {
-        self.count_of(name) > 0
-    }
-
-    /// How many items (stacks) the bag holds.
-    #[func]
-    pub fn item_total(&self) -> i64 {
-        self.inventory.as_ref().map_or(0, |bag| whole(bag.len()))
-    }
-
-    /// The place in the bag of the `n`th item, or -1.
-    #[func]
-    pub fn item_index_at(&self, n: i64) -> i64 {
-        let Ok(n) = usize::try_from(n) else {
-            return -1;
-        };
-        let found = self.inventory.as_ref().and_then(|bag| bag.iter().nth(n));
-        found.map_or(-1, |(id, _)| whole(id.index()))
-    }
-
-    /// The place in the bag of the first item made from `name`, or -1.
-    #[func]
-    pub fn find_item(&self, name: StringName) -> i64 {
-        let (Some(content), Some(bag)) = (current(&self.content), self.inventory.as_ref()) else {
-            return -1;
-        };
-        let Some(proto) = content.item(&name.to_string()) else {
-            return -1;
-        };
-        let found = bag.iter().find(|(_, item)| item.proto == proto);
-        found.map_or(-1, |(id, _)| whole(id.index()))
-    }
-
-    #[func]
-    pub fn item_name(&self, index: i64) -> StringName {
-        let held = self
-            .id_of(index)
-            .and_then(|id| self.inventory.as_ref()?.get(id));
-        match (held, current(&self.content)) {
-            (Some(item), Some(content)) => StringName::from(content.item_name(item.proto)),
-            _ => StringName::default(),
-        }
-    }
-
-    #[func]
-    pub fn item_units(&self, index: i64) -> i64 {
-        let held = self
-            .id_of(index)
-            .and_then(|id| self.inventory.as_ref()?.get(id));
-        held.map_or(0, |item| i64::from(item.count))
-    }
-
-    /// Weight carried, in the units the game gave its items.
-    #[func]
-    pub fn carried_mass(&self) -> f64 {
-        self.inventory
-            .as_ref()
-            .map_or(0.0, |bag| f64::from(bag.mass().0) / 1000.0)
-    }
-
-    #[func]
-    pub fn occupied_cells(&self) -> i64 {
-        self.inventory
-            .as_ref()
-            .map_or(0, |bag| i64::from(bag.occupied_cells()))
-    }
-
-    /// Counts every change; a screen redraws when it moves.
-    #[func]
-    pub fn revision(&self) -> i64 {
-        self.inventory
-            .as_ref()
-            .map_or(0, |bag| whole(bag.revision()))
     }
 }
 
@@ -427,6 +357,21 @@ impl INode for ItemBag {
         self.content = Some(content);
         if self.inventory.is_none() || self.gear.is_none() {
             fail(&["RPG: the bag found no valid rules, or no AbilitySystemComponent to stand on."]);
+        }
+    }
+
+    fn on_notification(&mut self, what: NodeNotification) {
+        if what != NodeNotification::PREDELETE {
+            return;
+        }
+        // What the worn items brought leaves with the bag. The entity may outlive it, and the
+        // world may be at work: then the removal waits for it.
+        if let Some(mut gear) = self.gear.take() {
+            with_world_or_later(move |world| {
+                if gear.detach(world).is_err() {
+                    fail(&["RPG: what a bag brought could not all be taken away."]);
+                }
+            });
         }
     }
 }

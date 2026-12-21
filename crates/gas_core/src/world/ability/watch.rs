@@ -181,7 +181,7 @@ impl World {
                 }
                 _ => None,
             },
-            Notice::AbilityCommitted { handle, result } => match wait {
+            Notice::AbilityCommitted { handle, result, .. } => match wait {
                 Wait::Committed { handle: wanted, .. }
                     if wanted.is_none_or(|wanted| wanted == *handle)
                         && result.status == CommitStatus::Success =>

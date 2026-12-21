@@ -31,6 +31,7 @@ pub use facade::ability_handle;
 pub use failure::failure_tag;
 pub use host::{
     InstallError, WorldUnavailable, component_of, install, library, shutdown, with_world,
+    with_world_or_later,
 };
 pub use locator::{actor, find_for_node, node_of};
 pub use net::{
@@ -48,4 +49,4 @@ pub use tasks::{
     AnimationOutcome, AnimationShape, MoveTo, PlayAnimation, RootMotion, SpawnActor,
     VisualizeTargeting, WaitOverlap, WaitVelocityChange,
 };
-pub use values::{GasNotice, GodotRandom};
+pub use values::{GasGrant, GasNotice, GodotRandom};

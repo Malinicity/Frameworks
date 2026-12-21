@@ -94,6 +94,8 @@ pub enum Notice {
     AbilityGranted(AbilityHandle),
     AbilityCommitted {
         handle: AbilityHandle,
+        /// The run the commit was made for, when one was going.
+        activation: Option<ActivationId>,
         result: Rc<CommitResult>,
     },
     AbilitySpecChanged(AbilityHandle),

@@ -3,6 +3,7 @@
 
 mod grants;
 mod kit;
+mod persist;
 mod wear;
 
 pub use grants::{Bundle, GrantRefusal, Grants, Kind, UndoError};

@@ -7,3 +7,4 @@
 /.idea/
 /examples/action_sample/project/.godot/
 /examples/action_sample/project/bin/
+*.profraw

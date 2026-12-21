@@ -12,7 +12,7 @@ use snapshot::{Reader, SnapshotError, Writer};
 
 const MEMORY: u32 = u32::from_le_bytes(*b"DLM1");
 const SESSION: u32 = u32::from_le_bytes(*b"DLS1");
-const VERSION: u16 = 1;
+const VERSION: u16 = 2;
 /// The session records the prompt on screen with its origin and masks, so a load needs no replay.
 const SESSION_VERSION: u16 = 2;
 const SESSION_LIMIT: usize = 64 * 1024;
@@ -25,6 +25,8 @@ pub enum RestoreError {
     Unknown(DialogueId),
     /// The dialogue changed since the save: resuming would land in the wrong place.
     Changed(DialogueId),
+    /// The keys that give its actions and conditions their meaning are not those of the save.
+    Meaning,
 }
 
 impl From<SnapshotError> for RestoreError {
@@ -80,11 +82,15 @@ fn read_value(reader: &mut Reader<'_>) -> Result<Option<Value>, SnapshotError> {
 impl Memory {
     #[must_use]
     pub fn snapshot_limit(&self) -> usize {
-        64 + self.vars.len() * 10 + self.visited.len() * 8
+        72 + self.vars.len() * 10 + self.visited.len() * 8
     }
 
     pub fn to_bytes(&self) -> Result<Vec<u8>, SnapshotError> {
         let mut writer = Writer::new(MEMORY, VERSION);
+        if self.schema() == 0 {
+            return Err(SnapshotError::Content);
+        }
+        writer.u64(self.schema());
         writer.u32(u32::try_from(self.vars.len()).map_err(|_| SnapshotError::TooLarge)?);
         for value in &self.vars {
             put_value(&mut writer, *value);
@@ -100,6 +106,13 @@ impl Memory {
     /// is untouched when the record is refused.
     pub fn restore(&mut self, bytes: &[u8]) -> Result<(), SnapshotError> {
         let mut reader = Reader::open(bytes, MEMORY, VERSION, self.snapshot_limit())?;
+        let schema = reader.u64()?;
+        if reader.version() != VERSION {
+            return Err(SnapshotError::Version);
+        }
+        if schema == 0 || schema != self.schema() {
+            return Err(SnapshotError::Content);
+        }
         if reader.u32()? as usize != self.vars.len() {
             return Err(SnapshotError::Invalid);
         }
@@ -126,9 +139,13 @@ impl Memory {
 }
 
 impl Session {
-    /// The conversation as it stands, tagged with the content of every
-    /// dialogue it is inside of.
-    pub fn to_bytes(&self, library: &dyn Library) -> Result<Vec<u8>, RestoreError> {
+    /// The conversation as it stands, tagged with the content of every dialogue it is inside of and
+    /// with `meaning`: the signature of the keys that give the actions and conditions of the
+    /// content their meaning (never zero).
+    pub fn to_bytes(&self, library: &dyn Library, meaning: u64) -> Result<Vec<u8>, RestoreError> {
+        if meaning == 0 {
+            return Err(RestoreError::Meaning);
+        }
         let hash = |id: DialogueId| {
             library
                 .script(id)
@@ -136,6 +153,7 @@ impl Session {
                 .ok_or(RestoreError::Unknown(id))
         };
         let mut writer = Writer::new(SESSION, SESSION_VERSION);
+        writer.u64(meaning);
         writer.u32(self.dialogue.0);
         writer.u64(hash(self.dialogue)?);
         writer.u32(self.state.0);
@@ -187,8 +205,15 @@ impl Session {
 
     /// A conversation from a snapshot, refused if any dialogue it is inside
     /// of has changed since.
-    pub fn from_bytes(library: &dyn Library, bytes: &[u8]) -> Result<Self, RestoreError> {
+    pub fn from_bytes(
+        library: &dyn Library,
+        meaning: u64,
+        bytes: &[u8],
+    ) -> Result<Self, RestoreError> {
         let mut reader = Reader::open(bytes, SESSION, SESSION_VERSION, SESSION_LIMIT)?;
+        if meaning == 0 || reader.u64()? != meaning {
+            return Err(RestoreError::Meaning);
+        }
         let checked = |id: DialogueId, hash: u64| match library.script(id) {
             None => Err(RestoreError::Unknown(id)),
             Some(script) if script.hash() != hash => Err(RestoreError::Changed(id)),

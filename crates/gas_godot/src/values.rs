@@ -1,8 +1,8 @@
 //! What crosses the boundary that Godot has no type for.
 
-use gas_core::identity::EntityId;
+use gas_core::identity::{AbilityHandle, EntityId};
 use gas_core::values::RandomSource;
-use gas_core::world::Notice;
+use gas_core::world::{CommitStatus, Notice};
 use godot::prelude::*;
 
 /// The engine's random numbers, for a world.
@@ -37,4 +37,112 @@ impl GasNotice {
     pub fn notice(&self) -> &Notice {
         &self.notice
     }
+}
+
+#[godot_api]
+impl GasNotice {
+    /// Which notice this is, so that a question that does not apply is told from a false one.
+    #[func]
+    #[must_use]
+    pub fn notice_kind(&self) -> GString {
+        let kind = match &self.notice {
+            Notice::AbilityGranted(_) => "ability_granted",
+            Notice::AbilityActivated { .. } => "ability_activated",
+            Notice::AbilityCommitted { .. } => "ability_committed",
+            Notice::ActivationFailed { .. } => "activation_failed",
+            Notice::AbilityEnded { .. } => "ability_ended",
+            Notice::ApplicationFinished(_) => "application_finished",
+            _ => "other",
+        };
+        GString::from(kind)
+    }
+
+    /// The grant a notice speaks of, when it speaks of one.
+    #[func]
+    pub fn grant_ref(&self) -> Option<Gd<GasGrant>> {
+        let handle = match &self.notice {
+            Notice::AbilityGranted(handle)
+            | Notice::AbilityActivated { handle, .. }
+            | Notice::AbilityCommitted { handle, .. }
+            | Notice::ActivationFailed { handle, .. }
+            | Notice::AbilityEnded { handle, .. } => *handle,
+            _ => return None,
+        };
+        Some(GasGrant::wrap(handle))
+    }
+
+    /// The number of the run the notice speaks of; -1 when it speaks of none.
+    #[func]
+    pub fn activation_number(&self) -> i64 {
+        match &self.notice {
+            Notice::AbilityActivated { activation, .. }
+            | Notice::AbilityEnded { activation, .. } => number(activation.value()),
+            Notice::AbilityCommitted {
+                activation: Some(activation),
+                ..
+            } => number(activation.value()),
+            _ => -1,
+        }
+    }
+
+    /// 1 when a commit went through, 0 when it did not, -1 when the notice is not a commit.
+    #[func]
+    pub fn commit_succeeded(&self) -> i64 {
+        match &self.notice {
+            Notice::AbilityCommitted { result, .. } => {
+                i64::from(result.status == CommitStatus::Success)
+            }
+            _ => -1,
+        }
+    }
+
+    /// 1 when the run was cancelled, 0 when it ended, -1 when the notice is not an end.
+    #[func]
+    pub fn was_cancelled(&self) -> i64 {
+        match &self.notice {
+            Notice::AbilityEnded { cancelled, .. } => i64::from(*cancelled),
+            _ => -1,
+        }
+    }
+
+    /// 1 when an effect was applied, 0 when it was refused, -1 when the notice is not about one.
+    #[func]
+    pub fn application_succeeded(&self) -> i64 {
+        match &self.notice {
+            Notice::ApplicationFinished(result) => i64::from(result.is_ok()),
+            _ => -1,
+        }
+    }
+}
+
+/// One grant of an ability, as a graph holds it: the handle, and nothing else. What it says of
+/// the ability is asked of the world each time; it is neither copied nor saved.
+#[derive(GodotClass)]
+#[class(no_init, base=RefCounted)]
+pub struct GasGrant {
+    handle: AbilityHandle,
+}
+
+impl GasGrant {
+    pub(crate) fn wrap(handle: AbilityHandle) -> Gd<Self> {
+        Gd::from_object(Self { handle })
+    }
+
+    pub fn handle(&self) -> AbilityHandle {
+        self.handle
+    }
+}
+
+#[godot_api]
+impl GasGrant {
+    /// The number the grant was made under, for a person to read.
+    #[func]
+    pub fn number(&self) -> i64 {
+        number(self.handle.number())
+    }
+}
+
+/// A number the engine can hold, or -1.
+fn number(value: u64) -> i64 {
+    i64::try_from(value).map_or(-1, i64::from)
 }

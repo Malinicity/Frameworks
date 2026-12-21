@@ -96,16 +96,30 @@ pub(crate) struct Hook {
 #[derive(Debug, Default)]
 pub struct Book {
     pub(crate) quests: Vec<QuestDef>,
-    pub(crate) by_event: Vec<Vec<Hook>>,
-    pub(crate) fail_by_event: Vec<Vec<u32>>,
+    pub(crate) by_event: ByEvent<Hook>,
+    pub(crate) fail_by_event: ByEvent<u32>,
     pub(crate) by_level: Vec<Vec<u32>>,
     pub(crate) dependents: Vec<Vec<u32>>,
     pub(crate) timed: Vec<u32>,
     pub(crate) repeatable: Vec<u32>,
     pub(crate) level_keys: usize,
+    schema: u64,
 }
 
 impl Book {
+    /// The signature of the content this book was built for; zero when it has none.
+    #[must_use]
+    pub const fn schema(&self) -> u64 {
+        self.schema
+    }
+
+    /// The same book bound to the signature of its content, which saves are checked against.
+    #[must_use]
+    pub const fn with_schema(mut self, schema: u64) -> Self {
+        self.schema = schema;
+        self
+    }
+
     #[must_use]
     pub fn get(&self, quest: QuestId) -> Option<&QuestDef> {
         self.quests.get(usize::try_from(quest.0).ok()?)
@@ -126,6 +140,47 @@ impl Book {
 #[derive(Debug, Default)]
 pub struct BookBuilder {
     quests: Vec<QuestDef>,
+}
+
+/// What waits for an event, by key. The keys of gameplay tags are small numbers and those of the
+/// game's own events carry a high bit with their row, so each kind has its own dense list: a key
+/// never sizes a list by its value.
+#[derive(Debug)]
+pub(crate) struct ByEvent<T> {
+    tags: Vec<Vec<T>>,
+    local: Vec<Vec<T>>,
+}
+
+impl<T> Default for ByEvent<T> {
+    fn default() -> Self {
+        Self {
+            tags: Vec::new(),
+            local: Vec::new(),
+        }
+    }
+}
+
+impl<T> ByEvent<T> {
+    pub(crate) fn of(&self, key: EventKey) -> &[T] {
+        let (list, at) = if key.is_local() {
+            (&self.local, key.row())
+        } else {
+            (&self.tags, key.0)
+        };
+        usize::try_from(at)
+            .ok()
+            .and_then(|at| list.get(at))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    fn slot(&mut self, key: EventKey) -> Option<&mut Vec<T>> {
+        let (list, at) = if key.is_local() {
+            (&mut self.local, key.row())
+        } else {
+            (&mut self.tags, key.0)
+        };
+        grow(list, usize::try_from(at).ok()?)
+    }
 }
 
 fn grow<T: Default>(table: &mut Vec<T>, index: usize) -> Option<&mut T> {
@@ -233,8 +288,7 @@ impl BookBuilder {
                 let objective = u8::try_from(at).map_err(|_| BookError::TooMany)?;
                 match def.goal {
                     Goal::Event(key) => {
-                        let slot =
-                            grow(&mut book.by_event, key.0 as usize).ok_or(BookError::TooMany)?;
+                        let slot = book.by_event.slot(key).ok_or(BookError::TooMany)?;
                         slot.push(Hook {
                             quest: id,
                             objective,
@@ -264,8 +318,7 @@ impl BookBuilder {
             for failure in &quest.fail_when {
                 match failure {
                     Failure::Event(key) => {
-                        let slot = grow(&mut book.fail_by_event, key.0 as usize)
-                            .ok_or(BookError::TooMany)?;
+                        let slot = book.fail_by_event.slot(*key).ok_or(BookError::TooMany)?;
                         slot.push(id);
                     }
                     Failure::Level { key, .. } => {

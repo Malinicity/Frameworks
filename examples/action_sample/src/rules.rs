@@ -44,7 +44,9 @@ pub fn install() {
     };
     // A game whose content fails installs neither its world nor its content.
     let Some(content) = crate::generated::content(&library, world.table()) else {
-        godot::global::push_error(&[GString::from("The content of the sample is not whole.").to_variant()]);
+        godot::global::push_error(&[
+            GString::from("The content of the sample is not whole.").to_variant()
+        ]);
         return;
     };
     if rpg_godot::install_game(world, library, content).is_err() {
@@ -52,5 +54,23 @@ pub fn install() {
             "The sample was already installed, or its world is at work.",
         )
         .to_variant()]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The content of the sample is built from its own rules without the engine, as the library
+    /// does when it loads: a content that cannot be built installs nothing.
+    #[test]
+    fn the_content_of_the_sample_builds_from_its_rules() {
+        let built = world()
+            .and_then(|world| {
+                let library = declarations(world.table())?;
+                crate::generated::content(&library, world.table())
+            })
+            .is_some();
+        assert!(built);
     }
 }

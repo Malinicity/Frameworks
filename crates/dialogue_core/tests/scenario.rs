@@ -188,7 +188,7 @@ fn hero() -> Option<Hero> {
     builder.add(item(10, SlotSet::default())).ok()?;
     builder.add(item(1, SlotSet::of(&[SlotId::new(0)?]))).ok()?;
     let bag = Inventory::new(
-        Rc::new(builder.build()),
+        Rc::new(builder.build().with_schema(5)),
         Rules {
             grid: Some(Grid {
                 width: 4,
@@ -245,7 +245,7 @@ fn hero() -> Option<Hero> {
         reward: Some(RewardId(0)),
     })
     .ok()?;
-    let log = QuestLog::new(Rc::new(book.build().ok()?));
+    let log = QuestLog::new(Rc::new(book.build().ok()?.with_schema(6)));
     Some(Hero {
         world,
         owner,
@@ -284,7 +284,7 @@ fn a_dialogue_offers_a_quest_and_the_chain_pays_wears_and_saves() {
     let Some(mut hero) = hero() else {
         panic!("hero");
     };
-    let mut memory = Memory::new(0, &[(SMITH, 3)]);
+    let mut memory = Memory::new(0, &[(SMITH, 3)]).with_schema(7);
     let mut session = Session::new(SMITH, StateId(0));
     let mut actions = Vec::new();
     for input in [Input::Continue, Input::Continue, Input::Choose(0)] {

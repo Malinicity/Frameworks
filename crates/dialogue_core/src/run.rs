@@ -253,7 +253,10 @@ impl Session {
                         Prompt::Line { speaker, .. } => Some(speaker),
                         _ => None,
                     };
-                    if actions.iter().any(|held| matches!(held, Action::Trade { .. })) {
+                    if actions
+                        .iter()
+                        .any(|held| matches!(held, Action::Trade { .. }))
+                    {
                         // The line shows what the trade did: it counts once the trade is made.
                         self.unsettled = Some((self.dialogue, self.state, speaker));
                     } else {

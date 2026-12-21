@@ -5,14 +5,12 @@ use super::{Act, Field, Part, field, whole};
 impl Act {
     /// The fields only a trade shows, after how many it takes.
     pub(super) fn handed_fields(self) -> Vec<Field> {
-        self.handed()
-            .map(|(give, units)| {
-                vec![
-                    field(Part::GiveKey, "Gives item", give),
-                    field(Part::GiveUnits, "Gives how many", units),
-                ]
-            })
-            .unwrap_or_default()
+        self.handed().map_or_else(Vec::new, |(give, units)| {
+            vec![
+                field(Part::GiveKey, "Gives item", give),
+                field(Part::GiveUnits, "Gives how many", units),
+            ]
+        })
     }
 
     /// Change what a trade hands over; any other act refuses.

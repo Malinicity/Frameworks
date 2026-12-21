@@ -74,12 +74,17 @@ struct Field {
 }
 
 fn field(count: usize) -> Option<Field> {
+    field_with(count, Limits::default().effects)
+}
+
+fn field_with(count: usize, room: u16) -> Option<Field> {
     let mut tags = TagDeclarations::default();
     tags.add("State.Burning").ok()?;
     let table = TagTable::build(&tags).ok()?;
     let tag = table.find("State.Burning")?;
     let limits = Limits {
         entities: u32::try_from(count).ok()?,
+        effects: room,
         ..Limits::default()
     };
     let mut world = World::new(WorldConfig {
@@ -243,5 +248,72 @@ fn hot_paths_hold_their_thresholds() -> Result<(), String> {
         Ok(())
     } else {
         Err("a hot path is over its threshold".to_owned())
+    }
+}
+
+/// How many other effects one owner holds while a stacking effect is applied.
+const DENSITIES: [usize; 3] = [16, 128, 1_000];
+
+/// One owner with `others` unrelated effects, then a stacking effect applied with no earlier
+/// candidate and again with one at the end of the list. Preparation and the restoring of the
+/// state stand outside the clock; what is timed is the application alone.
+#[test]
+#[ignore = "timing run; use --release"]
+fn the_search_for_a_stack_does_not_grow_with_the_crowd() -> Result<(), String> {
+    use gas_core::effects::{Stacking, StackingType};
+    let mut report = Vec::new();
+    let mut all_ok = true;
+    let mut stacking = EffectDefinition::new(DurationPolicy::Infinite);
+    stacking.stacking = Stacking {
+        kind: StackingType::AggregateByTarget,
+        ..Stacking::default()
+    };
+    let stacking = Rc::new(stacking);
+    for others in DENSITIES {
+        let mut held = field_with(1, u16::try_from(others + 8).map_err(|why| why.to_string())?)
+            .ok_or("the world did not build")?;
+        let owner = *held.entities.first().ok_or("no owner")?;
+        let world = &mut held.world;
+        // Unrelated effects with no modifiers, each of its own definition, so that the search
+        // has to pass every one of them.
+        for _ in 0..others {
+            let crowd = Rc::new(EffectDefinition::new(DurationPolicy::Infinite));
+            if world.apply(owner, None, &crowd, 1.0).handle.is_none() {
+                return Err("the crowd did not fit".to_owned());
+            }
+        }
+        let (mut misses, mut hits) = (Vec::new(), Vec::new());
+        for _ in 0..ROUNDS * 5 {
+            let started = Instant::now();
+            let first = world.apply(owner, None, &stacking, 1.0).handle;
+            misses.push(started.elapsed().as_nanos() as f64);
+            let started = Instant::now();
+            let again = world.apply(owner, None, &stacking, 1.0).handle;
+            hits.push(started.elapsed().as_nanos() as f64);
+            for handle in first.into_iter().chain(again) {
+                let _ = world.remove_effect(handle, None);
+            }
+        }
+        for (name, samples) in [("stack_miss", misses), ("stack_hit_at_end", hits)] {
+            let spread = spread(samples);
+            // The owner's crowd is the candidate list a full scan has to read.
+            let limit = APPLY_P50_NS * 5.0;
+            let (text, ok) = line(
+                &[name, " crowd=", &others.to_string()].concat(),
+                1,
+                &spread,
+                limit,
+            );
+            all_ok &= ok;
+            report.push(text);
+        }
+    }
+    let root = Path::new("../../artifacts/retest/gas-perf");
+    fs::create_dir_all(root).map_err(|why| why.to_string())?;
+    fs::write(root.join("density.txt"), report.join("\n") + "\n").map_err(|why| why.to_string())?;
+    if all_ok {
+        Ok(())
+    } else {
+        Err("a density case is over its threshold".to_owned())
     }
 }

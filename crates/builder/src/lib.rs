@@ -10,6 +10,7 @@
 
 mod bridge;
 mod catalog;
+mod development;
 mod environment;
 mod export;
 mod install;
@@ -26,6 +27,7 @@ mod tests;
 
 pub use bridge::{Ask, Reply, ask, connect};
 pub use catalog::{Scripts, Snapshot, refresh, refresh_scripts, stored, stored_scripts};
+pub use development::add_development;
 pub use environment::{
     CheckReport, Component, Finding, FindingKind, Purpose, Step, check, ignored_variables, prove,
     set_up, tools_in_use,

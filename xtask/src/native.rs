@@ -169,6 +169,62 @@ pub fn validate_output(name: &str, output: &str, markers: &[&str]) -> io::Result
     Ok(())
 }
 
+/// The tools' node, built for the temporary projects of the tools and never for an editor.
+/// Where it is built apart from every other variant of the library: the tools of the builder and
+/// of the editor look for it there.
+pub fn build_development(runner: &mut Runner) -> io::Result<()> {
+    runner.cargo(
+        "development-build",
+        &[
+            "build",
+            "-p",
+            "godot_adapter",
+            "--features",
+            "development",
+            "--target-dir",
+            "target/development",
+        ],
+    )?;
+    fs::create_dir_all("project/addons/frameworks/bin")?;
+    fs::copy("target/development/debug/frameworks.dll", DLL)?;
+    register_extension()
+}
+
+/// A library made for games has neither the editor's class nor the tools' node: a scene that
+/// names them gets the engine's refusal to make them, and nothing else is wrong.
+fn check_runtime(runner: &mut Runner, engine: &Path) -> io::Result<()> {
+    let output = runner.run(
+        "runtime",
+        engine,
+        &[
+            "--headless",
+            "--path",
+            "project",
+            "--quit-after",
+            "2",
+            "res://runtime.tscn",
+        ],
+        180,
+    )?;
+    let refused = |class: &str| ["Cannot get class '", class, "'"].concat();
+    for class in ["FrameworksEditor", "FrameworksRun"] {
+        if !output.contains(&refused(class)) {
+            return Err(failure(
+                ["runtime: the game library registered ", class].concat(),
+            ));
+        }
+    }
+    let others = output.lines().map(str::trim_start).any(|line| {
+        line.starts_with("ERROR:")
+            && !line.contains(&refused("FrameworksEditor"))
+            && !line.contains(&refused("FrameworksRun"))
+    });
+    if others {
+        return Err(failure("runtime: the engine reported an error"));
+    }
+    runner.note("FRAMEWORKS_RUNTIME_PASS")
+}
+
 pub fn verify(runner: &mut Runner, engine: &Path) -> io::Result<()> {
     build_editor(runner)?;
     engine_check(
@@ -178,6 +234,7 @@ pub fn verify(runner: &mut Runner, engine: &Path) -> io::Result<()> {
         &["--headless", "--path", "project", "--editor", "--import"],
         &["FRAMEWORKS_EDITOR_ATTACHED", "FRAMEWORKS_EDITOR_DETACHED"],
     )?;
+    build_development(runner)?;
     engine_check(
         runner,
         engine,
@@ -186,23 +243,11 @@ pub fn verify(runner: &mut Runner, engine: &Path) -> io::Result<()> {
             "--headless",
             "--path",
             "project",
-            "--script",
-            "res://tests/native.gd",
+            "res://run.tscn",
+            "--",
+            "native",
         ],
         &["FRAMEWORKS_NATIVE_PASS"],
-    )?;
-    engine_check(
-        runner,
-        engine,
-        "emission",
-        &[
-            "--headless",
-            "--path",
-            "project",
-            "--script",
-            "res://tests/emission.gd",
-        ],
-        &["FRAMEWORKS_EMISSION_PASS"],
     )?;
     runner.cargo(
         "runtime-build",
@@ -215,20 +260,8 @@ pub fn verify(runner: &mut Runner, engine: &Path) -> io::Result<()> {
         ],
     )?;
     install("release")?;
-    let result = engine_check(
-        runner,
-        engine,
-        "runtime",
-        &[
-            "--headless",
-            "--path",
-            "project",
-            "--script",
-            "res://tests/runtime.gd",
-        ],
-        &["FRAMEWORKS_RUNTIME_PASS"],
-    );
-    let restored = install("debug");
+    let result = check_runtime(runner, engine);
+    let restored = build_editor(runner);
     match (result, restored) {
         (Ok(()), Ok(())) => Ok(()),
         (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),

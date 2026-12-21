@@ -21,16 +21,19 @@ impl World {
         if kind == StackingType::None {
             return None;
         }
-        self.entity(target)?
-            .effects
-            .iter()
-            .filter(|active| Rc::ptr_eq(&active.spec.definition, &spec.definition))
-            .filter(|active| active.is_periodic() == (spec.period > 0.0))
-            .find(|active| {
-                kind != StackingType::AggregateBySource
-                    || (spec.source.is_some() && active.spec.source == spec.source)
-            })
-            .and_then(|active| active.handle)
+        if kind == StackingType::AggregateBySource && spec.source.is_none() {
+            return None;
+        }
+        let source = (kind == StackingType::AggregateBySource)
+            .then_some(spec.source)
+            .flatten();
+        let held = self.entity(target)?;
+        let key = (
+            Rc::as_ptr(&spec.definition).addr(),
+            spec.period > 0.0,
+            source,
+        );
+        held.effects.get(held.stack_at(key)?)?.handle
     }
 
     pub(super) fn reapply(

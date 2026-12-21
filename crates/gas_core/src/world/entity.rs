@@ -119,6 +119,12 @@ pub(super) struct Entity {
     pub rules: Vec<(SetId, Rc<dyn ExecuteRules>)>,
     /// In the order they arrived.
     pub effects: Vec<ActiveEffect>,
+    /// Where the effects that stack are, by key: derived from `effects`, see `stack_index`.
+    pub stacks: Vec<(super::stack_index::StackKey, u16)>,
+    /// The positions, in order, of the effects that make their holder immune to others.
+    pub immunes: Vec<u16>,
+    /// The positions, in order, of the effects whose requirements name a tag.
+    pub needy: Vec<u16>,
     pub handles: Handles,
     /// Moves on every cleanup, so that work begun before one stops.
     pub epoch: u64,
@@ -153,6 +159,9 @@ impl Entity {
             ),
             rules: Vec::new(),
             effects: Vec::with_capacity(effects),
+            stacks: Vec::with_capacity(effects),
+            immunes: Vec::with_capacity(effects),
+            needy: Vec::with_capacity(effects),
             handles: Handles::new(id),
             epoch: 0,
             orders: 0,

@@ -141,12 +141,12 @@ fn a_preview_runs_in_a_project_of_its_own_and_leaves_nothing() -> Outcome {
         .map(Path::to_path_buf)
         .ok_or("the preview is not in the state folder")?;
     assert_ne!(folder, own);
-    assert!(folder.join("preview.gd").is_file());
+    assert!(folder.join("preview.tscn").is_file());
     let engine = std::env::var_os("GDRUST_GODOT_BIN").ok_or("GDRUST_GODOT_BIN is not set")?;
     let shown = std::process::Command::new(&engine)
         .args(["--headless", "--path"])
         .arg(&folder)
-        .args(["--script", "preview.gd", "--", "Nothing"])
+        .args(["--", "Nothing"])
         .output()
         .map_err(|_| "the engine did not start")?;
     let errors = String::from_utf8_lossy(&shown.stderr);

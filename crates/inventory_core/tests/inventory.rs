@@ -33,7 +33,7 @@ fn catalog() -> Option<Rc<inventory_core::Catalog>> {
     builder.add(proto((1, 1), 250, 5, &[])?).ok()?;
     builder.add(proto((1, 1), 10, 1, &[])?).ok()?;
     builder.add(proto((4, 1), 1_000, 1, &[])?).ok()?;
-    Some(Rc::new(builder.build()))
+    Some(Rc::new(builder.build().with_schema(5)))
 }
 
 fn grid(width: u8, height: u8, capacity: Option<u32>, max_items: u16) -> Option<Inventory> {
@@ -320,6 +320,30 @@ fn warmed_operations_do_not_allocate() {
             }
         });
         assert_eq!((used.count_total, failures), (0, 0));
+        Some(())
+    });
+}
+
+/// A save belongs to the content it was made for: the same shape under another signature, or
+/// under none, is refused, and a bag of content with no signature cannot be saved.
+#[test]
+fn a_save_of_other_content_is_refused() {
+    check(|| {
+        let rules = Rules {
+            grid: None,
+            capacity: None,
+            max_items: 4,
+        };
+        let catalog = catalog()?;
+        let mut bag = Inventory::new(Rc::clone(&catalog), rules)?;
+        bag.add_units(bag.offer(ItemProtoId(1), 2)?).ok()?;
+        let bytes = bag.to_bytes().ok()?;
+        assert!(Inventory::from_bytes(Rc::clone(&catalog), rules, &bytes).is_ok());
+        let other = Rc::new((*catalog).clone().with_schema(6));
+        assert!(Inventory::from_bytes(other, rules, &bytes).is_err());
+        let unsigned = Rc::new((*catalog).clone().with_schema(0));
+        assert!(Inventory::from_bytes(Rc::clone(&unsigned), rules, &bytes).is_err());
+        assert!(Inventory::new(unsigned, rules)?.to_bytes().is_err());
         Some(())
     });
 }

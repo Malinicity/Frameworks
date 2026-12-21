@@ -46,7 +46,7 @@ struct Smith;
 
 impl Script for Smith {
     fn hash(&self) -> u64 {
-        0x9cd5ed5a5af9edc2
+        0xb6dede52b76e0517
     }
 
     fn advance(&self, cx: &mut Cx<'_>, input: Input) -> Step {
@@ -205,7 +205,7 @@ struct Greeter;
 
 impl Script for Greeter {
     fn hash(&self) -> u64 {
-        0x3dd6de56112b684d
+        0x9f4bc8f99c3bc4d4
     }
 
     fn advance(&self, cx: &mut Cx<'_>, input: Input) -> Step {
@@ -318,7 +318,7 @@ struct Farewell;
 
 impl Script for Farewell {
     fn hash(&self) -> u64 {
-        0xfae93c03aa0815b6
+        0x41e6af5f992e9407
     }
 
     fn advance(&self, cx: &mut Cx<'_>, input: Input) -> Step {
@@ -681,7 +681,7 @@ pub fn content(
         capacity: Some(inventory_core::Mass(6000)),
         max_items: 12,
     };
-    let catalog = std::rc::Rc::new(catalog()?);
+    let catalog = std::rc::Rc::new(catalog()?.with_schema(0x363f385e6dfd0bcb));
     let mut kits = inventory_core::equipment::Kits::new();
     kits.set(
         SWORD,
@@ -756,7 +756,8 @@ pub fn content(
         events: &events,
         levels: &levels,
         rewards: &[("herbs_paid", herbs_paid), ("wolves_paid", wolves_paid)],
-    })?;
+    })?
+    .with_schema(0xcf0af76e0e108c9d);
     Some(rpg_godot::Content {
         catalog,
         rules,
@@ -775,6 +776,7 @@ pub fn content(
         talks: vec![rpg_godot::Talk { name: "Smith", id: SMITH, entry: dialogue_core::StateId(0) }, rpg_godot::Talk { name: "Greeter", id: GREETER, entry: dialogue_core::StateId(0) }, rpg_godot::Talk { name: "Farewell", id: FAREWELL, entry: dialogue_core::StateId(0) }],
         memory_vars: 1,
         memory_shape: vec![(SMITH, SMITH_STATES), (GREETER, GREETER_STATES), (FAREWELL, FAREWELL_STATES)],
+        memory_schema: 0x56a7c2e73cfb8ae1,
         keys,
     })
 }

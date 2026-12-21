@@ -32,6 +32,8 @@ pub enum EquipError {
     RollbackFailed,
     /// What the item brought could not all be taken away; it stays worn.
     Stuck,
+    /// A saved bag cannot be put on without leaving what is worn now; nothing was changed.
+    RestoreConflict,
     /// Nothing is worn in that slot.
     NothingWorn,
     /// The item has no use.
@@ -49,14 +51,16 @@ impl From<InventoryError> for EquipError {
 pub struct Worn {
     pub slots: SlotSet,
     pub item: Item,
-    receipt: Grants,
+    pub(super) receipt: Grants,
 }
 
 /// What one entity wears.
 #[derive(Debug)]
 pub struct Equipment {
-    owner: EntityId,
-    worn: Vec<Worn>,
+    pub(super) owner: EntityId,
+    pub(super) worn: Vec<Worn>,
+    /// Receipts of what a removal could not take away: they stay until it can.
+    pub(super) orphans: Vec<Grants>,
 }
 
 impl Equipment {
@@ -65,6 +69,7 @@ impl Equipment {
         Self {
             owner,
             worn: Vec::new(),
+            orphans: Vec::new(),
         }
     }
 
@@ -79,7 +84,7 @@ impl Equipment {
         self.worn.iter().find(|worn| worn.slots.contains(slot))
     }
 
-    fn taken(&self) -> SlotSet {
+    pub(super) fn taken(&self) -> SlotSet {
         self.worn
             .iter()
             .fold(SlotSet::default(), |all, worn| all.union(worn.slots))
@@ -109,6 +114,30 @@ impl Equipment {
         if self.taken().overlaps(slots) {
             return Err(EquipError::SlotTaken);
         }
+        let receipt = self.prepare(world, kits, &held)?;
+        if let Err(error) = inventory.remove(item) {
+            // The receipt is spent here: the item stays in the bag and brings nothing.
+            return Err(match receipt.undo(world) {
+                Ok(()) => EquipError::Inventory(error),
+                Err(_) => EquipError::RollbackFailed,
+            });
+        }
+        self.worn.push(Worn {
+            slots,
+            item: held,
+            receipt,
+        });
+        Ok(())
+    }
+
+    /// What wearing `held` would bring, brought: the requirements are met, the owner has room,
+    /// and the core accepted every step. Nothing stays if it did not.
+    pub(super) fn prepare(
+        &self,
+        world: &mut World,
+        kits: &Kits,
+        held: &Item,
+    ) -> Result<Grants, EquipError> {
         let receipt = match kits.get(held.proto) {
             Some(kit) => {
                 let room = world.room(self.owner).ok_or(EquipError::NoOwner)?;
@@ -152,19 +181,7 @@ impl Equipment {
             }
             None => Grants::none(self.owner),
         };
-        if let Err(error) = inventory.remove(item) {
-            // The receipt is spent here: the item stays in the bag and brings nothing.
-            return Err(match receipt.undo(world) {
-                Ok(()) => EquipError::Inventory(error),
-                Err(_) => EquipError::RollbackFailed,
-            });
-        }
-        self.worn.push(Worn {
-            slots,
-            item: held,
-            receipt,
-        });
-        Ok(())
+        Ok(receipt)
     }
 
     /// Takes off what fills `slot` and puts it back in the inventory.

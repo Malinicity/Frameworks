@@ -27,6 +27,8 @@ pub enum SnapshotError {
     Invalid,
     /// Bytes remain after the last field.
     Trailing,
+    /// Written for other content than the one this game has, or by a game that names none.
+    Content,
 }
 
 fn checksum(body: &[u8]) -> u32 {

@@ -41,6 +41,7 @@ pub struct Memory {
     /// What a turn overwrote, so that a turn that fails puts it back.
     undo: [Option<(u16, Value)>; UNDO],
     recording: bool,
+    schema: u64,
 }
 
 /// Distinct saved variables one turn may change: the counters a game keeps are fewer.
@@ -62,7 +63,21 @@ impl Memory {
             visited: vec![0; words],
             undo: [None; UNDO],
             recording: false,
+            schema: 0,
         }
+    }
+
+    /// The signature of the content this memory belongs to; zero when it has none.
+    #[must_use]
+    pub const fn schema(&self) -> u64 {
+        self.schema
+    }
+
+    /// The same memory bound to the signature of its content, which saves are checked against.
+    #[must_use]
+    pub const fn with_schema(mut self, schema: u64) -> Self {
+        self.schema = schema;
+        self
     }
 
     /// Declares a saved variable with the type and start value of `value`.

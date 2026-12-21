@@ -149,6 +149,11 @@ impl EffectDefinition {
         }
     }
 
+    /// Whether a change of a tag can matter to this effect at all.
+    pub fn has_requirements(&self) -> bool {
+        self.ongoing_query().is_some() || self.removal_query().is_some()
+    }
+
     /// Whether the tag requirements of this effect name `tag`.
     fn requirement_mentions(&self, tag: TagId) -> bool {
         self.ongoing_query()

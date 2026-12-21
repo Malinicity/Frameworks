@@ -104,7 +104,9 @@ impl DialogueRunner {
         let (Some(session), Some(content)) = (self.session.as_ref(), current(&self.content)) else {
             return PackedByteArray::new();
         };
-        let bytes = session.to_bytes(content.scripts.as_ref()).ok();
+        let bytes = session
+            .to_bytes(content.scripts.as_ref(), content.memory_schema)
+            .ok();
         bytes.map_or_else(PackedByteArray::new, PackedByteArray::from)
     }
 
@@ -114,7 +116,11 @@ impl DialogueRunner {
         let Some(content) = current(&self.content) else {
             return false;
         };
-        match Session::from_bytes(content.scripts.as_ref(), bytes.as_slice()) {
+        match Session::from_bytes(
+            content.scripts.as_ref(),
+            content.memory_schema,
+            bytes.as_slice(),
+        ) {
             Ok(session) => {
                 let shown = session.prompt();
                 let over = session.is_over();

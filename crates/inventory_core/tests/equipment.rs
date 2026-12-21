@@ -84,7 +84,7 @@ fn catalog() -> Option<Rc<Catalog>> {
     builder
         .add(wearable((1, 1), SlotSet::of(&[hand(2)?]), 1, &[])?)
         .ok()?;
-    Some(Rc::new(builder.build()))
+    Some(Rc::new(builder.build().with_schema(5)))
 }
 
 fn bonus(attribute: AttributeId, magnitude: Magnitude) -> Rc<EffectDefinition> {
@@ -433,6 +433,153 @@ fn consume_takes_only_on_acceptance() {
         } = &mut scene;
         assert!(gear.consume(world, inventory, potion, kits).is_err());
         assert_eq!(scene.inventory.count_of(POTION), 2);
+        Some(())
+    });
+}
+
+/// Wears the sword and the amulet, and saves the bag with them.
+fn dressed(scene: &mut Scene) -> Option<Vec<u8>> {
+    let sword = give(scene, SWORD)?;
+    let amulet = give(scene, AMULET)?;
+    give(scene, POTION)?;
+    let Scene {
+        world,
+        inventory,
+        kits,
+        gear,
+        ..
+    } = scene;
+    gear.equip(world, inventory, sword, SlotSet::of(&[hand(0)?]), kits)
+        .ok()?;
+    gear.equip(world, inventory, amulet, SlotSet::of(&[hand(2)?]), kits)
+        .ok()?;
+    gear.save_bag(inventory).ok()
+}
+
+/// The sword is not in the bag, and the record of the bag keeps it worn: on a new owner it
+/// brings what it brought before, once.
+#[test]
+fn a_saved_bag_brings_back_what_was_worn() {
+    check(|| {
+        let mut scene = scene(512)?;
+        let saved = dressed(&mut scene)?;
+        let (power, health) = (
+            strength(&scene)?,
+            scene.world.attributes(scene.owner)?.current(HEALTH)?,
+        );
+        let mut fresh = self::scene(512)?;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut fresh;
+        gear.restore_bag(world, inventory, kits, &saved).ok()?;
+        assert_eq!(strength(&fresh)?, power);
+        assert_eq!(
+            fresh.world.attributes(fresh.owner)?.current(HEALTH)?,
+            health
+        );
+        assert_eq!(fresh.gear.worn_in(hand(0)?)?.item.proto, SWORD);
+        assert_eq!(fresh.inventory.count_of(SWORD), 0);
+        assert_eq!(fresh.inventory.count_of(POTION), 1);
+        assert_eq!(fresh.world.tags(fresh.owner)?.count(fresh.shiny), 2);
+        Some(())
+    });
+}
+
+/// Loading the same record again over the owner it came from changes nothing: the worn items
+/// keep their receipts and nothing is brought twice.
+#[test]
+fn the_same_record_loaded_twice_brings_nothing_twice() {
+    check(|| {
+        let mut scene = scene(512)?;
+        let saved = dressed(&mut scene)?;
+        for _ in 0..2 {
+            let Scene {
+                world,
+                inventory,
+                kits,
+                gear,
+                ..
+            } = &mut scene;
+            gear.restore_bag(world, inventory, kits, &saved).ok()?;
+        }
+        assert_eq!(strength(&scene)?, 15.0);
+        assert_eq!(scene.world.tags(scene.owner)?.count(scene.shiny), 2);
+        assert_eq!(scene.world.observe(scene.owner)?.effects.len(), 2);
+        // What was worn and is not any more goes when an older record is loaded.
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        gear.unequip(world, inventory, hand(2)?).ok()?;
+        let lighter = gear.save_bag(inventory).ok()?;
+        let amulet = inventory.iter().find(|(_, held)| held.proto == AMULET)?.0;
+        gear.equip(world, inventory, amulet, SlotSet::of(&[hand(2)?]), kits)
+            .ok()?;
+        gear.restore_bag(world, inventory, kits, &lighter).ok()?;
+        assert_eq!(scene.world.tags(scene.owner)?.count(scene.shiny), 1);
+        assert_eq!(scene.inventory.count_of(AMULET), 1);
+        Some(())
+    });
+}
+
+/// A record that cannot be put on leaves the bag, the worn items and the entity as they were.
+#[test]
+fn a_record_that_does_not_fit_changes_nothing() {
+    check(|| {
+        let mut rich = scene(512)?;
+        let saved = dressed(&mut rich)?;
+        // The owner has room for one modifier: the sword fits and the amulet does not.
+        let mut poor = scene(1)?;
+        let before = poor.inventory.to_bytes().ok()?;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut poor;
+        assert_eq!(
+            gear.restore_bag(world, inventory, kits, &saved),
+            Err(EquipError::RestoreConflict)
+        );
+        assert_eq!(poor.inventory.to_bytes().ok()?, before);
+        assert_eq!(strength(&poor)?, 10.0);
+        assert_eq!(poor.world.tags(poor.owner)?.count(poor.shiny), 0);
+        assert!(poor.world.observe(poor.owner)?.effects.is_empty());
+        // A record cut short, or of the bag alone, is refused before anything is touched.
+        let cut = saved.get(..saved.len() - 3)?;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut poor;
+        assert!(gear.restore_bag(world, inventory, kits, cut).is_err());
+        let bag_only = inventory.to_bytes().ok()?;
+        assert!(gear.restore_bag(world, inventory, kits, &bag_only).is_err());
+        Some(())
+    });
+}
+
+/// A bag that goes while its owner stays takes what it brought with it.
+#[test]
+fn a_detached_bag_takes_what_it_brought_away() {
+    check(|| {
+        let mut scene = scene(512)?;
+        dressed(&mut scene)?;
+        scene.gear.detach(&mut scene.world).ok()?;
+        assert_eq!(strength(&scene)?, 10.0);
+        assert_eq!(scene.world.tags(scene.owner)?.count(scene.shiny), 0);
+        assert!(scene.world.observe(scene.owner)?.effects.is_empty());
+        assert!(scene.gear.worn_in(hand(0)?).is_none());
         Some(())
     });
 }

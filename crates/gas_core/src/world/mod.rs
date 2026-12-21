@@ -20,6 +20,7 @@ mod removal;
 mod replicated;
 mod room;
 mod schedule;
+mod stack_index;
 mod stacking;
 mod targeting;
 
@@ -79,6 +80,8 @@ struct Scratch {
     runs: Vec<Vec<ActivationId>>,
     tasks: Vec<Vec<TaskId>>,
     demand: Vec<Vec<(usize, usize)>>,
+    journals: Vec<crate::attributes::WriteJournal>,
+    totals: Vec<Vec<(crate::identity::AttributeId, f64)>>,
 }
 
 /// What a debugging session turns off. Nothing is cleared: turning a switch back
@@ -90,7 +93,7 @@ pub struct Debug {
 }
 
 /// A piece of storage from a pool, or a new one.
-fn lend<T: Default>(pool: &mut Vec<T>) -> T {
+pub(crate) fn lend<T: Default>(pool: &mut Vec<T>) -> T {
     let mut lent = T::default();
     if let Some(spare) = pool.pop() {
         lent = spare;
@@ -299,5 +302,21 @@ impl World {
 
     fn recycle_evaluation(&mut self, evaluation: Evaluation) {
         self.scratch.evaluations.push(evaluation);
+    }
+
+    /// A journal of writes for one commit, lent for the length of it: the one that is back is
+    /// reset, so no commit that follows sees what an earlier one wrote.
+    fn journal(&mut self) -> crate::attributes::WriteJournal {
+        match self.scratch.journals.pop() {
+            Some(spare) => spare,
+            None => {
+                crate::attributes::WriteJournal::with_capacity(usize::from(self.limits.attributes))
+            }
+        }
+    }
+
+    fn recycle_journal(&mut self, mut journal: crate::attributes::WriteJournal) {
+        journal.reset_for_reuse();
+        self.scratch.journals.push(journal);
     }
 }

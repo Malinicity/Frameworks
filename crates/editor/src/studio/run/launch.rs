@@ -81,12 +81,9 @@ impl Studio {
         let preview = self.run.preview.take();
         // The class shown and the project it is shown in were asked together.
         match (game, &preview) {
-            (project::Game::Preview(dir), Some(class)) => arguments.extend([
-                "--script".into(),
-                dir.join(project::PREVIEW_SCRIPT).into_os_string(),
-                "--".into(),
-                class.into(),
-            ]),
+            (project::Game::Preview(_), Some(class)) => {
+                arguments.extend(["--".into(), class.into()]);
+            }
             (project::Game::Preview(_), None) | (_, Some(_)) => {
                 return Err(String::from(
                     "The preview asked is not the one that was built",

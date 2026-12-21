@@ -15,11 +15,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use visual::catalog::{Catalog, read, write};
 
-const INSPECT: &str = include_str!("inspect.gd");
 const EXTENSION: &str = "fwproject";
 const SETTINGS: &str = "project.godot";
 /// The way what a project says is read. Another one asks it again.
-const PROJECT_READER: &str = "4";
+const PROJECT_READER: &str = "5";
 
 /// The classes a project adds, with the scripts that could not be read.
 #[derive(Clone, Debug)]
@@ -88,33 +87,26 @@ pub fn refresh_scripts(
     fs::create_dir_all(&folder)?;
     let private = Private::new(&folder)?;
     let dir = private.path();
-    let (script, answer, list) = (
-        dir.join("inspect.gd"),
-        dir.join("found.json"),
-        dir.join("known"),
-    );
-    fs::write(&script, INSPECT)?;
+    let (answer, list) = (dir.join("found.json"), dir.join("known"));
     fs::write(&list, names(known, ours))?;
     let spelled = |path: &Path| -> Result<String, StoreError> {
         let text = path.to_str().map(|text| text.replace('\\', "/"));
         text.ok_or(StoreError::Refused("a path the engine cannot be given"))
     };
-    let (path_text, script, answer_text, list) = (
-        spelled(path)?,
-        spelled(&script)?,
-        spelled(&answer)?,
-        spelled(&list)?,
-    );
+    let (path_text, answer_text, list) = (spelled(path)?, spelled(&answer)?, spelled(&list)?);
     let args = [
         "--path",
         &path_text,
-        "--script",
-        &script,
+        crate::development::SCENE_OF_RUN,
         "--",
+        "catalog",
         &answer_text,
         &list,
     ];
-    let said = ask(&engine, dir, &args, cancel)?;
+    let registered = crate::development::Registered::new(path)?;
+    let said = ask(&engine, dir, &args, cancel);
+    registered.release()?;
+    let said = said?;
     if !answer.is_file() {
         return Err(StoreError::Rejected(last_words(&said).to_owned()));
     }

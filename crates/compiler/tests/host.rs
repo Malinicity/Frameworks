@@ -217,3 +217,46 @@ fn without_a_bag_there_is_no_content_to_install() -> Result<(), Box<dyn std::err
     assert!(!written(&symbols)?.contains("pub fn content("));
     Ok(())
 }
+
+/// Changes the first action of the first dialogue that has one.
+fn with_act(symbols: &mut Symbols, act: visual::semantic::Act) {
+    for held in &mut symbols.contents {
+        if let visual::semantic::Held::Dialogue(dialogue) = &mut held.what {
+            for beat in &mut dialogue.beats {
+                if let visual::semantic::Beat::Do { act: held, .. } = beat {
+                    *held = act;
+                    return;
+                }
+            }
+        }
+    }
+}
+
+fn smith_sample() -> Symbols {
+    let text = include_str!("../../../examples/action_sample/smith.fwdoc");
+    visual::document::decode(text).map_or_else(|_| Symbols::default(), |data| data.symbols)
+}
+
+/// A number in a dialogue stands for a row of a table of the game: one that does not is refused.
+#[test]
+fn a_dialogue_that_names_what_the_game_lacks_is_refused() {
+    use visual::semantic::Act;
+    let wrong = [
+        (Act::AddTag(999), "tag"),
+        (Act::ActivateAbility(999), "ability"),
+        (Act::GiveItem { key: 999, count: 1 }, "item"),
+        (Act::StartQuest(999), "quest"),
+    ];
+    for (act, word) in wrong {
+        let mut bad = smith_sample();
+        with_act(&mut bad, act);
+        assert!(
+            matches!(compiler::content(&bad), Err(why) if why.contains(word)),
+            "{act:?}"
+        );
+    }
+    // The rows that do exist are admitted.
+    let mut good = smith_sample();
+    with_act(&mut good, Act::ActivateAbility(1));
+    assert!(compiler::content(&good).is_ok());
+}

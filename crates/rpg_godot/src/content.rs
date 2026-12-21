@@ -45,6 +45,8 @@ pub struct Content {
     /// How many saved variables a player's dialogue memory has, and the states of each dialogue.
     pub memory_vars: usize,
     pub memory_shape: Vec<(DialogueId, usize)>,
+    /// The signature of the dialogues and what their keys mean: a memory saved under another is refused.
+    pub memory_schema: u64,
     pub keys: Keys,
 }
 

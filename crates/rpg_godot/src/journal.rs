@@ -8,12 +8,16 @@ use crate::bag::ItemBag;
 use crate::content::{Content, content, current, fail, whole};
 use gas_core::signals::Origin;
 use gas_godot::{AbilitySystemComponent, find_for_node, with_world};
+use godot::classes::notify::NodeNotification;
 use godot::classes::{INode, Node};
 use godot::prelude::*;
-use quest_core::gas::{Bridge, QuestListener};
+use quest_core::gas::Bridge;
 use quest_core::{Notice, QuestId, QuestLog, QuestState};
 use std::cell::RefCell;
 use std::rc::Rc;
+use watch::Link;
+
+mod watch;
 
 /// The marker the quests put on the events their rewards raise.
 const ORIGIN: Origin = Origin(0x5155);
@@ -29,6 +33,7 @@ pub struct QuestJournal {
     content: Option<Rc<Content>>,
     bridge: Option<Bridge>,
     owner: Option<gas_core::identity::EntityId>,
+    link: Link,
 }
 
 #[godot_api]
@@ -183,6 +188,7 @@ impl QuestJournal {
             })
             .is_some_and(|done| done);
         if done {
+            self.resync();
             bag.signals().items_changed().emit();
             if lost > 0 {
                 self.signals().reward_events_lost().emit(&name, whole(lost));
@@ -287,7 +293,7 @@ impl QuestJournal {
         self.edit(|log, content| {
             content
                 .level(&name.to_string())
-                .is_some_and(|key| log.set_level(key, value))
+                .is_some_and(|key| !Self::is_derived(content, key) && log.set_level(key, value))
         })
         .is_some_and(|done| done)
     }
@@ -335,18 +341,40 @@ impl QuestJournal {
         let Some(log) = self.log.as_ref() else {
             return false;
         };
-        match QuestLog::from_bytes(Rc::clone(&content.book), bytes.as_slice()) {
-            Ok(loaded) if log.borrow().would_repay(&loaded) => {
-                fail(&["RPG: the saved journal is from before a reward was paid; load the whole game."]);
-                false
-            }
-            Ok(loaded) => {
-                *log.borrow_mut() = loaded;
-                self.announce();
-                true
-            }
-            Err(_) => false,
+        let log = Rc::clone(log);
+        let Ok(mut loaded) = QuestLog::from_bytes(Rc::clone(&content.book), bytes.as_slice())
+        else {
+            return false;
+        };
+        if log.borrow().would_repay(&loaded) {
+            fail(&[
+                "RPG: the saved journal is from before a reward was paid; load the whole game.",
+            ]);
+            return false;
         }
+        // What was saved is not what the owner is now: the levels that follow it are read again
+        // before the record is taken, and a source that cannot be read refuses the record.
+        let (Some(owner), Some(bridge), Some(bag)) =
+            (self.owner, self.bridge.as_ref(), self.bag_node())
+        else {
+            return false;
+        };
+        if !Self::read_world(bridge, &mut loaded, owner) {
+            fail(&["RPG: the saved journal could not be checked against its owner."]);
+            return false;
+        }
+        let read = {
+            let at_bag = bag.bind();
+            at_bag.inventory.as_ref().map(|inventory| {
+                quest_core::gas::Bridge::sync_items(&mut loaded, inventory, &content.item_levels);
+            })
+        };
+        if read.is_none() {
+            return false;
+        }
+        *log.borrow_mut() = loaded;
+        self.announce();
+        true
     }
 }
 
@@ -361,7 +389,7 @@ impl INode for QuestJournal {
         let node = self.base().clone().upcast::<Node>();
         let component: Option<Gd<AbilitySystemComponent>> = find_for_node(&node);
         self.owner = component.and_then(|node| node.bind().entity());
-        if let Some(owner) = self.owner {
+        if self.owner.is_some() {
             let mut bridge = Bridge::new(ORIGIN);
             let watching = with_world(|world| {
                 for (attribute, key) in &content.attribute_levels {
@@ -372,11 +400,6 @@ impl INode for QuestJournal {
                         bridge.watch_tag(tag, *key);
                     }
                 }
-                bridge.sync(&mut log.borrow_mut(), world, owner);
-                world.listen(
-                    owner,
-                    Rc::new(QuestListener::new(Rc::clone(&log), bridge.clone())),
-                );
             });
             if watching.is_err() {
                 fail(&["RPG: the world is not installed, so the journal hears nothing of it."]);
@@ -387,10 +410,32 @@ impl INode for QuestJournal {
         }
         self.log = Some(log);
         self.content = Some(content);
+        self.attach();
+        self.wire_bag();
         self.announce();
     }
 
+    fn enter_tree(&mut self) {
+        // Back in the tree after leaving it: the listener is made again, the log stays.
+        if self.log.is_some() {
+            self.attach();
+        }
+    }
+
+    fn exit_tree(&mut self) {
+        self.detach();
+    }
+
+    fn on_notification(&mut self, what: NodeNotification) {
+        // Freed while the owner lives on: what it was told to hear is told to stop.
+        if what == NodeNotification::PREDELETE {
+            self.detach();
+        }
+    }
+
     fn process(&mut self, delta: f64) {
+        // The bag changed since: its items are read before anything is announced or asked.
+        self.read_items_if_dirty();
         if let Some(log) = self.log.as_ref() {
             log.borrow_mut().tick(delta);
         }

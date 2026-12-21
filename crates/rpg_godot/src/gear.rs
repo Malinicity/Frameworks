@@ -3,8 +3,7 @@
 use crate::bag::ItemBag;
 use crate::content::current;
 use godot::prelude::*;
-use inventory_core::{Inventory, SlotSet};
-use std::rc::Rc;
+use inventory_core::SlotSet;
 
 #[godot_api(secondary)]
 impl ItemBag {
@@ -52,27 +51,23 @@ impl ItemBag {
         })
     }
 
+    /// The bag and what is worn, as one record.
     #[func]
     pub fn save_bytes(&self) -> PackedByteArray {
-        let bytes = self.inventory.as_ref().and_then(|bag| bag.to_bytes().ok());
+        let bytes = match (self.gear.as_ref(), self.inventory.as_ref()) {
+            (Some(gear), Some(bag)) => gear.save_bag(bag).ok(),
+            _ => None,
+        };
         bytes.map_or_else(PackedByteArray::new, PackedByteArray::from)
     }
 
-    /// Replaces the bag with a saved one; nothing changes if the record is refused.
+    /// Replaces the bag and what is worn with a saved record; nothing changes if it is refused.
+    /// A record of the bag alone, from before what is worn was kept, is not taken.
     #[func]
     pub fn load_bytes(&mut self, bytes: PackedByteArray) -> bool {
-        let Some(content) = current(&self.content) else {
-            return false;
-        };
-        let loaded =
-            Inventory::from_bytes(Rc::clone(&content.catalog), content.rules, bytes.as_slice());
-        match loaded {
-            Ok(bag) => {
-                self.inventory = Some(bag);
-                self.changed();
-                true
-            }
-            Err(_) => false,
-        }
+        let bytes = bytes.to_vec();
+        self.wear(|gear, world, bag, content| {
+            gear.restore_bag(world, bag, &content.kits, &bytes).is_ok()
+        })
     }
 }

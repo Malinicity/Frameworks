@@ -37,7 +37,6 @@ pub(in crate::studio) use values::{Call, Reading};
 use worker::{Command, Event, Handle};
 
 /// Shows the construction of a class in a scene of its own.
-const PREVIEW: &str = include_str!("run/preview.gd");
 
 #[derive(Clone, Debug)]
 pub enum Msg {

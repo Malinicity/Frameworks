@@ -117,6 +117,14 @@ impl WriteJournal {
         }
     }
 
+    /// Empty again, to be lent to another commit; what it holds is dropped, the room is kept.
+    pub(crate) fn reset_for_reuse(&mut self) {
+        self.entries.clear();
+        self.closed = false;
+        self.failed = false;
+        self.refused_dependency = false;
+    }
+
     pub fn commit_write(&mut self, held: &mut Attributes, write: &BaseWrite) {
         let index = self
             .entries

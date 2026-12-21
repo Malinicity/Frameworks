@@ -127,7 +127,7 @@ Constraints found:
 | `adapters/godot/attributes/gameplay_attribute_write_journal.gd` | 5 | gas_core attributes | ported: `WriteJournal`; batches with ownership in Task 10 |
 | `adapters/godot/attributes/gameplay_owned_charge.gd` | 11 | gas_core cost | ported: `gas_core` world |
 | `adapters/godot/cues/gameplay_cue_params_runtime.gd` | 4 | gas_core signals | ported: `World::cue_params` |
-| `adapters/godot/effects/gameplay_effect_active_registry.gd` | 7 | gas_core effects | ported: effects are kept in application order and scanned; no index to keep in step |
+| `adapters/godot/effects/gameplay_effect_active_registry.gd` | 7 | gas_core effects | partial: effects stay in application order; the stack to join, immunities and effects waiting for a tag are found through derived position lists (`world/stack_index.rs`, kept by `commit.rs` and `removal.rs`); lookups by handle and the capacity count still scan; case `what_is_found_by_position_still_is_after_an_earlier_effect_leaves`; no comparable original measurement, port density in `artifacts/retest/gas-perf/density.txt` |
 | `adapters/godot/effects/gameplay_effect_chain_runtime.gd` | 8 | gas_core effects | ported: `gas_core` world |
 | `adapters/godot/effects/gameplay_effect_component_context_port.gd` | 8 | gas_core effects | ported: `EffectHooks`, which is handed the world |
 | `adapters/godot/effects/gameplay_effect_component_target_port.gd` | 8 | gas_core effects | ported: `EffectHooks`, which is handed the world |
@@ -176,7 +176,7 @@ Constraints found:
 | `application/effects/gameplay_component_preparation.gd` | 8 | gas_core effects | ported: `EffectHooks`, which is handed the world |
 | `application/effects/gameplay_effect_chain_use_case.gd` | 8 | gas_core effects | ported: `gas_core` world |
 | `application/effects/gameplay_effect_membership.gd` | 8 | gas_core effects | ported: `gas_core` world |
-| `application/effects/gameplay_effect_membership_index.gd` | 8 | gas_core effects | ported: effects are kept in application order and scanned; no index to keep in step |
+| `application/effects/gameplay_effect_membership_index.gd` | 8 | gas_core effects | partial: effects stay in application order; the stack to join, immunities and effects waiting for a tag are found through derived position lists (`world/stack_index.rs`, kept by `commit.rs` and `removal.rs`); lookups by handle and the capacity count still scan; case `what_is_found_by_position_still_is_after_an_earlier_effect_leaves`; no comparable original measurement, port density in `artifacts/retest/gas-perf/density.txt` |
 | `application/effects/gameplay_effect_requirement_dependencies.gd` | 7 | gas_core effects | ported: `gas_core` world |
 | `application/effects/gameplay_effect_timing_queries.gd` | 7 | gas_core effects | ported: `gas_core` world |
 | `application/events/gameplay_event_dispatcher.gd` | 9 | gas_core entity | ported: `gas_core` world |
@@ -279,7 +279,7 @@ Constraints found:
 | `domain/effects/gameplay_component_context_state.gd` | 8 | gas_core effects | ported: `EffectHooks`, which is handed the world |
 | `domain/effects/gameplay_effect_clock_rules.gd` | 7 | gas_core effects | ported: `gas_core` world |
 | `domain/effects/gameplay_effect_handle.gd` | 7 | gas_core effects | ported: `EffectHandle` carries its entity; no registry |
-| `domain/effects/gameplay_effect_indexed_row.gd` | 7 | gas_core effects | ported: effects are kept in application order and scanned; no index to keep in step |
+| `domain/effects/gameplay_effect_indexed_row.gd` | 7 | gas_core effects | partial: effects stay in application order; the stack to join, immunities and effects waiting for a tag are found through derived position lists (`world/stack_index.rs`, kept by `commit.rs` and `removal.rs`); lookups by handle and the capacity count still scan; case `what_is_found_by_position_still_is_after_an_earlier_effect_leaves`; no comparable original measurement, port density in `artifacts/retest/gas-perf/density.txt` |
 | `domain/effects/gameplay_effect_removal_reason.gd` | 7 | gas_core effects | ported: `gas_core` world |
 | `domain/effects/gameplay_effect_timing_state.gd` | 7 | gas_core effects | ported: `gas_core` world |
 | `domain/effects/gameplay_effect_write_policy.gd` | 7 | gas_core effects | ported: `gas_core` effects |
@@ -345,7 +345,7 @@ Constraints found:
 | `effects/gameplay_captured_attribute.gd` | 7 | gas_core effects | ported: `gas_core` effects |
 | `effects/gameplay_effect.gd` | 7 | gas_core effects | ported: `gas_core` effects |
 | `effects/gameplay_effect_ability_grant.gd` | 8 | gas_core effects | ported: `gas_core` world |
-| `effects/gameplay_effect_active_index.gd` | 8 | gas_core effects | ported: effects are kept in application order and scanned; no index to keep in step |
+| `effects/gameplay_effect_active_index.gd` | 8 | gas_core effects | partial: effects stay in application order; the stack to join, immunities and effects waiting for a tag are found through derived position lists (`world/stack_index.rs`, kept by `commit.rs` and `removal.rs`); lookups by handle and the capacity count still scan; case `what_is_found_by_position_still_is_after_an_earlier_effect_leaves`; no comparable original measurement, port density in `artifacts/retest/gas-perf/density.txt` |
 | `effects/gameplay_effect_application_result.gd` | 7 | gas_core effects | ported: `gas_core` effects |
 | `effects/gameplay_effect_component_runtime.gd` | 7 | gas_core effects | ported: `gas_core` world |
 | `effects/gameplay_effect_conditional_effect.gd` | 8 | gas_core effects | ported: `gas_core` world |
@@ -363,7 +363,7 @@ Constraints found:
 | `effects/gameplay_effect_runtime/runtime_state.gd` | 7 | gas_core effects | ported: `gas_core` world |
 | `effects/gameplay_effect_spec.gd` | 7 | gas_core effects | ported: `gas_core` effects |
 | `effects/gameplay_effect_spec_state.gd` | 7 | gas_core effects | ported: `gas_core` effects |
-| `effects/gameplay_effect_stacking_runtime.gd` | 8 | gas_core effects | ported: `gas_core` world |
+| `effects/gameplay_effect_stacking_runtime.gd` | 8 | gas_core effects | ported: `gas_core` world; the stack to join, the immunities and the effects that wait for a tag are found through derived position lists of the entity (`world/stack_index.rs`), kept by the only writers of the effect list |
 | `effects/gameplay_execution_calculation.gd` | 7 | gas_core effects | ported: `gas_core` effects |
 | `effects/gameplay_execution_output.gd` | 7 | gas_core effects | ported: `gas_core` effects |
 | `effects/gameplay_execution_pipeline.gd` | 7 | gas_core effects | ported: `gas_core` effects |
@@ -686,10 +686,10 @@ Constraints found:
 | `gameplay_effect_chains` | 14 | 8 | partial: essential cases ported in `world/requirements.rs` |
 | `gameplay_effect_ability_grants` | 12 | 8 | ported |
 | `gameplay_effect_handles_and_queries` | 20 | 8 | ported: essential cases in `world/queries.rs` |
-| `semantic_effect_membership` | 8 | 8 | not ported: exercises the original membership index, which does not exist here |
+| `semantic_effect_membership` | 8 | 8 | partial: the Rust case `what_is_found_by_position_still_is_after_an_earlier_effect_leaves` covers stack, immunity and requirement answers after removal from the front; the original membership index does not exist, only the derived lists; not run in Godot |
 | `semantic_commit_and_chain` | 4 | 8 | partial: essential cases ported in `world/requirements.rs` |
 | `semantic_runtime_state` | 6 | 8 | not ported: exercises the original internal state object |
-| `effect_index_scaling` | 9 | 8 | not ported: there is no index; a performance certification |
+| `effect_index_scaling` | 9 | 8 | partial: density case `the_search_for_a_stack_does_not_grow_with_the_crowd` records the port (miss 8.3 µs, hit 5.5 µs at 1000); the original thresholds are not compared and handle lookups still scan; no parity claimed |
 | `gf_empty_cohort_regression` | 2 | 8 | not ported: regression of the original internal cohorts |
 | `entity_composition` | 13 | 9 | partial: essential cases in `entity/mod.rs` |
 | `asc_teardown_ownership` | 7 | 9 | partial: essential cases in `entity/mod.rs` |

@@ -132,20 +132,14 @@ pub fn prove(
     let built = store.build(generated, Profile::Debug, cancel)?;
     let consumer = Private::new(root)?;
     install(&built.generation, &consumer.0)?;
-    let project = "config_version=5\n\n[application]\nconfig/name=\"authoring proof\"\n";
-    fs::write(consumer.0.join("project.godot"), project)?;
-    let script = [
-        "extends SceneTree\nfunc _initialize():\n\tprint(\"PROOF \", Functions.",
-        method,
-        "())\n\tquit()\n",
-    ]
-    .concat();
-    fs::write(consumer.0.join("check.gd"), script)?;
+    crate::development::lay_out(&consumer.0, &[crate::install::RESOURCE])?;
+    fs::write(consumer.0.join("proof.txt"), method)?;
     let engine = Engine::capture(Some(engine), cancel)?;
     let mut command = Command::new(&engine.path);
-    command
-        .args(["--headless", "--script", "res://check.gd", "--path"])
-        .arg(&consumer.0);
+    command.args(crate::development::arguments(
+        &consumer.0,
+        crate::development::Operation::Proof,
+    ));
     let answer = capture(command, cancel, ANSWERING)?;
     let wanted = ["PROOF ", expected].concat();
     if !answer.success || !answer.stdout.lines().any(|line| line.trim() == wanted) {

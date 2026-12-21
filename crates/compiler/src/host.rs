@@ -8,6 +8,12 @@ use crate::dialogue::words::upper;
 use crate::emit::quoted;
 use crate::rows::{Rows, rows, text, whole, yes};
 mod kits;
+mod refs;
+mod sign;
+
+pub(crate) use refs::local_rows;
+pub(crate) use sign::Parts;
+use sign::signed;
 mod rewards;
 
 use visual::semantic::{Held, Symbols};
@@ -129,23 +135,12 @@ fn tables(symbols: &Symbols) -> Result<Option<Tables<'_>>, &'static str> {
         rows(symbols, "Item", SEVERAL)?,
         rows(symbols, "Bag", SEVERAL)?,
     );
-    let whole = matches!((&items, &bag), (Some(items), Some(bag)) if !items.rows.is_empty() && !bag.rows.is_empty());
-    if !whole {
-        // Rows that no item or bag stands under are not dropped in silence.
-        let orphan = ["Slot", "Kit", "Reward", "Event", "Level"].into_iter().any(
-            |name| matches!(rows(symbols, name, SEVERAL), Ok(Some(held)) if !held.rows.is_empty()),
-        );
-        return if orphan {
-            Err(
-                "Rows of Slot, Kit, Reward, Event or Level need a table of Item and of Bag with rows.",
-            )
-        } else {
-            Ok(None)
-        };
-    }
     let (Some(items), Some(bag)) = (items, bag) else {
         return Ok(None);
     };
+    if bag.rows.is_empty() || items.rows.is_empty() {
+        return Ok(None);
+    }
     Ok(Some(Tables {
         items,
         bag,
@@ -312,7 +307,7 @@ fn talks(symbols: &Symbols) -> Vec<&str> {
         .collect()
 }
 
-pub fn host(symbols: &Symbols) -> Result<Option<String>, &'static str> {
+pub fn host(symbols: &Symbols, parts: &Parts<'_>) -> Result<Option<String>, &'static str> {
     let Some(held) = tables(symbols)? else {
         return Ok(None);
     };
@@ -321,19 +316,45 @@ pub fn host(symbols: &Symbols) -> Result<Option<String>, &'static str> {
     if quests.is_empty() {
         return Ok(None);
     }
+    refs::admit(symbols, &held)?;
     let dialogues = talks(symbols);
     let mut out = String::new();
     if dialogues.is_empty() {
         out.push_str(NO_DIALOGUES);
     }
-    out.push_str(&local_events(&held));
+    out.push_str(&refs::local_events(&held));
     out.push_str("pub fn content(\n    library: &gas_core::library::Library,\n    table: &gas_core::tags::TagTable,\n) -> Option<rpg_godot::Content> {\n");
-    out.push_str(&rules(&held)?);
-    out.push_str("    let catalog = std::rc::Rc::new(catalog()?);\n");
-    out.push_str(&kits::kits(&held)?);
-    out.push_str(&rewards::rewards(&held)?);
-    out.push_str(&keys(&held)?);
-    out.push_str(&finish(&held, &dialogues, kept(symbols))?);
+    let (rules, kits, rewards, keys) = (
+        rules(&held)?,
+        kits::kits(&held)?,
+        rewards::rewards(&held)?,
+        keys(&held)?,
+    );
+    let kept = kept(symbols);
+    let items = signed(
+        "item-v1",
+        &[parts.items.map_or("", |text| text), &rules, &kits],
+    );
+    let quests = signed(
+        "quest-v1",
+        &[parts.quests.map_or("", |text| text), &rewards, &keys],
+    );
+    let memory = signed(
+        "memory-v1",
+        &[
+            parts.dialogues.map_or("", |text| text),
+            &kept.to_string(),
+            &keys,
+        ],
+    );
+    out.push_str(&rules);
+    out.push_str("    let catalog = std::rc::Rc::new(catalog()?.with_schema(");
+    out.push_str(&items);
+    out.push_str("));\n");
+    out.push_str(&kits);
+    out.push_str(&rewards);
+    out.push_str(&keys);
+    out.push_str(&finish(&held, &dialogues, kept, [&quests, &memory])?);
     Ok(Some(out))
 }
 
@@ -347,7 +368,12 @@ impl dialogue_core::Library for NoDialogues {
 
 ";
 
-fn finish(held: &Tables<'_>, dialogues: &[&str], kept: usize) -> Result<String, &'static str> {
+fn finish(
+    held: &Tables<'_>,
+    dialogues: &[&str],
+    kept: usize,
+    [quests, memory]: [&str; 2],
+) -> Result<String, &'static str> {
     let rewards: Vec<String> = held
         .rewards
         .iter()
@@ -397,7 +423,9 @@ fn finish(held: &Tables<'_>, dialogues: &[&str], kept: usize) -> Result<String, 
     Ok([
         "    let book = book(&Names {\n        events: &events,\n        levels: &levels,\n        rewards: &",
         &array(&rewards),
-        ",\n    })?;\n    Some(rpg_godot::Content {\n        catalog,\n        rules,\n        items: ITEMS.to_vec(),\n        slots: ",
+        ",\n    })?\n    .with_schema(",
+        quests,
+        ");\n    Some(rpg_godot::Content {\n        catalog,\n        rules,\n        items: ITEMS.to_vec(),\n        slots: ",
         &list(&slots),
         ",\n        kits,\n        book: std::rc::Rc::new(book),\n        quests: QUESTS.to_vec(),\n        events,\n        levels,\n        rewards,\n        item_levels,\n        attribute_levels,\n        tag_levels,\n        scripts: Box::new(",
         scripts,
@@ -407,54 +435,9 @@ fn finish(held: &Tables<'_>, dialogues: &[&str], kept: usize) -> Result<String, 
         &kept.to_string(),
         ",\n        memory_shape: ",
         &list(&shape),
+        ",\n        memory_schema: ",
+        memory,
         ",\n        keys,\n    })\n}\n",
     ]
     .concat())
-}
-
-/// The key of each event the game names by row alone, made by the one function
-/// that makes it, so that no row meets the key of a tag.
-fn local_events(held: &Tables<'_>) -> String {
-    let mut out = String::new();
-    for (at, _) in held
-        .events
-        .iter()
-        .flat_map(|held| held.rows.iter().enumerate())
-    {
-        let by = held
-            .events
-            .as_ref()
-            .and_then(|events| field(events, at, "Tag").ok());
-        if by.is_some_and(str::is_empty) {
-            out.push_str(
-                &[
-                    "const LOCAL_EVENT_",
-                    &count(at),
-                    ": Option<quest_core::EventKey> = quest_core::gas::Bridge::local_event(",
-                    &count(at),
-                    ");\n",
-                ]
-                .concat(),
-            );
-        }
-    }
-    if !out.is_empty() {
-        out.push('\n');
-    }
-    out
-}
-
-/// For each event row of a document that installs its game: whether the game names it by its
-/// row alone. `None` when the document is a fragment, where a key is only a number.
-pub(crate) fn local_rows(symbols: &Symbols) -> Option<Vec<bool>> {
-    let held = tables(symbols).ok().flatten()?;
-    if names(&rows(symbols, "Quest", SEVERAL).ok().flatten()).is_empty() {
-        return None;
-    }
-    let events = held.events.as_ref()?;
-    Some(
-        (0..events.rows.len())
-            .map(|at| field(events, at, "Tag").is_ok_and(str::is_empty))
-            .collect(),
-    )
 }

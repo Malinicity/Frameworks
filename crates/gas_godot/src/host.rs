@@ -36,6 +36,9 @@ impl WorldUnavailable {
     }
 }
 
+/// Work that waits for the world to be back.
+type Later = Box<dyn FnOnce(&mut World)>;
+
 #[derive(Default)]
 struct Host {
     world: Option<World>,
@@ -45,6 +48,8 @@ struct Host {
     components: HashMap<EntityId, InstanceId>,
     /// Entities whose node went while the world was at work.
     retiring: Vec<EntityId>,
+    /// Work left for when the world is back, in the order it was asked.
+    later: std::collections::VecDeque<Later>,
     /// How many pieces of work have the world out right now.
     depth: u32,
 }
@@ -163,6 +168,9 @@ pub fn with_world<R>(work: impl FnOnce(&mut World) -> R) -> Result<R, WorldUnava
         while let Some(entity) = HOST.with_borrow_mut(|host| host.retiring.pop()) {
             dispose(&mut world, entity);
         }
+        while let Some(job) = HOST.with_borrow_mut(|host| host.later.pop_front()) {
+            job(&mut world);
+        }
     }
     let stale = HOST.with_borrow_mut(|host| {
         if same(&host.library, &original) && host.world.is_none() {
@@ -174,6 +182,24 @@ pub fn with_world<R>(work: impl FnOnce(&mut World) -> R) -> Result<R, WorldUnava
     });
     drop(stale);
     Ok(result)
+}
+
+/// Work on the world now, or as soon as the work that has it is done. It is dropped when no world
+/// is installed, for there is nothing left to work on.
+pub fn with_world_or_later(work: impl FnOnce(&mut World) + 'static) {
+    let cell = Rc::new(RefCell::new(Some(work)));
+    fn run<F: FnOnce(&mut World)>(held: &RefCell<Option<F>>, world: &mut World) {
+        if let Some(work) = held.borrow_mut().take() {
+            work(world);
+        }
+    }
+    let now = Rc::clone(&cell);
+    if let Err(WorldUnavailable::Busy) = with_world(move |world| run(&now, world)) {
+        HOST.with_borrow_mut(|host| {
+            host.later
+                .push_back(Box::new(move |world| run(&cell, world)));
+        });
+    }
 }
 
 /// Lend the world a listener was handed while `work` runs.
@@ -270,6 +296,26 @@ mod tests {
 
     fn library_now() -> Result<Rc<Library>, InstallError> {
         library().ok_or(InstallError::Busy)
+    }
+
+    /// Work asked for while the world is out waits for it, once and in order.
+    #[test]
+    fn work_asked_while_the_world_is_busy_waits_for_it() {
+        let _scope = Scope::new();
+        assert!(put().is_ok());
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let (first, second) = (Rc::clone(&seen), Rc::clone(&seen));
+        let outer = with_world(|_| {
+            with_world_or_later(move |_| first.borrow_mut().push(1));
+            with_world_or_later(move |_| second.borrow_mut().push(2));
+            seen.borrow().len()
+        });
+        assert_eq!(outer.ok(), Some(0));
+        assert_eq!(*seen.borrow(), [1, 2]);
+        // With the world free it runs at once.
+        let now = Rc::clone(&seen);
+        with_world_or_later(move |_| now.borrow_mut().push(3));
+        assert_eq!(*seen.borrow(), [1, 2, 3]);
     }
 
     #[test]

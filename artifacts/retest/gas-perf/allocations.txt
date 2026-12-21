@@ -1,0 +1,4 @@
+validate allocations=3 bytes=1304
+activate_accepted allocations=3 bytes=1304
+commit_with_receipt_kept allocations=8 bytes=3032
+activate_refused_for_balance allocations=3 bytes=1304

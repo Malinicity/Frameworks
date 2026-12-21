@@ -16,20 +16,19 @@ pub(in crate::studio) const OWN: &str = "FRAMEWORKS_PROJECT";
 
 const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"Frameworks game\"\nrun/main_scene=\"res://run.tscn\"\n";
 
-/// The script of a preview, in its own project.
-pub(in crate::studio) const PREVIEW_SCRIPT: &str = "preview.gd";
+/// Adds one instance of every node class the compiled library registers, then starts the
+/// function called `start` when the document has one: the node is of the development library.
+const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Run\" type=\"FrameworksSandbox\"]\n";
 
-const SCENE: &str = "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://run.gd\" id=\"1\"]\n\n[node name=\"Run\" type=\"Node\"]\nscript = ExtResource(\"1\")\n";
-
-/// Adds one instance of every node class the compiled library registers, then
-/// starts the function called `start` when the document has one.
-const SCRIPT: &str = "extends Node\n\nfunc _ready():\n\tfor name in ClassDB.get_inheriters_from_class(\"Node\"):\n\t\tif ClassDB.class_get_api_type(name) == ClassDB.API_EXTENSION and ClassDB.can_instantiate(name):\n\t\t\tadd_child(ClassDB.instantiate(name))\n\tfor name in ClassDB.get_inheriters_from_class(\"RefCounted\"):\n\t\tif ClassDB.class_has_method(name, \"fault_kind\", true) and ClassDB.class_has_method(name, \"start\", true):\n\t\t\tClassDB.class_call_static(name, \"start\")\n";
+/// The scene of a preview: the node that shows what a class makes.
+const PREVIEW_SCENE: &str =
+    "[gd_scene format=3]\n\n[node name=\"Preview\" type=\"FrameworksPreview\"]\n";
 
 /// A preview runs apart from every project: no autoload, no addon and no
 /// extension but the library that was built.
 const PREVIEW_PROJECT: &str = concat!(
     "config_version=5\n\n",
-    "[application]\nconfig/name=\"Frameworks Construction Preview\"\n",
+    "[application]\nconfig/name=\"Frameworks Construction Preview\"\nrun/main_scene=\"res://preview.tscn\"\n",
     "\n[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n"
 );
 
@@ -203,21 +202,20 @@ pub(in crate::studio) fn prepare(
 ) -> io::Result<builder::Installed> {
     match game {
         Game::Own(_) => {}
-        Game::Sandbox(dir) => builder::sandbox(
-            dir,
-            &[
-                ("project.godot", PROJECT),
-                ("run.tscn", SCENE),
-                ("run.gd", SCRIPT),
-            ],
-        )?,
-        Game::Preview(dir) => builder::sandbox(
-            dir,
-            &[
-                ("project.godot", PREVIEW_PROJECT),
-                (PREVIEW_SCRIPT, super::PREVIEW),
-            ],
-        )?,
+        Game::Sandbox(dir) => {
+            builder::sandbox(dir, &[("project.godot", PROJECT), ("run.tscn", SCENE)])?;
+            builder::add_development(dir, &[]).map_err(io::Error::other)?;
+        }
+        Game::Preview(dir) => {
+            builder::sandbox(
+                dir,
+                &[
+                    ("project.godot", PREVIEW_PROJECT),
+                    ("preview.tscn", PREVIEW_SCENE),
+                ],
+            )?;
+            builder::add_development(dir, &[]).map_err(io::Error::other)?;
+        }
     }
     let own = match game {
         Game::Own(project) => Some(project),

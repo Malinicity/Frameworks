@@ -33,6 +33,7 @@ impl World {
             return false;
         };
         let active = held.effects.remove(index);
+        held.index_removed(index);
         if active.attached {
             self.detach_removed(entity, &active);
         }
@@ -234,6 +235,7 @@ impl World {
                 continue;
             };
             let active = held.effects.remove(at);
+            held.index_removed(at);
             if active.attached {
                 for &tag in &active.granted_tags {
                     self.change_tag(entity, tag, false, &mut receipts);
@@ -278,7 +280,9 @@ impl World {
                         .add_contributions(&active.contributions)
                         .is_ok();
                 }
-                held.effects.insert(at.min(held.effects.len()), active);
+                let at = at.min(held.effects.len());
+                held.effects.insert(at, active);
+                held.index_added(at);
             }
         }
         self.publish_nothing(purge.receipts);

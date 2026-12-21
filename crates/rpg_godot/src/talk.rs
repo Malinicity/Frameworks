@@ -30,6 +30,8 @@ pub struct DialogueRunner {
     memory: Option<Memory>,
     content: Option<Rc<Content>>,
     owner: Option<gas_core::identity::EntityId>,
+    /// The actions of the call in progress; kept between calls only for its room.
+    actions: Vec<Action>,
 }
 
 #[godot_api]
@@ -109,7 +111,22 @@ impl DialogueRunner {
     }
 
     /// Gives the session an input, runs the actions it asked for and shows what comes next.
+    /// The list of actions is the runner's own and is lent for the length of the call; a call
+    /// that comes back in while it is lent gets an empty list of its own.
     fn feed(&mut self, input: Input) -> bool {
+        let mut actions = std::mem::take(&mut self.actions);
+        actions.clear();
+        if actions.capacity() == 0 {
+            actions.reserve_exact(dialogue_core::MAX_ACTIONS);
+        }
+        let done = self.feed_with(input, &mut actions);
+        // Nothing is kept of a dialogue that ended or was refused.
+        actions.clear();
+        self.actions = actions;
+        done
+    }
+
+    fn feed_with(&mut self, input: Input, actions: &mut Vec<Action>) -> bool {
         let (Some(content), Some(owner)) = (current(&self.content), self.owner) else {
             fail(&["RPG: the runner is not ready, or no content is installed."]);
             return false;
@@ -119,7 +136,6 @@ impl DialogueRunner {
             return false;
         };
         let log = journal.as_ref().and_then(|node| node.bind().log());
-        let mut actions = Vec::new();
         let flow = {
             let at_bag = bag.as_ref().map(|node| node.bind());
             let held = log.as_ref().map(|log| log.borrow());
@@ -131,13 +147,7 @@ impl DialogueRunner {
                     inventory: at_bag.as_ref().and_then(|bag| bag.inventory.as_ref()),
                     quests: held.as_deref(),
                 };
-                session.advance(
-                    content.scripts.as_ref(),
-                    memory,
-                    &reads,
-                    &mut actions,
-                    input,
-                )
+                session.advance(content.scripts.as_ref(), memory, &reads, actions, input)
             });
             advanced.ok().and_then(Result::ok)
         };
@@ -149,7 +159,7 @@ impl DialogueRunner {
             }
             return false;
         };
-        let done = self.run_actions(&actions, &mut bag, journal);
+        let done = self.run_actions(actions, &mut bag, journal);
         // A trade is all or nothing, and the line that shows its result waits for it.
         if let (Some(session), Some(memory)) = (self.session.as_mut(), self.memory.as_mut()) {
             if done {
@@ -417,7 +427,8 @@ impl INode for DialogueRunner {
         let node = self.base().clone().upcast::<Node>();
         let component: Option<Gd<AbilitySystemComponent>> = find_for_node(&node);
         self.owner = component.and_then(|node| node.bind().entity());
-        self.memory = Some(Memory::new(content.memory_vars, &content.memory_shape));
+        let memory = Memory::new(content.memory_vars, &content.memory_shape);
+        self.memory = Some(memory.with_schema(content.memory_schema));
         self.content = Some(content);
     }
 }

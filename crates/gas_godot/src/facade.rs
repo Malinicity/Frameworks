@@ -13,9 +13,11 @@ use gas_core::identity::EntityId;
 use gas_core::library::Library;
 use gas_core::signals::{CueParams, EventData};
 use gas_core::tags::{TagChange, TagId};
-use gas_core::world::{ActivationContext, GrantOptions, GrantSource, RemovalPolicy, World};
+use gas_core::world::{ActivationContext, RemovalPolicy, World};
 use godot::prelude::*;
 use std::rc::Rc;
+
+mod grants;
 
 fn tag_of(world: &World, name: &StringName) -> Option<TagId> {
     let text = name.to_string();
@@ -202,17 +204,7 @@ impl AbilitySystemComponent {
     /// Grants an ability of the library, under the name of this node as its source.
     #[func]
     pub fn grant_ability(&mut self, name: StringName) -> bool {
-        on_entity(self, |world, library, entity| {
-            let Some(definition) = library.find_ability(&name.to_string()) else {
-                report(&["GAS_Core: no ability is named ", &name.to_string()]);
-                return false;
-            };
-            let options = GrantOptions {
-                source: Some(GrantSource::Named(Rc::from("graph"))),
-                ..GrantOptions::default()
-            };
-            world.grant(entity, definition, options).is_ok()
-        })
+        self.grant_handle(&name).is_some()
     }
 
     #[func]

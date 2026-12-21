@@ -1,25 +1,5 @@
 use godot::classes::{EditorPlugin, IEditorPlugin, Label};
 use godot::prelude::*;
-use visual::{IntegerLiteral, emit_integer};
-
-#[derive(GodotClass)]
-#[class(tool, init, base=RefCounted)]
-struct FrameworksSource {
-    base: Base<RefCounted>,
-}
-
-#[godot_api]
-impl FrameworksSource {
-    #[func]
-    fn generate(&self, value: i64) -> GString {
-        GString::from(emit_integer(IntegerLiteral::new(value)).source())
-    }
-
-    #[func]
-    fn expression_line(&self, value: i64) -> i64 {
-        i64::from(emit_integer(IntegerLiteral::new(value)).expression_line())
-    }
-}
 
 #[derive(GodotClass)]
 #[class(tool, init, base=EditorPlugin)]

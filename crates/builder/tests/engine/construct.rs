@@ -161,13 +161,13 @@ fn broken(make: &mut Maker<'_>, base: SymbolId) -> Made<()> {
 /// The preview of `class` in `project`: whether it ended well, and what it
 /// printed.
 fn shown(project: &std::path::Path, class: &str) -> Made<(bool, String, String)> {
-    let script = repository().join("crates/editor/src/studio/run/preview.gd");
+    builder::add_development(project, &[])?;
+    let scene = "[gd_scene format=3]\n\n[node name=\"Preview\" type=\"FrameworksPreview\"]\n";
+    std::fs::write(project.join("preview.tscn"), scene)?;
     let shown = std::process::Command::new(launch::godot()?)
         .args(["--headless", "--quit-after", "5", "--path"])
         .arg(project)
-        .arg("--script")
-        .arg(script)
-        .args(["--", class])
+        .args(["res://preview.tscn", "--", class])
         .output()?;
     let text = |held: &[u8]| String::from_utf8_lossy(held).into_owned();
     Ok((

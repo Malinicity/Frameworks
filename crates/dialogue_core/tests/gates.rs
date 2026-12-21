@@ -239,11 +239,10 @@ fn an_ability_key_activates_the_grant_of_its_own_actor_only() {
     assert_eq!(act(&mut rig.world, other), Err(Refusal::Refused));
     assert!(rig.world.ability(handle).is_some());
     // Two grants are ambiguous: nothing is guessed.
-    let Ok(_) = rig.world.grant(
-        owner,
-        &definition,
-        gas_core::world::GrantOptions::default(),
-    ) else {
+    let Ok(_) = rig
+        .world
+        .grant(owner, &definition, gas_core::world::GrantOptions::default())
+    else {
         panic!("a second grant");
     };
     assert_eq!(act(&mut rig.world, owner), Err(Refusal::Refused));

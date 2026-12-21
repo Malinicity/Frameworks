@@ -2,7 +2,7 @@
 
 use crate::dialogue::{WRITTEN, dialogues};
 use crate::gas::gas;
-use crate::host::host;
+use crate::host::{Parts, host};
 use crate::items::items;
 use crate::quests::quests;
 use visual::semantic::Symbols;
@@ -27,12 +27,19 @@ pub(crate) enum Install {
 
 /// The sections of `symbols`. A table that cannot be held is refused with what is wrong.
 pub(crate) fn sections(symbols: &Symbols) -> Result<Sections, &'static str> {
+    let (dialogues, items, quests) = (dialogues(symbols)?, items(symbols)?, quests(symbols)?);
+    let parts = Parts {
+        items: items.as_deref(),
+        quests: quests.as_deref(),
+        dialogues: dialogues.as_deref(),
+    };
+    let host = host(symbols, &parts)?;
     Ok(Sections {
-        dialogues: dialogues(symbols)?,
+        dialogues,
         gas: gas(symbols)?,
-        items: items(symbols)?,
-        quests: quests(symbols)?,
-        host: host(symbols)?,
+        items,
+        quests,
+        host,
     })
 }
 
@@ -93,7 +100,8 @@ mod tests {
     #[test]
     fn a_whole_document_installs_the_cores_and_a_partial_one_is_refused() {
         let Some(mut symbols) = sample() else {
-            panic!("the sample decodes");
+            assert!(sample().is_some(), "the sample decodes");
+            return;
         };
         let whole = sections(&symbols).and_then(|held| held.install());
         assert_eq!(whole, Ok(Some(Install::Rpg { gas: true })));

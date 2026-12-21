@@ -10,6 +10,8 @@ use std::cell::Cell;
 
 const INN: DialogueId = DialogueId(0);
 const FAREWELL: DialogueId = DialogueId(1);
+/// The signature of the keys that give the actions and conditions their meaning.
+const MEANING: u64 = 0x6d65_616e;
 const RECURSE: DialogueId = DialogueId(2);
 const SPIN: DialogueId = DialogueId(3);
 const CHATTER: DialogueId = DialogueId(4);
@@ -249,7 +251,7 @@ fn memory() -> Memory {
         (SPIN, 4),
         (CHATTER, 2),
     ];
-    Memory::new(4, &sizes)
+    Memory::new(4, &sizes).with_schema(7)
 }
 
 fn check(body: impl FnOnce() -> Option<()>) {
@@ -509,19 +511,28 @@ fn changed_dialogue_refuses_an_old_snapshot() {
         session
             .advance(&lib, &mut memory, &view, &mut Vec::new(), Input::Choose(0))
             .ok()?;
-        let bytes = session.to_bytes(&lib).ok()?;
-        let back = Session::from_bytes(&lib, &bytes).ok()?;
+        let bytes = session.to_bytes(&lib, MEANING).ok()?;
+        let back = Session::from_bytes(&lib, MEANING, &bytes).ok()?;
         assert_eq!(
             (back.dialogue(), back.state(), back.depth()),
             (session.dialogue(), session.state(), 1)
         );
-        assert_eq!(back.to_bytes(&lib).ok()?, bytes);
+        assert_eq!(back.to_bytes(&lib, MEANING).ok()?, bytes);
         assert_eq!(back.history().count(), session.history().count());
         let changed = Book {
             inn: Inn { hash: 99 },
             spin: Spin(Cell::new(0)),
         };
-        assert!(Session::from_bytes(&changed, &bytes).is_err());
+        assert!(Session::from_bytes(&changed, MEANING, &bytes).is_err());
+        // The same dialogues with other keys for their actions mean other things: refused.
+        assert_eq!(
+            Session::from_bytes(&lib, MEANING + 1, &bytes).err(),
+            Some(dialogue_core::persist::RestoreError::Meaning)
+        );
+        assert_eq!(
+            session.to_bytes(&lib, 0).err(),
+            Some(dialogue_core::persist::RestoreError::Meaning)
+        );
         Some(())
     });
 }
@@ -627,11 +638,16 @@ fn a_save_keeps_the_prompt_and_each_wrong_input_is_refused() {
         };
         let mut session = Session::new(INN, StateId(0));
         run(&mut session, &mut memory, &view, Input::Continue)?;
-        let line = Session::from_bytes(&library(), &session.to_bytes(&library()).ok()?).ok()?;
+        let line = Session::from_bytes(
+            &library(),
+            MEANING,
+            &session.to_bytes(&library(), MEANING).ok()?,
+        )
+        .ok()?;
         assert_eq!(line.prompt(), session.prompt());
         run(&mut session, &mut memory, &view, Input::Continue)?;
-        let bytes = session.to_bytes(&library()).ok()?;
-        let mut loaded = Session::from_bytes(&library(), &bytes).ok()?;
+        let bytes = session.to_bytes(&library(), MEANING).ok()?;
+        let mut loaded = Session::from_bytes(&library(), MEANING, &bytes).ok()?;
         let held = loaded.prompt();
         assert_eq!(held, session.prompt());
         assert_eq!(choices(Flow::Suspended(held?))?.masks(), (0b100, 0b010));
@@ -739,4 +755,19 @@ fn the_line_after_a_trade_is_recorded_only_when_it_is_settled() {
     assert!(refused.is_over() && refused.prompt().is_none());
     assert_eq!(refused.history().count(), 0);
     assert!(!memory.visited(DialogueId(0), refused.state()));
+}
+
+/// A memory belongs to the dialogues it was made for: another signature, or none, is refused.
+#[test]
+fn a_memory_of_other_dialogues_is_refused() {
+    let sizes = [(DialogueId(0), 2)];
+    let make = |schema| Memory::new(1, &sizes).with_schema(schema);
+    let Some(bytes) = make(3).to_bytes().ok() else {
+        assert!(make(3).to_bytes().is_ok());
+        return;
+    };
+    assert!(make(3).restore(&bytes).is_ok());
+    assert!(make(4).restore(&bytes).is_err());
+    assert!(make(0).restore(&bytes).is_err());
+    assert!(make(0).to_bytes().is_err());
 }

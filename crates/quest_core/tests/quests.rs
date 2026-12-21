@@ -42,7 +42,10 @@ fn book(quests: Vec<QuestDef>) -> Option<Rc<Book>> {
     for def in quests {
         builder.add(def).ok()?;
     }
-    builder.build().ok().map(Rc::new)
+    builder
+        .build()
+        .ok()
+        .map(|book| Rc::new(book.with_schema(6)))
 }
 
 /// Runs a test body whose steps may find nothing, which fails the test.
@@ -387,6 +390,54 @@ fn warmed_events_do_not_allocate() {
             }
         });
         assert_eq!(used.count_total, 0);
+        Some(())
+    });
+}
+
+/// A log belongs to the book it was made for: another signature, or none, is refused.
+#[test]
+fn a_log_of_other_content_is_refused() {
+    let signed = |schema| {
+        let mut builder = BookBuilder::new();
+        builder
+            .add(quest(vec![objective(Goal::Event(KILL), 1)]))
+            .ok()?;
+        builder
+            .build()
+            .ok()
+            .map(|book| Rc::new(book.with_schema(schema)))
+    };
+    check(|| {
+        let shared = signed(6)?;
+        let bytes = QuestLog::new(Rc::clone(&shared)).to_bytes().ok()?;
+        assert!(QuestLog::from_bytes(Rc::clone(&shared), &bytes).is_ok());
+        assert!(QuestLog::from_bytes(signed(7)?, &bytes).is_err());
+        let unsigned = signed(0)?;
+        assert!(QuestLog::from_bytes(Rc::clone(&unsigned), &bytes).is_err());
+        assert!(QuestLog::new(unsigned).to_bytes().is_err());
+        Some(())
+    });
+}
+
+/// The key of an event of the game's own carries a high bit with its row: it must not size the
+/// lists of the book by its value, and it must count like any other key, apart from the tags.
+#[cfg(feature = "gas")]
+#[test]
+fn an_event_of_the_game_counts_apart_from_the_tags_and_costs_no_room() {
+    check(|| {
+        let own = quest_core::gas::Bridge::local_event(1)?;
+        assert!(own.is_local());
+        let used = measure(|| {
+            let _ = book(vec![quest(vec![objective(Goal::Event(own), 2)])]);
+        });
+        assert!(used.bytes_max < 1_000_000, "{} bytes", used.bytes_max);
+        let mut log = QuestLog::new(book(vec![quest(vec![objective(Goal::Event(own), 2)])])?);
+        log.accept(QuestId(0)).ok()?;
+        // A tag whose number is the row of the event is another event.
+        log.hear(EventKey(1), 5);
+        assert_eq!(log.progress(QuestId(0), ObjectiveId(0)), Some(0));
+        log.hear(own, 2);
+        assert!(log.ready(QuestId(0)));
         Some(())
     });
 }

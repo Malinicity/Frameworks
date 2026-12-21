@@ -162,3 +162,19 @@ impl Bridge {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Bridge;
+
+    /// An event named by its row is never the key of a tag, whatever the number of tags.
+    #[test]
+    fn a_local_event_never_meets_the_key_of_a_tag() {
+        let first = Bridge::local_event(1);
+        assert_ne!(first.map(|key| key.0), Some(1));
+        assert_ne!(first.map(|key| key.0), Some(101));
+        assert!(first.is_some_and(|key| key.0 >= 0x8000_0000));
+        assert_ne!(Bridge::local_event(1), Bridge::local_event(2));
+        assert_eq!(Bridge::local_event(0x8000_0000), None);
+    }
+}

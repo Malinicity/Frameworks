@@ -286,3 +286,42 @@ fn cleanup_takes_everything_off() -> Outcome {
     assert!(!rig.world.contains(rig.actor));
     Ok(())
 }
+
+#[test]
+fn what_is_found_by_position_still_is_after_an_earlier_effect_leaves() -> Outcome {
+    let mut rig = rig()?;
+    let (burning, marked) = (rig.tags.burning, rig.tags.marked);
+    // Two plain effects first, so that what follows is not at the start of the list.
+    let first = rig.hold(infinite(Vec::new()))?;
+    let second = rig.hold(infinite(Vec::new()))?;
+    let mut ward = infinite(Vec::new());
+    ward.components.push(Component::Immunity(EffectQuery {
+        asset_tags: any_of(burning),
+        ..EffectQuery::default()
+    }));
+    let ward = rig.hold(ward)?;
+    let mut needy = requiring(infinite(Vec::new()), any_of(marked), TagQuery::default());
+    needy.components.push(Component::TargetTags(vec![burning]));
+    let needy = rig.hold(needy)?;
+    assert!(rig.world.effect(needy).ok_or(Fail::Missing)?.inhibited());
+    // Leaving from the front moves every position by one.
+    rig.world
+        .remove_effect(first, None)
+        .map_err(|_| Fail::Missing)?;
+    rig.world
+        .remove_effect(second, None)
+        .map_err(|_| Fail::Missing)?;
+    let mut burn = instant(vec![add(HEALTH, -10.0)]);
+    burn.components.push(Component::AssetTags(vec![burning]));
+    assert_eq!(rig.apply(burn.clone()).status, ApplicationStatus::Immune);
+    // The one that waits for a tag answers when the tag comes.
+    rig.world.add_tag(rig.actor, marked);
+    assert!(!rig.world.effect(needy).ok_or(Fail::Missing)?.inhibited());
+    // And when the ward is gone the same blow lands.
+    rig.world
+        .remove_effect(ward, None)
+        .map_err(|_| Fail::Missing)?;
+    assert_ne!(rig.apply(burn).status, ApplicationStatus::Immune);
+    assert_eq!(rig.base(HEALTH)?, 90.0);
+    Ok(())
+}

@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[node name="Runtime" type="Node"]
+
+[node name="Editor" type="FrameworksEditor" parent="."]
+
+[node name="Run" type="FrameworksRun" parent="."]

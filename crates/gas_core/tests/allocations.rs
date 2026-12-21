@@ -188,3 +188,126 @@ fn warmed_periodic_ticking_does_not_allocate() -> Result<(), Unbuilt> {
     assert!(heard.0.get() >= before + 32);
     Ok(())
 }
+
+struct Waits;
+
+impl gas_core::world::Ability for Waits {
+    fn activate(&self, _: &mut gas_core::world::AbilityCx<'_>) -> gas_core::world::Flow {
+        gas_core::world::Flow::Waiting
+    }
+}
+
+/// Keeps the receipt of every commit it hears, as a game that shows costs would.
+#[derive(Default)]
+struct Receipts(std::cell::RefCell<Vec<Rc<gas_core::world::CommitResult>>>);
+
+impl Listener for Receipts {
+    fn notify(&self, _: &mut World, _: EntityId, notice: &Notice) {
+        if let Notice::AbilityCommitted { result, .. } = notice {
+            let mut kept = self.0.borrow_mut();
+            kept.clear();
+            kept.push(Rc::clone(result));
+        }
+    }
+}
+
+/// What a paid activation allocates, by operation, after one warm round. The numbers are
+/// written to `artifacts/retest/gas-perf/allocations.txt`; each operation also has to do what
+/// it is for, so that a path which quietly stops paying cannot look cheap.
+#[test]
+fn what_an_ability_with_a_cost_allocates_is_recorded() -> Result<(), Unbuilt> {
+    use gas_core::world::{Cost, CostMode, GrantOptions};
+    const HEALTH: AttributeId = AttributeId::new(0);
+    let (mut world, actor) = ticking()?;
+    let mut made = gas_core::world::AbilityDefinition::new(Rc::new(|| {
+        Some(Box::new(Waits) as Box<dyn gas_core::world::Ability>)
+    }));
+    made.costs = vec![Cost {
+        mode: CostMode::Absolute,
+        target: HEALTH,
+        reference: None,
+        amount: Scalable::flat(10.0),
+    }];
+    let handle = world
+        .grant(actor, &Rc::new(made), GrantOptions::default())
+        .map_err(|_| Unbuilt::World)?;
+    let receipts = Rc::new(Receipts::default());
+    world.listen(actor, receipts.clone());
+    let balance = |world: &World| world.attributes(actor).and_then(|set| set.current(HEALTH));
+    let mut lines = Vec::new();
+    let mut note = |name: &str, used: allocation_counter::AllocationInfo| {
+        lines.push(
+            [
+                name,
+                " allocations=",
+                &used.count_total.to_string(),
+                " bytes=",
+                &used.bytes_total.to_string(),
+            ]
+            .concat(),
+        );
+    };
+    // One full round warms the storage; the numbers are of the second.
+    for round in 0..2 {
+        let at = balance(&world);
+        let mut checked = None;
+        let used = measure(|| checked = Some(world.check_cost(handle).status.is_ok()));
+        assert_eq!(checked, Some(true));
+        if round == 1 {
+            note("validate", used);
+        }
+        let mut started = None;
+        let used = measure(|| started = Some(world.try_activate(handle, Default::default())));
+        assert!(started.is_some_and(|result| result.is_ok()));
+        if round == 1 {
+            note("activate_accepted", used);
+        }
+        let mut committed = None;
+        let used = measure(|| committed = Some(world.commit_ability(handle)));
+        assert!(
+            committed.is_some_and(|result| result.status == gas_core::world::CommitStatus::Success)
+        );
+        assert_eq!(balance(&world), at.map(|value| value - 10.0));
+        assert_eq!(receipts.0.borrow().len(), 1);
+        if round == 1 {
+            note("commit_with_receipt_kept", used);
+        }
+        world.end_ability(handle, true);
+        // Money goes back outside the measured stretch, and one more round shows a refusal.
+        let left = match balance(&world) {
+            Some(value) => value,
+            None => return Err(Unbuilt::World),
+        };
+        let low = world.apply(actor, None, &Rc::new(sink(-left)), 1.0);
+        assert!(low.is_ok());
+        let mut refused = None;
+        let used = measure(|| refused = Some(world.try_activate(handle, Default::default())));
+        assert!(refused.is_some_and(|result| result.is_err()));
+        if round == 1 {
+            note("activate_refused_for_balance", used);
+        }
+        world.apply(actor, None, &Rc::new(sink(1_000.0)), 1.0);
+    }
+    let root = std::path::Path::new("../../artifacts/retest/gas-perf");
+    std::fs::create_dir_all(root).map_err(|_| Unbuilt::World)?;
+    std::fs::write(root.join("allocations.txt"), lines.join("\n") + "\n")
+        .map_err(|_| Unbuilt::World)?;
+    Ok(())
+}
+
+/// An instant effect that moves the health by `amount`.
+fn sink(amount: f64) -> EffectDefinition {
+    let mut made = EffectDefinition::new(DurationPolicy::Instant);
+    made.modifiers = vec![Modifier {
+        attribute: AttributeRef {
+            set: None,
+            attribute: AttributeId::new(0),
+        },
+        operation: ModifierOp::Add,
+        magnitude: Magnitude::Scalable(Scalable::flat(amount)),
+        channel: 0,
+        source_requirements: TagQuery::default(),
+        target_requirements: TagQuery::default(),
+    }];
+    made
+}

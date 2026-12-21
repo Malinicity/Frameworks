@@ -66,7 +66,7 @@ impl QuestLog {
             return;
         }
         let book = Rc::clone(&self.book);
-        for hook in book.by_event.get(key.0 as usize).into_iter().flatten() {
+        for hook in book.by_event.of(key) {
             if self.state.get(hook.quest as usize) != Some(&QuestState::Active)
                 || !self.eligible(hook.quest, hook.objective)
             {
@@ -92,7 +92,7 @@ impl QuestLog {
             );
             self.settle(hook.quest, was);
         }
-        for quest in book.fail_by_event.get(key.0 as usize).into_iter().flatten() {
+        for quest in book.fail_by_event.of(key) {
             if self.state.get(*quest as usize) == Some(&QuestState::Active) {
                 self.fail(*quest);
             }

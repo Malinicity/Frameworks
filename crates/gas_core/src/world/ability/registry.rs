@@ -277,8 +277,9 @@ impl World {
         definition: &Rc<AbilityDefinition>,
     ) -> Option<AbilityHandle> {
         let mut found = self.abilities(owner).filter(|&handle| {
-            self.ability(handle)
-                .is_some_and(|grant| !grant.pending_remove && Rc::ptr_eq(grant.definition, definition))
+            self.ability(handle).is_some_and(|grant| {
+                !grant.pending_remove && Rc::ptr_eq(grant.definition, definition)
+            })
         });
         let first = found.next()?;
         found.next().is_none().then_some(first)

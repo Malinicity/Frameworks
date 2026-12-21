@@ -1,22 +1,14 @@
 use crate::native::{engine_check, prefer_console, target_dir, validate_output};
 use crate::process::{Runner, failure};
 use std::env;
-use std::fs::{self, File};
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use visual::{IntegerLiteral, emit_integer};
 
 const ROOT: &str = "artifacts/local/consumer";
-const VISUAL_PASS: &str = "FRAMEWORKS_VISUAL_CONSUMER_PASS";
-const NATIVE_PASS: &str = "FRAMEWORKS_NATIVE_CONSUMER_PASS";
 const SAMPLE_PASS: &str = "ok action_sample_passed";
 const SAMPLE: &str = "examples/action_sample/project";
-const PROJECT: &str = include_str!("../fixtures/consumer/project.godot");
-const SCENE: &str = include_str!("../fixtures/consumer/main.tscn");
-const VISUAL: &str = include_str!("../fixtures/consumer/visual.gd");
-const NATIVE: &str = include_str!("../fixtures/consumer/native.gd");
-const EXTENSION: &str = include_str!("../fixtures/consumer/frameworks.gdextension");
 
 fn godot_path(path: &Path) -> io::Result<String> {
     let path = std::path::absolute(path)?;
@@ -24,54 +16,6 @@ fn godot_path(path: &Path) -> io::Result<String> {
         .to_str()
         .ok_or_else(|| failure("Godot paths must be valid Unicode"))?;
     Ok(path.replace('\\', "/"))
-}
-
-fn create_project(path: &Path, script: &str) -> io::Result<()> {
-    fs::create_dir_all(path)?;
-    fs::write(path.join("project.godot"), PROJECT)?;
-    fs::write(path.join("main.tscn"), SCENE)?;
-    fs::write(path.join("main.gd"), script)
-}
-
-pub fn verify_debug(runner: &mut Runner, engine: &Path) -> io::Result<()> {
-    let root = Path::new(ROOT);
-    if root.exists() {
-        fs::remove_dir_all(root)?;
-    }
-    let project = root.join("visual");
-    create_project(&project, VISUAL)?;
-    let generated = emit_integer(IntegerLiteral::new(42));
-    fs::write(project.join("generated.gd"), generated.source())?;
-    let location = [
-        "res://generated.gd:",
-        &generated.expression_line().to_string(),
-    ]
-    .concat();
-    let expected_frame = ["*Frame 0 - ", &location, " in function 'value'"].concat();
-    let input = root.join("continue.txt");
-    fs::write(&input, "continue\n")?;
-    let output = runner.run_input(
-        "mapped-breakpoint",
-        engine,
-        &[
-            "--headless",
-            "--path",
-            &godot_path(&project)?,
-            "--debug",
-            "--breakpoints",
-            &location,
-        ],
-        60,
-        Stdio::from(File::open(input)?),
-        None,
-    )?;
-    validate_output("mapped-breakpoint", &output, &[VISUAL_PASS])?;
-    if !output.contains(&expected_frame) {
-        return Err(failure(
-            ["missing real debugger frame: ", &expected_frame].concat(),
-        ));
-    }
-    runner.note("FRAMEWORKS_BREAKPOINT_PASS")
 }
 
 fn resolve_templates(explicit: Option<PathBuf>) -> io::Result<PathBuf> {
@@ -193,48 +137,9 @@ pub fn verify_exports(
 ) -> io::Result<()> {
     let templates = resolve_templates(templates)?;
     let root = Path::new(ROOT);
-    export_project(
-        runner,
-        engine,
-        &root.join("visual"),
-        &templates,
-        "visual",
-        VISUAL_PASS,
-        false,
-    )?;
-    let native = root.join("native");
-    create_project(&native, NATIVE)?;
-    let addon = native.join("addons/frameworks");
-    fs::create_dir_all(addon.join("bin"))?;
-    fs::write(addon.join("frameworks.gdextension"), EXTENSION)?;
-    fs::copy("project/tests/override.gd", native.join("override.gd"))?;
-    fs::copy(
-        target_dir().join("release/frameworks.dll"),
-        addon.join("bin/frameworks_release.dll"),
-    )?;
-    // The original editor DLL remains installed in its own project.
-    runner.cargo(
-        "runtime-debug-build",
-        &["build", "-p", "godot_adapter", "--no-default-features"],
-    )?;
-    fs::copy(
-        target_dir().join("debug/frameworks.dll"),
-        addon.join("bin/frameworks_debug.dll"),
-    )?;
-    fs::create_dir_all(native.join(".godot"))?;
-    fs::write(
-        native.join(".godot/extension_list.cfg"),
-        "res://addons/frameworks/frameworks.gdextension\n",
-    )?;
-    export_project(
-        runner,
-        engine,
-        &native,
-        &templates,
-        "native",
-        NATIVE_PASS,
-        true,
-    )?;
+    if root.exists() {
+        fs::remove_dir_all(root)?;
+    }
     verify_sample(runner, engine, &templates)?;
     runner.note("FRAMEWORKS_EXPORT_PASS")
 }

@@ -8,10 +8,11 @@ use crate::fnv::Fnv;
 use std::collections::BTreeSet;
 
 mod offer;
+mod parts;
 pub(crate) mod words;
 use visual::graph::SymbolId;
 use visual::semantic::{Act, Beat, Dialogue, MAX_QUEUED_ACTIONS, Symbols};
-use words::{action, camel, hex, segments, state, upper};
+use words::{camel, hex, segments, state, upper};
 
 /// The first line of what is written, by which the compiler knows a file as its own.
 pub const WRITTEN: &str =
@@ -62,26 +63,6 @@ fn put(out: &mut String, parts: &[&str]) {
 }
 
 impl File {
-    /// The action as the game runs it: a quest event of a game that is installed names a row
-    /// of its table, written as 100 and the row, and is the key the journal hears.
-    fn said(&mut self, act: Act) -> Result<String, &'static str> {
-        let (Act::QuestEvent(raw), Some(local)) = (act, self.events.as_ref()) else {
-            return Ok(action(act));
-        };
-        let row = usize::try_from(raw)
-            .ok()
-            .and_then(|raw| raw.checked_sub(100))
-            .filter(|row| local.get(*row) == Some(&true))
-            .ok_or(UNKNOWN_EVENT)?;
-        self.uses.extend(["DialogueError", "Action"]);
-        Ok([
-            "Action::QuestEvent(match LOCAL_EVENT_",
-            &row.to_string(),
-            " {\n                        Some(key) => key.0,\n                        None => return Step::Failed(DialogueError::UnmappedEvent),\n                    })",
-        ]
-        .concat())
-    }
-
     fn table(&mut self, name: &str, text: &str) {
         let parts = segments(text);
         let size = parts.len().to_string();
@@ -99,6 +80,7 @@ impl File {
 
     fn dialogue(&mut self, index: usize, name: &str, held: &Dialogue) -> Result<(), &'static str> {
         let beats = held.beats.len();
+        let body_start = self.body.len();
         let (id, tag) = (upper(name), ["T", &index.to_string()].concat());
         put(
             &mut self.body,
@@ -392,9 +374,17 @@ impl File {
             .concat()
         };
         let hash = {
+            // The text of its lines and options is written beside the script: all of it counts.
+            let local = self
+                .body
+                .get(body_start..)
+                .ok_or("Invalid dialogue boundaries")?;
             let mut hash = Fnv::new();
-            hash.field(script.as_bytes());
-            hash.field(restore.as_bytes());
+            hash.field(b"dialogue-v2");
+            hash.blob(name.as_bytes());
+            hash.blob(local.as_bytes());
+            hash.blob(script.as_bytes());
+            hash.blob(restore.as_bytes());
             hash.finish()
         };
         let structure = camel(name);
@@ -415,42 +405,5 @@ impl File {
         self.uses.insert("Script");
         self.uses.insert("Input");
         Ok(())
-    }
-
-    fn finish(mut self, found: &[(SymbolId, &str, &Dialogue)]) -> String {
-        let mut out = String::from("use dialogue_core::run::Cx;\n");
-        self.uses.extend(["DialogueId", "Library"]);
-        let names: Vec<_> = self.uses.iter().copied().collect();
-        put(
-            &mut out,
-            &["use dialogue_core::{", &names.join(", "), "};\n"],
-        );
-        put(
-            &mut out,
-            &[
-                "\nconst _: () = assert!(",
-                &MAX_QUEUED_ACTIONS.to_string(),
-                " == dialogue_core::run::MAX_ACTIONS);\n",
-            ],
-        );
-        out.push_str(&self.body);
-        if self.shown {
-            out.push_str("\n/// How an answer shows: hidden if it is not on offer, grayed if it cannot be taken.\nfn shown(offered: bool, usable: bool) -> ChoiceState {\n    match (offered, usable) {\n        (false, _) => ChoiceState::Hidden,\n        (true, false) => ChoiceState::Disabled,\n        (true, true) => ChoiceState::Enabled,\n    }\n}\n");
-        }
-        out.push_str("\npub struct Dialogues;\n\nimpl Library for Dialogues {\n    fn script(&self, id: DialogueId) -> Option<&dyn Script> {\n        match id {\n");
-        for (_, name, _) in found {
-            put(
-                &mut out,
-                &[
-                    "            ",
-                    &upper(name),
-                    " => Some(&",
-                    &camel(name),
-                    " as &dyn Script),\n",
-                ],
-            );
-        }
-        out.push_str("            _ => None,\n        }\n    }\n}\n");
-        out
     }
 }

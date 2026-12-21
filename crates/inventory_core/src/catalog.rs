@@ -77,9 +77,23 @@ pub enum CatalogError {
 #[derive(Clone, Debug, Default)]
 pub struct Catalog {
     protos: Vec<ItemPrototype>,
+    schema: u64,
 }
 
 impl Catalog {
+    /// The signature of the content this catalog was built for; zero when it has none.
+    #[must_use]
+    pub const fn schema(&self) -> u64 {
+        self.schema
+    }
+
+    /// The same catalog bound to the signature of its content, which saves are checked against.
+    #[must_use]
+    pub const fn with_schema(mut self, schema: u64) -> Self {
+        self.schema = schema;
+        self
+    }
+
     #[must_use]
     pub fn get(&self, id: ItemProtoId) -> Option<&ItemPrototype> {
         self.protos.get(usize::try_from(id.0).ok()?)

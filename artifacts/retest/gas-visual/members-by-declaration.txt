@@ -1,0 +1,346 @@
+Declarations of #[func] and #[signal] in the adapters at this revision, by file and line. Evidence of execution per member: none in this checkout (no instrumented run was repeated); every row is 'sin evidencia' until a run is linked to it.
+Names repeated across classes are separate rows: set_valid, face_source, set_radius, redrawn (2D and 3D reticles), hear_event, save_bytes, load_bytes (RPG classes).
+
+== gas_godot
+crates/gas_godot/src/component.rs:59: #[signal]
+crates/gas_godot/src/component.rs-60- fn tag_added
+crates/gas_godot/src/component.rs:61: #[signal]
+crates/gas_godot/src/component.rs-62- fn tag_count_changed
+crates/gas_godot/src/component.rs:63: #[signal]
+crates/gas_godot/src/component.rs-64- fn tag_removed
+crates/gas_godot/src/component.rs:65: #[signal]
+crates/gas_godot/src/component.rs-66- fn tag_or_child_count_changed
+crates/gas_godot/src/component.rs:67: #[signal]
+crates/gas_godot/src/component.rs-68- fn tag_or_child_presence_changed
+crates/gas_godot/src/component.rs:69: #[signal]
+crates/gas_godot/src/component.rs-70- fn attribute_changed
+crates/gas_godot/src/component.rs:71: #[signal]
+crates/gas_godot/src/component.rs-72- fn effect_applied_to_target
+crates/gas_godot/src/component.rs:76: #[signal]
+crates/gas_godot/src/component.rs-77- fn effect_received
+crates/gas_godot/src/component.rs:78: #[signal]
+crates/gas_godot/src/component.rs-79- fn effect_application_refused
+crates/gas_godot/src/component.rs:80: #[signal]
+crates/gas_godot/src/component.rs-81- fn gameplay_effect_application_finished
+crates/gas_godot/src/component.rs:82: #[signal]
+crates/gas_godot/src/component.rs-83- fn gameplay_effect_executed
+crates/gas_godot/src/component.rs:84: #[signal]
+crates/gas_godot/src/component.rs-85- fn gameplay_event_received
+crates/gas_godot/src/component.rs:86: #[signal]
+crates/gas_godot/src/component.rs-87- fn active_effect_added
+crates/gas_godot/src/component.rs:88: #[signal]
+crates/gas_godot/src/component.rs-89- fn active_effect_removed
+crates/gas_godot/src/component.rs:90: #[signal]
+crates/gas_godot/src/component.rs-91- fn active_effect_refreshed
+crates/gas_godot/src/component.rs:92: #[signal]
+crates/gas_godot/src/component.rs-93- fn ability_activation_failed
+crates/gas_godot/src/component.rs:94: #[signal]
+crates/gas_godot/src/component.rs-95- fn ability_activation_failed_with_tag
+crates/gas_godot/src/component.rs:96: #[signal]
+crates/gas_godot/src/component.rs-97- fn ability_granted
+crates/gas_godot/src/component.rs:98: #[signal]
+crates/gas_godot/src/component.rs-99- fn ability_committed
+crates/gas_godot/src/component.rs:100: #[signal]
+crates/gas_godot/src/component.rs-101- fn cue_executed
+crates/gas_godot/src/component.rs:102: #[signal]
+crates/gas_godot/src/component.rs-103- fn generic_confirmed
+crates/gas_godot/src/component.rs:104: #[signal]
+crates/gas_godot/src/component.rs-105- fn generic_cancelled
+crates/gas_godot/src/component.rs:106: #[signal]
+crates/gas_godot/src/component.rs-107- fn ability_activated
+crates/gas_godot/src/component.rs:108: #[signal]
+crates/gas_godot/src/component.rs-109- fn ability_actor_info_changed
+crates/gas_godot/src/component.rs:110: #[signal]
+crates/gas_godot/src/component.rs-111- fn ability_runtime_ended
+crates/gas_godot/src/component.rs:112: #[signal]
+crates/gas_godot/src/component.rs-113- fn live_magnitude_cycle_aborted
+crates/gas_godot/src/component.rs:114: #[signal]
+crates/gas_godot/src/component.rs-115- fn active_effect_inhibition_changed
+crates/gas_godot/src/component.rs:116: #[signal]
+crates/gas_godot/src/component.rs-117- fn effect_requirement_cycle_aborted
+crates/gas_godot/src/component.rs:118: #[signal]
+crates/gas_godot/src/component.rs-119- fn active_effect_time_changed
+crates/gas_godot/src/component.rs:120: #[signal]
+crates/gas_godot/src/component.rs-121- fn ability_spec_changed
+crates/gas_godot/src/component.rs:122: #[signal]
+crates/gas_godot/src/component.rs-123- fn active_effect_stack_changed
+crates/gas_godot/src/component.rs:124: #[signal]
+crates/gas_godot/src/component.rs-125- fn active_effect_stack_overflowed
+crates/gas_godot/src/component.rs:126: #[signal]
+crates/gas_godot/src/component.rs-127- fn gameplay_effect_removal_finished
+crates/gas_godot/src/cues/notify.rs:58: #[signal]
+crates/gas_godot/src/cues/notify.rs-59- fn cue_finished
+crates/gas_godot/src/cues/notify.rs:60: #[signal]
+crates/gas_godot/src/cues/notify.rs-61- fn camera_shake_requested
+crates/gas_godot/src/cues/notify.rs:62: #[signal]
+crates/gas_godot/src/cues/notify.rs-63- fn haptics_requested
+crates/gas_godot/src/cues/notify.rs:65: #[func]
+crates/gas_godot/src/cues/notify.rs-66- fn execute_cue
+crates/gas_godot/src/cues/notify.rs:89: #[func]
+crates/gas_godot/src/cues/notify.rs-90- fn auto_destroy_elapsed
+crates/gas_godot/src/cues/notify.rs:96: #[func]
+crates/gas_godot/src/cues/notify.rs-97- fn finish_cue
+crates/gas_godot/src/cues/notify.rs:105: #[func]
+crates/gas_godot/src/cues/notify.rs-106- fn begin_persistent
+crates/gas_godot/src/cues/notify.rs:112: #[func]
+crates/gas_godot/src/cues/notify.rs-113- fn end_persistent
+crates/gas_godot/src/cues/notify.rs:118: #[func(virtual)]
+crates/gas_godot/src/cues/notify.rs-119- fn executed
+crates/gas_godot/src/cues/notify.rs:124: #[func(virtual)]
+crates/gas_godot/src/cues/notify.rs-125- fn play_cue
+crates/gas_godot/src/cues/notify.rs:130: #[func(virtual)]
+crates/gas_godot/src/cues/notify.rs-131- fn on_active
+crates/gas_godot/src/cues/notify.rs:140: #[func(virtual)]
+crates/gas_godot/src/cues/notify.rs-141- fn while_active
+crates/gas_godot/src/cues/notify.rs:143: #[func(virtual)]
+crates/gas_godot/src/cues/notify.rs-144- fn on_removed
+crates/gas_godot/src/debug/overlay.rs:67: #[func]
+crates/gas_godot/src/debug/overlay.rs-68- fn run_command
+crates/gas_godot/src/facade/grants.rs:65: #[func]
+crates/gas_godot/src/facade/grants.rs-66- fn grant_ability_ref
+crates/gas_godot/src/facade/grants.rs:71: #[func]
+crates/gas_godot/src/facade/grants.rs-72- fn ability_grants
+crates/gas_godot/src/facade/grants.rs:93: #[func]
+crates/gas_godot/src/facade/grants.rs-94- fn bind_grant_input
+crates/gas_godot/src/facade/grants.rs:104: #[func]
+crates/gas_godot/src/facade/grants.rs-105- fn try_activate_grant
+crates/gas_godot/src/facade/grants.rs:114: #[func]
+crates/gas_godot/src/facade/grants.rs-115- fn activate_grant_on
+crates/gas_godot/src/facade/grants.rs:149: #[func]
+crates/gas_godot/src/facade/grants.rs-150- fn remove_grant
+crates/gas_godot/src/facade/grants.rs:159: #[func]
+crates/gas_godot/src/facade/grants.rs-160- fn confirm_input
+crates/gas_godot/src/facade/grants.rs:168: #[func]
+crates/gas_godot/src/facade/grants.rs-169- fn cancel_input
+crates/gas_godot/src/facade.rs:75: #[func]
+crates/gas_godot/src/facade.rs-76- fn has_tag
+crates/gas_godot/src/facade.rs:81: #[func]
+crates/gas_godot/src/facade.rs-82- fn tag_count
+crates/gas_godot/src/facade.rs:93: #[func]
+crates/gas_godot/src/facade.rs-94- fn add_loose_tag
+crates/gas_godot/src/facade.rs:100: #[func]
+crates/gas_godot/src/facade.rs-101- fn remove_loose_tag
+crates/gas_godot/src/facade.rs:108: #[func]
+crates/gas_godot/src/facade.rs-109- fn get_attribute
+crates/gas_godot/src/facade.rs:114: #[func]
+crates/gas_godot/src/facade.rs-115- fn get_base_attribute
+crates/gas_godot/src/facade.rs:119: #[func]
+crates/gas_godot/src/facade.rs-120- fn set_base_attribute
+crates/gas_godot/src/facade.rs:131: #[func]
+crates/gas_godot/src/facade.rs-132- fn apply_effect
+crates/gas_godot/src/facade.rs:139: #[func]
+crates/gas_godot/src/facade.rs-140- fn apply_effect_to
+crates/gas_godot/src/facade.rs:162: #[func]
+crates/gas_godot/src/facade.rs-163- fn remove_effect
+crates/gas_godot/src/facade.rs:189: #[func]
+crates/gas_godot/src/facade.rs-190- fn has_effect
+crates/gas_godot/src/facade.rs:205: #[func]
+crates/gas_godot/src/facade.rs-206- fn grant_ability
+crates/gas_godot/src/facade.rs:210: #[func]
+crates/gas_godot/src/facade.rs-211- fn remove_ability
+crates/gas_godot/src/facade.rs:219: #[func]
+crates/gas_godot/src/facade.rs-220- fn has_ability
+crates/gas_godot/src/facade.rs:225: #[func]
+crates/gas_godot/src/facade.rs-226- fn try_activate_ability
+crates/gas_godot/src/facade.rs:234: #[func]
+crates/gas_godot/src/facade.rs-235- fn cancel_all_abilities
+crates/gas_godot/src/facade.rs:243: #[func]
+crates/gas_godot/src/facade.rs-244- fn send_gameplay_event
+crates/gas_godot/src/facade.rs:257: #[func]
+crates/gas_godot/src/facade.rs-258- fn execute_gameplay_cue
+crates/gas_godot/src/targeting/reticle.rs:23: #[signal]
+crates/gas_godot/src/targeting/reticle.rs-24- fn redrawn
+crates/gas_godot/src/targeting/reticle.rs:26: #[func]
+crates/gas_godot/src/targeting/reticle.rs-27- fn set_valid
+crates/gas_godot/src/targeting/reticle.rs:32: #[func]
+crates/gas_godot/src/targeting/reticle.rs-33- fn face_source
+crates/gas_godot/src/targeting/reticle.rs:38: #[func]
+crates/gas_godot/src/targeting/reticle.rs-39- fn set_radius
+crates/gas_godot/src/targeting/reticle.rs:79: #[signal]
+crates/gas_godot/src/targeting/reticle.rs-80- fn redrawn
+crates/gas_godot/src/targeting/reticle.rs:82: #[func]
+crates/gas_godot/src/targeting/reticle.rs-83- fn set_valid
+crates/gas_godot/src/targeting/reticle.rs:88: #[func]
+crates/gas_godot/src/targeting/reticle.rs-89- fn face_source
+crates/gas_godot/src/targeting/reticle.rs:94: #[func]
+crates/gas_godot/src/targeting/reticle.rs-95- fn set_radius
+crates/gas_godot/src/values.rs:45: #[func]
+crates/gas_godot/src/values.rs-47- fn notice_kind
+crates/gas_godot/src/values.rs:61: #[func]
+crates/gas_godot/src/values.rs-62- fn grant_ref
+crates/gas_godot/src/values.rs:75: #[func]
+crates/gas_godot/src/values.rs-76- fn activation_number
+crates/gas_godot/src/values.rs:89: #[func]
+crates/gas_godot/src/values.rs-90- fn commit_succeeded
+crates/gas_godot/src/values.rs:100: #[func]
+crates/gas_godot/src/values.rs-101- fn was_cancelled
+crates/gas_godot/src/values.rs:109: #[func]
+crates/gas_godot/src/values.rs-110- fn application_succeeded
+crates/gas_godot/src/values.rs:139: #[func]
+crates/gas_godot/src/values.rs-140- fn number
+
+== rpg_godot
+crates/rpg_godot/src/bag/reads.rs:9: #[func]
+crates/rpg_godot/src/bag/reads.rs-10- fn count_of
+crates/rpg_godot/src/bag/reads.rs:19: #[func]
+crates/rpg_godot/src/bag/reads.rs-20- fn has_item
+crates/rpg_godot/src/bag/reads.rs:25: #[func]
+crates/rpg_godot/src/bag/reads.rs-26- fn item_total
+crates/rpg_godot/src/bag/reads.rs:31: #[func]
+crates/rpg_godot/src/bag/reads.rs-32- fn item_index_at
+crates/rpg_godot/src/bag/reads.rs:41: #[func]
+crates/rpg_godot/src/bag/reads.rs-42- fn find_item
+crates/rpg_godot/src/bag/reads.rs:53: #[func]
+crates/rpg_godot/src/bag/reads.rs-54- fn item_name
+crates/rpg_godot/src/bag/reads.rs:64: #[func]
+crates/rpg_godot/src/bag/reads.rs-65- fn item_units
+crates/rpg_godot/src/bag/reads.rs:73: #[func]
+crates/rpg_godot/src/bag/reads.rs-74- fn carried_mass
+crates/rpg_godot/src/bag/reads.rs:80: #[func]
+crates/rpg_godot/src/bag/reads.rs-81- fn occupied_cells
+crates/rpg_godot/src/bag/reads.rs:88: #[func]
+crates/rpg_godot/src/bag/reads.rs-89- fn revision
+crates/rpg_godot/src/bag.rs:30: #[signal]
+crates/rpg_godot/src/bag.rs-31- fn items_changed
+crates/rpg_godot/src/bag.rs:92: #[func]
+crates/rpg_godot/src/bag.rs-93- fn add_item
+crates/rpg_godot/src/bag.rs:105: #[func]
+crates/rpg_godot/src/bag.rs-106- fn add_item_at
+crates/rpg_godot/src/bag.rs:127: #[func]
+crates/rpg_godot/src/bag.rs-128- fn can_add_item
+crates/rpg_godot/src/bag.rs:144: #[func]
+crates/rpg_godot/src/bag.rs-145- fn take_items
+crates/rpg_godot/src/bag.rs:155: #[func]
+crates/rpg_godot/src/bag.rs-156- fn remove_item
+crates/rpg_godot/src/bag.rs:162: #[func]
+crates/rpg_godot/src/bag.rs-163- fn take_from
+crates/rpg_godot/src/bag.rs:172: #[func]
+crates/rpg_godot/src/bag.rs-173- fn exchange
+crates/rpg_godot/src/bag.rs:207: #[func]
+crates/rpg_godot/src/bag.rs-208- fn can_exchange
+crates/rpg_godot/src/bag.rs:240: #[func]
+crates/rpg_godot/src/bag.rs-241- fn move_item
+crates/rpg_godot/src/bag.rs:259: #[func]
+crates/rpg_godot/src/bag.rs-260- fn rotate_item
+crates/rpg_godot/src/bag.rs:266: #[func]
+crates/rpg_godot/src/bag.rs-267- fn split_item
+crates/rpg_godot/src/bag.rs:282: #[func]
+crates/rpg_godot/src/bag.rs-283- fn merge_items
+crates/rpg_godot/src/bag.rs:288: #[func]
+crates/rpg_godot/src/bag.rs-289- fn sort_items
+crates/rpg_godot/src/bag.rs:293: #[func]
+crates/rpg_godot/src/bag.rs-294- fn set_item_state
+crates/rpg_godot/src/bag.rs:304: #[func]
+crates/rpg_godot/src/bag.rs-305- fn item_state
+crates/rpg_godot/src/bag.rs:315: #[func]
+crates/rpg_godot/src/bag.rs-316- fn transfer_item
+crates/rpg_godot/src/gear.rs:11: #[func]
+crates/rpg_godot/src/gear.rs-12- fn equip_item
+crates/rpg_godot/src/gear.rs:26: #[func]
+crates/rpg_godot/src/gear.rs-27- fn unequip_slot
+crates/rpg_godot/src/gear.rs:35: #[func]
+crates/rpg_godot/src/gear.rs-36- fn is_slot_worn
+crates/rpg_godot/src/gear.rs:46: #[func]
+crates/rpg_godot/src/gear.rs-47- fn consume_item
+crates/rpg_godot/src/gear.rs:55: #[func]
+crates/rpg_godot/src/gear.rs-56- fn save_bytes
+crates/rpg_godot/src/gear.rs:66: #[func]
+crates/rpg_godot/src/gear.rs-67- fn load_bytes
+crates/rpg_godot/src/journal.rs:42: #[signal]
+crates/rpg_godot/src/journal.rs-43- fn quest_state_changed
+crates/rpg_godot/src/journal.rs:44: #[signal]
+crates/rpg_godot/src/journal.rs-45- fn objective_progressed
+crates/rpg_godot/src/journal.rs:46: #[signal]
+crates/rpg_godot/src/journal.rs-47- fn objective_completed
+crates/rpg_godot/src/journal.rs:49: #[signal]
+crates/rpg_godot/src/journal.rs-50- fn quest_ready
+crates/rpg_godot/src/journal.rs:52: #[signal]
+crates/rpg_godot/src/journal.rs-53- fn reward_events_lost
+crates/rpg_godot/src/journal.rs:133: #[func]
+crates/rpg_godot/src/journal.rs-134- fn accept_quest
+crates/rpg_godot/src/journal.rs:143: #[func]
+crates/rpg_godot/src/journal.rs-144- fn abandon_quest
+crates/rpg_godot/src/journal.rs:154: #[func]
+crates/rpg_godot/src/journal.rs-155- fn turn_in_quest
+crates/rpg_godot/src/journal.rs:201: #[func]
+crates/rpg_godot/src/journal.rs-202- fn quest_state
+crates/rpg_godot/src/journal.rs:213: #[func]
+crates/rpg_godot/src/journal.rs-214- fn count_in_state
+crates/rpg_godot/src/journal.rs:231: #[func]
+crates/rpg_godot/src/journal.rs-232- fn quest_progress
+crates/rpg_godot/src/journal.rs:247: #[func]
+crates/rpg_godot/src/journal.rs-248- fn objective_done
+crates/rpg_godot/src/journal.rs:262: #[func]
+crates/rpg_godot/src/journal.rs-263- fn is_quest_ready
+crates/rpg_godot/src/journal.rs:273: #[func]
+crates/rpg_godot/src/journal.rs-274- fn hear_event
+crates/rpg_godot/src/journal.rs:288: #[func]
+crates/rpg_godot/src/journal.rs-289- fn set_level
+crates/rpg_godot/src/journal.rs:301: #[func]
+crates/rpg_godot/src/journal.rs-302- fn get_level
+crates/rpg_godot/src/journal.rs:312: #[func]
+crates/rpg_godot/src/journal.rs-313- fn sync_items
+crates/rpg_godot/src/journal.rs:327: #[func]
+crates/rpg_godot/src/journal.rs-328- fn save_bytes
+crates/rpg_godot/src/journal.rs:336: #[func]
+crates/rpg_godot/src/journal.rs-337- fn load_bytes
+crates/rpg_godot/src/talk/memory.rs:10: #[func]
+crates/rpg_godot/src/talk/memory.rs-11- fn get_session_int
+crates/rpg_godot/src/talk/memory.rs:27: #[func]
+crates/rpg_godot/src/talk/memory.rs-28- fn set_session_int
+crates/rpg_godot/src/talk/memory.rs:43: #[func]
+crates/rpg_godot/src/talk/memory.rs-44- fn get_saved_int
+crates/rpg_godot/src/talk/memory.rs:54: #[func]
+crates/rpg_godot/src/talk/memory.rs-55- fn set_saved_int
+crates/rpg_godot/src/talk/memory.rs:63: #[func]
+crates/rpg_godot/src/talk/memory.rs-64- fn has_visited
+crates/rpg_godot/src/talk/memory.rs:78: #[func]
+crates/rpg_godot/src/talk/memory.rs-79- fn history_count
+crates/rpg_godot/src/talk/memory.rs:85: #[func]
+crates/rpg_godot/src/talk/memory.rs-86- fn save_memory
+crates/rpg_godot/src/talk/memory.rs:94: #[func]
+crates/rpg_godot/src/talk/memory.rs-95- fn load_memory
+crates/rpg_godot/src/talk/memory.rs:102: #[func]
+crates/rpg_godot/src/talk/memory.rs-103- fn save_session
+crates/rpg_godot/src/talk/memory.rs:114: #[func]
+crates/rpg_godot/src/talk/memory.rs-115- fn load_session
+crates/rpg_godot/src/talk.rs:40: #[signal]
+crates/rpg_godot/src/talk.rs-41- fn line_shown
+crates/rpg_godot/src/talk.rs:43: #[signal]
+crates/rpg_godot/src/talk.rs-44- fn choices_shown
+crates/rpg_godot/src/talk.rs:45: #[signal]
+crates/rpg_godot/src/talk.rs-46- fn wait_started
+crates/rpg_godot/src/talk.rs:48: #[signal]
+crates/rpg_godot/src/talk.rs-49- fn event_awaited
+crates/rpg_godot/src/talk.rs:50: #[signal]
+crates/rpg_godot/src/talk.rs-51- fn input_requested
+crates/rpg_godot/src/talk.rs:52: #[signal]
+crates/rpg_godot/src/talk.rs-53- fn dialogue_ended
+crates/rpg_godot/src/talk.rs:55: #[signal]
+crates/rpg_godot/src/talk.rs-56- fn action_refused
+crates/rpg_godot/src/talk.rs:276: #[func]
+crates/rpg_godot/src/talk.rs-277- fn start_dialogue
+crates/rpg_godot/src/talk.rs:302: #[func]
+crates/rpg_godot/src/talk.rs-303- fn hear_event
+crates/rpg_godot/src/talk.rs:313: #[func]
+crates/rpg_godot/src/talk.rs-314- fn continue_dialogue
+crates/rpg_godot/src/talk.rs:322: #[func]
+crates/rpg_godot/src/talk.rs-323- fn choose
+crates/rpg_godot/src/talk.rs:334: #[func]
+crates/rpg_godot/src/talk.rs-335- fn submit_text
+crates/rpg_godot/src/talk.rs:339: #[func]
+crates/rpg_godot/src/talk.rs-340- fn cancel_dialogue
+crates/rpg_godot/src/talk.rs:344: #[func]
+crates/rpg_godot/src/talk.rs-345- fn is_running
+crates/rpg_godot/src/talk.rs:351: #[func]
+crates/rpg_godot/src/talk.rs-352- fn current_speaker
+crates/rpg_godot/src/talk.rs:359: #[func]
+crates/rpg_godot/src/talk.rs-360- fn current_line
+crates/rpg_godot/src/talk.rs:370: #[func]
+crates/rpg_godot/src/talk.rs-371- fn line_cues
+crates/rpg_godot/src/talk.rs:394: #[func]
+crates/rpg_godot/src/talk.rs-395- fn choice_count
+crates/rpg_godot/src/talk.rs:402: #[func]
+crates/rpg_godot/src/talk.rs-403- fn choice_text
+crates/rpg_godot/src/talk.rs:413: #[func]
+crates/rpg_godot/src/talk.rs-414- fn choice_enabled
