@@ -26,7 +26,18 @@ struct Heard {
 }
 
 /// Signals of the hero's component and of the conversation that are only counted.
-const HERO: [&str; 18] = [
+const HERO: [&str; 29] = [
+    "generic_confirmed",
+    "generic_cancelled",
+    "ability_spec_changed",
+    "active_effect_stack_changed",
+    "active_effect_stack_overflowed",
+    "active_effect_refreshed",
+    "active_effect_time_changed",
+    "active_effect_inhibition_changed",
+    "effect_requirement_cycle_aborted",
+    "live_magnitude_cycle_aborted",
+    "effect_application_refused",
     "ability_runtime_ended",
     "gameplay_effect_removal_finished",
     "tag_added",

@@ -1,0 +1,3 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `target\debug\xtask.exe export --templates target/templates`
+Running git rev-parse | HEAD; output: artifacts/local\revision.log

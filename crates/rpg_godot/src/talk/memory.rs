@@ -22,6 +22,8 @@ impl DialogueRunner {
         }
     }
 
+    /// Keeps a number for the session; a slot nobody used becomes a number, one a
+    /// dialogue declared as text refuses it.
     #[func]
     pub fn set_session_int(&mut self, slot: i64, value: i64) -> bool {
         let (Some(session), Some(memory), Ok(slot)) = (
@@ -32,7 +34,8 @@ impl DialogueRunner {
             return false;
         };
         session
-            .set(memory, VarId::Session(slot), Value::Int(value))
+            .declare(slot, Value::Int(0))
+            .and_then(|()| session.set(memory, VarId::Session(slot), Value::Int(value)))
             .is_ok()
     }
 

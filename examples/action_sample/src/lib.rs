@@ -6,6 +6,7 @@ mod generated {
     include!("../generated/content.rs");
 }
 mod bag;
+mod extra;
 mod journal;
 mod listen;
 mod network;
@@ -214,10 +215,12 @@ impl ActionSample {
             self.note("ears_listening", false);
             return;
         };
+        let hero_node = hero.clone();
         let mut receipts = nodes::component(hero.clone(), foe, &ears);
         receipts.extend(nodes::refusal(talk.clone(), hero, &ears));
         receipts.extend(nodes::presentation());
         receipts.extend(nodes::memory(talk, bag));
+        receipts.extend(extra::conditions(hero_node, &ears));
         self.ears = Some(ears);
         for (name, holds) in receipts {
             self.note(name, holds);

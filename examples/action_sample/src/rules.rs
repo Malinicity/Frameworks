@@ -19,12 +19,14 @@ pub const COOLDOWN_SECONDS: f64 = 2.0;
 fn declarations(table: &TagTable) -> Option<Library> {
     let mut library = Library::default();
     crate::generated::declare(&mut library, table)?;
+    crate::extra::declare(&mut library, table)?;
     Some(library)
 }
 
 fn world() -> Option<(World, TagTable)> {
     let mut tags = TagDeclarations::default();
     crate::generated::tags(&mut tags)?;
+    crate::extra::tags(&mut tags)?;
     let table = TagTable::build(&tags).ok()?;
     let config = WorldConfig {
         limits: Limits::default(),

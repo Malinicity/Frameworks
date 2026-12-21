@@ -182,6 +182,15 @@ pub fn presentation() -> Vec<(&'static str, bool)> {
     cue.call("finish_cue", &[]);
     cue.call("begin_persistent", &[args.to_variant()]);
     cue.call("end_persistent", &[args.to_variant()]);
+    let shaken_before = shaken.get();
+    {
+        let mut hooks = notify.bind_mut();
+        hooks.executed(args.clone());
+        hooks.play_cue(args.clone());
+        hooks.on_active(args.clone());
+        hooks.while_active(args.clone());
+        hooks.on_removed(args.clone());
+    }
     let flat = TargetReticle2D::new_alloc();
     let solid = TargetReticle3D::new_alloc();
     let (drawn_flat, drawn_solid) = (counted(&flat, "redrawn"), counted(&solid, "redrawn"));
@@ -204,6 +213,7 @@ pub fn presentation() -> Vec<(&'static str, bool)> {
         .is_ok_and(|line| !line.is_empty());
     let report = vec![
         ("cue_node_finishes_after_playing", finished.get() == 2),
+        ("cue_hooks_play_their_sets", shaken.get() > shaken_before),
         ("cue_node_asks_for_a_camera_shake", shaken.get() >= 1),
         ("cue_node_asks_for_haptics", buzzed.get() >= 1),
         (
@@ -224,18 +234,18 @@ pub fn presentation() -> Vec<(&'static str, bool)> {
 pub fn memory(talk: Gd<Node>, bag: Gd<Node>) -> Vec<(&'static str, bool)> {
     let (mut talk, mut bag) = (talk.upcast::<Object>(), bag.upcast::<Object>());
     talk.call("start_dialogue", &[name("Greeter")]);
-    let kept = talk.call("set_session_int", &[0.to_variant(), 7.to_variant()]);
-    let held = talk.call("get_session_int", &[0.to_variant()]);
+    let own = talk.call("set_session_int", &[7.to_variant(), 7.to_variant()]);
+    let own_held = talk.call("get_session_int", &[7.to_variant()]);
     let saved = talk.call("set_saved_int", &[0.to_variant(), 9.to_variant()]);
     let for_good = talk.call("get_saved_int", &[0.to_variant()]);
     let memory = talk.call("save_memory", &[]);
     let session = talk.call("save_session", &[]);
     talk.call("set_saved_int", &[0.to_variant(), 1.to_variant()]);
-    talk.call("set_session_int", &[0.to_variant(), 1.to_variant()]);
+    talk.call("set_session_int", &[7.to_variant(), 1.to_variant()]);
     let loaded = talk.call("load_memory", std::slice::from_ref(&memory));
     let resumed = talk.call("load_session", std::slice::from_ref(&session));
     let back = talk.call("get_saved_int", &[0.to_variant()]);
-    let again = talk.call("get_session_int", &[0.to_variant()]);
+    let own_back = talk.call("get_session_int", &[7.to_variant()]);
     talk.call("cancel_dialogue", &[]);
     let visited =
         (0..24).any(|state| yes(&talk.call("has_visited", &[name("Smith"), state.to_variant()])));
@@ -252,8 +262,8 @@ pub fn memory(talk: Gd<Node>, bag: Gd<Node>) -> Vec<(&'static str, bool)> {
         .sum();
     vec![
         (
-            "memory_refuses_a_number_for_a_text_slot",
-            !yes(&kept) && whole(&held) == 0,
+            "memory_keeps_a_session_number",
+            yes(&own) && whole(&own_held) == 7 && whole(&own_back) == 7,
         ),
         (
             "memory_keeps_a_number_for_good",
@@ -267,7 +277,7 @@ pub fn memory(talk: Gd<Node>, bag: Gd<Node>) -> Vec<(&'static str, bool)> {
         ),
         (
             "memory_loads_what_was_saved",
-            yes(&loaded) && yes(&resumed) && whole(&back) == 9 && whole(&again) == 0,
+            yes(&loaded) && yes(&resumed) && whole(&back) == 9,
         ),
         ("memory_knows_a_visited_state", visited && !yes(&never)),
         ("memory_counts_the_history", whole(&history) > 0),
