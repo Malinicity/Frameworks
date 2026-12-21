@@ -40,12 +40,13 @@ fn smith() -> Dialogue {
                 ],
             },
             Beat::Do {
-                act: Act::TakeItem { key: 0, count: 2 },
+                act: Act::Trade {
+                    key: 0,
+                    count: 2,
+                    give: 2,
+                    units: 1,
+                },
                 then: Then::Beat(3),
-            },
-            Beat::Do {
-                act: Act::GiveItem { key: 2, count: 1 },
-                then: Then::Beat(4),
             },
             say(1, "A fair trade.", Then::End),
         ],
@@ -135,18 +136,28 @@ fn a_dialogue_that_cannot_be_run_is_refused_and_changes_nothing() -> Outcome {
 fn removing_a_beat_sends_what_led_to_it_to_the_end_and_renumbers_the_rest() -> Outcome {
     let mut held = smith();
     held.remove(2);
-    assert_eq!(held.beats.len(), 4);
+    assert_eq!(held.beats.len(), 3);
     let Some(Beat::Offer { options }) = held.beats.get(1) else {
         return Err("no offer".into());
     };
     assert_eq!(options.first().map(|offer| offer.then), Some(Then::End));
-    assert_eq!(
+    assert!(matches!(
         held.beats.get(2),
-        Some(&Beat::Do {
-            act: Act::GiveItem { key: 2, count: 1 },
-            then: Then::Beat(3)
+        Some(Beat::Say {
+            then: Then::End,
+            ..
         })
-    );
+    ));
+    // What led to a beat after the removed one is renumbered with it.
+    let mut held = smith();
+    held.remove(0);
+    assert!(matches!(
+        held.beats.get(1),
+        Some(Beat::Do {
+            then: Then::Beat(2),
+            ..
+        })
+    ));
     assert_eq!(held.admit(), Ok(()));
     Ok(())
 }
@@ -386,5 +397,149 @@ fn a_run_of_actions_is_held_to_what_the_game_takes_at_once() -> Outcome {
     };
     assert!(admitted(&mut fixture, id, chain(MAX_QUEUED_ACTIONS)));
     assert!(!admitted(&mut fixture, id, chain(MAX_QUEUED_ACTIONS + 1)));
+    Ok(())
+}
+
+fn trade(then: Then) -> Beat {
+    Beat::Do {
+        act: Act::Trade {
+            key: 0,
+            count: 2,
+            give: 2,
+            units: 1,
+        },
+        then,
+    }
+}
+
+/// A trade is one act with what it takes and what it gives, edited by its own fields.
+#[test]
+fn a_trade_says_both_of_its_sides_and_refuses_zero() -> Outcome {
+    let mut beat = trade(Then::Beat(1));
+    let shown: Vec<_> = beat
+        .fields()
+        .iter()
+        .map(|f| (f.label, f.value.clone()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("Does", "trade".into()),
+            ("Number", "0".into()),
+            ("How many", "2".into()),
+            ("Gives item", "2".into()),
+            ("Gives how many", "1".into()),
+            ("Then", "1".into()),
+        ]
+    );
+    beat.set(Part::GiveKey, "1")?;
+    beat.set(Part::GiveUnits, "3")?;
+    assert!(beat.set(Part::GiveUnits, "0").is_err());
+    assert!(beat.set(Part::Count, "0").is_err());
+    assert_eq!(
+        beat,
+        Beat::Do {
+            act: Act::Trade {
+                key: 0,
+                count: 2,
+                give: 1,
+                units: 3
+            },
+            then: Then::Beat(1)
+        }
+    );
+    // Another kind of act has nothing to hand over.
+    let mut other = act(Then::End);
+    assert!(other.set(Part::GiveKey, "1").is_err());
+    Ok(())
+}
+
+/// The schema that holds a trade is the newest; a document without one is still written in
+/// the schema it needed, and an older schema may not say it.
+#[test]
+fn a_trade_makes_the_document_schema_eleven_and_an_older_one_cannot_hold_it() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let with = kept(&mut fixture, smith())?;
+    let data = fixture.authoring.snapshot().map_err(|e| e.message())?;
+    let text = encode(&data).map_err(|_| "the document did not encode")?;
+    assert!(text.starts_with("frameworks-document 11\n"), "{text}");
+    assert!(text.contains("do trade 0 2 2 1 3\n"), "{text}");
+    let older = text.replacen("frameworks-document 11", "frameworks-document 10", 1);
+    assert!(decode(&older).is_err());
+    // Without the trade the document is written as before.
+    let what = Box::new(Held::Dialogue(Dialogue {
+        beats: vec![say_then(Then::End)],
+    }));
+    fixture.plan_commit(&Refactor::SetContent { id: with, what })?;
+    let data = fixture.authoring.snapshot().map_err(|e| e.message())?;
+    let text = encode(&data).map_err(|_| "the document did not encode")?;
+    assert!(!text.starts_with("frameworks-document 11"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn a_trade_is_alone_in_its_run_and_a_line_or_the_end_follows_it() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let id = kept(&mut fixture, smith())?;
+    assert!(admitted(
+        &mut fixture,
+        id,
+        vec![trade(Then::Beat(1)), say_then(Then::End)]
+    ));
+    assert!(admitted(&mut fixture, id, vec![trade(Then::End)]));
+    // Another action before it, after it, or a counter in its run.
+    assert!(!admitted(
+        &mut fixture,
+        id,
+        vec![
+            act(Then::Beat(1)),
+            trade(Then::Beat(2)),
+            say_then(Then::End)
+        ]
+    ));
+    assert!(!admitted(
+        &mut fixture,
+        id,
+        vec![
+            trade(Then::Beat(1)),
+            act(Then::Beat(2)),
+            say_then(Then::End)
+        ]
+    ));
+    let count = Beat::Do {
+        act: Act::Count(0),
+        then: Then::Beat(1),
+    };
+    assert!(!admitted(
+        &mut fixture,
+        id,
+        vec![count, trade(Then::Beat(2)), say_then(Then::End)]
+    ));
+    // The beat after it is an offer and not a line.
+    let offer = Beat::Offer {
+        options: vec![Offer {
+            text: "Yes.".into(),
+            disabled: None,
+            shown: Check::Always,
+            usable: Check::Always,
+            then: Then::End,
+        }],
+    };
+    assert!(!admitted(
+        &mut fixture,
+        id,
+        vec![trade(Then::Beat(1)), offer]
+    ));
+    // Nothing of it is a trade of nothing.
+    let nothing = Beat::Do {
+        act: Act::Trade {
+            key: 0,
+            count: 0,
+            give: 2,
+            units: 1,
+        },
+        then: Then::End,
+    };
+    assert!(!admitted(&mut fixture, id, vec![nothing]));
     Ok(())
 }

@@ -129,12 +129,23 @@ fn tables(symbols: &Symbols) -> Result<Option<Tables<'_>>, &'static str> {
         rows(symbols, "Item", SEVERAL)?,
         rows(symbols, "Bag", SEVERAL)?,
     );
+    let whole = matches!((&items, &bag), (Some(items), Some(bag)) if !items.rows.is_empty() && !bag.rows.is_empty());
+    if !whole {
+        // Rows that no item or bag stands under are not dropped in silence.
+        let orphan = ["Slot", "Kit", "Reward", "Event", "Level"].into_iter().any(
+            |name| matches!(rows(symbols, name, SEVERAL), Ok(Some(held)) if !held.rows.is_empty()),
+        );
+        return if orphan {
+            Err(
+                "Rows of Slot, Kit, Reward, Event or Level need a table of Item and of Bag with rows.",
+            )
+        } else {
+            Ok(None)
+        };
+    }
     let (Some(items), Some(bag)) = (items, bag) else {
         return Ok(None);
     };
-    if bag.rows.is_empty() || items.rows.is_empty() {
-        return Ok(None);
-    }
     Ok(Some(Tables {
         items,
         bag,

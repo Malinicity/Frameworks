@@ -1,0 +1,287 @@
+ README.md                                          |    2 [32m+[m[31m-[m
+ artifacts/retest/aot-fixes-03/gates.txt            |   16 [31m-[m
+ .../retest/aot-fixes-03/iteration/protocol.md      |   68 [31m-[m
+ .../iteration/reference-large-release-summary.txt  |  133 [31m-[m
+ .../iteration/reference-large-release.tsv          |  287 [31m--[m
+ .../iteration/reference-small-medium-summary.txt   |  133 [31m-[m
+ .../iteration/reference-small-medium.tsv           |  287 [31m--[m
+ .../iteration/window-medium-four-samples.txt       |   27 [31m-[m
+ .../iteration/window-medium-logic-normal-heap.txt  |   13 [31m-[m
+ .../aot-fixes-03/iteration/window-medium-logic.txt |   13 [31m-[m
+ .../aot-fixes-03/iteration/window-small-before.txt |   93 [31m-[m
+ artifacts/retest/aot-fixes-03/memory.txt           |    4 [31m-[m
+ .../aot-fixes-03/openrpg/combat-with-blow.txt      |   12 [31m-[m
+ .../retest/aot-fixes-03/openrpg/final-code.txt     |   19 [31m-[m
+ .../retest/aot-fixes-03/perf/table-1-samples.tsv   |  900 [31m------[m
+ .../retest/aot-fixes-03/perf/table-1-summary.txt   |   64 [31m-[m
+ .../retest/aot-fixes-03/perf/table-2-samples.tsv   |  900 [31m------[m
+ .../retest/aot-fixes-03/perf/table-2-summary.txt   |   64 [31m-[m
+ artifacts/retest/aot-fixes-03/preparation.md       |   20 [31m-[m
+ artifacts/retest/aot-fixes-03/release-editor.txt   |   12 [31m-[m
+ .../walkthrough/case-2-import-missing.jpg          |  Bin [31m32112[m -> [32m0[m bytes
+ .../retest/aot-fixes-03/walkthrough/case-2.txt     |   12 [31m-[m
+ .../retest/aot-fixes-03/walkthrough/case-3.txt     |   25 [31m-[m
+ .../case-5-game-ended-under-preferences.jpg        |  Bin [31m29580[m -> [32m0[m bytes
+ .../retest/aot-fixes-03/walkthrough/case-5.txt     |    9 [31m-[m
+ .../retest/aot-fixes-03/walkthrough/case-6.txt     |   12 [31m-[m
+ .../walkthrough/case-7-step-over-filtered.jpg      |  Bin [31m24146[m -> [32m0[m bytes
+ .../retest/aot-fixes-03/walkthrough/case-7.txt     |   20 [31m-[m
+ .../retest/aot-fixes-03/walkthrough/case-8.txt     |    8 [31m-[m
+ artifacts/retest/audit-26908b6/checks.txt          |   32 [31m-[m
+ artifacts/retest/audit-26908b6/sandbox-combat.txt  |   64 [31m-[m
+ artifacts/retest/audit-26908b6/sandbox.txt         |   21 [31m-[m
+ artifacts/retest/audit-46d2680/before.txt          |    8 [31m-[m
+ artifacts/retest/audit-46d2680/by-hand.txt         |   10 [31m-[m
+ artifacts/retest/audit-46d2680/engine-open.txt     |    7 [31m-[m
+ .../retest/audit-46d2680/gate-and-sandbox.txt      |   37 [31m-[m
+ artifacts/retest/canon9/entry-values.jpg           |  Bin [31m128333[m -> [32m0[m bytes
+ .../retest/canon9/iteration-medium-debug-20.tsv    |  517 [31m----[m
+ .../retest/canon9/iteration-medium-debug-20.txt    |   71 [31m-[m
+ artifacts/retest/canon9/live-breakpoint.jpg        |  Bin [31m130539[m -> [32m0[m bytes
+ artifacts/retest/canon9/package.txt                |   42 [31m-[m
+ artifacts/retest/closure-46d2680/before.txt        |   18 [31m-[m
+ .../retest/closure-46d2680/gate-and-sandbox.txt    |   37 [31m-[m
+ artifacts/retest/closure-46d2680/killed-save.txt   |   11 [31m-[m
+ .../retest/closure-46d2680/stopped-import.txt      |    7 [31m-[m
+ artifacts/retest/contents/table-import-plan.jpg    |  Bin [31m47902[m -> [32m0[m bytes
+ artifacts/retest/contents/table-import-refused.jpg |  Bin [31m46841[m -> [32m0[m bytes
+ artifacts/retest/contents/table-rows.jpg           |  Bin [31m75884[m -> [32m0[m bytes
+ artifacts/retest/contents/timeline-bent-key.jpg    |  Bin [31m46079[m -> [32m0[m bytes
+ artifacts/retest/contents/timeline-open-track.jpg  |  Bin [31m122116[m -> [32m0[m bytes
+ artifacts/retest/diagnostics/checks.txt            |    9 [31m-[m
+ .../retest/diagnostics/compiled-with-warnings.jpg  |  Bin [31m109304[m -> [32m0[m bytes
+ .../retest/diagnostics/error-jump-summary.jpg      |  Bin [31m119104[m -> [32m0[m bytes
+ .../retest/diagnostics/message-over-minimap.jpg    |  Bin [31m71456[m -> [32m0[m bytes
+ .../pins-over-the-selection-outline.jpg            |  Bin [31m6095[m -> [32m0[m bytes
+ .../diagnostics/pins-under-a-covering-node.jpg     |  Bin [31m5883[m -> [32m0[m bytes
+ artifacts/retest/diagnostics/sandbox-cases.txt     |   27 [31m-[m
+ artifacts/retest/diagnostics/sandbox-combat.txt    |   64 [31m-[m
+ artifacts/retest/diagnostics/sandbox-game.txt      |   25 [31m-[m
+ artifacts/retest/diagnostics/sandbox-refused.txt   |    8 [31m-[m
+ artifacts/retest/forensic-findings/openrpg.txt     |   24 [31m-[m
+ .../retest/gas-boundary-0f4ba66/composed-debug.txt |   14 [31m-[m
+ .../retest/gas-boundary-0f4ba66/export-debug.txt   |   10 [31m-[m
+ .../retest/gas-boundary-0f4ba66/export-release.txt |   10 [31m-[m
+ .../gas-boundary-0f4ba66/first-import-crash.txt    |   17 [31m-[m
+ .../gas-boundary-0f4ba66/import-controls.txt       |    7 [31m-[m
+ artifacts/retest/gas-boundary-0f4ba66/oracle.txt   |   13 [31m-[m
+ artifacts/retest/gas-perf/export-gate-rpg.log      | 2546 [31m-----------------[m
+ artifacts/retest/gas-perf/export-gate.log          | 2389 [31m----------------[m
+ artifacts/retest/gas-perf/report.txt               |   15 [31m-[m
+ artifacts/retest/gas-perf/soak-host.log            |   21 [31m-[m
+ artifacts/retest/gas-perf/soak-join.log            |    8 [31m-[m
+ artifacts/retest/gas-perf/soak.txt                 |   36 [31m-[m
+ artifacts/retest/gas-visual/abilities-run.log      |   79 [31m-[m
+ artifacts/retest/gas-visual/actor-window.log       |  158 [31m--[m
+ .../gas-visual/cable-management-arranged.jpg       |  Bin [31m40008[m -> [32m0[m bytes
+ artifacts/retest/gas-visual/call-window.log        |   90 [31m-[m
+ artifacts/retest/gas-visual/coverage-members.txt   |   61 [31m-[m
+ artifacts/retest/gas-visual/coverage-window.log    |  158 [31m--[m
+ artifacts/retest/gas-visual/event-window.log       |   92 [31m-[m
+ artifacts/retest/gas-visual/export-call.log        | 2859 [31m-------------------[m
+ artifacts/retest/gas-visual/export-closed.log      | 2898 [31m-------------------[m
+ artifacts/retest/gas-visual/export-closing.log     | 2975 [31m--------------------[m
+ artifacts/retest/gas-visual/export-cores.log       | 2834 [31m-------------------[m
+ artifacts/retest/gas-visual/export-dialogue.log    | 2667 [31m------------------[m
+ artifacts/retest/gas-visual/export-end.log         | 2896 [31m-------------------[m
+ artifacts/retest/gas-visual/export-event.log       | 2867 [31m-------------------[m
+ artifacts/retest/gas-visual/export-final.log       | 2898 [31m-------------------[m
+ artifacts/retest/gas-visual/export-greeter.log     | 2853 [31m-------------------[m
+ artifacts/retest/gas-visual/export-host.log        | 2810 [31m------------------[m
+ artifacts/retest/gas-visual/export-items.log       | 2679 [31m------------------[m
+ artifacts/retest/gas-visual/export-last.log        | 2905 [31m-------------------[m
+ artifacts/retest/gas-visual/export-layout.log      | 2794 [31m------------------[m
+ artifacts/retest/gas-visual/export-listen.log      | 2886 [31m-------------------[m
+ artifacts/retest/gas-visual/export-pack.log        | 2757 [31m------------------[m
+ artifacts/retest/gas-visual/export-quests.log      | 2694 [31m------------------[m
+ artifacts/retest/gas-visual/export-rich.log        |  135 [31m-[m
+ artifacts/retest/gas-visual/export-rules.log       | 2770 [31m------------------[m
+ artifacts/retest/gas-visual/export-wait.log        | 2854 [31m-------------------[m
+ artifacts/retest/gas-visual/extra-window.log       |  156 [31m-[m
+ artifacts/retest/gas-visual/gas-listen-window.log  |  108 [31m-[m
+ artifacts/retest/gas-visual/greeter-run.log        |   86 [31m-[m
+ artifacts/retest/gas-visual/greeter-window.log     |   87 [31m-[m
+ artifacts/retest/gas-visual/host-run.log           |   79 [31m-[m
+ artifacts/retest/gas-visual/identity-window.log    |  108 [31m-[m
+ artifacts/retest/gas-visual/items-run.log          |   37 [31m-[m
+ artifacts/retest/gas-visual/layout-run.log         |   79 [31m-[m
+ artifacts/retest/gas-visual/listen-window.log      |  104 [31m-[m
+ artifacts/retest/gas-visual/node-apply-effect.jpg  |  Bin [31m80862[m -> [32m0[m bytes
+ artifacts/retest/gas-visual/nodes-window.log       |  145 [31m-[m
+ artifacts/retest/gas-visual/pack-run.log           |   69 [31m-[m
+ .../retest/gas-visual/palette-apply-effect.jpg     |  Bin [31m77896[m -> [32m0[m bytes
+ artifacts/retest/gas-visual/quests-run.log         |   37 [31m-[m
+ artifacts/retest/gas-visual/rich-window.log        |  105 [31m-[m
+ .../gas-visual/rpg-graph-quest-run-output.jpg      |  Bin [31m74848[m -> [32m0[m bytes
+ .../retest/gas-visual/rpg-graph-run-output.jpg     |  Bin [31m138807[m -> [32m0[m bytes
+ artifacts/retest/gas-visual/rules-run.log          |   69 [31m-[m
+ artifacts/retest/gas-visual/session-window.log     |  156 [31m-[m
+ artifacts/retest/gas-visual/timer-window.log       |  157 [31m--[m
+ artifacts/retest/gas-visual/visual-wires.log       | 1556 [31m----------[m
+ artifacts/retest/gas-visual/wait-window.log        |   89 [31m-[m
+ artifacts/retest/language/engine-costs.tsv         |   14 [31m-[m
+ artifacts/retest/language/growth-first.tsv         |   19 [31m-[m
+ artifacts/retest/language/growth.tsv               |   19 [31m-[m
+ artifacts/retest/openrpg-aids/document.rs          |   50 [31m-[m
+ artifacts/retest/openrpg-aids/walk.rs              |  155 [31m-[m
+ artifacts/retest/openrpg-language/breakpoint.jpg   |  Bin [31m52782[m -> [32m0[m bytes
+ artifacts/retest/openrpg-language/combat-debug.txt |   64 [31m-[m
+ .../retest/openrpg-language/exported-debug.txt     |   38 [31m-[m
+ .../retest/openrpg-language/exported-fight.txt     |   10 [31m-[m
+ .../retest/openrpg-language/exported-plain.txt     |   65 [31m-[m
+ .../retest/openrpg-language/exported-release.txt   |   70 [31m-[m
+ artifacts/retest/openrpg-language/fight-half.jpg   |  Bin [31m8118[m -> [32m0[m bytes
+ artifacts/retest/openrpg-language/fight-shot.jpg   |  Bin [31m8215[m -> [32m0[m bytes
+ artifacts/retest/openrpg-language/game-running.jpg |  Bin [31m40415[m -> [32m0[m bytes
+ artifacts/retest/openrpg-values/combat-debug.txt   |   64 [31m-[m
+ artifacts/retest/openrpg-values/export.log         |    2 [31m-[m
+ artifacts/retest/openrpg-values/exported-debug.txt |    9 [31m-[m
+ .../retest/openrpg-values/exported-release.txt     |    9 [31m-[m
+ .../retest/openrpg-values/literal-in-the-game.jpg  |  Bin [31m5217[m -> [32m0[m bytes
+ .../retest/openrpg-values/literal-on-node.jpg      |  Bin [31m65963[m -> [32m0[m bytes
+ artifacts/retest/openrpg-values/live-output.jpg    |  Bin [31m107028[m -> [32m0[m bytes
+ artifacts/retest/phase6-closure/e-assert-node.jpg  |  Bin [31m57972[m -> [32m0[m bytes
+ artifacts/retest/phase6-closure/e-game-output.txt  |   24 [31m-[m
+ .../phase6-closure/f-changed-default-output.txt    |   11 [31m-[m
+ .../retest/phase6-closure/f-construction-fault.jpg |  Bin [31m128030[m -> [32m0[m bytes
+ artifacts/retest/phase6-closure/f-deprecated.jpg   |  Bin [31m19829[m -> [32m0[m bytes
+ .../retest/phase6-closure/f-interface-output.txt   |    7 [31m-[m
+ artifacts/retest/phase6-closure/f-migration.jpg    |  Bin [31m23674[m -> [32m0[m bytes
+ .../retest/phase6-closure/f-scripts-output.txt     |   11 [31m-[m
+ .../retest/phase6-closure/g-timeline-fault.jpg     |  Bin [31m143649[m -> [32m0[m bytes
+ .../retest/phase6-closure/g-timeline-output.txt    |   22 [31m-[m
+ artifacts/retest/phase6-closure/g-waits-output.txt |   16 [31m-[m
+ .../retest/phase6-closure/h-export-content.txt     |    7 [31m-[m
+ .../retest/phase6-closure/h-network-output.txt     |   25 [31m-[m
+ artifacts/retest/phase6-closure/h-tool-preview.jpg |  Bin [31m16595[m -> [32m0[m bytes
+ artifacts/retest/phase6-closure/k-game-output.txt  |    8 [31m-[m
+ artifacts/retest/phase6-closure/k-references.jpg   |  Bin [31m20172[m -> [32m0[m bytes
+ .../retest/phase6-closure/k-retype-warning.jpg     |  Bin [31m24502[m -> [32m0[m bytes
+ artifacts/retest/phase6-closure/sandbox.txt        |   27 [31m-[m
+ artifacts/retest/phase6-integral/gate-tests.tsv    |   42 [31m-[m
+ .../phase6-integral/openrpg/combat-debug.txt       |   64 [31m-[m
+ .../phase6-integral/openrpg/export-debug.log       |    1 [31m-[m
+ .../phase6-integral/openrpg/export-release.log     |    1 [31m-[m
+ .../phase6-integral/openrpg/exported-debug.txt     |    8 [31m-[m
+ .../phase6-integral/openrpg/exported-release.txt   |    8 [31m-[m
+ .../phase6-integral/perf/baseline/last-gate.txt    |   47 [31m-[m
+ .../retest/phase6-integral/perf/costs-after.tsv    |   16 [31m-[m
+ .../retest/phase6-integral/perf/costs-before.tsv   |   16 [31m-[m
+ .../phase6-integral/perf/patch/engine-suite.txt    |   12 [31m-[m
+ artifacts/retest/q07/before.txt                    |    3 [31m-[m
+ artifacts/retest/q07/gate-and-sandbox.txt          |   35 [31m-[m
+ artifacts/retest/q07/mechanism.txt                 |   10 [31m-[m
+ artifacts/retest/q07/probe.txt                     |   82 [31m-[m
+ artifacts/retest/run-import-11d095a/checks.txt     |    4 [31m-[m
+ artifacts/retest/run-import-11d095a/sandbox.txt    |   38 [31m-[m
+ artifacts/retest/walkthrough-bf7d033/checks.txt    |   31 [31m-[m
+ .../retest/walkthrough-bf7d033/export-debug.txt    |    7 [31m-[m
+ .../retest/walkthrough-bf7d033/export-release.txt  |    7 [31m-[m
+ .../retest/walkthrough-bf7d033/sandbox-combat.txt  |   64 [31m-[m
+ artifacts/retest/walkthrough-bf7d033/sandbox.txt   |   37 [31m-[m
+ artifacts/retest/walkthrough/Fight.fwdoc           |  309 [31m--[m
+ artifacts/retest/walkthrough/breakpoint.jpg        |  Bin [31m87893[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/character3d-main.tscn |   44 [31m-[m
+ artifacts/retest/walkthrough/character3d-probe.gd  |   22 [31m-[m
+ artifacts/retest/walkthrough/character3d-run.jpg   |  Bin [31m58165[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/character3d.fwdoc     |   73 [31m-[m
+ artifacts/retest/walkthrough/compared.jpg          |  Bin [31m59488[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/dpi-probe.ps1         |   28 [31m-[m
+ artifacts/retest/walkthrough/exported.jpg          |  Bin [31m91897[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/fight-finding.jpg     |  Bin [31m83770[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/fight-impact.jpg      |  Bin [31m57547[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/fight-lifebar.jpg     |  Bin [31m7842[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/fight-main.tscn       |   40 [31m-[m
+ artifacts/retest/walkthrough/fight-restored.jpg    |  Bin [31m40883[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/fight-said.jpg        |  Bin [31m78306[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/fight-shot.jpg        |  Bin [31m8112[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/graph.jpg             |  Bin [31m96452[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/network.jpg           |  Bin [31m56289[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/offered.jpg           |  Bin [31m91050[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/scale-125.jpg         |  Bin [31m36443[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/scale-150.jpg         |  Bin [31m62734[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/scale-200-diff.jpg    |  Bin [31m55271[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/scale-200-grid.jpg    |  Bin [31m65727[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/scale-200-node.jpg    |  Bin [31m80750[m -> [32m0[m bytes
+ artifacts/retest/walkthrough/stopped.jpg           |  Bin [31m87816[m -> [32m0[m bytes
+ crates/builder/src/project/import.rs               |   56 [32m+[m[31m-[m
+ crates/builder/src/project/imported.rs             |   28 [32m+[m[31m-[m
+ crates/builder/src/project/tests.rs                |   45 [32m+[m
+ crates/compiler/src/abilities.rs                   |   44 [32m+[m[31m-[m
+ crates/compiler/src/dialogue.rs                    |  171 [32m+[m[31m-[m
+ crates/compiler/src/dialogue/offer.rs              |   31 [32m+[m[31m-[m
+ crates/compiler/src/dialogue/words.rs              |   15 [32m+[m
+ crates/compiler/src/host.rs                        |   68 [32m+[m[31m-[m
+ crates/compiler/src/lib.rs                         |   35 [32m+[m[31m-[m
+ crates/compiler/src/link.rs                        |  115 [32m+[m[31m-[m
+ crates/compiler/src/written.rs                     |  110 [32m+[m[31m-[m
+ crates/compiler/tests/dialogue.rs                  |   23 [32m+[m[31m-[m
+ crates/compiler/tests/gas.rs                       |    3 [32m+[m[31m-[m
+ crates/compiler/tests/host.rs                      |    4 [32m+[m[31m-[m
+ crates/compiler/tests/link.rs                      |    6 [32m+[m[31m-[m
+ crates/dialogue_core/src/bridge.rs                 |   35 [32m+[m[31m-[m
+ crates/dialogue_core/src/persist.rs                |   43 [32m+[m[31m-[m
+ crates/dialogue_core/src/prompt.rs                 |   16 [32m+[m
+ crates/dialogue_core/src/run.rs                    |  138 [32m+[m[31m-[m
+ crates/dialogue_core/src/session.rs                |   73 [32m+[m[31m-[m
+ crates/dialogue_core/src/value.rs                  |    2 [32m+[m
+ crates/dialogue_core/tests/dialogues.rs            |  169 [32m++[m
+ crates/dialogue_core/tests/gates.rs                |   54 [32m+[m
+ crates/dialogue_core/tests/scenario.rs             |   13 [32m+[m
+ crates/gas_core/src/identity/entity.rs             |   38 [32m+[m[31m-[m
+ crates/gas_core/src/identity/handles.rs            |   47 [32m+[m[31m-[m
+ crates/gas_core/src/tags/table.rs                  |    8 [32m+[m[31m-[m
+ crates/gas_core/src/world/ability/activate.rs      |   12 [32m+[m
+ crates/gas_core/src/world/ability/definition.rs    |    3 [32m+[m
+ crates/gas_core/src/world/ability/grant.rs         |    2 [32m+[m
+ crates/gas_core/src/world/ability/registry.rs      |   14 [32m+[m
+ crates/gas_core/src/world/mod.rs                   |    5 [32m+[m[31m-[m
+ crates/gas_core/tests/gas/abilities/activation.rs  |   32 [32m+[m
+ crates/gas_core/tests/gas/abilities/granting.rs    |   22 [32m+[m
+ crates/gas_core/tests/gas/identity.rs              |   43 [32m+[m[31m-[m
+ crates/gas_core/tests/gas/signals.rs               |    4 [32m+[m[31m-[m
+ crates/gas_godot/examples/gas_probe/setup.rs       |   10 [32m+[m[31m-[m
+ crates/gas_godot/src/facade.rs                     |    8 [32m+[m[31m-[m
+ crates/gas_godot/src/failure.rs                    |    4 [32m+[m
+ crates/gas_godot/src/host.rs                       |  210 [32m+[m[31m-[m
+ crates/gas_godot/src/lib.rs                        |    4 [32m+[m[31m-[m
+ crates/inventory_core/src/equipment/grants.rs      |  219 [32m+[m[31m-[m
+ crates/inventory_core/src/equipment/kit.rs         |   15 [32m+[m[31m-[m
+ crates/inventory_core/src/equipment/mod.rs         |    2 [32m+[m[31m-[m
+ crates/inventory_core/src/equipment/wear.rs        |   41 [32m+[m[31m-[m
+ crates/inventory_core/tests/grants.rs              |  265 [32m++[m
+ crates/quest_core/src/gas.rs                       |   10 [32m+[m
+ crates/quest_core/src/log/flow.rs                  |   20 [32m+[m
+ crates/quest_core/src/reward.rs                    |   40 [32m+[m[31m-[m
+ crates/quest_core/tests/integrated.rs              |    7 [32m+[m
+ crates/rpg_godot/src/bag.rs                        |   16 [32m+[m[31m-[m
+ crates/rpg_godot/src/content.rs                    |   63 [32m+[m[31m-[m
+ crates/rpg_godot/src/gear.rs                       |    5 [32m+[m[31m-[m
+ crates/rpg_godot/src/journal.rs                    |   36 [32m+[m[31m-[m
+ crates/rpg_godot/src/lib.rs                        |    2 [32m+[m[31m-[m
+ crates/rpg_godot/src/talk.rs                       |  110 [32m+[m[31m-[m
+ crates/rpg_godot/src/talk/memory.rs                |   17 [32m+[m[31m-[m
+ crates/visual/src/document/decode.rs               |    5 [32m+[m[31m-[m
+ crates/visual/src/document/decode/dialogue.rs      |    7 [32m+[m[31m-[m
+ crates/visual/src/document/dialect.rs              |   19 [32m+[m[31m-[m
+ crates/visual/src/document/encode/dialogue.rs      |    3 [32m+[m
+ crates/visual/src/document/mod.rs                  |    2 [32m+[m[31m-[m
+ crates/visual/src/semantic/content.rs              |   15 [32m+[m[31m-[m
+ crates/visual/src/semantic/content/dialogue.rs     |   55 [32m+[m[31m-[m
+ crates/visual/src/semantic/content/dialogue/act.rs |   48 [32m+[m[31m-[m
+ .../visual/src/semantic/content/dialogue/edit.rs   |   13 [32m+[m[31m-[m
+ .../src/semantic/content/dialogue/edit/trade.rs    |   34 [32m+[m
+ crates/visual/src/semantic/mod.rs                  |    4 [32m+[m[31m-[m
+ crates/visual/tests/semantics/dialogue.rs          |   63 [32m+[m[31m-[m
+ default_8189321390348636520_0_15616.profraw        |  Bin [31m355144[m -> [32m0[m bytes
+ default_8189321390348636520_0_17284.profraw        |  Bin [31m355144[m -> [32m0[m bytes
+ default_8189321390348636520_0_21556.profraw        |  Bin [31m355144[m -> [32m0[m bytes
+ docs/Editor_Retest.md                              |    9 [32m+[m
+ docs/Frameworks_Canon.md                           |  304 [32m+[m[31m-[m
+ docs/States_Core_Design_ADR.md                     |  310 [32m++[m
+ examples/action_sample/generated/content.rs        |  243 [32m+[m[31m-[m
+ examples/action_sample/smith.fwdoc                 |   13 [32m+[m[31m-[m
+ examples/action_sample/src/lib.rs                  |    4 [32m+[m[31m-[m
+ examples/action_sample/src/rpg.rs                  |   19 [31m-[m
+ examples/action_sample/src/rules.rs                |   28 [32m+[m[31m-[m
+ 286 files changed, 3233 insertions(+), 66565 deletions(-)

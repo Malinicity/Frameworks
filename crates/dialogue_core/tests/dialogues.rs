@@ -674,3 +674,69 @@ fn reply(
 ) -> Result<Flow, DialogueError> {
     session.advance(&library(), memory, view, &mut Vec::new(), input)
 }
+
+/// Trades, then shows the line that says it happened.
+struct Barter(bool);
+
+impl Script for Barter {
+    fn hash(&self) -> u64 {
+        8
+    }
+
+    fn advance(&self, cx: &mut Cx<'_>, _: Input) -> Step {
+        let trade = Action::Trade {
+            key: 0,
+            count: 2,
+            give: 1,
+            units: 1,
+        };
+        if !cx.act(trade) {
+            return Step::Failed(DialogueError::ActionLimit);
+        }
+        if self.0 && !cx.act(Action::PlayCue(1)) {
+            return Step::Failed(DialogueError::ActionLimit);
+        }
+        cx.presenting(StateId(1));
+        Step::Prompt(say(&LINE))
+    }
+
+    fn restore_prompt(&self, _: StateId, _: StateId, _: (u16, u16)) -> Option<Prompt> {
+        None
+    }
+}
+
+/// A trade is alone in its run: nothing joins it, before or after.
+#[test]
+fn a_trade_is_alone_in_its_run() {
+    let mut memory = Memory::new(1, &[(DialogueId(0), 2)]);
+    let mut actions = Vec::new();
+    let (_, result) = turn(&Barter(true), &mut memory, &mut actions);
+    assert_eq!(result, Err(DialogueError::ActionLimit));
+    assert!(actions.is_empty());
+}
+
+/// The line that shows the result of a trade counts as seen once the trade is made, and not before.
+#[test]
+fn the_line_after_a_trade_is_recorded_only_when_it_is_settled() {
+    let mut memory = Memory::new(1, &[(DialogueId(0), 2)]);
+    let mut actions = Vec::new();
+    let (mut made, result) = turn(&Barter(false), &mut memory, &mut actions);
+    assert!(matches!(result, Ok(Flow::Suspended(_))));
+    assert_eq!(actions.len(), 1);
+    assert!(!memory.visited(DialogueId(0), made.state()));
+    assert_eq!(made.history().count(), 0);
+    made.settle(&mut memory);
+    assert!(memory.visited(DialogueId(0), made.state()));
+    assert_eq!(made.history().count(), 1);
+    // Settling twice records nothing more.
+    made.settle(&mut memory);
+    assert_eq!(made.history().count(), 1);
+    // A refused trade closes the conversation without recording anything.
+    let mut memory = Memory::new(1, &[(DialogueId(0), 2)]);
+    let (mut refused, _) = turn(&Barter(false), &mut memory, &mut Vec::new());
+    refused.refuse();
+    refused.settle(&mut memory);
+    assert!(refused.is_over() && refused.prompt().is_none());
+    assert_eq!(refused.history().count(), 0);
+    assert!(!memory.visited(DialogueId(0), refused.state()));
+}

@@ -248,3 +248,56 @@ fn an_ability_key_activates_the_grant_of_its_own_actor_only() {
     };
     assert_eq!(act(&mut rig.world, owner), Err(Refusal::Refused));
 }
+
+/// A trade takes and gives as one exchange: what cannot be taken or does not fit changes nothing.
+#[test]
+fn a_trade_happens_whole_or_not_at_all() {
+    let Some(mut rig) = rig() else {
+        panic!("rig");
+    };
+    let trade = |count, give, units| Action::Trade {
+        key: 0,
+        count,
+        give,
+        units,
+    };
+    let mut stage = Stage {
+        world: &mut rig.world,
+        owner: rig.owner,
+        keys: &rig.keys,
+        inventory: Some(&mut rig.bag),
+        quests: None,
+    };
+    // Nothing to take: refused, and nothing was given.
+    assert_eq!(
+        stage.perform(trade(1, 0, 1)),
+        Err(Refusal::Inventory(InventoryError::NotEnough))
+    );
+    assert_eq!(stage.perform(Action::GiveItem { key: 0, count: 1 }), Ok(()));
+    // The delivery does not fit: the taking is undone with it.
+    assert!(matches!(
+        stage.perform(trade(1, 0, 2)),
+        Err(Refusal::Inventory(_))
+    ));
+    assert_eq!(stage.perform(trade(0, 0, 1)), Err(Refusal::Refused));
+    assert_eq!(stage.perform(trade(1, 0, 0)), Err(Refusal::Refused));
+    assert_eq!(stage.perform(trade(1, 9, 1)), Err(Refusal::Unmapped));
+    assert_eq!(rig.bag.count_of(inventory_core::ItemProtoId(0)), 1);
+    let mut stage = Stage {
+        world: &mut rig.world,
+        owner: rig.owner,
+        keys: &rig.keys,
+        inventory: Some(&mut rig.bag),
+        quests: None,
+    };
+    assert_eq!(stage.perform(trade(1, 0, 1)), Ok(()));
+    assert_eq!(rig.bag.count_of(inventory_core::ItemProtoId(0)), 1);
+    let mut stage = Stage {
+        world: &mut rig.world,
+        owner: rig.owner,
+        keys: &rig.keys,
+        inventory: None,
+        quests: None,
+    };
+    assert_eq!(stage.perform(trade(1, 0, 1)), Err(Refusal::Unmapped));
+}

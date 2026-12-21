@@ -44,18 +44,19 @@ fn smith() -> Dialogue {
                 ],
             },
             Beat::Do {
-                act: Act::TakeItem { key: 0, count: 2 },
+                act: Act::Trade {
+                    key: 0,
+                    count: 2,
+                    give: 2,
+                    units: 1,
+                },
                 then: Then::Beat(3),
             },
-            Beat::Do {
-                act: Act::GiveItem { key: 2, count: 1 },
-                then: Then::Beat(5),
-            },
+            say(1, "A fair trade.", Then::Beat(1)),
             Beat::Do {
                 act: Act::QuestEvent(101),
-                then: Then::Beat(6),
+                then: Then::Beat(5),
             },
-            say(1, "A fair trade.", Then::Beat(1)),
             say(1, "Wolves hunt at night.", Then::Beat(1)),
         ],
     }
@@ -112,7 +113,7 @@ fn each_dialogue_is_numbered_in_order_and_served_by_its_number() -> Outcome {
     for wanted in [
         "pub const SMITH: DialogueId = DialogueId(0);",
         "pub const GREETER: DialogueId = DialogueId(1);",
-        "pub const SMITH_STATES: usize = 15;",
+        "pub const SMITH_STATES: usize = 13;",
         "pub const GREETER_STATES: usize = 7;",
         "impl Library for Dialogues {",
         "SMITH => Some(&Smith as &dyn Script),",
