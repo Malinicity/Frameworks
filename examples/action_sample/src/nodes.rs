@@ -182,6 +182,7 @@ pub fn presentation() -> Vec<(&'static str, bool)> {
     cue.call("finish_cue", &[]);
     cue.call("begin_persistent", &[args.to_variant()]);
     cue.call("end_persistent", &[args.to_variant()]);
+    let played = finished.get();
     let shaken_before = shaken.get();
     {
         let mut hooks = notify.bind_mut();
@@ -191,6 +192,10 @@ pub fn presentation() -> Vec<(&'static str, bool)> {
         hooks.while_active(args.clone());
         hooks.on_removed(args.clone());
     }
+    for playback in 0..=8_i64 {
+        cue.call("auto_destroy_elapsed", &[playback.to_variant()]);
+    }
+    let timed = finished.get() - played;
     let flat = TargetReticle2D::new_alloc();
     let solid = TargetReticle3D::new_alloc();
     let (drawn_flat, drawn_solid) = (counted(&flat, "redrawn"), counted(&solid, "redrawn"));
@@ -212,7 +217,8 @@ pub fn presentation() -> Vec<(&'static str, bool)> {
         .try_to::<GString>()
         .is_ok_and(|line| !line.is_empty());
     let report = vec![
-        ("cue_node_finishes_after_playing", finished.get() == 2),
+        ("cue_node_finishes_after_playing", played == 2),
+        ("cue_timer_ends_only_its_own_playback", timed == 1),
         ("cue_hooks_play_their_sets", shaken.get() > shaken_before),
         ("cue_node_asks_for_a_camera_shake", shaken.get() >= 1),
         ("cue_node_asks_for_haptics", buzzed.get() >= 1),

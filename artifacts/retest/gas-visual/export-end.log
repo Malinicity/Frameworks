@@ -1,0 +1,25 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `target\debug\xtask.exe export --templates target/templates`
+Running git rev-parse | HEAD; output: artifacts/local\revision.log
+b43d997dcbbbe6b2f975aefdf2b3a3668d84a704
+
+STAGE revision PASS 104 ms; log=artifacts/local\revision.log
+Running git status | --short; output: artifacts/local\worktree.log
+ M artifacts/retest/gas-visual/export-last.log
+ M docs/Editor_Retest.md
+ M examples/action_sample/src/nodes.rs
+?? artifacts/retest/gas-visual/export-end.log
+?? artifacts/retest/gas-visual/timer-window.log
+
+STAGE worktree PASS 106 ms; log=artifacts/local\worktree.log
+Running rustc -vV; output: artifacts/local\rust.log
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-pc-windows-msvc
+release: 1.100.1
+LLVM version: 23.1.5
+
+STAGE rust PASS 105 ms; log=artifacts/local\rust.log
+Running C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe --version; output: artifacts/local\godot.log
