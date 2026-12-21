@@ -1,0 +1,61 @@
+Execution coverage of rpg_godot and gas_godot while the sample ran windowed in Godot (154 ok, action_sample_passed).
+Tool: rustc -C instrument-coverage + llvm-profdata + llvm-cov (rustup component llvm-tools, authorized by the owner).
+
+executed_functions: 98
+defined_but_never_executed: 0
+no_function_of_that_name (signals/relay): 49
+
+Functions: every #[func] of both crates ran at least once (98 of 98; the other 49 members are signals).
+
+Signal emission sites, executions counted by llvm-cov (relay arms in crates/gas_godot/src/relay.rs, direct emits elsewhere):
+99|     41|        Notice::Tag(TagNotice::Added(_)) => one(Signal::TagAdded),
+100|     41|        Notice::Tag(TagNotice::Removed(_)) => one(Signal::TagRemoved),
+101|     41|        Notice::Tag(TagNotice::CountChanged(..)) => one(Signal::TagCountChanged),
+102|    164|        Notice::Tag(TagNotice::FamilyCountChanged(..)) => one(Signal::FamilyCountChanged),
+103|    164|        Notice::Tag(TagNotice::FamilyPresenceChanged(..)) => one(Signal::FamilyPresenceChanged),
+104|     88|        Notice::AttributeChanged { .. } => one(Signal::AttributeChanged),
+105|     11|        Notice::AppliedToTarget { .. } => one(Signal::AppliedToTarget),
+106|     21|        Notice::Received { .. } => one(Signal::Received),
+107|      1|        Notice::Refused(_) => one(Signal::Refused),
+108|     22|        Notice::ApplicationFinished(_) => one(Signal::ApplicationFinished),
+109|      3|        Notice::EffectExecuted { .. } => one(Signal::Executed),
+110|      1|        Notice::GameplayEvent(_) => one(Signal::EventReceived),
+111|     11|        Notice::EffectAdded(_) => one(Signal::EffectAdded),
+113|     11|            [Some(Signal::EffectRemoved), Some(Signal::RemovalFinished)]
+115|      1|        Notice::EffectRefreshed(_) => one(Signal::EffectRefreshed),
+117|      3|            Some(Signal::ActivationFailed),
+118|      3|            Some(Signal::ActivationFailedWithTag),
+120|      2|        Notice::AbilityGranted(_) => one(Signal::Granted),
+121|      3|        Notice::AbilityCommitted { .. } => one(Signal::Committed),
+129|      5|        } => one(Signal::CueExecuted),
+130|      1|        Notice::InputDecided { confirmed: true } => one(Signal::Confirmed),
+131|      1|        Notice::InputDecided { confirmed: false } => one(Signal::Cancelled),
+132|      3|        Notice::AbilityActivated { .. } => one(Signal::Activated),
+133|      3|        Notice::ActorInfoChanged { .. } => one(Signal::ActorChanged),
+134|      3|        Notice::AbilityEnded { .. } => one(Signal::Ended),
+135|      1|        Notice::MagnitudeCycle(_) => one(Signal::MagnitudeCycle),
+136|     67|        Notice::InhibitionChanged { .. } => one(Signal::InhibitionChanged),
+137|      1|        Notice::RequirementCycle(_) => one(Signal::RequirementCycle),
+138|      1|        Notice::TimeChanged { .. } => one(Signal::TimeChanged),
+139|      1|        Notice::AbilitySpecChanged(_) => one(Signal::SpecChanged),
+140|      1|        Notice::StackChanged { .. } => one(Signal::StackChanged),
+141|      1|        Notice::StackOverflowed(_) => one(Signal::StackOverflowed),
+84|      8|                        .emit(&name, number(state));
+88|      3|                    self.signals().objective_progressed().emit(
+98|      2|                        .emit(&name, i64::from(objective.0));
+102|      2|                    self.signals().quest_ready().emit(&name);
+179|      1|            bag.signals().items_changed().emit();
+205|      1|                self.signals().action_refused().emit(index);
+209|     26|            bag.signals().items_changed().emit();
+217|      7|                self.signals().dialogue_ended().emit();
+226|     12|                            .emit(i64::from(speaker.0), &line);
+230|      2|                        self.signals().choices_shown().emit(count);
+232|      2|                    Prompt::Wait(seconds) => self.signals().wait_started().emit(f64::from(seconds)
+233|      1|                    Prompt::WaitEvent(key) => self.signals().event_awaited().emit(i64::from(key)),
+234|      2|                    Prompt::Input(_) => self.signals().input_requested().emit(),
+47|     22|        self.signals().items_changed().emit();
+93|      3|            base.emit_signal("camera_shake_requested", &[shake, params.to_variant()]);
+97|      3|            base.emit_signal("haptics_requested", &[haptics, params.to_variant()]);
+102|      5|            .emit_signal("cue_finished", &[me.to_variant(), tag.to_variant()]);
+
+Not executed: two internal reticle handlers that react to target data with a place (reticle.rs 57 and 111), error branches, and the relay arms for notices that map to no signal.

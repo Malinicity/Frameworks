@@ -4691,3 +4691,10 @@ Not done in this entry: item and quest tables compiled from documents, persisten
 - Every `#[func]` and `#[signal]` of `rpg_godot` (78) and `gas_godot` (69) is named in the sample game's own sources (`examples/action_sample/src`: `bag`, `journal`, `speech`, `listen`, `nodes`, `extra`, `lib`), checked by a search of each name in those files; the receipts that run them are the `ok` lines of `artifacts/retest/gas-visual/actor-window.log` (154 `ok`, `ok action_sample_passed`, no `FAIL` or `ERROR`).
 - The last member to move into the sample was `ability_actor_info_changed` (`actor_info_was_told_to_change`, which binds the hero's entity to another body through `with_world`).
 - Export gate on this exact final state: `artifacts/retest/gas-visual/export-closed.log`.
+
+### Execution coverage, measured (2026-12-21)
+
+- With the owner's authorization the `llvm-tools` component of the pinned toolchain was added (`rustup component add llvm-tools`; no version changed). The sample was built instrumented into `target/cov` (`RUSTFLAGS="-C instrument-coverage"`, outside the normal `target`), run windowed in Godot (154 `ok`, `ok action_sample_passed`, `artifacts/retest/gas-visual/coverage-window.log`) and read with `llvm-profdata` and `llvm-cov`. Result in `artifacts/retest/gas-visual/coverage-members.txt`.
+- Functions: all 98 `#[func]` of `rpg_godot` and `gas_godot` ran at least once, none with a count of 0. The virtual cue hooks run under their generated names (`___earlybound_executed`, `play_cue`, `on_active`, `while_active`, `on_removed`).
+- Signals (49 members): every arm of the relay that turns a core notice into a component signal ran, and so did every direct emission of `rpg_godot` and of the cue and reticle nodes. What did not run: two internal reticle handlers that react to a target place (`reticle.rs` 57 and 111), error branches, and the relay arms for notices that map to no signal.
+- The count of 154 `ok` and the export (`export-closed.log`) are unchanged: nothing in the code changed after them; only evidence and this record.
