@@ -9,20 +9,30 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::panic, clippy::indexing_slicing)]
 
+mod abilities;
 mod aid;
+mod browse;
 mod construct;
+mod cores;
+mod dialogue;
 mod emit;
 mod fnv;
+mod gas;
+mod host;
 mod identity;
 mod input;
 mod ir;
+mod items;
 mod limits;
+mod link;
 mod live;
 mod lower;
 mod native;
 mod origin;
+mod quests;
 mod readable;
 mod refusal;
+mod rows;
 mod structure;
 mod tools;
 // The documents the behaviour tests build, for tests of what is private here.
@@ -30,7 +40,10 @@ mod tools;
 #[path = "../tests/cases/support.rs"]
 mod support;
 mod verify;
+mod written;
 
+pub use browse::browse;
+pub use dialogue::WRITTEN;
 pub use emit::{
     BoundaryType, Contract, Declared, Export, Generated, Kept, Position, Relied, SOURCES, Seen,
     Sort, SourceFile,
@@ -40,6 +53,7 @@ pub use identity::{CATALOG, SCHEMA, VERSION};
 pub use input::Input;
 pub use origin::{Map, Origin, ReceiverRole, Site, SiteId, Span, Use};
 pub use readable::{Label, Readable, Scalar, Value};
+pub use written::content;
 /// The name, in the symbols of a Debug build of the game, of the table that
 /// records where execution has been.
 pub const PASSED_SYMBOL: &str = "frameworks_game::support::PASSED";
@@ -79,6 +93,12 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
     match done {
         Ok(mut generated) => {
             generated.warnings.splice(0..0, told.iter().cloned());
+            let main = input.documents().next();
+            match main.map(|held| written::content(held.symbols())) {
+                Some(Ok(Some(text))) if link::whole(&text) => link::apply(&mut generated, &text),
+                Some(Err(why)) => return Err(Refusal::new(Reason::GameContent(why)).into()),
+                _ => {}
+            }
             Ok(generated)
         }
         Err(refused) => Err(refused.with(told)),

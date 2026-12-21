@@ -45,6 +45,15 @@ pub enum NewSymbol {
     Macro,
     Table(SymbolId),
     Timeline(SymbolId),
+    Dialogue,
+    /// The table of the items of the game, with the structure the compiler reads.
+    Items,
+    /// The tables of the quests of the game.
+    Quests,
+    /// The tables of the attributes, tags and effects of the game.
+    Rules,
+    /// The tables of the bag, slots, kits, rewards, events and levels of the game.
+    Host,
     /// A function the objects of this class have and nobody declares.
     Stated(SymbolId),
     /// What makes the objects of this class before they are ready.

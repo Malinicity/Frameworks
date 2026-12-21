@@ -1,0 +1,13 @@
+Initialize godot-rust (API v4.8.stable.steam, runtime v4.8.stable.steam, safeguards strict)
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+
+WARNING: GAS_Engine: No cue registry found at res://gas_engine/gameplay_cues.gd
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _warn_missing (res://addons/GAS_Engine/cues/gameplay_cue_catalog.gd:209)
+       [1] load_from_project (res://addons/GAS_Engine/cues/gameplay_cue_catalog.gd:63)
+       [2] _load_registry (res://addons/GAS_Engine/managers/gameplay_cue_pool.gd:86)
+       [3] _ready (res://addons/GAS_Engine/managers/gameplay_cue_pool.gd:65)
+PASS oracle_effect: health 100 -> 90, attribute_changed 1
+PASS oracle_ability: active true -> false, ability_ended 1
+RESULT PASS

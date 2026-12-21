@@ -1,0 +1,196 @@
+//! A dialogue acts on other systems only through their gates.
+#![cfg(feature = "quest")]
+
+use dialogue_core::Action;
+use dialogue_core::ReadView;
+use dialogue_core::bridge::{Keys, Reads, Refusal, Stage};
+use gas_core::attributes::{AttributeDeclaration, AttributeRules, SetDefinition, SetId};
+use gas_core::identity::{AttributeId, EntityId};
+use gas_core::tags::{TagDeclarations, TagTable};
+use gas_core::values::RandomSource;
+use gas_core::world::{EntitySetup, Limits, World, WorldConfig};
+use inventory_core::{
+    CatalogBuilder, Grid, Inventory, InventoryError, ItemPrototype, Mass, Rules, SlotSet,
+    StateSchema,
+};
+use quest_core::{
+    Abandon, BookBuilder, EventKey, Goal, Mode, ObjectiveDef, QuestDef, QuestLog, QuestState,
+};
+use std::rc::Rc;
+
+struct Still;
+
+impl RandomSource for Still {
+    fn randf(&mut self) -> f32 {
+        0.0
+    }
+}
+
+#[derive(Debug)]
+struct Plain;
+
+impl AttributeRules for Plain {}
+
+struct Rig {
+    world: World,
+    owner: EntityId,
+    keys: Keys,
+    bag: Inventory,
+    log: QuestLog,
+}
+
+fn quest(requires: Vec<quest_core::Condition>) -> QuestDef {
+    QuestDef {
+        requires,
+        objectives: vec![ObjectiveDef {
+            goal: Goal::Event(EventKey(7)),
+            target: 1,
+            optional: false,
+            hidden: false,
+        }],
+        mode: Mode::All,
+        fail_when: Vec::new(),
+        time_limit: None,
+        abandon: Abandon::Reset,
+        repeat_after: None,
+        reward: None,
+    }
+}
+
+fn rig() -> Option<Rig> {
+    let mut declared = TagDeclarations::default();
+    for name in ["Mood.Calm", "Mood.Angry"] {
+        declared.add(name).ok()?;
+    }
+    let mut table = TagTable::build(&declared).ok()?;
+    let keys = Keys {
+        tags: vec![
+            table.intern("Mood.Calm").ok()?,
+            table.intern("Mood.Angry").ok()?,
+        ],
+        abilities: Vec::new(),
+    };
+    let mut world = World::new(WorldConfig {
+        limits: Limits {
+            tags: 1,
+            ..Limits::default()
+        },
+        table,
+        random: Box::new(Still),
+    })
+    .ok()?;
+    let set = SetDefinition {
+        name: SetId::new(0),
+        attributes: vec![AttributeDeclaration {
+            id: AttributeId::new(0),
+            base: 12.0,
+            meta: false,
+        }],
+        rules: Rc::new(Plain),
+    };
+    let owner = world
+        .spawn(&EntitySetup {
+            sets: vec![set.into()],
+            ..EntitySetup::default()
+        })
+        .ok()?;
+    let mut builder = CatalogBuilder::new();
+    builder
+        .add(ItemPrototype {
+            size: (1, 1),
+            mass: Mass(1),
+            max_stack: 1,
+            slots: SlotSet::default(),
+            fills: 0,
+            state: StateSchema::none(),
+        })
+        .ok()?;
+    let bag = Inventory::new(
+        Rc::new(builder.build()),
+        Rules {
+            grid: Some(Grid {
+                width: 1,
+                height: 1,
+                may_turn: false,
+            }),
+            capacity: None,
+            max_items: 1,
+        },
+    )?;
+    let mut book = BookBuilder::new();
+    book.add(quest(Vec::new())).ok()?;
+    book.add(quest(vec![quest_core::Condition::Quest(
+        quest_core::QuestId(0),
+    )]))
+    .ok()?;
+    let log = QuestLog::new(Rc::new(book.build().ok()?));
+    Some(Rig {
+        world,
+        owner,
+        keys,
+        bag,
+        log,
+    })
+}
+
+#[test]
+fn actions_respect_the_gates() {
+    let Some(mut rig) = rig() else {
+        panic!("rig");
+    };
+    let mut stage = Stage {
+        world: &mut rig.world,
+        owner: rig.owner,
+        keys: &rig.keys,
+        inventory: Some(&mut rig.bag),
+        quests: Some(&mut rig.log),
+    };
+    assert_eq!(stage.perform(Action::AddTag(0)), Ok(()));
+    // The entity has room for one tag: the second is refused by the core.
+    assert_eq!(stage.perform(Action::AddTag(1)), Err(Refusal::Refused));
+    assert_eq!(stage.perform(Action::AddTag(9)), Err(Refusal::Unmapped));
+    assert_eq!(
+        stage.perform(Action::ActivateAbility(0)),
+        Err(Refusal::Unmapped)
+    );
+    assert_eq!(stage.perform(Action::GiveItem { key: 0, count: 1 }), Ok(()));
+    // The bag has one place: a second item is refused and the bag stays as it was.
+    assert_eq!(
+        stage.perform(Action::GiveItem { key: 0, count: 1 }),
+        Err(Refusal::Inventory(InventoryError::Full))
+    );
+    assert_eq!(
+        stage.perform(Action::TakeItem { key: 0, count: 2 }),
+        Err(Refusal::Inventory(InventoryError::NotEnough))
+    );
+    // A quest that is still locked cannot be started by a dialogue.
+    assert_eq!(stage.perform(Action::StartQuest(1)), Err(Refusal::Refused));
+    assert_eq!(stage.perform(Action::StartQuest(0)), Ok(()));
+    assert_eq!(stage.perform(Action::QuestEvent(7)), Ok(()));
+    assert_eq!(rig.bag.count_of(inventory_core::ItemProtoId(0)), 1);
+    assert_eq!(
+        rig.log.state(quest_core::QuestId(0)),
+        Some(QuestState::Active)
+    );
+    assert!(rig.log.ready(quest_core::QuestId(0)));
+}
+
+#[test]
+fn reads_see_the_other_systems_without_changing_them() {
+    let Some(mut rig) = rig() else {
+        panic!("rig");
+    };
+    rig.world.add_tag(rig.owner, rig.keys.tags[0]);
+    let reads = Reads {
+        world: &rig.world,
+        owner: rig.owner,
+        keys: &rig.keys,
+        inventory: Some(&rig.bag),
+        quests: Some(&rig.log),
+    };
+    assert!(reads.has_tag(0) && !reads.has_tag(1) && !reads.has_tag(40));
+    assert_eq!(reads.attribute(0), 12.0);
+    assert_eq!(reads.item_count(0), 0);
+    assert_eq!(reads.quest_state(0), QuestState::Available as u8);
+    assert_eq!(reads.quest_state(1), QuestState::Locked as u8);
+}

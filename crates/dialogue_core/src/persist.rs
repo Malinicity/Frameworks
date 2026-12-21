@@ -1,0 +1,263 @@
+//! Byte snapshots: the memory a player carries, and a conversation under way.
+
+use crate::ids::{ActorId, DialogueId, SpeakerId, StateId};
+use crate::run::Library;
+use crate::session::{
+    Entry, HISTORY, MAX_ACTORS, MAX_DEPTH, MAX_LOCALS, MAX_TEXT_BYTES, MAX_TEXTS, Memory, Seen,
+    Session,
+};
+use crate::value::Value;
+use snapshot::{Reader, SnapshotError, Writer};
+
+const MEMORY: u32 = u32::from_le_bytes(*b"DLM1");
+const SESSION: u32 = u32::from_le_bytes(*b"DLS1");
+const VERSION: u16 = 1;
+const SESSION_LIMIT: usize = 64 * 1024;
+
+/// Why a conversation could not be taken back.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RestoreError {
+    Snapshot(SnapshotError),
+    /// The dialogue is not in the library.
+    Unknown(DialogueId),
+    /// The dialogue changed since the save: resuming would land in the wrong place.
+    Changed(DialogueId),
+}
+
+impl From<SnapshotError> for RestoreError {
+    fn from(error: SnapshotError) -> Self {
+        Self::Snapshot(error)
+    }
+}
+
+fn put_value(writer: &mut Writer, value: Option<Value>) {
+    match value {
+        None => writer.u8(0),
+        Some(Value::Bool(flag)) => {
+            writer.u8(1);
+            writer.bool(flag);
+        }
+        Some(Value::Int(number)) => {
+            writer.u8(2);
+            writer.i64(number);
+        }
+        Some(Value::Float(number)) => {
+            writer.u8(3);
+            writer.u64(number.to_bits());
+        }
+        Some(Value::Choice(number)) => {
+            writer.u8(4);
+            writer.u16(number);
+        }
+        Some(Value::Text(place)) => {
+            writer.u8(5);
+            writer.u8(place);
+        }
+    }
+}
+
+fn read_value(reader: &mut Reader<'_>) -> Result<Option<Value>, SnapshotError> {
+    Ok(match reader.u8()? {
+        0 => None,
+        1 => Some(Value::Bool(reader.bool()?)),
+        2 => Some(Value::Int(reader.i64()?)),
+        3 => {
+            let number = f64::from_bits(reader.u64()?);
+            if !number.is_finite() {
+                return Err(SnapshotError::Invalid);
+            }
+            Some(Value::Float(number))
+        }
+        4 => Some(Value::Choice(reader.u16()?)),
+        5 => Some(Value::Text(reader.u8()?)),
+        _ => return Err(SnapshotError::Invalid),
+    })
+}
+
+impl Memory {
+    #[must_use]
+    pub fn snapshot_limit(&self) -> usize {
+        64 + self.vars.len() * 10 + self.visited.len() * 8
+    }
+
+    pub fn to_bytes(&self) -> Result<Vec<u8>, SnapshotError> {
+        let mut writer = Writer::new(MEMORY, VERSION);
+        writer.u32(u32::try_from(self.vars.len()).map_err(|_| SnapshotError::TooLarge)?);
+        for value in &self.vars {
+            put_value(&mut writer, *value);
+        }
+        writer.u32(u32::try_from(self.visited.len()).map_err(|_| SnapshotError::TooLarge)?);
+        for word in &self.visited {
+            writer.u64(*word);
+        }
+        writer.finish()
+    }
+
+    /// Reads a snapshot into this memory, which must have the same shape; it
+    /// is untouched when the record is refused.
+    pub fn restore(&mut self, bytes: &[u8]) -> Result<(), SnapshotError> {
+        let mut reader = Reader::open(bytes, MEMORY, VERSION, self.snapshot_limit())?;
+        if reader.u32()? as usize != self.vars.len() {
+            return Err(SnapshotError::Invalid);
+        }
+        let mut vars = Vec::with_capacity(self.vars.len());
+        for _ in 0..self.vars.len() {
+            let value = read_value(&mut reader)?;
+            if matches!(value, Some(Value::Text(_))) {
+                return Err(SnapshotError::Invalid);
+            }
+            vars.push(value);
+        }
+        if reader.u32()? as usize != self.visited.len() {
+            return Err(SnapshotError::Invalid);
+        }
+        let mut visited = Vec::with_capacity(self.visited.len());
+        for _ in 0..self.visited.len() {
+            visited.push(reader.u64()?);
+        }
+        reader.end()?;
+        self.vars = vars;
+        self.visited = visited;
+        Ok(())
+    }
+}
+
+impl Session {
+    /// The conversation as it stands, tagged with the content of every
+    /// dialogue it is inside of.
+    pub fn to_bytes(&self, library: &dyn Library) -> Result<Vec<u8>, RestoreError> {
+        let hash = |id: DialogueId| {
+            library
+                .script(id)
+                .map(|script| script.hash())
+                .ok_or(RestoreError::Unknown(id))
+        };
+        let mut writer = Writer::new(SESSION, VERSION);
+        writer.u32(self.dialogue.0);
+        writer.u64(hash(self.dialogue)?);
+        writer.u32(self.state.0);
+        writer.u8(self.depth);
+        for frame in self.stack.iter().take(usize::from(self.depth)) {
+            let (dialogue, state) = frame.ok_or(SnapshotError::Invalid)?;
+            writer.u32(dialogue.0);
+            writer.u64(hash(dialogue)?);
+            writer.u32(state.0);
+        }
+        for value in self.locals {
+            put_value(&mut writer, value);
+        }
+        writer.u8(u8::try_from(self.texts.len()).map_err(|_| SnapshotError::TooLarge)?);
+        for text in &self.texts {
+            writer.bytes(text.as_bytes())?;
+        }
+        for actor in self.actors {
+            writer.bool(actor.is_some());
+            writer.u32(actor.map_or(0, |actor| actor.0));
+        }
+        writer.u16(u16::try_from(self.recorded).map_err(|_| SnapshotError::TooLarge)?);
+        for entry in self.history() {
+            writer.u32(entry.dialogue.0);
+            writer.u32(entry.state.0);
+            match entry.seen {
+                Seen::Line(speaker) => {
+                    writer.u8(0);
+                    writer.u32(u32::from(speaker.0));
+                }
+                Seen::Choice(index) => {
+                    writer.u8(1);
+                    writer.u32(u32::from(index));
+                }
+            }
+        }
+        writer.bool(self.offered.is_some());
+        if let Some(mask) = self.offered {
+            writer.u16(mask);
+        } else {
+            writer.u16(0);
+        }
+        writer.bool(self.ended);
+        Ok(writer.finish()?)
+    }
+
+    /// A conversation from a snapshot, refused if any dialogue it is inside
+    /// of has changed since.
+    pub fn from_bytes(library: &dyn Library, bytes: &[u8]) -> Result<Self, RestoreError> {
+        let mut reader = Reader::open(bytes, SESSION, VERSION, SESSION_LIMIT)?;
+        let checked = |id: DialogueId, hash: u64| match library.script(id) {
+            None => Err(RestoreError::Unknown(id)),
+            Some(script) if script.hash() != hash => Err(RestoreError::Changed(id)),
+            Some(_) => Ok(()),
+        };
+        let dialogue = DialogueId(reader.u32()?);
+        checked(dialogue, reader.u64()?)?;
+        let mut session = Self::new(dialogue, StateId(reader.u32()?));
+        session.depth = reader.u8()?;
+        if usize::from(session.depth) > MAX_DEPTH {
+            return Err(SnapshotError::Invalid.into());
+        }
+        for at in 0..usize::from(session.depth) {
+            let frame = DialogueId(reader.u32()?);
+            checked(frame, reader.u64()?)?;
+            if let Some(slot) = session.stack.get_mut(at) {
+                *slot = Some((frame, StateId(reader.u32()?)));
+            }
+        }
+        for at in 0..MAX_LOCALS {
+            if let Some(slot) = session.locals.get_mut(at) {
+                *slot = read_value(&mut reader)?;
+            }
+        }
+        let texts = usize::from(reader.u8()?);
+        if texts > MAX_TEXTS {
+            return Err(SnapshotError::Invalid.into());
+        }
+        for _ in 0..texts {
+            let text = std::str::from_utf8(reader.bytes(MAX_TEXT_BYTES)?)
+                .map_err(|_| SnapshotError::Invalid)?;
+            session.texts.push(text.to_owned());
+        }
+        for role in 0..MAX_ACTORS {
+            let present = reader.bool()?;
+            let actor = reader.u32()?;
+            if let Some(slot) = session.actors.get_mut(role) {
+                *slot = present.then_some(ActorId(actor));
+            }
+        }
+        let recorded = usize::from(reader.u16()?);
+        if recorded > HISTORY {
+            return Err(SnapshotError::Invalid.into());
+        }
+        for _ in 0..recorded {
+            let (dialogue, state) = (DialogueId(reader.u32()?), StateId(reader.u32()?));
+            let (kind, payload) = (reader.u8()?, reader.u32()?);
+            let seen = match kind {
+                0 => Seen::Line(SpeakerId(
+                    u16::try_from(payload).map_err(|_| SnapshotError::Invalid)?,
+                )),
+                1 => Seen::Choice(u8::try_from(payload).map_err(|_| SnapshotError::Invalid)?),
+                _ => return Err(SnapshotError::Invalid.into()),
+            };
+            let held = session.dialogue;
+            let at = session.state;
+            session.dialogue = dialogue;
+            session.state = state;
+            session.remember(seen);
+            session.dialogue = held;
+            session.state = at;
+        }
+        let offered = reader.bool()?;
+        let mask = reader.u16()?;
+        session.offered = offered.then_some(mask);
+        session.ended = reader.bool()?;
+        reader.end()?;
+        Ok(session)
+    }
+}
+
+impl Entry {
+    /// What this entry says, for a log shown to the player.
+    #[must_use]
+    pub fn seen(&self) -> Seen {
+        self.seen
+    }
+}

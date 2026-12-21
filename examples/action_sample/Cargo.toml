@@ -1,0 +1,25 @@
+[package]
+name = "action_sample"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# A game's own native library: it links GAS_Core and its adapter, declares the
+# rules in code and registers the one node that tells the story.
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+gas_core = { path = "../../crates/gas_core" }
+gas_godot = { path = "../../crates/gas_godot" }
+rpg_godot = { path = "../../crates/rpg_godot" }
+dialogue_core = { path = "../../crates/dialogue_core", features = ["quest"] }
+inventory_core = { path = "../../crates/inventory_core", features = ["gas"] }
+quest_core = { path = "../../crates/quest_core", features = ["inventory"] }
+godot.workspace = true
+
+[lints]
+workspace = true

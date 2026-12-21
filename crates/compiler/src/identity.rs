@@ -90,6 +90,11 @@ impl Generated {
             hash.blob(file.path.as_bytes());
             hash.blob(file.text.as_bytes());
         }
+        hash.number(self.cores.len() as u128);
+        for file in &self.cores {
+            hash.blob(file.path.as_bytes());
+            hash.blob(file.text.as_bytes());
+        }
         hash.number(self.map.sites.len() as u128);
         for (_, held) in self.map.sites.iter() {
             origin(&mut hash, held);

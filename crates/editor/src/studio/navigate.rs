@@ -33,6 +33,8 @@ pub enum Nav {
     Uses(SymbolId),
     /// What the project depends on, with the uses of each.
     Depends,
+    /// What the project declares for the game rules: attributes, tags, effects.
+    Rules,
     /// Give what is inspected the name that was typed, in the whole project.
     Rename,
     Marks,
@@ -77,6 +79,7 @@ pub enum Go {
     Forward,
     FindAll,
     Depends,
+    Rules,
     Marks,
     /// Put a bookmark on the selected node, or at a place.
     Mark(Option<Position>),
@@ -117,6 +120,7 @@ impl From<Go> for Nav {
             Go::Forward => Self::Forward,
             Go::FindAll => Self::FindAll,
             Go::Depends => Self::Depends,
+            Go::Rules => Self::Rules,
             Go::Marks => Self::Marks,
             Go::Mark(at) => Self::Mark(Marking::Add(at)),
             Go::Isolate => Self::Isolate,
@@ -186,6 +190,14 @@ impl Studio {
             Nav::Depends => {
                 let focus = self.show_search();
                 Task::batch([self.consult(Wish::Depends), focus])
+            }
+            Nav::Rules => {
+                let hits = self
+                    .sources()
+                    .flat_map(|(_, _, authoring)| compiler::browse(authoring.symbols()))
+                    .map(|label| Hit { label, place: None })
+                    .collect();
+                self.show_rows(String::from("What the game rules declare"), hits)
             }
             Nav::Marks => {
                 let focus = self.show_search();

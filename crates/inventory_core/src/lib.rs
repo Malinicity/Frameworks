@@ -1,0 +1,18 @@
+//! Items, stacks, grids, weight and equipment, independent of any engine.
+//!
+//! Every operation either happens whole or leaves the inventory as it was, and
+//! says why it refused with a typed reason.
+#![forbid(unsafe_code)]
+
+pub mod catalog;
+pub mod error;
+pub mod ids;
+pub mod inventory;
+
+#[cfg(feature = "gas")]
+pub mod equipment;
+
+pub use catalog::{Catalog, CatalogBuilder, CatalogError, ItemPrototype, MAX_STATE, StateSchema};
+pub use error::InventoryError;
+pub use ids::{ItemId, ItemProtoId, Mass, SlotId, SlotSet};
+pub use inventory::{Grid, Inventory, Item, Need, Offer, Placement, Rules};

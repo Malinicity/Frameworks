@@ -1,0 +1,17 @@
+//! One test binary for the whole core, with one module per area.
+
+mod abilities;
+mod attributes;
+mod cues;
+mod entity;
+mod identity;
+mod library;
+mod magnitudes;
+mod net;
+mod observe;
+mod signals;
+mod tag_counts;
+mod tags;
+mod targeting;
+mod values;
+mod world;

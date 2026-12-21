@@ -1,0 +1,15 @@
+apply_instant n=10 p50=300ns p95=310ns p99=5640ns limit=20000 ok
+apply_and_remove_duration_effect n=10 p50=460ns p95=480ns p99=1480ns limit=40000 ok
+tag_add_read_remove n=10 p50=180ns p95=210ns p99=560ns limit=6000 ok
+advance_periodic n=10 p50=180ns p95=190ns p99=590ns limit=5000 ok
+grant_and_retire n=10 p50=120ns p95=210ns p99=1270ns limit=40000 ok
+apply_instant n=100 p50=247ns p95=295ns p99=1274ns limit=20000 ok
+apply_and_remove_duration_effect n=100 p50=478ns p95=656ns p99=1470ns limit=40000 ok
+tag_add_read_remove n=100 p50=167ns p95=193ns p99=318ns limit=6000 ok
+advance_periodic n=100 p50=183ns p95=186ns p99=189ns limit=5000 ok
+grant_and_retire n=100 p50=141ns p95=154ns p99=273ns limit=40000 ok
+apply_instant n=1000 p50=246ns p95=341ns p99=377ns limit=20000 ok
+apply_and_remove_duration_effect n=1000 p50=518ns p95=634ns p99=765ns limit=40000 ok
+tag_add_read_remove n=1000 p50=175ns p95=260ns p99=273ns limit=6000 ok
+advance_periodic n=1000 p50=194ns p95=296ns p99=306ns limit=5000 ok
+grant_and_retire n=1000 p50=134ns p95=233ns p99=242ns limit=40000 ok

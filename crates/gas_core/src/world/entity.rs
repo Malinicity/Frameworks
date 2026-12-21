@@ -1,0 +1,200 @@
+//! What a world holds for one entity, and what it takes to make one.
+
+use super::ability::Abilities;
+use super::command::Commands;
+use super::cues::ActiveCue;
+use super::{ActorInfo, Listener, TagRelationship};
+use crate::attributes::{AttributeError, Attributes, Profile, SetDefinition, SetId};
+use crate::effects::{ActiveEffect, ExecuteRules};
+use crate::identity::{AttributeId, EffectHandle, EntityId, Handles};
+use crate::tags::{TagCounts, TagId};
+use std::rc::Rc;
+
+/// Capacities declared up front. Going past one is a refusal that changes
+/// nothing.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    pub entities: u32,
+    /// Different tags one entity holds.
+    pub tags: u32,
+    pub attributes: u16,
+    /// Modifiers of all the active effects of one entity.
+    pub modifiers: u16,
+    pub effects: u16,
+    /// Abilities one entity is granted.
+    pub abilities: u16,
+    /// Runs one ability may have at once.
+    pub instances: u16,
+    /// Tasks one entity waits on at once.
+    pub tasks: u16,
+    /// Commands queued for one entity.
+    pub commands: u16,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            entities: 256,
+            tags: 128,
+            attributes: 64,
+            modifiers: 512,
+            effects: 256,
+            abilities: 128,
+            instances: 4,
+            tasks: 64,
+            commands: 1024,
+        }
+    }
+}
+
+/// A set an entity takes, with what it says about executions.
+#[derive(Clone, Debug)]
+pub struct SetSetup {
+    pub definition: SetDefinition,
+    pub execute: Option<Rc<dyn ExecuteRules>>,
+}
+
+impl From<SetDefinition> for SetSetup {
+    fn from(definition: SetDefinition) -> Self {
+        Self {
+            definition,
+            execute: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct EntitySetup {
+    pub sets: Vec<SetSetup>,
+    pub tags: Vec<TagId>,
+    pub profile: Profile,
+    pub suppress_ability_grants: bool,
+    /// Input slots whose release says yes or no to the tasks that ask.
+    pub confirm_input: Option<u32>,
+    pub cancel_input: Option<u32>,
+    /// How abilities of this entity block, cancel and require by tag.
+    pub relationships: Rc<[TagRelationship]>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpawnError {
+    /// The world holds as many entities as were declared.
+    Full,
+    /// The sets or the tags do not fit the declared capacities.
+    Capacity,
+    /// A base value is not a number.
+    NotFinite(AttributeId),
+    /// The values could not be composed as declared.
+    Unsettled(AttributeError),
+}
+
+/// The clocks of one entity and its share of the catch-up budget.
+#[derive(Debug, Default)]
+pub(super) struct Schedule {
+    pub advancing: bool,
+    pub rotation: usize,
+    /// Ticks still payable in this update.
+    pub remaining: u32,
+    pub debt: u64,
+    pub paid: u32,
+    pub seen: Option<u64>,
+    pub reserved: u32,
+    pub claimed: Option<u32>,
+}
+
+/// Whether requirements have to be judged again, and for what.
+#[derive(Debug, Default)]
+pub(super) struct Reevaluation {
+    /// Mutations in progress; judging waits until none is.
+    pub depth: u32,
+    pub running: bool,
+    pub dirty: bool,
+    pub all: bool,
+    pub tags: Vec<TagId>,
+}
+
+pub(super) struct Entity {
+    pub tags: TagCounts,
+    pub attributes: Attributes,
+    pub rules: Vec<(SetId, Rc<dyn ExecuteRules>)>,
+    /// In the order they arrived.
+    pub effects: Vec<ActiveEffect>,
+    pub handles: Handles,
+    /// Moves on every cleanup, so that work begun before one stops.
+    pub epoch: u64,
+    pub orders: u64,
+    pub cleaning: bool,
+    pub listeners: Vec<(u64, Rc<dyn Listener>)>,
+    pub reevaluation: Reevaluation,
+    pub schedule: Schedule,
+    /// How deep live magnitudes are settling each other.
+    pub live_depth: u32,
+    pub abilities: Abilities,
+    pub commands: Commands,
+    pub cues: Vec<ActiveCue>,
+    pub cues_suppressed: bool,
+    pub actor: ActorInfo,
+    pub suppress_grants: bool,
+    pub confirm_input: Option<u32>,
+    pub cancel_input: Option<u32>,
+    pub resetting: bool,
+    /// Disposed while it was being reset.
+    pub leaving: bool,
+}
+
+impl Entity {
+    pub fn new(id: EntityId, limits: &Limits) -> Self {
+        let effects = usize::from(limits.effects);
+        Self {
+            tags: TagCounts::with_capacity(limits.tags as usize),
+            attributes: Attributes::with_capacity(
+                usize::from(limits.attributes),
+                usize::from(limits.modifiers),
+            ),
+            rules: Vec::new(),
+            effects: Vec::with_capacity(effects),
+            handles: Handles::new(id),
+            epoch: 0,
+            orders: 0,
+            cleaning: false,
+            listeners: Vec::new(),
+            reevaluation: Reevaluation::default(),
+            schedule: Schedule::default(),
+            live_depth: 0,
+            abilities: Abilities::with_capacity(usize::from(limits.abilities)),
+            commands: Commands::default(),
+            cues: Vec::new(),
+            cues_suppressed: false,
+            actor: ActorInfo::default(),
+            suppress_grants: false,
+            confirm_input: None,
+            cancel_input: None,
+            resetting: false,
+            leaving: false,
+        }
+    }
+
+    pub fn position(&self, handle: EffectHandle) -> Option<usize> {
+        self.effects
+            .iter()
+            .position(|active| active.handle() == Some(handle))
+    }
+
+    pub fn effect(&self, handle: EffectHandle) -> Option<&ActiveEffect> {
+        self.effects.get(self.position(handle)?)
+    }
+
+    pub fn effect_mut(&mut self, handle: EffectHandle) -> Option<&mut ActiveEffect> {
+        let index = self.position(handle)?;
+        self.effects.get_mut(index)
+    }
+
+    /// Modifiers of every active effect, attached or not, so that
+    /// reattaching one never runs out of room.
+    pub fn modifiers_held(&self) -> usize {
+        self.effects
+            .iter()
+            .map(|active| active.contributions().len())
+            .sum()
+    }
+}

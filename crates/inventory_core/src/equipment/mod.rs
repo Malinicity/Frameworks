@@ -1,0 +1,10 @@
+//! Wearing items: what an item gives its owner in `gas_core`, and the
+//! receipt that takes exactly that away again.
+
+mod grants;
+mod kit;
+mod wear;
+
+pub use grants::{Bundle, Grants};
+pub use kit::{Consume, Kit, Kits};
+pub use wear::{EquipError, Equipment, Worn};

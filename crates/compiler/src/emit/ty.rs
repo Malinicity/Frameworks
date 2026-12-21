@@ -79,7 +79,7 @@ pub(super) fn text(value: &str) -> String {
 }
 
 /// `value` as a literal of Rust.
-pub(super) fn quoted(value: &str) -> String {
+pub(crate) fn quoted(value: &str) -> String {
     let mut out = String::from("\"");
     for character in value.chars() {
         out.extend(character.escape_default());

@@ -171,3 +171,67 @@ fn straightening_levels_the_wire_into_each_node() -> Result<(), GraphError> {
     assert_eq!(held.position().y(), 40);
     Ok(())
 }
+
+fn join(
+    session: &mut Session,
+    (from, output): (NodeId, usize),
+    (to, input): (NodeId, usize),
+) -> Outcome {
+    let graph = session.graph();
+    let source = graph.node(from).ok_or(GraphError::MissingNode)?;
+    let target = graph.node(to).ok_or(GraphError::MissingNode)?;
+    let from = Endpoint {
+        node: from,
+        pin: source
+            .outputs()
+            .get(output)
+            .ok_or(GraphError::InvalidPin)?
+            .pin,
+    };
+    let to = Endpoint {
+        node: to,
+        pin: target
+            .inputs()
+            .get(input)
+            .ok_or(GraphError::InvalidPin)?
+            .pin,
+    };
+    session.apply(session.revision(), Edit::Connect(from, to))?;
+    Ok(())
+}
+
+#[test]
+fn the_execution_chain_stays_in_one_row_with_the_node_that_starts_it() -> Outcome {
+    let mut session = Session::new(8, 16)?;
+    let mut add = |kind, x, y| {
+        session
+            .apply(session.revision(), Edit::Add(kind, Position::new(x, y)))?
+            .ok_or(GraphError::MissingNode)
+    };
+    let damage = add(Kind::Damage, 300, 400)?;
+    let health = add(Kind::Health, 10, 700)?;
+    let subtract = add(Kind::Subtract, 20, 10)?;
+    let set = add(Kind::SetHealth, 0, 600)?;
+    let branch = add(Kind::Branch, 700, 20)?;
+    // Execution leaves Damage as its first output, the amount as its second.
+    join(&mut session, (damage, 0), (set, 0))?;
+    join(&mut session, (health, 0), (subtract, 0))?;
+    join(&mut session, (damage, 1), (subtract, 1))?;
+    join(&mut session, (subtract, 0), (set, 1))?;
+    join(&mut session, (set, 0), (branch, 0))?;
+    let nodes = [damage, health, subtract, set, branch];
+    let moves = arrange(session.graph(), &nodes, Arrangement::Auto)?;
+    session.move_nodes(session.revision(), moves)?;
+    let level = |from, to| -> Result<f32, GraphError> {
+        let link = session
+            .graph()
+            .edges()
+            .find(|link| link.from.node == from && link.to.node == to)
+            .ok_or(GraphError::MissingNode)?;
+        let (shape, _, _) = WireShape::resolve(session.graph(), link)?;
+        Ok(shape.to.y - shape.from.y)
+    };
+    assert_eq!(level(damage, set)?, 0.0, "execution runs straight on");
+    assert_eq!(level(set, branch)?, 0.0, "and keeps running straight");
+    Ok(())
+}

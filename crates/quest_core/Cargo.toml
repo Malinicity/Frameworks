@@ -1,0 +1,24 @@
+[package]
+name = "quest_core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# Hearing gameplay events and tag counts, and delivering rewards, through `gas_core`.
+gas = ["dep:gas_core"]
+# Item counts as levels, and item rewards, through `inventory_core`.
+inventory = ["gas", "dep:inventory_core"]
+
+[dependencies]
+gas_core = { path = "../gas_core", optional = true }
+inventory_core = { path = "../inventory_core", optional = true, features = ["gas"] }
+snapshot = { path = "../snapshot" }
+
+[dev-dependencies]
+allocation-counter = "=0.8.1"
+
+[lints]
+workspace = true

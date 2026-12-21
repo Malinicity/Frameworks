@@ -1,0 +1,329 @@
+//! A dialogue is a list of beats that lead to each other: kept, checked and
+//! changed whole, like the other contents.
+
+use super::support::{Fixture, Made, Outcome};
+use visual::authoring::Refactor;
+use visual::document::{decode, encode};
+use visual::graph::SymbolId;
+use visual::semantic::{Act, Answer, Beat, Check, Dialogue, Held, Offer, Part, Then};
+
+fn smith() -> Dialogue {
+    let say = |speaker, text: &str, then| Beat::Say {
+        speaker,
+        text: text.into(),
+        then,
+    };
+    let offer = |text: &str, shown, usable, then| Offer {
+        text: text.into(),
+        disabled: Some("Not now.".into()),
+        shown,
+        usable,
+        then,
+    };
+    Dialogue {
+        beats: vec![
+            say(1, "Welcome to the forge.", Then::Beat(1)),
+            Beat::Offer {
+                options: vec![
+                    offer(
+                        "Trade.",
+                        Check::Always,
+                        Check::Item {
+                            key: 0,
+                            at_least: 2,
+                        },
+                        Then::Beat(2),
+                    ),
+                    offer("Goodbye.", Check::Always, Check::Always, Then::End),
+                ],
+            },
+            Beat::Do {
+                act: Act::TakeItem { key: 0, count: 2 },
+                then: Then::Beat(3),
+            },
+            Beat::Do {
+                act: Act::GiveItem { key: 2, count: 1 },
+                then: Then::Beat(4),
+            },
+            say(1, "A fair trade.", Then::End),
+        ],
+    }
+}
+
+fn kept(fixture: &mut Fixture, what: Dialogue) -> Made<SymbolId> {
+    let id = fixture.declare(&Refactor::CreateDialogue)?;
+    let what = Box::new(Held::Dialogue(what));
+    fixture.plan_commit(&Refactor::SetContent { id, what })?;
+    Ok(id)
+}
+
+#[test]
+fn a_dialogue_is_kept_changed_and_undone_whole() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let id = kept(&mut fixture, smith())?;
+    let symbols = fixture.authoring.symbols();
+    let held = symbols.content(id).and_then(|held| held.dialogue());
+    assert_eq!(held, Some(&smith()));
+    fixture.undo()?;
+    let symbols = fixture.authoring.symbols();
+    let empty = symbols.content(id).and_then(|held| held.dialogue());
+    assert_eq!(empty.map(|held| held.beats.len()), Some(0));
+    Ok(())
+}
+
+#[test]
+fn a_dialogue_survives_encoding_unchanged() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    kept(&mut fixture, smith())?;
+    let data = fixture.authoring.snapshot().map_err(|e| e.message())?;
+    let text = encode(&data).map_err(|_| "the document did not encode")?;
+    let again = decode(&text).map_err(|_| "the document did not decode")?;
+    assert_eq!(again, data);
+    assert_eq!(encode(&again).map_err(|_| "it did not encode again")?, text);
+    Ok(())
+}
+
+#[test]
+fn a_dialogue_that_cannot_be_run_is_refused_and_changes_nothing() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let id = kept(&mut fixture, smith())?;
+    let before = fixture.authoring.symbols().clone();
+    let mut wrong = Vec::new();
+    let mut lost = smith();
+    lost.beats[0] = Beat::Say {
+        speaker: 1,
+        text: "Hi".into(),
+        then: Then::Beat(9),
+    };
+    wrong.push(lost);
+    let mut empty = smith();
+    empty.beats[1] = Beat::Offer {
+        options: Vec::new(),
+    };
+    wrong.push(empty);
+    let mut silent = smith();
+    silent.beats[0] = Beat::Say {
+        speaker: 1,
+        text: "".into(),
+        then: Then::End,
+    };
+    wrong.push(silent);
+    let mut spare = smith();
+    spare.beats[2] = Beat::Ask {
+        into: 200,
+        then: Then::End,
+    };
+    wrong.push(spare);
+    let mut huge = smith();
+    huge.beats[3] = Beat::Do {
+        act: Act::GiveItem { key: 2, count: 0 },
+        then: Then::End,
+    };
+    wrong.push(huge);
+    for what in wrong {
+        let what = Box::new(Held::Dialogue(what));
+        let refused = fixture.plan(&Refactor::SetContent { id, what });
+        assert!(refused.is_err());
+    }
+    assert_eq!(*fixture.authoring.symbols(), before);
+    Ok(())
+}
+
+#[test]
+fn removing_a_beat_sends_what_led_to_it_to_the_end_and_renumbers_the_rest() -> Outcome {
+    let mut held = smith();
+    held.remove(2);
+    assert_eq!(held.beats.len(), 4);
+    let Some(Beat::Offer { options }) = held.beats.get(1) else {
+        return Err("no offer".into());
+    };
+    assert_eq!(options.first().map(|offer| offer.then), Some(Then::End));
+    assert_eq!(
+        held.beats.get(2),
+        Some(&Beat::Do {
+            act: Act::GiveItem { key: 2, count: 1 },
+            then: Then::Beat(3)
+        })
+    );
+    assert_eq!(held.admit(), Ok(()));
+    Ok(())
+}
+
+#[test]
+fn a_beat_says_its_fields_and_takes_them_back_typed() -> Outcome {
+    let mut held = smith();
+    let line = held.beats.get_mut(0).ok_or("no beat")?;
+    let shown: Vec<_> = line
+        .fields()
+        .iter()
+        .map(|f| (f.label, f.value.clone()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("Speaker", "1".into()),
+            ("Text", "Welcome to the forge.".into()),
+            ("Then", "1".into())
+        ]
+    );
+    line.set(Part::Text, "Hello.")?;
+    line.set(Part::Then, "end")?;
+    assert_eq!(
+        *line,
+        Beat::Say {
+            speaker: 1,
+            text: "Hello.".into(),
+            then: Then::End
+        }
+    );
+    assert!(line.set(Part::Speaker, "many").is_err());
+    assert!(line.set(Part::Then, "").is_err());
+    let act = held.beats.get_mut(2).ok_or("no beat")?;
+    act.set(Part::Act, "give")?;
+    act.set(Part::Count, "3")?;
+    assert_eq!(
+        *act,
+        Beat::Do {
+            act: Act::GiveItem { key: 0, count: 3 },
+            then: Then::Beat(3)
+        }
+    );
+    act.set(Part::Act, "start")?;
+    assert_eq!(
+        *act,
+        Beat::Do {
+            act: Act::StartQuest(0),
+            then: Then::Beat(3)
+        }
+    );
+    let offer = held.beats.get_mut(1).ok_or("no beat")?;
+    offer.set(Part::Answer(0, Answer::Usable), "quest")?;
+    offer.set(Part::Answer(0, Answer::UsableValue), "2")?;
+    let Beat::Offer { options } = offer else {
+        return Err("no offer".into());
+    };
+    assert_eq!(
+        options.first().map(|o| o.usable),
+        Some(Check::Quest { key: 0, state: 2 })
+    );
+    Ok(())
+}
+
+#[test]
+fn a_quest_condition_is_named_by_the_state_it_waits_for() -> Outcome {
+    let mut held = smith();
+    let offer = held.beats.get_mut(1).ok_or("no beat")?;
+    offer.set(Part::Answer(0, Answer::Usable), "quest")?;
+    offer.set(Part::Answer(0, Answer::UsableValue), "active")?;
+    let Beat::Offer { options } = &*offer else {
+        return Err("no offer".into());
+    };
+    assert_eq!(
+        options.first().map(|o| o.usable),
+        Some(Check::Quest { key: 0, state: 2 })
+    );
+    let fields = offer.fields();
+    let state = fields
+        .iter()
+        .find(|f| f.label == "State")
+        .ok_or("the state is not named")?;
+    assert_eq!(state.value, "active");
+    assert!(state.choices.contains(&"completed"));
+    assert!(
+        offer
+            .set(Part::Answer(0, Answer::UsableValue), "asleep")
+            .is_err()
+    );
+    Ok(())
+}
+
+fn pause() -> Dialogue {
+    Dialogue {
+        beats: vec![
+            Beat::Wait {
+                millis: 1500,
+                then: Then::Beat(1),
+            },
+            Beat::Say {
+                speaker: 1,
+                text: "Back.".into(),
+                then: Then::End,
+            },
+        ],
+    }
+}
+
+#[test]
+fn a_wait_survives_encoding_and_is_edited_like_any_beat() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    kept(&mut fixture, pause())?;
+    let data = fixture.authoring.snapshot().map_err(|e| e.message())?;
+    let text = encode(&data).map_err(|_| "the document did not encode")?;
+    assert_eq!(decode(&text).map_err(|_| "it did not decode")?, data);
+    let mut held = pause();
+    let wait = held.beats.first_mut().ok_or("no beat")?;
+    wait.set(Part::Millis, "250")?;
+    assert_eq!(
+        wait.fields().first().map(|field| field.value.as_str()),
+        Some("250")
+    );
+    assert!(wait.set(Part::Millis, "0").is_err());
+    assert!(wait.set(Part::Millis, "3600001").is_err());
+    assert_eq!(held.add("wait"), Some(2));
+    assert!(held.admit().is_ok());
+    Ok(())
+}
+
+#[test]
+fn a_call_survives_encoding_and_names_its_dialogue_by_number() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let held = Dialogue {
+        beats: vec![Beat::Call {
+            dialogue: Some(SymbolId::new(1)),
+            then: Then::End,
+        }],
+    };
+    kept(&mut fixture, held.clone())?;
+    let data = fixture.authoring.snapshot().map_err(|e| e.message())?;
+    let text = encode(&data).map_err(|_| "the document did not encode")?;
+    assert_eq!(decode(&text).map_err(|_| "it did not decode")?, data);
+    let mut beat = held.beats.first().cloned().ok_or("no beat")?;
+    beat.set(Part::Target, "3")?;
+    assert_eq!(
+        beat.fields().first().map(|field| field.value.as_str()),
+        Some("3")
+    );
+    assert!(beat.set(Part::Target, "x").is_err());
+    beat.set(Part::Target, "")?;
+    assert_eq!(
+        beat,
+        Beat::Call {
+            dialogue: None,
+            then: Then::End
+        }
+    );
+    Ok(())
+}
+
+#[test]
+fn an_event_wait_survives_encoding_and_takes_its_key_typed() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let held = Dialogue {
+        beats: vec![Beat::Event {
+            key: 7,
+            then: Then::End,
+        }],
+    };
+    kept(&mut fixture, held.clone())?;
+    let data = fixture.authoring.snapshot().map_err(|e| e.message())?;
+    let text = encode(&data).map_err(|_| "the document did not encode")?;
+    assert_eq!(decode(&text).map_err(|_| "it did not decode")?, data);
+    let mut beat = held.beats.first().cloned().ok_or("no beat")?;
+    beat.set(Part::Key, "9")?;
+    assert_eq!(
+        beat.fields().first().map(|field| field.value.as_str()),
+        Some("9")
+    );
+    assert!(beat.set(Part::Key, "-1").is_err());
+    Ok(())
+}

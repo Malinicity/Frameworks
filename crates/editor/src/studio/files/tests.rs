@@ -4,13 +4,13 @@
 use super::{Action, After, Control, Dialog, FileCommand as F, Files};
 use crate::storage::tests::Scratch;
 use crate::studio::{Message, Studio};
-use std::error::Error;
-use std::fs;
+use std::{error::Error, fs};
 use visual::graph::{Edit, GraphError, Kind};
 
 mod closing;
 mod comparing;
 mod conflicts;
+mod content;
 mod documents;
 mod drafts;
 mod graphs;

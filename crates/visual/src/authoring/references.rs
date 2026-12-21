@@ -139,7 +139,7 @@ impl Authoring {
         let typed = symbols.each_default();
         let typed = typed.filter(|value| value.data_type().nominals().any(|id| id == symbol));
         let contents = symbols.contents.iter();
-        let contents = contents.filter(|held| held.refers() == symbol).map(|_| ());
+        let contents = contents.filter(|held| held.mentions(symbol)).map(|_| ());
         found.extend(typed.map(|_| ()).chain(contents).map(|()| Reference {
             role: Role::Type,
             graph: None,

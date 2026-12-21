@@ -27,8 +27,10 @@ mod values;
 pub use admission::{SymbolError, valid_identifier};
 pub use classes::unqualified;
 pub use content::{
-    CellError, CellFault, Clock, Content, ContentError, Curve, Held, Key, Lanes, MAX_KEYS,
-    MAX_LANES, MAX_ROWS, MAX_TRACKS, Row, Table, Timeline, Track, TrackSort, is_row_name,
+    ACTS, Act, Answer, Beat, CHECKS, CellError, CellFault, Check, Clock, Content, ContentError,
+    Curve, Dialogue, Field, Held, Key, Lanes, MAX_ASKED, MAX_BEATS, MAX_KEYS, MAX_LANES, MAX_LINE,
+    MAX_OFFERS, MAX_ROWS, MAX_TRACKS, Offer, Part, Row, Table, Then, Timeline, Track, TrackSort,
+    is_row_name,
 };
 pub use exported::{Accessors, Exported, Hint, Layers, MAX_FLAGS, Range};
 pub use interface::{Origin, Shape, Taken, TakenPort};

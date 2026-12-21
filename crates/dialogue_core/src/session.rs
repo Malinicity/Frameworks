@@ -1,0 +1,293 @@
+//! One conversation, and the memory a player carries between them.
+
+use crate::ids::{ActorId, DialogueId, SpeakerId, StateId, VarId};
+use crate::value::{Value, ValueError};
+
+/// Dialogues that may be waiting on one another.
+pub const MAX_DEPTH: usize = 8;
+/// Variables one session keeps.
+pub const MAX_LOCALS: usize = 32;
+/// Participants one conversation names.
+pub const MAX_ACTORS: usize = 4;
+/// Entries of the history.
+pub const HISTORY: usize = 64;
+/// Texts a player may type in one session, and their length in bytes.
+pub const MAX_TEXTS: usize = 4;
+pub const MAX_TEXT_BYTES: usize = 256;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Seen {
+    Line(SpeakerId),
+    Choice(u8),
+}
+
+/// What happened at a point of a dialogue.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Entry {
+    pub dialogue: DialogueId,
+    pub state: StateId,
+    pub seen: Seen,
+}
+
+/// What a player remembers across conversations: saved variables and the
+/// points they have been through.
+#[derive(Clone, Debug)]
+pub struct Memory {
+    pub(crate) vars: Vec<Option<Value>>,
+    /// Per dialogue: its number, where its bits start, and how many states it has.
+    pub(crate) shape: Vec<(DialogueId, usize, usize)>,
+    pub(crate) visited: Vec<u64>,
+}
+
+impl Memory {
+    /// `dialogues` lists each dialogue with its number of states.
+    #[must_use]
+    pub fn new(vars: usize, dialogues: &[(DialogueId, usize)]) -> Self {
+        let mut shape = Vec::with_capacity(dialogues.len());
+        let mut words = 0;
+        for (id, states) in dialogues {
+            shape.push((*id, words, *states));
+            words += states.div_ceil(64);
+        }
+        Self {
+            vars: vec![None; vars],
+            shape,
+            visited: vec![0; words],
+        }
+    }
+
+    /// Declares a saved variable with the type and start value of `value`.
+    pub fn declare(&mut self, number: u16, value: Value) -> Result<(), ValueError> {
+        value.accepts(value)?;
+        if matches!(value, Value::Text(_)) {
+            return Err(ValueError::Type);
+        }
+        let slot = self
+            .vars
+            .get_mut(usize::from(number))
+            .ok_or(ValueError::Unknown)?;
+        if slot.is_none() {
+            *slot = Some(value);
+        }
+        Ok(())
+    }
+
+    pub fn get(&self, number: u16) -> Result<Value, ValueError> {
+        self.vars
+            .get(usize::from(number))
+            .and_then(|slot| *slot)
+            .ok_or(ValueError::Unknown)
+    }
+
+    pub fn set(&mut self, number: u16, value: Value) -> Result<(), ValueError> {
+        let slot = self
+            .vars
+            .get_mut(usize::from(number))
+            .ok_or(ValueError::Unknown)?;
+        let held = slot.ok_or(ValueError::Unknown)?;
+        held.accepts(value)?;
+        *slot = Some(value);
+        Ok(())
+    }
+
+    fn bit(&self, dialogue: DialogueId, state: StateId) -> Option<(usize, u64)> {
+        let (_, start, states) = self.shape.iter().find(|(id, _, _)| *id == dialogue)?;
+        let at = usize::try_from(state.0).ok().filter(|at| at < states)?;
+        Some((start + at / 64, 1 << (at % 64)))
+    }
+
+    pub(crate) fn visit(&mut self, dialogue: DialogueId, state: StateId) {
+        if let Some((word, bit)) = self.bit(dialogue, state)
+            && let Some(held) = self.visited.get_mut(word)
+        {
+            *held |= bit;
+        }
+    }
+
+    /// Whether the player has been through this point.
+    #[must_use]
+    pub fn visited(&self, dialogue: DialogueId, state: StateId) -> bool {
+        self.bit(dialogue, state)
+            .and_then(|(word, bit)| self.visited.get(word).map(|held| held & bit != 0))
+            .is_some_and(|seen| seen)
+    }
+}
+
+/// A conversation under way.
+#[derive(Clone, Debug)]
+pub struct Session {
+    pub(crate) dialogue: DialogueId,
+    pub(crate) state: StateId,
+    pub(crate) stack: [Option<(DialogueId, StateId)>; MAX_DEPTH],
+    pub(crate) depth: u8,
+    pub(crate) locals: [Option<Value>; MAX_LOCALS],
+    pub(crate) texts: Vec<String>,
+    pub(crate) actors: [Option<ActorId>; MAX_ACTORS],
+    pub(crate) history: [Option<Entry>; HISTORY],
+    pub(crate) head: usize,
+    pub(crate) recorded: usize,
+    /// Which options of the prompt on screen can be taken.
+    pub(crate) offered: Option<u16>,
+    pub(crate) ended: bool,
+}
+
+impl Session {
+    #[must_use]
+    pub fn new(dialogue: DialogueId, entry: StateId) -> Self {
+        Self {
+            dialogue,
+            state: entry,
+            stack: [None; MAX_DEPTH],
+            depth: 0,
+            locals: [None; MAX_LOCALS],
+            texts: Vec::with_capacity(MAX_TEXTS),
+            actors: [None; MAX_ACTORS],
+            history: [None; HISTORY],
+            head: 0,
+            recorded: 0,
+            offered: None,
+            ended: false,
+        }
+    }
+
+    #[must_use]
+    pub fn dialogue(&self) -> DialogueId {
+        self.dialogue
+    }
+
+    #[must_use]
+    pub fn state(&self) -> StateId {
+        self.state
+    }
+
+    #[must_use]
+    pub fn is_over(&self) -> bool {
+        self.ended
+    }
+
+    /// Where the dialogue resumes after the next input: written by generated code.
+    pub fn goto(&mut self, state: StateId) {
+        self.state = state;
+    }
+
+    /// Names who takes part in a role.
+    pub fn set_actor(&mut self, role: usize, actor: ActorId) -> bool {
+        match self.actors.get_mut(role) {
+            Some(slot) => {
+                *slot = Some(actor);
+                true
+            }
+            None => false,
+        }
+    }
+
+    #[must_use]
+    pub fn actor(&self, role: usize) -> Option<ActorId> {
+        self.actors.get(role).copied().flatten()
+    }
+
+    /// Declares a session variable with the type and start value of `value`.
+    pub fn declare(&mut self, number: u8, value: Value) -> Result<(), ValueError> {
+        value.accepts(value)?;
+        let slot = self
+            .locals
+            .get_mut(usize::from(number))
+            .ok_or(ValueError::Unknown)?;
+        if slot.is_none() {
+            *slot = Some(value);
+        }
+        Ok(())
+    }
+
+    /// Reads a variable of either scope.
+    pub fn get(&self, memory: &Memory, var: VarId) -> Result<Value, ValueError> {
+        match var {
+            VarId::Session(number) => self
+                .locals
+                .get(usize::from(number))
+                .copied()
+                .flatten()
+                .ok_or(ValueError::Unknown),
+            VarId::Persistent(number) => memory.get(number),
+        }
+    }
+
+    /// Writes a variable of either scope; the type may not change.
+    pub fn set(&mut self, memory: &mut Memory, var: VarId, value: Value) -> Result<(), ValueError> {
+        match var {
+            VarId::Session(number) => {
+                let slot = self
+                    .locals
+                    .get_mut(usize::from(number))
+                    .ok_or(ValueError::Unknown)?;
+                let held = slot.ok_or(ValueError::Unknown)?;
+                held.accepts(value)?;
+                *slot = Some(value);
+                Ok(())
+            }
+            VarId::Persistent(number) => memory.set(number, value),
+        }
+    }
+
+    /// Keeps a text the player typed in a session variable.
+    pub fn set_text(&mut self, number: u8, text: &str) -> Result<(), ValueError> {
+        if text.len() > MAX_TEXT_BYTES {
+            return Err(ValueError::Type);
+        }
+        let place = match self.locals.get(usize::from(number)).copied().flatten() {
+            Some(Value::Text(place)) => usize::from(place),
+            Some(_) => return Err(ValueError::Type),
+            None if self.texts.len() < MAX_TEXTS => {
+                self.texts.push(String::new());
+                self.texts.len() - 1
+            }
+            None => return Err(ValueError::Unknown),
+        };
+        let slot = self.texts.get_mut(place).ok_or(ValueError::Unknown)?;
+        slot.clear();
+        slot.push_str(text);
+        let held = self
+            .locals
+            .get_mut(usize::from(number))
+            .ok_or(ValueError::Unknown)?;
+        *held = Some(Value::Text(
+            u8::try_from(place).map_err(|_| ValueError::Unknown)?,
+        ));
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn text(&self, number: u8) -> Option<&str> {
+        let Some(Value::Text(place)) = self.locals.get(usize::from(number)).copied().flatten()
+        else {
+            return None;
+        };
+        self.texts.get(usize::from(place)).map(String::as_str)
+    }
+
+    pub(crate) fn remember(&mut self, seen: Seen) {
+        let entry = Entry {
+            dialogue: self.dialogue,
+            state: self.state,
+            seen,
+        };
+        if let Some(slot) = self.history.get_mut(self.head) {
+            *slot = Some(entry);
+        }
+        self.head = (self.head + 1) % HISTORY;
+        self.recorded = (self.recorded + 1).min(HISTORY);
+    }
+
+    /// What was said and chosen, oldest first; at most the last `HISTORY` entries.
+    pub fn history(&self) -> impl Iterator<Item = &Entry> {
+        let start = (self.head + HISTORY - self.recorded) % HISTORY;
+        (0..self.recorded)
+            .filter_map(move |step| self.history.get((start + step) % HISTORY)?.as_ref())
+    }
+
+    /// How many dialogues wait for this one to return.
+    #[must_use]
+    pub fn depth(&self) -> usize {
+        usize::from(self.depth)
+    }
+}

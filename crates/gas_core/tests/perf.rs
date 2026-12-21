@@ -1,0 +1,247 @@
+//! Timings of the hot paths at 10, 100 and 1,000 entities. Run in release:
+//! `cargo test --release -p gas_core --test perf -- --ignored --nocapture`.
+//! The report goes to `artifacts/retest/gas-perf/report.txt`.
+
+use gas_core::attributes::{
+    AttributeDeclaration, AttributeRef, AttributeRules, ModifierOp, SetDefinition, SetId,
+};
+use gas_core::effects::{DurationPolicy, EffectDefinition, Modifier};
+use gas_core::identity::{AttributeId, EntityId};
+use gas_core::magnitudes::{Magnitude, Scalable};
+use gas_core::tags::{TagDeclarations, TagId, TagQuery, TagTable};
+use gas_core::values::RandomSource;
+use gas_core::world::{Ability, AbilityCx, Flow};
+use gas_core::world::{
+    AbilityDefinition, EntitySetup, GrantOptions, Limits, RemovalPolicy, World, WorldConfig,
+};
+use std::fs;
+use std::path::Path;
+use std::rc::Rc;
+use std::time::Instant;
+
+const HEALTH: AttributeId = AttributeId::new(0);
+const ROUNDS: usize = 60;
+const SIZES: [usize; 3] = [10, 100, 1_000];
+
+// Thresholds, written before the first run: the median cost of one operation
+// in nanoseconds, and how far the 99th percentile may stand from it.
+const APPLY_P50_NS: f64 = 20_000.0;
+const REMOVE_P50_NS: f64 = 20_000.0;
+const TAG_P50_NS: f64 = 2_000.0;
+const TICK_P50_NS: f64 = 5_000.0;
+const GRANT_P50_NS: f64 = 20_000.0;
+const TAIL_FACTOR: f64 = 20.0;
+
+struct Still;
+
+impl RandomSource for Still {
+    fn randf(&mut self) -> f32 {
+        0.0
+    }
+}
+
+#[derive(Debug)]
+struct Plain;
+
+impl AttributeRules for Plain {}
+
+struct Idle;
+
+impl Ability for Idle {
+    fn activate(&self, _: &mut AbilityCx<'_>) -> Flow {
+        Flow::Returned
+    }
+}
+
+fn modifier(amount: f64) -> Modifier {
+    Modifier {
+        attribute: AttributeRef {
+            set: None,
+            attribute: HEALTH,
+        },
+        operation: ModifierOp::Add,
+        magnitude: Magnitude::Scalable(Scalable::flat(amount)),
+        channel: 0,
+        source_requirements: TagQuery::default(),
+        target_requirements: TagQuery::default(),
+    }
+}
+
+struct Field {
+    world: World,
+    entities: Vec<EntityId>,
+    tag: TagId,
+}
+
+fn field(count: usize) -> Option<Field> {
+    let mut tags = TagDeclarations::default();
+    tags.add("State.Burning").ok()?;
+    let table = TagTable::build(&tags).ok()?;
+    let tag = table.find("State.Burning")?;
+    let limits = Limits {
+        entities: u32::try_from(count).ok()?,
+        ..Limits::default()
+    };
+    let mut world = World::new(WorldConfig {
+        limits,
+        table,
+        random: Box::new(Still),
+    })
+    .ok()?;
+    let set = SetDefinition {
+        name: SetId::new(0),
+        attributes: vec![AttributeDeclaration {
+            id: HEALTH,
+            base: 1_000.0,
+            meta: false,
+        }],
+        rules: Rc::new(Plain),
+    };
+    let mut entities = Vec::with_capacity(count);
+    for _ in 0..count {
+        let setup = EntitySetup {
+            sets: vec![set.clone().into()],
+            ..EntitySetup::default()
+        };
+        entities.push(world.spawn(&setup).ok()?);
+    }
+    Some(Field {
+        world,
+        entities,
+        tag,
+    })
+}
+
+struct Spread {
+    p50: f64,
+    p95: f64,
+    p99: f64,
+}
+
+/// Nanoseconds per operation for each of `ROUNDS` rounds, as percentiles.
+fn spread(mut rounds: Vec<f64>) -> Spread {
+    rounds.sort_by(f64::total_cmp);
+    let at = |share: f64| rounds[((rounds.len() as f64 * share) as usize).min(rounds.len() - 1)];
+    Spread {
+        p50: at(0.5),
+        p95: at(0.95),
+        p99: at(0.99),
+    }
+}
+
+fn time(count: usize, mut round: impl FnMut()) -> Spread {
+    let mut samples = Vec::with_capacity(ROUNDS);
+    for _ in 0..ROUNDS {
+        let started = Instant::now();
+        round();
+        samples.push(started.elapsed().as_nanos() as f64 / count as f64);
+    }
+    spread(samples)
+}
+
+fn line(name: &str, size: usize, held: &Spread, limit: f64) -> (String, bool) {
+    let ok = held.p50 <= limit && held.p99 <= held.p50 * TAIL_FACTOR + 1_000.0;
+    let text = [
+        name,
+        " n=",
+        &size.to_string(),
+        " p50=",
+        &(held.p50 as u64).to_string(),
+        "ns p95=",
+        &(held.p95 as u64).to_string(),
+        "ns p99=",
+        &(held.p99 as u64).to_string(),
+        "ns limit=",
+        &(limit as u64).to_string(),
+        if ok { " ok" } else { " OVER" },
+    ]
+    .concat();
+    (text, ok)
+}
+
+#[test]
+#[ignore = "timing run; use --release"]
+fn hot_paths_hold_their_thresholds() -> Result<(), String> {
+    let mut report = Vec::new();
+    let mut all_ok = true;
+    let mut note = |text: (String, bool)| {
+        all_ok &= text.1;
+        report.push(text.0);
+    };
+    let mut hit = EffectDefinition::new(DurationPolicy::Instant);
+    hit.modifiers = vec![modifier(-1.0)];
+    let hit = Rc::new(hit);
+    let mut lasting = EffectDefinition::new(DurationPolicy::Duration);
+    lasting.duration = 60.0;
+    lasting.modifiers = vec![modifier(1.0)];
+    let lasting = Rc::new(lasting);
+    let mut drain = EffectDefinition::new(DurationPolicy::Infinite);
+    drain.period = 0.5;
+    drain.modifiers = vec![modifier(-1.0)];
+    let drain = Rc::new(drain);
+    let idle = Rc::new(AbilityDefinition::new(Rc::new(|| {
+        Some(Box::new(Idle) as Box<dyn Ability>)
+    })));
+    for size in SIZES {
+        let mut held = field(size).ok_or("the world did not build")?;
+        let (world, entities, tag) = (&mut held.world, &held.entities, held.tag);
+        let spent = time(size, || {
+            for entity in entities {
+                world.apply(*entity, None, &hit, 1.0);
+            }
+        });
+        note(line("apply_instant", size, &spent, APPLY_P50_NS));
+        let mut handles = Vec::with_capacity(size);
+        let spent = time(size, || {
+            handles.clear();
+            for entity in entities {
+                handles.extend(world.apply(*entity, None, &lasting, 1.0).handle);
+            }
+            for handle in handles.drain(..) {
+                let _ = world.remove_effect(handle, None);
+            }
+        });
+        note(line(
+            "apply_and_remove_duration_effect",
+            size,
+            &spent,
+            APPLY_P50_NS + REMOVE_P50_NS,
+        ));
+        let spent = time(size, || {
+            for entity in entities {
+                world.add_tag(*entity, tag);
+                let _ = world.tags(*entity).is_some_and(|held| held.count(tag) > 0);
+                world.remove_tag(*entity, tag);
+            }
+        });
+        note(line("tag_add_read_remove", size, &spent, TAG_P50_NS * 3.0));
+        for entity in entities {
+            world.apply(*entity, None, &drain, 1.0);
+        }
+        let spent = time(size, || {
+            for entity in entities {
+                world.advance(*entity, 0.25, None);
+            }
+        });
+        note(line("advance_periodic", size, &spent, TICK_P50_NS));
+        let mut grants = Vec::with_capacity(size);
+        let spent = time(size, || {
+            grants.clear();
+            for entity in entities {
+                grants.extend(world.grant(*entity, &idle, GrantOptions::default()).ok());
+            }
+            for handle in grants.drain(..) {
+                let _ = world.remove_ability(handle, RemovalPolicy::CancelImmediately);
+            }
+        });
+        note(line("grant_and_retire", size, &spent, GRANT_P50_NS * 2.0));
+    }
+    let root = Path::new("../../artifacts/retest/gas-perf");
+    fs::create_dir_all(root).map_err(|why| why.to_string())?;
+    fs::write(root.join("report.txt"), report.join("\n") + "\n").map_err(|why| why.to_string())?;
+    if all_ok {
+        Ok(())
+    } else {
+        Err("a hot path is over its threshold".to_owned())
+    }
+}

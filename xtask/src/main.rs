@@ -79,7 +79,9 @@ fn lint(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
 
 fn scope(args: &mut Vec<&str>, visual_only: bool) {
     if visual_only {
-        args.extend(["-p", "visual", "-p", "editor", "-p", "xtask"]);
+        args.extend([
+            "-p", "visual", "-p", "editor", "-p", "gas_core", "-p", "xtask",
+        ]);
     } else {
         args.push("--workspace");
     }
@@ -92,6 +94,13 @@ fn check(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
     source_limits(Path::new("crates/debugger/src"))?;
     source_limits(Path::new("crates/godot/src"))?;
     source_limits(Path::new("crates/editor/src"))?;
+    source_limits(Path::new("crates/gas_core/src"))?;
+    source_limits(Path::new("crates/gas_godot/src"))?;
+    source_limits(Path::new("crates/snapshot/src"))?;
+    source_limits(Path::new("crates/inventory_core/src"))?;
+    source_limits(Path::new("crates/quest_core/src"))?;
+    source_limits(Path::new("crates/dialogue_core/src"))?;
+    source_limits(Path::new("crates/rpg_godot/src"))?;
     runner.cargo("format", &["fmt", "--all", "--", "--check"])?;
     // Clippy also compiles/checks the selected targets and features.
     lint(runner, visual_only)

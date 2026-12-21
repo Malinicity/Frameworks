@@ -10,6 +10,8 @@ use visual::{IntegerLiteral, emit_integer};
 const ROOT: &str = "artifacts/local/consumer";
 const VISUAL_PASS: &str = "FRAMEWORKS_VISUAL_CONSUMER_PASS";
 const NATIVE_PASS: &str = "FRAMEWORKS_NATIVE_CONSUMER_PASS";
+const SAMPLE_PASS: &str = "ok action_sample_passed";
+const SAMPLE: &str = "examples/action_sample/project";
 const PROJECT: &str = include_str!("../fixtures/consumer/project.godot");
 const SCENE: &str = include_str!("../fixtures/consumer/main.tscn");
 const VISUAL: &str = include_str!("../fixtures/consumer/visual.gd");
@@ -126,11 +128,11 @@ fn export_project(
     engine: &Path,
     project: &Path,
     templates: &Path,
+    kind: &str,
+    marker: &str,
     native: bool,
 ) -> io::Result<()> {
     write_preset(project, templates)?;
-    let kind = if native { "native" } else { "visual" };
-    let marker = if native { NATIVE_PASS } else { VISUAL_PASS };
     let project_path = godot_path(project)?;
     engine_check(
         runner,
@@ -191,7 +193,15 @@ pub fn verify_exports(
 ) -> io::Result<()> {
     let templates = resolve_templates(templates)?;
     let root = Path::new(ROOT);
-    export_project(runner, engine, &root.join("visual"), &templates, false)?;
+    export_project(
+        runner,
+        engine,
+        &root.join("visual"),
+        &templates,
+        "visual",
+        VISUAL_PASS,
+        false,
+    )?;
     let native = root.join("native");
     create_project(&native, NATIVE)?;
     let addon = native.join("addons/frameworks");
@@ -216,6 +226,68 @@ pub fn verify_exports(
         native.join(".godot/extension_list.cfg"),
         "res://addons/frameworks/frameworks.gdextension\n",
     )?;
-    export_project(runner, engine, &native, &templates, true)?;
+    export_project(
+        runner,
+        engine,
+        &native,
+        &templates,
+        "native",
+        NATIVE_PASS,
+        true,
+    )?;
+    verify_sample(runner, engine, &templates)?;
     runner.note("FRAMEWORKS_EXPORT_PASS")
+}
+
+fn copy_files(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if matches!(name.to_str(), Some(".godot" | "bin")) {
+            continue;
+        }
+        if entry.file_type()?.is_dir() {
+            copy_files(&entry.path(), &to.join(&name))?;
+        } else {
+            fs::copy(entry.path(), to.join(&name))?;
+        }
+    }
+    Ok(())
+}
+
+/// A game that links GAS_Core and nothing of the editor, exported in both
+/// profiles: its one library carries the adapter, and its scenario still
+/// passes when it runs from the export.
+fn verify_sample(runner: &mut Runner, engine: &Path, templates: &Path) -> io::Result<()> {
+    let project = Path::new(ROOT).join("sample");
+    copy_files(Path::new(SAMPLE), &project)?;
+    runner.cargo("sample-debug-build", &["build", "-p", "action_sample"])?;
+    runner.cargo(
+        "sample-release-build",
+        &["build", "--release", "-p", "action_sample"],
+    )?;
+    fs::create_dir_all(project.join("bin"))?;
+    for profile in ["debug", "release"] {
+        fs::copy(
+            target_dir().join(profile).join("action_sample.dll"),
+            project
+                .join("bin")
+                .join(["action_sample_", profile, ".dll"].concat()),
+        )?;
+    }
+    fs::create_dir_all(project.join(".godot"))?;
+    fs::write(
+        project.join(".godot/extension_list.cfg"),
+        "res://action_sample.gdextension\n",
+    )?;
+    export_project(
+        runner,
+        engine,
+        &project,
+        templates,
+        "sample",
+        SAMPLE_PASS,
+        true,
+    )
 }

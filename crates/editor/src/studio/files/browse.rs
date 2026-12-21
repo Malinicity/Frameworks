@@ -55,6 +55,10 @@ pub enum Purpose {
     },
     SaveTemplate,
     InsertTemplate,
+    /// Where the compiler writes the dialogues of this document.
+    Content {
+        key: u64,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -165,18 +169,21 @@ impl Browser {
                 _ => Err(StoreError::InvalidPath),
             };
         }
-        let saving = matches!(self.purpose, Purpose::Save { .. } | Purpose::SaveTemplate);
+        let sources = matches!(self.purpose, Purpose::Content { .. });
+        let saving =
+            sources || matches!(self.purpose, Purpose::Save { .. } | Purpose::SaveTemplate);
+        let extension = if sources { "rs" } else { EXTENSION };
         if name.trim().is_empty() || (saving && !creatable(name)) {
             return Err(StoreError::InvalidPath);
         }
         let path = self.folder.join(name);
         let has_extension = path
             .extension()
-            .is_some_and(|value| value.eq_ignore_ascii_case(EXTENSION));
+            .is_some_and(|value| value.eq_ignore_ascii_case(extension));
         if saving && !has_extension {
             let mut named = std::ffi::OsString::from(name);
             named.push(".");
-            named.push(EXTENSION);
+            named.push(extension);
             return Ok(self.folder.join(named));
         }
         Ok(path)
@@ -201,6 +208,7 @@ fn list(folder: &Path, purpose: Purpose) -> Result<Listing, StoreError> {
     })?;
     let wanted: &[&str] = match purpose {
         Purpose::Rows { .. } => &SHEETS,
+        Purpose::Content { .. } => &["rs"],
         _ => &[EXTENSION],
     };
     let mut listing = Listing::default();
@@ -255,6 +263,7 @@ impl Studio {
             Purpose::Open | Purpose::Compare { .. } | Purpose::Project | Purpose::Rows { .. } => {
                 (self.files.folder.clone(), String::new())
             }
+            Purpose::Content { .. } => (self.files.folder.clone(), String::from("content.rs")),
             Purpose::Save { key, .. } => {
                 let Some(document) = self.workspace.get(key) else {
                     return Task::none();

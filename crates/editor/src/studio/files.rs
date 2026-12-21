@@ -8,6 +8,7 @@ mod browse;
 mod close;
 mod compare;
 mod connect;
+mod content;
 mod decide;
 mod dialog;
 mod diff;
@@ -73,6 +74,8 @@ pub enum FileCommand {
     Preferences,
     Exit,
     SaveTemplate,
+    /// The dialogues of the document, written as Rust for the game's library.
+    WriteContent,
     InsertTemplate,
 }
 
@@ -419,19 +422,11 @@ impl Studio {
             FileCommand::Preferences => self.open_settings(),
             FileCommand::Exit => self.request_exit(),
             FileCommand::SaveTemplate => self.browse(Purpose::SaveTemplate),
+            FileCommand::WriteContent => {
+                let key = self.workspace.active.document();
+                self.browse(Purpose::Content { key })
+            }
             FileCommand::InsertTemplate => self.browse(Purpose::InsertTemplate),
-        }
-    }
-
-    /// Close the list of commands and do the one that was picked.
-    fn pick_command(&mut self, command: crate::studio::Command) -> Task<Message> {
-        if !matches!(self.files.dialog, Some(Dialog::Commands(_))) {
-            return Task::none();
-        }
-        self.files.dialog = None;
-        match command.message(self) {
-            Some(message) => self.update(message),
-            None => Task::none(),
         }
     }
 

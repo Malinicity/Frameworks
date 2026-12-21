@@ -1,0 +1,22 @@
+[package]
+name = "gas_godot"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# An `rlib` only: the game's own library registers these classes, so a game has
+# one native library and one world.
+
+[dependencies]
+gas_core = { path = "../gas_core" }
+godot.workspace = true
+
+[lints]
+workspace = true
+
+# The library the engine test loads.
+[[example]]
+name = "gas_probe"
+crate-type = ["cdylib"]

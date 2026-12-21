@@ -1,0 +1,327 @@
+//! What a graph or a script does to an entity, by the names the game declared.
+//!
+//! Each function is one call of the world on this component's entity: the
+//! same call Rust code makes through [`crate::with_world`]. Definitions are
+//! found by the names of the registered library, tags by their dotted names.
+//! Nothing here keeps a state of its own, and a name nobody declared is
+//! reported in the engine's error list and answered with `false`.
+
+use crate::report::report;
+use crate::{AbilitySystemComponent, library, with_world};
+use gas_core::effects::ApplicationStatus;
+use gas_core::identity::EntityId;
+use gas_core::library::Library;
+use gas_core::signals::{CueParams, EventData};
+use gas_core::tags::{TagChange, TagId};
+use gas_core::world::{ActivationContext, GrantOptions, GrantSource, RemovalPolicy, World};
+use godot::prelude::*;
+use std::rc::Rc;
+
+fn tag_of(world: &World, name: &StringName) -> Option<TagId> {
+    let text = name.to_string();
+    let found = world.table().find(&text);
+    if found.is_none() {
+        report(&["GAS_Core: no tag is named ", &text]);
+    }
+    found
+}
+
+fn changed(change: TagChange) -> bool {
+    !matches!(change, TagChange::None | TagChange::Refused)
+}
+
+/// Runs `work` on the entity of `component`, and answers `false` when it has
+/// none or the world cannot be lent.
+fn on_entity(
+    component: &AbilitySystemComponent,
+    work: impl FnOnce(&mut World, &Library, EntityId) -> bool,
+) -> bool {
+    let (Some(entity), Some(library)) = (component.entity(), library()) else {
+        report(&["GAS_Core: the component is not ready, or no world is installed."]);
+        return false;
+    };
+    match with_world(|world| work(world, &library, entity)) {
+        Ok(done) => done,
+        Err(error) => {
+            report(&["GAS_Core: ", error.reason()]);
+            false
+        }
+    }
+}
+
+fn apply(
+    world: &mut World,
+    library: &Library,
+    from: EntityId,
+    to: EntityId,
+    (name, level): (&str, f64),
+) -> bool {
+    let Some(definition) = library.find_effect(name) else {
+        report(&["GAS_Core: no effect is named ", name]);
+        return false;
+    };
+    let mut spec = world.make_spec(Some(from), definition, level);
+    matches!(
+        world.apply_spec_to_target(from, &mut spec, to).status,
+        ApplicationStatus::Success
+    )
+}
+
+#[godot_api(secondary)]
+impl AbilitySystemComponent {
+    /// Whether the entity has the tag or one below it.
+    #[func]
+    pub fn has_tag(&self, tag: StringName) -> bool {
+        self.tag_count(tag) > 0
+    }
+
+    /// How many times the tag, or one below it, is held.
+    #[func]
+    pub fn tag_count(&self, tag: StringName) -> i64 {
+        let mut count = 0;
+        on_entity(self, |world, _, entity| {
+            if let (Some(id), Some(held)) = (tag_of(world, &tag), world.tags(entity)) {
+                count = i64::from(held.count(id));
+            }
+            true
+        });
+        count
+    }
+
+    #[func]
+    pub fn add_loose_tag(&mut self, tag: StringName) -> bool {
+        on_entity(self, |world, _, entity| {
+            tag_of(world, &tag).is_some_and(|id| changed(world.add_tag(entity, id)))
+        })
+    }
+
+    #[func]
+    pub fn remove_loose_tag(&mut self, tag: StringName) -> bool {
+        on_entity(self, |world, _, entity| {
+            tag_of(world, &tag).is_some_and(|id| changed(world.remove_tag(entity, id)))
+        })
+    }
+
+    /// The current value of an attribute, base and modifiers together.
+    #[func]
+    pub fn get_attribute(&self, name: StringName) -> f64 {
+        self.reading(&name, false)
+    }
+
+    /// The base value of an attribute.
+    #[func]
+    pub fn get_base_attribute(&self, name: StringName) -> f64 {
+        self.reading(&name, true)
+    }
+
+    #[func]
+    pub fn set_base_attribute(&mut self, name: StringName, value: f64) -> bool {
+        on_entity(self, |world, library, entity| {
+            let Some(id) = library.attribute_id(&name.to_string()) else {
+                report(&["GAS_Core: no attribute is named ", &name.to_string()]);
+                return false;
+            };
+            world.set_base(entity, id, value).is_ok()
+        })
+    }
+
+    /// Applies an effect of the library to this entity, as its own source.
+    #[func]
+    pub fn apply_effect(&mut self, name: StringName, level: f64) -> bool {
+        on_entity(self, |world, library, entity| {
+            apply(world, library, entity, entity, (&name.to_string(), level))
+        })
+    }
+
+    /// Applies an effect of the library to another entity, with this one as its source.
+    #[func]
+    pub fn apply_effect_to(
+        &mut self,
+        target: Gd<AbilitySystemComponent>,
+        name: StringName,
+        level: f64,
+    ) -> bool {
+        // The target may be this very component, already borrowed by the call.
+        let to = if target.instance_id() == self.to_gd().instance_id() {
+            self.entity()
+        } else {
+            target.bind().entity()
+        };
+        let Some(to) = to else {
+            report(&["GAS_Core: the target component is not ready."]);
+            return false;
+        };
+        on_entity(self, |world, library, entity| {
+            apply(world, library, entity, to, (&name.to_string(), level))
+        })
+    }
+
+    /// Removes every active effect made from the definition; how many went.
+    #[func]
+    pub fn remove_effect(&mut self, name: StringName) -> i64 {
+        let mut removed = 0;
+        on_entity(self, |world, library, entity| {
+            let Some(definition) = library.find_effect(&name.to_string()) else {
+                report(&["GAS_Core: no effect is named ", &name.to_string()]);
+                return false;
+            };
+            let Some(seen) = world.observe(entity) else {
+                return false;
+            };
+            for row in seen
+                .effects
+                .iter()
+                .filter(|row| Rc::ptr_eq(&row.definition, definition))
+            {
+                if let Some(handle) = row.handle
+                    && world.remove_effect(handle, None).is_ok()
+                {
+                    removed += 1;
+                }
+            }
+            true
+        });
+        removed
+    }
+
+    #[func]
+    pub fn has_effect(&self, name: StringName) -> bool {
+        on_entity(self, |world, library, entity| {
+            let (Some(definition), Some(seen)) = (
+                library.find_effect(&name.to_string()),
+                world.observe(entity),
+            ) else {
+                return false;
+            };
+            seen.effects
+                .iter()
+                .any(|row| Rc::ptr_eq(&row.definition, definition))
+        })
+    }
+
+    /// Grants an ability of the library, under the name of this node as its source.
+    #[func]
+    pub fn grant_ability(&mut self, name: StringName) -> bool {
+        on_entity(self, |world, library, entity| {
+            let Some(definition) = library.find_ability(&name.to_string()) else {
+                report(&["GAS_Core: no ability is named ", &name.to_string()]);
+                return false;
+            };
+            let options = GrantOptions {
+                source: Some(GrantSource::Named(Rc::from("graph"))),
+                ..GrantOptions::default()
+            };
+            world.grant(entity, definition, options).is_ok()
+        })
+    }
+
+    #[func]
+    pub fn remove_ability(&mut self, name: StringName) -> bool {
+        self.with_ability(&name, |world, handle| {
+            world
+                .remove_ability(handle, RemovalPolicy::AfterActiveEnd)
+                .is_ok()
+        })
+    }
+
+    #[func]
+    pub fn has_ability(&self, name: StringName) -> bool {
+        self.with_ability(&name, |_, _| true)
+    }
+
+    /// Asks the granted ability to activate; the world may refuse for a cost, a cooldown or a tag.
+    #[func]
+    pub fn try_activate_ability(&mut self, name: StringName) -> bool {
+        self.with_ability(&name, |world, handle| {
+            world
+                .try_activate(handle, ActivationContext::default())
+                .is_ok()
+        })
+    }
+
+    #[func]
+    pub fn cancel_all_abilities(&mut self) -> bool {
+        on_entity(self, |world, _, entity| {
+            world.cancel_all_abilities(entity);
+            true
+        })
+    }
+
+    /// Tells this entity that something happened, and starts what listens for it.
+    #[func]
+    pub fn send_gameplay_event(&mut self, tag: StringName, magnitude: f64) -> bool {
+        on_entity(self, |world, _, entity| {
+            let Some(id) = tag_of(world, &tag) else {
+                return false;
+            };
+            let mut event = EventData::new(id);
+            event.target = Some(entity);
+            event.magnitude = magnitude;
+            world.send_event(entity, event)
+        })
+    }
+
+    /// Plays a cue of the game on this entity.
+    #[func]
+    pub fn execute_gameplay_cue(&mut self, tag: StringName) -> bool {
+        on_entity(self, |world, _, entity| {
+            tag_of(world, &tag).is_some_and(|id| world.execute_cue(entity, CueParams::new(id)))
+        })
+    }
+}
+
+impl AbilitySystemComponent {
+    fn reading(&self, name: &StringName, base: bool) -> f64 {
+        let mut value = 0.0;
+        on_entity(self, |world, library, entity| {
+            let text = name.to_string();
+            let Some(id) = library.attribute_id(&text) else {
+                report(&["GAS_Core: no attribute is named ", &text]);
+                return false;
+            };
+            let held = world.attributes(entity);
+            if let Some(number) = held.and_then(|held| {
+                if base {
+                    held.base(id)
+                } else {
+                    held.current(id)
+                }
+            }) {
+                value = number;
+            }
+            true
+        });
+        value
+    }
+
+    /// Runs `work` on the first grant made from the named ability.
+    fn with_ability(
+        &self,
+        name: &StringName,
+        work: impl FnOnce(&mut World, gas_core::identity::AbilityHandle) -> bool,
+    ) -> bool {
+        on_entity(self, |world, library, entity| {
+            let text = name.to_string();
+            if library.find_ability(&text).is_none() {
+                report(&["GAS_Core: no ability is named ", &text]);
+                return false;
+            }
+            ability_handle(world, entity, &text).is_some_and(|handle| work(world, handle))
+        })
+    }
+}
+
+/// The first grant of the named ability that `entity` holds.
+pub fn ability_handle(
+    world: &mut World,
+    entity: gas_core::identity::EntityId,
+    name: &str,
+) -> Option<gas_core::identity::AbilityHandle> {
+    let library = crate::host::library()?;
+    let definition = library.find_ability(name)?;
+    let seen = world.observe(entity)?;
+    seen.abilities
+        .iter()
+        .find(|row| Rc::ptr_eq(&row.definition, definition))
+        .map(|row| row.handle)
+}

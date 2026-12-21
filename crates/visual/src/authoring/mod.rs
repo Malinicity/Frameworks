@@ -17,6 +17,7 @@ mod express;
 mod extract;
 mod formula;
 mod functions;
+mod game;
 mod graphs;
 mod history;
 mod imports;

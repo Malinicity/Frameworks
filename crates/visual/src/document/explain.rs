@@ -65,6 +65,7 @@ impl DocumentData {
         let contents = symbols.contents.iter().map(|held| match held.what {
             Held::Table(_) => ("table", &*held.name),
             Held::Timeline(_) => ("timeline", &*held.name),
+            Held::Dialogue(_) => ("dialogue", &*held.name),
         });
         let signals = symbols.signals.iter();
         let structures = symbols.structures.iter();

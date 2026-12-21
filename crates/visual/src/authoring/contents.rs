@@ -3,7 +3,7 @@
 use super::plan::Draft;
 use super::{Authoring, StructureError};
 use crate::graph::{GraphError, SymbolId};
-use crate::semantic::{Content, Held, SymbolError, Table, Timeline};
+use crate::semantic::{Content, Dialogue, Held, SymbolError, Table, Timeline};
 
 impl Authoring {
     pub(super) fn create_table(&self, of: SymbolId) -> Result<Draft, StructureError> {
@@ -18,6 +18,10 @@ impl Authoring {
         let held = self.symbols.class(owner);
         held.ok_or(StructureError::MissingSymbol)?;
         self.create_content("Timeline", Held::Timeline(Timeline::new(owner)))
+    }
+
+    pub(super) fn create_dialogue(&self) -> Result<Draft, StructureError> {
+        self.create_content("Dialogue", Held::Dialogue(Dialogue::default()))
     }
 
     fn create_content(&self, name: &str, what: Held) -> Result<Draft, StructureError> {
@@ -41,6 +45,7 @@ impl Authoring {
                     && now.next_track <= then.next_track
                     && now.next_key <= then.next_key
             }
+            (Held::Dialogue(_), Held::Dialogue(_)) => true,
             _ => false,
         };
         if !alike {

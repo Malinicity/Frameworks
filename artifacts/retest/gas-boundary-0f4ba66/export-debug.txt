@@ -1,0 +1,10 @@
+Initialize godot-rust (API v4.8.stable.steam, runtime v4.8.stable.official, safeguards strict)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS composition: missing classes []
+PASS resource_extension: save OK, fresh true, bonus Some(42)
+PASS scene_ability: 101, 102
+PASS reentrancy_order: applied true, log [1, 2, -2, -1]
+PASS reentrancy_without_park_refused: Ok(true)
+PASS reentrancy_allocations: park Ok(0), whole second reentrant apply 4
+RESULT PASS

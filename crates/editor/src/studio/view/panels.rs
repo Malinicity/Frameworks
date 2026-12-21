@@ -2,6 +2,7 @@ use super::{flat, icon_action, line};
 mod debugger;
 mod declared;
 pub(in crate::studio) use declared::value_kinds;
+mod dialogue;
 mod dock;
 mod explorer;
 mod findings;

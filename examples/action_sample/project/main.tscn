@@ -1,0 +1,49 @@
+[gd_scene format=3]
+
+[node name="Sample" type="ActionSample"]
+
+[node name="Hero" type="Node" parent="."]
+
+[node name="AbilitySystemComponent" type="AbilitySystemComponent" parent="Hero"]
+attribute_sets = Array[String](["combatant"])
+
+[node name="Bag" type="ItemBag" parent="Hero"]
+
+[node name="Journal" type="QuestJournal" parent="Hero"]
+bag = NodePath("../Bag")
+
+[node name="Talk" type="DialogueRunner" parent="Hero"]
+bag = NodePath("../Bag")
+journal = NodePath("../Journal")
+
+[node name="Foe" type="Node" parent="."]
+
+[node name="AbilitySystemComponent" type="AbilitySystemComponent" parent="Foe"]
+attribute_sets = Array[String](["combatant"])
+
+[node name="Chest" type="ItemBag" parent="Foe"]
+
+[node name="HeroPage" type="GasOverlay" parent="."]
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 560.0
+offset_bottom = 200.0
+entity = "Hero"
+page = "attributes"
+
+[node name="HeroAbilities" type="GasOverlay" parent="."]
+offset_left = 16.0
+offset_top = 220.0
+offset_right = 560.0
+offset_bottom = 400.0
+entity = "Hero"
+page = "abilities"
+
+[node name="FoePage" type="GasOverlay" parent="."]
+offset_left = 600.0
+offset_top = 16.0
+offset_right = 1100.0
+offset_bottom = 200.0
+entity = "Foe"
+page = "attributes"
+

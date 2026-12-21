@@ -249,3 +249,27 @@ fn the_keyboard_goes_through_the_results_and_shows_one() -> Outcome {
     assert_eq!(studio.selected(), shown.1);
     Ok(())
 }
+
+#[test]
+fn the_browser_lists_the_rules_the_documents_declare() -> Outcome {
+    use crate::studio::contents::{Msg, RowMsg};
+    use crate::studio::declare::{Act, NewSymbol};
+    let (mut studio, ..) = two()?;
+    go(&mut studio, Nav::Rules);
+    assert!(studio.search_hits().is_empty());
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Rules))));
+    drop(studio.update(Message::Content(Msg::Rows(RowMsg::Add))));
+    go(&mut studio, Nav::Rules);
+    let labels: Vec<&str> = studio
+        .search_hits()
+        .iter()
+        .map(|hit| hit.label.as_str())
+        .collect();
+    assert_eq!(labels.len(), 1, "{labels:?}");
+    assert!(labels.iter().all(|label| label.starts_with("Change  ")));
+    assert_eq!(
+        studio.search_title().as_deref(),
+        Some("What the game rules declare")
+    );
+    Ok(())
+}

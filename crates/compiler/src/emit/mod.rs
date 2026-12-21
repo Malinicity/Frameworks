@@ -29,13 +29,14 @@ mod stmt;
 mod stores;
 mod surface;
 mod timelines;
-mod ty;
+pub(crate) mod ty;
 mod values;
 mod writer;
 
 pub use contract::{BoundaryType, Export};
 pub use positions::Position;
 pub use relied::{Contract, Declared, Kept, Relied, Seen, Sort};
+pub(crate) use ty::quoted;
 
 use crate::ir::Program;
 use crate::limits::OUTPUT;
@@ -114,6 +115,8 @@ pub struct Generated {
     pub documents: Vec<u128>,
     /// Every declaration of those documents, by document and number.
     pub declarations: Vec<(u128, u32)>,
+    /// The cores the game links, as files beside its sources; none when it links none.
+    pub cores: Vec<SourceFile>,
 }
 
 pub(crate) fn program(program: &Program) -> Result<Generated, Refusal> {
@@ -263,6 +266,7 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
         contract: relied::contract(program, &names),
         documents: program.documents.clone(),
         declarations: declarations(program),
+        cores: Vec::new(),
     })
 }
 

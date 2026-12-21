@@ -1,0 +1,127 @@
+//! An ability that is a node of a scene: its class implements [`Ability`]
+//! under `#[godot_dyn]`, and each instance of the ability is one of that scene,
+//! a child of the component while the ability has it.
+
+use crate::component_of;
+use crate::report::report;
+use gas_core::signals::{Actor, EventData};
+use gas_core::world::{Ability, AbilityCx, AbilityFactory, Flow, Wake};
+use godot::classes::{Node, PackedScene};
+use godot::obj::DynGd;
+use godot::prelude::*;
+use std::rc::Rc;
+
+struct SceneAbility {
+    node: DynGd<Node, dyn Ability>,
+}
+
+impl SceneAbility {
+    /// Run `call` on the node, unless the game freed it.
+    fn ask<R>(&self, gone: R, call: impl FnOnce(&dyn Ability) -> R) -> R {
+        if !self.node.is_instance_valid() {
+            return gone;
+        }
+        call(&*self.node.dyn_bind())
+    }
+
+    /// Stand the node under the component of the owner, once it has one.
+    fn seat(&self, cx: &AbilityCx<'_>) {
+        if !self.node.is_instance_valid() || self.node.get_parent().is_some() {
+            return;
+        }
+        if let Some(mut component) = component_of(cx.entity()) {
+            component.add_child(&self.node.clone().into_gd());
+        }
+    }
+}
+
+impl Drop for SceneAbility {
+    fn drop(&mut self) {
+        if self.node.is_instance_valid() {
+            self.node.queue_free();
+        }
+    }
+}
+
+impl Ability for SceneAbility {
+    fn activate(&self, cx: &mut AbilityCx<'_>) -> Flow {
+        self.seat(cx);
+        self.ask(Flow::Returned, |node| node.activate(cx))
+    }
+
+    fn resume(&self, cx: &mut AbilityCx<'_>, wake: Wake) -> Flow {
+        self.ask(Flow::Returned, |node| node.resume(cx, wake))
+    }
+
+    fn input_pressed(&self, cx: &mut AbilityCx<'_>) {
+        self.ask((), |node| node.input_pressed(cx));
+    }
+
+    fn active_input_pressed(&self, cx: &mut AbilityCx<'_>) {
+        self.ask((), |node| node.active_input_pressed(cx));
+    }
+
+    fn input_released(&self, cx: &mut AbilityCx<'_>) {
+        self.ask((), |node| node.input_released(cx));
+    }
+
+    fn active_input_released(&self, cx: &mut AbilityCx<'_>) {
+        self.ask((), |node| node.active_input_released(cx));
+    }
+
+    fn ended(&self, cx: &mut AbilityCx<'_>, cancelled: bool) {
+        self.ask((), |node| node.ended(cx, cancelled));
+    }
+
+    fn granted(&self, cx: &mut AbilityCx<'_>) {
+        self.seat(cx);
+        self.ask((), |node| node.granted(cx));
+    }
+
+    fn removed(&self, cx: &mut AbilityCx<'_>) {
+        self.ask((), |node| node.removed(cx));
+    }
+
+    fn avatar_changed(&self, cx: &mut AbilityCx<'_>, old: Option<Actor>, new: Option<Actor>) {
+        self.ask((), |node| node.avatar_changed(cx, old, new));
+    }
+
+    fn should_respond_to_event(&self, event: &EventData) -> bool {
+        self.ask(false, |node| node.should_respond_to_event(event))
+    }
+
+    fn can_be_cancelled(&self) -> bool {
+        self.ask(true, |node| node.can_be_cancelled())
+    }
+
+    fn renew(&mut self) {
+        if self.node.is_instance_valid() {
+            self.node.dyn_bind_mut().renew();
+        }
+    }
+}
+
+fn instantiate(path: &str) -> Option<DynGd<Node, dyn Ability>> {
+    let scene = try_load::<PackedScene>(path).ok()?;
+    let node = scene.try_instantiate_as::<Node>()?;
+    match node.try_dynify::<dyn Ability>() {
+        Ok(ability) => Some(ability),
+        Err(mut node) => {
+            node.queue_free();
+            None
+        }
+    }
+}
+
+/// The factory of an ability definition whose instances are the scene at
+/// `path`.
+pub fn scene_ability(path: &str) -> AbilityFactory {
+    let path: Rc<str> = path.into();
+    Rc::new(move || match instantiate(&path) {
+        Some(node) => Some(Box::new(SceneAbility { node }) as Box<dyn Ability>),
+        None => {
+            report(&["GAS_Core: no ability can be made of the scene ", &path]);
+            None
+        }
+    })
+}

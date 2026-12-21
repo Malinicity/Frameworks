@@ -3,6 +3,7 @@
 mod classes;
 mod contents;
 mod deprecated;
+mod dialogue;
 mod exports;
 mod interfaces;
 mod lines;
@@ -68,7 +69,8 @@ pub(super) fn parse(text: &str) -> Result<DocumentData, FormatError> {
         let mut line = lines.required()?;
         match line.word()? {
             word @ ("variable" | "function" | "struct" | "enum" | "signal" | "class" | "start"
-            | "implements" | "import" | "macro" | "native" | "table" | "timeline")
+            | "implements" | "import" | "macro" | "native" | "table" | "timeline"
+            | "dialogue")
                 if dialect.semantic() && graphs.is_empty() =>
             {
                 symbols::declaration(word, line, &mut lines, &mut declared, dialect)?;

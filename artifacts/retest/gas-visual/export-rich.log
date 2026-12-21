@@ -1,0 +1,135 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running `target\debug\xtask.exe export --templates target/templates`
+Running git rev-parse | HEAD; output: artifacts/local\revision.log
+0f4ba66e9c6c1e87cbf247d32ff013863fb7094b
+
+STAGE revision PASS 103 ms; log=artifacts/local\revision.log
+Running git status | --short; output: artifacts/local\worktree.log
+ M .gitignore
+ M Cargo.lock
+ M Cargo.toml
+ M crates/builder/src/store.rs
+ M crates/builder/src/store/build.rs
+ M crates/compiler/src/emit/mod.rs
+ M crates/compiler/src/emit/templates/lib.rs.tmpl
+ M crates/compiler/src/emit/ty.rs
+ M crates/compiler/src/identity.rs
+ M crates/compiler/src/lib.rs
+ M crates/compiler/src/refusal.rs
+ M crates/editor/src/graph/arrangement/flow.rs
+ M crates/editor/src/graph/arrangement/tests.rs
+ M crates/editor/src/graph/shapes/wire.rs
+ M crates/editor/src/studio.rs
+ M crates/editor/src/studio/commands.rs
+ M crates/editor/src/studio/contents.rs
+ M crates/editor/src/studio/contents/strip.rs
+ M crates/editor/src/studio/contents/tests.rs
+ M crates/editor/src/studio/declare.rs
+ M crates/editor/src/studio/declare/actions.rs
+ M crates/editor/src/studio/files.rs
+ M crates/editor/src/studio/files/browse.rs
+ M crates/editor/src/studio/files/dialog.rs
+ M crates/editor/src/studio/files/submit.rs
+ M crates/editor/src/studio/files/tests.rs
+ M crates/editor/src/studio/menu.rs
+ M crates/editor/src/studio/menu/command.rs
+ M crates/editor/src/studio/navigate.rs
+ M crates/editor/src/studio/navigate/tests.rs
+ M crates/editor/src/studio/view/dialog/browse.rs
+ M crates/editor/src/studio/view/panels.rs
+ M crates/editor/src/studio/view/panels/declared/contents.rs
+ M crates/editor/src/studio/view/panels/declared/lists.rs
+ M crates/editor/src/studio/view/panels/dock.rs
+ M crates/visual/src/authoring/contents.rs
+ M crates/visual/src/authoring/mod.rs
+ M crates/visual/src/authoring/plan.rs
+ M crates/visual/src/authoring/plan/refactor.rs
+ M crates/visual/src/authoring/references.rs
+ M crates/visual/src/document/decode.rs
+ M crates/visual/src/document/decode/symbols.rs
+ M crates/visual/src/document/encode.rs
+ M crates/visual/src/document/encode/contents.rs
+ M crates/visual/src/document/explain.rs
+ M crates/visual/src/semantic/content.rs
+ M crates/visual/src/semantic/mod.rs
+ M crates/visual/tests/semantics/main.rs
+ M docs/Editor_Retest.md
+ M docs/Frameworks_Canon.md
+ M xtask/src/consumer.rs
+ M xtask/src/main.rs
+?? artifacts/retest/gas-boundary-0f4ba66/
+?? artifacts/retest/gas-perf/
+?? artifacts/retest/gas-visual/
+?? crates/builder/src/environment/approved_cores.lock
+?? crates/builder/src/store/layout.rs
+?? crates/compiler/build.rs
+?? crates/compiler/src/abilities.rs
+?? crates/compiler/src/browse.rs
+?? crates/compiler/src/cores.rs
+?? crates/compiler/src/dialogue.rs
+?? crates/compiler/src/dialogue/
+?? crates/compiler/src/gas.rs
+?? crates/compiler/src/host.rs
+?? crates/compiler/src/host/
+?? crates/compiler/src/items.rs
+?? crates/compiler/src/link.rs
+?? crates/compiler/src/quests.rs
+?? crates/compiler/src/rows.rs
+?? crates/compiler/src/written.rs
+?? crates/compiler/tests/dialogue.rs
+?? crates/compiler/tests/gas.rs
+?? crates/compiler/tests/host.rs
+?? crates/compiler/tests/items.rs
+?? crates/compiler/tests/link.rs
+?? crates/compiler/tests/quests.rs
+?? crates/compiler/tests/tables/
+?? crates/dialogue_core/
+?? crates/editor/src/graph/shapes/wire/
+?? crates/editor/src/studio/contents/talk.rs
+?? crates/editor/src/studio/files/content.rs
+?? crates/editor/src/studio/files/tests/content.rs
+?? crates/editor/src/studio/tabs.rs
+?? crates/editor/src/studio/view/panels/dialogue.rs
+?? crates/gas_core/
+?? crates/gas_godot/
+?? crates/inventory_core/
+?? crates/quest_core/
+?? crates/rpg_godot/
+?? crates/snapshot/
+?? crates/visual/src/authoring/game.rs
+?? crates/visual/src/document/decode/dialogue.rs
+?? crates/visual/src/document/encode/dialogue.rs
+?? crates/visual/src/semantic/content/dialogue.rs
+?? crates/visual/src/semantic/content/dialogue/
+?? crates/visual/tests/semantics/dialogue.rs
+?? crates/visual/tests/semantics/items.rs
+?? docs/GAS_Core_API.md
+?? docs/GAS_Migration.md
+?? docs/GAS_Port_Map.md
+?? docs/GAS_Port_Plan.md
+?? docs/RPG_Cores_Plan.md
+?? examples/
+
+STAGE worktree PASS 105 ms; log=artifacts/local\worktree.log
+Running rustc -vV; output: artifacts/local\rust.log
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-pc-windows-msvc
+release: 1.100.1
+LLVM version: 23.1.5
+
+STAGE rust PASS 107 ms; log=artifacts/local\rust.log
+Running C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe --version; output: artifacts/local\godot.log
+4.8.stable.steam.6b1d9928d
+
+STAGE godot PASS 107 ms; log=artifacts/local\godot.log
+Running C:\Users\Edward\.rustup\toolchains\1.100.1-x86_64-pc-windows-msvc\bin\cargo.exe fmt | --all | -- | --check; output: artifacts/local\format.log
+
+STAGE format PASS 2110 ms; log=artifacts/local\format.log
+Running C:\Users\Edward\.rustup\toolchains\1.100.1-x86_64-pc-windows-msvc\bin\cargo.exe clippy | --locked | --workspace | --all-targets | --all-features | -- | -D | warnings; output: artifacts/local\clippy.log
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.42s
+
+STAGE clippy PASS 605 ms; log=artifacts/local\clippy.log
+Running C:\Users\Edward\.rustup\toolchains\1.100.1-x86_64-pc-windows-msvc\bin\cargo.exe test | --locked | --workspace | --all-features; output: artifacts/local\tests.log

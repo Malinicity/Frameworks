@@ -1,0 +1,125 @@
+//! What a conversation remembers: its numbers, where it has been, and its saved form.
+
+use super::DialogueRunner;
+use crate::content::{fail, whole};
+use dialogue_core::{Session, Value, VarId};
+use godot::prelude::*;
+
+#[godot_api(secondary)]
+impl DialogueRunner {
+    #[func]
+    pub fn get_session_int(&self, slot: i64) -> i64 {
+        let (Some(session), Some(memory), Ok(slot)) = (
+            self.session.as_ref(),
+            self.memory.as_ref(),
+            u8::try_from(slot),
+        ) else {
+            return 0;
+        };
+        match session.get(memory, VarId::Session(slot)) {
+            Ok(Value::Int(number)) => number,
+            _ => 0,
+        }
+    }
+
+    #[func]
+    pub fn set_session_int(&mut self, slot: i64, value: i64) -> bool {
+        let (Some(session), Some(memory), Ok(slot)) = (
+            self.session.as_mut(),
+            self.memory.as_mut(),
+            u8::try_from(slot),
+        ) else {
+            return false;
+        };
+        session
+            .set(memory, VarId::Session(slot), Value::Int(value))
+            .is_ok()
+    }
+
+    /// A number the player carries between conversations.
+    #[func]
+    pub fn get_saved_int(&self, var: i64) -> i64 {
+        let Some(memory) = self.memory.as_ref() else {
+            return 0;
+        };
+        match u16::try_from(var).ok().map(|var| memory.get(var)) {
+            Some(Ok(Value::Int(number))) => number,
+            _ => 0,
+        }
+    }
+
+    #[func]
+    pub fn set_saved_int(&mut self, var: i64, value: i64) -> bool {
+        let (Some(memory), Ok(var)) = (self.memory.as_mut(), u16::try_from(var)) else {
+            return false;
+        };
+        memory.declare(var, Value::Int(0)).is_ok() && memory.set(var, Value::Int(value)).is_ok()
+    }
+
+    /// Whether the player has been through a point of a dialogue.
+    #[func]
+    pub fn has_visited(&self, dialogue: StringName, state: i64) -> bool {
+        let (Some(memory), Some(content), Ok(state)) = (
+            self.memory.as_ref(),
+            self.content.as_ref(),
+            u32::try_from(state),
+        ) else {
+            return false;
+        };
+        let text = dialogue.to_string();
+        let talk = content.talks.iter().find(|talk| talk.name == text);
+        talk.is_some_and(|talk| memory.visited(talk.id, dialogue_core::StateId(state)))
+    }
+
+    /// How many lines and choices are remembered of this conversation (at most 64).
+    #[func]
+    pub fn history_count(&self) -> i64 {
+        self.session
+            .as_ref()
+            .map_or(0, |session| whole(session.history().count()))
+    }
+
+    #[func]
+    pub fn save_memory(&self) -> PackedByteArray {
+        let bytes = self
+            .memory
+            .as_ref()
+            .and_then(|memory| memory.to_bytes().ok());
+        bytes.map_or_else(PackedByteArray::new, PackedByteArray::from)
+    }
+
+    #[func]
+    pub fn load_memory(&mut self, bytes: PackedByteArray) -> bool {
+        self.memory
+            .as_mut()
+            .is_some_and(|memory| memory.restore(bytes.as_slice()).is_ok())
+    }
+
+    /// The conversation under way, to resume it after loading.
+    #[func]
+    pub fn save_session(&self) -> PackedByteArray {
+        let (Some(session), Some(content)) = (self.session.as_ref(), self.content.as_ref()) else {
+            return PackedByteArray::new();
+        };
+        let bytes = session.to_bytes(content.scripts.as_ref()).ok();
+        bytes.map_or_else(PackedByteArray::new, PackedByteArray::from)
+    }
+
+    /// Resumes a saved conversation; refused if a dialogue changed since.
+    #[func]
+    pub fn load_session(&mut self, bytes: PackedByteArray) -> bool {
+        let Some(content) = self.content.clone() else {
+            return false;
+        };
+        match Session::from_bytes(content.scripts.as_ref(), bytes.as_slice()) {
+            Ok(session) => {
+                self.session = Some(session);
+                true
+            }
+            Err(_) => {
+                fail(&["RPG: the saved conversation was refused."]);
+                false
+            }
+        }
+    }
+}

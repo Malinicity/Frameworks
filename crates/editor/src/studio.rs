@@ -26,6 +26,7 @@ mod navigate;
 mod reference;
 mod selection;
 mod symbols;
+mod tabs;
 mod trust;
 mod update;
 mod view;
@@ -38,6 +39,7 @@ pub(crate) use trust::may_run;
 pub use keys::shortcut;
 pub use menu::{Command, MenuKey};
 use symbols::Group;
+pub use tabs::DockTab;
 pub use workspace::GraphTab;
 
 /// How high one result of a search is.
@@ -202,19 +204,6 @@ pub enum RightTab {
     Inspector,
     Palette,
     Library,
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum DockTab {
-    #[default]
-    Diagnostics,
-    References,
-    Source,
-    Debugger,
-    Output,
-    Search,
-    Timeline,
-    Table,
 }
 
 pub enum App {

@@ -1,0 +1,256 @@
+frameworks-document 8
+catalog core 1
+document 94447f790ea07c8fbb623fcce14723e8
+graphs next=2
+symbols next=108
+variable 1 class=0 mutable "health" f64 100
+function 3 graph=1 owner=0
+input 4 "amount" f64 0
+end function
+struct 6 "Item"
+field 7 "Width" i64 1
+field 8 "Height" i64 1
+field 9 "Mass" i64 0
+field 10 "MaxStack" i64 1
+field 11 "Slots" i64 0
+field 12 "Fills" i64 0
+field 13 "State" list:i64 [ ]
+end struct
+struct 15 "Quest"
+field 16 "Mode" i64 0
+field 17 "Abandon" i64 1
+field 18 "TimeLimit" f64 0
+field 19 "RepeatAfter" f64 0
+field 20 "Reward" string ""
+end struct
+struct 22 "Objective"
+field 23 "Quest" string ""
+field 24 "Goal" i64 0
+field 25 "Name" string ""
+field 26 "Target" i64 1
+field 27 "Optional" bool false
+field 28 "Hidden" bool false
+end struct
+struct 30 "Requirement"
+field 31 "Quest" string ""
+field 32 "Kind" i64 0
+field 33 "Name" string ""
+field 34 "AtLeast" i64 1
+end struct
+struct 36 "Failure"
+field 37 "Quest" string ""
+field 38 "Kind" i64 0
+field 39 "Name" string ""
+field 40 "AtLeast" i64 1
+end struct
+struct 42 "Attribute"
+field 43 "Base" f64 0
+field 44 "Meta" bool false
+end struct
+struct 46 "Tag"
+field 47 "Note" string ""
+end struct
+struct 49 "Effect"
+field 50 "Policy" i64 0
+field 51 "Duration" f64 0
+field 52 "Period" f64 0
+field 53 "Grants" string ""
+end struct
+struct 55 "Change"
+field 56 "Effect" string ""
+field 57 "Attribute" string ""
+field 58 "Operation" i64 0
+field 59 "Amount" f64 0
+end struct
+struct 61 "Bag"
+field 62 "Width" i64 8
+field 63 "Height" i64 6
+field 64 "MayTurn" bool true
+field 65 "Capacity" i64 0
+field 66 "MaxItems" i64 32
+end struct
+struct 68 "Slot"
+field 69 "Note" string ""
+end struct
+struct 71 "Kit"
+field 72 "Item" string ""
+field 73 "Source" string ""
+field 74 "Requires" string ""
+field 75 "Tag" string ""
+field 76 "Ability" string ""
+field 77 "Effect" string ""
+field 78 "Consume" string ""
+end struct
+struct 80 "Reward"
+field 81 "Take" string ""
+field 82 "TakeCount" i64 1
+field 83 "Give" string ""
+field 84 "GiveCount" i64 1
+field 85 "Effect" string ""
+field 86 "Ability" string ""
+field 87 "Event" string ""
+field 88 "Source" string ""
+end struct
+struct 90 "Event"
+field 91 "Tag" string ""
+end struct
+struct 93 "Level"
+field 94 "Source" i64 0
+field 95 "Name" string ""
+end struct
+struct 97 "Ability"
+field 98 "Effect" string ""
+field 99 "Target" i64 0
+field 100 "Cost" string ""
+field 101 "CostAmount" f64 0
+field 102 "Cooldown" f64 0
+field 103 "CooldownTag" string ""
+field 104 "Cue" string ""
+end struct
+signal 2 "died" owner=0
+end signal
+class 0 "PlayerHealth"
+dialogue 5 "Smith"
+say 1 "Welcome to the forge." 1
+offer 5
+option "I will gather herbs." plain quest 0 1 always 2
+option "Trade two herbs for a potion." disabled "You need two herbs." always item 0 2 4
+option "Tell me about the wolves." plain always always 7
+option "Heal me." disabled "You are too tired." always attribute 2 15 9
+option "Goodbye." plain always always end
+do start 0 3
+say 1 "Bring me three herbs." 1
+do take 0 2 5
+do give 2 1 6
+say 1 "A fair trade." end
+do happen 101 8
+say 1 "Wolves hunt at night." end
+do ability 0 10
+say 1 "You feel better." end
+end dialogue
+table 14 "Items" of=6
+row "herb" struct=6 { 9 i64 100 10 i64 10 }
+row "ore" struct=6 { 9 i64 500 10 i64 10 }
+row "potion" struct=6 { 9 i64 250 10 i64 5 }
+row "sword" struct=6 { 8 i64 3 9 i64 3500 11 i64 1 12 i64 1 13 list:i64 [ 100 ] }
+row "staff" struct=6 { 8 i64 2 9 i64 1500 11 i64 1 12 i64 1 }
+end table
+table 21 "Quests" of=15
+row "gather_herbs" struct=15 { 20 string "herbs_paid" }
+row "hunt_wolves" struct=15 { 20 string "wolves_paid" }
+row "timed_patrol" struct=15 { 17 i64 0 18 f64 0.4 }
+row "blessed_trial" struct=15 { }
+end table
+table 29 "Objectives" of=22
+row "herbs" struct=22 { 23 string "gather_herbs" 24 i64 1 25 string "herbs" 26 i64 3 }
+row "wolves" struct=22 { 23 string "hunt_wolves" 25 string "kill_wolf" 26 i64 2 }
+row "scout" struct=22 { 23 string "hunt_wolves" 25 string "scout" 27 bool true }
+row "patrol" struct=22 { 23 string "timed_patrol" 25 string "patrol" }
+row "mana" struct=22 { 23 string "blessed_trial" 24 i64 2 25 string "mana" 26 i64 60 }
+end table
+table 35 "Requirements" of=30
+row "needs_gather" struct=30 { 31 string "blessed_trial" 33 string "gather_herbs" }
+row "needs_blessed" struct=30 { 31 string "blessed_trial" 32 i64 1 33 string "blessed" }
+end table
+table 41 "Failures" of=36
+row "flee" struct=36 { 37 string "hunt_wolves" 39 string "flee" }
+end table
+table 45 "combatant" of=42
+row "Health" struct=42 { 43 f64 100 }
+row "Mana" struct=42 { 43 f64 50 }
+end table
+table 48 "Tags" of=46
+row "Cooldown.Strike" struct=46 { }
+row "Event.Strike" struct=46 { }
+row "Cue.Strike.Impact" struct=46 { }
+row "Cue.Strike.Flash" struct=46 { }
+row "State.Poisoned" struct=46 { }
+row "State.Blessed" struct=46 { }
+row "Event.Kill.Wolf" struct=46 { }
+row "Gear.Shiny" struct=46 { }
+end table
+table 54 "Effects" of=49
+row "Damage" struct=49 { }
+row "Heal" struct=49 { }
+row "Poison" struct=49 { 50 i64 1 51 f64 3 52 f64 1 53 string "State.Poisoned" }
+row "Blessing" struct=49 { 50 i64 2 53 string "State.Blessed" }
+row "Vigor" struct=49 { 50 i64 2 }
+end table
+table 60 "Changes" of=55
+row "damage_health" struct=55 { 56 string "Damage" 57 string "Health" 59 f64 -25 }
+row "heal_health" struct=55 { 56 string "Heal" 57 string "Health" 59 f64 30 }
+row "poison_health" struct=55 { 56 string "Poison" 57 string "Health" 59 f64 -5 }
+row "blessing_mana" struct=55 { 56 string "Blessing" 57 string "Mana" 59 f64 10 }
+row "vigor_mana" struct=55 { 56 string "Vigor" 57 string "Mana" 59 f64 25 }
+end table
+table 67 "Bags" of=61
+row "bag" struct=61 { 62 i64 6 63 i64 4 65 i64 6000 66 i64 12 }
+end table
+table 70 "Slots" of=68
+row "hand" struct=68 { }
+end table
+table 79 "Kits" of=71
+row "sword_kit" struct=71 { 72 string "sword" 75 string "Gear.Shiny" 77 string "Vigor" }
+row "staff_kit" struct=71 { 72 string "staff" 74 string "State.Blessed" 76 string "Strike" }
+row "potion_kit" struct=71 { 72 string "potion" 78 string "Heal" }
+end table
+table 89 "Rewards" of=80
+row "herbs_paid" struct=80 { 81 string "herb" 82 i64 3 83 string "potion" 84 i64 2 88 string "herbalist" }
+row "wolves_paid" struct=80 { 83 string "sword" 85 string "Blessing" 86 string "Mend" 87 string "Event.Kill.Wolf" 88 string "wolf_hunt" }
+end table
+table 92 "Events" of=90
+row "kill_wolf" struct=90 { 91 string "Event.Kill.Wolf" }
+row "scout" struct=90 { }
+row "flee" struct=90 { }
+row "patrol" struct=90 { }
+end table
+table 96 "Levels" of=93
+row "herbs" struct=93 { 94 i64 1 95 string "herb" }
+row "blessed" struct=93 { 94 i64 3 95 string "State.Blessed" }
+row "mana" struct=93 { 94 i64 2 95 string "Mana" }
+row "fame" struct=93 { }
+end table
+table 105 "Abilities" of=97
+row "Mend" struct=97 { 98 string "Heal" 100 string "Mana" 101 f64 15 }
+row "Strike" struct=97 { 98 string "Damage" 99 i64 1 100 string "Mana" 101 f64 20 102 f64 2 103 string "Cooldown.Strike" 104 string "Cue.Strike.Impact, Cue.Strike.Flash" }
+end table
+dialogue 106 "Greeter"
+say 2 "What is your name?" 1
+ask 0 2
+do count 0 4
+say 2 "Well met, {0}. {pause 0.5}Visit {#0}." 5
+wait 50 3
+call 107 end
+end dialogue
+dialogue 107 "Farewell"
+say 1 "Safe travels." 1
+event 7 end
+end dialogue
+graph 1 "PlayerHealth.take_damage"
+counters nodes=7 edges=8 frames=1
+node 0 entry=3 character
+node 1 get=1 character
+node 2 subtract character
+node 3 set=1 character
+node 4 relate:less-equal:f64 character
+node 5 branch character
+node 6 emit=2 character
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.left
+edge 3 0.p4 -> 2.right
+edge 4 2.result -> 3.value
+edge 5 2.result -> 4.left
+edge 6 3.next -> 5.enter
+edge 7 4.result -> 5.condition
+edge 8 5.true -> 6.enter
+layout
+place 0 34 115
+place 1 62 265
+place 2 268 190
+place 3 493 112
+place 4 493 276
+place 5 719 112
+place 6 934 112
+frame 0 15 62 1135 365 "Update player health when damage is received" 0 1 2 3 4 5 6
+end graph
+end document

@@ -1,0 +1,438 @@
+//! Wearing and using items against a real `gas_core` world.
+#![cfg(feature = "gas")]
+
+use gas_core::attributes::{
+    AttributeDeclaration, AttributeRef, AttributeRules, ModifierOp, SetDefinition, SetId,
+};
+use gas_core::effects::{DurationPolicy, EffectDefinition, Modifier};
+use gas_core::identity::{AttributeId, EntityId};
+use gas_core::magnitudes::{Magnitude, Scalable, SetByCaller};
+use gas_core::tags::{Operator, TagDeclarations, TagId, TagQuery, TagQueryExpression, TagTable};
+use gas_core::values::RandomSource;
+use gas_core::world::{EntitySetup, Limits, World, WorldConfig};
+use inventory_core::equipment::{Consume, EquipError, Equipment, Kit, Kits};
+use inventory_core::{
+    Catalog, CatalogBuilder, Grid, Inventory, ItemId, ItemProtoId, ItemPrototype, Mass, Rules,
+    SlotId, SlotSet, StateSchema,
+};
+use std::rc::Rc;
+
+const STRENGTH: AttributeId = AttributeId::new(0);
+const HEALTH: AttributeId = AttributeId::new(1);
+const SWORD: ItemProtoId = ItemProtoId(0);
+const GREATAXE: ItemProtoId = ItemProtoId(1);
+const POTION: ItemProtoId = ItemProtoId(2);
+const AMULET: ItemProtoId = ItemProtoId(3);
+
+struct Still;
+
+impl RandomSource for Still {
+    fn randf(&mut self) -> f32 {
+        0.0
+    }
+}
+
+#[derive(Debug)]
+struct Plain;
+
+impl AttributeRules for Plain {}
+
+struct Scene {
+    world: World,
+    owner: EntityId,
+    inventory: Inventory,
+    kits: Kits,
+    gear: Equipment,
+    shiny: TagId,
+    trained: TagId,
+}
+
+fn hand(number: u8) -> Option<SlotId> {
+    SlotId::new(number)
+}
+
+fn both_hands() -> Option<SlotSet> {
+    Some(SlotSet::of(&[hand(0)?, hand(1)?]))
+}
+
+fn catalog() -> Option<Rc<Catalog>> {
+    let mut builder = CatalogBuilder::new();
+    let wearable = |size, slots, fills, state: &[i64]| -> Option<ItemPrototype> {
+        Some(ItemPrototype {
+            size,
+            mass: Mass(1_000),
+            max_stack: 1,
+            slots,
+            fills,
+            state: StateSchema::new(state)?,
+        })
+    };
+    builder
+        .add(wearable((1, 3), both_hands()?, 1, &[5])?)
+        .ok()?;
+    builder.add(wearable((2, 3), both_hands()?, 2, &[])?).ok()?;
+    builder
+        .add(ItemPrototype {
+            size: (1, 1),
+            mass: Mass(100),
+            max_stack: 5,
+            slots: SlotSet::default(),
+            fills: 0,
+            state: StateSchema::none(),
+        })
+        .ok()?;
+    builder
+        .add(wearable((1, 1), SlotSet::of(&[hand(2)?]), 1, &[])?)
+        .ok()?;
+    Some(Rc::new(builder.build()))
+}
+
+fn bonus(attribute: AttributeId, magnitude: Magnitude) -> Rc<EffectDefinition> {
+    let mut effect = EffectDefinition::new(DurationPolicy::Infinite);
+    effect.modifiers = vec![Modifier {
+        attribute: AttributeRef {
+            set: None,
+            attribute,
+        },
+        operation: ModifierOp::Add,
+        magnitude,
+        channel: 0,
+        source_requirements: TagQuery::default(),
+        target_requirements: TagQuery::default(),
+    }];
+    Rc::new(effect)
+}
+
+fn scene(modifier_room: u16) -> Option<Scene> {
+    let mut declared = TagDeclarations::default();
+    for name in ["Gear.Shiny", "Skill.Trained", "Stat.Power"] {
+        declared.add(name).ok()?;
+    }
+    let mut table = TagTable::build(&declared).ok()?;
+    let (shiny, trained, power) = (
+        table.intern("Gear.Shiny").ok()?,
+        table.intern("Skill.Trained").ok()?,
+        table.intern("Stat.Power").ok()?,
+    );
+    let limits = Limits {
+        modifiers: modifier_room,
+        ..Limits::default()
+    };
+    let mut world = World::new(WorldConfig {
+        limits,
+        table,
+        random: Box::new(Still),
+    })
+    .ok()?;
+    let declare = |id, base| AttributeDeclaration {
+        id,
+        base,
+        meta: false,
+    };
+    let set = SetDefinition {
+        name: SetId::new(0),
+        attributes: vec![declare(STRENGTH, 10.0), declare(HEALTH, 100.0)],
+        rules: Rc::new(Plain),
+    };
+    let owner = world
+        .spawn(&EntitySetup {
+            sets: vec![set.into()],
+            tags: vec![trained],
+            ..EntitySetup::default()
+        })
+        .ok()?;
+    let by_state = Magnitude::SetByCaller(SetByCaller {
+        tag: power,
+        default: 0.0,
+        required: false,
+    });
+    let requires_training = TagQuery::new(TagQueryExpression {
+        operator: Operator::AllOf,
+        tags: vec![trained],
+        expressions: Vec::new(),
+    });
+    let kit = |name: &str, requirement, effect: Rc<EffectDefinition>, state_tags| Kit {
+        source: Rc::from(name),
+        requirement,
+        tags: vec![shiny],
+        abilities: Vec::new(),
+        effects: vec![effect],
+        state_tags,
+        consume: None,
+    };
+    let flat = |amount| Magnitude::Scalable(Scalable::flat(amount));
+    let mut kits = Kits::new();
+    kits.set(
+        SWORD,
+        kit(
+            "sword",
+            TagQuery::default(),
+            bonus(STRENGTH, by_state),
+            vec![power],
+        ),
+    );
+    kits.set(
+        GREATAXE,
+        kit(
+            "greataxe",
+            requires_training,
+            bonus(STRENGTH, flat(8.0)),
+            Vec::new(),
+        ),
+    );
+    kits.set(
+        AMULET,
+        kit(
+            "amulet",
+            TagQuery::default(),
+            bonus(HEALTH, flat(1.0)),
+            Vec::new(),
+        ),
+    );
+    kits.set(
+        POTION,
+        Kit {
+            source: Rc::from("potion"),
+            requirement: TagQuery::default(),
+            tags: Vec::new(),
+            abilities: Vec::new(),
+            effects: Vec::new(),
+            state_tags: Vec::new(),
+            consume: Some(Consume::Effect(bonus(HEALTH, flat(0.0)).clone())),
+        },
+    );
+    let inventory = Inventory::new(
+        catalog()?,
+        Rules {
+            grid: Some(Grid {
+                width: 6,
+                height: 6,
+                may_turn: true,
+            }),
+            capacity: None,
+            max_items: 16,
+        },
+    )?;
+    Some(Scene {
+        world,
+        owner,
+        inventory,
+        kits,
+        gear: Equipment::new(owner),
+        shiny,
+        trained,
+    })
+}
+
+fn strength(scene: &Scene) -> Option<f64> {
+    scene.world.attributes(scene.owner)?.current(STRENGTH)
+}
+
+fn give(scene: &mut Scene, proto: ItemProtoId) -> Option<ItemId> {
+    let offer = scene.inventory.offer(proto, 1)?;
+    scene.inventory.add(offer).ok()
+}
+
+/// A test whose steps may find nothing fails when one does.
+fn check(body: impl FnOnce() -> Option<()>) {
+    assert_eq!(body(), Some(()));
+}
+
+#[test]
+fn equip_grants_and_unequip_restores() {
+    check(|| {
+        let mut scene = scene(512)?;
+        let sword = give(&mut scene, SWORD)?;
+        let before = strength(&scene)?;
+        let main = SlotSet::of(&[hand(0)?]);
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        gear.equip(world, inventory, sword, main, kits).ok()?;
+        assert_eq!(strength(&scene)?, 15.0);
+        assert_eq!(scene.world.tags(scene.owner)?.count(scene.shiny), 1);
+        assert!(scene.inventory.is_empty());
+        assert_eq!(scene.gear.worn_in(hand(0)?)?.item.proto, SWORD);
+        let Scene {
+            world,
+            inventory,
+            gear,
+            ..
+        } = &mut scene;
+        gear.unequip(world, inventory, hand(0)?).ok()?;
+        assert_eq!(strength(&scene)?, 10.0);
+        assert_eq!(scene.world.tags(scene.owner)?.count(scene.shiny), 0);
+        assert_eq!(scene.inventory.count_of(SWORD), 1);
+        assert_eq!(strength(&scene)?, before);
+        assert!(scene.world.observe(scene.owner)?.effects.is_empty());
+        Some(())
+    });
+}
+
+#[test]
+fn equip_refused_leaves_slot_and_world() {
+    check(|| {
+        // Room for one modifier only: the sword fits, the amulet's effect has nowhere to go.
+        let mut scene = scene(1)?;
+        let sword = give(&mut scene, SWORD)?;
+        let amulet = give(&mut scene, AMULET)?;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        gear.equip(world, inventory, sword, SlotSet::of(&[hand(0)?]), kits)
+            .ok()?;
+        let held = scene.inventory.to_bytes().ok()?;
+        let seen = scene.world.observe(scene.owner)?;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        assert_eq!(
+            gear.equip(world, inventory, amulet, SlotSet::of(&[hand(2)?]), kits),
+            Err(EquipError::NoRoom)
+        );
+        assert_eq!(scene.inventory.to_bytes().ok()?, held);
+        assert!(scene.gear.worn_in(hand(2)?).is_none());
+        let now = scene.world.observe(scene.owner)?;
+        assert_eq!(
+            (now.effects.len(), now.tags.len()),
+            (seen.effects.len(), seen.tags.len())
+        );
+        assert_eq!(scene.world.tags(scene.owner)?.count(scene.shiny), 1);
+        assert_eq!(strength(&scene)?, 15.0);
+        Some(())
+    });
+}
+
+#[test]
+fn shared_tag_survives_unequip() {
+    check(|| {
+        let mut scene = scene(512)?;
+        let sword = give(&mut scene, SWORD)?;
+        let amulet = give(&mut scene, AMULET)?;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        gear.equip(world, inventory, sword, SlotSet::of(&[hand(0)?]), kits)
+            .ok()?;
+        gear.equip(world, inventory, amulet, SlotSet::of(&[hand(2)?]), kits)
+            .ok()?;
+        assert_eq!(scene.world.tags(scene.owner)?.count(scene.shiny), 2);
+        let Scene {
+            world,
+            inventory,
+            gear,
+            ..
+        } = &mut scene;
+        gear.unequip(world, inventory, hand(0)?).ok()?;
+        assert_eq!(scene.world.tags(scene.owner)?.count(scene.shiny), 1);
+        Some(())
+    });
+}
+
+#[test]
+fn two_handed_takes_two_slots_and_a_requirement_is_checked() {
+    check(|| {
+        let mut scene = scene(512)?;
+        let axe = give(&mut scene, GREATAXE)?;
+        let sword = give(&mut scene, SWORD)?;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        gear.equip(world, inventory, axe, both_hands()?, kits)
+            .ok()?;
+        assert!(gear.worn_in(hand(0)?).is_some() && gear.worn_in(hand(1)?).is_some());
+        assert_eq!(strength(&scene)?, 18.0);
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        assert_eq!(
+            gear.equip(world, inventory, sword, SlotSet::of(&[hand(1)?]), kits),
+            Err(EquipError::SlotTaken)
+        );
+        let Scene {
+            world,
+            inventory,
+            gear,
+            ..
+        } = &mut scene;
+        gear.unequip(world, inventory, hand(1)?).ok()?;
+        assert_eq!(strength(&scene)?, 10.0);
+        // Without training the axe is refused and nothing changes.
+        let trained = scene.trained;
+        scene.world.remove_tag(scene.owner, trained);
+        let axe = scene
+            .inventory
+            .iter()
+            .find(|(_, item)| item.proto == GREATAXE)?
+            .0;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        assert_eq!(
+            gear.equip(world, inventory, axe, both_hands()?, kits),
+            Err(EquipError::Requirement)
+        );
+        assert_eq!(scene.inventory.count_of(GREATAXE), 1);
+        Some(())
+    });
+}
+
+#[test]
+fn consume_takes_only_on_acceptance() {
+    check(|| {
+        let mut scene = scene(512)?;
+        let offer = scene.inventory.offer(POTION, 3)?;
+        scene.inventory.add_units(offer).ok()?;
+        let potion = scene.inventory.iter().next()?.0;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        gear.consume(world, inventory, potion, kits).ok()?;
+        assert_eq!(scene.inventory.count_of(POTION), 2);
+        // The owner is gone: the core refuses and the stack stays.
+        let owner = scene.owner;
+        scene.world.dispose(owner).ok()?;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        assert!(gear.consume(world, inventory, potion, kits).is_err());
+        assert_eq!(scene.inventory.count_of(POTION), 2);
+        Some(())
+    });
+}

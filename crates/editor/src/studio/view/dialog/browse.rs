@@ -21,6 +21,7 @@ pub(super) fn browse(browser: &Browser) -> Element<'_, Message> {
         Purpose::Save { .. } => ("Save document as", "Save", "File name"),
         Purpose::SaveTemplate => ("Save selection as template", "Save", "Template name"),
         Purpose::InsertTemplate => ("Insert template", "Insert", "Template file"),
+        Purpose::Content { .. } => ("Write game content as Rust", "Write", "File name"),
     };
     let idle = !browser.busy();
     let choose = |entry: &crate::studio::files::Entry, label: &str| {

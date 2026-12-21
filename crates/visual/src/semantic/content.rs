@@ -3,9 +3,14 @@
 //! Neither is taken from another document: what one of them gives crosses as
 //! the result of a function.
 
+mod dialogue;
 mod sheet;
 mod timeline;
 
+pub use dialogue::{
+    ACTS, Act, Answer, Beat, CHECKS, Check, Dialogue, Field, MAX_ASKED, MAX_BEATS, MAX_LINE,
+    MAX_OFFERS, Offer, Part, Then,
+};
 pub use sheet::{CellError, CellFault};
 pub use timeline::{
     Clock, Curve, Key, Lanes, MAX_KEYS, MAX_LANES, MAX_TRACKS, Timeline, Track, TrackSort,
@@ -28,6 +33,7 @@ pub struct Content {
 pub enum Held {
     Table(Table),
     Timeline(Timeline),
+    Dialogue(Dialogue),
 }
 
 /// Rows of one structure, each found by its name.
@@ -64,6 +70,11 @@ pub enum ContentError {
     RepeatedKey,
     /// Keys or tracks out of order, or with an identity that is not theirs.
     Identity,
+    TooManyBeats,
+    /// A beat has no text to say, goes where there is no beat, or asks for what cannot be.
+    Beat,
+    /// A beat that offers answers offers at least one and at most sixteen.
+    Offers,
 }
 
 impl ContentError {
@@ -82,6 +93,11 @@ impl ContentError {
             Self::KeyTime => "A key is between the start and the length of its timeline.",
             Self::RepeatedKey => "Two keys of a track cannot give a value at the same time.",
             Self::Identity => "The tracks or keys are not in their written order.",
+            Self::TooManyBeats => "A dialogue holds at most 512 beats.",
+            Self::Beat => {
+                "A beat says something up to 512 characters, goes to a beat that exists and asks for something that can be."
+            }
+            Self::Offers => "A beat offers between one and sixteen answers.",
         }
     }
 }
@@ -120,23 +136,36 @@ impl Content {
     pub const fn table(&self) -> Option<&Table> {
         match &self.what {
             Held::Table(table) => Some(table),
-            Held::Timeline(_) => None,
+            Held::Timeline(_) | Held::Dialogue(_) => None,
+        }
+    }
+
+    pub const fn dialogue(&self) -> Option<&Dialogue> {
+        match &self.what {
+            Held::Dialogue(dialogue) => Some(dialogue),
+            Held::Table(_) | Held::Timeline(_) => None,
         }
     }
 
     pub const fn timeline(&self) -> Option<&Timeline> {
         match &self.what {
             Held::Timeline(timeline) => Some(timeline),
-            Held::Table(_) => None,
+            Held::Table(_) | Held::Dialogue(_) => None,
         }
     }
 
-    /// The structure of its rows, or the class it belongs to.
-    pub const fn refers(&self) -> SymbolId {
+    /// The structure of its rows, or the class it belongs to. A dialogue names none.
+    pub const fn refers(&self) -> Option<SymbolId> {
         match &self.what {
-            Held::Table(table) => table.of,
-            Held::Timeline(timeline) => timeline.owner,
+            Held::Table(table) => Some(table.of),
+            Held::Timeline(timeline) => Some(timeline.owner),
+            Held::Dialogue(_) => None,
         }
+    }
+
+    /// Whether it names this declaration: its structure or class, or a dialogue it calls.
+    pub fn mentions(&self, symbol: SymbolId) -> bool {
+        self.refers() == Some(symbol) || self.dialogue().is_some_and(|held| held.calls(symbol))
     }
 
     /// The class it belongs to.
@@ -152,7 +181,7 @@ impl Content {
     pub fn values_mut(&mut self) -> impl Iterator<Item = &mut Literal> {
         let rows = match &mut self.what {
             Held::Table(table) => table.rows.as_mut_slice(),
-            Held::Timeline(_) => &mut [],
+            Held::Timeline(_) | Held::Dialogue(_) => &mut [],
         };
         rows.iter_mut().map(|row| &mut row.value)
     }
@@ -179,6 +208,7 @@ impl Content {
         match &mut self.what {
             Held::Table(table) => table.of = symbol(table.of),
             Held::Timeline(timeline) => timeline.owner = symbol(timeline.owner),
+            Held::Dialogue(dialogue) => dialogue.renamed(symbol),
         }
         for value in self.values_mut() {
             *value = value.renamed(symbol);
@@ -189,6 +219,7 @@ impl Content {
         match &self.what {
             Held::Table(table) => table.admit(),
             Held::Timeline(timeline) => timeline.admit(),
+            Held::Dialogue(dialogue) => dialogue.admit(),
         }
     }
 }

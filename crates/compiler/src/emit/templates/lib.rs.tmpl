@@ -39,8 +39,10 @@ mod entry {
 
     #[gdextension]
     unsafe impl ExtensionLibrary for Game {
+        // @init
         fn on_stage_deinit(stage: InitStage) {
             if stage == InitStage::Scene {
+                // @forget
                 crate::support::forget_words();
                 crate::scenes::forget();
                 crate::space::forget();

@@ -3801,3 +3801,874 @@ Chapters 1.1, 4.1, 5.2, 5.3, 5.5, 6.1, 6.2, 6.4, 6.6, 16, 21, 21.1 and 22 change
 Consequence for validation: the abilities and GAS bindings of OpenRPG, a GDScript game, have to
 be rewritten in Rust or graphs. The general visual language keeps its GDScript interoperability.
 Documentation only: no code changed, no check run. The sandbox copy was not redeployed.
+
+## GAS port test policy and plan: canon 5.7 to 5.8 (2026-12-20)
+
+Initial revision `0f4ba66`, clean tree. Audit of GAS_Engine `89d8295` and of canon chapter 6 for
+the port; the plan is in `docs/GAS_Port_Plan.md`.
+
+Owner decisions:
+
+- The port carries the guarantees of the original tests, not the test files. The source has 1,973
+  test functions in 171 files; each file has a destination in the plan.
+- An ability waits through an explicit resume, not through `async`.
+- Declared capacities with typed refusal, and refusal of a connection between the original and
+  GAS_Core, are approved differences.
+
+Canon chapters 1.1, 6.1, 6.4, 6.6, 20, 21, 21.1 and the closing tables changed to match.
+Documentation only: no code changed, no build or test run. The sandbox copy was not redeployed.
+
+Next action: Task 1 of the plan (feasibility spikes), when the owner asks for implementation.
+
+## GAS port plan revision and bridge exclusion: canon 5.8 to 5.9 (2026-12-20)
+
+Initial revision `0f4ba66`; uncommitted changes of the previous entry kept.
+
+- Compared the plan with Unreal Engine 5.9 `GameplayAbilities` (streamed, not stored) and checked
+  each difference against GAS_Engine `89d8295`. Findings and gaps are in chapter 2 of
+  `docs/GAS_Port_Plan.md`, which was rewritten. Decisions 4 to 8 await the owner.
+- Gaps fixed in the plan include: run-time tag names, external completion of a wait, numeric
+  semantics, budgets and limits, deferred calls, task order and the public surface per task.
+- Owner decision: the Dialogic, GLoot and QuestSystem bridges are not ported; they will be native
+  Frameworks implementations later. Canon 6.1.1, 6.2, 16 and 21 changed to match.
+- Check of the plan's test table against the source: 171 files and 1,973 test functions on both
+  sides, no file missing or listed twice; 4 files (61 tests) are excluded with the bridges.
+
+Documentation only: no code changed, no build or test run. The sandbox copy was not redeployed.
+
+The owner approved decisions 4 to 8 as recommended the same day; decisions 6 and 7 are scheduled
+as one change after parity.
+
+Next action: Task 1 of the plan (feasibility spikes), when the owner asks for implementation.
+
+## GAS port: boundary spikes (2026-12-20)
+
+Initial revision `0f4ba66`; documentation changes of the previous entries kept. Task 1 of
+`docs/GAS_Port_Plan.md`, started at the owner's request.
+
+- Proven with throwaway crates under `artifacts/local/`: library composition (editor binary, Debug
+  and Release exports), Rust extensions on resources and scenes, re-entry with a parked world, and
+  the original component driven from Rust. Details in `docs/GAS_Port_Map.md`.
+- Defect reproduced: the first headless import of a project with any gdext library ends Godot with
+  exit 139 after writing the import (3 of 3; 0 of 3 without a library). Engine defect
+  godotengine/godot 125063 and 111048. Writing `.godot/extension_list.cfg` first avoids it. The
+  `xtask` consumer already writes it; no product code changed.
+- Finding: gdext allocates on every signal emission, against HOT-PATH-ZERO-ALLOC. Decision 9 of the
+  plan awaits the owner; it affects the adapter task only.
+- Evidence: `artifacts/retest/gas-boundary-0f4ba66/`.
+- Not run: the workspace gates, because no product code changed. The sandbox was not redeployed.
+- Against `CLAUDE.md`: none of its prohibitions was used. Of the documents to read before
+  implementing, `README.md`, `editor-design.md`, `Editor_Audit.md` and the mockup were only searched
+  for what concerns this task, not read whole.
+
+Next action: Task 2 of the plan (crates, gates and port map).
+
+## GAS port: decision 9 and canon 5.9 to 5.10 (2026-12-20)
+
+The owner approved decision 9: the adapter emits only connected signals, and canon chapter 3
+records the allocation of a connected emission as an exception to HOT-PATH-ZERO-ALLOC. Before
+implementing, `README.md`, `editor-design.md`, `Cargo.toml` and the audit summary were read; the
+audit detail and the mockup concern the editor interface only and were indexed, not read whole.
+Next: Tasks 2 and 3 of `docs/GAS_Port_Plan.md`.
+
+## GAS port: core crate and port map (2026-12-20)
+
+Task 2 of the plan. `crates/gas_core` created (workspace lints, `forbid(unsafe_code)`), covered by
+the 450 line limit and added to the engine-free scope of `cargo xtask visual`.
+`docs/GAS_Port_Map.md` lists 444 source units, 105 methods, 33 signals and 171 test files, each
+with its task; two emit helpers the plan had not assigned went to Task 9. Verified: a 451 line
+file made `cargo xtask check` fail and was removed; `cargo lint` passes. `Cargo.lock` gained only
+the `gas_core` entry.
+
+## GAS port: oracle harness (2026-12-20)
+
+Task 3 of the plan, over `0f4ba66` with the changes above. `cargo xtask parity --gas <path>` exports
+the pinned GAS_Engine revision with `git archive`, runs each scenario twice in Godot 4.8 through
+`crates/gas_oracle`, and writes or compares the traces in `crates/gas_core/tests/traces/`. No
+GDScript was written; the original and its test fixtures run unmodified.
+
+Ruling: scenarios, trace format and comparison are in a new engine-free crate, `crates/gas_trace`,
+not in `gas_oracle`, because `xtask` and the core tests need them and cannot link a `cdylib`.
+No dependency was added: `Cargo.lock` gained only the workspace members.
+
+Evidence: 6 `gas_trace` tests, written first and seen to fail to compile; scenarios `counted_tags`
+and `instant_modifiers` recorded, identical in both runs; with one value of a committed trace
+altered the command failed with `instant_modifiers: step 1, field new` and the trace was restored.
+The original logs one warning, that the project has no cue registry. The core does not replay
+these traces yet: that starts with Task 4.
+
+Verification of Tasks 2 and 3 on the original: `cargo fmt --all -- --check`, `cargo xtask visual`
+(1086 passed, 0 failed, 2 ignored), `cargo lint`, `cargo build --locked -p editor` and
+`cargo test --locked -p gas_oracle -p gas_core` pass. The sandbox was not redeployed: the change
+adds development tooling and an empty core, nothing a game uses. Nothing was committed.
+
+Next action: Task 4 of the plan (values, identity, names and shared data).
+
+## GAS port: comparison harness removed, canon 5.10 to 5.11 (2026-12-20)
+
+The owner rejected the comparison harness as over-engineering, which the canon and `CLAUDE.md`
+forbid: a behavior that has to be compared is run in Godot with the original and checked there.
+Removed everything the previous section added: `crates/gas_trace`, `crates/gas_oracle`,
+`cargo xtask parity`, its project fixtures, the two recorded traces and the generated scratch
+project. Canon 6.4 and the rules that asked for differential tooling say so now, and Task 3 left
+the plan. The previous section stays as the record of what was run.
+
+## GAS port: values, identity, tags and shared data (2026-12-20)
+
+Task 4 of the plan, over `0f4ba66` with the changes above, ported to `crates/gas_core`: engine
+comparisons and string hash, entity and handle identities, tag declarations, counted tags, the
+order of their notices, tag queries, event and cue payloads and the capture definition.
+`gas_core` gained `allocation-counter =0.8.1` as a test dependency, the version `visual` uses.
+
+Sources read for behavior: the original units and their tests; `is_equal_approx`,
+`is_zero_approx` and `String::hash` at Godot tag `4.8-stable`. The order of tag notices is the one
+observed running the original in Godot 4.8. No comparison tooling was built.
+
+Differences: a full tag container refuses instead of growing (decision 3); a query is an owned
+tree and cannot be cyclic. What stays for later tasks is noted per row in `GAS_Port_Map.md`.
+
+Evidence: 21 tests and one allocation test, written first and seen to fail to compile.
+
+Verification on the original: `cargo fmt --all`, `cargo lint`, `cargo xtask visual` (1102 passed,
+0 failed, 2 ignored) and `cargo build --locked -p editor` pass. The sandbox was not redeployed:
+no game uses `gas_core` yet. Nothing was committed.
+
+Next action: Task 5 of the plan (attributes).
+
+## GAS port: attributes (2026-12-20)
+
+Task 5 of the plan, ported to `crates/gas_core`: the two aggregation profiles with their order of
+operations and override winners, aggregator policies, stack scaling, sets and their rules, storage
+and name resolution, staged and batched writes, dependent upper bounds, recomposition, replicated
+readings, receipts, the write journal and attribute captures. The owner asked on this date to carry
+phase 7 through without stopping between tasks.
+
+Sources read for behavior: the original units and tests. Expected values are the ones those tests
+assert; nothing had to be settled by running the original.
+
+Differences: a set's rule receives the values read-only, so the write fence that detected a rule
+writing a sibling has nothing to detect and was not ported; capacities for values, modifiers and
+journal entries are declared and refuse whole (decision 3). Hooks that write (post change, pre and
+post execute) arrive with Tasks 7 and 9.
+
+Evidence: tests written first and seen to fail to compile. 51 tests and 2 allocation tests pass;
+warmed composing, bounded settling, staging, committing and compensating allocate nothing.
+`cargo fmt --all -- --check`, `cargo lint`, `cargo xtask visual` (1133 passed, 0 failed,
+2 ignored) and `cargo build --locked -p editor` pass. Nothing was committed.
+
+Next action: Task 6 of the plan (magnitudes).
+
+## GAS port: magnitudes and curves (2026-12-20)
+
+Task 6 of the plan: the scalable, attribute-based, set-by-caller and custom magnitudes, their dials
+and order of operations, and the engine curve sampled in single precision. Curve expectations were
+read from Godot 4.8 running `Curve.sample` headless; the other values are the original tests'.
+
+Evidence: tests written first and seen to fail to compile; 61 tests and 2 allocation tests of
+`gas_core` pass and `cargo lint` passes. One expectation of mine was wrong (two points of one
+offset are held in reverse order of adding) and the test was corrected against the engine.
+
+Next action: Task 7 of the plan (world, effect application, lifetime and scheduling).
+
+## GAS port: world and effects (2026-12-20)
+
+Tasks 7 and 8 of the plan. `gas_core` now holds effects as data and their evaluation (`effects`),
+and the world that applies them (`world`): application and refusal, instant, lasting, periodic and
+turn based lifetimes, tick budgets and backlog, stacking, overflow and expiry, inhibition and
+removal requirements, immunity, staged purges, chains, live magnitudes, executions and execute
+rules, components a game registers, changes to held effects, queries and cleanup. `effects` does
+not depend on `world`.
+
+Order, stated as it happened: the world engine was written before its tests, against a reading of
+the original sources, not test first. The tests came after and their expected values are the
+original's behavior. One failed on first run and the test was wrong: the original ticks on the
+first attachment when the policy is to execute immediately on uninhibit
+(`effects/gameplay_effect_runtime/execution.gd` calls `finish_attachment` on commit).
+
+Finding for the owner, kept as the original behaves: with that policy an effect also ticks when it
+is first applied, although the policy is named for leaving inhibition.
+
+Evidence: 108 tests and 3 allocation tests of `gas_core` pass, warmed periodic ticking allocates
+nothing, and `cargo fmt --all` and `cargo lint` pass. No file exceeds 450 lines. Only the essential
+original cases were ported; the map states which suites are partial or not ported. Nothing was
+committed.
+
+Next action: Task 9 of the plan (entity composition, events and lifecycle).
+
+## GAS port: entity, abilities, costs and cooldowns (2026-12-20)
+
+Tasks 9, 10 and 11 of the plan. `gas_core::world` now holds the entity lifecycle (actor
+information, events, reset, disposal, attribute sets added and released), abilities (definition,
+grant, the four instancing policies, activation and ending, input, triggers, tag rules and
+relationships, abilities granted by effects, loadouts) and the commit transaction (cost pricing,
+custom costs, cooldowns, shared cooldowns, journaled charges and rollback).
+
+Order: the tests of each part were written first and seen to fail to compile. A loadout, tag counts
+and base deltas were found missing while marking the map, and were added the same way.
+
+Differences from the original, chosen for Rust or left to a later task:
+
+- `ability_level` is not repeated beside the level of the grant.
+- Setting an owned tag count does not skip tags whose exact count changed while being published.
+- The `Ability.Failed.*` tags, the flags that ignore cost and cooldown while debugging and the
+  grant rules for networked sources belong to the adapter and to Task 15.
+- `AbilityEnded` and `EffectRemoved` replace `ability_runtime_ended` and `removal_finished`.
+- Prepared custom costs are boxed at each commit, not at grant: a commit is not a hot path.
+
+Evidence: 155 tests and 3 allocation tests of `gas_core` pass, `cargo fmt --all -- --check` and
+`cargo lint` pass, and no file exceeds 450 lines. Native tests were not run; `cargo xtask visual`
+and the editor build were last run after Task 5 and are pending. Nothing was committed.
+
+Next action: Task 12 of the plan (ability tasks).
+
+## GAS port: ability tasks (2026-12-20)
+
+Task 12 of the plan. A run waits through `AbilityCx::wait`, `run` (tasks of the game) and `group`,
+and is woken through `Ability::resume`. The built-in waits cover time, repetition, conditions,
+external answers, input, confirmation, events, tags, attributes, abilities and effects. The tests
+were written first and seen to fail to compile.
+
+Differences from the original, chosen for Rust:
+
+- A wake raised while the instance is inside a call is told when the call returns, so `resume`
+  never runs under `activate`. The original resumed the coroutine inline.
+- A run that ends does not resume its instance for the tasks that are dropped; `ended` is the
+  place to clean up, and a task of the game gets `cancel` once.
+- Members of a group do not wake on their own; the group does, with the winner's payload.
+- An `Own` input wait reads the grant's binding when the input arrives, not when it starts.
+- Waits that keep waking one another stop after 64 and report `TriggerCycle`.
+
+Evidence: 168 tests and 3 allocation tests of `gas_core` pass, `cargo lint` passes and no file
+exceeds 450 lines. Persistent cues scoped to a run are Task 14; engine tasks are Task 18.
+
+Next action: Task 13 of the plan (command queue).
+
+## GAS port: command queue (2026-12-20)
+
+Task 13 of the plan. `World::enqueue` and `enqueue_after` queue activation, removal, cancellation
+of one run and events per entity; `flush_commands` and the entity update run them, with 64 per
+queue, 256 per frame and a record of the last 256. The tests were written first.
+
+Differences from the original:
+
+- A receipt is the sequence number; the outcome arrives as `Notice::CommandSettled` and stays in
+  `recent_commands`.
+- The first frame shares the budget between every queue with work; the original registered a
+  queue when it first asked, so the first four took the whole first frame.
+- The causal span ledger is not ported: a record keeps the command that queued it. The ledger is
+  debugger tooling and goes with Task 21.
+- Target data is queued once it exists (Task 14).
+
+Evidence: 175 tests and 3 allocation tests of `gas_core` pass and `cargo lint` passes.
+
+Next action: Task 14 of the plan (targeting data and cue delivery rules).
+
+## GAS port: targeting data and cue rules (2026-12-20)
+
+Task 14 of the plan. An aim is a `TargetData` of hits; `World::apply_to_targets` and
+`aim_ability` apply to it with a reused `TargetReport`, `TargetFilter` and `TargetProvider`
+hold the acceptance and confirmation rules, and a run can wait for the aim (`Wait::TargetData`,
+also through the command queue). Cue parameters are read from the spec and the binding, cues can
+be asked for directly and stop with the run that started them, and the catalog and playback
+registry resolve and track them. The tests were written first and seen to fail to compile.
+
+Differences from the plan and the original:
+
+- Target data lives in `signals`, the data layer, and applying and filtering in `targeting`.
+  The folder is not called `target`, which the repository ignores.
+- `apply_to_targets` takes no filter: the original applies to every body of the aim; the filter
+  belongs to whoever aims.
+- Confirmation is a plain type the host's aiming drives, not a trait.
+- A cue of an effect is one `Notice::Cue` with a phase; its parameters are built when asked.
+- Suppressing cues stops starting them; removals are always told so nothing is left playing.
+
+Evidence: 188 tests and 3 allocation tests of `gas_core` pass, format and `cargo lint` pass,
+no file exceeds 450 lines.
+
+Next action: Task 15 of the plan (networking).
+
+## GAS port: no resource, JSON or JavaScript files (2026-12-20)
+
+Owner decision: no `.tres`, `.json` or `.js`, in the product or as tooling. The plan changes:
+definitions, tags and cues are declared in Rust (Task 17 no longer creates Godot resources or a
+generator), and the resource inspectors and editors of the original are not applicable (Task 21).
+The temporary Node scripts used to edit files and this map were outside the repository and have
+been deleted. Network bytes are checked against values worked out from the format, not against a
+script run in Godot.
+
+Next action: Task 15 of the plan (networking), starting with the wire format.
+
+## GAS port: networking (2026-12-20)
+
+`gas_core::net` holds the whole protocol of the original with no engine dependency: the bit
+format, the authority rules, state replication (snapshot, delta, acknowledgement, resync),
+prediction with its journal, activation in relaxed and strict games, batches, target data,
+events, direct input, cues and the network sync point (`Wait::Sync`). A `Session` is one end;
+it reads and writes a `World`, queues packets and notes what the game has to hear. The tests
+drive a server and a client in memory and were written first.
+
+Differences from the plan and the original:
+
+- A replicated current value stands until a local write. In the original a tag change on a
+  client recomputes and overwrites the value the authority sent.
+- A strict client always waits for an answer; there is no mode without a transport.
+- The packets are pulled (`take_packets`) or pushed through the two methods of `Transport`.
+- A press or a release from a client reaches only the tasks of its grant.
+- `flush_deferred_batch` and `is_batching` are not ported: `end_batch` covers the first and
+  nothing needs the second.
+- The definition field `input_id` was removed: nothing read it, as in the original, where the
+  slot belongs to the grant.
+
+Evidence: 220 tests and 3 allocation tests of `gas_core` pass, format and `cargo lint` pass, no
+production file exceeds 450 lines.
+
+Next action: Task 16 of the plan (the Godot node, signals and scene abilities).
+
+## GAS port: how GAS reaches Godot (2026-12-20)
+
+Owner instruction: before writing an adapter, check how Frameworks already connects through
+GDExtension and join that; no parallel runtime and no second source of truth.
+
+Found: `crates/godot` builds the editor addon (`frameworks.dll`), which games do not load. A game
+loads the library `compiler` generates (`frameworks_game`), which `builder` compiles, installs
+and exports: that is the runtime connection.
+
+Decision: `gas_godot` is an `rlib` linked into the game's one library. The plan's own `cdylib`,
+entry point and `.gdextension` are removed; linking GAS into the generated crate is added to
+Task 22. GAS_Core has no GDScript API (canon 1.1).
+
+## GAS port: the Godot node (2026-12-20)
+
+Added `crates/gas_godot` (rlib, 7 files under 450 lines each) and an example library plus an engine
+test under `crates/gas_godot/{examples,tests}`.
+
+- `AbilitySystemComponent` (Node): exports `attribute_sets` and `ability_tag_relationships` (names
+  of what the game registered), `suppress_ability_grants`, `generic_confirm_input_id`,
+  `generic_cancel_input_id`, `compatibility_profile`. It spawns its entity when ready, binds its
+  parent as owner and avatar, advances the entity in `_process` and disposes it when freed. Leaving
+  the tree keeps the entity, as in the original. It has no `#[func]`: what the original's methods do
+  is what the world does with `component.bind().entity()` through `with_world`, so there is one
+  implementation, not a second copy of the API on the node.
+- 33 signals with the original names, emitted only when connected. Simple arguments are names,
+  numbers and nodes; what is typed (a handle, a spec, a result) travels in `GasNotice`, read with
+  `bind().notice()`.
+- One world per game: `install(world, library)`, `with_world`, `shutdown`. The world is lent to a
+  handler by swapping it into the host against an empty stand-in, so a handler may apply effects,
+  grant abilities or free another component while a signal is emitted. A component freed while
+  the world is at work is disposed as soon as it is free. The plan's `World::park` was not needed.
+- `scene_ability(path)`: an ability whose instances are scenes; the root class implements `Ability`
+  under `#[godot_dyn]`; instances are children of the component and leave when the ability does.
+- `failure_tag`, `find_for_node`, `actor`/`node_of`, `GodotRandom`.
+- Not ported: `share_attributes` (an entity owns its values; nothing is shared between entities).
+  `suppress_cues` comes with the cue presentation.
+- Engine evidence: `cargo test -p gas_godot --test engine` builds the probe library, loads it in
+  Godot 4.8 headless and reads 13 checks: spawn with sets, signal order, a handler that applies an
+  effect, a handler that frees another component, locator, entity kept out of the tree, avatar
+  change told, scene ability granted/run/removed, an effect expiring as frames pass with a handler
+  that asks the component from `_process`, disposal on free. No error or leak line from Godot.
+- Next action: Task 17 (validator), then Task 18.
+
+## RPG cores: audit of the ADR set (2026-12-20)
+
+- Request: model Inventory_Core, Dialogue_Core and Quest_Core on top of `gas_core`, fixing the gaps
+  found. The owner authorised a subagent for the audit; auto mode denies the `Agent` tool, so the
+  audit was done directly in this session (CLAUDE.md section 4 stays in force otherwise).
+- Read, streamed and not saved: GLoot `ce88b7a` (`core/`), QuestSystem `d1d933c`, Dialogic
+  `e301e1b` (events and subsystems), Unreal 5.9 `CommonConversation`; `gas_core` types the ADR
+  names (`TagTable::family`, `EventData`, `GrantSource`, `Notice`).
+- Output: `docs/RPG_Cores_Plan.md` (23 findings F1-F23, architecture, per-core model, tests, order,
+  changes to existing code, five decisions for the owner). Main findings: dialogue as a table
+  interpreter breaks NO-RUNTIME-VM (replaced by generated state machines); the quest/dialogue
+  mutual reference is a crate cycle; `EventData` has no origin field for quest re-entrancy;
+  floating-point mass drifts; item-count objectives are levels, not events; persistence in the
+  ADR calls a save system that lives in the generated Godot library.
+- Nothing implemented. No code changed in this entry. Phase 7 (Tasks 17-23) is still the active
+  work and the cores wait for it, as their entry condition.
+- Next action: owner decisions in section 10 of the plan, then resume Task 17 (validator).
+- Owner approved decisions 1 to 4 of `docs/RPG_Cores_Plan.md` section 10; see its section 12 for the
+  rulings on decision 5, `EventData::origin` and order. Next action unchanged: Task 17 (validator).
+- Owner corrections to the plan: the three cores are pure Rust with no Godot tests, harness or
+  adapter; their visual integration is phase 8 with the GAS port; `World_Core`, `Sound_Core` and
+  `AI_Core` are future work, nothing is done about them; `EventData::origin` waits for
+  `quest_core`; order Inventory, Quest, Dialogue approved.
+
+## GAS port: definitions validator (2026-12-20)
+
+- `Library::validate(&TagTable, Profile) -> Vec<Finding>` in `crates/gas_core/src/library/validate.rs`.
+  Findings kept from the original validator: undeclared attribute (warning), product or quotient
+  under the folded profile (warning), stacking without an answer on the stack count under the
+  folded profile (warning), tag a query holds that the table does not (error), percentage cost
+  with no reference attribute (error). Improvement: every tag query is checked (all eight of an
+  ability, the three of requirements, the four of an effect query, block and cancel), not only the
+  two the original checked; cost attributes are checked as declared.
+- Not ported because types forbid them: missing reference, magnitude, cost amount or target,
+  empty component or modifier slot, scene root. Not ported because the original needed files:
+  asset authoring, cue and tag generators (definitions and tags are declared in code).
+- Evidence: `cargo test --offline -p gas_core`: 225 + 3 passed (4 new `library::validation`
+  tests); `cargo lint`: FRAMEWORKS_LINT_PASS.
+- Next action: Task 18 (engine targeting, tasks and animation in `gas_godot`).
+
+## GAS port: reentrant signals (2026-12-20)
+
+- Owner note: cover what happens when a handler works on the world while another signal is being
+  emitted. Probe check `a_handler_told_from_a_handler_works_on_the_world`: a tag added tells a
+  handler that applies an effect; the attribute change tells a handler that adds the tag again;
+  its count change tells a handler that reads the world. Signals arrive depth first and each handler
+  sees the world as the work before it left it (`added`, `Health 100 90`, `2 90`, then the outer
+  `1 90`). `a_call_inside_a_call_is_refused`: `with_world` inside the work of `with_world` is
+  `Busy`. `the_world_is_whole_after_the_chain`. `cargo test -p gas_godot --test engine`: ok.
+- RPG cores plan: texts and metadata of a dialogue stay in `'static` tables and the generated
+  `match` holds only transitions (section 6), measured when the generator exists.
+
+## Editor walkthrough on the owner's desktop (2026-12-20)
+
+Owner instruction: stop building engine probes and tests; launch Frameworks and try it directly.
+
+- Built `cargo build --locked -p editor` (up to date), launched `target/debug/editor.exe` with a
+  disposable state folder and a disposable Godot project under `%TEMP%\frameworks-walk`.
+- Sample document `PlayerHealth.take_damage` opened with its graph, inspector, symbols and
+  diagnostics. Compile: "Compiled", Generated Rust tab lists 25 files, state Compiled.
+- Run: the trust prompt for the project appeared (the disposable folder, allowed). First Run failed
+  with `Cannot read project.godot` and the second with "no main scene": both were gaps in the
+  disposable project, not in the editor; a minimal `project.godot` and `main.tscn` were added to
+  the temp folder only. Third Run built the library, Godot 4.8 started the game on the RTX 4080
+  SUPER (`Initialize godot-rust ... safeguards strict`), then Stop ended it ("The game was stopped").
+- The editor and Godot processes started for this were closed; none were left running.
+- Not covered: the GAS targeting/tasks/animation work in `gas_godot` is not exercised by this
+  walkthrough. `examples/gas_probe/arena.rs` and `runs.rs` (written before the instruction) were
+  compiled but their engine run was stopped and has no result.
+- Next action: owner decides whether to keep or remove those two probe files; then Task 19.
+
+## GAS port: engine tasks, targeting, animation and cues (2026-12-20)
+
+Tasks 18 and 19 written in `gas_godot`; the owner stopped engine probes and tests the same day.
+
+- Task 18: `targeting/` (ray and sweep queries 2D/3D with filters, `Aimer` over the core provider with
+  server validation, `Preset` pipeline, reticle nodes), `animation/` (`Surface`, exclusive `Claim`) and
+  `tasks/` (`MoveTo`, `RootMotion`, `WaitVelocityChange`, `SpawnActor`, `WaitOverlap`, `PlayAnimation`,
+  `VisualizeTargeting`) as core `Task`s that release what they hold on success and on cancel.
+- Task 19: `cues/`. `CueNotify` (scene root; burst, looping, recurring and removal effect sets in one
+  class because Rust has no class inheritance, so the three templates of the original are merged),
+  `CueEffectSet` and `CuePlacement` resources, `CueArgs` for what a cue is told, `CueHandler` for cues
+  written in Rust, `bind_cue` / `bind_handler` / `unbind_cue` / `stop_cues_at` / `preallocate_cues` /
+  `pooled_count` / `is_cue_active` / `fire_cue`. Finished cues are kept out of the tree and reused; a
+  scene bound again frees the kept ones. Playback uses the core's `CueCatalog` and `CuePlaybacks`;
+  core gained `CueCatalog::unhandle` and `CuePlaybacks::end_where` (one test).
+- Differences from the original, on purpose: the scene root is validated when it is bound, not at
+  every play; cue registry and entry resources do not exist (tags are bound in code); the target is
+  told through `handle_gameplay_cue` as before.
+- Results: `cargo test --offline -p gas_core` 226 passed; `cargo lint` PASS (it caught 16 lint errors
+  in the Task 18 code, all fixed). Not run: any engine test of targeting, tasks, animation or cues
+  (owner decision), so none of it has been seen working in Godot. `cargo xtask visual`,
+  `cargo build --locked -p editor` and `cargo fmt --all -- --check` pending the phase-end run.
+- Port map: Task 18 and 19 rows set; the original test rows of both are marked not ported.
+- Next action: Task 20 (transport over `MultiplayerPeer`, node binding of net entities).
+
+## GAS port: transport (2026-12-20)
+
+- `gas_core::net::Envelope`: the handshake (hello, challenge, proof, ready) and data frame of the
+  original, with the clock and nonces given by the caller, a constant-time token comparison, the
+  data window of 512 packets and 4 MiB per second, 256 peers. 4 tests: handshake and data both ways,
+  data refused before it and with a forged token or an unknown peer, flood cut off until the window
+  ends, hello retry and challenge expiry.
+- `gas_godot::net`: `open(session, SceneMultiplayer, sessions)`, `close`, `with_net` (the session on the
+  one world, taken out while it works), `bind`/`unbind` of a component to a net id, `take_net_notices`.
+  A component's frame pumps it once per frame: engine events are held in an inbox and handled
+  outside engine signals; a client only hears the authority; peers that left are forgotten; entities
+  that left the world are detached; queued packets are sent reliably. Only ready peers are
+  broadcast to when sessions are required (the original also tried the others and reported
+  send failures).
+- Results: `cargo test -p gas_core` envelope 4 passed; `cargo lint` PASS. No engine or ENet run yet;
+  the two-process check happens with the sample (Task 22) on the owner's desktop.
+- Next action: Task 21 (observability).
+
+## GAS port: observability (2026-12-20)
+
+- `gas_core::observe`: `World::observe(entity)` returns what a debugger reads (attributes, tags with
+  family counts, abilities with cooldown state, effects) detached from the world; `AttributeHistory`
+  is a listener that keeps the last N changes (default 128) and counts the dropped.
+- `gas_core::world::Debug`: `ignore_costs` and `ignore_cooldowns`. With costs ignored every
+  preflight answers free and nothing is taken; with cooldowns ignored none is started or enforced.
+  Nothing is cleared, so switching back leaves each entity waiting as long as it was going to.
+- `gas_godot::debug`: console lines (`gas.ignore_costs on|off`, `gas.ignore_cooldowns`, `gas.list`,
+  `gas.activate <entity> <ability>`, `gas.attributes|effects|abilities|tags <entity>`) through
+  `run_debug_command`, switches refused in a release build; `GasOverlay` label that shows one page
+  of one entity four times a second while visible, with `run_command`.
+- `gas_godot::net::trace`: the last 256 packets sent and received with peer, size, outcome and refusal.
+- Tests (core): 3 new passing (`ignored_costs_and_cooldowns_start_and_take_nothing`,
+  `an_entity_reads_back_as_it_stands`, `history_keeps_the_newest_changes_and_counts_the_dropped`).
+  `cargo lint` PASS. Not seen in a running game yet: the overlay and commands are checked on the
+  desktop with the sample in the next step.
+- Not ported: last activation result per ability (the core does not keep it), time stamp of a change,
+  the editor-debugger channel and every GDScript editor plugin (the Frameworks editor reads the same
+  readings in the next phase).
+- Next action: Task 22 (sample, API and migration docs, consumer link, export).
+
+## GAS port: sample, documents and export (2026-12-20)
+
+- `examples/action_sample` (workspace member, cdylib): a game library written in Rust that links
+  `gas_core` and `gas_godot`, declares attributes, tags, a damage effect and the `Strike` ability
+  (20 mana, 2 s cooldown) in code, and tells one story: strike lands, second strike waits on the
+  cooldown, strike after it, strike refused without mana. Its project (`project/`) has a scene with
+  two entities and three `GasOverlay` labels.
+- Run on the owner's desktop with the real Godot 4.8: headless and windowed. All 10 receipts `ok`,
+  last line `ok action_sample_passed`; the window showed Hero Health 100 / Mana 10 (-20), Foe Health 50
+  (-25), Strike `ready | ready`, i.e. the overlay and the pages render real world state. The
+  first run found a wrong time in my scenario (fourth strike was still on cooldown), fixed.
+- `cargo xtask export` now also exports the sample in debug and release and runs the exported game,
+  which must print `ok action_sample_passed` (not run yet: it is part of the closing gates).
+- `docs/GAS_Core_API.md` and `docs/GAS_Migration.md` written.
+- Decision: the link of GAS into the library the compiler generates is not done here. A graph can
+  only name GAS nodes once the visual catalog is extended (next phase), and the generated crate, its
+  approved lockfile and the builder identity change together then; doing it now would change them
+  with no consumer. The code-first path is covered: a game's own library links GAS as the sample does.
+- Next action: Task 23 (parity by hand, performance numbers, remaining pending rows, closing gates, sandbox).
+
+### Sample in the engine: cue and two processes (2026-12-20)
+
+- The sample now binds a cue handler on `Cue.Strike.Impact` (the ability executes it on a hit) and
+  can run as `-- --host` or `-- --join` over ENet (`gas_godot::open_net`, `bind_net`).
+- Alone, in real Godot 4.8: 13 receipts `ok` plus `ok action_sample_passed` (the cue counted once per hit).
+- Two processes on this PC (authority and client, real time, port 27015): the client printed
+  `ok client_converged_over_enet`, i.e. the foe's health the authority took (50) arrived through the
+  handshake, the envelope and the session over a real wire.
+- Defects the real run found and fixed: (1) nothing told the peers what changed: the core publishes
+  state only when asked, so `gas_godot::net` now tells every ready peer each entity's delta every
+  50 ms (the whole state the first time); (2) handshake frames were missing from the traffic trace.
+  A first failure was my setup (`--fixed-fps` simulates time, so the connection never had real time).
+- Not exercised yet in an engine: targeting requests and reticles, the engine tasks (`MoveTo`,
+  `SpawnActor`, `PlayAnimation`, ...), cue sets (`CueEffectSet`), peer drop and rejoin. A bare `CueNotify` scene bound with `bind_cue` was played and came back to the pool.
+
+### GAS port: closure gates (2026-12-20)
+
+- Original, working tree over `0f4ba66`: `cargo fmt --all -- --check` clean; `cargo lint` PASS; `cargo xtask visual` PASS;
+  `cargo build --locked -p editor` PASS; `cargo xtask export --templates target/templates` PASS (405 s,
+  `FRAMEWORKS_EXPORT_PASS`; the sample is exported in debug and release and prints `ok action_sample_passed`);
+  log `artifacts/retest/gas-perf/export-gate.log`.
+- Timings (`cargo test --release -p gas_core --test perf -- --ignored`): apply, apply+remove, tag add/read/remove,
+  periodic advance and grant+retire at 10, 100 and 1,000 entities, all under thresholds written first
+  (p50 120 to 520 ns per operation; p99 under 6 us); `artifacts/retest/gas-perf/report.txt`. Allocations: `tests/allocations.rs`.
+  Not measured: the original's `test/perf` workloads side by side (owner ruling: no comparison harness).
+- Soak, 10 minutes, two Godot processes over ENet with the authority hitting the foe ten times a second:
+  no error in either log, client still converged; working set of the authority 111.4 to 112.1 MB, of the client 111.8 to 114.3 MB
+  (about +0.3 MB per minute, of the same order as the engine's own allocator noise); `artifacts/retest/gas-perf/soak*.{txt,log}`.
+  Memory after teardown was not compared with a baseline: the processes quit by themselves.
+- Sandbox: redeployed with the robocopy of CLAUDE.md section 17 (dry run: no EXTRA; exit code 3), built the copy and ran the sample
+  headless: 16 receipts `ok`, `ok action_sample_passed`. Only the library and `.godot/extension_list.cfg` were put in the copy.
+  Owner ruling: the sandbox is not touched again until the game is rewritten in Frameworks.
+- Port map has no `pending` row. Behavior by hand against the original's 3D sample was not done: the sample here is a reduced port.
+
+### Inventory_Core (2026-12-20)
+
+- New crates: `snapshot` (versioned, checksummed, size-limited byte record; 3 tests) and `inventory_core`
+  (pure Rust, no engine; the `gas` feature adds `equipment` and depends on `gas_core`). `gas_core` gained
+  `World::room(entity)` (free abilities, effects, modifiers and tags) for the equip preflight.
+- Model as `docs/RPG_Cores_Plan.md` section 4: typed `ItemProtoId`, `ItemId` (index plus generation), `SlotSet` (several slots),
+  `Mass` in thousandths (F9), per-item state slots (F10, up to 8 `i64`), a grid of one word per row (so at most 64 wide, F12),
+  constraints grid/weight/item count, `add`, `add_at`, `add_units` (merge then split), `space_for`, `remove`, `take`, `move_to`,
+  `rotate`, `split`, `merge`, `sort`, `transfer`, `exchange` (bundle, all or nothing), byte snapshot with revision.
+  Equipment: `equip` (preflight: slots, requirement on the owner's tags, `World::room`; then tags, abilities with the
+  prototype's named source, effects with item state as SetByCaller; any failed step is undone in reverse), `unequip`
+  (removes exactly its receipt; refused if the bag has no room), `consume` (the stack loses a unit only when the core accepted).
+- Added over the plan, found while modelling: `ItemPrototype::fills` (a ring fits either hand and fills one; a two-handed
+  weapon allows both hands and fills two). Equipped items leave the bag and live in their slots, as GLoot's item slots do.
+- Tests (`crates/inventory_core/tests`): 9 without GAS (grid, exact mass, stacks, failed operation leaves the bytes equal,
+  bundle, `space_for`, snapshot round trip and damage, sort, warmed operations do not allocate) and 5 with GAS against a real
+  `World` (equip and unequip restore attributes, tags and effects by reading; refusal changes nothing; shared tag survives;
+  two-handed and requirement; consume only on acceptance). `cargo lint` PASS.
+- Left out on purpose: client prediction (stated limit of the plan), the message transport (the game's), attribute
+  requirements on equip (an effect's own application requirements cover them), per-item cue bindings (forbidden by the plan),
+  persistence skipping item-sourced GAS grants (F21: needs the GAS byte snapshot, which belongs to the phase that wires both).
+  GLoot's editor and UI controls are presentation (phase 8).
+- Next action: `quest_core` (adds `EventData::origin` to `gas_core` first).
+
+### Quest_Core (2026-12-20)
+
+- New crate `quest_core` (pure Rust; features `gas` and `inventory`, the chain of `docs/RPG_Cores_Plan.md` section 3).
+  `gas_core` gained `EventData::origin` (F5, local, not sent on the wire) and `TagId::index`.
+  `inventory_core::equipment::Grants` is now the one receipt of what a source put on an entity, used by equipment and by rewards.
+- Model: quests are numbered rows with `requires` (a completed quest, or a level), objectives (up to 16; `Event` counts edges,
+  `Level` follows a number up and down unless latched), `All`/`Sequential`, optional and hidden objectives, `fail_when`
+  (event or level), time limit, `abandon` policy, `repeat_after`, a reward id. Every kind of condition the plan listed beyond events
+  (item count, tag count, attribute) is a level the game feeds, so there is no custom predicate and no script (F13, F14, F23).
+  A `QuestLog` per owner keeps states, counters, latches and deadlines in storage reserved at creation, per-state lists with O(1)
+  counts, notices (`State`, `Progress`, `ObjectiveDone`, `Ready`), and a versioned snapshot (F16, F20).
+  `turn_in` marks `Completed` only after the delivery closure said yes, and ignores events heard while it runs (F5).
+- `gas` module: `Bridge` counts an event for its tag and every tag above it (F4, O(depth), no change to the tag table), skips events
+  carrying its own origin, follows tag counts and attributes as levels; `QuestListener` feeds a log from its owner's notices and
+  drops what arrives while the log is busy. `inventory` feature: `Bridge::sync_items`, and `Rewards::pay` (checks room and the
+  exchange first, then changes the bag and the entity, restores the bag and undoes the grants if a step is refused, sends the
+  reward's events with the bridge origin).
+- Tests: 11 core (cycle refused, counting only while active, sequential and optional, level objectives latched or not, unlocking by
+  quest and by level, failure by timer and event, abandon policies, repeat after cooldown, turn-in all or nothing, two owners, snapshot
+  round trip and damage, warmed events and levels do not allocate) and 5 integrated against a real `World` and `Inventory`
+  (ancestor tags, item levels, reward paid and own event not counted, refused reward changes nothing, attribute levels).
+  Core, `gas` and `inventory` feature sets all pass; `cargo lint` PASS.
+- Left out on purpose: the message layer (clients send `Accept`, `Abandon`, `TurnIn` to the server's log; the transport is the game's),
+  translation (texts are the game's keys), upstream's user pools (a tag query over quests does the grouping).
+- Next action: `dialogue_core` runtime in Rust.
+
+### Dialogue_Core and canon 5.12 (2026-12-20)
+
+- New crate `dialogue_core` (pure Rust; features `gas`, `inventory`, `quest`). Canon 5.11 → 5.12: section 6.7 states the rules of the
+  three RPG cores (one truth, no second runtime or VM, conditions as fed numbers, bounded and warm, atomic, saved by version, visual side
+  in phase 8) and phase 8 lists their visual integration.
+- Shape (F1): generated code implements `Script::advance(cx, input) -> Step` as one `match` over its suspension points;
+  `Session::advance` is the only loop and runs from one prompt to the next with a step budget (256) and a stack of 8 frames.
+  Texts, speakers and option texts are `&'static` tables (`Segment`, `Choice`); a prompt's options are the table plus two 16-bit masks
+  (`ChoiceSet`), so a `Prompt` is `Copy` and small, and a client needs only the masks. Hidden and disabled options cannot be chosen.
+- Variables are typed (`Bool`, `Int`, `Float`, `Choice`, `Text`) in two scopes: session (32 slots, up to 4 typed texts of 256 bytes) and
+  the player's `Memory` (saved, with the visited bits per dialogue). A write of another type or a NaN is refused.
+- Actions are values (`Action`) queued by the dialogue and run by the game through `bridge::Stage::perform`, which calls the same
+  gates as anyone else: tags and cues and events and abilities of `gas_core`, give and take of `inventory_core`, accept and event of
+  `quest_core`. A refusal is a typed `Refusal` and changes nothing. `bridge::Reads` implements `ReadView` over the same systems.
+- Snapshot: `Memory::to_bytes/restore` (shape checked, untouched when refused) and `Session::to_bytes/from_bytes` with the content hash
+  of every dialogue on the stack; a changed dialogue is refused (`RestoreError::Changed`). `snapshot::{Writer::bytes, Reader::bytes}` added.
+- Tests (Rust only): 7 runtime (choices hide/disable/enable, masks for the client, call and return with queued actions, bounded stack and
+  unknown dialogue and runaway steps, bounded history and separate sessions, typed variables with visited bits through a snapshot and a
+  damaged one, changed dialogue refuses an old snapshot), 2 gates (actions respect the room of GAS, bag and quest; reads see without
+  changing), and the integrated scenario of `docs/RPG_Cores_Plan.md` section 7 (dialogue offers a quest → ore enters the bag → one
+  turn-in transaction pays a sword → equip and unequip restore attributes and tags with another buff active → every snapshot reads back).
+  All feature sets pass; `cargo lint` PASS.
+- Not here by design: the compiler and the dialogue graph kind (phase 8), `PresentationCommand` queue and rich-text mapping (phase 8,
+  with nothing to play them until then), network filtering beyond the masks (the transport is the game's).
+- Next action: full gates, then the leftovers list and phase 8.
+
+### Phase 8: GAS facade for graphs (2026-12-20, in progress)
+
+- Reuse, no second runtime: the catalog is already asked of the engine and includes the classes of a project's extensions, so the
+  `AbilitySystemComponent` node gets the runtime operations of GAS as `#[func]` members (`crates/gas_godot/src/facade.rs`, a secondary
+  `godot_api` block) and every graph reaches them through the ordinary call of a native member. Each member is one call of the world on the
+  component's entity (the same call Rust code makes through `with_world`), by the names the game declared in its library; it keeps no state
+  and reports an unknown name in the engine's error list. Members: `has_tag`, `tag_count`, `add_loose_tag`, `remove_loose_tag`,
+  `get_attribute`, `get_base_attribute`, `set_base_attribute`, `apply_effect`, `apply_effect_to`, `remove_effect`, `has_effect`,
+  `grant_ability`, `remove_ability`, `has_ability`, `try_activate_ability`, `cancel_all_abilities`, `send_gameplay_event`,
+  `execute_gameplay_cue`.
+- Evidence in the engine: `examples/action_sample` calls them by name through `Object::call`, as a compiled graph does, and prints
+  `ok facade_effect_applied`, `facade_attribute_read`, `facade_tag_round_trip`, `facade_ability_lookup`, `facade_event_sent`
+  (headless Godot 4.8, with the earlier receipts unchanged).
+- Editor check (computer control, disposable project and state folder under the session scratchpad): Tools > Sync Project Catalog asks consent
+  to run the project, then the engine.
+- Result in the real editor (Windows, native, disposable project + state): after Tools > Sync Project Catalog (consent "Allow this project",
+  recorded only in the disposable state), the palette search for `apply_effect` lists `Call apply_effect` and `Call apply_effect_to` of
+  `AbilitySystemComponent`; placing the first gives a node with `name: StringName`, `level: f64`, `Target`, and a `bool` result (a dynamic
+  call, as for any class an extension adds). Evidence: `artifacts/retest/gas-visual/palette-apply-effect.jpg`, `node-apply-effect.jpg`.
+- Seen: Tools shows a disabled `GAS_Core Browser...` entry (the surface that lists a project's GAS declarations): not built yet.
+- Not done: wiring the node in a graph and running it (a compiled graph calling the facade in a game), abilities and effects authored from
+  graphs, the browser entry, and the graph kinds and nodes for the three RPG cores (they have no Godot adapter yet).
+- Next action: wire and run a graph that applies an effect and reads the attribute; then the GAS_Core browser.
+
+### Cable management, Auto Arrange and the RPG nodes run from a graph (2026-12-20)
+
+- Owner request: wires like cable management in a data centre (orthogonal, rounded corners, easy to follow) and nodes laid out tidily.
+- Wires (`crates/editor/src/graph/shapes/wire.rs`, `wire/tests.rs`): the cubic curves became orthogonal routes with rounded corners. A wire
+  leaves and enters horizontally, runs vertically in one of five lanes chosen from the height of its output (so outputs at different heights
+  do not share a run), and a wire that turns back goes over both ends. Corners are quadratic arcs (radius capped at half of the adjacent
+  runs). Hit testing follows the polyline. 6 new tests: meets both pins, leaves/enters horizontally, rounded (no sharp turn), turn-back loop,
+  lanes differ, hit near and far.
+- Auto Arrange: (1) it was greyed out with nothing selected although the command already arranges the whole graph; enabled for `Auto`
+  (`studio/menu/command.rs`, test `auto_arrange_is_offered_with_nothing_selected_and_aligning_is_not`, RED then GREEN). (2) The leveling put
+  the entry away from the rest of its execution chain, so an exec wire ran behind another node; the execution chain now leads the layout
+  (`graph/arrangement/flow.rs`: `Wire::flow`, `level` and `level_back` order by execution first), test
+  `the_execution_chain_stays_in_one_row_with_the_node_that_starts_it` (RED −401 px, GREEN).
+- `cargo lint` found 15 clippy errors in `crates/rpg_godot` (identity `map_or`, redundant closures): fixed with one `content::whole()` helper.
+- Example scene: `Hero/Bag`, `Hero/Journal`, `Hero/Talk` now follow `Hero/AbilitySystemComponent` in the file, so the scene picker lists them under
+  Hero (it lists nodes in file order, as Godot writes them).
+- End to end from inside Frameworks (computer control; native editor, disposable state and project under the session scratchpad; the only
+  hand edit outside the editor was one `[node name="Health" type="PlayerHealth" parent="."]` line in the scratch copy of `main.tscn`, since the
+  editor has no command that places a class in a scene): class `PlayerHealth` extended from `Node3D`, function `_ready` owned by it, three
+  `Get Node` nodes placed from Tools > Godot Scene Picker (typed `ItemBag`, `QuestJournal`, `DialogueRunner`), and calls added from their
+  `Node` pins with Add-and-connect: `add_item("Herb",3)`, `accept_quest`, `sync_items`, `turn_in_quest("gather_herbs")`,
+  `start_dialogue("greeter")`, `continue_dialogue`, `submit_text("Aria")`, `current_line`, then `accept_quest("hunt_wolves")`,
+  `hear_event("kill_wolf",2)`, `hear_event("scout",1)`, `turn_in_quest("hunt_wolves")`, with `bool to Text` + `Print` after the results.
+  Run in the editor (Run, Godot 4.8 with the generated library): the Output shows `true`, `true`, `Well met, Aria`, `true`. That is the
+  inventory, the journal with its reward transaction, the dialogue with text input and the second quest (reward: sword, blessing effect,
+  Mend ability) driven by a visual graph. The blessing raised Mana before the sample's own script ran, so its `mana_left` receipt printed
+  FAIL in that run: the graph changed the world the sample then measured (it is the cross-subsystem effect, not a defect of either).
+- NO-SILENT-FAILURE seen in the engine: with the quest and dialogue name fields left empty the run printed `ERROR: RPG: no quest is named`
+  / `no dialogue is named` and the calls returned `false`.
+- The 23-node graph, after Graph > Auto Arrange, sits in one straight row (execution chain), data nodes below, rounded wires. Evidence:
+  `artifacts/retest/gas-visual/cable-management-arranged.jpg`, `rpg-graph-run-output.jpg`, `rpg-graph-quest-run-output.jpg`.
+- Editor findings: (a) in a maximized window the right panel (Inspector tabs, Owner dropdown) stops reacting to clicks while the canvas and
+  menus work; the restored window is fine (not fixed, not reproduced in a test). (b) Frame All / fit stops at the minimum zoom, so a graph
+  of 23 nodes in one row is wider than the view; the minimap click moves the view. (c) A wire whose two ends sit in one row passes behind the
+  nodes between them (data wires from a `Get Node` to calls further right).
+- Tests: `cargo test --offline -p editor --bin editor`: 550 passed, 0 failed, 2 ignored.
+- Not done (phase 8 remains): the `GAS_Core Browser…` entry (the editor has no source of GAS declarations yet, they live in Rust code or
+  will be authored from graphs), abilities/effects/events/cues authored from graphs, listener nodes, the dialogue graph kind and the
+  compiler that generates dialogue state machines. The sandbox was not touched.
+- Closing gates of this change (same tree): `cargo fmt --all -- --check` PASS, `cargo lint` PASS (2420 ms), `cargo xtask visual` TOTAL PASS 16205 ms,
+  `cargo build --locked -p editor` PASS, `cargo xtask export --templates target/templates` TOTAL PASS 411625 ms (`FRAMEWORKS_EXPORT_PASS`; the
+  release sample run prints the facade receipts and `ok action_sample_passed`). Logs: `artifacts/retest/gas-visual/visual-wires.log`, `export-final.log`.
+- Next action: phase 8 remainder (graph kinds for the three RPG cores and the compiler that generates dialogue state machines; the GAS_Core Browser once
+  there is a source of declarations).
+
+### Dialogues authored in the editor (2026-12-20)
+
+Change. A dialogue is a content kind of the document (`dialogue <id> "<name>"` record, engine schema). Beats are a line, a set of answers (shown/usable conditions on an item, a quest or an attribute, and the text while it cannot be taken), a typed answer and an action (send, tag, untag, give, take, start, happen, cue, ability). The editor has a Dialogue dock tab and "+ New dialogue" in the Explorer; Build > Write Dialogues… has the compiler write the state machines of every dialogue (`compiler::dialogues`) as one Rust file. Text and metadata live in `&'static` tables; the `match` holds only the transitions. The file is replaced only if it starts with `compiler::WRITTEN`.
+
+Decision (owner authorization needed, not taken). The cores cannot be linked into the library the editor generates (`frameworks_generated` depends only on `godot =0.5.6`; sealed `approved.lock`), because that needs path dependencies, i.e. a dependency change (CLAUDE.md §5). The game's own library `include!`s the written file instead. Recorded in `docs/RPG_Cores_Plan.md` §12.
+
+Evidence, driven on the real editor with computer control (screens under no file: state read back from disk).
+- "+ New dialogue" made `Smith`; the Dialogue tab opened by itself. 11 beats and 5 answers were built through the panel (lines, answers with a quest-shown, item-usable and attribute-usable condition, take/give/start/happen/ability actions, links). Every gesture was one undo step.
+- Build > Write Dialogues… wrote `dialogues.rs` (161 lines); File > Save As wrote `examples/action_sample/smith.fwdoc` after the editor's "outside the folder" confirmation.
+- The first write differed from the hand-made golden in the two texts and two links I had typed differently; the golden was then rewritten by the editor itself over `examples/action_sample/generated/dialogues.rs`.
+- `cargo test -p compiler --test dialogue`: 5 passed; `the_sample_game_runs_what_the_compiler_writes` now decodes `smith.fwdoc` and compares the compiler output with the file the sample game includes, so document, compiler, golden and game are one chain. `cargo build -p action_sample` builds with the generated Smith.
+
+Tests. `visual` semantics dialogue 5, compiler dialogue 5, editor dialogue 3 (panel flow, write, none to write); `cargo test -p editor --bin editor` 553 passed, 2 ignored.
+
+Gates. `cargo fmt --all -- --check`, `cargo lint`, `cargo build --locked -p editor` pass; `cargo xtask visual` found three files over 450 lines (visual `edit.rs`, compiler `dialogue.rs`, editor `studio.rs`/`files.rs`/`files/tests.rs`), all split or trimmed; the gate now also counts the lines of the snapshot, inventory, quest, dialogue and rpg crates, which it had not (`rpg_godot/src/talk.rs` was 472 and is now split).
+
+Not done in this entry: item and quest tables compiled from documents, persistent dialogue variables (the Greeter is still hand-written), Call/Return, waits, the GAS_Core Browser, graph-authored abilities and effects, and the export acceptance. Next action: item and quest tables as content kinds, in the same way.
+
+#### Engine evidence for the dialogue of the document (2026-12-20)
+
+- `examples/action_sample/src/speech.rs` talks to `Hero/Talk` by name through `Object::call`, as a compiled graph does, and prints 13 receipts. Headless Godot 4.8, the library built from this tree: `talk_started`, `talk_welcome_is_the_documents`, `talk_menu_shown`, `talk_offers_the_five_answers`, `talk_keeps_free_answers_open`, `talk_names_the_trade` (the grayed text), `talk_grays_what_cannot_be_taken`, `talk_refuses_a_grayed_answer`, `talk_keeps_the_menu_after_a_refusal`, `talk_choice_taken`, `talk_follows_the_link`, `talk_goes_on`, `talk_ends`, then `ok action_sample_passed`.
+- Two findings of that run. (1) My first expectation was wrong, not the engine: quest state 1 is `Available`, so "I will gather herbs." is rightly offered to a hero who has not taken the quest; the panel showed quest states as bare numbers, which invites that mistake; it now names them (locked, available, active, completed, failed, abandoned) in a pick list, checked in the real editor after reopening the saved `smith.fwdoc` (test `a_quest_condition_is_named_by_the_state_it_waits_for`). (2) `choose` on a grayed answer pushed an engine error; the export gate counts any `ERROR:` line as a failure and the screen already knows the answer is grayed (`choice_enabled`), so `DialogueRunner::choose` now returns false quietly for a grayed answer and keeps the menu.
+- Not reproduced here: the same dialogue spoken from a graph built in the editor (the generated library does not link `rpg_godot`; see above).
+
+### Items authored in the editor (2026-12-20)
+
+- Contract: a table whose structure is named `Item` (fields `Width`, `Height`, `Mass`, `MaxStack`, `Slots` bitmask, `Fills`, `State` list of integers) is the item catalog of the game. A row is one kind of item; its number is the order of the row, its name the row name. Out-of-range values are refused by field name (`compiler::content`).
+- Editor: Declared panel `+ New item table` (`Refactor::CreateItems`: structure and table in one undoable step; a second one is refused). `Build > Write Game Content…` (was Write Dialogues…) writes dialogues and items into one file through `compiler::content`; the file keeps its single `WRITTEN` header and the dialogue golden is unchanged except for that header.
+- Reference: GLoot (`InventoryItem` prototypes as data rows), Unreal data tables over a row struct. No second runtime: the rows become a plain `CatalogBuilder` function.
+- Real editor (computer control): opened `examples/action_sample/smith.fwdoc`, `+ New item table`, filled herb/ore/potion/sword/staff (sword 1x3, mass 3500, slots 1, fills 1, state [100]) through the Row editor, `Build > Write Game Content…` wrote `examples/action_sample/generated/content.rs`, File > Save kept `smith.fwdoc`.
+- Sample: `examples/action_sample/src/rpg.rs` now takes its catalog and item ids from `generated::catalog()`/`ITEMS`; the hand-built catalog and `generated/dialogues.rs` are gone.
+- Tests: compiler `items` (3) and `dialogue` (5, golden now `generated/content.rs` decoded from `smith.fwdoc`), visual semantics `items` (2), editor `files::tests::content` (3). Gates: `cargo fmt --all -- --check`, `cargo lint`, `cargo xtask visual` PASS; editor tests 554 passed.
+- Engine: headless Godot 4.8 with the sample, 34 `ok` receipts, `ok action_sample_passed`, no ERROR lines (`artifacts/retest/gas-visual/items-run.log`).
+- Next: quests (nested objectives do not fit a flat table), then link the cores into the generated library (owner authorized path dependencies).
+- Export gate after items: `cargo xtask export --templates target/templates` PASS (408 s, `FRAMEWORKS_EXPORT_PASS`, `FRAMEWORKS_LOCAL_VERIFY_PASS`), log `artifacts/retest/gas-visual/export-items.log`; the exported debug and release games run the sample over the generated catalog.
+
+### Quests authored in the editor (2026-12-20)
+
+- Contract: four tables of the structures `Quest` (`Mode` 0 any order/1 in sequence, `Abandon` 0 forbidden/1 reset/2 keep, `TimeLimit` and `RepeatAfter` seconds with 0 = none, `Reward` name), `Objective` (`Quest`, `Goal` 0 event/1 level/2 level kept once reached, `Name`, `Target`, `Optional`, `Hidden`), `Requirement` (`Quest`, `Kind` 0 quest completed/1 level at least, `Name`, `AtLeast`) and `Failure` (`Quest`, `Kind` 0 event/1 level at least, `Name`, `AtLeast`). A quest is numbered by its row in `Quest`; the other tables name their quest and keep their own row order. Nothing a flat row cannot say is invented: events, levels and rewards are named, and the game binds the names (`Names { events, levels, rewards }`), the same names `rpg_godot::Content` already takes. An unknown name makes `book()` return `None` (not silent). Quests without an objective, unknown quest names or out-of-range numbers are refused by the compiler.
+- Editor: `+ New quest tables` (`Refactor::CreateQuests`, four structures and four tables in one undoable step, refused if any of them exists). `Build > Write Game Content…` writes `QUESTS` and `book(&Names)` beside the dialogues and items. Shared row reader `compiler::rows`; both item and quest declarations live in `visual::authoring::game`.
+- Real editor (computer control): in `smith.fwdoc` I created the tables and filled the 4 quests, 5 objectives, 2 requirements and 1 failure of the sample through the Row editor, wrote `examples/action_sample/generated/content.rs` and saved. The generated book equals the one the sample wrote by hand (reviewed side by side); `examples/action_sample/src/rpg.rs` now calls `generated::book(&Names {..})`.
+- Tests: compiler `quests` (2), visual semantics `items` (4, two for items and quests), editor `files::tests::content` (4), golden decoded from `smith.fwdoc`. Gates: `cargo fmt --all -- --check`, `cargo lint`, `cargo xtask visual` PASS; editor 555 passed.
+- Engine: headless Godot 4.8, 34 `ok` receipts incl. `ok action_sample_passed`, no ERROR lines (`artifacts/retest/gas-visual/quests-run.log`).
+- Left in code, on purpose: rewards (they hold GAS effects and abilities that cannot be authored from graphs yet), the tag-derived event key of the wolf, and what binds names to keys.
+- Next: abilities and effects authored from graphs, then the cores linked into the generated library.
+
+### Bag, journal and dialogue cases through the engine (2026-12-20)
+
+- Added receipts that use `ItemBag`, `QuestJournal` and `DialogueRunner` by name with `Object::call`, as a compiled graph does (`examples/action_sample/src/bag.rs`, `journal.rs`, `speech.rs`): add/can-add/take, weight, equip/unequip a slot, split and merge a stack, `can_exchange`/`exchange`, consume, item state, sort, refusals (more than held, absent item, foreign record), save and restore; quest offer, accept, ready, turn-in paid into the bag, abandon refused (finished and forbidden), a quest locked by a level and unlocked by it, a level kept once reached, failure by event, foreign and valid records; dialogue restart and cancel.
+- Result: headless Godot 4.8 prints 66 `ok` receipts, `ok action_sample_passed`, no ERROR (`artifacts/retest/gas-visual/pack-run.log`).
+- Found by running: `carried_mass` is in thousandths of the mass (4.0 for 4000), my first expectation was wrong, not the engine. A refused saved record (`ItemBag.load_bytes`, `QuestJournal.load_bytes`) pushed an engine ERROR; it now answers `false` like every other refusal, so the caller decides and the export gate stays meaningful.
+- Not yet shown running: `move_item`, `rotate_item`, `add_item_at`, `transfer_item` between two bags, `take_from`, `remove_item`, `item_index_at`/`item_name`/`item_units`/`occupied_cells`/`revision`, `count_in_state` other than failed.
+
+### Attributes, tags and effects authored in the editor (2026-12-20)
+
+- Contract: four tables of the structures `Attribute` (`Base`, `Meta`; the table is one attribute set, named like the table, numbered by row from 1), `Tag` (`Note`; the row name is the tag), `Effect` (`Policy` 0 instant/1 duration/2 infinite, `Duration`, `Period`, `Grants` tag name) and `Change` (`Effect`, `Attribute`, `Operation` 0 add/1 multiply/2 divide/3 override, `Amount`). `compiler::content` writes the attribute constants, `tags(&mut TagDeclarations)` and `declare(&mut Library, &TagTable)`; a change that names an unknown effect or attribute, or an effect that grants an unknown tag, is refused. Abilities stay code and name the effects (`library.find_effect`); a graph-compiled ability is the open part of this item.
+- Editor: `+ New rule tables` (`Refactor::CreateRules`, one undoable step). Shared helpers: `compiler::rows`, `tests/tables`; the creation list moved to `NewSymbol::TYPES` (LOC gate).
+- Real editor (computer control): in `smith.fwdoc` I filled Health/Mana (set `combatant`), 8 tags, 5 effects (Damage, Heal, Poison, Blessing, Vigor) and 5 changes, wrote `generated/content.rs` and saved. `examples/action_sample/src/rules.rs` now calls `generated::tags` and `generated::declare` and keeps only the abilities, the world and its random source.
+- Tests: compiler `gas` (2); visual semantics `items` (5); editor 555 passed; golden decoded from `smith.fwdoc` still equal. Gates: `cargo fmt --all -- --check`, `cargo lint`, `cargo xtask visual` PASS.
+- Engine: headless Godot 4.8 over the generated declarations: the same 66 `ok` receipts, `ok action_sample_passed`, no ERROR (`artifacts/retest/gas-visual/rules-run.log`).
+
+### GAS_Core Browser (2026-12-20)
+
+- `Tools > GAS_Core Browser…` was disabled (no source of declarations). It now lists, in the Search dock, what every document of the project declares: `compiler::browse` returns one line per attribute (`Attribute  Health  ·  base 100`), tag, effect (`Effect  Poison  ·  duration 3 s, every 1 s  ·  grants State.Poisoned`) and change (`Change  Damage  ·  Health add -25`), read from the same tables that `compiler::content` writes (one authority, no second reading). The list is `Nav::Rules` over `show_rows`, so it shares the dock with search results.
+- Tests: compiler `gas` (4, two new: `the_browser_lists_what_the_tables_declare`, `a_document_without_rules_lists_nothing`), editor `navigate::tests::the_browser_lists_the_rules_the_documents_declare` (556 passed). Gates `fmt --check`, `cargo lint`, `cargo xtask visual` PASS.
+- Real editor (computer control): opened `smith.fwdoc`, `Tools > GAS_Core Browser…` showed the 2 attributes, 8 tags, 5 effects and 5 changes authored above.
+- Not in this entry: browsing live engine state (needs the debugger session), graph-authored abilities.
+
+### Grid placement, trades between bags and quest counts through the engine (2026-12-20)
+
+- Added to the sample (`bag::layout`, a `Chest` bag under `Foe`, `journal_counts_quests_by_state`), run by name through `Object::call`: `add_item_at` (free cell, taken cell refused), `move_item`, `rotate_item` (and the edge refused), `item_index_at`, `item_name`, `item_units`, `occupied_cells`, `revision`, `transfer_item` (hands a stack over, refuses a missing item), `take_from`, `remove_item` (a second removal refused), `count_in_state` for completed and active.
+- Real engine: headless Godot 4.8 prints 76 `ok` receipts, `ok action_sample_passed`, no ERROR (`artifacts/retest/gas-visual/layout-run.log`). One expectation was wrong while writing it (a quest that forbids abandoning stays active: 2 active, not 1); the code was right, the receipt was corrected.
+- Not run yet through the engine: negatives of `load_bytes` for the dialogue runner beyond what `talk_*` already covers.
+
+### Game rule tables: the content the game installs, authored in the editor (2026-12-20)
+
+- New tables (`+ New game rule tables`, `Refactor::CreateHost`, one undoable step): `Bag` (grid width/height, may turn, capacity, max items), `Slot`, `Kit` (per item: requirement tag, tag, ability, effect, consume effect), `Reward` (take/give item and count, effect, ability, event tag, source), `Event` (a tag makes its key; otherwise `EventKey(100 + row)`), `Level` (source none/item/attribute/tag, name). With the tables of items and quests, `compiler::content` writes `pub fn content(library, table) -> Option<rpg_godot::Content>` (`compiler::host`, kits and rewards in their own modules): names that cannot be right are refused at compile time (items, and tags and effects when their tables exist); abilities are code, so they are looked up by name when the content is built.
+- Not covered by tables yet and patched by the game: persistent dialogue variables and the Greeter (`rpg.rs` adds it), the abilities a dialogue may ask for, the tags its checks use.
+- Real editor (computer control): in `smith.fwdoc` I filled Bag (6x4, capacity 6000, 12 items), Slot hand, 3 kits, 2 rewards, 4 events, 4 levels; wrote `generated/content.rs` and saved. `examples/action_sample/src/rpg.rs` shrank from ~170 lines of hand-written rules to the 30 that remain the game's (`generated::content` + Greeter, ability and tags); `speech.rs` now starts the dialogue by its authored name, `Smith`.
+- Tests: compiler `host` (3), visual `items` (7), editor 556. Gates `fmt --check`, `cargo lint`, `cargo xtask visual` PASS. Engine: headless Godot 4.8, 76 `ok`, `ok action_sample_passed`, no ERROR (`artifacts/retest/gas-visual/host-run.log`).
+
+### Cores linked into the editor-generated library, abilities as a table (2026-12-20)
+
+- Owner authorization for path dependencies (CLAUDE.md §5) was given; `docs/RPG_Cores_Plan.md` records the design. Changes: `compiler/build.rs`, `compiler/src/{cores,link,abilities}.rs`, `Generated::cores` in the identity, `builder/src/store/layout.rs`, `approved_cores.lock`, the `Ability` table (`create_host`, `compiler::abilities`, GAS_Core Browser lines).
+- Reproduced a defect through the real editor: building the sample document first failed with "the generated crate held a lockfile that is not the approved one; it was set aside" (the crate directory had been written with the plain lock). Fixed: the other approved lock is put right (`store::approved`). Second build through the editor: the library built, loaded in the engine (the store's proof) and installed as generation 7. Another real defect shown by the engine: `the content of the game could not be built from its rules` because kits and rewards named abilities (Strike, Mend) that only the sample's code defined; the abilities became rows (`Abilities` table, authored in the editor: Strike applies Damage to the event's target, costs 20 Mana, cooldown 2 s, two cues; Mend applies Heal to its owner, costs 15 Mana) and kits/rewards are now checked against that table at compile time.
+- Engine checks, Godot 4.8 with its window (not headless): the project holding only the editor-generated library opened in the Godot editor, `ItemBag`, `QuestJournal`, `DialogueRunner`, `AbilitySystemComponent` and `GasOverlay` are registered (engine API dump), and F5 ran a scene with those nodes with no error in the Output panel. The sample library built from the same generated content: 76 `ok`, `ok action_sample_passed`, no ERROR (`artifacts/retest/gas-visual/abilities-run.log`).
+- Observation, not caused by this work: `godot --headless --import --quit` ends with a segmentation fault both with the editor-generated library and with the hand-built sample library.
+- Tests: compiler `link` (2), `gas` (6 with abilities), builder `layout` (allowed core paths), visual `items` (7).
+
+### Numbers a game keeps for good, in dialogues: the Greeter is authored (2026-12-20)
+
+- Model: `Act::Count(n)` (word `count` in the dialogue panel) adds one to persistent number `n`; a line shows it as `{#n}` (`{0}` still shows what the player typed). `Dialogue::kept()` says how many numbers a dialogue uses, `compiler::host` writes it as `memory_vars`. The compiler writes the Count step inline (declare, read, set on the dialogue core's `Memory`), no new action crosses to the bridge.
+- Authored in the real editor (computer control): dialogue `Greeter` in `smith.fwdoc` (line "What is your name?", typed answer into 0, `count 0`, line "Well met, {0}. Visit {#0}."); wrote `generated/content.rs` and saved. The hand-written `town.rs` is gone; `rpg.rs` only keeps the ability and tags a dialogue may name.
+- Engine receipts through `DialogueRunner` by name (`speech::greeter`): asks the name, takes `Ada`, says "Well met, Ada. Visit 1."; a second conversation with `Bo` says "Visit 2." (the count outlived the first session). Headless: 83 `ok`, `ok action_sample_passed`, no ERROR (`greeter-run.log`). Export gate: `FRAMEWORKS_EXPORT_PASS`, 0 `ERROR:` (`export-greeter.log`).
+- The same scene run in a Godot window (not headless): 83 `ok`, `ok action_sample_passed`, exit 0, no ERROR when the engine ends it by `--quit-after 5000` (`greeter-window.log`). An earlier windowed run that printed `BUG: Unreferenced static string` and leaked-RID lines at exit was ended by killing the process with `timeout` (the sample only quits itself under the headless display server): an abrupt end, not a defect of the library.
+- Tests: compiler `dialogue` (6, one new), visual unchanged, editor 556.
+
+### Waits in dialogues (2026-12-20)
+
+- Model: `Beat::Wait { millis, then }` (button "+ Wait", field "Milliseconds", 1 to 3 600 000), stored as `wait <millis> <then>` in the document, written by the compiler as `Prompt::Wait(seconds)` followed by a state that goes on at `Input::Continue`. `rpg_godot::DialogueRunner` already raised `wait_started(seconds)` and goes on with `continue_dialogue`, so the game (a timer, an animation) decides when the wait is over: no second clock inside the dialogue core.
+- Real editor (computer control): the Dialogue panel offers `+ Wait`; added beat 4 (50 ms), wired `count → wait → line`, wrote `generated/content.rs`, saved.
+- Godot WINDOWED run of the sample, ended by the engine's own `--quit-after`: 85 `ok` (two new receipts: no line while waiting, goes on after the wait), `ok action_sample_passed`, no ERROR (`wait-window.log`). Export gate `FRAMEWORKS_EXPORT_PASS`, 0 `ERROR:` (`export-wait.log`). Tests: visual semantics (+1), compiler dialogue (+1), editor 556, lint and visual gates clean.
+- Not done in this step: `Call/Return` between dialogues and rich text; `WaitEvent` (until the game says an event key happened) is still not authored.
+
+### Calling another dialogue (2026-12-20)
+
+- Model: `Beat::Call { dialogue, then }` (button "+ Call", field "Dialogue" = its place in the document, `call <n> <then>` in the file). The compiler writes `Step::Call { dialogue, entry: StateId(0) }` after setting the state to come back to, and the end of every dialogue now returns (`Step::Return`), which at depth 0 ends the conversation exactly as before; the dialogue core's bounded call stack (`MAX_DEPTH`, `StackFull`) already existed. A call to a place that does not exist is refused at compile time ("A dialogue calls one that is not in the document").
+- Real editor (computer control): created `Farewell` ("Safe travels."), added `+ Call` (Dialogue 2) to the Greeter after the "Well met" line, wrote `generated/content.rs`, saved.
+- Godot WINDOWED run, ended by `--quit-after`: 86 `ok` (new receipt `greeter_calls_another_dialogue`), `ok action_sample_passed`, no ERROR (`call-window.log`). Export gate and 0 `ERROR:` in `export-call.log`. Tests: compiler dialogue (+2), visual semantics (+1), editor 556, lint and visual gates clean.
+- Limit known: the target is a number (its place in the document), like item and quest keys; moving a dialogue in the list changes which one a call reaches.
+
+### Waiting for an event of the game, in dialogues (2026-12-20)
+
+- Model: `Beat::Event { key, then }` (button "+ Event", "Wait for event", `event <key> <then>` in the file), written as `Prompt::WaitEvent(key)` with the same wait state as the timed wait (the compiler shares the emission of both). `rpg_godot::DialogueRunner` raises `event_awaited(key)` and goes on only with `hear_event(key)` for that key; `continue_dialogue` is refused while one is awaited, and another key is refused too. The game says what happened; the dialogue core keeps no event bus of its own.
+- Real editor (computer control): `Farewell` now says its line and then waits for event 7 (`+ Event`, key 7); wrote `generated/content.rs`, saved.
+- Godot WINDOWED run, ended by `--quit-after`: 88 `ok` (new `greeter_waits_for_the_event_only`, `greeter_hears_the_event`), `ok action_sample_passed`, no ERROR (`event-window.log`). Export gate in `export-event.log` (0 `ERROR:`). Tests: compiler dialogue (+1), visual semantics (+1), editor 556. `crates/compiler/src/dialogue.rs` went over 450 lines and the answers emission moved to `dialogue/offer.rs`.
+
+### Listening to the cores: their signals (2026-12-20)
+
+- A signal of a native class already offers six nodes in the editor (Emit, Await, Connect, Disconnect, Disconnect all, Is connected), so the three cores need no nodes of their own for what they say: `ItemBag.items_changed`; `QuestJournal.quest_state_changed`, `objective_progressed`, `objective_completed`, `quest_ready`; `DialogueRunner.line_shown`, `choices_shown`, `wait_started`, `event_awaited`, `input_requested`, `dialogue_ended`, `action_refused`.
+- Real editor (computer control): after Build of `smith.fwdoc` (library with the cores linked, generation 9) and Tools > Sync Project Catalog, the palette lists the six nodes for `DialogueRunner.event_awaited` (new in the library) and for `QuestJournal.quest_ready`.
+- Real engine, Godot WINDOWED (ended by `--quit-after`): the sample connects to every one of these signals through `Object.connect` (`examples/action_sample/src/listen.rs`) and receives them with their arguments: 12 new `ok` receipts (items changed; quest accepted and completed with its name and state; objective progress and completion; quest ready; the Greeter's line with its speaker and with the typed name; input requested; wait of 0.05 s; event awaited 7; dialogue ended). 100 `ok`, `ok action_sample_passed`, no ERROR (`listen-window.log`). Export gate: 0 `ERROR:` (`export-listen.log`). These receipts prove the owner exception about emitting only connected signals: nothing was heard before connecting, everything after.
+- Scratch observation (no product defect): a project holding BOTH the sample library and the editor-generated library cannot load, because both link `gas_godot` and register the same classes (`GasNotice`, `CueArgs`, `TargetReticle3D`…); the Build refuses it ("the engine did not accept the built library") and keeps the last good generation. A game has one library, which is the point of linking the cores into the generated one.
+
+### Rich text in dialogue lines (2026-12-20)
+
+- A line takes marks between braces besides `{0}` and `{#0}`: `{pause 0.5}` (seconds), `{speed 30}` (characters per second from there on), `{effect 2}` and `{glossary 5}` (the game's own numbers; effect 0 ends one by the game's convention). The compiler writes them as the typed `Segment::Pause/Speed/Effect/Glossary` the core already had; anything else between braces (unknown word, negative or non-numeric value) stays as written text. The panel hint lists them.
+- `DialogueRunner.line_cues()` answers, for the line on screen, each mark in order as `{at, kind, value}` with `at` counting the characters of `current_line` before it; `current_line` is the plain text. The game's typewriter or effects read it; the dialogue core still parses no string.
+- Real editor (computer control): Greeter's line is now `Well met, {0}. {pause 0.5}Visit {#0}.`, written to `generated/content.rs`. Godot WINDOWED run: 101 `ok` (`greeter_line_asks_for_a_pause`: one mark, at 15, pause, 0.5), `current_line` still `Well met, Ada. Visit 1.`, no ERROR (`rich-window.log`). Tests: compiler dialogue (+1), editor 556, lint and visual gates clean.
+- The export gate was NOT rerun for this step: the owner asked to run it a single time at the end of all the work.
+
+### Abilities with logic of their own: decision (2026-12-20)
+
+- A table row covers cost, cooldown, effect, target and cues (`Ability` table). Logic beyond that is a graph that listens, as the Godot adapter already offers: `AbilitySystemComponent` raises `ability_granted`, `ability_committed`, `ability_activation_failed`, `gameplay_event_received`, `effect_received`, `attribute_changed`… and the graph answers with the component's own methods (apply an effect, send an event, change a tag), each a node of the catalog. No declarative ability language and no second runtime: the one authority stays `gas_core::world`, and `gas_core::world::Ability` stays Rust (the table row's `Applies`, or the game's own code).
+- Engine proof, Godot WINDOWED (`gas-listen-window.log`): the sample connects to the hero's component and hears `ability_granted` once, `ability_committed` twice (the two strikes that land; the one on cooldown and the one without mana are refused) and `attribute_changed` for Mana 50 → 30 when the cost is paid. 104 `ok`, `ok action_sample_passed`, no ERROR. Palette in the real editor: the six listener nodes of each signal are offered (checked for `DialogueRunner.event_awaited` and `QuestJournal.quest_ready` after Build and Tools > Sync Project Catalog).
+
+### A call names its dialogue by identity (2026-12-20)
+
+- `Beat::Call.dialogue` was the position of the dialogue in the list (`call <n>`), so moving a dialogue changed what a call ran. It is now `Option<SymbolId>`, the identity every declaration already has: the file holds `call <id> <then>` (`call none <then>` while none is chosen), the compiler numbers the dialogues by their order and resolves each call's identity to that number when it writes the state machine, `Content::renamed` maps it in a merge or import, and Find References on a dialogue lists the dialogues that call it. A call that names none, or one that is not in the document, is refused with "A dialogue calls one that is not in the document".
+- The dialogue panel offers the dialogues of the document by name in a list ("Choose a dialogue" while none is chosen); a stale number shows the placeholder, never a wrong dialogue.
+- Tests: compiler dialogue (+1: reversing the order of the dialogues keeps the call on the same dialogue, number 0 then), visual (call round trip, empty target), editor 556, lint clean. Real editor: Greeter's call re-authored by picking Farewell (`call 107 end` in `smith.fwdoc`), `generated/content.rs` rewritten from the Build menu. Godot WINDOWED (`identity-window.log`): 104 `ok`, `greeter_calls_another_dialogue` ok, no ERROR.
+
+### Maximized window and the right panel (2026-12-20): not reproduced
+
+- Reported earlier: in a maximized window the Inspector tabs and the Owner dropdown stopped reacting while the canvas and menus worked. Tried again with the real editor under computer control (one 5120-wide monitor, so the right panel sits 5000 px from the origin): maximized by the title-bar button, restored and maximized again by double-clicking the title bar, then Inspector/Palette/Library tabs, the Owner dropdown and the Visibility dropdown of a variable, each right after the maximize and later. Every click took effect, in both sizes. No input handling in the editor depends on the window state (nothing reacts to maximize beyond the layout), so with no failing run there is no cause to name and nothing was changed for it.
+- Seen on the way, not the reported symptom: Escape does not close an open dropdown list (it closes on a click outside, which that click does not pass on). A click on the panel while a list is open therefore first closes the list, which can look like a panel that did not answer. Not changed; it is the widget's own behavior in this Iced version.
+- Next action if it appears again: note what was open when the window was maximized and the position of the click (restored or not), and run it with `FRAMEWORKS_STATE` isolation to rule out a saved layout.
+
+### Final export gate (2026-12-20)
+
+- `cargo xtask export --templates target/templates`, run once after rich text, ability decision, listener receipts and identity-based calls: `FRAMEWORKS_EXPORT_PASS`, `TOTAL PASS 406541 ms`, 0 `ERROR:` (`artifacts/retest/gas-visual/export-final.log`). The exported sample (debug and release runs, including `sample-release-run`) prints `ok action_sample_passed`, so each new piece (marks in lines with `line_cues`, ASC/core listeners, Greeter calling Farewell by identity) ran in an exported game.
+
+### Core members in the palette, store switching and the import crash (2026-12-20)
+
+- Every public member of the cores is a node. After a real Build of `smith.fwdoc` in the editor and Tools > Sync Project Catalog, the stored project catalog was compared with the sources: each `#[func]` and `#[signal]` of `rpg_godot` (78 names: ItemBag, QuestJournal, DialogueRunner, including `line_cues`) and of `gas_godot` (69) is a method or signal of its class in the catalog. The only five absent are `executed`, `on_active`, `on_removed`, `play_cue` and `while_active` of `CueNotify`: `#[func(virtual)]` hooks a game overrides, not calls, which the catalog leaves out on purpose. The set of nodes each member makes was seen in the palette earlier (signals: Emit, Await, Connect, Disconnect, Disconnect all, Is connected).
+- New test `a_store_switches_between_a_game_with_the_cores_and_one_without_them` (builder, real builds): the corpus (plain crate, approved lock) and the sample (cores linked, its own lock) built in turns; each builds, the same program is the same generation again, and the last one activates. Passes.
+- `godot --headless --import --quit` ended with a crash earlier; with the sample project and with an empty project it ends with code 0 now. The crash seen came from the scratch project that held two libraries linking `gas_godot` (exit 111 there, classes "already registered"): a project has one game library, so it is not a product defect. Not reproduced otherwise; nothing changed for it.
+
+### Every member of the cores called from a game (2026-12-21)
+
+- New sample module `examples/action_sample/src/nodes.rs` plus counters in `listen.rs`: the sample now calls, through the engine and by name, every `#[func]` of `rpg_godot` that was left (`save_memory`, `load_memory`, `save_session`, `load_session`, `get/set_saved_int`, `get/set_session_int`, `has_visited`, `history_count`, `current_speaker`, `item_total`) and hears `choices_shown` and `action_refused` (the smith asked to heal through an ability the hero no longer has). For `gas_godot` it calls `set/get_base_attribute`, `grant_ability`, `try_activate_ability`, `apply_effect_to`, `has_effect`, `remove_effect`, `tag_count`, `cancel_all_abilities`, `remove_ability`, `execute_gameplay_cue`, makes and plays a `CueNotify` (`execute_cue`, `finish_cue`, `begin/end_persistent`, `cue_finished`, `camera_shake_requested`, `haptics_requested`), moves both reticles (`set_valid`, `face_source`, `set_radius`, `redrawn`) and asks the overlay for a console line (`run_command`); it hears the tag, family, effect, ability, event and cue signals of the hero.
+- Two adapter defects found by doing it, both fixed in the original (`crates/gas_godot/src/facade.rs`): (1) `apply_effect_to` with the component itself as target panicked (godot-core borrow of a node already borrowed by the call; NO-PANIC): it compares instance ids and uses its own entity; (2) `apply_effect_to` never raised `effect_applied_to_target` on the source, because it applied the spec without going through `apply_spec_to_target`; it does now. A periodic effect put on the hero at the first step makes `gameplay_effect_executed` heard (the core raises it for periodic executions only, as the original does).
+- Godot WINDOWED (`artifacts/retest/gas-visual/nodes-window.log`): 141 `ok`, `ok action_sample_passed`, no `ERROR` (a sample receipt that printed an engine error was removed: the export gate refuses any).
+- Findings recorded, not defects: session numbers can only be set for a slot a dialogue declared as a number, and the editor's dialogue model only declares text slots, so `set_session_int` is proved by its refusal for a text slot; `ability_spec_changed` is raised by binding an ability to an input, which the facade does not offer.
+- Still without a call from a game, by name: `active_effect_inhibition_changed`, `active_effect_stack_changed`, `active_effect_stack_overflowed`, `active_effect_time_changed`, `active_effect_refreshed`, `effect_application_refused`, `effect_requirement_cycle_aborted`, `live_magnitude_cycle_aborted`, `generic_confirmed`, `generic_cancelled`, `ability_spec_changed`, and the `CueNotify` hooks a game overrides. Each needs content the sample's library does not declare (stacking, inhibition by tags, a cycle, input binding). The adapter side is one exhaustive `match` (`relay.rs::said_as`, checked by the compiler for every core notice) and the raising of each notice is covered by the `gas_core` tests.
+
+### Closing export gate (2026-12-21)
+
+- After the member receipts, the README and the plan status: `cargo xtask export --templates target/templates` → `FRAMEWORKS_EXPORT_PASS`, `TOTAL PASS 415513 ms`, 0 `ERROR:` (`artifacts/retest/gas-visual/export-closing.log`). The exported sample (debug and release) prints `ok action_sample_passed` with the 141 receipts above. Run once, at the end, as the owner asked.

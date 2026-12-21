@@ -136,6 +136,11 @@ impl Studio {
         }
         match purpose {
             Purpose::Project | Purpose::SaveTemplate => Task::none(),
+            Purpose::Content { key } => {
+                self.files.dialog = None;
+                self.write_content(key, &path);
+                Task::none()
+            }
             Purpose::Open | Purpose::InsertTemplate => {
                 let generation = browser.wait();
                 let lost = Action::Loaded(generation, Err(StoreError::Interrupted));

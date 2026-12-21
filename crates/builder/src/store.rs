@@ -8,6 +8,7 @@
 
 mod activation;
 mod build;
+mod layout;
 
 use crate::environment::{Finding, Refusal};
 use crate::manifest::{self, Manifest};
@@ -173,6 +174,23 @@ const BUILD_LOCK: &str = "build.lock";
 /// The dependencies of every generated crate, resolved once and shipped: no
 /// build resolves its own.
 pub(crate) const APPROVED_LOCK: &str = include_str!("environment/approved.lock");
+/// The same for a crate that links the cores: they are packages of its own
+/// folder, and the registry holds the same crates as before.
+const CORES_LOCK: &str = include_str!("environment/approved_cores.lock");
+
+/// Whether `lock` is one of the two the installation approves.
+pub(crate) fn approved(lock: &[u8]) -> bool {
+    lock == APPROVED_LOCK.as_bytes() || lock == CORES_LOCK.as_bytes()
+}
+
+/// The lock a generated crate is built with.
+pub(crate) fn lock_of(generated: &compiler::Generated) -> &'static str {
+    if generated.cores.is_empty() {
+        APPROVED_LOCK
+    } else {
+        CORES_LOCK
+    }
+}
 
 /// The number of a generation directory or of its staging.
 fn number_of(entry: &fs::DirEntry) -> Option<u64> {

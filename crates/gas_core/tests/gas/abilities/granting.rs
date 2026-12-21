@@ -1,0 +1,120 @@
+//! Taking an ability, keeping it and losing it.
+
+use super::fixture::{Script, Step, ability, small};
+use crate::world::fixture::{Fail, Outcome};
+use gas_core::world::{
+    AbilityDefinition, ActivationPolicy, GrantError, GrantOptions, InstancingPolicy, RemovalPolicy,
+};
+use std::rc::Rc;
+
+#[test]
+fn grant_retire_and_regrant() -> Outcome {
+    let mut rig = small()?;
+    let script = Script::waiting();
+    let first = rig.give(ability(&script))?;
+    rig.start(first)?;
+    assert_eq!(
+        rig.world
+            .remove_ability(first, RemovalPolicy::CancelImmediately),
+        Ok(())
+    );
+    assert_eq!(
+        script.steps.borrow().as_slice(),
+        [
+            Step::Granted,
+            Step::Activated,
+            Step::Removed,
+            Step::Ended(true)
+        ]
+    );
+    assert!(!rig.granted(first));
+    assert!(
+        rig.world
+            .remove_ability(first, RemovalPolicy::CancelImmediately)
+            .is_err()
+    );
+    let second = rig.give(ability(&script))?;
+    assert_ne!(first, second);
+    assert!(rig.start(first).is_err());
+    rig.start(second)?;
+    assert_eq!(rig.world.abilities(rig.actor).count(), 1);
+    Ok(())
+}
+
+#[test]
+fn removal_after_the_active_end_waits_and_takes_no_new_activation() -> Outcome {
+    let mut rig = small()?;
+    let script = Script::waiting();
+    let handle = rig.give(ability(&script))?;
+    rig.start(handle)?;
+    assert_eq!(
+        rig.world
+            .remove_ability(handle, RemovalPolicy::AfterActiveEnd),
+        Ok(())
+    );
+    assert!(rig.granted(handle));
+    assert!(rig.start(handle).is_err());
+    rig.world.end_ability(handle, true);
+    assert!(!rig.granted(handle));
+    assert_eq!(script.told(Step::Removed), 1);
+    Ok(())
+}
+
+#[test]
+fn give_and_activate_once_leaves_nothing_behind() -> Outcome {
+    let mut rig = small()?;
+    let script = Rc::new(Script::default());
+    let done = rig.world.give_and_activate_once(
+        rig.actor,
+        &Rc::new(ability(&script)),
+        GrantOptions::default(),
+    );
+    assert!(done.is_ok());
+    assert_eq!(rig.world.abilities(rig.actor).count(), 0);
+
+    let waiting = Script::waiting();
+    rig.world
+        .give_and_activate_once(
+            rig.actor,
+            &Rc::new(ability(&waiting)),
+            GrantOptions::default(),
+        )
+        .map_err(|_| Fail::Missing)?;
+    assert_eq!(rig.world.abilities(rig.actor).count(), 1);
+    rig.world.cancel_all_abilities(rig.actor);
+    assert_eq!(rig.world.abilities(rig.actor).count(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_grant_that_cannot_be_made_is_refused_and_changes_nothing() -> Outcome {
+    let mut rig = small()?;
+    let script = Rc::new(Script::default());
+    let mut passive_per_execution = ability(&script);
+    passive_per_execution.activation_policy = ActivationPolicy::Passive;
+    passive_per_execution.instancing_policy = InstancingPolicy::PerExecution;
+    let refused = rig.world.grant(
+        rig.actor,
+        &Rc::new(passive_per_execution),
+        GrantOptions::default(),
+    );
+    assert_eq!(refused, Err(GrantError::Invalid));
+
+    let unbuildable = AbilityDefinition::new(Rc::new(|| None));
+    let refused = rig
+        .world
+        .grant(rig.actor, &Rc::new(unbuildable), GrantOptions::default());
+    assert_eq!(refused, Err(GrantError::Instantiation));
+
+    for _ in 0..8 {
+        rig.give(ability(&script))?;
+    }
+    let refused = rig.world.grant(
+        rig.actor,
+        &Rc::new(ability(&script)),
+        GrantOptions::default(),
+    );
+    assert_eq!(refused, Err(GrantError::Capacity));
+    assert_eq!(rig.world.abilities(rig.actor).count(), 8);
+    Ok(())
+}

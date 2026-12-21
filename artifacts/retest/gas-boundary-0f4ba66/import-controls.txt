@@ -1,0 +1,7 @@
+Fresh headless import, exit codes, three runs each (139 is a segmentation fault).
+no extension: 0 0 0
+one gdext library (adapter): 139 139 139
+composed game library: 139 139 139
+current frameworks.dll: 139 139 139
+with .godot/extension_list.cfg written first, adapter and composed: 0 0 0
+second import of an imported project: 0

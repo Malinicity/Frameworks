@@ -123,3 +123,78 @@ fn a_table_opens_its_grid_and_the_chosen_row_moves_with_its_choice() -> Result<(
     let _ = studio.view();
     Ok(())
 }
+
+fn talk(studio: &mut Studio, message: super::TalkMsg) {
+    drop(studio.update(Message::Content(Msg::Talk(message))));
+}
+
+fn beats(studio: &Studio) -> Result<&[visual::semantic::Beat], GraphError> {
+    let held = studio.content().and_then(|held| held.dialogue());
+    held.map(|held| held.beats.as_slice())
+        .ok_or(GraphError::Unresolved)
+}
+
+#[test]
+fn a_dialogue_is_made_in_its_panel_and_each_gesture_is_one_step() -> Result<(), GraphError> {
+    use super::TalkMsg;
+    use visual::semantic::{Answer, Beat, Part, Then};
+    let mut studio = Studio::new()?;
+    studio.workspace.create()?;
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Dialogue))));
+    drop(studio.update(Message::Search(String::new())));
+    assert_eq!(studio.dock, DockTab::Dialogue);
+
+    talk(&mut studio, TalkMsg::Add("say"));
+    talk(&mut studio, TalkMsg::Add("offer"));
+    talk(&mut studio, TalkMsg::Add("say"));
+    talk(&mut studio, TalkMsg::Type(0, Part::Text, "Welcome.".into()));
+    talk(&mut studio, TalkMsg::Commit(0, Part::Text));
+    talk(&mut studio, TalkMsg::Type(0, Part::Then, "1".into()));
+    talk(&mut studio, TalkMsg::Commit(0, Part::Then));
+    talk(&mut studio, TalkMsg::AddAnswer(1));
+    let answer = |part| Part::Answer(1, part);
+    talk(
+        &mut studio,
+        TalkMsg::Pick(1, answer(Answer::Usable), "item"),
+    );
+    talk(
+        &mut studio,
+        TalkMsg::Type(1, answer(Answer::Then), "2".into()),
+    );
+    talk(&mut studio, TalkMsg::Commit(1, answer(Answer::Then)));
+    let held = beats(&studio)?;
+    let Some(Beat::Say { text, then, .. }) = held.first() else {
+        return Err(GraphError::Unresolved);
+    };
+    assert_eq!((&**text, *then), ("Welcome.", Then::Beat(1)));
+    let Some(Beat::Offer { options }) = held.get(1) else {
+        return Err(GraphError::Unresolved);
+    };
+    assert_eq!(options.len(), 2);
+    assert_eq!(options.get(1).map(|offer| offer.then), Some(Then::Beat(2)));
+
+    // Something that cannot be said is refused, stays typed, and changes nothing.
+    talk(&mut studio, TalkMsg::Type(0, Part::Then, "9".into()));
+    talk(&mut studio, TalkMsg::Commit(0, Part::Then));
+    assert!(studio.declarations.error.is_some());
+    let held = beats(&studio)?;
+    assert!(matches!(
+        held.first(),
+        Some(Beat::Say {
+            then: Then::Beat(1),
+            ..
+        })
+    ));
+
+    // Taking a beat away renumbers what led to the ones after it.
+    talk(&mut studio, TalkMsg::Remove(0));
+    let held = beats(&studio)?;
+    assert_eq!(held.len(), 2);
+    let Some(Beat::Offer { options }) = held.first() else {
+        return Err(GraphError::Unresolved);
+    };
+    assert_eq!(options.get(1).map(|offer| offer.then), Some(Then::Beat(1)));
+    drop(studio.update(Message::Undo));
+    assert_eq!(beats(&studio)?.len(), 3);
+    Ok(())
+}

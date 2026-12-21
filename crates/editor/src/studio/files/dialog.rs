@@ -92,3 +92,20 @@ pub enum Dialog {
         plan: Box<visual::authoring::Plan>,
     },
 }
+
+impl crate::studio::Studio {
+    /// Close the list of commands and do the one that was picked.
+    pub(super) fn pick_command(
+        &mut self,
+        command: crate::studio::Command,
+    ) -> iced::Task<crate::studio::Message> {
+        if !matches!(self.files.dialog, Some(Dialog::Commands(_))) {
+            return iced::Task::none();
+        }
+        self.files.dialog = None;
+        match command.message(self) {
+            Some(message) => self.update(message),
+            None => iced::Task::none(),
+        }
+    }
+}

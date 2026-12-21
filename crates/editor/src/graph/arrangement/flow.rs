@@ -6,7 +6,7 @@ use super::super::geometry::bounds;
 use super::super::shapes::WireShape;
 use iced::Rectangle;
 use std::collections::BTreeMap;
-use visual::graph::{Graph, GraphError, NodeId, Position};
+use visual::graph::{Graph, GraphError, NodeId, Position, ValueType};
 
 const ACROSS: f32 = 80.0;
 const DOWN: f32 = 28.0;
@@ -17,6 +17,8 @@ struct Wire {
     from: usize,
     to: usize,
     input: usize,
+    /// Whether it carries execution, which leads the layout.
+    flow: bool,
     leaves: f32,
     enters: f32,
 }
@@ -52,6 +54,7 @@ impl Layout {
                 continue;
             };
             let (shape, _, input) = WireShape::resolve(graph, link)?;
+            let flow = graph.stored_type(link.from, link.to)? == ValueType::Execution;
             let (Some(source), Some(target)) = (areas.get(from), areas.get(to)) else {
                 return Err(GraphError::MissingNode);
             };
@@ -59,6 +62,7 @@ impl Layout {
                 from,
                 to,
                 input,
+                flow,
                 leaves: shape.from.y - source.y,
                 enters: shape.to.y - target.y,
             });
@@ -72,13 +76,14 @@ impl Layout {
         })
     }
 
-    /// The height a node asks for: level with the wire into its topmost
-    /// connected input, from a node of an earlier column.
+    /// The height a node asks for: level with the execution wire into it, or else
+    /// with the wire into its topmost connected input, from a node of an earlier
+    /// column.
     fn level(&self, node: usize, tops: &[f32]) -> Option<f32> {
         let into = self.wires.iter().filter(|wire| {
             wire.to == node && self.column.get(wire.from) < self.column.get(wire.to)
         });
-        let wire = into.min_by_key(|wire| wire.input)?;
+        let wire = into.min_by_key(|wire| (!wire.flow, wire.input))?;
         Some(tops.get(wire.from)? + wire.leaves - wire.enters)
     }
 
@@ -88,7 +93,8 @@ impl Layout {
             return None;
         }
         let out = self.wires.iter().filter(|wire| wire.from == node);
-        let wire = out.min_by_key(|wire| (self.column.get(wire.to).copied(), wire.input))?;
+        let wire =
+            out.min_by_key(|wire| (!wire.flow, self.column.get(wire.to).copied(), wire.input))?;
         Some(tops.get(wire.to)? + wire.enters - wire.leaves)
     }
 

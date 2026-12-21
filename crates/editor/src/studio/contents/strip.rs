@@ -234,7 +234,7 @@ impl Studio {
     ) -> bool {
         self.alter(status, |held| match held {
             Held::Timeline(held) => change(held),
-            Held::Table(_) => Ok(()),
+            Held::Table(_) | Held::Dialogue(_) => Ok(()),
         })
     }
 

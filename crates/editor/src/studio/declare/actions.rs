@@ -10,6 +10,19 @@ use visual::graph::{DataType, GraphError, Kind, NodeId, SymbolId};
 use visual::semantic::{Scope, Settings};
 
 impl NewSymbol {
+    /// What the types group offers to create, in order.
+    pub const TYPES: [(&'static str, Self); 9] = [
+        ("+  New structure", Self::Structure),
+        ("+  New enumeration", Self::Enumeration),
+        ("+  New class", Self::Class),
+        ("+  New interface", Self::Interface),
+        ("+  New dialogue", Self::Dialogue),
+        ("+  New item table", Self::Items),
+        ("+  New quest tables", Self::Quests),
+        ("+  New rule tables", Self::Rules),
+        ("+  New game rule tables", Self::Host),
+    ];
+
     fn refactor(self) -> (Refactor, &'static str) {
         let variable = |scope| Refactor::CreateVariable {
             scope,
@@ -30,6 +43,11 @@ impl NewSymbol {
             Self::Signal(owner) => (Refactor::CreateSignal { owner }, "Signal created"),
             Self::Table(of) => (Refactor::CreateTable(of), "Table created"),
             Self::Timeline(owner) => (Refactor::CreateTimeline(owner), "Timeline created"),
+            Self::Dialogue => (Refactor::CreateDialogue, "Dialogue created"),
+            Self::Items => (Refactor::CreateItems, "Item table created"),
+            Self::Quests => (Refactor::CreateQuests, "Quest tables created"),
+            Self::Rules => (Refactor::CreateRules, "Rule tables created"),
+            Self::Host => (Refactor::CreateHost, "Game rule tables created"),
             Self::Macro => (Refactor::CreateMacro, "Macro created"),
             Self::Stated(class) => (Refactor::Declare(class), "Function declared"),
             Self::Construction(class) => (Refactor::Construct(class), "Construction created"),

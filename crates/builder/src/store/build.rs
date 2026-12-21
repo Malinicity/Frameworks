@@ -1,8 +1,7 @@
 //! Writing a generated crate, building it and publishing the result.
 
-use super::{
-    APPROVED_LOCK, BUILD_LOCK, Built, Generation, Profile, Spent, Store, StoreError, lock_file,
-};
+use super::layout::{freshen, managed, ours, place, validate};
+use super::{BUILD_LOCK, Built, Generation, Profile, Spent, Store, StoreError, lock_file, lock_of};
 use crate::environment::{BuildEnvironment, TARGET};
 use crate::manifest::{self, Manifest, Part, hex};
 use crate::paths;
@@ -10,12 +9,12 @@ use crate::probe;
 use crate::report::Report;
 use crate::run::{Failure, run};
 use compiler::{Fnv, Generated};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 fn checkpoint(cancel: &AtomicBool) -> Result<(), StoreError> {
     if cancel.load(Ordering::Acquire) {
@@ -65,95 +64,6 @@ fn sources_identity(semantic: u64, contract: u64, lock: &[u8], environment: &str
     hex(hash.finish())
 }
 
-/// Whether `path` is one a generated crate may hold.
-fn allowed(path: &str) -> bool {
-    if path == "Cargo.toml" {
-        return true;
-    }
-    let Some(stem) = path
-        .strip_prefix("src/")
-        .and_then(|name| name.strip_suffix(".rs"))
-    else {
-        return false;
-    };
-    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    let first = stem
-        .chars()
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
-    first && stem.chars().all(word)
-}
-
-/// Check the whole list before the first byte is written.
-fn validate(generated: &Generated) -> Result<(), StoreError> {
-    let mut seen = BTreeSet::new();
-    for file in &generated.files {
-        if !allowed(&file.path) || paths::plain(Path::new(&file.path)).is_err() {
-            return Err(StoreError::Refused("a generated file outside its crate"));
-        }
-        if !seen.insert(file.path.to_ascii_lowercase()) {
-            return Err(StoreError::Refused("two generated files of one name"));
-        }
-    }
-    let complete = compiler::SOURCES
-        .iter()
-        .all(|wanted| generated.files.iter().any(|file| file.path == *wanted));
-    if !complete {
-        return Err(StoreError::Refused("a generated crate with files missing"));
-    }
-    Ok(())
-}
-
-/// A link where a directory or a file belongs is refused, never followed.
-/// Returns whether anything is there.
-fn managed(path: &Path, directory: bool) -> Result<bool, StoreError> {
-    if !paths::present(path)? {
-        return Ok(false);
-    }
-    paths::ordinary(path, directory)
-        .map_err(|_| StoreError::Refused("a link in the path of the generated crate"))?;
-    Ok(true)
-}
-
-/// Whether the crate at `directory` holds nothing but files a generated crate
-/// has. One that has something else was altered by someone.
-fn ours(directory: &Path, files: &BTreeMap<&str, &str>) -> Result<bool, StoreError> {
-    let mut clean = true;
-    let folders = [
-        (directory.to_path_buf(), ""),
-        (directory.join("src"), "src/"),
-    ];
-    for (folder, prefix) in folders {
-        if !managed(&folder, true)? {
-            continue;
-        }
-        for entry in fs::read_dir(&folder)? {
-            let entry = entry?;
-            let name = [prefix, &entry.file_name().to_string_lossy()].concat();
-            if name == "src" {
-                managed(&entry.path(), true)?;
-                continue;
-            }
-            managed(&entry.path(), false)?;
-            clean &= name == "Cargo.lock" || files.contains_key(name.as_str());
-        }
-    }
-    Ok(clean)
-}
-
-/// Make the sources about to be built the newest files there are: Cargo tells
-/// what it has built from what it has to build only by their age.
-fn freshen(directory: &Path, generated: &Generated) -> io::Result<()> {
-    let now = SystemTime::now();
-    for file in &generated.files {
-        let held = File::options()
-            .write(true)
-            .open(directory.join(&file.path))?;
-        held.set_modified(now)?;
-    }
-    Ok(())
-}
-
 impl Store {
     /// Write the generated files in the one directory of their profile, in the
     /// place of those of the last build. The compiler of Rust keeps what it
@@ -168,28 +78,38 @@ impl Store {
         let files: BTreeMap<&str, &str> = generated
             .files
             .iter()
+            .chain(&generated.cores)
             .map(|file| (file.path.as_str(), file.text.as_str()))
             .collect();
         if managed(&directory, true)? && !ours(&directory, &files)? {
             fs::rename(&directory, paths::sibling(&directory)?)?;
         }
         let lock = directory.join("Cargo.lock");
-        if managed(&directory, true)?
-            && managed(&lock, false)?
-            && fs::read(&lock)? != APPROVED_LOCK.as_bytes()
-        {
-            fs::rename(&directory, paths::sibling(&directory)?)?;
-            return Err(StoreError::Refused(
-                "the generated crate held a lockfile that is not the approved one; it was set aside",
-            ));
+        let approved = lock_of(generated);
+        let held = if managed(&directory, true)? && managed(&lock, false)? {
+            Some(fs::read(&lock)?)
+        } else {
+            None
+        };
+        // The other approved lock is a crate that gained or lost the cores: its
+        // lock is put right. Any other is not ours.
+        if let Some(held) = held.filter(|held| held != approved.as_bytes()) {
+            if super::approved(&held) {
+                fs::remove_file(&lock)?;
+            } else {
+                fs::rename(&directory, paths::sibling(&directory)?)?;
+                return Err(StoreError::Refused(
+                    "the generated crate held a lockfile that is not the approved one; it was set aside",
+                ));
+            }
         }
         paths::descend(&crates, profile.name())?;
         paths::descend(&directory, "src")?;
         if !managed(&lock, false)? {
-            paths::new_file(&lock, APPROVED_LOCK.as_bytes())?;
+            paths::new_file(&lock, approved.as_bytes())?;
         }
         for (name, text) in files {
-            let path = directory.join(name);
+            let path = place(&directory, name)?;
             if managed(&path, false)? {
                 if fs::read(&path)? == text.as_bytes() {
                     continue;
@@ -222,7 +142,7 @@ impl Store {
             BuildEnvironment::capture(&directory, &self.root, self.engine.as_deref(), cancel)?;
         let targets = self.root.join("target");
         let manifest = directory.join("Cargo.lock");
-        let held = APPROVED_LOCK.as_bytes();
+        let held = lock_of(generated).as_bytes();
         let mut contract = Fnv::new();
         contract.blob(rows.as_bytes());
         let contract = contract.finish();

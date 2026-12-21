@@ -21,6 +21,11 @@ impl Writer {
                 self.word(" ").text(&content.name);
                 self.timeline(held);
             }
+            Held::Dialogue(held) => {
+                self.word("dialogue ").number(content.id.number());
+                self.word(" ").text(&content.name);
+                self.dialogue(held);
+            }
         }
     }
 

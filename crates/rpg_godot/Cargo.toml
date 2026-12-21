@@ -1,0 +1,21 @@
+[package]
+name = "rpg_godot"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# An `rlib` only: the game's own library registers these classes beside the
+# ones of `gas_godot`, so a game has one native library and one world.
+
+[dependencies]
+gas_core = { path = "../gas_core" }
+gas_godot = { path = "../gas_godot" }
+inventory_core = { path = "../inventory_core", features = ["gas"] }
+quest_core = { path = "../quest_core", features = ["inventory"] }
+dialogue_core = { path = "../dialogue_core", features = ["quest"] }
+godot.workspace = true
+
+[lints]
+workspace = true

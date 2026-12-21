@@ -1,0 +1,22 @@
+[package]
+name = "dialogue_core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# Reading and acting on `gas_core`, `inventory_core` and `quest_core`.
+gas = ["dep:gas_core"]
+inventory = ["gas", "dep:inventory_core"]
+quest = ["inventory", "dep:quest_core"]
+
+[dependencies]
+gas_core = { path = "../gas_core", optional = true }
+inventory_core = { path = "../inventory_core", optional = true, features = ["gas"] }
+quest_core = { path = "../quest_core", optional = true, features = ["inventory"] }
+snapshot = { path = "../snapshot" }
+
+[lints]
+workspace = true

@@ -17,6 +17,8 @@ pub(super) fn scroll(dock: DockTab, graph: GraphTab) -> impl Fn(scrollable::View
 }
 
 const BOTTOM_HEIGHT: u32 = 250;
+/// A dialogue is read as a column of beats, which needs more room than a row of tabs.
+const DIALOGUE_HEIGHT: u32 = 380;
 
 impl Studio {
     /// What stands where the generated source will, before there is any.
@@ -47,6 +49,7 @@ impl Studio {
             (DockTab::Search, "Search", Icon::Search),
             (DockTab::Timeline, "Timeline", Icon::Layers),
             (DockTab::Table, "Data Table", Icon::Grid),
+            (DockTab::Dialogue, "Dialogue", Icon::Book),
             (DockTab::Output, "Output", Icon::File),
         ] {
             tabs = tabs.push(icon_action(
@@ -157,6 +160,7 @@ impl Studio {
             DockTab::Output => self.output_view(),
             DockTab::Timeline => self.timeline_view(),
             DockTab::Table => self.table_view(),
+            DockTab::Dialogue => self.dialogue_view(),
         };
         container(column![
             container(tabs)
@@ -167,7 +171,11 @@ impl Studio {
             container(content).height(Fill).width(Fill),
         ])
         .width(Fill)
-        .height(BOTTOM_HEIGHT)
+        .height(if self.dock == DockTab::Dialogue {
+            DIALOGUE_HEIGHT
+        } else {
+            BOTTOM_HEIGHT
+        })
         .style(|_| theme::surface(theme::colors().dock))
         .into()
     }

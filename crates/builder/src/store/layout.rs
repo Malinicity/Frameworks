@@ -1,0 +1,170 @@
+//! What a generated crate may hold, where it goes and when it is ours.
+
+use super::StoreError;
+use crate::paths;
+use compiler::Generated;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+/// A name of a source: words, first not a digit.
+fn named(stem: &str) -> bool {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let first = stem
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
+    first && stem.chars().all(word)
+}
+
+/// Whether `path` is one a generated crate may hold.
+fn allowed(path: &str) -> bool {
+    if path == "Cargo.toml" {
+        return true;
+    }
+    path.strip_prefix("src/")
+        .and_then(|name| name.strip_suffix(".rs"))
+        .is_some_and(named)
+}
+
+/// Whether `path` is one a core that a generated crate links may hold: its
+/// manifest, or a source of its `src` folder at any depth.
+fn allowed_core(path: &str) -> bool {
+    let Some((core, rest)) = path
+        .strip_prefix("cores/")
+        .and_then(|path| path.split_once('/'))
+    else {
+        return false;
+    };
+    if !named(core) {
+        return false;
+    }
+    rest == "Cargo.toml"
+        || rest
+            .strip_prefix("src/")
+            .and_then(|name| name.strip_suffix(".rs"))
+            .is_some_and(|name| name.split('/').all(named))
+}
+
+/// Check the whole list before the first byte is written.
+pub(super) fn validate(generated: &Generated) -> Result<(), StoreError> {
+    let mut seen = BTreeSet::new();
+    for file in &generated.files {
+        if !allowed(&file.path) || paths::plain(Path::new(&file.path)).is_err() {
+            return Err(StoreError::Refused("a generated file outside its crate"));
+        }
+        if !seen.insert(file.path.to_ascii_lowercase()) {
+            return Err(StoreError::Refused("two generated files of one name"));
+        }
+    }
+    for file in &generated.cores {
+        if !allowed_core(&file.path) || paths::plain(Path::new(&file.path)).is_err() {
+            return Err(StoreError::Refused("a core outside its place in the crate"));
+        }
+        if !seen.insert(file.path.to_ascii_lowercase()) {
+            return Err(StoreError::Refused("two generated files of one name"));
+        }
+    }
+    let complete = compiler::SOURCES
+        .iter()
+        .all(|wanted| generated.files.iter().any(|file| file.path == *wanted));
+    if !complete {
+        return Err(StoreError::Refused("a generated crate with files missing"));
+    }
+    Ok(())
+}
+
+/// A link where a directory or a file belongs is refused, never followed.
+/// Returns whether anything is there.
+pub(super) fn managed(path: &Path, directory: bool) -> Result<bool, StoreError> {
+    if !paths::present(path)? {
+        return Ok(false);
+    }
+    paths::ordinary(path, directory)
+        .map_err(|_| StoreError::Refused("a link in the path of the generated crate"))?;
+    Ok(true)
+}
+
+/// Whether `folder` holds nothing but files a generated crate has, and the
+/// folders of its sources and of the cores it links.
+fn tidy(folder: &Path, prefix: &str, files: &BTreeMap<&str, &str>) -> Result<bool, StoreError> {
+    let mut clean = true;
+    if !managed(folder, true)? {
+        return Ok(clean);
+    }
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let name = [prefix, &entry.file_name().to_string_lossy()].concat();
+        let ours = name == "src"
+            || name == "cores"
+            || name.starts_with("cores/")
+            || name.starts_with("src/");
+        if ours && entry.file_type()?.is_dir() {
+            clean &= tidy(&entry.path(), &[&name, "/"].concat(), files)?;
+            continue;
+        }
+        managed(&entry.path(), false)?;
+        clean &= name == "Cargo.lock" || files.contains_key(name.as_str());
+    }
+    Ok(clean)
+}
+
+/// Whether the crate at `directory` holds nothing but files a generated crate
+/// has. One that has something else was altered by someone.
+pub(super) fn ours(directory: &Path, files: &BTreeMap<&str, &str>) -> Result<bool, StoreError> {
+    tidy(directory, "", files)
+}
+
+/// Make the sources about to be built the newest files there are: Cargo tells
+/// what it has built from what it has to build only by their age.
+pub(super) fn freshen(directory: &Path, generated: &Generated) -> io::Result<()> {
+    let now = SystemTime::now();
+    for file in generated.files.iter().chain(&generated.cores) {
+        let held = File::options()
+            .write(true)
+            .open(directory.join(&file.path))?;
+        held.set_modified(now)?;
+    }
+    Ok(())
+}
+
+/// Where the file `name` of the crate at `directory` goes, with the folders
+/// it needs made on the way.
+pub(super) fn place(directory: &Path, name: &str) -> Result<PathBuf, StoreError> {
+    let mut at = directory.to_path_buf();
+    let mut parts = name.split('/').peekable();
+    while let Some(part) = parts.next() {
+        if parts.peek().is_some() {
+            at = paths::descend(&at, part)?;
+        } else {
+            at.push(part);
+        }
+    }
+    Ok(at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{allowed, allowed_core};
+
+    #[test]
+    fn a_core_may_hold_its_manifest_and_its_sources_only() {
+        assert!(allowed_core("cores/gas_core/Cargo.toml"));
+        assert!(allowed_core("cores/gas_core/src/lib.rs"));
+        assert!(allowed_core("cores/gas_core/src/world/ability.rs"));
+        for refused in [
+            "cores/gas_core/build.rs",
+            "cores/gas_core/src/../../Cargo.toml",
+            "cores/../src/lib.rs",
+            "cores/gas_core/src/world/.rs",
+            "cores/gas_core/Cargo.lock",
+            "cores//src/lib.rs",
+            "src/lib.rs",
+        ] {
+            assert!(!allowed_core(refused), "{refused} was allowed");
+        }
+        assert!(!allowed("cores/gas_core/src/lib.rs"));
+    }
+}

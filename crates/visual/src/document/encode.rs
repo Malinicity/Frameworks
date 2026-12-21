@@ -2,6 +2,7 @@
 
 mod contents;
 mod deprecated;
+mod dialogue;
 mod exports;
 mod interfaces;
 mod remote;

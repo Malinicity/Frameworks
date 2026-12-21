@@ -277,4 +277,23 @@ mod tests {
         assert_eq!(studio.paste_offset, PASTE_STEP);
         Ok(())
     }
+
+    #[test]
+    fn auto_arrange_is_offered_with_nothing_selected_and_aligning_is_not() -> Result<(), GraphError>
+    {
+        use crate::studio::menu::Command;
+        let mut studio = Studio::new()?;
+        studio.selection.clear();
+        assert!(
+            Command::Arrange(Arrangement::Auto)
+                .message(&studio)
+                .is_some()
+        );
+        assert!(
+            Command::Arrange(Arrangement::Left)
+                .message(&studio)
+                .is_none()
+        );
+        Ok(())
+    }
 }

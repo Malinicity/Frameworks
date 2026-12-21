@@ -36,6 +36,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "action_sample"
+version = "0.1.0"
+dependencies = [
+ "dialogue_core",
+ "gas_core",
+ "gas_godot",
+ "godot",
+ "inventory_core",
+ "quest_core",
+ "rpg_godot",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -417,6 +430,16 @@ name = "debugger"
 version = "0.1.0"
 
 [[package]]
+name = "dialogue_core"
+version = "0.1.0"
+dependencies = [
+ "gas_core",
+ "inventory_core",
+ "quest_core",
+ "snapshot",
+]
+
+[[package]]
 name = "dispatch"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -688,6 +711,21 @@ dependencies = [
  "memchr",
  "pin-project-lite",
  "slab",
+]
+
+[[package]]
+name = "gas_core"
+version = "0.1.0"
+dependencies = [
+ "allocation-counter",
+]
+
+[[package]]
+name = "gas_godot"
+version = "0.1.0"
+dependencies = [
+ "gas_core",
+ "godot",
 ]
 
 [[package]]
@@ -1159,6 +1197,15 @@ checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown 0.17.2",
+]
+
+[[package]]
+name = "inventory_core"
+version = "0.1.0"
+dependencies = [
+ "allocation-counter",
+ "gas_core",
+ "snapshot",
 ]
 
 [[package]]
@@ -1979,6 +2026,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
 
 [[package]]
+name = "quest_core"
+version = "0.1.0"
+dependencies = [
+ "allocation-counter",
+ "gas_core",
+ "inventory_core",
+ "snapshot",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2105,6 +2162,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "rpg_godot"
+version = "0.1.0"
+dependencies = [
+ "dialogue_core",
+ "gas_core",
+ "gas_godot",
+ "godot",
+ "inventory_core",
+ "quest_core",
 ]
 
 [[package]]
@@ -2281,6 +2350,10 @@ checksum = "dd538fb6910ac1099850255cf94a94df6551fbdd602454387d0adb2d1ca6dead"
 dependencies = [
  "serde",
 ]
+
+[[package]]
+name = "snapshot"
+version = "0.1.0"
 
 [[package]]
 name = "softbuffer"

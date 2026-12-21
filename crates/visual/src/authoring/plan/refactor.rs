@@ -101,6 +101,16 @@ pub enum Refactor {
     CreateTable(SymbolId),
     /// A timeline that each object of the class has.
     CreateTimeline(SymbolId),
+    /// A conversation, empty.
+    CreateDialogue,
+    /// The table of the items of the game, with the structure whose fields the compiler reads.
+    CreateItems,
+    /// The tables of the quests of the game, with the structures the compiler reads.
+    CreateQuests,
+    /// The tables of the attributes, tags and effects of the game, with the structures the compiler reads.
+    CreateRules,
+    /// The tables of the bag, slots, kits, rewards, events and levels of the game, with the structures the compiler reads.
+    CreateHost,
     /// Other rows for a table, or other tracks and keys for a timeline.
     SetContent {
         id: SymbolId,

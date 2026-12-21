@@ -169,8 +169,12 @@ impl Command {
                 (studio.selection.len() == 2).then_some(Message::File(FileAction::OfferConnections))
             }
             Self::Nudge(direction) => selected.then_some(Message::Nudge(direction)),
-            Self::Arrange(arrangement) => (studio.selection.len() >= arrangement.minimum())
-                .then_some(Message::Arrange(arrangement)),
+            Self::Arrange(arrangement) => {
+                // Auto Arrange takes the whole graph when nothing is selected.
+                (matches!(arrangement, Arrangement::Auto)
+                    || studio.selection.len() >= arrangement.minimum())
+                .then_some(Message::Arrange(arrangement))
+            }
             Self::ToggleEnabled => studio
                 .selected()
                 .and_then(|id| studio.session().graph().node(id))

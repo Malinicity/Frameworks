@@ -150,6 +150,13 @@ impl Studio {
                 {
                     declared.push((suffixed(&item.name, "  · table"), item.id));
                 }
+                for item in symbols
+                    .contents
+                    .iter()
+                    .filter(|held| held.dialogue().is_some())
+                {
+                    declared.push((suffixed(&item.name, "  · dialogue"), item.id));
+                }
                 for item in &symbols.classes {
                     let sort = match item.sort {
                         ClassSort::Interface => "  · interface",
@@ -167,10 +174,7 @@ impl Studio {
                     };
                     declared.push((suffixed(&item.name, sort), item.id));
                 }
-                create.push(("+  New structure", NewSymbol::Structure));
-                create.push(("+  New enumeration", NewSymbol::Enumeration));
-                create.push(("+  New class", NewSymbol::Class));
-                create.push(("+  New interface", NewSymbol::Interface));
+                create.extend(NewSymbol::TYPES);
             }
             Group::Modules => {
                 rows = rows.push(indented(

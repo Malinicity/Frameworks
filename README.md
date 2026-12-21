@@ -1,8 +1,8 @@
 # Frameworks
 
-A Rust-first framework for Godot 4.8: professional visual programming compiled ahead of time to native code, and, later, a native Gameplay Ability System (GAS_Core).
+A Rust-first framework for Godot 4.8: professional visual programming compiled ahead of time to native code, and a native Gameplay Ability System (GAS_Core) with the item, quest and dialogue cores that sit on it, all authored from the same editor.
 
-> **Status: early development.** On Windows x86_64 the native editor, the compiler from graphs to a GDExtension, Build, Run, Export and basic native debugging work. GAS_Core is not implemented. There is no release.
+> **Status: early development.** On Windows x86_64 the native editor, the compiler from graphs to a GDExtension, Build, Run, Export and basic native debugging work. GAS_Core and the item, quest and dialogue cores are implemented and visible in the editor, and run in an exported game of the sample. There is no release.
 
 ## Playable showcase: Aleteo
 
@@ -32,12 +32,17 @@ A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model,
 - **Export**: *File > Export* (native Debug or Release) or `editor export` on a command line build the project and export it with Godot. The new game takes the place of the files an earlier Frameworks export wrote and nobody changed since, only when everything went well; other files stay, and a game without that record is never written over. An export cut off part way is put back by the next one into that folder. On a command line `editor compile` and `editor export` ask nothing: when scenes use something the new library calls another way, they refuse and list it, and `--accept-changes` makes those changes, keeping what the scenes said before. A file that could not be read refuses them either way.
 - **Debugging**: breakpoints on nodes, which count at once when set or removed while the game runs, pause, continue, step into, over and out, and an instance filter. A stopped game shows its call stack and the integers, decimals and truth values its nodes gave, on the nodes and in a list where they can be watched. In a Debug build the wires execution goes through light up while the game runs and fade. A run-time fault is told in words of the graph and leads to its node. A node can be turned off, and execution passes over it. A node marked *Development only* is left out of a Release build.
 - **Authoring environment**: Preferences checks Godot, Rust, the C++ build tools, the Windows SDK, the dependencies and the disk, installs the pinned toolchain and downloads the dependencies only after you agree, opens the official page for the rest, and says Ready only after a library has been built, loaded and called. Game builds run offline with a fixed lockfile and inherit no compiler flags or profile settings from the environment. It has not been tried on a machine that lacks these tools.
+- **GAS_Core**: `gas_core` is an engine-independent Rust port of [GAS_Engine](https://github.com/Malinicity/Godot_GAS_Engine/tree/89d829527a036e6b4610966087f993c6e98172b6) (tags, attributes, effects, abilities, costs and cooldowns, cues, targeting, tasks, scheduler, commands and networking) and `gas_godot` puts it in Godot as nodes (`AbilitySystemComponent`, cue nodes, target reticles, the debug overlay). A game links both into its own library; nothing runs in a VM.
+- **Items, quests and dialogues**: `inventory_core`, `quest_core` and `dialogue_core` work on top of GAS_Core and share one snapshot format. `rpg_godot` gives a game three nodes over them: `ItemBag` (grid, weight, slots, equipment), `QuestJournal` (objectives, requirements, timers, rewards) and `DialogueRunner` (lines, answers, typed answers, waits, calls between dialogues, events, numbers kept for good, marks in a line such as a pause or an effect).
+- **Game rules in the editor**: tables for attributes, tags, effects, abilities, items, quests, slots, rewards and bag rules, and a dialogue graph kind, all written as Rust by *Build > Write Game Content*. A document with such content links the cores into the game's own library; one without stays as small as before. *Tools > GAS_Core Browser* lists what a document declares.
+- **A node for every member of the cores**: after *Tools > Sync Project Catalog* the palette offers each method and signal of the classes above (call, emit, await, connect and disconnect for a signal). The sample game calls every one of them by name, and hears the signals, from a real run in Godot, in debug and in an exported game.
 - **Verification**: more than 1,300 automated tests, a strict Clippy policy and a locked dependency graph.
 
 ## What does not work yet
 
-- GAS_Core. It will be a direct port of [GAS_Engine](https://github.com/Malinicity/Godot_GAS_Engine/tree/89d829527a036e6b4610966087f993c6e98172b6).
-- Some commands are shown disabled: Profiler, Build Settings, Project Settings, Insert Reroute, Report Issue, the GAS_Core Browser, and the export of Rust source or of a graph document. Keyboard shortcuts are listed and cannot be changed.
+- An ability with logic of its own is not a graph. A table row says cost, cooldown, effect, target and cues; anything more is a graph that listens to the component's signals and answers with its methods, or Rust. A few signals of the component need content the sample does not declare (stacking, inhibition by tags, a cycle, binding to an input) and are not called from a game yet: they are listed in [docs/Editor_Retest.md](docs/Editor_Retest.md).
+- World, sound and AI cores do not exist. A dialogue calls another by its identity but a number kept for the session can only be a text typed by the player.
+- Some commands are shown disabled: Profiler, Build Settings, Project Settings, Insert Reroute, Report Issue, and the export of Rust source or of a graph document. Keyboard shortcuts are listed and cannot be changed.
 - The debugger shows integers, decimals and truth values only; texts, vectors, objects and collections are not shown, and a value cannot be changed. When execution arrives faster than the editor can be told, the panel says how many arrivals were not shown.
 - Every function and graph in error is reported, but inside one function the compiler stops at its first error.
 - A node can have no executable line after optimization. A breakpoint there is reported as unavailable.
@@ -59,6 +64,12 @@ A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model,
 | `crates/compiler` | Lowers a document to Rust source. |
 | `crates/builder` | Builds, checks, activates, installs and exports the generated library. |
 | `crates/debugger` | Native debugger for generated libraries. |
+| `crates/gas_core` | GAS_Core: the gameplay ability system, engine-independent. |
+| `crates/gas_godot` | GAS_Core in Godot: the nodes, signals and facade a game links. |
+| `crates/inventory_core`, `crates/quest_core`, `crates/dialogue_core` | Items, quests and dialogues, engine-independent, over GAS_Core. |
+| `crates/snapshot` | The checked byte format the cores save with. |
+| `crates/rpg_godot` | `ItemBag`, `QuestJournal` and `DialogueRunner` in Godot. |
+| `examples/action_sample` | A game library made of the generated content and what a game adds; its scene runs every member of the cores. |
 | `crates/editor` | The native Iced editor. |
 | `crates/godot` | The GDExtension boundary (gdext 0.5.6, bindings generated from Godot 4.8). |
 | `xtask` | Local build and verification commands. |
@@ -144,7 +155,7 @@ Run the full checks, including the native boundary:
 cargo xtask verify
 ```
 
-Run the independent Windows export consumers (needs the Godot 4.8 export templates; pass `--templates PATH` if they are not in the default location):
+Run the independent Windows export consumers, which also export and run the sample game of `examples/action_sample` and require its `ok action_sample_passed` (needs the Godot 4.8 export templates; pass `--templates PATH` if they are not in the default location):
 
 ```powershell
 cargo xtask export

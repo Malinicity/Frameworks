@@ -331,3 +331,42 @@ fn a_cancelled_build_publishes_nothing() -> Outcome {
     assert_eq!(fs::read_dir(root.join("generations"))?.count(), 0);
     Ok(())
 }
+
+/// The sample game: it has rules, so its crate links the cores.
+fn with_cores() -> Made<Generated> {
+    let data =
+        visual::document::decode(include_str!("../../../examples/action_sample/smith.fwdoc"))
+            .map_err(|_| "the sample document does not decode")?;
+    let authoring = visual::authoring::Authoring::restore(&data)
+        .map_err(|_| "the sample document does not restore")?;
+    let generated = compiler::compile(&compiler::Input::capture(&authoring, |_| None)?)?;
+    assert!(
+        !generated.cores.is_empty(),
+        "the sample did not link the cores"
+    );
+    Ok(generated)
+}
+
+/// A store keeps building whichever of the two a document turns into, each
+/// with its own approved lock, and the one built before is not disturbed.
+#[test]
+fn a_store_switches_between_a_game_with_the_cores_and_one_without_them() -> Outcome {
+    let (_turn, root) = emptied()?;
+    let store = Store::open(&root)?;
+    let plain = generated()?;
+    let linked = with_cores()?;
+    let first = build(&store, &plain)?.generation;
+    let second = build(&store, &linked)?.generation;
+    let third = build(&store, &plain)?.generation;
+    let fourth = build(&store, &linked)?.generation;
+    // A generation is what its sources and cores are: the same program is the same generation.
+    assert_ne!(first.number(), second.number());
+    assert_eq!(third.number(), first.number());
+    assert_eq!(fourth.number(), second.number());
+    store.activate(&fourth)?;
+    assert_eq!(
+        store.active()?.map(|held| held.number()),
+        Some(fourth.number())
+    );
+    Ok(())
+}

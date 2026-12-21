@@ -84,6 +84,8 @@ pub enum Reason {
     Irreducible,
     /// The program is larger than the compiler admits.
     TooLarge,
+    /// The tables of the rules of the game cannot become its content: what is wrong with them.
+    GameContent(&'static str),
     /// The compiler's own invariants failed. This is a defect of the
     /// compiler, never of the document.
     Internal(&'static str),
@@ -125,6 +127,7 @@ impl Reason {
             Self::Irreducible => "FC0008",
             Self::AlwaysFaults => "FC0016",
             Self::TooLarge => "FC0009",
+            Self::GameContent(_) => "FC0033",
             Self::Internal(_) => "FC0099",
         }
     }
@@ -218,6 +221,9 @@ impl Reason {
                 "A loop here can be entered at more than one node, and structured code cannot express that."
             }
             Self::TooLarge => "The program exceeds a limit of the compiler.",
+            Self::GameContent(_) => {
+                "The tables of the rules of the game cannot become its content."
+            }
             Self::Internal(_) => {
                 "The compiler failed an internal check. This is a compiler defect."
             }
@@ -279,7 +285,7 @@ impl std::fmt::Display for Refusal {
         formatter.write_str(id)?;
         formatter.write_str(": ")?;
         formatter.write_str(self.reason.message())?;
-        if let Reason::Internal(what) = self.reason {
+        if let Reason::Internal(what) | Reason::GameContent(what) = self.reason {
             formatter.write_str(" (")?;
             formatter.write_str(what)?;
             formatter.write_str(")")?;
