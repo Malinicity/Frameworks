@@ -1,3 +1,43 @@
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
      Running `target\debug\xtask.exe export --templates target/templates`
 Running git rev-parse | HEAD; output: artifacts/local\revision.log
+673952e1ed1608f8b9c7a3efb50b6e8dc76d26d2
+
+STAGE revision PASS 103 ms; log=artifacts/local\revision.log
+Running git status | --short; output: artifacts/local\worktree.log
+ M README.md
+ M artifacts/retest/gas-visual/export-final.log
+ M crates/rpg_godot/src/talk/memory.rs
+ M docs/Editor_Retest.md
+ M examples/action_sample/src/lib.rs
+ M examples/action_sample/src/listen.rs
+ M examples/action_sample/src/nodes.rs
+ M examples/action_sample/src/rules.rs
+?? artifacts/retest/gas-visual/export-last.log
+?? artifacts/retest/gas-visual/extra-window.log
+?? artifacts/retest/gas-visual/session-window.log
+?? examples/action_sample/src/extra.rs
+
+STAGE worktree PASS 106 ms; log=artifacts/local\worktree.log
+Running rustc -vV; output: artifacts/local\rust.log
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-pc-windows-msvc
+release: 1.100.1
+LLVM version: 23.1.5
+
+STAGE rust PASS 105 ms; log=artifacts/local\rust.log
+Running C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe --version; output: artifacts/local\godot.log
+4.8.stable.steam.6b1d9928d
+
+STAGE godot PASS 104 ms; log=artifacts/local\godot.log
+Running C:\Users\Edward\.rustup\toolchains\1.100.1-x86_64-pc-windows-msvc\bin\cargo.exe fmt | --all | -- | --check; output: artifacts/local\format.log
+
+STAGE format PASS 2210 ms; log=artifacts/local\format.log
+Running C:\Users\Edward\.rustup\toolchains\1.100.1-x86_64-pc-windows-msvc\bin\cargo.exe clippy | --locked | --workspace | --all-targets | --all-features | -- | -D | warnings; output: artifacts/local\clippy.log
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.41s
+
+STAGE clippy PASS 605 ms; log=artifacts/local\clippy.log
+Running C:\Users\Edward\.rustup\toolchains\1.100.1-x86_64-pc-windows-msvc\bin\cargo.exe test | --locked | --workspace | --all-features; output: artifacts/local\tests.log
