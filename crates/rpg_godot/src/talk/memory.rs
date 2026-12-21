@@ -1,8 +1,8 @@
 //! What a conversation remembers: its numbers, where it has been, and its saved form.
 
 use super::DialogueRunner;
-use crate::content::{fail, whole};
-use dialogue_core::{Session, Value, VarId};
+use crate::content::{current, fail, whole};
+use dialogue_core::{Flow, Session, Value, VarId};
 use godot::prelude::*;
 
 #[godot_api(secondary)]
@@ -64,7 +64,7 @@ impl DialogueRunner {
     pub fn has_visited(&self, dialogue: StringName, state: i64) -> bool {
         let (Some(memory), Some(content), Ok(state)) = (
             self.memory.as_ref(),
-            self.content.as_ref(),
+            current(&self.content),
             u32::try_from(state),
         ) else {
             return false;
@@ -101,7 +101,7 @@ impl DialogueRunner {
     /// The conversation under way, to resume it after loading.
     #[func]
     pub fn save_session(&self) -> PackedByteArray {
-        let (Some(session), Some(content)) = (self.session.as_ref(), self.content.as_ref()) else {
+        let (Some(session), Some(content)) = (self.session.as_ref(), current(&self.content)) else {
             return PackedByteArray::new();
         };
         let bytes = session.to_bytes(content.scripts.as_ref()).ok();
@@ -111,12 +111,19 @@ impl DialogueRunner {
     /// Resumes a saved conversation; refused if a dialogue changed since.
     #[func]
     pub fn load_session(&mut self, bytes: PackedByteArray) -> bool {
-        let Some(content) = self.content.clone() else {
+        let Some(content) = current(&self.content) else {
             return false;
         };
         match Session::from_bytes(content.scripts.as_ref(), bytes.as_slice()) {
             Ok(session) => {
+                let shown = session.prompt();
+                let over = session.is_over();
                 self.session = Some(session);
+                match shown {
+                    Some(prompt) => self.show(Flow::Suspended(prompt)),
+                    None if over => self.show(Flow::Ended),
+                    None => {}
+                }
                 true
             }
             Err(_) => {

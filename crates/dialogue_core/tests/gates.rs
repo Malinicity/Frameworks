@@ -194,3 +194,57 @@ fn reads_see_the_other_systems_without_changing_them() {
     assert_eq!(reads.quest_state(0), QuestState::Available as u8);
     assert_eq!(reads.quest_state(1), QuestState::Locked as u8);
 }
+
+struct Idle;
+
+impl gas_core::world::Ability for Idle {
+    fn activate(&self, _: &mut gas_core::world::AbilityCx<'_>) -> gas_core::world::Flow {
+        gas_core::world::Flow::Returned
+    }
+}
+
+/// A key names the ability, and each actor is asked about the grant it holds itself.
+#[test]
+fn an_ability_key_activates_the_grant_of_its_own_actor_only() {
+    let Some(mut rig) = rig() else {
+        panic!("rig");
+    };
+    let definition = Rc::new(gas_core::world::AbilityDefinition::new(Rc::new(|| {
+        Some(Box::new(Idle) as Box<dyn gas_core::world::Ability>)
+    })));
+    let Ok(other) = rig.world.spawn(&EntitySetup::default()) else {
+        panic!("a second actor");
+    };
+    let Ok(handle) = rig.world.grant(
+        rig.owner,
+        &definition,
+        gas_core::world::GrantOptions::default(),
+    ) else {
+        panic!("a grant");
+    };
+    rig.keys.abilities = vec![Rc::clone(&definition)];
+    let owner = rig.owner;
+    let act = |world: &mut World, who| {
+        let mut stage = Stage {
+            world,
+            owner: who,
+            keys: &rig.keys,
+            inventory: None,
+            quests: None,
+        };
+        stage.perform(Action::ActivateAbility(0))
+    };
+    assert_eq!(act(&mut rig.world, owner), Ok(()));
+    // The other actor holds no grant of it: refused, and the first is not touched.
+    assert_eq!(act(&mut rig.world, other), Err(Refusal::Refused));
+    assert!(rig.world.ability(handle).is_some());
+    // Two grants are ambiguous: nothing is guessed.
+    let Ok(_) = rig.world.grant(
+        owner,
+        &definition,
+        gas_core::world::GrantOptions::default(),
+    ) else {
+        panic!("a second grant");
+    };
+    assert_eq!(act(&mut rig.world, owner), Err(Refusal::Refused));
+}

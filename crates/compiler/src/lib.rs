@@ -93,11 +93,36 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
     match done {
         Ok(mut generated) => {
             generated.warnings.splice(0..0, told.iter().cloned());
-            let main = input.documents().next();
-            match main.map(|held| written::content(held.symbols())) {
-                Some(Ok(Some(text))) if link::whole(&text) => link::apply(&mut generated, &text),
-                Some(Err(why)) => return Err(Refusal::new(Reason::GameContent(why)).into()),
-                _ => {}
+            let mut provider: Option<(visual::document::DocumentId, String, written::Install)> =
+                None;
+            for document in input.documents() {
+                let wrote = written::sections(document.symbols())
+                    .and_then(|sections| Ok((sections.install()?, sections)));
+                let (installs, sections) = match wrote {
+                    Ok(done) => done,
+                    Err(why) => {
+                        let refused = Refusal::at(
+                            Reason::GameContent(why),
+                            Origin::glue(document.id(), "game content"),
+                        );
+                        return Err(refused.into());
+                    }
+                };
+                let (Some(install), Some(text)) = (installs, sections.render()) else {
+                    continue;
+                };
+                if let Some((first, ..)) = &provider {
+                    let second = Refusal::at(
+                        Reason::GameContent("Only one game content provider is supported"),
+                        Origin::glue(document.id(), "game content"),
+                    )
+                    .and([Origin::glue(*first, "other provider")]);
+                    return Err(second.into());
+                }
+                provider = Some((document.id(), text, install));
+            }
+            if let Some((_, text, install)) = provider {
+                link::apply(&mut generated, &text, install);
             }
             Ok(generated)
         }

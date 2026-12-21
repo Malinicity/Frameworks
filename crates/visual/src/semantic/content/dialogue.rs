@@ -18,6 +18,8 @@ pub const MAX_ASKED: u8 = 4;
 pub const MAX_WAIT: u32 = 3_600_000;
 /// Numbers a game keeps for good, one digit of a line each.
 pub const MAX_KEPT: u32 = 10;
+/// Actions a run of beats may queue before the game takes them; the runtime holds the same number.
+pub const MAX_QUEUED_ACTIONS: usize = 64;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Dialogue {
@@ -95,6 +97,14 @@ pub enum Act {
     QuestEvent(u32),
     PlayCue(u32),
     ActivateAbility(u32),
+    /// Takes `count` of item `key` and gives `units` of item `give`, as one exchange that
+    /// happens whole or not at all.
+    Trade {
+        key: u32,
+        count: u32,
+        give: u32,
+        units: u32,
+    },
     /// Adds one to a number the game keeps for good, which a line can show as `{#n}`.
     Count(u32),
 }
@@ -138,7 +148,49 @@ impl Dialogue {
         if beats > MAX_BEATS {
             return Err(ContentError::TooManyBeats);
         }
-        self.beats.iter().try_for_each(|beat| beat.admit(beats))
+        self.beats.iter().try_for_each(|beat| beat.admit(beats))?;
+        self.admit_runs()
+    }
+
+    /// Whether what follows is a line of the dialogue or its end.
+    fn leads_to_line(&self, then: Then) -> bool {
+        match then {
+            Then::End => true,
+            Then::Beat(at) => matches!(
+                usize::try_from(at).ok().and_then(|at| self.beats.get(at)),
+                Some(Beat::Say { .. })
+            ),
+        }
+    }
+
+    /// No run of actions leads back to itself, and none queues more than the game takes.
+    fn admit_runs(&self) -> Result<(), ContentError> {
+        let beats = self.beats.len();
+        for start in 0..beats {
+            let (mut at, mut hops, mut queued, mut trades) = (start, 0_usize, 0_usize, 0_usize);
+            while let Some(Beat::Do { act, then }) = self.beats.get(at) {
+                hops += 1;
+                if hops > beats {
+                    return Err(ContentError::ActionCycle);
+                }
+                if !matches!(act, Act::Count(_)) {
+                    queued += 1;
+                }
+                trades += usize::from(matches!(act, Act::Trade { .. }));
+                if matches!(act, Act::Trade { .. }) && !self.leads_to_line(*then) {
+                    return Err(ContentError::TradeAlone);
+                }
+                let Then::Beat(next) = *then else { break };
+                at = usize::try_from(next).map_err(|_| ContentError::Beat)?;
+            }
+            if trades > 0 && hops > 1 {
+                return Err(ContentError::TradeAlone);
+            }
+            if queued > MAX_QUEUED_ACTIONS {
+                return Err(ContentError::ActionLimit);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -178,6 +230,7 @@ impl Act {
     const fn admit(self) -> bool {
         match self {
             Self::GiveItem { count, .. } | Self::TakeItem { count, .. } => count > 0,
+            Self::Trade { count, units, .. } => count > 0 && units > 0,
             Self::Count(number) => number < MAX_KEPT,
             _ => true,
         }

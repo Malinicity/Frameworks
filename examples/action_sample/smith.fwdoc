@@ -1,4 +1,4 @@
-frameworks-document 8
+frameworks-document 11
 catalog core 1
 document 94447f790ea07c8fbb623fcce14723e8
 graphs next=2
@@ -115,17 +115,16 @@ say 1 "Welcome to the forge." 1
 offer 5
 option "I will gather herbs." plain quest 0 1 always 2
 option "Trade two herbs for a potion." disabled "You need two herbs." always item 0 2 4
-option "Tell me about the wolves." plain always always 7
-option "Heal me." disabled "You are too tired." always attribute 2 15 9
+option "Tell me about the wolves." plain always always 6
+option "Heal me." disabled "You are too tired." always attribute 2 15 8
 option "Goodbye." plain always always end
 do start 0 3
 say 1 "Bring me three herbs." 1
-do take 0 2 5
-do give 2 1 6
+do trade 0 2 2 1 5
 say 1 "A fair trade." end
-do happen 101 8
+do happen 101 7
 say 1 "Wolves hunt at night." end
-do ability 0 10
+do ability 0 9
 say 1 "You feel better." end
 end dialogue
 table 14 "Items" of=6

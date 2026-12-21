@@ -4,7 +4,7 @@
 //! by the names the game declared. Items are named by their place in the bag
 //! (`item_index_at`), which a graph can store and give back.
 
-use crate::content::{Content, content, fail, whole};
+use crate::content::{Content, content, current, fail, whole};
 use gas_godot::{AbilitySystemComponent, find_for_node, with_world};
 use godot::classes::{INode, Node};
 use godot::prelude::*;
@@ -49,7 +49,7 @@ impl ItemBag {
 
     /// Runs `work` on the bag, and tells listeners when it answered yes.
     fn edit(&mut self, work: impl FnOnce(&mut Inventory, &Content) -> bool) -> bool {
-        let (Some(inventory), Some(content)) = (self.inventory.as_mut(), self.content.clone())
+        let (Some(inventory), Some(content)) = (self.inventory.as_mut(), current(&self.content))
         else {
             fail(&["RPG: the bag is not ready, or no content is installed."]);
             return false;
@@ -69,7 +69,7 @@ impl ItemBag {
         let (Some(inventory), Some(gear), Some(content)) = (
             self.inventory.as_mut(),
             self.gear.as_mut(),
-            self.content.clone(),
+            current(&self.content),
         ) else {
             fail(&["RPG: the bag is not ready, or no content is installed."]);
             return false;
@@ -123,7 +123,7 @@ impl ItemBag {
     /// Whether the units would fit.
     #[func]
     pub fn can_add_item(&mut self, name: StringName, count: i64) -> bool {
-        let Some(content) = self.content.clone() else {
+        let Some(content) = current(&self.content) else {
             return false;
         };
         let Some(bag) = self.inventory.as_mut() else {
@@ -209,7 +209,7 @@ impl ItemBag {
         give: StringName,
         give_count: i64,
     ) -> bool {
-        let (Some(content), Some(bag)) = (self.content.clone(), self.inventory.as_ref()) else {
+        let (Some(content), Some(bag)) = (current(&self.content), self.inventory.as_ref()) else {
             return false;
         };
         let (Some(out), Some(inn)) = (
@@ -329,7 +329,7 @@ impl ItemBag {
 
     #[func]
     pub fn count_of(&self, name: StringName) -> i64 {
-        let (Some(content), Some(bag)) = (self.content.as_ref(), self.inventory.as_ref()) else {
+        let (Some(content), Some(bag)) = (current(&self.content), self.inventory.as_ref()) else {
             return 0;
         };
         content
@@ -361,7 +361,7 @@ impl ItemBag {
     /// The place in the bag of the first item made from `name`, or -1.
     #[func]
     pub fn find_item(&self, name: StringName) -> i64 {
-        let (Some(content), Some(bag)) = (self.content.as_ref(), self.inventory.as_ref()) else {
+        let (Some(content), Some(bag)) = (current(&self.content), self.inventory.as_ref()) else {
             return -1;
         };
         let Some(proto) = content.item(&name.to_string()) else {
@@ -376,7 +376,7 @@ impl ItemBag {
         let held = self
             .id_of(index)
             .and_then(|id| self.inventory.as_ref()?.get(id));
-        match (held, self.content.as_ref()) {
+        match (held, current(&self.content)) {
             (Some(item), Some(content)) => StringName::from(content.item_name(item.proto)),
             _ => StringName::default(),
         }

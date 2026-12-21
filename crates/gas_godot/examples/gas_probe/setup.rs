@@ -71,7 +71,13 @@ fn world() -> Option<World> {
 
 /// A probe with no world fails its first check.
 pub fn install() {
-    if let (Some(world), Some(library)) = (world(), library()) {
-        gas_godot::install(world, library);
+    use godot::prelude::ToGodot;
+    if let (Some(world), Some(library)) = (world(), library())
+        && gas_godot::install(world, library).is_err()
+    {
+        godot::global::push_error(&[godot::prelude::GString::from(
+            "The probe was already installed.",
+        )
+        .to_variant()]);
     }
 }

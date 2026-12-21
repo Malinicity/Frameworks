@@ -1,6 +1,7 @@
 //! What an item bag does with equipment, and saving.
 
 use crate::bag::ItemBag;
+use crate::content::current;
 use godot::prelude::*;
 use inventory_core::{Inventory, SlotSet};
 use std::rc::Rc;
@@ -34,7 +35,7 @@ impl ItemBag {
 
     #[func]
     pub fn is_slot_worn(&self, slot: StringName) -> bool {
-        let (Some(gear), Some(content)) = (self.gear.as_ref(), self.content.as_ref()) else {
+        let (Some(gear), Some(content)) = (self.gear.as_ref(), current(&self.content)) else {
             return false;
         };
         content
@@ -60,7 +61,7 @@ impl ItemBag {
     /// Replaces the bag with a saved one; nothing changes if the record is refused.
     #[func]
     pub fn load_bytes(&mut self, bytes: PackedByteArray) -> bool {
-        let Some(content) = self.content.clone() else {
+        let Some(content) = current(&self.content) else {
             return false;
         };
         let loaded =

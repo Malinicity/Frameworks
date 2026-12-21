@@ -311,7 +311,7 @@ impl AbilitySystemComponent {
     }
 }
 
-/// The first grant of the named ability that `entity` holds.
+/// The grant of the named ability that `entity` holds, if it holds exactly one.
 pub fn ability_handle(
     world: &mut World,
     entity: gas_core::identity::EntityId,
@@ -319,9 +319,5 @@ pub fn ability_handle(
 ) -> Option<gas_core::identity::AbilityHandle> {
     let library = crate::host::library()?;
     let definition = library.find_ability(name)?;
-    let seen = world.observe(entity)?;
-    seen.abilities
-        .iter()
-        .find(|row| Rc::ptr_eq(&row.definition, definition))
-        .map(|row| row.handle)
+    world.unique_grant(entity, definition)
 }

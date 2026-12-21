@@ -5,6 +5,7 @@ use super::{Act, Beat, Check, Dialogue, MAX_ASKED, MAX_BEATS, MAX_OFFERS, MAX_WA
 use crate::graph::SymbolId;
 
 mod check;
+mod trade;
 
 /// A part of a beat that is edited by itself.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -17,6 +18,10 @@ pub enum Part {
     /// The dialogue a call runs, by the number of its identity; empty for none.
     Target,
     Count,
+    /// The item a trade hands over, by its number.
+    GiveKey,
+    /// How many of it a trade hands over.
+    GiveUnits,
     Millis,
     Then,
     /// A part of the answer at this place of an offer.
@@ -45,8 +50,8 @@ pub struct Field {
     pub choices: &'static [&'static str],
 }
 
-pub const ACTS: [&str; 10] = [
-    "send", "tag", "untag", "give", "take", "start", "happen", "cue", "ability", "count",
+pub const ACTS: [&str; 11] = [
+    "send", "tag", "untag", "give", "take", "trade", "start", "happen", "cue", "ability", "count",
 ];
 pub const CHECKS: [&str; 4] = ["always", "item", "quest", "attribute"];
 /// The states of a quest, in the order the quest log numbers them.
@@ -141,6 +146,7 @@ impl Beat {
                     act.count()
                         .map(|count| field(Part::Count, "How many", count)),
                 );
+                fields.extend(act.handed_fields());
                 fields.push(field(Part::Then, "Then", then.said()));
                 fields
             }
@@ -192,6 +198,9 @@ impl Beat {
                     return Err("Move at least one");
                 }
                 *act = act.with(act.key(), count);
+            }
+            (Self::Do { act, .. }, part @ (Part::GiveKey | Part::GiveUnits)) => {
+                *act = act.set_handed(part, text)?;
             }
             (Self::Offer { options }, Part::Answer(at, part)) => {
                 let offer = options.get_mut(usize::from(at)).ok_or("No such answer")?;

@@ -9,7 +9,7 @@ mod timeline;
 
 pub use dialogue::{
     ACTS, Act, Answer, Beat, CHECKS, Check, Dialogue, Field, MAX_ASKED, MAX_BEATS, MAX_LINE,
-    MAX_OFFERS, Offer, Part, Then,
+    MAX_OFFERS, MAX_QUEUED_ACTIONS, Offer, Part, Then,
 };
 pub use sheet::{CellError, CellFault};
 pub use timeline::{
@@ -75,6 +75,12 @@ pub enum ContentError {
     Beat,
     /// A beat that offers answers offers at least one and at most sixteen.
     Offers,
+    /// A run of actions that leads back to itself would never give control back.
+    ActionCycle,
+    /// A run of actions queues more than the game takes at once.
+    ActionLimit,
+    /// A trade shares its run with another action, or is not followed by a line or the end.
+    TradeAlone,
 }
 
 impl ContentError {
@@ -98,6 +104,13 @@ impl ContentError {
                 "A beat says something up to 512 characters, goes to a beat that exists and asks for something that can be."
             }
             Self::Offers => "A beat offers between one and sixteen answers.",
+            Self::ActionCycle => {
+                "A run of actions cannot lead back to itself without a line, an answer or a wait."
+            }
+            Self::ActionLimit => "Actions that follow each other without a stop are at most 64.",
+            Self::TradeAlone => {
+                "A trade is the only action of its run, and a line or the end follows it."
+            }
         }
     }
 }

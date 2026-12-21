@@ -80,6 +80,26 @@ impl QuestLog {
         self.put(quest, QuestState::Failed);
     }
 
+    /// Whether the reward of a quest was paid: the mark outlives the quest being offered again.
+    #[must_use]
+    pub fn delivered(&self, quest: QuestId) -> bool {
+        let at = usize::try_from(quest.0).ok();
+        at.and_then(|at| self.done_once.get(at)).copied() == Some(true)
+    }
+
+    /// Whether replacing this log with `candidate` takes back a reward that was paid: the
+    /// candidate was saved before the hand-in, so loading it would let the quest pay again.
+    #[must_use]
+    pub fn would_repay(&self, candidate: &Self) -> bool {
+        (0..self.book.len())
+            .filter_map(|at| u32::try_from(at).ok().map(QuestId))
+            .any(|quest| {
+                self.delivered(quest)
+                    && !candidate.delivered(quest)
+                    && self.book.get(quest).is_some_and(|def| def.reward.is_some())
+            })
+    }
+
     /// Completes a ready quest. `deliver` pays the reward and must do it whole
     /// or refuse; the quest is marked completed only after it said yes, so it
     /// is never completed with its reward undelivered. Events heard while it

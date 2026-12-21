@@ -11,7 +11,6 @@ mod journal;
 mod listen;
 mod network;
 mod nodes;
-mod rpg;
 mod rules;
 mod speech;
 
@@ -45,8 +44,7 @@ unsafe impl ExtensionLibrary for Sample {
 
     fn on_stage_deinit(stage: InitStage) {
         if stage == InitStage::Scene {
-            rpg_godot::forget();
-            gas_godot::shutdown();
+            rpg_godot::forget_game();
         }
     }
 }

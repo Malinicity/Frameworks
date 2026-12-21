@@ -30,7 +30,9 @@ fn cue_magnitude_normalizes() -> Result<(), TagError> {
 fn payloads_keep_what_they_were_given() -> Result<(), TagError> {
     let mut table = TagTable::build(&TagDeclarations::default())?;
     let tag = table.intern("Event.Hit")?;
-    let mut slots = EntitySlots::with_capacity(2);
+    let Some(mut slots) = EntitySlots::with_capacity(2) else {
+        return Err(TagError::Full);
+    };
     let (instigator, target) = (slots.allocate(), slots.allocate());
     let sender = instigator.map(Actor::Entity);
     let cue = CueParams::for_target(tag, sender, target, 0.25);

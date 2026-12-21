@@ -6,13 +6,15 @@
 
 use dialogue_core::bridge::Keys;
 use dialogue_core::{DialogueId, Library, StateId};
+use gas_core::world::World;
+pub use gas_godot::InstallError;
 use godot::prelude::*;
 use inventory_core::equipment::Kits;
 use inventory_core::{Catalog, ItemProtoId, Rules, SlotId};
 use quest_core::reward::Rewards;
 use quest_core::{Book, EventKey, LevelKey, QuestId};
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 /// A dialogue the game can start: its number and the point it starts at.
 pub struct Talk {
@@ -43,22 +45,48 @@ pub struct Content {
     /// How many saved variables a player's dialogue memory has, and the states of each dialogue.
     pub memory_vars: usize,
     pub memory_shape: Vec<(DialogueId, usize)>,
-    /// The abilities a dialogue may ask the speaker to use, by the number it asks with.
-    pub abilities: Vec<&'static str>,
     pub keys: Keys,
 }
 
+/// The content of the game and the library of the installation it belongs to.
+struct Installed {
+    content: Rc<Content>,
+    library: Weak<gas_core::library::Library>,
+}
+
 thread_local! {
-    static CONTENT: RefCell<Option<Rc<Content>>> = const { RefCell::new(None) };
+    static CONTENT: RefCell<Option<Installed>> = const { RefCell::new(None) };
 }
 
-/// Make `content` the game's. The library calls [`forget`] before the engine unloads it.
-pub fn install(content: Content) {
-    CONTENT.with_borrow_mut(|held| *held = Some(Rc::new(content)));
+/// Make the world, the library and `content` the game's, or none of them. The
+/// library calls [`forget_game`] before the engine unloads it.
+pub fn install_game(
+    world: World,
+    library: gas_core::library::Library,
+    content: Content,
+) -> Result<(), InstallError> {
+    if CONTENT.with_borrow(Option::is_some) {
+        return Err(InstallError::AlreadyInstalled);
+    }
+    gas_godot::install(world, library)?;
+    let Some(held) = gas_godot::library() else {
+        gas_godot::shutdown();
+        return Err(InstallError::Busy);
+    };
+    let content = Rc::new(content);
+    CONTENT.with_borrow_mut(|slot| {
+        *slot = Some(Installed {
+            content,
+            library: Rc::downgrade(&held),
+        });
+    });
+    Ok(())
 }
 
-pub fn forget() {
+/// Forget the content, then the world: idempotent.
+pub fn forget_game() {
     CONTENT.with_borrow_mut(|held| *held = None);
+    gas_godot::shutdown();
 }
 
 /// A count as the Godot integer, saturating where it cannot fit.
@@ -69,8 +97,25 @@ pub(crate) fn whole<T: TryInto<i64>>(count: T) -> i64 {
     value
 }
 
+/// The content of the installation that is live: the one whose library is the active one.
 pub(crate) fn content() -> Option<Rc<Content>> {
-    CONTENT.with_borrow(Clone::clone)
+    let active = gas_godot::library()?;
+    CONTENT.with_borrow(|held| {
+        let held = held.as_ref()?;
+        let same = held
+            .library
+            .upgrade()
+            .is_some_and(|library| Rc::ptr_eq(&library, &active));
+        same.then(|| Rc::clone(&held.content))
+    })
+}
+
+/// What a node kept of the content, if that content is still the live one.
+pub(crate) fn current(kept: &Option<Rc<Content>>) -> Option<Rc<Content>> {
+    let live = content()?;
+    kept.as_ref()
+        .filter(|held| Rc::ptr_eq(held, &live))
+        .cloned()
 }
 
 pub(crate) fn fail(parts: &[&str]) {

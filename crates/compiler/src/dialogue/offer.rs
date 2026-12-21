@@ -11,7 +11,7 @@ impl File {
         options: &[Offer],
         own: usize,
         beats: usize,
-        arms: &mut String,
+        (arms, restores): (&mut String, &mut String),
     ) {
         let (wait, count) = ((own + 1).to_string(), options.len().to_string());
         let mut entries = Vec::new();
@@ -84,6 +84,8 @@ impl File {
             &[
                 "                    cx.session.goto(StateId(",
                 &wait,
+                "));\n                    cx.presenting(StateId(",
+                &own.to_string(),
                 "));\n                    return Step::Prompt(Prompt::Choices(set));\n                }\n",
             ],
         );
@@ -100,9 +102,30 @@ impl File {
                 ],
             );
         }
-        arms.push_str("                    _ => return Step::End,\n                },\n");
-        self.uses
-            .extend(["Choice", "ChoiceSet", "Prompt", "StateId", "Step", "Input"]);
+        arms.push_str(
+            "                    _ => return Step::Failed(DialogueError::UnexpectedInput),\n                },\n",
+        );
+        put(
+            restores,
+            &[
+                "            (",
+                &own.to_string(),
+                ", ",
+                &wait,
+                ") => ChoiceSet::restored(&",
+                &menu,
+                ", masks.0, masks.1).map(Prompt::Choices),\n",
+            ],
+        );
+        self.uses.extend([
+            "Choice",
+            "ChoiceSet",
+            "DialogueError",
+            "Prompt",
+            "StateId",
+            "Step",
+            "Input",
+        ]);
         if self.shown {
             self.uses.insert("ChoiceState");
         }

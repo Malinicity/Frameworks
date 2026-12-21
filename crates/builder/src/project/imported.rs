@@ -7,7 +7,7 @@ use super::text::{Text, unquoted};
 use crate::paths;
 use std::io;
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The largest record that is read.
 const LARGEST: u64 = 1 << 20;
@@ -44,4 +44,30 @@ pub fn imported(root: &Path, cancel: &AtomicBool) -> io::Result<Vec<Asset>> {
         }
     }
     Ok(found)
+}
+
+/// The first file whose import Godot recorded as invalid, if any: Godot ends
+/// well after an import that failed for one file, and only this record says so.
+pub(super) fn invalid_import(root: &Path, cancel: &AtomicBool) -> io::Result<Option<String>> {
+    for record in project_files(root, &["import"], cancel)? {
+        if cancel.load(Ordering::Acquire) {
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "Import stopped"));
+        }
+        let source = record.with_extension("");
+        if !source.try_exists()? {
+            continue;
+        }
+        let Some(bytes) = paths::read(&record, LARGEST)? else {
+            return Ok(Some(place(root, &source)));
+        };
+        let unreadable = || io::Error::new(io::ErrorKind::InvalidData, place(root, &record));
+        let raw = String::from_utf8(bytes).map_err(|_| unreadable())?;
+        let text = Text::read(raw).map_err(|_| unreadable())?;
+        if let Some(remap) = text.section("remap")
+            && text.value(remap, "valid").map(str::trim) == Some("false")
+        {
+            return Ok(Some(place(root, &source)));
+        }
+    }
+    Ok(None)
 }

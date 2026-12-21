@@ -77,6 +77,14 @@ impl Script for Inn {
         self.hash
     }
 
+    fn restore_prompt(&self, at: StateId, resume: StateId, masks: (u16, u16)) -> Option<Prompt> {
+        match (at.0, resume.0) {
+            (0, 1) if masks == (0, 0) => Some(say(&WELCOME)),
+            (1, 2) => ChoiceSet::restored(&OPTIONS, masks.0, masks.1).map(Prompt::Choices),
+            _ => None,
+        }
+    }
+
     fn advance(&self, cx: &mut Cx<'_>, input: Input) -> Step {
         match (cx.session.state().0, input) {
             // Start
@@ -140,6 +148,9 @@ impl Script for Farewell {
     fn hash(&self) -> u64 {
         2
     }
+    fn restore_prompt(&self, at: StateId, resume: StateId, masks: (u16, u16)) -> Option<Prompt> {
+        (at.0 == 0 && resume.0 == 1 && masks == (0, 0)).then(|| say(&BYE))
+    }
     fn advance(&self, cx: &mut Cx<'_>, _: Input) -> Step {
         match cx.session.state().0 {
             0 => {
@@ -158,6 +169,9 @@ impl Script for Recurse {
     fn hash(&self) -> u64 {
         3
     }
+    fn restore_prompt(&self, _: StateId, _: StateId, _: (u16, u16)) -> Option<Prompt> {
+        None
+    }
     fn advance(&self, _: &mut Cx<'_>, _: Input) -> Step {
         Step::Call {
             dialogue: RECURSE,
@@ -172,6 +186,9 @@ struct Spin(Cell<u32>);
 impl Script for Spin {
     fn hash(&self) -> u64 {
         4
+    }
+    fn restore_prompt(&self, _: StateId, _: StateId, _: (u16, u16)) -> Option<Prompt> {
+        None
     }
     fn advance(&self, cx: &mut Cx<'_>, _: Input) -> Step {
         self.0.set(self.0.get() + 1);
@@ -189,6 +206,9 @@ struct Chatter;
 impl Script for Chatter {
     fn hash(&self) -> u64 {
         5
+    }
+    fn restore_prompt(&self, _: StateId, resume: StateId, masks: (u16, u16)) -> Option<Prompt> {
+        (resume.0 == 1 && masks == (0, 0)).then(|| say(&LINE))
     }
     fn advance(&self, cx: &mut Cx<'_>, _: Input) -> Step {
         cx.session.goto(StateId(1));
@@ -504,4 +524,153 @@ fn changed_dialogue_refuses_an_old_snapshot() {
         assert!(Session::from_bytes(&changed, &bytes).is_err());
         Some(())
     });
+}
+
+/// Queues `count` actions in one turn and ends.
+struct Flood(usize);
+
+impl Script for Flood {
+    fn hash(&self) -> u64 {
+        6
+    }
+
+    fn advance(&self, cx: &mut Cx<'_>, _: Input) -> Step {
+        for _ in 0..self.0 {
+            if !cx.act(Action::AddTag(1)) {
+                return Step::Failed(DialogueError::ActionLimit);
+            }
+        }
+        Step::End
+    }
+
+    fn restore_prompt(&self, _: StateId, _: StateId, _: (u16, u16)) -> Option<Prompt> {
+        None
+    }
+}
+
+/// Counts, then fails: what the turn changed must not stay.
+struct Counts;
+
+impl Script for Counts {
+    fn hash(&self) -> u64 {
+        7
+    }
+
+    fn advance(&self, cx: &mut Cx<'_>, _: Input) -> Step {
+        if cx.memory.declare(0, Value::Int(0)).is_err() || cx.memory.set(0, Value::Int(5)).is_err()
+        {
+            return Step::End;
+        }
+        cx.act(Action::SendEvent(1));
+        Step::Failed(DialogueError::CounterOverflow)
+    }
+
+    fn restore_prompt(&self, _: StateId, _: StateId, _: (u16, u16)) -> Option<Prompt> {
+        None
+    }
+}
+
+struct Only<'a>(&'a dyn Script);
+
+impl Library for Only<'_> {
+    fn script(&self, id: DialogueId) -> Option<&dyn Script> {
+        (id == DialogueId(0)).then_some(self.0)
+    }
+}
+
+fn turn(
+    script: &dyn Script,
+    memory: &mut Memory,
+    actions: &mut Vec<Action>,
+) -> (Session, Result<Flow, DialogueError>) {
+    let view = Stub {
+        gold: 0,
+        secret: false,
+    };
+    let mut session = Session::new(DialogueId(0), StateId(0));
+    let result = session.advance(&Only(script), memory, &view, actions, Input::Continue);
+    (session, result)
+}
+
+#[test]
+fn a_full_queue_arrives_and_one_more_fails_whole() {
+    let mut memory = Memory::new(1, &[(DialogueId(0), 1)]);
+    let mut actions = Vec::new();
+    let (session, result) = turn(&Flood(64), &mut memory, &mut actions);
+    assert_eq!(result, Ok(Flow::Ended));
+    assert_eq!((actions.len(), session.is_over()), (64, true));
+    let mut actions = vec![Action::PlayCue(3)];
+    let (session, result) = turn(&Flood(65), &mut memory, &mut actions);
+    assert_eq!(result, Err(DialogueError::ActionLimit));
+    // The turn is dropped: the action of an earlier turn stays, none of this one does.
+    assert_eq!(actions, [Action::PlayCue(3)]);
+    assert!(session.is_over());
+}
+
+#[test]
+fn a_failed_turn_leaves_no_variable_changed() {
+    let mut memory = Memory::new(1, &[(DialogueId(0), 1)]);
+    let mut actions = Vec::new();
+    let (_, result) = turn(&Counts, &mut memory, &mut actions);
+    assert_eq!(result, Err(DialogueError::CounterOverflow));
+    assert!(actions.is_empty());
+    assert_eq!(memory.get(0), Ok(Value::Int(0)));
+}
+
+#[test]
+fn a_save_keeps_the_prompt_and_each_wrong_input_is_refused() {
+    check(|| {
+        let mut memory = memory();
+        let view = Stub {
+            gold: 0,
+            secret: false,
+        };
+        let mut session = Session::new(INN, StateId(0));
+        run(&mut session, &mut memory, &view, Input::Continue)?;
+        let line = Session::from_bytes(&library(), &session.to_bytes(&library()).ok()?).ok()?;
+        assert_eq!(line.prompt(), session.prompt());
+        run(&mut session, &mut memory, &view, Input::Continue)?;
+        let bytes = session.to_bytes(&library()).ok()?;
+        let mut loaded = Session::from_bytes(&library(), &bytes).ok()?;
+        let held = loaded.prompt();
+        assert_eq!(held, session.prompt());
+        assert_eq!(choices(Flow::Suspended(held?))?.masks(), (0b100, 0b010));
+        assert_eq!(
+            reply(&mut loaded, &mut memory, &view, Input::Continue),
+            Err(DialogueError::UnexpectedInput)
+        );
+        assert_eq!(
+            reply(
+                &mut loaded,
+                &mut memory,
+                &view,
+                Input::Text(String::from("hi"))
+            ),
+            Err(DialogueError::UnexpectedInput)
+        );
+        assert_eq!(
+            reply(&mut loaded, &mut memory, &view, Input::Event(3)),
+            Err(DialogueError::UnexpectedInput)
+        );
+        assert_eq!(
+            reply(&mut loaded, &mut memory, &view, Input::Choose(0)),
+            Err(DialogueError::BadChoice)
+        );
+        assert_eq!(
+            reply(&mut loaded, &mut memory, &view, Input::Choose(1)),
+            Err(DialogueError::BadChoice)
+        );
+        assert_eq!(loaded.prompt(), held);
+        assert!(reply(&mut loaded, &mut memory, &view, Input::Choose(2)).is_ok());
+        Some(())
+    });
+}
+
+fn reply(
+    session: &mut Session,
+    memory: &mut Memory,
+    view: &Stub,
+    input: Input,
+) -> Result<Flow, DialogueError> {
+    session.advance(&library(), memory, view, &mut Vec::new(), input)
 }

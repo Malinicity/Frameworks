@@ -251,3 +251,35 @@ fn spec_is_reresolved_after_each_callback() -> Outcome {
     assert_eq!(script.told(Step::Ended(true)), 1);
     Ok(())
 }
+
+/// An ability that asks for the target of its event pays nothing without one.
+#[test]
+fn an_ability_that_needs_a_target_is_refused_before_it_starts() -> Outcome {
+    use gas_core::signals::EventData;
+    let mut rig = small()?;
+    let tags = rig.tags;
+    let script = Script::waiting();
+    let mut needy = ability(&script);
+    needy.requires_event_target = true;
+    let needy = rig.give(needy)?;
+    let none = rig
+        .world
+        .try_activate(needy, ActivationContext::default());
+    assert_eq!(none, Err(ActivationError::MissingTarget));
+    // An event that names no target, or one that is gone, is the same.
+    let event = EventData::new(tags.stunned);
+    let no_target = rig
+        .world
+        .try_activate(needy, ActivationContext::from_event(event));
+    assert_eq!(no_target, Err(ActivationError::MissingTarget));
+    assert_eq!(script.told(Step::Activated), 0, "nothing started");
+    // With a target that is there, it starts.
+    let mut event = EventData::new(tags.stunned);
+    event.target = Some(rig.actor);
+    assert!(
+        rig.world
+            .try_activate(needy, ActivationContext::from_event(event))
+            .is_ok()
+    );
+    Ok(())
+}

@@ -3,7 +3,7 @@
 
 use crate::ids::{DialogueId, StateId};
 use crate::prompt::{Input, Prompt};
-use crate::session::{Memory, Seen, Session};
+use crate::session::{MAX_TEXT_BYTES, Memory, Seen, Session};
 use crate::value::ValueError;
 
 /// What the game reads of the world while a dialogue runs. Reads only.
@@ -30,6 +30,14 @@ pub enum Action {
         key: u32,
         count: u32,
     },
+    /// Takes `count` of item `key` and gives `units` of item `give`, whole or not at all. It is
+    /// the only action of its run: nothing is queued before it or after it.
+    Trade {
+        key: u32,
+        count: u32,
+        give: u32,
+        units: u32,
+    },
     StartQuest(u32),
     /// Tells the quests an event of this key happened.
     QuestEvent(u32),
@@ -44,6 +52,8 @@ pub struct Cx<'a> {
     pub memory: &'a mut Memory,
     pub view: &'a dyn ReadView,
     actions: &'a mut Vec<Action>,
+    remaining: &'a mut usize,
+    presented_at: StateId,
 }
 
 /// Actions kept until the game takes them.
@@ -52,11 +62,30 @@ pub const MAX_ACTIONS: usize = 64;
 impl Cx<'_> {
     /// Queues an action; false when the queue is full, which the dialogue must treat as a failure.
     pub fn act(&mut self, action: Action) -> bool {
-        if self.actions.len() >= MAX_ACTIONS {
+        let trade = |held: &Action| matches!(held, Action::Trade { .. });
+        // A trade is alone in its run: it is refused after another action, and nothing follows it.
+        if self.actions.len() >= MAX_ACTIONS
+            || (trade(&action) && !self.actions.is_empty())
+            || self.actions.iter().any(trade)
+        {
             return false;
         }
         self.actions.push(action);
         true
+    }
+
+    /// Counts one move between two states; false when the turn has spent its budget.
+    pub fn next_transition(&mut self) -> bool {
+        let Some(left) = self.remaining.checked_sub(1) else {
+            return false;
+        };
+        *self.remaining = left;
+        true
+    }
+
+    /// Names the state that produces the prompt about to be returned, so that a save can rebuild it.
+    pub fn presenting(&mut self, at: StateId) {
+        self.presented_at = at;
     }
 }
 
@@ -73,6 +102,8 @@ pub enum Step {
     },
     /// Ends this dialogue and goes back to its caller.
     Return,
+    /// The turn broke a limit or a rule: nothing it did is kept.
+    Failed(DialogueError),
 }
 
 /// One generated dialogue: a match over its suspension points.
@@ -81,6 +112,9 @@ pub trait Script {
     fn hash(&self) -> u64;
     /// Runs from the state in `cx.session` until the next point that needs the player.
     fn advance(&self, cx: &mut Cx<'_>, input: Input) -> Step;
+    /// The prompt that state `at` showed when the dialogue was left to resume at `resume`, with the
+    /// masks of its options. Runs no action. `None` when the three do not match any prompt.
+    fn restore_prompt(&self, at: StateId, resume: StateId, masks: (u16, u16)) -> Option<Prompt>;
 }
 
 /// The generated dispatcher over dialogue ids.
@@ -106,6 +140,14 @@ pub enum DialogueError {
     BadChoice,
     /// The session is over.
     Over,
+    /// The turn queued more actions than the game takes at once.
+    ActionLimit,
+    /// A local quest event of the document has no key.
+    UnmappedEvent,
+    /// A counter cannot go higher.
+    CounterOverflow,
+    /// The input does not answer the prompt on screen.
+    UnexpectedInput,
     Value(ValueError),
 }
 
@@ -114,6 +156,10 @@ pub const STEP_BUDGET: usize = 256;
 
 impl Session {
     /// Gives the session an input and runs it to its next prompt.
+    ///
+    /// An input that does not answer the prompt is refused before anything changes. A turn that
+    /// breaks a limit once it has started closes the session and keeps nothing of what it did:
+    /// no action is handed out and no saved variable is changed.
     pub fn advance(
         &mut self,
         library: &dyn Library,
@@ -127,46 +173,103 @@ impl Session {
         }
         if input == Input::Cancel {
             self.ended = true;
+            self.pending = None;
+            self.unsettled = None;
             return Ok(Flow::Ended);
         }
-        if let (Some(mask), Input::Choose(index)) = (self.offered, &input) {
-            if u32::from(*index) >= u16::BITS || mask >> index & 1 == 0 {
-                return Err(DialogueError::BadChoice);
-            }
+        let input = self.answer(input)?;
+        if let Input::Choose(index) = &input {
             self.remember(Seen::Choice(*index));
-        } else if matches!(input, Input::Choose(_)) {
-            return Err(DialogueError::BadChoice);
         }
-        self.offered = None;
+        self.pending = None;
+        self.unsettled = None;
+        let mark = actions.len();
+        memory.begin();
+        let result = self.run(library, memory, view, actions, input);
+        memory.end(result.is_err());
+        if result.is_err() {
+            actions.truncate(mark);
+            self.ended = true;
+            self.pending = None;
+            self.unsettled = None;
+        }
+        result
+    }
+
+    /// The input as the generated code takes it, if it answers what is on screen.
+    fn answer(&self, input: Input) -> Result<Input, DialogueError> {
+        match (self.prompt(), input) {
+            (None | Some(Prompt::Line { .. } | Prompt::Wait(_)), Input::Continue) => {
+                Ok(Input::Continue)
+            }
+            (Some(Prompt::WaitEvent(expected)), Input::Event(got)) if expected == got => {
+                Ok(Input::Continue)
+            }
+            (Some(Prompt::Input(_)), Input::Text(text)) if text.len() <= MAX_TEXT_BYTES => {
+                Ok(Input::Text(text))
+            }
+            (Some(Prompt::Choices(set)), Input::Choose(index))
+                if u32::from(index) < u16::BITS && set.enabled_mask() >> index & 1 == 1 =>
+            {
+                Ok(Input::Choose(index))
+            }
+            (_, Input::Choose(_)) => Err(DialogueError::BadChoice),
+            _ => Err(DialogueError::UnexpectedInput),
+        }
+    }
+
+    fn run(
+        &mut self,
+        library: &dyn Library,
+        memory: &mut Memory,
+        view: &dyn ReadView,
+        actions: &mut Vec<Action>,
+        input: Input,
+    ) -> Result<Flow, DialogueError> {
+        let mut remaining = STEP_BUDGET;
         let mut input = input;
-        for _ in 0..STEP_BUDGET {
+        loop {
+            remaining = remaining.checked_sub(1).ok_or(DialogueError::StepBudget)?;
             let script = library
                 .script(self.dialogue)
                 .ok_or(DialogueError::UnknownDialogue(self.dialogue))?;
-            let step = {
+            let entered = self.state;
+            let (step, presented_at) = {
                 let mut cx = Cx {
                     session: self,
                     memory,
                     view,
                     actions,
+                    remaining: &mut remaining,
+                    presented_at: entered,
                 };
-                script.advance(&mut cx, input)
+                let step = script.advance(&mut cx, input);
+                (step, cx.presented_at)
             };
             input = Input::Continue;
             match step {
                 Step::Prompt(prompt) => {
-                    memory.visit(self.dialogue, self.state);
-                    match prompt {
-                        Prompt::Line { speaker, .. } => self.remember(Seen::Line(speaker)),
-                        Prompt::Choices(set) => self.offered = Some(set.enabled_mask()),
-                        _ => {}
+                    let speaker = match prompt {
+                        Prompt::Line { speaker, .. } => Some(speaker),
+                        _ => None,
+                    };
+                    if actions.iter().any(|held| matches!(held, Action::Trade { .. })) {
+                        // The line shows what the trade did: it counts once the trade is made.
+                        self.unsettled = Some((self.dialogue, self.state, speaker));
+                    } else {
+                        memory.visit(self.dialogue, self.state);
+                        if let Some(speaker) = speaker {
+                            self.remember(Seen::Line(speaker));
+                        }
                     }
+                    self.pending = Some((presented_at, prompt));
                     return Ok(Flow::Suspended(prompt));
                 }
                 Step::End => {
                     self.ended = true;
                     return Ok(Flow::Ended);
                 }
+                Step::Failed(error) => return Err(error),
                 Step::Call { dialogue, entry } => {
                     let slot = self
                         .stack
@@ -193,6 +296,5 @@ impl Session {
                 }
             }
         }
-        Err(DialogueError::StepBudget)
     }
 }

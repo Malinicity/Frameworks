@@ -60,7 +60,13 @@ impl TagTable {
             Some((head, _)) if !head.is_empty() => Some(self.place(head)?),
             _ => None,
         };
-        let id = TagId(u32::try_from(self.entries.len()).map_err(|_| TagError::Full)?);
+        // The top bit of a quest event key is the game's: a tag never reaches it.
+        let id = TagId(
+            u32::try_from(self.entries.len())
+                .ok()
+                .filter(|index| *index < 0x8000_0000)
+                .ok_or(TagError::Full)?,
+        );
         self.entries.push(Entry {
             name: Box::from(name),
             parent,

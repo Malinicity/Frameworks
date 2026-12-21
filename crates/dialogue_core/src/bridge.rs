@@ -6,18 +6,18 @@
 //! cooldown or a full bag.
 
 use crate::run::{Action, ReadView};
-use gas_core::identity::{AbilityHandle, EntityId};
+use gas_core::identity::EntityId;
 use gas_core::signals::{CueParams, EventData};
 use gas_core::tags::TagId;
 use gas_core::world::{ActivationContext, World};
 
 /// What the numbers of a game's dialogues mean.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct Keys {
     /// Tags, by key: events, tags held, cues.
     pub tags: Vec<TagId>,
-    /// Abilities the owner holds, by key.
-    pub abilities: Vec<AbilityHandle>,
+    /// Abilities the owner holds, by key: the definition, never a handle of another.
+    pub abilities: Vec<std::rc::Rc<gas_core::world::AbilityDefinition>>,
 }
 
 /// Why an action did not happen. Nothing was changed by it.
@@ -87,12 +87,16 @@ impl Stage<'_> {
                     .ok_or(Refusal::Refused)
             }
             Action::ActivateAbility(key) => {
-                let handle = self
+                let definition = self
                     .keys
                     .abilities
                     .get(usize::try_from(key).map_err(|_| Refusal::Unmapped)?)
-                    .copied()
                     .ok_or(Refusal::Unmapped)?;
+                // A grant that is not there, or that is there twice, is not guessed at.
+                let handle = self
+                    .world
+                    .unique_grant(self.owner, definition)
+                    .ok_or(Refusal::Refused)?;
                 self.world
                     .try_activate(handle, ActivationContext::default())
                     .map(drop)
@@ -125,6 +129,25 @@ impl Stage<'_> {
                     count,
                 };
                 bag.exchange(&[need], &[]).map_err(Refusal::Inventory)
+            }
+            Action::Trade {
+                key,
+                count,
+                give,
+                units,
+            } => {
+                let bag = self.inventory.as_deref_mut().ok_or(Refusal::Unmapped)?;
+                if count == 0 || units == 0 {
+                    return Err(Refusal::Refused);
+                }
+                let need = Need {
+                    proto: ItemProtoId(key),
+                    count,
+                };
+                let offer = bag
+                    .offer(ItemProtoId(give), units)
+                    .ok_or(Refusal::Unmapped)?;
+                bag.exchange(&[need], &[offer]).map_err(Refusal::Inventory)
             }
             #[cfg(feature = "quest")]
             Action::StartQuest(key) => {

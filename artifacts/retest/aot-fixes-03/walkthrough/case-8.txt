@@ -1,8 +1,0 @@
-Case 8: a project with a GDExtension that is not ours (A) and one without (B)
-
-A after Run and Stop: the extension list holds the foreign entry and then
-res://frameworks_generated/frameworks_game.gdextension; game output
-FOREIGN_LOADED and PROJECT A; no Godot process left.
-B after Run and Stop: its list holds only our entry; no Godot process left.
-SHA-256 of project.godot, scenes, scripts and the foreign addon of A and B:
-unchanged.

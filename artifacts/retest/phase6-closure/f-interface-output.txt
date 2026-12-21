@@ -1,7 +1,0 @@
-STATED false
-KNIGHT 7 4 4
-CRATE 97 true false
-OTHER -1
-NULL -1
-STATIC 12 107
-STEP true 1

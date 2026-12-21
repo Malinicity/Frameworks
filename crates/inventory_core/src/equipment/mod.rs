@@ -5,6 +5,6 @@ mod grants;
 mod kit;
 mod wear;
 
-pub use grants::{Bundle, Grants};
+pub use grants::{Bundle, GrantRefusal, Grants, Kind, UndoError};
 pub use kit::{Consume, Kit, Kits};
 pub use wear::{EquipError, Equipment, Worn};

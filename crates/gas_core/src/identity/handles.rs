@@ -105,7 +105,7 @@ pub struct Handles {
 }
 
 impl Handles {
-    pub fn new(owner: EntityId) -> Self {
+    pub(crate) fn new(owner: EntityId) -> Self {
         Self {
             owner,
             sequence: Sequence::default(),
@@ -156,5 +156,50 @@ impl Handles {
 
     pub fn close(&mut self) {
         self.closed = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EntityId, Handles};
+    use crate::identity::EntitySlots;
+
+    fn two() -> Option<(EntityId, EntityId)> {
+        let mut slots = EntitySlots::with_capacity(2)?;
+        Some((slots.allocate()?, slots.allocate()?))
+    }
+
+    #[test]
+    fn rejects_stale_and_foreign_handles() {
+        let Some((one, other)) = two() else {
+            panic!("two slots were declared");
+        };
+        let mut handles = Handles::new(one);
+        let mut foreign = Handles::new(other);
+        let (Some(ability), Some(effect)) = (handles.ability(), handles.effect()) else {
+            panic!("a fresh component issues handles");
+        };
+        assert!(handles.owns_ability(ability) && handles.owns_effect(effect));
+        assert!(!foreign.owns_ability(ability) && !foreign.owns_effect(effect));
+        assert_eq!(ability.entity(), one);
+        assert_ne!(foreign.ability(), Some(ability));
+        handles.close();
+        assert!(!handles.owns_ability(ability) && !handles.owns_effect(effect));
+        assert_eq!(handles.ability(), None);
+        assert_eq!(handles.effect(), None);
+    }
+
+    /// The first handle of one world is not the first handle of another.
+    #[test]
+    fn the_same_sequence_in_two_worlds_gives_different_handles() {
+        let (Some((a, _)), Some((b, _))) = (two(), two()) else {
+            panic!("two issuers were available");
+        };
+        let (mut first, mut second) = (Handles::new(a), Handles::new(b));
+        let (Some(from_a), Some(from_b)) = (first.ability(), second.ability()) else {
+            panic!("a fresh component issues handles");
+        };
+        assert_ne!(from_a, from_b);
+        assert!(!second.owns_ability(from_a) && !first.owns_ability(from_b));
     }
 }

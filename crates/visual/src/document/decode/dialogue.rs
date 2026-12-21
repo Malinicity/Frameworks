@@ -125,7 +125,12 @@ fn act(line: &mut Line<'_>) -> Result<Act, FormatError> {
     let counted = Act::make(word, 0, 0).ok_or(malformed)?.count().is_some();
     let key = line.parse()?;
     let count = if counted { line.parse()? } else { 0 };
-    Act::make(word, key, count).ok_or(line.fail(Problem::Malformed))
+    let made = Act::make(word, key, count).ok_or(line.fail(Problem::Malformed))?;
+    if made.handed().is_some() {
+        let (give, units) = (line.parse()?, line.parse()?);
+        return Ok(made.handing(give, units));
+    }
+    Ok(made)
 }
 
 fn target(line: &mut Line<'_>) -> Result<Option<SymbolId>, FormatError> {

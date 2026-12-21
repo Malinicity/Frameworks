@@ -1,9 +1,0 @@
-fmt exit=0 ms=1636
-visual exit=0 ms=26697
-lint exit=0 ms=1147
-tests exit=0 ms=337960
-export exit=0 ms=505966
-editor exit=0 ms=332
-whitespace exit=0 ms=128
-catalog exit=0 ms=24345
-workspace passed=1332 failed=0 ignored=8

@@ -1,10 +1,12 @@
 // The content of the document, as written by the compiler. Do not edit.
 
 use dialogue_core::run::Cx;
-use dialogue_core::{Action, Choice, ChoiceSet, ChoiceState, DialogueId, Input, Library, Prompt, Script, Segment, SpeakerId, StateId, Step, Value, VarId};
+use dialogue_core::{Action, Choice, ChoiceSet, ChoiceState, DialogueError, DialogueId, Input, Library, Prompt, Script, Segment, SpeakerId, StateId, Step, Value, ValueError, VarId};
+
+const _: () = assert!(64 == dialogue_core::run::MAX_ACTIONS);
 
 pub const SMITH: DialogueId = DialogueId(0);
-pub const SMITH_STATES: usize = 23;
+pub const SMITH_STATES: usize = 21;
 
 static T0_0: [Segment; 1] = [Segment::Plain("Welcome to the forge.")];
 static T0_1_0: [Segment; 1] = [Segment::Plain("I will gather herbs.")];
@@ -37,14 +39,14 @@ static M0_1: [Choice; 5] = [
     },
 ];
 static T0_3: [Segment; 1] = [Segment::Plain("Bring me three herbs.")];
-static T0_6: [Segment; 1] = [Segment::Plain("A fair trade.")];
-static T0_8: [Segment; 1] = [Segment::Plain("Wolves hunt at night.")];
-static T0_10: [Segment; 1] = [Segment::Plain("You feel better.")];
+static T0_5: [Segment; 1] = [Segment::Plain("A fair trade.")];
+static T0_7: [Segment; 1] = [Segment::Plain("Wolves hunt at night.")];
+static T0_9: [Segment; 1] = [Segment::Plain("You feel better.")];
 struct Smith;
 
 impl Script for Smith {
     fn hash(&self) -> u64 {
-        0xed0dc5e78dabe418
+        0x9cd5ed5a5af9edc2
     }
 
     fn advance(&self, cx: &mut Cx<'_>, input: Input) -> Step {
@@ -53,6 +55,7 @@ impl Script for Smith {
             match state {
                 0 => {
                     cx.session.goto(StateId(2));
+                    cx.presenting(StateId(0));
                     return Step::Prompt(Prompt::Line {
                         speaker: SpeakerId(1),
                         portrait: 0,
@@ -68,22 +71,26 @@ impl Script for Smith {
                     set.set(1, shown(true, cx.view.item_count(0) >= 2));
                     set.set(3, shown(true, cx.view.attribute(2) >= 15.0));
                     cx.session.goto(StateId(3));
+                    cx.presenting(StateId(2));
                     return Step::Prompt(Prompt::Choices(set));
                 }
                 3 => match &input {
                     Input::Choose(0) => state = 4,
                     Input::Choose(1) => state = 8,
-                    Input::Choose(2) => state = 14,
-                    Input::Choose(3) => state = 18,
-                    Input::Choose(4) => state = 22,
-                    _ => return Step::End,
+                    Input::Choose(2) => state = 12,
+                    Input::Choose(3) => state = 16,
+                    Input::Choose(4) => state = 20,
+                    _ => return Step::Failed(DialogueError::UnexpectedInput),
                 },
                 4 => {
-                    cx.act(Action::StartQuest(0));
+                    if !cx.act(Action::StartQuest(0)) {
+                        return Step::Failed(DialogueError::ActionLimit);
+                    }
                     state = 6;
                 }
                 6 => {
                     cx.session.goto(StateId(2));
+                    cx.presenting(StateId(6));
                     return Step::Prompt(Prompt::Line {
                         speaker: SpeakerId(1),
                         portrait: 0,
@@ -92,51 +99,99 @@ impl Script for Smith {
                     });
                 }
                 8 => {
-                    cx.act(Action::TakeItem { key: 0, count: 2 });
+                    if !cx.act(Action::Trade { key: 0, count: 2, give: 2, units: 1 }) {
+                        return Step::Failed(DialogueError::ActionLimit);
+                    }
                     state = 10;
                 }
                 10 => {
-                    cx.act(Action::GiveItem { key: 2, count: 1 });
-                    state = 12;
+                    cx.session.goto(StateId(20));
+                    cx.presenting(StateId(10));
+                    return Step::Prompt(Prompt::Line {
+                        speaker: SpeakerId(1),
+                        portrait: 0,
+                        text: &T0_5,
+                        voice: None,
+                    });
                 }
                 12 => {
-                    cx.session.goto(StateId(22));
-                    return Step::Prompt(Prompt::Line {
-                        speaker: SpeakerId(1),
-                        portrait: 0,
-                        text: &T0_6,
-                        voice: None,
-                    });
+                    if !cx.act(Action::QuestEvent(match LOCAL_EVENT_1 {
+                        Some(key) => key.0,
+                        None => return Step::Failed(DialogueError::UnmappedEvent),
+                    })) {
+                        return Step::Failed(DialogueError::ActionLimit);
+                    }
+                    state = 14;
                 }
                 14 => {
-                    cx.act(Action::QuestEvent(101));
-                    state = 16;
+                    cx.session.goto(StateId(20));
+                    cx.presenting(StateId(14));
+                    return Step::Prompt(Prompt::Line {
+                        speaker: SpeakerId(1),
+                        portrait: 0,
+                        text: &T0_7,
+                        voice: None,
+                    });
                 }
                 16 => {
-                    cx.session.goto(StateId(22));
-                    return Step::Prompt(Prompt::Line {
-                        speaker: SpeakerId(1),
-                        portrait: 0,
-                        text: &T0_8,
-                        voice: None,
-                    });
+                    if !cx.act(Action::ActivateAbility(0)) {
+                        return Step::Failed(DialogueError::ActionLimit);
+                    }
+                    state = 18;
                 }
                 18 => {
-                    cx.act(Action::ActivateAbility(0));
-                    state = 20;
-                }
-                20 => {
-                    cx.session.goto(StateId(22));
+                    cx.session.goto(StateId(20));
+                    cx.presenting(StateId(18));
                     return Step::Prompt(Prompt::Line {
                         speaker: SpeakerId(1),
                         portrait: 0,
-                        text: &T0_10,
+                        text: &T0_9,
                         voice: None,
                     });
                 }
-                22 => return Step::Return,
+                20 => return Step::Return,
                 _ => return Step::End,
             }
+            if !cx.next_transition() {
+                return Step::Failed(DialogueError::StepBudget);
+            }
+        }
+    }
+
+    fn restore_prompt(&self, at: StateId, resume: StateId, masks: (u16, u16)) -> Option<Prompt> {
+        match (at.0, resume.0) {
+            (0, 2) if masks == (0, 0) => Some(Prompt::Line {
+                speaker: SpeakerId(1),
+                portrait: 0,
+                text: &T0_0,
+                voice: None,
+            }),
+            (2, 3) => ChoiceSet::restored(&M0_1, masks.0, masks.1).map(Prompt::Choices),
+            (6, 2) if masks == (0, 0) => Some(Prompt::Line {
+                speaker: SpeakerId(1),
+                portrait: 0,
+                text: &T0_3,
+                voice: None,
+            }),
+            (10, 20) if masks == (0, 0) => Some(Prompt::Line {
+                speaker: SpeakerId(1),
+                portrait: 0,
+                text: &T0_5,
+                voice: None,
+            }),
+            (14, 20) if masks == (0, 0) => Some(Prompt::Line {
+                speaker: SpeakerId(1),
+                portrait: 0,
+                text: &T0_7,
+                voice: None,
+            }),
+            (18, 20) if masks == (0, 0) => Some(Prompt::Line {
+                speaker: SpeakerId(1),
+                portrait: 0,
+                text: &T0_9,
+                voice: None,
+            }),
+            _ => None,
         }
     }
 }
@@ -150,7 +205,7 @@ struct Greeter;
 
 impl Script for Greeter {
     fn hash(&self) -> u64 {
-        0xc69aa662d9c22043
+        0x3dd6de56112b684d
     }
 
     fn advance(&self, cx: &mut Cx<'_>, input: Input) -> Step {
@@ -159,6 +214,7 @@ impl Script for Greeter {
             match state {
                 0 => {
                     cx.session.goto(StateId(2));
+                    cx.presenting(StateId(0));
                     return Step::Prompt(Prompt::Line {
                         speaker: SpeakerId(2),
                         portrait: 0,
@@ -168,29 +224,37 @@ impl Script for Greeter {
                 }
                 2 => {
                     cx.session.goto(StateId(3));
+                    cx.presenting(StateId(2));
                     return Step::Prompt(Prompt::Input(VarId::Session(0)));
                 }
                 3 => match &input {
                     Input::Text(typed) => {
-                        if cx.session.set_text(0, typed).is_err() {
-                            return Step::End;
+                        if let Err(error) = cx.session.set_text(0, typed) {
+                            return Step::Failed(DialogueError::Value(error));
                         }
                         state = 4;
                     }
-                    _ => return Step::End,
+                    _ => return Step::Failed(DialogueError::UnexpectedInput),
                 },
                 4 => {
                     let seen = match cx.memory.declare(0, Value::Int(0)).and_then(|()| cx.memory.get(0)) {
                         Ok(Value::Int(seen)) => seen,
-                        _ => return Step::End,
+                        Ok(_) => {
+                            return Step::Failed(DialogueError::Value(ValueError::Type));
+                        }
+                        Err(error) => return Step::Failed(DialogueError::Value(error)),
                     };
-                    if cx.memory.set(0, Value::Int(seen + 1)).is_err() {
-                        return Step::End;
+                    let Some(next) = seen.checked_add(1) else {
+                        return Step::Failed(DialogueError::CounterOverflow);
+                    };
+                    if let Err(error) = cx.memory.set(0, Value::Int(next)) {
+                        return Step::Failed(DialogueError::Value(error));
                     }
                     state = 8;
                 }
                 6 => {
                     cx.session.goto(StateId(10));
+                    cx.presenting(StateId(6));
                     return Step::Prompt(Prompt::Line {
                         speaker: SpeakerId(2),
                         portrait: 0,
@@ -200,13 +264,14 @@ impl Script for Greeter {
                 }
                 8 => {
                     cx.session.goto(StateId(9));
+                    cx.presenting(StateId(8));
                     return Step::Prompt(Prompt::Wait(0.05_f32));
                 }
                 9 => match &input {
                     Input::Continue => {
                         state = 6;
                     }
-                    _ => return Step::End,
+                    _ => return Step::Failed(DialogueError::UnexpectedInput),
                 },
                 10 => {
                     cx.session.goto(StateId(12));
@@ -218,6 +283,29 @@ impl Script for Greeter {
                 12 => return Step::Return,
                 _ => return Step::End,
             }
+            if !cx.next_transition() {
+                return Step::Failed(DialogueError::StepBudget);
+            }
+        }
+    }
+
+    fn restore_prompt(&self, at: StateId, resume: StateId, masks: (u16, u16)) -> Option<Prompt> {
+        match (at.0, resume.0) {
+            (0, 2) if masks == (0, 0) => Some(Prompt::Line {
+                speaker: SpeakerId(2),
+                portrait: 0,
+                text: &T1_0,
+                voice: None,
+            }),
+            (2, 3) if masks == (0, 0) => Some(Prompt::Input(VarId::Session(0))),
+            (6, 10) if masks == (0, 0) => Some(Prompt::Line {
+                speaker: SpeakerId(2),
+                portrait: 0,
+                text: &T1_3,
+                voice: None,
+            }),
+            (8, 9) if masks == (0, 0) => Some(Prompt::Wait(0.05_f32)),
+            _ => None,
         }
     }
 }
@@ -230,7 +318,7 @@ struct Farewell;
 
 impl Script for Farewell {
     fn hash(&self) -> u64 {
-        0x0c6f483c00d297a5
+        0xfae93c03aa0815b6
     }
 
     fn advance(&self, cx: &mut Cx<'_>, input: Input) -> Step {
@@ -239,6 +327,7 @@ impl Script for Farewell {
             match state {
                 0 => {
                     cx.session.goto(StateId(2));
+                    cx.presenting(StateId(0));
                     return Step::Prompt(Prompt::Line {
                         speaker: SpeakerId(1),
                         portrait: 0,
@@ -248,17 +337,34 @@ impl Script for Farewell {
                 }
                 2 => {
                     cx.session.goto(StateId(3));
+                    cx.presenting(StateId(2));
                     return Step::Prompt(Prompt::WaitEvent(7));
                 }
                 3 => match &input {
                     Input::Continue => {
                         state = 4;
                     }
-                    _ => return Step::End,
+                    _ => return Step::Failed(DialogueError::UnexpectedInput),
                 },
                 4 => return Step::Return,
                 _ => return Step::End,
             }
+            if !cx.next_transition() {
+                return Step::Failed(DialogueError::StepBudget);
+            }
+        }
+    }
+
+    fn restore_prompt(&self, at: StateId, resume: StateId, masks: (u16, u16)) -> Option<Prompt> {
+        match (at.0, resume.0) {
+            (0, 2) if masks == (0, 0) => Some(Prompt::Line {
+                speaker: SpeakerId(1),
+                portrait: 0,
+                text: &T2_0,
+                voice: None,
+            }),
+            (2, 3) if masks == (0, 0) => Some(Prompt::WaitEvent(7)),
+            _ => None,
         }
     }
 }
@@ -312,22 +418,38 @@ fn change(attribute: gas_core::identity::AttributeId, operation: gas_core::attri
 }
 struct Applies {
     effect: std::rc::Rc<gas_core::effects::EffectDefinition>,
-    target: bool,
     cues: Vec<gas_core::tags::TagId>,
 }
 
 impl gas_core::world::Ability for Applies {
     fn activate(&self, cx: &mut gas_core::world::AbilityCx<'_>) -> gas_core::world::Flow {
-        if cx.commit().status == gas_core::world::CommitStatus::Success {
-            let who = if self.target {
-                cx.event().and_then(|event| event.target)
-            } else {
-                Some(cx.entity())
-            };
-            if let Some(who) = who {
-                let (level, source) = (cx.level(), Some(cx.entity()));
-                cx.world.apply(who, source, &self.effect, level);
+        let Some(needs_target) = cx
+            .world
+            .ability(cx.handle())
+            .map(|grant| grant.definition.requires_event_target)
+        else {
+            return gas_core::world::Flow::Returned;
+        };
+        let recipient = if needs_target {
+            cx.event().and_then(|event| event.target)
+        } else {
+            Some(cx.entity())
+        };
+        let Some(who) = recipient.filter(|&id| cx.world.contains(id)) else {
+            return gas_core::world::Flow::Returned;
+        };
+        // A listener of the activation can have removed the target: asked again before paying.
+        if cx.is_current()
+            && cx.commit().status == gas_core::world::CommitStatus::Success
+            && cx.is_current()
+            && cx.world.contains(who)
+        {
+            let (level, source) = (cx.level(), Some(cx.entity()));
+            if cx.world.apply(who, source, &self.effect, level).is_ok() {
                 for cue in &self.cues {
+                    if !cx.is_current() {
+                        break;
+                    }
                     cx.execute_cue(*cue);
                 }
             }
@@ -374,10 +496,11 @@ pub fn declare(library: &mut gas_core::library::Library, table: &gas_core::tags:
         let applied = std::rc::Rc::clone(library.find_effect("Heal")?);
         let cues = vec![];
         let factory = std::rc::Rc::new(move || {
-            Some(Box::new(Applies { effect: std::rc::Rc::clone(&applied), target: false, cues: cues.clone() }) as Box<dyn gas_core::world::Ability>)
+            Some(Box::new(Applies { effect: std::rc::Rc::clone(&applied), cues: cues.clone() }) as Box<dyn gas_core::world::Ability>)
         });
         let mut made = gas_core::world::AbilityDefinition::new(factory);
         made.name = "Mend".to_owned();
+        made.requires_event_target = false;
         made.costs = vec![gas_core::world::Cost {
             mode: gas_core::world::CostMode::Absolute,
             target: MANA,
@@ -390,10 +513,11 @@ pub fn declare(library: &mut gas_core::library::Library, table: &gas_core::tags:
         let applied = std::rc::Rc::clone(library.find_effect("Damage")?);
         let cues = vec![table.find("Cue.Strike.Impact")?, table.find("Cue.Strike.Flash")?];
         let factory = std::rc::Rc::new(move || {
-            Some(Box::new(Applies { effect: std::rc::Rc::clone(&applied), target: true, cues: cues.clone() }) as Box<dyn gas_core::world::Ability>)
+            Some(Box::new(Applies { effect: std::rc::Rc::clone(&applied), cues: cues.clone() }) as Box<dyn gas_core::world::Ability>)
         });
         let mut made = gas_core::world::AbilityDefinition::new(factory);
         made.name = "Strike".to_owned();
+        made.requires_event_target = true;
         made.costs = vec![gas_core::world::Cost {
             mode: gas_core::world::CostMode::Absolute,
             target: MANA,
@@ -544,6 +668,10 @@ pub fn book(names: &Names<'_>) -> Option<quest_core::Book> {
     book.build().ok()
 }
 
+const LOCAL_EVENT_1: Option<quest_core::EventKey> = quest_core::gas::Bridge::local_event(1);
+const LOCAL_EVENT_2: Option<quest_core::EventKey> = quest_core::gas::Bridge::local_event(2);
+const LOCAL_EVENT_3: Option<quest_core::EventKey> = quest_core::gas::Bridge::local_event(3);
+
 pub fn content(
     library: &gas_core::library::Library,
     table: &gas_core::tags::TagTable,
@@ -615,7 +743,11 @@ pub fn content(
         source: std::rc::Rc::from("wolf_hunt"),
         events: vec![gas_core::signals::EventData::new(table.find("Event.Kill.Wolf")?)],
     })?;
-    let events: Vec<(&'static str, quest_core::EventKey)> = vec![("kill_wolf", quest_core::gas::Bridge::event_key(table.find("Event.Kill.Wolf")?)), ("scout", quest_core::EventKey(101)), ("flee", quest_core::EventKey(102)), ("patrol", quest_core::EventKey(103))];
+    let events: Vec<(&'static str, quest_core::EventKey)> = vec![("kill_wolf", quest_core::gas::Bridge::event_key(table.find("Event.Kill.Wolf")?)), ("scout", LOCAL_EVENT_1?), ("flee", LOCAL_EVENT_2?), ("patrol", LOCAL_EVENT_3?)];
+    let keys = dialogue_core::bridge::Keys {
+        tags: vec![table.find("Cooldown.Strike")?, table.find("Event.Strike")?, table.find("Cue.Strike.Impact")?, table.find("Cue.Strike.Flash")?, table.find("State.Poisoned")?, table.find("State.Blessed")?, table.find("Event.Kill.Wolf")?, table.find("Gear.Shiny")?],
+        abilities: vec![std::rc::Rc::clone(library.find_ability("Mend")?), std::rc::Rc::clone(library.find_ability("Strike")?)],
+    };
     let levels: Vec<(&'static str, quest_core::LevelKey)> = vec![("herbs", quest_core::LevelKey(0)), ("blessed", quest_core::LevelKey(1)), ("mana", quest_core::LevelKey(2)), ("fame", quest_core::LevelKey(3))];
     let item_levels = vec![(HERB, quest_core::LevelKey(0))];
     let attribute_levels = vec![(MANA, quest_core::LevelKey(2))];
@@ -643,7 +775,6 @@ pub fn content(
         talks: vec![rpg_godot::Talk { name: "Smith", id: SMITH, entry: dialogue_core::StateId(0) }, rpg_godot::Talk { name: "Greeter", id: GREETER, entry: dialogue_core::StateId(0) }, rpg_godot::Talk { name: "Farewell", id: FAREWELL, entry: dialogue_core::StateId(0) }],
         memory_vars: 1,
         memory_shape: vec![(SMITH, SMITH_STATES), (GREETER, GREETER_STATES), (FAREWELL, FAREWELL_STATES)],
-        abilities: Vec::new(),
-        keys: dialogue_core::bridge::Keys { tags: Vec::new(), abilities: Vec::new() },
+        keys,
     })
 }

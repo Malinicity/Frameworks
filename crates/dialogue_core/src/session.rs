@@ -1,6 +1,7 @@
 //! One conversation, and the memory a player carries between them.
 
 use crate::ids::{ActorId, DialogueId, SpeakerId, StateId, VarId};
+use crate::prompt::Prompt;
 use crate::value::{Value, ValueError};
 
 /// Dialogues that may be waiting on one another.
@@ -37,7 +38,13 @@ pub struct Memory {
     /// Per dialogue: its number, where its bits start, and how many states it has.
     pub(crate) shape: Vec<(DialogueId, usize, usize)>,
     pub(crate) visited: Vec<u64>,
+    /// What a turn overwrote, so that a turn that fails puts it back.
+    undo: [Option<(u16, Value)>; UNDO],
+    recording: bool,
 }
+
+/// Distinct saved variables one turn may change: the counters a game keeps are fewer.
+const UNDO: usize = 10;
 
 impl Memory {
     /// `dialogues` lists each dialogue with its number of states.
@@ -53,6 +60,8 @@ impl Memory {
             vars: vec![None; vars],
             shape,
             visited: vec![0; words],
+            undo: [None; UNDO],
+            recording: false,
         }
     }
 
@@ -86,8 +95,36 @@ impl Memory {
             .ok_or(ValueError::Unknown)?;
         let held = slot.ok_or(ValueError::Unknown)?;
         held.accepts(value)?;
-        *slot = Some(value);
+        if self.recording {
+            let known = self.undo.iter().flatten().any(|(at, _)| *at == number);
+            if !known {
+                let free = self.undo.iter_mut().find(|entry| entry.is_none());
+                *free.ok_or(ValueError::TooMany)? = Some((number, held));
+            }
+        }
+        if let Some(slot) = self.vars.get_mut(usize::from(number)) {
+            *slot = Some(value);
+        }
         Ok(())
+    }
+
+    /// Starts keeping what a turn overwrites.
+    pub(crate) fn begin(&mut self) {
+        self.undo = [None; UNDO];
+        self.recording = true;
+    }
+
+    /// Ends the turn; with `undo` the variables it changed go back to what they were.
+    pub(crate) fn end(&mut self, undo: bool) {
+        self.recording = false;
+        if undo {
+            for (number, value) in self.undo.iter().flatten() {
+                if let Some(slot) = self.vars.get_mut(usize::from(*number)) {
+                    *slot = Some(*value);
+                }
+            }
+        }
+        self.undo = [None; UNDO];
     }
 
     fn bit(&self, dialogue: DialogueId, state: StateId) -> Option<(usize, u64)> {
@@ -126,8 +163,10 @@ pub struct Session {
     pub(crate) history: [Option<Entry>; HISTORY],
     pub(crate) head: usize,
     pub(crate) recorded: usize,
-    /// Which options of the prompt on screen can be taken.
-    pub(crate) offered: Option<u16>,
+    /// The prompt on screen and the beat that produced it: the one place that knows what can be answered.
+    pub(crate) pending: Option<(StateId, Prompt)>,
+    /// A line that waits for the trade before it to settle, as the place it is shown from.
+    pub(crate) unsettled: Option<(DialogueId, StateId, Option<SpeakerId>)>,
     pub(crate) ended: bool,
 }
 
@@ -145,7 +184,8 @@ impl Session {
             history: [None; HISTORY],
             head: 0,
             recorded: 0,
-            offered: None,
+            pending: None,
+            unsettled: None,
             ended: false,
         }
     }
@@ -160,9 +200,34 @@ impl Session {
         self.state
     }
 
+    /// What the player is being asked now; none before the first input and after the end.
+    #[must_use]
+    pub fn prompt(&self) -> Option<Prompt> {
+        self.pending.map(|(_, prompt)| prompt)
+    }
+
     #[must_use]
     pub fn is_over(&self) -> bool {
         self.ended
+    }
+
+    /// Records what a trade held back once it has been made: the place is visited and its line
+    /// is part of the history. Nothing happens when no trade was waiting.
+    pub fn settle(&mut self, memory: &mut Memory) {
+        let Some((dialogue, state, speaker)) = self.unsettled.take() else {
+            return;
+        };
+        memory.visit(dialogue, state);
+        if let Some(speaker) = speaker {
+            self.remember(Seen::Line(speaker));
+        }
+    }
+
+    /// Closes the conversation because a trade was refused: what it held back is never recorded.
+    pub fn refuse(&mut self) {
+        self.unsettled = None;
+        self.pending = None;
+        self.ended = true;
     }
 
     /// Where the dialogue resumes after the next input: written by generated code.

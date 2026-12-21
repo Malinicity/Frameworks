@@ -34,6 +34,16 @@ impl Bridge {
         self.origin
     }
 
+    /// The key of the event the game names by the row it has in its table, apart from every
+    /// tag's key.
+    #[must_use]
+    pub const fn local_event(row: u32) -> Option<EventKey> {
+        if row >= 0x8000_0000 {
+            return None;
+        }
+        Some(EventKey(0x8000_0000 | row))
+    }
+
     /// The key an objective uses for events of this tag.
     #[must_use]
     pub fn event_key(tag: TagId) -> EventKey {

@@ -10,6 +10,6 @@ mod journal;
 mod talk;
 
 pub use bag::ItemBag;
-pub use content::{Content, Talk, forget, install};
+pub use content::{Content, InstallError, Talk, forget_game, install_game};
 pub use journal::QuestJournal;
 pub use talk::DialogueRunner;

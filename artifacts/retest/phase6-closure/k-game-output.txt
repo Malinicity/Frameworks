@@ -1,8 +1,0 @@
-sword: [true, 120, "Sw\"ord"]
-Ñandú: [true, 5, "a\tb"]
-row 70: [true, 70, "plain"]
-other: [false, 5, "plain"]
-: [false, 5, "plain"]
-103 sword blade
-AT 0.0 (0.5, 0.5) (0.5, 0.5, 0.5, 0.5)
-OVER

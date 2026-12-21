@@ -270,6 +270,20 @@ impl World {
         self.grant_ref(handle).map(Grant::reading)
     }
 
+    /// The one grant of `definition` the entity holds, none if it holds none or several.
+    pub fn unique_grant(
+        &self,
+        owner: EntityId,
+        definition: &Rc<AbilityDefinition>,
+    ) -> Option<AbilityHandle> {
+        let mut found = self.abilities(owner).filter(|&handle| {
+            self.ability(handle)
+                .is_some_and(|grant| !grant.pending_remove && Rc::ptr_eq(grant.definition, definition))
+        });
+        let first = found.next()?;
+        found.next().is_none().then_some(first)
+    }
+
     pub fn abilities(&self, entity: EntityId) -> impl Iterator<Item = AbilityHandle> + '_ {
         self.entity(entity)
             .into_iter()

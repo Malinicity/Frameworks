@@ -48,7 +48,11 @@ fn a_document_with_game_rules_links_the_cores() -> Outcome {
         .find(|file| file.path == "src/content.rs")
         .ok_or("no content")?;
     assert!(content.text.contains("pub fn install()"));
-    assert!(content.text.contains("rpg_godot::install(content)"));
+    assert!(
+        content
+            .text
+            .contains("rpg_godot::install_game(world, library, content)")
+    );
     Ok(())
 }
 

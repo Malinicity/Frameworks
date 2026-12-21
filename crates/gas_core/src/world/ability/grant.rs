@@ -67,6 +67,8 @@ pub enum ActivationError {
     CapacityExceeded,
     /// The handle names no ability.
     NotFound,
+    /// The ability asks for the target of an event and the activation names none that is there.
+    MissingTarget,
 }
 
 /// Abilities that carry some tags block, cancel or require others.

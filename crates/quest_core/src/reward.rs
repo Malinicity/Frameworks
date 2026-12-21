@@ -6,7 +6,7 @@ use gas_core::identity::EntityId;
 use gas_core::signals::{EventData, Origin};
 use gas_core::tags::TagId;
 use gas_core::world::{AbilityDefinition, World};
-use inventory_core::equipment::{Bundle, Grants};
+use inventory_core::equipment::{Bundle, GrantRefusal, Grants, Kind};
 use inventory_core::{Inventory, InventoryError, Need, Offer};
 use std::rc::Rc;
 
@@ -37,6 +37,10 @@ pub enum RewardRefusal {
     NoRoom,
     /// The core refused a step; what was done was undone.
     Refused,
+    /// The reward brings something that cannot be undone if a later step fails.
+    InvalidBundle,
+    /// A step was refused and something done before it could not be undone.
+    RollbackFailed,
     /// The quest names a reward the table does not have.
     Unknown,
 }
@@ -83,6 +87,15 @@ impl Rewards {
         inventory: &mut Inventory,
     ) -> Result<Paid, RewardRefusal> {
         let reward = self.get(id).ok_or(RewardRefusal::Unknown)?;
+        let bundle = Bundle {
+            kind: Kind::Reward,
+            source: &reward.source,
+            tags: &reward.tags,
+            abilities: &reward.abilities,
+            effects: &reward.effects,
+            by_caller: &[],
+        };
+        Grants::validate(&bundle).map_err(refusal)?;
         let room = world.room(owner).ok_or(RewardRefusal::NoOwner)?;
         let modifiers: usize = reward
             .effects
@@ -103,16 +116,13 @@ impl Rewards {
         inventory
             .exchange(&reward.take, &reward.give)
             .map_err(RewardRefusal::Inventory)?;
-        let bundle = Bundle {
-            source: &reward.source,
-            tags: &reward.tags,
-            abilities: &reward.abilities,
-            effects: &reward.effects,
-            by_caller: &[],
-        };
-        if Grants::bring(world, owner, &bundle).is_none() {
-            *inventory = backup;
-            return Err(RewardRefusal::Refused);
+        // Paid for good: the receipt is spent here and nothing can undo it later.
+        match Grants::bring(world, owner, &bundle) {
+            Ok(receipt) => receipt.commit_permanent(),
+            Err(failed) => {
+                *inventory = backup;
+                return Err(refusal(failed));
+            }
         }
         let mut events_lost = 0;
         for event in &reward.events {
@@ -123,5 +133,13 @@ impl Rewards {
             }
         }
         Ok(Paid { events_lost })
+    }
+}
+
+fn refusal(why: GrantRefusal) -> RewardRefusal {
+    match why {
+        GrantRefusal::InvalidBundle => RewardRefusal::InvalidBundle,
+        GrantRefusal::Refused => RewardRefusal::Refused,
+        GrantRefusal::RollbackFailed => RewardRefusal::RollbackFailed,
     }
 }

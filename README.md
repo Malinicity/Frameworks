@@ -41,7 +41,7 @@ A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model,
 ## What does not work yet
 
 - An ability with logic of its own is not a graph. A table row says cost, cooldown, effect, target and cues; anything more is a graph that listens to the component's signals and answers with its methods, or Rust. Every member of the nodes is called by a game of the sample; see [docs/Editor_Retest.md](docs/Editor_Retest.md).
-- World, sound and AI cores do not exist. A dialogue calls another by its identity but a number kept for the session can only be a text typed by the player.
+- World and sound cores do not exist, and `States_Core` (state trees and spatial queries, canon 6.8) is designed in `docs/States_Core_Design.md` and not implemented. A dialogue calls another by its identity but a number kept for the session can only be a text typed by the player.
 - Some commands are shown disabled: Profiler, Build Settings, Project Settings, Insert Reroute, Report Issue, and the export of Rust source or of a graph document. Keyboard shortcuts are listed and cannot be changed.
 - The debugger shows integers, decimals and truth values only; texts, vectors, objects and collections are not shown, and a value cannot be changed. When execution arrives faster than the editor can be told, the panel says how many arrivals were not shown.
 - Every function and graph in error is reported, but inside one function the compiler stops at its first error.

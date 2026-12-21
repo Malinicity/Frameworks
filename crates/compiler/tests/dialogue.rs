@@ -193,7 +193,9 @@ fn a_dialogue_can_count_a_number_the_game_keeps_for_good() -> Outcome {
     let source = written(&held).ok_or("nothing was written")?;
     for line in [
         "cx.memory.declare(0, Value::Int(0))",
-        "cx.memory.set(0, Value::Int(seen + 1))",
+        "seen.checked_add(1)",
+        "cx.memory.set(0, Value::Int(next))",
+        "DialogueError::CounterOverflow",
         "Segment::Variable(VarId::Session(0))",
         "Segment::Variable(VarId::Persistent(0))",
     ] {
@@ -329,5 +331,24 @@ fn a_line_can_pause_speed_up_and_name_an_effect_or_an_entry() -> Outcome {
         assert!(source.contains(part), "{part}\n{source}");
     }
     assert!(!source.contains("VarId"), "no variable is used\n{source}");
+    Ok(())
+}
+
+#[test]
+fn what_is_written_bounds_its_turn_and_can_rebuild_its_prompt() -> Outcome {
+    let held = symbols(vec![("Greeter", counter()), ("Smith", smith())]);
+    let source = written(&held).ok_or("nothing was written")?;
+    for line in [
+        "assert!(64 == dialogue_core::run::MAX_ACTIONS)",
+        "cx.next_transition()",
+        "DialogueError::StepBudget",
+        "DialogueError::ActionLimit",
+        "DialogueError::UnexpectedInput",
+        "cx.presenting(StateId(",
+        "fn restore_prompt(",
+        "ChoiceSet::restored(",
+    ] {
+        assert!(source.contains(line), "{line}\n{source}");
+    }
     Ok(())
 }

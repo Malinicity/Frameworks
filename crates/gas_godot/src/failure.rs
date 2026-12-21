@@ -25,6 +25,10 @@ fn listed(error: ActivationError) -> Option<(&'static str, &'static str)> {
             "gas_core/failure_tags/9",
             "Ability.Failed.BlockedExternally",
         ),
+        Error::MissingTarget => (
+            "gas_core/failure_tags/missing_target",
+            "Ability.Failed.MissingTarget",
+        ),
         Error::CapacityExceeded | Error::NotFound => return None,
     })
 }

@@ -5,7 +5,7 @@
 //! through the bridge of `quest_core::gas`, as levels the game named.
 
 use crate::bag::ItemBag;
-use crate::content::{Content, content, fail, whole};
+use crate::content::{Content, content, current, fail, whole};
 use gas_core::signals::Origin;
 use gas_godot::{AbilitySystemComponent, find_for_node, with_world};
 use godot::classes::{INode, Node};
@@ -43,6 +43,9 @@ impl QuestJournal {
     /// Every required objective is done: the quest can be turned in.
     #[signal]
     pub fn quest_ready(quest: StringName);
+    /// A reward was paid, but this many of its events could not be sent.
+    #[signal]
+    pub fn reward_events_lost(quest: StringName, count: i64);
 }
 
 fn number(state: QuestState) -> i64 {
@@ -59,7 +62,7 @@ impl QuestJournal {
 
     /// Runs `work` on the log, then tells listeners what it did.
     fn edit<R>(&mut self, work: impl FnOnce(&mut QuestLog, &Content) -> R) -> Option<R> {
-        let (Some(log), Some(content)) = (self.log.clone(), self.content.clone()) else {
+        let (Some(log), Some(content)) = (self.log.clone(), current(&self.content)) else {
             fail(&["RPG: the journal is not ready, or no content is installed."]);
             return None;
         };
@@ -70,7 +73,7 @@ impl QuestJournal {
 
     /// Tells listeners what happened in the log since last asked.
     pub(crate) fn announce(&mut self) {
-        let (Some(log), Some(content)) = (self.log.clone(), self.content.clone()) else {
+        let (Some(log), Some(content)) = (self.log.clone(), current(&self.content)) else {
             return;
         };
         let mut notices = Vec::new();
@@ -146,7 +149,7 @@ impl QuestJournal {
     #[func]
     pub fn turn_in_quest(&mut self, name: StringName) -> bool {
         let (Some(content), Some(mut bag), Some(owner)) =
-            (self.content.clone(), self.bag_node(), self.owner)
+            (current(&self.content), self.bag_node(), self.owner)
         else {
             fail(&["RPG: the journal needs its bag and its entity to pay a reward."]);
             return false;
@@ -154,6 +157,7 @@ impl QuestJournal {
         let Some(id) = content.quest(&name.to_string()) else {
             return false;
         };
+        let mut lost = 0;
         let done = self
             .edit(|log, content| {
                 let mut at_bag = bag.bind_mut();
@@ -168,7 +172,10 @@ impl QuestJournal {
                         content.rewards.pay(reward, ORIGIN, world, owner, inventory)
                     });
                     match paying {
-                        Ok(Ok(_)) => Ok(()),
+                        Ok(Ok(paid)) => {
+                            lost = paid.events_lost;
+                            Ok(())
+                        }
                         _ => Err(()),
                     }
                 });
@@ -177,6 +184,9 @@ impl QuestJournal {
             .is_some_and(|done| done);
         if done {
             bag.signals().items_changed().emit();
+            if lost > 0 {
+                self.signals().reward_events_lost().emit(&name, whole(lost));
+            }
         }
         done
     }
@@ -184,7 +194,7 @@ impl QuestJournal {
     /// 0 locked, 1 available, 2 active, 3 completed, 4 failed, 5 abandoned, -1 unknown.
     #[func]
     pub fn quest_state(&self, name: StringName) -> i64 {
-        let (Some(log), Some(content)) = (self.log.as_ref(), self.content.as_ref()) else {
+        let (Some(log), Some(content)) = (self.log.as_ref(), current(&self.content)) else {
             return -1;
         };
         let state = content
@@ -216,7 +226,7 @@ impl QuestJournal {
     pub fn quest_progress(&self, name: StringName, objective: i64) -> i64 {
         let (Some(log), Some(content), Ok(objective)) = (
             self.log.as_ref(),
-            self.content.as_ref(),
+            current(&self.content),
             u8::try_from(objective),
         ) else {
             return 0;
@@ -232,7 +242,7 @@ impl QuestJournal {
     pub fn objective_done(&self, name: StringName, objective: i64) -> bool {
         let (Some(log), Some(content), Ok(objective)) = (
             self.log.as_ref(),
-            self.content.as_ref(),
+            current(&self.content),
             u8::try_from(objective),
         ) else {
             return false;
@@ -245,7 +255,7 @@ impl QuestJournal {
 
     #[func]
     pub fn is_quest_ready(&self, name: StringName) -> bool {
-        let (Some(log), Some(content)) = (self.log.as_ref(), self.content.as_ref()) else {
+        let (Some(log), Some(content)) = (self.log.as_ref(), current(&self.content)) else {
             return false;
         };
         content
@@ -284,7 +294,7 @@ impl QuestJournal {
 
     #[func]
     pub fn get_level(&self, name: StringName) -> i64 {
-        let (Some(log), Some(content)) = (self.log.as_ref(), self.content.as_ref()) else {
+        let (Some(log), Some(content)) = (self.log.as_ref(), current(&self.content)) else {
             return 0;
         };
         content
@@ -319,13 +329,17 @@ impl QuestJournal {
 
     #[func]
     pub fn load_bytes(&mut self, bytes: PackedByteArray) -> bool {
-        let Some(content) = self.content.clone() else {
+        let Some(content) = current(&self.content) else {
             return false;
         };
         let Some(log) = self.log.as_ref() else {
             return false;
         };
         match QuestLog::from_bytes(Rc::clone(&content.book), bytes.as_slice()) {
+            Ok(loaded) if log.borrow().would_repay(&loaded) => {
+                fail(&["RPG: the saved journal is from before a reward was paid; load the whole game."]);
+                false
+            }
             Ok(loaded) => {
                 *log.borrow_mut() = loaded;
                 self.announce();

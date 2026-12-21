@@ -263,6 +263,7 @@ fn turn_in_is_all_or_nothing_and_rewards_do_not_feed_their_own_quest() {
             .send_event(scene.owner, EventData::new(scene.kill));
         assert!(scene.log.borrow().ready(quest()));
         // The bag has one cell: taking three herbs frees it, so the sword fits. Fill it first.
+        let before_payment = scene.log.borrow().to_bytes().ok()?;
         let held = scene.bag.to_bytes().ok()?;
         let Scene {
             world,
@@ -296,6 +297,12 @@ fn turn_in_is_all_or_nothing_and_rewards_do_not_feed_their_own_quest() {
             Some(60.0)
         );
         let _ = held;
+        // A journal saved before the hand-in would let the quest pay twice: it is not taken.
+        let older =
+            QuestLog::from_bytes(Rc::clone(scene.log.borrow().book()), &before_payment).ok()?;
+        assert!(scene.log.borrow().delivered(quest()));
+        assert!(scene.log.borrow().would_repay(&older));
+        assert!(!older.would_repay(&scene.log.borrow()));
         Some(())
     });
 }

@@ -118,3 +118,25 @@ fn a_grant_that_cannot_be_made_is_refused_and_changes_nothing() -> Outcome {
     assert_eq!(rig.world.abilities(rig.actor).count(), 8);
     Ok(())
 }
+
+/// Two worlds with the same history make the same numbers: a value of one is
+/// still nothing in the other, and asking leaves the other as it was.
+#[test]
+fn a_handle_of_another_world_is_stale_here() -> Outcome {
+    let (mut a, mut b) = (small()?, small()?);
+    let (script_a, script_b) = (Script::waiting(), Script::waiting());
+    let from_a = a.give(ability(&script_a))?;
+    let from_b = b.give(ability(&script_b))?;
+    assert_ne!(from_a, from_b, "same history, different world");
+    assert!(b.world.ability(from_a).is_none());
+    assert!(b.world.try_activate(from_a, Default::default()).is_err());
+    assert!(
+        b.world
+            .remove_ability(from_a, RemovalPolicy::CancelImmediately)
+            .is_err()
+    );
+    assert!(b.granted(from_b) && b.active(from_b) == 0);
+    assert_eq!(script_b.steps.borrow().as_slice(), [Step::Granted]);
+    assert!(a.granted(from_a));
+    Ok(())
+}

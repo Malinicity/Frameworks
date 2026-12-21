@@ -1,5 +1,6 @@
 //! Prepare the project before running it when its first import has not finished.
 
+use super::imported::invalid_import;
 use crate::paths;
 use crate::run::{Failure, capture, tail};
 use std::io;
@@ -12,7 +13,9 @@ use std::time::Duration;
 const PATIENCE: Duration = Duration::from_secs(30 * 60);
 /// Kept in the cache of Godot, which goes when the imported files may have.
 const READY: &str = "frameworks-import-ready";
-const PROOF: &[u8] = b"Frameworks first import 1\n";
+const PROOF: &[u8] = b"Frameworks first import 2\n";
+/// The record of the version that took an import with a broken file for done.
+const OLD_PROOF: &[u8] = b"Frameworks first import 1\n";
 const STOPPED: &str = "Godot could not import the project: it was stopped";
 
 /// Whether Frameworks has not seen an import of the project in `root` end
@@ -48,22 +51,43 @@ pub fn import(engine: &Path, root: &Path, cancel: &AtomicBool) -> io::Result<()>
         .map_err(|error| refused(&[": ", &error.to_string()].concat()))?;
     let ready = cache.join(READY);
     if let Some(before) = paths::read(&ready, PROOF.len() as u64)? {
-        if before != PROOF {
+        if before != PROOF && before != OLD_PROOF {
             return Err(refused(": the import completion record is not recognized"));
         }
-        paths::replace(&ready, &cache, Some(PROOF), None)?;
+        paths::replace(&ready, &cache, Some(&before), None)?;
     }
     // Godot can crash as it quits, with the import done: it is asked once more,
     // never after a Stop nor when it could not be started or supervised.
-    if let Some(first) = ask(engine, root, cancel)?
-        && let Some(second) = ask(engine, root, cancel)?
-    {
-        return Err(refused(&[":\n", &first, "\nAgain:\n", &second].concat()));
+    if let Some(first) = ask(engine, root, cancel)? {
+        broken(root, cancel)?;
+        if let Some(second) = ask(engine, root, cancel)? {
+            return Err(refused(&[":\n", &first, "\nAgain:\n", &second].concat()));
+        }
     }
+    broken(root, cancel)?;
     stopped(cancel)?;
     paths::ordinary(&cache.join("imported"), true)
         .map_err(|error| refused(&[": ", &error.to_string()].concat()))?;
     paths::replace(&ready, &cache, None, Some(PROOF))
+}
+
+/// Refuses when Godot left a file it could not import: it ends well all the same.
+fn broken(root: &Path, cancel: &AtomicBool) -> io::Result<()> {
+    match invalid_import(root, cancel) {
+        Ok(None) => Ok(()),
+        Ok(Some(file)) => Err(refused(
+            &[": ", &file, " could not be imported; fix it and run again"].concat(),
+        )),
+        Err(error) if error.kind() == io::ErrorKind::InvalidData => Err(refused(
+            &[
+                ": the import record ",
+                &error.to_string(),
+                " is not readable",
+            ]
+            .concat(),
+        )),
+        Err(error) => Err(error),
+    }
 }
 
 /// `None` when Godot ends well, what it said when it does not.
@@ -75,8 +99,14 @@ fn ask(engine: &Path, root: &Path, cancel: &AtomicBool) -> io::Result<Option<Str
         .arg(root)
         .arg("--import");
     match capture(command, cancel, PATIENCE) {
-        Ok(answer) if answer.success => Ok(None),
         Ok(answer) => {
+            stopped(cancel)?;
+            if let Some(line) = import_problem(&answer.stdout, &answer.stderr) {
+                return Err(refused(&[": ", line].concat()));
+            }
+            if answer.success {
+                return Ok(None);
+            }
             let why = if !answer.stderr.trim().is_empty() {
                 tail(&answer.stderr)
             } else if !answer.stdout.trim().is_empty() {
@@ -89,4 +119,14 @@ fn ask(engine: &Path, root: &Path, cancel: &AtomicBool) -> io::Result<Option<Str
         Err(Failure::Cancelled) => Err(io::Error::new(io::ErrorKind::Interrupted, STOPPED)),
         Err(Failure::Process(error)) => Err(refused(&[": ", &error.to_string()].concat())),
     }
+}
+
+/// A line of what Godot said that tells a file was not imported, or that the
+/// capture was cut: no success is read from a process whose words are missing.
+fn import_problem<'a>(out: &'a str, err: &'a str) -> Option<&'a str> {
+    err.lines().chain(out.lines()).map(str::trim).find(|line| {
+        line.contains("ERROR: Error importing ")
+            || line.contains("ERROR: Failed to import ")
+            || *line == "[stderr truncated]"
+    })
 }

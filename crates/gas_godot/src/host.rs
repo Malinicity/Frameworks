@@ -45,6 +45,8 @@ struct Host {
     components: HashMap<EntityId, InstanceId>,
     /// Entities whose node went while the world was at work.
     retiring: Vec<EntityId>,
+    /// How many pieces of work have the world out right now.
+    depth: u32,
 }
 
 thread_local! {
@@ -73,20 +75,72 @@ fn stand_in() -> Option<World> {
     .ok()
 }
 
-/// Make `world` the game's world and tell it every definition.
-pub fn install(mut world: World, library: Library) {
+/// Why a world and a library were not installed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InstallError {
+    /// A world is installed: `shutdown` comes first.
+    AlreadyInstalled,
+    /// The world is at work, or was when `shutdown` ran: it is not replaced under the work.
+    Busy,
+}
+
+/// Counts the work that has the world out, so that nothing is installed under it.
+struct Lease;
+
+impl Lease {
+    fn open(host: &mut Host) -> Self {
+        host.depth = host.depth.saturating_add(1);
+        Self
+    }
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        HOST.with_borrow_mut(|host| host.depth = host.depth.saturating_sub(1));
+    }
+}
+
+fn same(current: &Option<Rc<Library>>, original: &Option<Rc<Library>>) -> bool {
+    match (current, original) {
+        (Some(current), Some(original)) => Rc::ptr_eq(current, original),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// Make `world` the game's world and tell it every definition. Only one is
+/// installed at a time, and none while the one there is at work.
+pub fn install(mut world: World, library: Library) -> Result<(), InstallError> {
+    let check = |host: &Host| {
+        if host.library.is_some() {
+            Err(InstallError::AlreadyInstalled)
+        } else if host.depth != 0 || host.world.is_some() {
+            Err(InstallError::Busy)
+        } else {
+            Ok(())
+        }
+    };
+    HOST.with_borrow(check)?;
     library.publish(&mut world);
     HOST.with_borrow_mut(|host| {
+        check(host)?;
         host.world = Some(world);
         host.library = Some(Rc::new(library));
-    });
+        Ok(())
+    })
 }
 
 /// Drop the world. The library calls this before the engine unloads it.
 pub fn shutdown() {
     crate::net::close();
     crate::cues::clear();
-    let held = HOST.with_borrow_mut(std::mem::take);
+    let held = HOST.with_borrow_mut(|host| {
+        // What is at work keeps counting: nothing is installed under it.
+        let depth = host.depth;
+        let held = std::mem::take(host);
+        host.depth = depth;
+        held
+    });
     // Dropped outside the borrow: what the world holds may ask for the host.
     drop(held);
 }
@@ -98,34 +152,48 @@ pub fn library() -> Option<Rc<Library>> {
 
 /// Work on the world. Call it from game code, signal handlers included.
 pub fn with_world<R>(work: impl FnOnce(&mut World) -> R) -> Result<R, WorldUnavailable> {
-    let mut world = HOST.with_borrow_mut(|host| match host.world.take() {
-        Some(world) => Ok(world),
-        None if host.library.is_some() => Err(WorldUnavailable::Busy),
-        None => Err(WorldUnavailable::NotInstalled),
+    let (mut world, original, _lease) = HOST.with_borrow_mut(|host| {
+        let library = host.library.clone().ok_or(WorldUnavailable::NotInstalled)?;
+        let world = host.world.take().ok_or(WorldUnavailable::Busy)?;
+        Ok::<_, WorldUnavailable>((world, Some(library), Lease::open(host)))
     })?;
     let result = work(&mut world);
-    while let Some(entity) = HOST.with_borrow_mut(|host| host.retiring.pop()) {
-        dispose(&mut world, entity);
+    // A world is only given back to the library it was taken from.
+    if HOST.with_borrow(|host| same(&host.library, &original)) {
+        while let Some(entity) = HOST.with_borrow_mut(|host| host.retiring.pop()) {
+            dispose(&mut world, entity);
+        }
     }
-    HOST.with_borrow_mut(|host| {
-        if host.library.is_some() {
+    let stale = HOST.with_borrow_mut(|host| {
+        if same(&host.library, &original) && host.world.is_none() {
             host.world = Some(world);
+            None
+        } else {
+            Some(world)
         }
     });
+    drop(stale);
     Ok(result)
 }
 
 /// Lend the world a listener was handed while `work` runs.
 pub(crate) fn lend(world: &mut World, work: impl FnOnce()) -> Result<(), WorldUnavailable> {
-    let spare = HOST.with_borrow_mut(|host| host.spares.pop());
+    let (spare, original) = HOST.with_borrow_mut(|host| (host.spares.pop(), host.library.clone()));
     let mut spare = match spare {
         Some(spare) => spare,
         None => stand_in().ok_or(WorldUnavailable::NoStandIn)?,
     };
     std::mem::swap(world, &mut spare);
-    HOST.with_borrow_mut(|host| host.world = Some(spare));
+    let _lease = HOST.with_borrow_mut(|host| {
+        host.world = Some(spare);
+        Lease::open(host)
+    });
     work();
-    let Some(mut lent) = HOST.with_borrow_mut(|host| host.world.take()) else {
+    let lent = HOST.with_borrow_mut(|host| {
+        let back = same(&host.library, &original);
+        host.world.take().filter(|_| back)
+    });
+    let Some(mut lent) = lent else {
         // `shutdown` ran inside a handler: the stand-in stays.
         return Err(WorldUnavailable::NotInstalled);
     };
@@ -156,4 +224,116 @@ pub(crate) fn retire(entity: EntityId) {
 pub fn component_of(entity: EntityId) -> Option<Gd<AbilitySystemComponent>> {
     let id = HOST.with_borrow(|host| host.components.get(&entity).copied())?;
     Gd::try_from_instance_id(id).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gas_core::world::EntitySetup;
+
+    fn world() -> Option<World> {
+        let table = TagTable::build(&TagDeclarations::default()).ok()?;
+        World::new(WorldConfig {
+            limits: Limits {
+                entities: 2,
+                ..Limits::default()
+            },
+            table,
+            random: Box::new(Still),
+        })
+        .ok()
+    }
+
+    /// Every test starts and ends with nothing installed, even when it fails.
+    struct Scope;
+
+    impl Scope {
+        fn new() -> Self {
+            shutdown();
+            Self
+        }
+    }
+
+    impl Drop for Scope {
+        fn drop(&mut self) {
+            shutdown();
+        }
+    }
+
+    fn put() -> Result<Rc<Library>, InstallError> {
+        let (Some(world), library) = (world(), Library::default()) else {
+            return Err(InstallError::Busy);
+        };
+        install(world, library)?;
+        library_now()
+    }
+
+    fn library_now() -> Result<Rc<Library>, InstallError> {
+        library().ok_or(InstallError::Busy)
+    }
+
+    #[test]
+    fn a_second_install_is_refused_and_changes_nothing() -> Result<(), InstallError> {
+        let _scope = Scope::new();
+        let first = put()?;
+        assert_eq!(put().err(), Some(InstallError::AlreadyInstalled));
+        assert!(Rc::ptr_eq(&first, &library_now()?));
+        let spawned = with_world(|world| world.spawn(&EntitySetup::default()));
+        let Ok(Ok(id)) = spawned else {
+            return Err(InstallError::Busy);
+        };
+        assert_eq!(put().err(), Some(InstallError::AlreadyInstalled));
+        assert_eq!(with_world(|world| world.contains(id)), Ok(true));
+        Ok(())
+    }
+
+    #[test]
+    fn nothing_is_installed_from_inside_the_work() -> Result<(), InstallError> {
+        let _scope = Scope::new();
+        let first = put()?;
+        let inside = with_world(|_| put().err());
+        assert_eq!(inside, Ok(Some(InstallError::AlreadyInstalled)));
+        // The world that was out came back to the same library.
+        assert!(Rc::ptr_eq(&first, &library_now()?));
+        assert!(with_world(|_| ()).is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn a_shutdown_under_the_work_leaves_nothing_and_blocks_an_install_until_it_ends()
+    -> Result<(), InstallError> {
+        let _scope = Scope::new();
+        put()?;
+        let inside = with_world(|_| {
+            shutdown();
+            put().err()
+        });
+        assert_eq!(inside, Ok(Some(InstallError::Busy)));
+        // Neither the old world nor a stand-in is kept.
+        assert!(library().is_none());
+        assert_eq!(with_world(|_| ()), Err(WorldUnavailable::NotInstalled));
+        // Once the work has ended a clean install is allowed again.
+        let second = put()?;
+        assert!(Rc::ptr_eq(&second, &library_now()?));
+        Ok(())
+    }
+
+    #[test]
+    fn a_lent_world_comes_back_to_the_same_library_and_a_shutdown_while_lent_leaves_none()
+    -> Result<(), InstallError> {
+        let _scope = Scope::new();
+        let first = put()?;
+        let lent = with_world(|world| {
+            lend(world, || {
+                assert_eq!(put().err(), Some(InstallError::AlreadyInstalled))
+            })
+        });
+        assert_eq!(lent, Ok(Ok(())));
+        assert!(Rc::ptr_eq(&first, &library_now()?));
+        let lent = with_world(|world| lend(world, shutdown));
+        assert_eq!(lent, Ok(Err(WorldUnavailable::NotInstalled)));
+        assert!(library().is_none());
+        assert_eq!(with_world(|_| ()), Err(WorldUnavailable::NotInstalled));
+        Ok(())
+    }
 }

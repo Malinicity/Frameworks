@@ -202,7 +202,7 @@ fn keys(held: &Tables<'_>) -> Result<String, &'static str> {
             "An event names a tag that is not in the table of tags.",
         )?;
         let key = if by.is_empty() {
-            ["quest_core::EventKey(", &count(100 + at), ")"].concat()
+            ["LOCAL_EVENT_", &count(at), "?"].concat()
         } else {
             ["quest_core::gas::Bridge::event_key(", &tag(by), ")"].concat()
         };
@@ -249,7 +249,23 @@ fn keys(held: &Tables<'_>) -> Result<String, &'static str> {
     }
     let typed =
         |what: &str, entries: &[String]| ["    let ", what, " = ", &list(entries), ";\n"].concat();
+    let keys = |table: &Option<Rows<'_>>, one: fn(&str) -> String| -> Vec<String> {
+        table
+            .iter()
+            .flat_map(|held| held.rows.iter().map(|row| one(&row.name)))
+            .collect()
+    };
     let mut out = typed("events: Vec<(&'static str, quest_core::EventKey)>", &events);
+    out.push_str(
+        &[
+            "    let keys = dialogue_core::bridge::Keys {\n        tags: ",
+            &list(&keys(&held.tags, tag)),
+            ",\n        abilities: ",
+            &list(&keys(&held.abilities, ability)),
+            ",\n    };\n",
+        ]
+        .concat(),
+    );
     out.push_str(&typed(
         "levels: Vec<(&'static str, quest_core::LevelKey)>",
         &levels,
@@ -299,6 +315,7 @@ pub fn host(symbols: &Symbols) -> Result<Option<String>, &'static str> {
     if dialogues.is_empty() {
         out.push_str(NO_DIALOGUES);
     }
+    out.push_str(&local_events(&held));
     out.push_str("pub fn content(\n    library: &gas_core::library::Library,\n    table: &gas_core::tags::TagTable,\n) -> Option<rpg_godot::Content> {\n");
     out.push_str(&rules(&held)?);
     out.push_str("    let catalog = std::rc::Rc::new(catalog()?);\n");
@@ -379,7 +396,54 @@ fn finish(held: &Tables<'_>, dialogues: &[&str], kept: usize) -> Result<String, 
         &kept.to_string(),
         ",\n        memory_shape: ",
         &list(&shape),
-        ",\n        abilities: Vec::new(),\n        keys: dialogue_core::bridge::Keys { tags: Vec::new(), abilities: Vec::new() },\n    })\n}\n",
+        ",\n        keys,\n    })\n}\n",
     ]
     .concat())
+}
+
+/// The key of each event the game names by row alone, made by the one function
+/// that makes it, so that no row meets the key of a tag.
+fn local_events(held: &Tables<'_>) -> String {
+    let mut out = String::new();
+    for (at, _) in held
+        .events
+        .iter()
+        .flat_map(|held| held.rows.iter().enumerate())
+    {
+        let by = held
+            .events
+            .as_ref()
+            .and_then(|events| field(events, at, "Tag").ok());
+        if by.is_some_and(str::is_empty) {
+            out.push_str(
+                &[
+                    "const LOCAL_EVENT_",
+                    &count(at),
+                    ": Option<quest_core::EventKey> = quest_core::gas::Bridge::local_event(",
+                    &count(at),
+                    ");\n",
+                ]
+                .concat(),
+            );
+        }
+    }
+    if !out.is_empty() {
+        out.push('\n');
+    }
+    out
+}
+
+/// For each event row of a document that installs its game: whether the game names it by its
+/// row alone. `None` when the document is a fragment, where a key is only a number.
+pub(crate) fn local_rows(symbols: &Symbols) -> Option<Vec<bool>> {
+    let held = tables(symbols).ok().flatten()?;
+    if names(&rows(symbols, "Quest", SEVERAL).ok().flatten()).is_empty() {
+        return None;
+    }
+    let events = held.events.as_ref()?;
+    Some(
+        (0..events.rows.len())
+            .map(|at| field(events, at, "Tag").is_ok_and(str::is_empty))
+            .collect(),
+    )
 }

@@ -98,6 +98,8 @@ pub struct AbilityDefinition {
     pub shared_cooldown_effects: Vec<Rc<EffectDefinition>>,
     /// Tags of cooldowns other abilities start.
     pub shared_cooldown_tags: Vec<TagId>,
+    /// An activation needs the target of its event: without one nothing is paid.
+    pub requires_event_target: bool,
 }
 
 impl AbilityDefinition {
@@ -134,6 +136,7 @@ impl AbilityDefinition {
             cooldown_effect: None,
             shared_cooldown_effects: Vec::new(),
             shared_cooldown_tags: Vec::new(),
+            requires_event_target: false,
         }
     }
 

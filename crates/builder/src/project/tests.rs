@@ -325,6 +325,51 @@ fn a_completion_record_of_another_is_neither_trusted_nor_replaced() -> Outcome {
     Ok(())
 }
 
+/// Godot ends well after an import that lost a file: its words and its record say so.
+#[test]
+fn an_import_that_lost_a_file_is_not_taken_for_done() -> Outcome {
+    let root = folder("import-lost")?;
+    let said = "echo ERROR: Error importing 'res://dot.svg'. 1>&2\r\nexit /b 0\r\n";
+    let loud = engine(&root, &[COUNTED, PREPARED, said].concat())?;
+    assert!(super::import(&loud, &root, &AtomicBool::new(false)).is_err());
+    assert_eq!(tries(&root)?, 1);
+    assert!(super::never_imported(&root));
+    // A silent run whose record says the file is not valid is refused too.
+    fs::write(root.join("dot.svg"), "not an svg")?;
+    let record = "[remap]\n\nimporter=\"texture\"\nvalid=false\n";
+    fs::write(root.join("dot.svg.import"), record)?;
+    let silent = engine(&root, "exit /b 0\r\n")?;
+    let refused = super::import(&silent, &root, &AtomicBool::new(false));
+    assert!(matches!(&refused, Err(error) if error.to_string().contains("dot.svg")));
+    assert!(super::never_imported(&root));
+    // Once the record is repaired the same run is done.
+    fs::write(
+        root.join("dot.svg.import"),
+        "[remap]\n\nimporter=\"texture\"\nvalid=true\n",
+    )?;
+    super::import(&silent, &root, &AtomicBool::new(false))?;
+    assert!(!super::never_imported(&root));
+    Ok(())
+}
+
+/// The record of the version that trusted an exit code is not trusted any more.
+#[test]
+fn the_record_of_the_earlier_proof_is_dropped_and_the_import_redone() -> Outcome {
+    let root = folder("import-old-proof")?;
+    let cache = root.join(".godot");
+    fs::create_dir_all(cache.join("imported"))?;
+    fs::write(
+        cache.join("frameworks-import-ready"),
+        "Frameworks first import 1\n",
+    )?;
+    assert!(super::never_imported(&root));
+    let engine = engine(&root, &[COUNTED, "exit /b 0\r\n"].concat())?;
+    super::import(&engine, &root, &AtomicBool::new(false))?;
+    assert_eq!(tries(&root)?, 1);
+    assert!(!super::never_imported(&root));
+    Ok(())
+}
+
 #[cfg(windows)]
 #[test]
 fn an_import_stopped_before_it_starts_launches_nothing() -> Outcome {

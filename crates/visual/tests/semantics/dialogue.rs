@@ -5,7 +5,9 @@ use super::support::{Fixture, Made, Outcome};
 use visual::authoring::Refactor;
 use visual::document::{decode, encode};
 use visual::graph::SymbolId;
-use visual::semantic::{Act, Answer, Beat, Check, Dialogue, Held, Offer, Part, Then};
+use visual::semantic::{
+    Act, Answer, Beat, Check, Dialogue, Held, MAX_QUEUED_ACTIONS, Offer, Part, Then,
+};
 
 fn smith() -> Dialogue {
     let say = |speaker, text: &str, then| Beat::Say {
@@ -325,5 +327,64 @@ fn an_event_wait_survives_encoding_and_takes_its_key_typed() -> Outcome {
         Some("9")
     );
     assert!(beat.set(Part::Key, "-1").is_err());
+    Ok(())
+}
+
+fn say_then(then: Then) -> Beat {
+    Beat::Say {
+        speaker: 1,
+        text: "Hm.".into(),
+        then,
+    }
+}
+
+fn act(then: Then) -> Beat {
+    Beat::Do {
+        act: Act::GiveItem { key: 2, count: 1 },
+        then,
+    }
+}
+
+fn admitted(fixture: &mut Fixture, id: SymbolId, beats: Vec<Beat>) -> bool {
+    let what = Box::new(Held::Dialogue(Dialogue { beats }));
+    fixture.plan(&Refactor::SetContent { id, what }).is_ok()
+}
+
+#[test]
+fn a_run_of_actions_cannot_lead_back_to_itself_but_a_line_may_close_a_loop() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let id = kept(&mut fixture, smith())?;
+    let before = fixture.authoring.symbols().clone();
+    // One action that returns to itself, and two that return to each other.
+    assert!(!admitted(&mut fixture, id, vec![act(Then::Beat(0))]));
+    assert!(!admitted(
+        &mut fixture,
+        id,
+        vec![act(Then::Beat(1)), act(Then::Beat(0))]
+    ));
+    assert_eq!(*fixture.authoring.symbols(), before);
+    // A line in the loop gives control back to the player at each turn.
+    assert!(admitted(
+        &mut fixture,
+        id,
+        vec![say_then(Then::Beat(1)), act(Then::Beat(0))]
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_run_of_actions_is_held_to_what_the_game_takes_at_once() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let id = kept(&mut fixture, smith())?;
+    let chain = |length: usize| {
+        let mut beats: Vec<Beat> = (1..length)
+            .filter_map(|next| u32::try_from(next).ok())
+            .map(|next| act(Then::Beat(next)))
+            .collect();
+        beats.push(act(Then::End));
+        beats
+    };
+    assert!(admitted(&mut fixture, id, chain(MAX_QUEUED_ACTIONS)));
+    assert!(!admitted(&mut fixture, id, chain(MAX_QUEUED_ACTIONS + 1)));
     Ok(())
 }

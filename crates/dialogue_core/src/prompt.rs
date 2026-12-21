@@ -60,6 +60,20 @@ impl ChoiceSet {
         })
     }
 
+    /// The options of a saved prompt: `enabled` and `hidden` are the masks that `masks` gave.
+    /// `None` when they overlap or name an option the table does not have.
+    #[must_use]
+    pub fn restored(table: &'static [Choice], enabled: u16, hidden: u16) -> Option<Self> {
+        let mut set = Self::new(table)?;
+        let valid = set.enabled_mask();
+        if enabled & hidden != 0 || (enabled | hidden) & !valid != 0 {
+            return None;
+        }
+        set.enabled = enabled;
+        set.hidden = hidden;
+        Some(set)
+    }
+
     /// Sets how option `index` stands; false when there is no such option.
     pub fn set(&mut self, index: usize, state: ChoiceState) -> bool {
         if index >= self.table.len() {
@@ -142,5 +156,7 @@ pub enum Input {
     Continue,
     Choose(u8),
     Text(String),
+    /// The game says the event a `WaitEvent` prompt waits for happened.
+    Event(u32),
     Cancel,
 }

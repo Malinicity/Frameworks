@@ -157,6 +157,20 @@ pub(super) fn read(check: Check) -> String {
 
 pub(super) fn action(act: Act) -> String {
     let (key, count) = (act.key().to_string(), act.count().map(|n| n.to_string()));
+    if let (Act::Trade { .. }, Some(count), Some((give, units))) = (act, &count, act.handed()) {
+        return [
+            "Action::Trade { key: ",
+            &key,
+            ", count: ",
+            count,
+            ", give: ",
+            &give.to_string(),
+            ", units: ",
+            &units.to_string(),
+            " }",
+        ]
+        .concat();
+    }
     let word = match act {
         Act::SendEvent(_) => "SendEvent",
         Act::AddTag(_) => "AddTag",
@@ -168,6 +182,7 @@ pub(super) fn action(act: Act) -> String {
         Act::Count(_) => "Count",
         Act::GiveItem { .. } => "GiveItem",
         Act::TakeItem { .. } => "TakeItem",
+        Act::Trade { .. } => "Trade",
     };
     match count {
         Some(count) => [

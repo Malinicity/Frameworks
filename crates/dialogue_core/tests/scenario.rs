@@ -52,6 +52,19 @@ impl Script for Smith {
         1
     }
 
+    fn restore_prompt(&self, at: StateId, resume: StateId, masks: (u16, u16)) -> Option<Prompt> {
+        match (at.0, resume.0) {
+            (0, 1) if masks == (0, 0) => Some(Prompt::Line {
+                speaker: SpeakerId(1),
+                portrait: 0,
+                text: &HELLO,
+                voice: None,
+            }),
+            (1, 2) => ChoiceSet::restored(&OFFER, masks.0, masks.1).map(Prompt::Choices),
+            _ => None,
+        }
+    }
+
     fn advance(&self, cx: &mut Cx<'_>, input: Input) -> Step {
         match (cx.session.state().0, input) {
             (0, _) => {

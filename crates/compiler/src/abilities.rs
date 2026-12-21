@@ -10,22 +10,38 @@ const WRONG: &str = "A field of an ability has the wrong kind of value.";
 
 const APPLIES: &str = "struct Applies {
     effect: std::rc::Rc<gas_core::effects::EffectDefinition>,
-    target: bool,
     cues: Vec<gas_core::tags::TagId>,
 }
 
 impl gas_core::world::Ability for Applies {
     fn activate(&self, cx: &mut gas_core::world::AbilityCx<'_>) -> gas_core::world::Flow {
-        if cx.commit().status == gas_core::world::CommitStatus::Success {
-            let who = if self.target {
-                cx.event().and_then(|event| event.target)
-            } else {
-                Some(cx.entity())
-            };
-            if let Some(who) = who {
-                let (level, source) = (cx.level(), Some(cx.entity()));
-                cx.world.apply(who, source, &self.effect, level);
+        let Some(needs_target) = cx
+            .world
+            .ability(cx.handle())
+            .map(|grant| grant.definition.requires_event_target)
+        else {
+            return gas_core::world::Flow::Returned;
+        };
+        let recipient = if needs_target {
+            cx.event().and_then(|event| event.target)
+        } else {
+            Some(cx.entity())
+        };
+        let Some(who) = recipient.filter(|&id| cx.world.contains(id)) else {
+            return gas_core::world::Flow::Returned;
+        };
+        // A listener of the activation can have removed the target: asked again before paying.
+        if cx.is_current()
+            && cx.commit().status == gas_core::world::CommitStatus::Success
+            && cx.is_current()
+            && cx.world.contains(who)
+        {
+            let (level, source) = (cx.level(), Some(cx.entity()));
+            if cx.world.apply(who, source, &self.effect, level).is_ok() {
                 for cue in &self.cues {
+                    if !cx.is_current() {
+                        break;
+                    }
                     cx.execute_cue(*cue);
                 }
             }
@@ -96,11 +112,11 @@ pub(crate) fn abilities(
             &quoted(effect),
             ")?);\n        let cues = ",
             &cues,
-            ";\n        let factory = std::rc::Rc::new(move || {\n            Some(Box::new(Applies { effect: std::rc::Rc::clone(&applied), target: ",
-            target,
-            ", cues: cues.clone() }) as Box<dyn gas_core::world::Ability>)\n        });\n        let mut made = gas_core::world::AbilityDefinition::new(factory);\n        made.name = ",
+            ";\n        let factory = std::rc::Rc::new(move || {\n            Some(Box::new(Applies { effect: std::rc::Rc::clone(&applied), cues: cues.clone() }) as Box<dyn gas_core::world::Ability>)\n        });\n        let mut made = gas_core::world::AbilityDefinition::new(factory);\n        made.name = ",
             &quoted(&row.name),
-            ".to_owned();\n",
+            ".to_owned();\n        made.requires_event_target = ",
+            target,
+            ";\n",
         ]
         .concat());
         let cost = text(structure, &row.value, "Cost", WRONG)?;

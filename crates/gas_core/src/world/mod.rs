@@ -62,6 +62,8 @@ pub struct WorldConfig {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConfigError {
     NoEntities,
+    /// The library has made as many worlds as it can tell apart.
+    IssuerExhausted,
 }
 
 /// Storage lent to the work in progress, so that warmed work allocates
@@ -120,7 +122,8 @@ impl World {
         }
         let entities = config.limits.entities as usize;
         Ok(Self {
-            slots: EntitySlots::with_capacity(config.limits.entities),
+            slots: EntitySlots::with_capacity(config.limits.entities)
+                .ok_or(ConfigError::IssuerExhausted)?,
             entities: std::iter::repeat_with(|| None).take(entities).collect(),
             limits: config.limits,
             table: config.table,

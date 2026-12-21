@@ -172,7 +172,8 @@ fn an_ability_pays_applies_and_cools_down() -> Result<(), Box<dyn std::error::Er
     for line in [
         "impl gas_core::world::Ability for Applies {",
         "library.find_effect(\"Damage\")?",
-        "target: true",
+        "made.requires_event_target = true;",
+        "if cx.is_current()",
         "target: MANA,",
         "gas_core::magnitudes::Scalable::flat(20.0)",
         "cooldown.duration = 2.0;",

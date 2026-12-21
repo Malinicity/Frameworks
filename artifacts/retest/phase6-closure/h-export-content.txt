@@ -1,7 +1,0 @@
-packed names of tools and plugin scripts in game.pck:
-  frameworks_tools: 0
-  Tidy: 0
-  frameworks_bridge/tools.gd: 0
-  frameworks_bridge/plugin.gd: 0
-  frameworks_bridge/used.gd: 0
-  main.gd: 3

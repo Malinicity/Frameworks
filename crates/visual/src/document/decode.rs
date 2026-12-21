@@ -19,7 +19,7 @@ use super::values::{read_body, read_typed};
 use super::{
     CATALOG_VERSION, Dialect, DocumentData, DocumentId, FormatError, GraphId,
     IMPLIED_COUNTER_SCHEMA, MAX_BYTES, MAX_EDGES, MAX_GRAPHS, MAX_NODES, NamedGraph, Problem,
-    SCHEMA_VERSION, same_name, valid_graph_name,
+    SCHEMA_VERSION, TRADE_SCHEMA, same_name, valid_graph_name,
 };
 use crate::graph::{
     Counters, EdgeRecord, FrameRecord, FrameRect, Given, GraphData, ImportError, Kind, MAX_PORTS,
@@ -137,6 +137,9 @@ pub(super) fn parse(text: &str) -> Result<DocumentData, FormatError> {
         symbols: declared,
         graphs,
     };
+    if schema < TRADE_SCHEMA && document.uses_trade() {
+        return Err(FormatError::new(lines.number(), Problem::UnknownRecord));
+    }
     Ok(document)
 }
 

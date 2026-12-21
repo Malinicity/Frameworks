@@ -1,6 +1,6 @@
 //! Equip, unequip and use, each whole or not at all.
 
-use super::grants::{Bundle, Grants};
+use super::grants::{Bundle, GrantRefusal, Grants, Kind};
 use super::kit::{Consume, Kits};
 use crate::error::InventoryError;
 use crate::ids::{ItemId, SlotId, SlotSet};
@@ -26,6 +26,12 @@ pub enum EquipError {
     NoRoom,
     /// The core refused one of the steps; what was done was undone.
     Refused,
+    /// The kit of the item cannot be worn and taken away again.
+    InvalidKit,
+    /// Something that was added could not be taken away: the entity must be looked at.
+    RollbackFailed,
+    /// What the item brought could not all be taken away; it stays worn.
+    Stuck,
     /// Nothing is worn in that slot.
     NothingWorn,
     /// The item has no use.
@@ -39,7 +45,7 @@ impl From<InventoryError> for EquipError {
 }
 
 /// An item in its slots.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Worn {
     pub slots: SlotSet,
     pub item: Item,
@@ -47,7 +53,7 @@ pub struct Worn {
 }
 
 /// What one entity wears.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Equipment {
     owner: EntityId,
     worn: Vec<Worn>,
@@ -130,18 +136,29 @@ impl Equipment {
                         .map(|(tag, value)| (*tag, value as f64))
                         .collect();
                     let bundle = Bundle {
+                        kind: Kind::Worn,
                         source: &kit.source,
                         tags: &kit.tags,
                         abilities: &kit.abilities,
                         effects: &kit.effects,
                         by_caller: &by_caller,
                     };
-                    Grants::bring(world, self.owner, &bundle).ok_or(EquipError::Refused)?
+                    Grants::bring(world, self.owner, &bundle).map_err(|refusal| match refusal {
+                        GrantRefusal::InvalidBundle => EquipError::InvalidKit,
+                        GrantRefusal::Refused => EquipError::Refused,
+                        GrantRefusal::RollbackFailed => EquipError::RollbackFailed,
+                    })?
                 }
             }
-            None => Grants::default(),
+            None => Grants::none(self.owner),
         };
-        inventory.remove(item)?;
+        if let Err(error) = inventory.remove(item) {
+            // The receipt is spent here: the item stays in the bag and brings nothing.
+            return Err(match receipt.undo(world) {
+                Ok(()) => EquipError::Inventory(error),
+                Err(_) => EquipError::RollbackFailed,
+            });
+        }
         self.worn.push(Worn {
             slots,
             item: held,
@@ -171,8 +188,18 @@ impl Equipment {
         if inventory.space_for(&offer)? < item.count {
             return Err(EquipError::Inventory(InventoryError::NoRoom));
         }
+        // The contribution goes first: the item is free again only once it is gone.
         let worn = self.worn.remove(at);
-        worn.receipt.undo(world, self.owner);
+        if let Err(stuck) = worn.receipt.undo(world) {
+            self.worn.insert(
+                at,
+                Worn {
+                    receipt: stuck.into_remaining(),
+                    ..worn
+                },
+            );
+            return Err(EquipError::Stuck);
+        }
         inventory.add_units(offer)?;
         Ok(())
     }

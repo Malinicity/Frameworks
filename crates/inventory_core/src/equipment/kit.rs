@@ -1,5 +1,6 @@
 //! What an item prototype brings to the entity that wears or uses it.
 
+use super::grants::{Bundle, Grants, Kind};
 use crate::ids::ItemProtoId;
 use gas_core::effects::EffectDefinition;
 use gas_core::tags::{TagId, TagQuery};
@@ -44,11 +45,23 @@ impl Kits {
         Self::default()
     }
 
-    /// Sets the kit of a prototype.
+    /// Sets the kit of a prototype. A kit whose effects cannot be worn and taken
+    /// away again is refused, as is one whose bundle cannot be brought.
     pub fn set(&mut self, proto: ItemProtoId, kit: Kit) -> bool {
         let Ok(index) = usize::try_from(proto.0) else {
             return false;
         };
+        let bundle = Bundle {
+            kind: Kind::Worn,
+            source: &kit.source,
+            tags: &kit.tags,
+            abilities: &kit.abilities,
+            effects: &kit.effects,
+            by_caller: &[],
+        };
+        if Grants::validate(&bundle).is_err() {
+            return false;
+        }
         if self.by_proto.len() <= index {
             self.by_proto.resize(index + 1, None);
         }

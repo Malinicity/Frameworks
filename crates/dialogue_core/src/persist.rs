@@ -1,6 +1,7 @@
 //! Byte snapshots: the memory a player carries, and a conversation under way.
 
 use crate::ids::{ActorId, DialogueId, SpeakerId, StateId};
+use crate::prompt::Prompt;
 use crate::run::Library;
 use crate::session::{
     Entry, HISTORY, MAX_ACTORS, MAX_DEPTH, MAX_LOCALS, MAX_TEXT_BYTES, MAX_TEXTS, Memory, Seen,
@@ -12,6 +13,8 @@ use snapshot::{Reader, SnapshotError, Writer};
 const MEMORY: u32 = u32::from_le_bytes(*b"DLM1");
 const SESSION: u32 = u32::from_le_bytes(*b"DLS1");
 const VERSION: u16 = 1;
+/// The session records the prompt on screen with its origin and masks, so a load needs no replay.
+const SESSION_VERSION: u16 = 2;
 const SESSION_LIMIT: usize = 64 * 1024;
 
 /// Why a conversation could not be taken back.
@@ -132,7 +135,7 @@ impl Session {
                 .map(|script| script.hash())
                 .ok_or(RestoreError::Unknown(id))
         };
-        let mut writer = Writer::new(SESSION, VERSION);
+        let mut writer = Writer::new(SESSION, SESSION_VERSION);
         writer.u32(self.dialogue.0);
         writer.u64(hash(self.dialogue)?);
         writer.u32(self.state.0);
@@ -169,12 +172,15 @@ impl Session {
                 }
             }
         }
-        writer.bool(self.offered.is_some());
-        if let Some(mask) = self.offered {
-            writer.u16(mask);
-        } else {
-            writer.u16(0);
-        }
+        let (origin, masks) = match self.pending {
+            Some((origin, Prompt::Choices(set))) => (origin, set.masks()),
+            Some((origin, _)) => (origin, (0, 0)),
+            None => (StateId(0), (0, 0)),
+        };
+        writer.bool(self.pending.is_some());
+        writer.u32(origin.0);
+        writer.u16(masks.0);
+        writer.u16(masks.1);
         writer.bool(self.ended);
         Ok(writer.finish()?)
     }
@@ -182,7 +188,7 @@ impl Session {
     /// A conversation from a snapshot, refused if any dialogue it is inside
     /// of has changed since.
     pub fn from_bytes(library: &dyn Library, bytes: &[u8]) -> Result<Self, RestoreError> {
-        let mut reader = Reader::open(bytes, SESSION, VERSION, SESSION_LIMIT)?;
+        let mut reader = Reader::open(bytes, SESSION, SESSION_VERSION, SESSION_LIMIT)?;
         let checked = |id: DialogueId, hash: u64| match library.script(id) {
             None => Err(RestoreError::Unknown(id)),
             Some(script) if script.hash() != hash => Err(RestoreError::Changed(id)),
@@ -245,11 +251,26 @@ impl Session {
             session.dialogue = held;
             session.state = at;
         }
-        let offered = reader.bool()?;
-        let mask = reader.u16()?;
-        session.offered = offered.then_some(mask);
+        let present = reader.bool()?;
+        let origin = StateId(reader.u32()?);
+        let masks = (reader.u16()?, reader.u16()?);
         session.ended = reader.bool()?;
         reader.end()?;
+        if present {
+            let script = library
+                .script(session.dialogue)
+                .ok_or(RestoreError::Unknown(session.dialogue))?;
+            let prompt = script
+                .restore_prompt(origin, session.state, masks)
+                .filter(|_| !session.ended)
+                .ok_or(SnapshotError::Invalid)?;
+            session.pending = Some((origin, prompt));
+        } else if origin.0 != 0
+            || masks != (0, 0)
+            || (!session.ended && (session.depth != 0 || session.recorded != 0))
+        {
+            return Err(SnapshotError::Invalid.into());
+        }
         Ok(session)
     }
 }

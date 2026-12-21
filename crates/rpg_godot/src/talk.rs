@@ -7,12 +7,11 @@
 //! that it hears what it should.
 
 use crate::bag::ItemBag;
-use crate::content::{Content, content, fail, whole};
+use crate::content::{Content, content, current, fail, whole};
 use crate::journal::QuestJournal;
 use dialogue_core::bridge::{Reads, Stage};
 use dialogue_core::{Action, Flow, Input, Memory, Prompt, Segment, Session, Value, VarId};
-use gas_core::world::ActivationContext;
-use gas_godot::{AbilitySystemComponent, ability_handle, find_for_node, with_world};
+use gas_godot::{AbilitySystemComponent, find_for_node, with_world};
 use godot::classes::{INode, Node};
 use godot::prelude::*;
 use std::rc::Rc;
@@ -29,7 +28,6 @@ pub struct DialogueRunner {
     journal: NodePath,
     session: Option<Session>,
     memory: Option<Memory>,
-    shown: Option<Prompt>,
     content: Option<Rc<Content>>,
     owner: Option<gas_core::identity::EntityId>,
 }
@@ -112,7 +110,7 @@ impl DialogueRunner {
 
     /// Gives the session an input, runs the actions it asked for and shows what comes next.
     fn feed(&mut self, input: Input) -> bool {
-        let (Some(content), Some(owner)) = (self.content.clone(), self.owner) else {
+        let (Some(content), Some(owner)) = (current(&self.content), self.owner) else {
             fail(&["RPG: the runner is not ready, or no content is installed."]);
             return false;
         };
@@ -143,11 +141,25 @@ impl DialogueRunner {
             });
             advanced.ok().and_then(Result::ok)
         };
+        let session_over = session.is_over();
         let Some(flow) = flow else {
             fail(&["RPG: the dialogue was refused the input."]);
+            if session_over {
+                self.signals().dialogue_ended().emit();
+            }
             return false;
         };
-        self.run_actions(&actions, &mut bag, journal);
+        let done = self.run_actions(&actions, &mut bag, journal);
+        // A trade is all or nothing, and the line that shows its result waits for it.
+        if let (Some(session), Some(memory)) = (self.session.as_mut(), self.memory.as_mut()) {
+            if done {
+                session.settle(memory);
+            } else {
+                session.refuse();
+                self.signals().dialogue_ended().emit();
+                return false;
+            }
+        }
         self.show(flow);
         true
     }
@@ -157,10 +169,14 @@ impl DialogueRunner {
         actions: &[Action],
         bag: &mut Option<Gd<ItemBag>>,
         journal: Option<Gd<QuestJournal>>,
-    ) {
-        let (Some(content), Some(owner)) = (self.content.clone(), self.owner) else {
-            return;
+    ) -> bool {
+        let (Some(content), Some(owner)) = (current(&self.content), self.owner) else {
+            return false;
         };
+        let trades = actions
+            .iter()
+            .any(|action| matches!(action, Action::Trade { .. }));
+        let mut all = true;
         let mut journal = journal;
         for (at, action) in actions.iter().enumerate() {
             let done = match (action, journal.as_mut()) {
@@ -170,20 +186,6 @@ impl DialogueRunner {
                 (Action::QuestEvent(key), Some(journal)) => {
                     journal.bind_mut().hear_id(quest_core::EventKey(*key));
                     true
-                }
-                (Action::ActivateAbility(key), _) => {
-                    let name = usize::try_from(*key)
-                        .ok()
-                        .and_then(|key| content.abilities.get(key));
-                    let ran = with_world(|world| {
-                        let handle = name.and_then(|name| ability_handle(world, owner, name));
-                        handle.is_some_and(|handle| {
-                            world
-                                .try_activate(handle, ActivationContext::default())
-                                .is_ok()
-                        })
-                    });
-                    ran.is_ok_and(|done| done)
                 }
                 _ => {
                     let mut at_bag = bag.as_mut().map(|node| node.bind_mut());
@@ -201,40 +203,46 @@ impl DialogueRunner {
                 }
             };
             if !done {
+                all = false;
                 let index = whole(at);
                 self.signals().action_refused().emit(index);
             }
         }
-        if let Some(bag) = bag.as_mut() {
+        // A refused trade changed nothing: the bag has nothing new to tell.
+        if (all || !trades)
+            && let Some(bag) = bag.as_mut()
+        {
             bag.signals().items_changed().emit();
         }
+        all || !trades
     }
 
     fn show(&mut self, flow: Flow) {
         match flow {
             Flow::Ended => {
-                self.shown = None;
                 self.signals().dialogue_ended().emit();
             }
-            Flow::Suspended(prompt) => {
-                self.shown = Some(prompt);
-                match prompt {
-                    Prompt::Line { speaker, text, .. } => {
-                        let line = self.text_of(text);
-                        self.signals()
-                            .line_shown()
-                            .emit(i64::from(speaker.0), &line);
-                    }
-                    Prompt::Choices(set) => {
-                        let count = whole(set.visible().count());
-                        self.signals().choices_shown().emit(count);
-                    }
-                    Prompt::Wait(seconds) => self.signals().wait_started().emit(f64::from(seconds)),
-                    Prompt::WaitEvent(key) => self.signals().event_awaited().emit(i64::from(key)),
-                    Prompt::Input(_) => self.signals().input_requested().emit(),
+            Flow::Suspended(prompt) => match prompt {
+                Prompt::Line { speaker, text, .. } => {
+                    let line = self.text_of(text);
+                    self.signals()
+                        .line_shown()
+                        .emit(i64::from(speaker.0), &line);
                 }
-            }
+                Prompt::Choices(set) => {
+                    let count = whole(set.visible().count());
+                    self.signals().choices_shown().emit(count);
+                }
+                Prompt::Wait(seconds) => self.signals().wait_started().emit(f64::from(seconds)),
+                Prompt::WaitEvent(key) => self.signals().event_awaited().emit(i64::from(key)),
+                Prompt::Input(_) => self.signals().input_requested().emit(),
+            },
         }
+    }
+
+    /// What the player is being asked: the session knows, the runner keeps no second copy.
+    fn current_prompt(&self) -> Option<Prompt> {
+        self.session.as_ref().and_then(Session::prompt)
     }
 
     fn visible(
@@ -245,7 +253,7 @@ impl DialogueRunner {
         &'static dialogue_core::Choice,
         dialogue_core::ChoiceState,
     )> {
-        let Some(Prompt::Choices(set)) = self.shown else {
+        let Some(Prompt::Choices(set)) = self.current_prompt() else {
             return None;
         };
         set.visible().nth(usize::try_from(n).ok()?)
@@ -257,7 +265,7 @@ impl DialogueRunner {
     /// Starts a dialogue of the game by name; false if one is running or none has that name.
     #[func]
     pub fn start_dialogue(&mut self, name: StringName) -> bool {
-        let Some(content) = self.content.clone() else {
+        let Some(content) = current(&self.content) else {
             fail(&["RPG: the runner is not ready, or no content is installed."]);
             return false;
         };
@@ -283,9 +291,9 @@ impl DialogueRunner {
     /// Tells a dialogue that waits for this event that it happened; false when none does.
     #[func]
     pub fn hear_event(&mut self, key: i64) -> bool {
-        match self.shown {
+        match self.current_prompt() {
             Some(Prompt::WaitEvent(waited)) if i64::from(waited) == key => {
-                self.feed(Input::Continue)
+                self.feed(Input::Event(waited))
             }
             _ => false,
         }
@@ -294,7 +302,7 @@ impl DialogueRunner {
     /// Goes on after a line was read or a wait is over.
     #[func]
     pub fn continue_dialogue(&mut self) -> bool {
-        if matches!(self.shown, Some(Prompt::WaitEvent(_))) {
+        if matches!(self.current_prompt(), Some(Prompt::WaitEvent(_))) {
             return false;
         }
         self.feed(Input::Continue)
@@ -332,7 +340,7 @@ impl DialogueRunner {
 
     #[func]
     pub fn current_speaker(&self) -> i64 {
-        match self.shown {
+        match self.current_prompt() {
             Some(Prompt::Line { speaker, .. }) => i64::from(speaker.0),
             _ => -1,
         }
@@ -340,7 +348,7 @@ impl DialogueRunner {
 
     #[func]
     pub fn current_line(&self) -> GString {
-        match self.shown {
+        match self.current_prompt() {
             Some(Prompt::Line { text, .. }) => self.text_of(text),
             _ => GString::new(),
         }
@@ -352,7 +360,7 @@ impl DialogueRunner {
     #[func]
     pub fn line_cues(&self) -> Array<VarDictionary> {
         let mut found = Array::new();
-        let Some(Prompt::Line { text, .. }) = self.shown else {
+        let Some(Prompt::Line { text, .. }) = self.current_prompt() else {
             return found;
         };
         self.walk(text, |at, mark| {
@@ -375,7 +383,7 @@ impl DialogueRunner {
     /// How many options a player sees now.
     #[func]
     pub fn choice_count(&self) -> i64 {
-        match self.shown {
+        match self.current_prompt() {
             Some(Prompt::Choices(set)) => whole(set.visible().count()),
             _ => 0,
         }

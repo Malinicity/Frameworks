@@ -29,7 +29,9 @@ pub use cues::{
 pub use debug::{GasOverlay, commands as debug_commands, run as run_debug_command};
 pub use facade::ability_handle;
 pub use failure::failure_tag;
-pub use host::{WorldUnavailable, component_of, install, library, shutdown, with_world};
+pub use host::{
+    InstallError, WorldUnavailable, component_of, install, library, shutdown, with_world,
+};
 pub use locator::{actor, find_for_node, node_of};
 pub use net::{
     Span as NetSpan, Way as NetWay, bind as bind_net, close as close_net, open as open_net,

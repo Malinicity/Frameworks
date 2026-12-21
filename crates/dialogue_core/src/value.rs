@@ -19,6 +19,8 @@ pub enum ValueError {
     Type,
     /// A float that is not a number.
     NotFinite,
+    /// A turn changed more saved variables than it can take back.
+    TooMany,
 }
 
 impl Value {

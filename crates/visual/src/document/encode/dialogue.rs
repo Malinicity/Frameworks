@@ -83,6 +83,9 @@ impl Writer {
         if let Some(count) = act.count() {
             self.word(" ").number(count);
         }
+        if let Some((give, units)) = act.handed() {
+            self.word(" ").number(give).word(" ").number(units);
+        }
         self
     }
 }

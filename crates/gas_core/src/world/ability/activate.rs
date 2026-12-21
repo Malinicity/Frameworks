@@ -96,6 +96,18 @@ impl World {
             return Err(ActivationError::NotFound);
         }
         let mut verdict = self.can_activate(handle);
+        if verdict.is_ok()
+            && self
+                .grant_ref(handle)
+                .is_some_and(|grant| grant.definition.requires_event_target)
+            && !context
+                .event
+                .as_ref()
+                .and_then(|event| event.target)
+                .is_some_and(|id| self.accepting(id).is_some())
+        {
+            verdict = Err(ActivationError::MissingTarget);
+        }
         if let (Ok(()), Some(event), Some(grant)) =
             (verdict, &context.event, self.grant_ref(handle))
         {

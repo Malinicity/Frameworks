@@ -3,7 +3,7 @@
 use super::names::wide;
 use super::{DocumentData, NamedGraph};
 use crate::graph::{DataType, Kind, Literal, Pin};
-use crate::semantic::{ClassSort, Dispatch, Purity, Receiver, Scope, Visibility};
+use crate::semantic::{Act, Beat, ClassSort, Dispatch, Held, Purity, Receiver, Scope, Visibility};
 
 /// Newest schema this build reads. Schema 2 adds the graph identity counter,
 /// schema 3 adds declarations and typed literals, schema 4 adds nominal types,
@@ -11,9 +11,11 @@ use crate::semantic::{ClassSort, Dispatch, Purity, Receiver, Scope, Visibility};
 /// that join at one input, schema 6 admits collections inside
 /// collections, schema 7 addresses the object whose member a node uses, and
 /// schema 8 states floats as `f64`, schema 9 says which nodes only a Debug
-/// build runs, and schema 10 which members are not to be used any more.
+/// build runs, and schema 10 which members are not to be used any more, and
+/// schema 11 the dialogue act that trades two items in one exchange.
 /// Content is written in the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 10;
+pub const SCHEMA_VERSION: u32 = 11;
+pub(super) const TRADE_SCHEMA: u32 = 11;
 const DEPRECATION_SCHEMA: u32 = 10;
 const DEVELOPMENT_SCHEMA: u32 = 9;
 const CURRENT_SCHEMA: u32 = 8;
@@ -88,7 +90,9 @@ impl Dialect {
 impl DocumentData {
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if self.marks_deprecated() {
+        if self.uses_trade() {
+            TRADE_SCHEMA
+        } else if self.marks_deprecated() {
             DEPRECATION_SCHEMA
         } else if self.omits_in_release() {
             DEVELOPMENT_SCHEMA
@@ -190,6 +194,13 @@ impl DocumentData {
                         || values.any(|held| held.has_type(&newer))
                 })
             })
+    }
+
+    /// Whether a dialogue trades two items in one act.
+    pub(super) fn uses_trade(&self) -> bool {
+        self.symbols.contents.iter().any(|held| {
+            matches!(&held.what, Held::Dialogue(dialogue) if dialogue.beats.iter().any(|beat| matches!(beat, Beat::Do { act: Act::Trade { .. }, .. })))
+        })
     }
 
     fn marks_deprecated(&self) -> bool {

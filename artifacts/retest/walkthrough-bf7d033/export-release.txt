@@ -1,7 +1,0 @@
-Initialize godot-rust (API v4.8.stable.steam, runtime v4.8.stable.official, safeguards balanced)
-Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
-
-WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).
-   at: cleanup (core/object/object.cpp:2609)
-ERROR: 1 resources still in use at exit (run with --verbose for details).
-   at: clear (core/io/resource.cpp:822)
