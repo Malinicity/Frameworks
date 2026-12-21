@@ -26,7 +26,8 @@ struct Heard {
 }
 
 /// Signals of the hero's component and of the conversation that are only counted.
-const HERO: [&str; 29] = [
+const HERO: [&str; 30] = [
+    "ability_actor_info_changed",
     "generic_confirmed",
     "generic_cancelled",
     "ability_spec_changed",

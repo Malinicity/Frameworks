@@ -4685,3 +4685,9 @@ Not done in this entry: item and quest tables compiled from documents, persisten
 - `cargo xtask export --templates target/templates` → see `artifacts/retest/gas-visual/export-final.log`; this is the single closing run the owner asked for, made after the last change to the sample (152 receipts, `ok action_sample_passed` in a window).
 - Last change (`crates/rpg_godot/src/talk/memory.rs`): `set_session_int` declares an unused slot as a number first. Windowed Godot: 152 `ok`, `ok action_sample_passed` (`artifacts/retest/gas-visual/session-window.log`), `cargo lint` clean. The export gate was then run once more on this final state: see `artifacts/retest/gas-visual/export-last.log`.
 - Last receipt added (`cue_timer_ends_only_its_own_playback`, sample code only, no production change): windowed Godot 153 `ok`, `ok action_sample_passed` (`artifacts/retest/gas-visual/timer-window.log`). The export gate was run again on this exact final state: `artifacts/retest/gas-visual/export-end.log`.
+
+### Member by member (2026-12-21, final state)
+
+- Every `#[func]` and `#[signal]` of `rpg_godot` (78) and `gas_godot` (69) is named in the sample game's own sources (`examples/action_sample/src`: `bag`, `journal`, `speech`, `listen`, `nodes`, `extra`, `lib`), checked by a search of each name in those files; the receipts that run them are the `ok` lines of `artifacts/retest/gas-visual/actor-window.log` (154 `ok`, `ok action_sample_passed`, no `FAIL` or `ERROR`).
+- The last member to move into the sample was `ability_actor_info_changed` (`actor_info_was_told_to_change`, which binds the hero's entity to another body through `with_world`).
+- Export gate on this exact final state: `artifacts/retest/gas-visual/export-closed.log`.

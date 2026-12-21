@@ -13,6 +13,7 @@ use gas_core::identity::AttributeId;
 use gas_core::library::Library;
 use gas_core::magnitudes::{AttributeBased, Calculation, Magnitude, Scalable, Shape};
 use gas_core::tags::{Operator, TagDeclarations, TagId, TagQuery, TagQueryExpression, TagTable};
+use gas_core::world::ActorInfo;
 use gas_godot::{AbilitySystemComponent, with_world};
 use godot::classes::Node;
 use godot::prelude::*;
@@ -116,6 +117,8 @@ pub fn conditions(hero: Gd<Node>, ears: &Ears) -> Vec<(&'static str, bool)> {
     let Ok(component) = hero.clone().try_cast::<AbilitySystemComponent>() else {
         return vec![("conditions_found_the_component", false)];
     };
+    let foe = hero.try_get_node_as::<Node>("../../Foe");
+    let body = hero.get_parent();
     let mut object = hero.upcast::<Object>();
     let before = |signal: &str| ears.count(signal);
     let start = (
@@ -157,6 +160,19 @@ pub fn conditions(hero: Gd<Node>, ears: &Ears) -> Vec<(&'static str, bool)> {
     object.call("remove_effect", &[name("ChaseHealth")]);
     object.call("set_base_attribute", &[name("Mana"), 50.0.to_variant()]);
     object.call("apply_effect", &[name("Itself"), 1.0.to_variant()]);
+    let moved =
+        component
+            .bind()
+            .entity()
+            .zip(foe.zip(body))
+            .is_some_and(|(entity, (foe, body))| {
+                let info = ActorInfo::new(
+                    Some(gas_godot::actor(&body)),
+                    Some(gas_godot::actor(&foe)),
+                    None,
+                );
+                with_world(|world| world.bind_actor(entity, info)).is_ok()
+            });
     let decided = component.bind().entity().is_some_and(|entity| {
         with_world(|world| {
             world.confirm(entity);
@@ -198,6 +214,10 @@ pub fn conditions(hero: Gd<Node>, ears: &Ears) -> Vec<(&'static str, bool)> {
         (
             "effect_application_was_refused",
             before("effect_application_refused") > start.6,
+        ),
+        (
+            "actor_info_was_told_to_change",
+            moved && before("ability_actor_info_changed") > 0,
         ),
         (
             "input_was_confirmed_and_cancelled",
