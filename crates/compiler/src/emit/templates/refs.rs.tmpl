@@ -144,22 +144,6 @@ pub fn is_called(reference: impl Reference, name: &str) -> bool {
     matches!(found, Some(Ok(object)) if object.is_class(name))
 }
 
-/// Whether `reference` names an object whose script is the one at `path` or
-/// extends it.
-pub fn follows(reference: impl Reference, path: &str) -> bool {
-    let Some(Ok(object)) = reference.id().map(Gd::<Object>::try_from_instance_id) else {
-        return false;
-    };
-    let mut script = object.get_script();
-    while let Some(held) = script {
-        if held.get_path() == path {
-            return true;
-        }
-        script = held.get_base_script();
-    }
-    false
-}
-
 /// `reference`, when it names no object or one of those `known` answers for.
 pub fn among<R: Reference>(
     reference: R,

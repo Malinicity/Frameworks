@@ -100,7 +100,7 @@ fn is(program: &Program, callee: Callee, function: &Function) -> bool {
 /// Whether an object of `class` is part of what the author works on.
 pub(crate) fn is_kept(class: &NativeClass) -> bool {
     let is = |name: &&str| class.name == **name || class.lineage.iter().any(|held| held == *name);
-    matches!(class.sort, NativeSort::Class) && KEPT.iter().any(is)
+    matches!(class.sort, NativeSort::Class | NativeSort::Script { .. }) && KEPT.iter().any(is)
 }
 
 fn objects(ty: &Ty, held: &mut impl FnMut(Qual) -> bool) -> bool {
@@ -213,7 +213,7 @@ fn changes(program: &Program, what: &Native) -> bool {
     let Some(owner) = program.native(what.owner) else {
         return true;
     };
-    if matches!(what.act, Act::Invoke { .. }) {
+    if matches!(owner.sort, NativeSort::Script { .. }) || matches!(what.act, Act::Invoke { .. }) {
         return true;
     }
     let typed = matches!(what.act, Act::Call { dynamic: false, .. });

@@ -2,8 +2,9 @@
 
 use super::{Outcome, act, add, rename, selected, studio};
 use crate::studio::declare::{Act, ClassChange, NewSymbol};
+use visual::authoring::Refactor;
 use visual::graph::{GraphError, Kind, Listen, SymbolId};
-use visual::semantic::ClassSort;
+use visual::semantic::{ClassSort, Purity};
 
 /// Two open documents: the first declares a class with one member variable,
 /// the second, in front, has imported that class.
@@ -297,5 +298,30 @@ fn a_signal_is_joined_to_a_function_chosen_in_the_inspector() -> Outcome {
             .nodes()
             .any(|held| held.kind() == Kind::Listen(joined))
     );
+    Ok(())
+}
+
+/// A connection runs its function at once, so one that waits is not offered for it.
+#[test]
+fn a_function_that_waits_does_not_answer_a_signal() -> Outcome {
+    let mut studio = studio()?;
+    act(&mut studio, Act::Create(NewSymbol::Class));
+    let class = selected(&studio)?;
+    act(&mut studio, Act::Create(NewSymbol::Signal(Some(class))));
+    let signal = selected(&studio)?;
+    act(&mut studio, Act::Create(NewSymbol::Function));
+    let method = selected(&studio)?;
+    act(&mut studio, Act::Owner(Some(class)));
+    let document = studio.workspace.document().ok_or(GraphError::Unresolved)?;
+    assert!(document.authoring().symbols().answers(signal, method));
+    let waits = Refactor::SetPurity {
+        id: method,
+        purity: Purity::Waits,
+    };
+    act(&mut studio, Act::Function(Box::new(waits)));
+    let document = studio.workspace.document().ok_or(GraphError::Unresolved)?;
+    let symbols = document.authoring().symbols();
+    assert!(symbols.waits(method));
+    assert!(!symbols.answers(signal, method));
     Ok(())
 }

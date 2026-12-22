@@ -116,20 +116,35 @@ fn tree_item(
     .into()
 }
 
+/// How many characters a label and its category may have together to share one line.
+const ONE_LINE: usize = 34;
+
 fn catalog_item(
     label: impl text::IntoFragment<'static>,
     category: impl text::IntoFragment<'static>,
     message: Option<Message>,
 ) -> Element<'static, Message> {
+    let (label, category) = (label.into_fragment(), category.into_fragment());
+    let shared = label.chars().count() + category.chars().count() <= ONE_LINE;
+    // Either way the label takes only the width there is and breaks within it, so that
+    // nothing ever leaves the row.
+    let label = text(label)
+        .size(12)
+        .width(Fill)
+        .wrapping(text::Wrapping::WordOrGlyph);
+    let category = text(category).size(11).color(theme::colors().muted);
+    let said: Element<'static, Message> = if shared {
+        row![label, category]
+            .spacing(7)
+            .align_y(iced::alignment::Vertical::Center)
+            .into()
+    } else {
+        column![label, category].spacing(2).width(Fill).into()
+    };
     button(
-        row![
-            Icon::Graph.view(theme::colors().accent),
-            text(label).size(12),
-            space::horizontal(),
-            text(category).size(11).color(theme::colors().muted),
-        ]
-        .spacing(7)
-        .align_y(iced::alignment::Vertical::Center),
+        row![Icon::Graph.view(theme::colors().accent), said]
+            .spacing(7)
+            .align_y(iced::alignment::Vertical::Center),
     )
     .padding(8)
     .width(Fill)

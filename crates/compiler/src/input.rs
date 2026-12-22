@@ -314,11 +314,17 @@ fn users(document: &Authoring, id: SymbolId) -> Vec<Origin> {
     found
 }
 
+/// A class of a native library of the project is described like a script, but no file
+/// holds it: only one with a file is a script.
+pub(crate) fn is_written_in_script(sort: &NativeSort) -> bool {
+    matches!(sort, NativeSort::Script { path, .. } if !path.is_empty())
+}
+
 /// The classes of scripts `document` relies on, each with where: a node that
 /// uses a member of it, or what states that something is one.
 fn relied(document: &Authoring) -> impl Iterator<Item = (&Native, Origin)> {
     let natives = document.symbols().natives.iter();
-    let scripts = natives.filter(|owner| matches!(owner.sort, NativeSort::Script { .. }));
+    let scripts = natives.filter(|owner| is_written_in_script(&owner.sort));
     scripts.filter_map(|owner| {
         // What is stated of a node is found while the game runs.
         let members = owner.members.iter();

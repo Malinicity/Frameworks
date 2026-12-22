@@ -48,6 +48,10 @@ impl Symbols {
 
     /// Whether `method` takes exactly what `signal` carries.
     pub fn answers(&self, signal: SymbolId, method: SymbolId) -> bool {
+        // A connection runs its function at once.
+        if self.waits(method) {
+            return false;
+        }
         let Some(((_, carried), asked)) = self.carried(signal).zip(self.asked(method)) else {
             return false;
         };

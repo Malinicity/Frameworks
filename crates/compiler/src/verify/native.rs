@@ -1,6 +1,7 @@
 //! A use of a member of the engine: what it is given and what it gives.
 
 use super::{assigned, atom_ty, bad, expect, instance};
+use crate::input::is_written_in_script;
 use crate::ir::{Atom, Function, LocalId, Program, Ty};
 use crate::native::{Act, Native, NativeClass};
 use crate::refusal::Refusal;
@@ -35,10 +36,10 @@ pub(super) fn check(
         }
     );
     match (&owner.sort, receiver) {
-        (NativeSort::Script { .. }, _) => return Err(bad("a member of a script")),
+        (sort, _) if is_written_in_script(sort) => return Err(bad("a member of a script")),
         (NativeSort::Singleton | NativeSort::Utility, None) => {}
         (_, None) if free => {}
-        (NativeSort::Class, Some(atom)) if !free => {
+        (NativeSort::Class | NativeSort::Script { .. }, Some(atom)) if !free => {
             instance(program, function, atom, what.owner)?;
         }
         (NativeSort::Builtin, Some(atom)) if !free => {

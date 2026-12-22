@@ -608,16 +608,18 @@ fn what_the_analysis_warns_of_is_told_with_the_compilation_it_came_with() -> Out
 }
 
 /// A class of a script of the project, as an old catalog or an old document holds it.
-fn scripted() -> Made<Fixture> {
+use visual::semantic::Receiver;
+
+fn scripted(path: &str, receiver: Receiver) -> Made<Fixture> {
     use visual::authoring::{Usage, Use};
     use visual::catalog::{Availability, Catalog, Entry, Form, Owner, Slot, Type};
     use visual::graph::Position;
-    use visual::semantic::{Holding, NativeSort, Passing, Receiver};
+    use visual::semantic::{Holding, NativeSort, Passing};
     let member = Entry {
         name: "strike".into(),
         revision: 1,
         form: Form::Method {
-            receiver: Receiver::Static,
+            receiver,
             overridable: false,
             dynamic: false,
             reads: false,
@@ -634,7 +636,7 @@ fn scripted() -> Made<Fixture> {
         name: "Enemy".into(),
         sort: NativeSort::Script {
             uid: "uid://enemy".into(),
-            path: "res://enemy.gd".into(),
+            path: path.into(),
             engine: "Node".into(),
         },
         holding: Holding::Identity,
@@ -672,9 +674,19 @@ fn scripted() -> Made<Fixture> {
 
 #[test]
 fn a_class_written_in_a_script_is_refused_at_the_node_that_uses_it() -> Outcome {
-    let fixture = scripted()?;
+    let fixture = scripted("res://enemy.gd", Receiver::Static)?;
     let (id, origin) = refused(&fixture)?;
     assert_eq!(id, "FC0034");
     assert!(origin.is_some());
+    Ok(())
+}
+
+/// A class of a native library of the project is described like a script, with no file.
+#[test]
+fn a_class_of_an_extension_of_the_project_is_not_taken_for_a_script() -> Outcome {
+    let fixture = scripted("", Receiver::Instance)?;
+    let (id, _) = refused(&fixture)?;
+    // Only the target the node was not given is missing.
+    assert_eq!(id, "FW0031");
     Ok(())
 }

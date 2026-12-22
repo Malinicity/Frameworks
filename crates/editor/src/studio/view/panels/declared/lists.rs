@@ -169,6 +169,7 @@ impl Studio {
                 }
                 for item in symbols.natives.iter().filter(|held| is_object(held)) {
                     let sort = match item.sort {
+                        NativeSort::Script { ref path, .. } if path.is_empty() => "  · extension",
                         NativeSort::Script { .. } => "  · script",
                         _ => "  · engine",
                     };
