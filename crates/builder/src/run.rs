@@ -3,7 +3,7 @@
 
 use crate::report::Report;
 use std::io::{self, BufRead, BufReader, Read};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::thread;
@@ -114,7 +114,11 @@ fn stop(child: &mut Child) -> io::Result<()> {
 
 /// Wait for `child`, looking at `cancel` and the clock between short waits.
 /// It is killed and reaped before this returns an error.
-fn supervise(child: &mut Child, cancel: &AtomicBool, limit: Duration) -> Result<bool, Failure> {
+fn supervise(
+    child: &mut Child,
+    cancel: &AtomicBool,
+    limit: Duration,
+) -> Result<ExitStatus, Failure> {
     let started = Instant::now();
     loop {
         if cancel.load(Ordering::Acquire) {
@@ -126,7 +130,7 @@ fn supervise(child: &mut Child, cancel: &AtomicBool, limit: Duration) -> Result<
             return Err(io::Error::new(io::ErrorKind::TimedOut, "a process took too long").into());
         }
         match child.try_wait()? {
-            Some(status) => return Ok(status.success()),
+            Some(status) => return Ok(status),
             None => thread::sleep(Duration::from_millis(20)),
         }
     }
@@ -174,7 +178,7 @@ pub fn run(mut command: Command, cancel: &AtomicBool) -> Result<Output, Failure>
     let errors = thread::spawn(move || drain(stderr, STDERR));
     // A stopped or overdue process is told at once: its streams are not waited
     // for, because what it started may still hold them.
-    let exited = supervise(&mut child, cancel, BUILD)?;
+    let exited = supervise(&mut child, cancel, BUILD)?.success();
     let report = joined(report);
     let stderr = joined(errors);
     Ok(Output {
@@ -196,6 +200,9 @@ pub(crate) fn tail(text: &str) -> String {
 /// What a tool answered: whether it exited successfully and both streams.
 pub struct Answer {
     pub success: bool,
+    /// What the tool exited with, when the system says; it tells a crash from a
+    /// refusal.
+    pub code: Option<i32>,
     pub stdout: String,
     pub stderr: String,
 }
@@ -217,11 +224,12 @@ pub fn capture(
         .ok_or_else(|| io::Error::other("no stderr"))?;
     let answer = thread::spawn(move || drain(stdout, STDERR));
     let errors = thread::spawn(move || drain(stderr, STDERR));
-    let success = supervise(&mut child, cancel, limit)?;
+    let status = supervise(&mut child, cancel, limit)?;
     let answer = joined(answer);
     let errors = joined(errors);
     Ok(Answer {
-        success,
+        success: status.success(),
+        code: status.code(),
         stdout: answer?,
         stderr: errors?,
     })
@@ -245,10 +253,10 @@ pub fn capture_raw(
         .ok_or_else(|| io::Error::other("no stderr"))?;
     let answer = thread::spawn(move || keep(stdout, STDERR));
     let errors = thread::spawn(move || drain(stderr, STDERR));
-    let success = supervise(&mut child, cancel, limit)?;
+    let status = supervise(&mut child, cancel, limit)?;
     let answer = joined(answer);
     joined(errors)?;
-    Ok((success, answer?.0))
+    Ok((status.success(), answer?.0))
 }
 
 /// The lines of one stream, sent as they are written; a line longer than

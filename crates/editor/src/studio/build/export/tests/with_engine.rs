@@ -14,6 +14,18 @@ use std::path::{Path, PathBuf};
 const SETTINGS: &str = "config_version=5\n\n[application]\nconfig/name=\"Graphless\"\nrun/main_scene=\"res://main.tscn\"\n";
 const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node\"]\n";
 const EXTENSION: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = \"4.8\"\n\n[libraries]\nwindows.release.x86_64 = \"res://bin/mine.dll\"\n";
+/// The engine copied into `folder` as a self-contained installation. Godot
+/// keeps one documentation cache per installation, and crashes on leaving when
+/// another test's engine is writing the one it reads.
+fn own_engine(folder: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let shared = std::env::var_os("GDRUST_GODOT_BIN").ok_or("GDRUST_GODOT_BIN is not set")?;
+    let engine = folder.join("godot.exe");
+    fs::create_dir_all(folder)?;
+    fs::copy(shared, &engine)?;
+    fs::write(folder.join("._sc_"), "")?;
+    Ok(engine)
+}
+
 /// The export checks that this is what the game holds; nothing loads it here.
 const LIBRARY: &str = "built by the author";
 const PRESET: &str = include_str!("../../../../../../builder/tests/export/export_presets.cfg");
@@ -67,6 +79,7 @@ fn a_project_without_documents_exports_the_libraries_it_declares() -> Outcome {
     // The project file alone starts nothing.
     assert!(!studio.build.building() && !studio.run.waiting() && !studio.run.active());
 
+    studio.prefs.engine = Some(own_engine(&root.join("engine"))?);
     say(&mut studio, Event::Ask(Profile::Release));
     let program = out.join("game.exe").to_string_lossy().into_owned();
     say(&mut studio, Event::Output(program));

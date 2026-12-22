@@ -340,8 +340,14 @@ pub fn export_checked(
     let mut files = Vec::new();
     listed(&staged.path, Path::new(""), &mut files)?;
     if !answer.success || !files.iter().any(|file| file.as_os_str() == name) {
+        // A crash says nothing on its streams: the exit code is what tells it.
+        let code = answer
+            .code
+            .map_or_else(|| String::from("unknown"), |code| code.to_string());
         return Err(refused(&[
-            "Godot could not export the project:\n",
+            "Godot could not export the project (exit code ",
+            &code,
+            "):\n",
             last_words(&said),
         ]));
     }

@@ -69,6 +69,7 @@ fn an_extension_that_did_not_load_is_a_failure_though_the_engine_ends_well() {
     let files = ["addons/a/a.gdextension", "addons/a/a.dll"];
     let answer = |stdout: &str, stderr: &str| Answer {
         success: true,
+        code: Some(0),
         stdout: stdout.to_owned(),
         stderr: stderr.to_owned(),
     };
