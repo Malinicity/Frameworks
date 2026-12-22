@@ -4,7 +4,7 @@
 //!
 //! `cargo test --release --locked -p editor edit_compile_play -- --ignored --nocapture`
 //!
-//! Release is how the application is shipped. The game's profile is by item.
+//! As shipped, with `frameworks_development.dll` beside the test binary.
 //!
 //! `FRAMEWORKS_ITERATION` holds `size:profile:samples` items separated by
 //! commas; without it, the exploratory baseline is taken. What differs from the
