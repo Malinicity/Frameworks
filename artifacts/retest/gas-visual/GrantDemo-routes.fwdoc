@@ -1,0 +1,522 @@
+frameworks-document 8
+catalog core 1
+document 39187288ef13ffff217657017cc27abc
+graphs next=7
+symbols next=100
+function 3 graph=1 owner=0 overrides=2
+end function
+function 38 graph=2 owner=0
+input 39 "notice" object=31 none
+input 40 "failure_tag" name ""
+end function
+function 54 graph=3 owner=0
+end function
+function 55 graph=4 owner=0
+end function
+function 56 graph=5 owner=0
+input 57 "notice" object=31 none
+end function
+function 90 graph=6 owner=0
+end function
+class 0 "GrantDemo" base=1
+native 1 class "Node"
+ancestor "Object"
+function 2 revision=10794396973797252549 virtual "_ready"
+end function
+function 6 revision=16982952530072454995 pure "get_node_or_null"
+input 4 4 "path" path ""
+output 5 5 "result" object=1 none
+end function
+end native
+native 7 script "AbilitySystemComponent" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 11 revision=9243401702122491582 "grant_ability_ref"
+input 9 9 "name" name ""
+output 10 10 "result" object=8 none
+end function
+function 15 revision=4105427612764234607 "set_base_attribute"
+input 12 12 "name" name ""
+input 13 13 "value" f64 0
+output 14 14 "result" bool false
+end function
+function 20 revision=15626729311242583085 "activate_grant_on"
+input 16 16 "grant" object=8 none
+input 17 17 "event" name ""
+input 18 18 "target" object=7 none
+output 19 19 "result" bool false
+end function
+function 23 revision=14240741352607628751 "remove_grant"
+input 21 21 "grant" object=8 none
+output 22 22 "result" bool false
+end function
+function 26 revision=8337334858242782025 "ability_grants"
+input 24 24 "name" name ""
+output 25 25 "result" list:object=8 [ ]
+end function
+function 28 revision=14625238565780405224 "confirm_input"
+output 27 27 "result" bool false
+end function
+function 30 revision=16910924680421423449 "cancel_input"
+output 29 29 "result" bool false
+end function
+signal 34 revision=12192918776974428040 "ability_activation_failed_with_tag"
+input 32 32 "notice" object=31 none
+input 33 33 "failure_tag" name ""
+end signal
+function 41 revision=1 "bind_grant_input"
+input 42 42 "grant" object=8 none
+input 43 43 "input" i64 0
+input 44 44 "exclusive" bool false
+output 45 45 "result" bool false
+end function
+signal 46 revision=1 "generic_confirmed"
+end signal
+signal 47 revision=1 "generic_cancelled"
+end signal
+signal 48 revision=1 "ability_activated"
+input 49 49 "notice" object=31 none
+end signal
+end native
+native 8 script counted "GasGrant" "" "" "RefCounted"
+ancestor "RefCounted"
+ancestor "Object"
+function 50 revision=1 pure "number"
+output 51 51 "result" i64 0
+end function
+end native
+native 31 script counted "GasNotice" "" "" "RefCounted"
+ancestor "RefCounted"
+ancestor "Object"
+function 52 revision=1 pure "grant_ref"
+output 53 53 "result" object=8 none
+end function
+end native
+native 35 utility "@GlobalScope"
+function 37 revision=2354507133471251361 static dynamic "prints"
+input 36 36 "arg1" string "" variant
+end function
+end native
+native 60 script "ItemBag" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 61 revision=1 "add_item"
+input 62 62 "name" name ""
+input 63 63 "count" i64 0
+output 64 64 "result" bool false
+end function
+function 65 revision=1 pure "count_of"
+input 66 66 "name" name ""
+output 67 67 "result" i64 0
+end function
+function 68 revision=1 pure "find_item"
+input 69 69 "name" name ""
+output 70 70 "result" i64 0
+end function
+function 71 revision=1 "transfer_item"
+input 72 72 "index" i64 0
+input 73 73 "other" object=60 none
+output 74 74 "result" bool false
+end function
+signal 75 revision=1 "items_changed"
+end signal
+end native
+native 80 script "QuestJournal" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 81 revision=1 "accept_quest"
+input 82 82 "name" name ""
+output 83 83 "result" bool false
+end function
+function 84 revision=1 pure "get_level"
+input 85 85 "name" name ""
+output 86 86 "result" i64 0
+end function
+function 87 revision=1 pure "quest_progress"
+input 88 88 "name" name ""
+input 89 89 "objective" i64 0
+output 91 91 "result" i64 0
+end function
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 1 "GrantDemo._ready"
+counters nodes=100 edges=200 frames=0
+node 0 entry=3 character
+node 1 call=6 character with p4  path "Hero/AbilitySystemComponent"
+node 2 call=11 character with p9  name "Mend"
+node 3 cast:1:7 character
+node 4 call=15 character with p12  name "Mana" with p13  f64 50
+node 5 call=20 character with p17  name "Event.Strike"
+node 6 call=23 character
+node 7 call=26 character with p24  name "Mend"
+node 8 call=28 character
+node 9 call=30 character
+node 11 print character with message  string "GRANT_DEMO_DONE"
+node 12 length:list:object=8 character
+node 13 call=37 character
+node 14 call=6 character with p4  path "Foe/AbilitySystemComponent"
+node 15 cast:1:7 character
+node 16 call=11 character with p9  name "Mend"
+node 17 call=23 character
+node 18 call=20 character with p17  name "Event.Strike"
+node 19 print character with message  string "GRANT_DEMO_DONE"
+node 20 print character with message  string "GRANT_DEMO_DONE"
+node 21 print character with message  string "GRANT_DEMO_DONE"
+node 22 show:bool character
+node 23 show:bool character
+node 24 show:bool character
+node 25 show:i64 character
+node 27 connect=34:38 character
+node 28 connect=46:54 character
+node 29 connect=47:55 character
+node 30 connect=48:56 character
+node 31 call=50 character
+node 32 print character with message  string ""
+node 33 show:i64 character
+node 34 call=50 character
+node 35 print character with message  string ""
+node 36 show:i64 character
+node 37 show:bool character
+node 38 call=41 character with p43  i64 1 with p44  bool true
+node 39 print character with message  string ""
+node 40 print character with message  string ""
+node 41 show:bool character
+node 42 call=20 character with p17  name "Event.Strike"
+node 43 print character with message  string ""
+node 44 show:bool character
+node 45 call=20 character with p17  name "Event.Strike"
+node 46 print character with message  string ""
+node 47 show:bool character
+node 48 call=6 character with p4  path "Hero/Bag"
+node 49 cast:1:60 character
+node 50 call=6 character with p4  path "Foe/Chest"
+node 51 cast:1:60 character
+node 52 call=6 character with p4  path "Hero/Journal"
+node 53 cast:1:80 character
+node 54 connect=75:90 character
+node 55 call=81 character with p82  name "gather_herbs"
+node 56 call=61 character with p62  name "herb" with p63  i64 3
+node 57 call=84 character with p85  name "herbs"
+node 58 show:i64 character
+node 59 print character with message  string ""
+node 60 call=68 character with p69  name "herb"
+node 61 call=71 character
+node 62 show:bool character
+node 63 print character with message  string ""
+node 64 call=84 character with p85  name "herbs"
+node 65 show:i64 character
+node 66 print character with message  string ""
+node 67 call=87 character with p88  name "gather_herbs" with p89  i64 0
+node 68 show:i64 character
+node 69 print character with message  string ""
+node 70 call=61 character with p62  name "herb" with p63  i64 2
+node 71 call=68 character with p69  name "herb"
+node 72 call=71 character
+node 73 show:bool character
+node 74 print character with message  string ""
+node 75 call=65 character with p66  name "herb"
+node 76 show:i64 character
+node 77 print character with message  string ""
+node 78 call=84 character with p85  name "herbs"
+node 79 show:i64 character
+node 80 print character with message  string ""
+edge 1 0.next -> 3.enter
+edge 2 1.p5 -> 3.value
+edge 6 4.next -> 2.enter
+edge 8 3.result -> 4.target
+edge 9 3.result -> 2.target
+edge 11 3.result -> 5.target
+edge 13 8.next -> 9.enter
+edge 17 7.p25 -> 12.value
+edge 18 3.result -> 8.target
+edge 19 3.result -> 9.target
+edge 21 3.result -> 6.target
+edge 22 3.result -> 7.target
+edge 23 3.next -> 15.enter
+edge 25 2.next -> 16.enter
+edge 27 5.next -> 13.enter
+edge 28 13.next -> 18.enter
+edge 30 9.next -> 17.enter
+edge 31 17.next -> 20.enter
+edge 32 20.next -> 6.enter
+edge 33 6.next -> 19.enter
+edge 34 19.next -> 7.enter
+edge 35 7.next -> 21.enter
+edge 37 15.result -> 17.target
+edge 40 16.p10 -> 17.p21
+edge 41 16.p10 -> 6.p21
+edge 42 3.result -> 16.target
+edge 43 3.result -> 18.target
+edge 44 5.p19 -> 22.value
+edge 45 22.result -> 13.p36
+edge 46 17.p22 -> 23.value
+edge 47 23.result -> 20.message
+edge 48 6.p22 -> 24.value
+edge 49 24.result -> 19.message
+edge 50 12.result -> 25.value
+edge 51 25.result -> 21.message
+edge 53 14.p5 -> 15.value
+edge 54 15.result -> 5.p18
+edge 55 3.result -> 27.target
+edge 57 15.next -> 27.enter
+edge 58 27.next -> 28.enter
+edge 59 28.next -> 29.enter
+edge 60 29.next -> 30.enter
+edge 61 30.next -> 4.enter
+edge 62 3.result -> 28.target
+edge 63 3.result -> 29.target
+edge 64 3.result -> 30.target
+edge 65 16.next -> 32.enter
+edge 66 2.p10 -> 31.target
+edge 67 31.p51 -> 33.value
+edge 68 33.result -> 32.message
+edge 69 32.next -> 35.enter
+edge 70 16.p10 -> 34.target
+edge 71 34.p51 -> 36.value
+edge 72 36.result -> 35.message
+edge 73 35.next -> 38.enter
+edge 74 3.result -> 38.target
+edge 75 2.p10 -> 38.p42
+edge 76 38.next -> 39.enter
+edge 77 38.p45 -> 37.value
+edge 78 37.result -> 39.message
+edge 79 39.next -> 5.enter
+edge 80 16.p10 -> 5.p16
+edge 81 2.p10 -> 18.p16
+edge 82 3.result -> 18.p18
+edge 83 18.next -> 40.enter
+edge 84 18.p19 -> 41.value
+edge 85 41.result -> 40.message
+edge 86 40.next -> 8.enter
+edge 87 21.next -> 42.enter
+edge 88 3.result -> 42.target
+edge 89 2.p10 -> 42.p16
+edge 90 3.result -> 42.p18
+edge 91 42.next -> 43.enter
+edge 92 42.p19 -> 44.value
+edge 93 44.result -> 43.message
+edge 94 43.next -> 45.enter
+edge 95 3.result -> 45.target
+edge 96 16.p10 -> 45.p16
+edge 97 3.result -> 45.p18
+edge 98 45.next -> 46.enter
+edge 99 45.p19 -> 47.value
+edge 100 47.result -> 46.message
+edge 101 46.next -> 49.enter
+edge 102 48.p5 -> 49.value
+edge 103 49.next -> 51.enter
+edge 104 50.p5 -> 51.value
+edge 105 51.next -> 53.enter
+edge 106 52.p5 -> 53.value
+edge 107 53.next -> 54.enter
+edge 108 49.result -> 54.target
+edge 109 54.next -> 55.enter
+edge 110 53.result -> 55.target
+edge 111 55.next -> 56.enter
+edge 112 49.result -> 56.target
+edge 113 56.next -> 59.enter
+edge 114 53.result -> 57.target
+edge 115 57.p86 -> 58.value
+edge 116 58.result -> 59.message
+edge 117 59.next -> 61.enter
+edge 118 49.result -> 60.target
+edge 119 49.result -> 61.target
+edge 120 60.p70 -> 61.p72
+edge 121 51.result -> 61.p73
+edge 122 61.next -> 63.enter
+edge 123 61.p74 -> 62.value
+edge 124 62.result -> 63.message
+edge 125 63.next -> 66.enter
+edge 126 53.result -> 64.target
+edge 127 64.p86 -> 65.value
+edge 128 65.result -> 66.message
+edge 129 66.next -> 69.enter
+edge 130 53.result -> 67.target
+edge 131 67.p91 -> 68.value
+edge 132 68.result -> 69.message
+edge 133 69.next -> 70.enter
+edge 134 49.result -> 70.target
+edge 135 70.next -> 72.enter
+edge 136 49.result -> 71.target
+edge 137 49.result -> 72.target
+edge 138 71.p70 -> 72.p72
+edge 139 49.result -> 72.p73
+edge 140 72.next -> 74.enter
+edge 141 72.p74 -> 73.value
+edge 142 73.result -> 74.message
+edge 143 74.next -> 77.enter
+edge 144 49.result -> 75.target
+edge 145 75.p67 -> 76.value
+edge 146 76.result -> 77.message
+edge 147 77.next -> 80.enter
+edge 148 53.result -> 78.target
+edge 149 78.p86 -> 79.value
+edge 150 79.result -> 80.message
+edge 151 80.next -> 11.enter
+layout
+place 0 -3700 260
+place 1 -3700 361
+place 2 -2125 260
+place 3 -3374 260
+place 4 -2450 260
+place 5 -1452 260
+place 6 616 260
+place 7 1162 260
+place 8 -546 260
+place 9 -238 260
+place 11 -2260 1200
+place 12 1488 386
+place 13 -1144 260
+place 14 -2900 660
+place 15 -3066 260
+place 16 -1788 260
+place 17 70 260
+place 18 -854 260
+place 19 924 260
+place 20 378 260
+place 21 1488 260
+place 22 -1640 640
+place 23 -1020 660
+place 24 220 640
+place 25 -3360 640
+place 27 -2758 260
+place 28 -2650 100
+place 29 -2550 100
+place 30 -2450 100
+place 31 -1900 500
+place 32 -1900 100
+place 33 -1850 500
+place 34 -1700 500
+place 35 -1700 100
+place 36 -1650 500
+place 37 -1500 500
+place 38 -1550 100
+place 39 -1500 100
+place 40 -700 100
+place 41 -700 500
+place 42 1700 260
+place 43 1900 260
+place 44 1900 500
+place 45 2100 260
+place 46 2300 260
+place 47 2300 500
+place 48 -3700 900
+place 49 -3400 900
+place 50 -3700 1000
+place 51 -3100 900
+place 52 -3700 1100
+place 53 -2800 900
+place 54 -2500 900
+place 55 -2200 900
+place 56 -1900 900
+place 57 -1900 1100
+place 58 -1800 1100
+place 59 -1600 900
+place 60 -1500 1100
+place 61 -1300 900
+place 62 -1200 1100
+place 63 -1000 900
+place 64 -900 1100
+place 65 -800 1100
+place 66 -700 900
+place 67 -600 1100
+place 68 -500 1100
+place 69 -400 900
+place 70 -100 900
+place 71 0 1100
+place 72 200 900
+place 73 300 1100
+place 74 500 900
+place 75 600 1100
+place 76 700 1100
+place 77 800 900
+place 78 900 1100
+place 79 1000 1100
+place 80 1100 900
+end graph
+graph 2 "GrantDemo.on_failed"
+counters nodes=4 edges=3 frames=0
+node 0 entry=38 character
+node 2 show:name character
+node 3 print character
+edge 1 0.next -> 3.enter
+edge 2 0.p40 -> 2.value
+edge 3 2.result -> 3.message
+layout
+place 0 80 120
+place 2 380 240
+place 3 740 140
+end graph
+graph 3 "GrantDemo.on_confirmed"
+counters nodes=2 edges=1 frames=0
+node 0 entry=54 character
+node 1 print character with message  string "CONFIRMED"
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 380 120
+end graph
+graph 4 "GrantDemo.on_cancelled"
+counters nodes=2 edges=1 frames=0
+node 0 entry=55 character
+node 1 print character with message  string "CANCELLED"
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 380 120
+end graph
+graph 5 "GrantDemo.on_activated"
+counters nodes=8 edges=10 frames=0
+node 0 entry=56 character
+node 1 call=52 character
+node 2 call=50 character
+node 3 show:i64 character
+node 4 print character with message  string ""
+node 5 call=6 character with p4  path "Hero/AbilitySystemComponent"
+node 6 cast:1:7 character
+node 7 call=28 character
+edge 1 0.p57 -> 1.target
+edge 2 1.p53 -> 2.target
+edge 3 2.p51 -> 3.value
+edge 4 3.result -> 4.message
+edge 5 0.next -> 4.enter
+edge 6 4.next -> 6.enter
+edge 7 5.p5 -> 6.value
+edge 8 6.next -> 7.enter
+edge 9 6.result -> 7.target
+layout
+place 0 80 120
+place 1 300 240
+place 2 500 240
+place 3 700 240
+place 4 900 120
+place 5 900 300
+place 6 1100 120
+place 7 1300 120
+end graph
+graph 6 "GrantDemo.on_items"
+counters nodes=8 edges=7 frames=0
+node 0 entry=90 character
+node 1 call=6 character with p4  path "Hero/Bag"
+node 2 cast:1:60 character
+node 3 call=65 character with p66  name "herb"
+node 4 show:i64 character
+node 5 print character with message  string ""
+edge 1 0.next -> 2.enter
+edge 2 1.p5 -> 2.value
+edge 3 2.result -> 3.target
+edge 4 3.p67 -> 4.value
+edge 5 4.result -> 5.message
+edge 6 2.next -> 5.enter
+layout
+place 0 80 120
+place 1 300 240
+place 2 500 120
+place 3 700 240
+place 4 900 240
+place 5 1100 120
+end graph
+end document

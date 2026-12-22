@@ -13,13 +13,12 @@ mod notes;
 mod project;
 mod types;
 
-pub use extensions::libraries;
 pub use project::{ProjectClasses, refresh_classes, stored_classes};
 
 use crate::environment::{Engine, Private, last_words};
 use crate::json;
 use crate::paths;
-use crate::run::{Failure, capture};
+use crate::run::{Answer, Failure, capture};
 use crate::store::StoreError;
 use notes::Notes;
 use std::fs;
@@ -106,12 +105,12 @@ fn ask(
     dir: &Path,
     args: &[&str],
     cancel: &AtomicBool,
-) -> Result<String, StoreError> {
+) -> Result<Answer, StoreError> {
     let mut command = Command::new(&engine.path);
     command.current_dir(dir).arg("--headless").args(args);
     let answer = capture(command, cancel, PATIENCE)?;
     if answer.success {
-        Ok(answer.stderr)
+        Ok(answer)
     } else {
         Err(StoreError::Rejected(last_words(&answer.stderr).to_owned()))
     }
@@ -131,7 +130,7 @@ pub fn refresh(
     let said = ask(&engine, dir, &["--dump-extension-api-with-docs"], cancel)?;
     let path = dir.join(DUMP);
     if !path.is_file() {
-        return Err(StoreError::Rejected(last_words(&said).to_owned()));
+        return Err(StoreError::Rejected(last_words(&said.stderr).to_owned()));
     }
     let reference = dir.join("reference");
     fs::create_dir_all(&reference)?;

@@ -24,6 +24,12 @@ pub enum Target {
         document: u128,
         symbol: SymbolId,
     },
+    /// A beat of a dialogue, by its place when the line was said.
+    Beat {
+        document: u128,
+        symbol: SymbolId,
+        beat: u32,
+    },
     Graph {
         document: u128,
         graph: GraphId,
@@ -73,6 +79,18 @@ impl Target {
         }
     }
 
+    /// The same, at beat `beat` when it leads to a dialogue.
+    pub(super) const fn at_beat(self, beat: u32) -> Self {
+        match self {
+            Self::Declaration { document, symbol } => Self::Beat {
+                document,
+                symbol,
+                beat,
+            },
+            other => other,
+        }
+    }
+
     /// The node or the declaration it leads to, as the compiler names it.
     pub(super) fn origin(self) -> Option<Origin> {
         match self {
@@ -81,9 +99,10 @@ impl Target {
                 graph,
                 node,
             } => Some(Origin::node(DocumentId::new(document), graph, node, &[])),
-            Self::Declaration { document, symbol } => {
-                Some(Origin::declaration(DocumentId::new(document), symbol))
-            }
+            Self::Declaration { document, symbol }
+            | Self::Beat {
+                document, symbol, ..
+            } => Some(Origin::declaration(DocumentId::new(document), symbol)),
             Self::Graph { .. } => None,
         }
     }
@@ -92,6 +111,7 @@ impl Target {
         match self {
             Self::Node { document, .. }
             | Self::Declaration { document, .. }
+            | Self::Beat { document, .. }
             | Self::Graph { document, .. } => document,
         }
     }
@@ -142,6 +162,10 @@ impl Studio {
             }
             Target::Declaration { symbol, .. } => {
                 self.update(Message::Declare(Act::Select(symbol)))
+            }
+            Target::Beat { symbol, beat, .. } => {
+                let shown = self.update(Message::Declare(Act::Select(symbol)));
+                Task::batch([shown, self.show_beat(beat)])
             }
         }
     }

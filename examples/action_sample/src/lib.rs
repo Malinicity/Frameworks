@@ -217,9 +217,11 @@ impl ActionSample {
         let hero_node = hero.clone();
         let mut receipts = nodes::component(hero.clone(), foe, &ears);
         receipts.extend(nodes::refusal(talk.clone(), hero, &ears));
-        receipts.extend(nodes::presentation());
+        receipts.extend(nodes::presentation(&ears));
+        receipts.extend(nodes::produced(hero_node.clone()));
         receipts.extend(nodes::memory(talk, bag));
         receipts.extend(extra::conditions(hero_node, &ears));
+        ears.tell();
         self.ears = Some(ears);
         for (name, holds) in receipts {
             self.note(name, holds);

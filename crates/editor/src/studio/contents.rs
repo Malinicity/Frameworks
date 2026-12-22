@@ -12,7 +12,7 @@ mod tests;
 pub use rows::{Msg as RowMsg, Part as RowPart};
 pub use sheet::{Sheet, read};
 pub use strip::{Bend, Move, Msg as TimeMsg, Part as TimePart, State as Strip, lane, moved};
-pub use talk::{Msg as TalkMsg, State as Talk};
+pub use talk::{BEATS_ID, Msg as TalkMsg, State as Talk};
 
 use super::{DockTab, Message, Studio};
 use iced::Task;

@@ -361,7 +361,7 @@ fn says(line: &str, name: &str) -> bool {
 }
 
 /// The lines of `text` that name something gone.
-fn mentions(file: &str, text: &str, names: &[&str], out: &mut Vec<String>) {
+pub(super) fn mentions(file: &str, text: &str, names: &[&str], out: &mut Vec<String>) {
     for (at, line) in text.lines().enumerate() {
         let named = names.iter().find(|name| says(line, name));
         if let Some(name) = named {

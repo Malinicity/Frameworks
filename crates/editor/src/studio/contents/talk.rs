@@ -1,7 +1,9 @@
 //! The beats of a dialogue. Each change is one refactor of the whole dialogue,
 //! so each is one step of history.
 
-use crate::studio::Studio;
+use crate::studio::{DockTab, Message, Studio};
+use iced::Task;
+use iced::widget::{operation, scrollable::RelativeOffset};
 use visual::semantic::{Held, Part};
 
 #[derive(Clone, Debug)]
@@ -19,9 +21,14 @@ pub enum Msg {
     RemoveAnswer(usize, usize),
 }
 
+/// The scroll of the beats.
+pub const BEATS_ID: &str = "dialogue-beats";
+
 #[derive(Default)]
 pub struct State {
     pub typed: Option<(usize, Part, String)>,
+    /// The beat a line of output led to.
+    pub shown: Option<usize>,
 }
 
 impl State {
@@ -37,6 +44,22 @@ impl State {
 const NO_BEAT: &str = "That beat is gone";
 
 impl Studio {
+    /// Show the beat at `at` of the dialogue that is selected, when it is still there.
+    pub(in crate::studio) fn show_beat(&mut self, at: u32) -> Task<Message> {
+        let held = self.content().and_then(|held| held.dialogue());
+        let beats = held.map_or(0, |held| held.beats.len());
+        let at = usize::try_from(at).ok().filter(|at| *at < beats);
+        self.contents.talk.shown = at;
+        let Some(at) = at else {
+            self.status = NO_BEAT;
+            return Task::none();
+        };
+        self.dock = DockTab::Dialogue;
+        self.diagnostics = true;
+        let y = at as f32 / beats.saturating_sub(1).max(1) as f32;
+        operation::snap_to(BEATS_ID, RelativeOffset { x: 0.0, y })
+    }
+
     fn alter_beat(
         &mut self,
         status: &'static str,
@@ -72,6 +95,7 @@ impl Studio {
                 });
                 if removed {
                     self.contents.talk.typed = None;
+                    self.contents.talk.shown = None;
                 }
             }
             Msg::Type(at, part, text) => self.contents.talk.typed = Some((at, part, text)),

@@ -91,14 +91,14 @@ impl AbilitySystemComponent {
     }
 
     #[func]
-    pub fn add_loose_tag(&mut self, tag: StringName) -> bool {
+    pub fn add_loose_tag(&self, tag: StringName) -> bool {
         on_entity(self, |world, _, entity| {
             tag_of(world, &tag).is_some_and(|id| changed(world.add_tag(entity, id)))
         })
     }
 
     #[func]
-    pub fn remove_loose_tag(&mut self, tag: StringName) -> bool {
+    pub fn remove_loose_tag(&self, tag: StringName) -> bool {
         on_entity(self, |world, _, entity| {
             tag_of(world, &tag).is_some_and(|id| changed(world.remove_tag(entity, id)))
         })
@@ -117,7 +117,7 @@ impl AbilitySystemComponent {
     }
 
     #[func]
-    pub fn set_base_attribute(&mut self, name: StringName, value: f64) -> bool {
+    pub fn set_base_attribute(&self, name: StringName, value: f64) -> bool {
         on_entity(self, |world, library, entity| {
             let Some(id) = library.attribute_id(&name.to_string()) else {
                 report(&["GAS_Core: no attribute is named ", &name.to_string()]);
@@ -129,7 +129,7 @@ impl AbilitySystemComponent {
 
     /// Applies an effect of the library to this entity, as its own source.
     #[func]
-    pub fn apply_effect(&mut self, name: StringName, level: f64) -> bool {
+    pub fn apply_effect(&self, name: StringName, level: f64) -> bool {
         on_entity(self, |world, library, entity| {
             apply(world, library, entity, entity, (&name.to_string(), level))
         })
@@ -138,7 +138,7 @@ impl AbilitySystemComponent {
     /// Applies an effect of the library to another entity, with this one as its source.
     #[func]
     pub fn apply_effect_to(
-        &mut self,
+        &self,
         target: Gd<AbilitySystemComponent>,
         name: StringName,
         level: f64,
@@ -160,7 +160,7 @@ impl AbilitySystemComponent {
 
     /// Removes every active effect made from the definition; how many went.
     #[func]
-    pub fn remove_effect(&mut self, name: StringName) -> i64 {
+    pub fn remove_effect(&self, name: StringName) -> i64 {
         let mut removed = 0;
         on_entity(self, |world, library, entity| {
             let Some(definition) = library.find_effect(&name.to_string()) else {
@@ -203,12 +203,12 @@ impl AbilitySystemComponent {
 
     /// Grants an ability of the library, under the name of this node as its source.
     #[func]
-    pub fn grant_ability(&mut self, name: StringName) -> bool {
+    pub fn grant_ability(&self, name: StringName) -> bool {
         self.grant_handle(&name).is_some()
     }
 
     #[func]
-    pub fn remove_ability(&mut self, name: StringName) -> bool {
+    pub fn remove_ability(&self, name: StringName) -> bool {
         self.with_ability(&name, |world, handle| {
             world
                 .remove_ability(handle, RemovalPolicy::AfterActiveEnd)
@@ -223,7 +223,7 @@ impl AbilitySystemComponent {
 
     /// Asks the granted ability to activate; the world may refuse for a cost, a cooldown or a tag.
     #[func]
-    pub fn try_activate_ability(&mut self, name: StringName) -> bool {
+    pub fn try_activate_ability(&self, name: StringName) -> bool {
         self.with_ability(&name, |world, handle| {
             world
                 .try_activate(handle, ActivationContext::default())
@@ -232,7 +232,7 @@ impl AbilitySystemComponent {
     }
 
     #[func]
-    pub fn cancel_all_abilities(&mut self) -> bool {
+    pub fn cancel_all_abilities(&self) -> bool {
         on_entity(self, |world, _, entity| {
             world.cancel_all_abilities(entity);
             true
@@ -241,7 +241,7 @@ impl AbilitySystemComponent {
 
     /// Tells this entity that something happened, and starts what listens for it.
     #[func]
-    pub fn send_gameplay_event(&mut self, tag: StringName, magnitude: f64) -> bool {
+    pub fn send_gameplay_event(&self, tag: StringName, magnitude: f64) -> bool {
         on_entity(self, |world, _, entity| {
             let Some(id) = tag_of(world, &tag) else {
                 return false;
@@ -255,7 +255,7 @@ impl AbilitySystemComponent {
 
     /// Plays a cue of the game on this entity.
     #[func]
-    pub fn execute_gameplay_cue(&mut self, tag: StringName) -> bool {
+    pub fn execute_gameplay_cue(&self, tag: StringName) -> bool {
         on_entity(self, |world, _, entity| {
             tag_of(world, &tag).is_some_and(|id| world.execute_cue(entity, CueParams::new(id)))
         })

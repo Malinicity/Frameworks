@@ -1,7 +1,9 @@
 //! Abilities: what one is, giving it, running it and ending it.
 
 mod activate;
+mod answers;
 mod behaviour;
+mod check;
 mod commit;
 mod cooldown;
 mod cost;
@@ -21,8 +23,11 @@ mod timing;
 mod trigger;
 mod watch;
 
+pub(crate) use answers::{Answers, CooldownRoom};
 pub use behaviour::{Ability, AbilityCx, ActivationContext, CancelReason, Flow, RemovalPolicy};
-pub use commit::{CommitResult, CommitStatus, CostCheck};
+pub use check::CostCheck;
+pub(crate) use commit::Prepared;
+pub use commit::{CommitResult, CommitStatus};
 pub use cooldown::CooldownState;
 pub use cost::{
     CommitOutcome, Cost, CostEntry, CostMode, CostStatus, CustomCheck, CustomCost, PreparedCost,

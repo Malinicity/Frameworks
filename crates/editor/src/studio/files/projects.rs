@@ -1,11 +1,13 @@
 //! Starting a game project and leaving it.
 
 use super::{Action, After, Dialog, Purpose};
-use crate::storage::{self, StoreError};
+use crate::storage::{self, StoreError, resource_tools};
+use crate::studio::build::Line;
 use crate::studio::build::project::Folder;
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::workspace::Document;
 use crate::studio::{Message, Studio};
+use builder::Level;
 use iced::Task;
 use std::fs;
 use std::io::{ErrorKind, Write as _};
@@ -82,11 +84,11 @@ impl Studio {
             }
         };
         self.files.folder.clone_from(&ready.dir);
-        self.choose_project(Some(ready.dir));
+        let settle = self.choose_project(Some(ready.dir));
         if ready.written {
             let open = self.browse(Purpose::Open);
             self.status = "Project chosen · open one of its documents";
-            return open;
+            return Task::batch([settle, open]);
         }
         self.files.dialog = None;
         if let Err(error) = self.workspace.create() {
@@ -96,7 +98,33 @@ impl Studio {
         let shown = self.shown("Project ready");
         let class = self.declare(Act::Create(NewSymbol::Class));
         self.status = "Project ready · name its first class in the Inspector and save the document";
-        Task::batch([shown, class])
+        Task::batch([settle, shown, class])
+    }
+
+    /// Settle, off the thread of the interface, a change of files that was cut in the project
+    /// now chosen.
+    pub(in crate::studio) fn settle_project(&mut self) -> Task<Message> {
+        let store = self.build.store.as_deref().and_then(Path::parent);
+        let (Some(folder), Some(state)) = (self.project_folder(), store) else {
+            return Task::none();
+        };
+        let (state, project) = (state.to_path_buf(), folder.path().to_path_buf());
+        let lost = String::from("The files of the project were not looked at");
+        self.background(Action::Settled(Some(lost)), move || {
+            Action::Settled(resource_tools::settled(&state, &project).err())
+        })
+    }
+
+    pub(in crate::studio) fn project_settled(&mut self, why: Option<String>) {
+        let Some(text) = why else {
+            return;
+        };
+        self.status = "Recovery required · see Output";
+        self.build.lines.push(Line {
+            level: Level::Error,
+            text,
+            target: None,
+        });
     }
 
     /// Close the documents of the project, asking about the unsaved ones, and
@@ -131,7 +159,7 @@ impl Studio {
         if self.prefs.project.is_none() {
             self.status = "The project is named by FRAMEWORKS_PROJECT · its documents were closed";
         } else {
-            self.choose_project(None);
+            closing.push(self.choose_project(None));
             self.status = "Project closed";
         }
         Task::batch(closing)

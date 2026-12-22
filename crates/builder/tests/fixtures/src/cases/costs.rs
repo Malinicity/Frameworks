@@ -2,6 +2,9 @@
 //! same library: each tick, a list, calls to the engine, and what is left after a scene is made
 //! and freed many times.
 
+#[path = "../../../engine/costs_rank.rs"]
+mod rank;
+
 use crate::ops::{ask, int, new_node, put, real, text, v2};
 use crate::plan::Plan;
 use crate::{Scenario, call, say};
@@ -41,9 +44,16 @@ fn count(held: usize) -> i64 {
     i64::try_from(held).map_or(-1, |value| value)
 }
 
-fn told(name: &str, side: &str, spent: &mut [u64], allocated: f64) {
-    spent.sort_unstable();
-    let at = |index: usize| spent.get(index).map_or(0, |held| *held);
+/// The row of one side of a case. `spent` stays in the order it was taken: the samples are kept
+/// in `raw`, to be said once nothing else is timed.
+fn told(name: &str, side: &str, spent: &[u64], allocated: f64, raw: &mut Vec<String>) {
+    let mut ordered = spent.to_vec();
+    ordered.sort_unstable();
+    let at = |percent| rank::rank(ordered.len(), percent).and_then(|at| ordered.get(at));
+    let (Some(median), Some(tail)) = (at(50), at(95)) else {
+        say(&[text("fault: no samples of "), text(name)]);
+        return;
+    };
     say(&[
         text("COST\t"),
         text(name),
@@ -52,12 +62,28 @@ fn told(name: &str, side: &str, spent: &mut [u64], allocated: f64) {
         text("\t"),
         int(count(spent.len())),
         text("\t"),
-        int(i64::try_from(at(spent.len() / 2)).map_or(-1, |held| held)),
+        int(i64::try_from(*median).map_or(-1, |held| held)),
         text("\t"),
-        int(i64::try_from(at(spent.len() * 95 / 100)).map_or(-1, |held| held)),
+        int(i64::try_from(*tail).map_or(-1, |held| held)),
         text("\t"),
         real(allocated),
     ]);
+    let taken: Vec<String> = spent.iter().map(u64::to_string).collect();
+    raw.push([name, "\t", side, "\t", &taken.join(" ")].concat());
+}
+
+/// Whether two nodes that started at the same place went equally far. The sides tick on alternate
+/// frames, so one may be a tick ahead: a hundredth of the way is allowed for that.
+fn travelled_alike(generated: &Gd<Node>, hand: &Gd<Node>, start: Vector2) -> bool {
+    let travel = |node: &Gd<Node>| {
+        node.get("position")
+            .try_to::<Vector2>()
+            .map(|at| f64::from((at - start).length()))
+    };
+    match (travel(generated), travel(hand)) {
+        (Ok(one), Ok(other)) => (one - other).abs() <= one.max(other) * 0.01,
+        _ => false,
+    }
 }
 
 struct Costs {
@@ -70,6 +96,8 @@ struct Costs {
     times: [Vec<u64>; 2],
     blocks: [i64; 2],
     after: Option<Plan>,
+    /// The samples of every case, said after the last one.
+    raw: Vec<String>,
 }
 
 pub(super) fn costs(host: &mut Gd<Node>) -> Box<dyn Scenario> {
@@ -86,6 +114,7 @@ pub(super) fn costs(host: &mut Gd<Node>) -> Box<dyn Scenario> {
         return Box::new(crate::Done);
     };
     let pair = [worker, hand];
+    let mut raw = Vec::new();
     for (of, turns) in [("mix", 400_000_i64), ("walk", 20_000), ("label", 20_000)] {
         let mut spent: [Vec<u64>; 2] = [Vec::new(), Vec::new()];
         let mut allocated = [0_i64; 2];
@@ -124,8 +153,8 @@ pub(super) fn costs(host: &mut Gd<Node>) -> Box<dyn Scenario> {
             let name = [of, " ", &turns.to_string(), " turns"].concat();
             #[expect(clippy::cast_precision_loss, reason = "a count of blocks")]
             let allocations = allocated.get(side).map_or(0.0, |held| *held as f64 / 100.0);
-            if let Some(list) = spent.get_mut(side) {
-                told(&name, label, list, allocations);
+            if let Some(list) = spent.get(side) {
+                told(&name, label, list, allocations, &mut raw);
             }
         }
     }
@@ -150,6 +179,7 @@ pub(super) fn costs(host: &mut Gd<Node>) -> Box<dyn Scenario> {
         times: [Vec::new(), Vec::new()],
         blocks: [0, 0],
         after: None,
+        raw,
     };
     state.begin(host);
     Box::new(state)
@@ -180,8 +210,12 @@ impl Costs {
         }
     }
 
-    fn leftovers() -> Plan {
+    /// What is left after scenes are made and freed, then the raw samples.
+    fn leftovers(raw: Vec<String>) -> Plan {
         let mut plan = Plan::new();
+        say(&[text(
+            "RETAINED\tcycles\tblocks_held\tobjects\tmemory_static_bytes",
+        )]);
         for block in 0..5_i64 {
             plan = plan
                 .run(|host| {
@@ -206,9 +240,9 @@ impl Costs {
                 .run(move |_| {
                     let monitor = |which| real(Performance::singleton().get_monitor(which));
                     say(&[
-                        text("COST\tscene made and freed "),
+                        text("RETAINED\t"),
                         int((block + 1) * 200),
-                        text(" times\tblocks held\tgenerated\t1\t"),
+                        text("\t"),
                         call("HandCount", "held", &[]),
                         text("\t"),
                         monitor(Monitor::OBJECT_COUNT),
@@ -217,7 +251,13 @@ impl Costs {
                     ]);
                 });
         }
-        plan.run(|_| say(&[text("END")])).over()
+        plan.run(move |_| {
+            for series in &raw {
+                say(&[text("SAMPLES\t"), text(series)]);
+            }
+            say(&[text("END")]);
+        })
+        .over()
     }
 }
 
@@ -261,21 +301,31 @@ impl Scenario for Costs {
                 let samples = self.times.get(of).map_or(1, Vec::len).max(1) as f64;
                 self.blocks.get(of).map_or(0.0, |held| *held as f64) / samples / NODES as f64
             };
-            if let Some(list) = self.times.get_mut(of) {
-                told(&[name, " of 500"].concat(), label, list, per);
+            if let Some(list) = self.times.get(of) {
+                told(&[name, " of 500"].concat(), label, list, per, &mut self.raw);
             }
-            if let Some(nodes) = self.sides.get(of) {
-                for node in nodes {
-                    node.clone().free();
-                }
+        }
+        let [generated, hand] = &self.sides;
+        for (at, (one, other)) in generated.iter().zip(hand).enumerate() {
+            #[expect(clippy::cast_precision_loss, reason = "a row of nodes")]
+            let start = v2(0.0, at as f64 * 10.0);
+            if !travelled_alike(one, other, start) {
+                say(&[
+                    text("fault: the sides did not travel alike in "),
+                    text(name),
+                ]);
+                break;
             }
+        }
+        for node in self.sides.iter().flatten() {
+            node.clone().free();
         }
         self.kind += 1;
         if self.kind < self.kinds.len() {
             self.begin(host);
             return false;
         }
-        let mut plan = Self::leftovers();
+        let mut plan = Self::leftovers(std::mem::take(&mut self.raw));
         plan.start(host);
         self.after = Some(plan);
         false

@@ -107,6 +107,8 @@ pub enum Action {
     Begun(u64, Result<Ready, StoreError>),
     Saved(Receipt),
     SavedSet(SetReceipt),
+    /// Why nothing may write in the project chosen, once its earlier changes were looked at.
+    Settled(Option<String>),
     /// What became of sets that an earlier run left unfinished.
     Journals(Vec<crate::storage::journal::Recovered>),
     Verified(verify::Check),
@@ -281,8 +283,9 @@ impl Studio {
         }
         match action {
             Action::Command(command) => self.file_command(command),
-            Action::Checked(token, engine) => {
-                self.settings_checked(token, engine);
+            Action::Checked(token, engine) => self.settings_checked(token, engine),
+            Action::Settled(why) => {
+                self.project_settled(why);
                 Task::none()
             }
             Action::Cancel => {

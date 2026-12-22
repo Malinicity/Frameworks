@@ -10,6 +10,10 @@ use crate::identity::{AttributeId, EffectHandle, EntityId, Handles};
 use crate::tags::{TagCounts, TagId};
 use std::rc::Rc;
 
+#[cfg(test)]
+#[path = "entity_scans.rs"]
+mod scans;
+
 /// Capacities declared up front. Going past one is a refusal that changes
 /// nothing.
 #[derive(Clone, Copy, Debug)]
@@ -29,6 +33,9 @@ pub struct Limits {
     pub tasks: u16,
     /// Commands queued for one entity.
     pub commands: u16,
+    /// Commit receipts, cost checks and cost previews the world keeps room for, this many of
+    /// each. One counts while anyone holds it, or what it charged.
+    pub receipts: u16,
 }
 
 impl Default for Limits {
@@ -43,6 +50,7 @@ impl Default for Limits {
             instances: 4,
             tasks: 64,
             commands: 1024,
+            receipts: 64,
         }
     }
 }

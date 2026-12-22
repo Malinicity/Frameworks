@@ -4,6 +4,48 @@ use super::*;
 use crate::studio::files::RecentChoice as R;
 use crate::studio::files::recovery::Choice;
 
+/// Its second connection, on line 9, takes the input the first one holds.
+const TAKEN_TWICE: &str = "frameworks-document 1
+catalog core 1
+document 000000000000000000000000000000aa
+graph 0 \"Loop\"
+counters nodes=2 edges=2 frames=0
+node 0 add character
+node 1 multiply character
+edge 1 0.result -> 1.left
+edge 2 0.result -> 1.left
+layout
+place 0 0 0
+place 1 300 0
+end graph
+end document
+";
+
+#[test]
+fn a_rejected_connection_is_told_and_the_open_document_stays() -> Outcome {
+    let mut editor = Editor::new()?;
+    editor.save_as("Good");
+    editor.settle();
+    editor.add();
+    fs::write(editor.scratch.file("Broken.fwdoc"), TAKEN_TWICE)?;
+    let (active, nodes) = (editor.studio.workspace.active, editor.nodes());
+    editor.open("Broken.fwdoc");
+    let Some(Dialog::Browse(browser)) = editor.dialog() else {
+        return Err(Box::new(Failure("the chooser closed on a rejected file")));
+    };
+    assert_eq!(browser.error().and_then(|(_, line)| line), Some(9));
+    let told = browser.told().ok_or(Failure("no connection was told"))?;
+    assert!(
+        told.starts_with("Graph 0, connection 2 from node 0 pin result to node 1 pin left"),
+        "{told}"
+    );
+    assert!(told.contains("Connection 1 already holds"), "{told}");
+    assert_eq!(editor.documents(), 1);
+    assert_eq!(editor.studio.workspace.active, active);
+    assert_eq!(editor.nodes(), nodes);
+    Ok(())
+}
+
 fn started(scratch: Scratch) -> Result<Editor, Box<dyn Error>> {
     let mut editor = Editor::over(scratch)?;
     drop(editor.studio.load_recent());

@@ -79,6 +79,7 @@ impl Studio {
             .ok_or("The library has no folder")?;
         // The engine is not started on a project that holds scripts or plugins Frameworks does not run.
         if matches!(game, project::Game::Own(_)) {
+            crate::storage::resource_tools::settled(&state, game.dir())?;
             builder::admit(game.dir(), &AtomicBool::new(false))?;
         }
         let mut arguments = vec!["--path".into(), game.dir().as_os_str().to_owned()];

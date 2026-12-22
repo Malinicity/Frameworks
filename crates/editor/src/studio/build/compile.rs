@@ -3,18 +3,14 @@
 use super::notes::notes;
 use super::place::place;
 use super::project::{Closed, Folder};
-use super::script_sources::Sources;
 use super::target::target_of;
-use super::worker::{Finished, Native};
+use super::worker::Finished;
 use super::{Level, Line};
-use crate::studio::reference::{self, Shared};
-use compiler::{Generated, Input, Refusals, Warning, compile};
+use crate::studio::reference::Shared;
+use compiler::{Generated, Input, Reason, Refusals, Warning, compile};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::time::{Duration, Instant};
 use visual::authoring::Authoring;
-use visual::catalog::Catalog;
 use visual::document::{DocumentData, DocumentId};
 
 /// An open document of a request, as it was when it was asked.
@@ -34,20 +30,8 @@ pub(super) struct Asked {
     pub(super) folder: Option<Folder>,
     /// Whether the documents are those of that project.
     pub(super) whole: bool,
-    /// The engine, whose class names are taken.
+    /// What the engine offers, with what was last read of the project.
     pub(super) reference: Option<Shared>,
-    /// Whether the project may be run to ask what its scripts declare: its
-    /// author asked for a build of it.
-    pub(super) inspect_project: bool,
-}
-
-const NO_PROJECT: &str = "These documents use classes of a project. Choose its folder in File > Preferences to build them.";
-
-/// What the project said of its scripts when it was asked, and from what.
-struct Inspected {
-    catalog: Catalog,
-    sources: Arc<Sources>,
-    took: Duration,
 }
 
 /// One document that takes part, and what to call it.
@@ -66,10 +50,6 @@ pub(super) struct Compiled {
     pub(super) closed: Vec<Closed>,
     /// What the files of the project say against them.
     pub(super) notes: Vec<Line>,
-    /// The scripts the classes were read from, when the project was asked.
-    pub(super) scripts: Option<Arc<Sources>>,
-    /// How long asking took.
-    pub(super) inspected: Option<Duration>,
     /// The documents it read, to say where in them something is.
     pub(super) parts: Vec<Part>,
 }
@@ -118,7 +98,10 @@ fn refused(parts: &[Part], refusals: &Refusals) -> Box<Finished> {
         let mut text = refusal.to_string();
         let places = refusal.origin.iter().chain(&refusal.others);
         text.extend(places.map(|origin| place(parts, origin)));
-        let target = refusal.origin.as_ref().and_then(target_of);
+        let mut target = refusal.origin.as_ref().and_then(target_of);
+        if let Reason::BeatContent { beat, .. } = refusal.reason {
+            target = target.map(|held| held.at_beat(beat));
+        }
         Line {
             level: Level::Error,
             text,
@@ -158,35 +141,7 @@ impl Asked {
         root.is_some_and(|open| open.data.symbols.settings.tool)
     }
 
-    /// Ask the project what the scripts its `parts` use declare now.
-    fn inspected(
-        &self,
-        parts: &[Part],
-        native: &Native,
-        cancel: &AtomicBool,
-    ) -> Result<Inspected, String> {
-        let folder = self.folder.as_ref().ok_or(NO_PROJECT)?;
-        let classes = parts
-            .iter()
-            .flat_map(|part| &part.authoring.symbols().classes);
-        let ours: Vec<_> = classes.map(|held| String::from(&*held.name)).collect();
-        let started = Instant::now();
-        let sources = Sources::capture(folder.path(), cancel)?;
-        let place = (folder, &*ours);
-        let catalog = reference::exact_project(&native.root, &native.engine, place, cancel)?;
-        sources.holds(cancel)?;
-        Ok(Inspected {
-            catalog,
-            sources: Arc::new(sources),
-            took: started.elapsed(),
-        })
-    }
-
-    pub(super) fn compiled(
-        &self,
-        cancel: &AtomicBool,
-        native: Option<&Native>,
-    ) -> Result<Compiled, Box<Finished>> {
+    pub(super) fn compiled(&self, cancel: &AtomicBool) -> Result<Compiled, Box<Finished>> {
         let mut parts = Vec::new();
         for open in &self.open {
             parts.push(part(Some(open.key), open.name.clone(), &open.data)?);
@@ -214,23 +169,13 @@ impl Asked {
             Input::tools(documents).transpose()
         });
         let admitted = input.and_then(|input| Ok((input, tools.transpose()?)));
-        let mut project = None;
-        if let (Ok((input, tools)), Some(native)) = (&admitted, native)
-            && self.inspect_project
-        {
-            let tools = tools.iter().flatten();
-            if { tools.chain([input]) }.any(Input::needs_project_catalog) {
-                let inspected = self.inspected(&parts, native, cancel);
-                project = Some(inspected.map_err(failed)?);
-            }
-        }
-        let reference = self.reference.as_ref().map(Shared::catalog);
-        let exact = self.reference.as_ref().and_then(Shared::exact);
+        let held = self.reference.as_ref();
+        let reference = held.map(Shared::catalog);
+        let exact = held.and_then(|held| Some((held.exact()?, held.holds_classes())));
         let made = |input: Input<'_>| {
-            let input = match (&project, exact) {
-                (Some(project), _) => input.agreeing_project(&project.catalog)?,
-                (None, Some(catalog)) => input.agreeing(catalog)?,
-                (None, None) => input,
+            let input = match exact {
+                Some((catalog, extensions)) => input.agreeing(catalog, extensions)?,
+                None => input,
             };
             compile(&input.against(reference))
         };
@@ -249,8 +194,6 @@ impl Asked {
                     tools,
                     closed,
                     notes,
-                    inspected: project.as_ref().map(|held| held.took),
-                    scripts: project.map(|held| held.sources),
                     parts,
                 })
             }

@@ -3,6 +3,7 @@
 
 mod bags;
 mod journals;
+mod rebag;
 mod sessions;
 mod trade;
 
@@ -54,6 +55,7 @@ pub fn all(
     receipts.extend(grants(foe.clone(), hero.clone()));
     receipts.extend(journals::journals(hero.clone(), owner.clone(), bag.clone()));
     receipts.extend(journals::lifecycle(hero.clone(), foe, owner.clone()));
+    receipts.extend(rebag::rebag(owner.clone()));
     receipts.extend(sessions::sessions(owner.clone()));
     receipts.extend(trade::trade(owner));
     receipts

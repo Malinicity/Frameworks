@@ -17,4 +17,4 @@ pub use imported::imported;
 pub use migrate::{Edit, Migration, Use, migration};
 pub use scenes::{Asset, Held, SceneNode, Scenes, is_scene};
 pub use settings::{Preset, actions, presets};
-pub(crate) use text::Text;
+pub(crate) use text::{Entry, Section, Span, Text, called, dependencies, library, unquoted};

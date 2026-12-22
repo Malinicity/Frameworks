@@ -28,6 +28,14 @@ code, never in a resource file or a script.
 - Cost and cooldown are priced at the activation gate and again at commit; the commit is all or
   nothing (`CommitStatus`). `World::set_debug(Debug { ignore_costs, ignore_cooldowns })` switches them
   off for a debugging session.
+- `commit_ability`, `check_cost` and `preview_cost` answer with an `Rc` written in room the world
+  keeps: `Limits::receipts` (64) of each, made when an ability is granted, so a warmed answer does
+  not allocate. An answer, its charge or the spec a listener heard stays as it was while anyone
+  holds it, and counts against the capacity until it is dropped. With all of them held the answer is
+  `CommitStatus::CapacityExceeded` or `CostStatus::CapacityExceeded`: nothing is paid, no cooldown
+  starts and the run can commit once one is let go. A game that keeps a history copies the values it
+  needs, or declares more receipts. Cooldown effects and costs of the game's own still allocate
+  when they are applied.
 - Targeting (`targeting::`), cues (`cues::`), signals and events (`signals::`), magnitudes
   (`magnitudes::`), identities (`identity::`) are separate modules with their own tests.
 

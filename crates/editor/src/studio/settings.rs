@@ -246,12 +246,16 @@ impl Studio {
     }
 
     /// Apply the form that asked for this answer, if it is still the one.
-    pub(super) fn settings_checked(&mut self, token: u64, engine: Result<Option<PathBuf>, String>) {
+    pub(super) fn settings_checked(
+        &mut self,
+        token: u64,
+        engine: Result<Option<PathBuf>, String>,
+    ) -> Task<Message> {
         let Some(Dialog::Settings(form)) = &mut self.files.dialog else {
-            return;
+            return Task::none();
         };
         if form.checking != Some(token) {
-            return;
+            return Task::none();
         }
         form.checking = None;
         let found = engine
@@ -260,27 +264,28 @@ impl Studio {
             Ok(found) => found,
             Err(why) => {
                 form.error = Some(why);
-                return;
+                return Task::none();
             }
         };
         self.files.dialog = None;
         if (&engine, &project) == (&self.prefs.engine, &self.prefs.project) {
             self.status = "Preferences unchanged";
-            return;
+            return Task::none();
         }
         if engine != self.prefs.engine {
             self.authoring.forget();
         }
         self.prefs.engine = engine;
         self.status = "Preferences saved · they apply to the next Build and Run";
-        self.choose_project(project);
+        self.choose_project(project)
     }
 
     /// Build and run in `project` from now on, and the next time too.
-    pub(super) fn choose_project(&mut self, project: Option<PathBuf>) {
+    pub(super) fn choose_project(&mut self, project: Option<PathBuf>) -> Task<Message> {
         self.prefs.project = project;
         self.build.epoch = self.build.epoch.wrapping_add(1);
         self.store_preferences();
+        self.settle_project()
     }
 }
 

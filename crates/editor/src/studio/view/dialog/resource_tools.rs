@@ -3,6 +3,7 @@
 
 use super::{LIST_HEIGHT, card, file, message_text, primary, secondary};
 use crate::access::button;
+use crate::storage::resource_tools::Aside;
 use crate::studio::Message;
 use crate::studio::files::Action;
 use crate::studio::resource_tools::{Form, History, Msg, Stage};
@@ -11,6 +12,8 @@ use builder::{Proposal, SceneNode};
 use iced::widget::{Column, column, row, scrollable, space, text};
 use iced::{Element, Fill};
 
+/// The height of the list of what an unrecognised folder holds.
+const SHOWN: f32 = 96.0;
 /// How far a node is drawn from its parent.
 const STEP: f32 = 14.0;
 
@@ -112,12 +115,12 @@ fn scenes(form: &Form) -> Element<'_, Message> {
         let class = root.map_or("cannot be read", |held| held.class.as_str());
         list = list.push(choice(
             (&asset.path, class),
-            form.scene == Some(at),
+            form.is_picked(asset),
             Msg::Scene(at),
         ));
-        if form.scene == Some(at) {
+        if form.is_picked(asset) {
             for (place, node) in asset.nodes.iter().enumerate() {
-                let order = form.nodes.iter().position(|held| *held == place);
+                let order = form.order(node);
                 list = list.push(node_row(place, node, order));
             }
         }
@@ -173,6 +176,12 @@ fn legacy(found: &builder::Legacy, busy: bool) -> Column<'_, Message> {
     if found.tools {
         items.push(String::from("frameworks_tools"));
     }
+    items.extend(
+        found
+            .cache
+            .iter()
+            .map(|entry| [entry, " in .godot/extension_list.cfg"].concat()),
+    );
     let mut shown = column![
         text("An earlier version left this in the project. It is not used any more; a copy is kept outside the project.")
             .size(12)
@@ -195,6 +204,30 @@ fn legacy(found: &builder::Legacy, busy: bool) -> Column<'_, Message> {
     ))
 }
 
+/// Everything an unrecognised folder holds, above the button that moves all of it.
+fn unrecognised(at: usize, held: &Aside, busy: bool) -> Column<'_, Message> {
+    let colors = theme::colors();
+    let title = [
+        held.folder,
+        " is not recognised. It can only be moved whole to a copy outside the project:",
+    ]
+    .concat();
+    let mut files = column![].spacing(2);
+    for (path, content) in &held.files {
+        let line = [path, " · ", &content.length.to_string(), " bytes"].concat();
+        files = files.push(text(line).size(11).color(colors.muted));
+    }
+    column![
+        text(title).size(12).color(colors.muted),
+        scrollable(files).height(SHOWN).width(Fill),
+        secondary(
+            "Move this folder to a backup",
+            (!busy).then_some(say(Msg::SetAside(at))),
+        ),
+    ]
+    .spacing(4)
+}
+
 pub(super) fn resource_tools<'a>(
     form: &'a Form,
     history: &History,
@@ -207,15 +240,24 @@ pub(super) fn resource_tools<'a>(
         body = body.push(text(why).size(12).color(theme::colors().red));
     }
     match &form.stage {
-        Stage::Running => body = body.push(message_text("Running the tool…")),
+        Stage::Running(_) => body = body.push(message_text("Running the tool…")),
         Stage::Applying => body = body.push(message_text("Applying…")),
         Stage::Proposed(proposal, _) => {
             body = body.push(scrollable(proposed(proposal)).height(120).width(Fill))
         }
         Stage::Idle => {}
     }
+    if history.needs_import() {
+        body = body.push(secondary(
+            "Import again",
+            (!busy).then_some(say(Msg::Import)),
+        ));
+    }
     if let Some(found) = &form.legacy {
         body = body.push(legacy(found, busy));
+    }
+    for (at, held) in form.aside.iter().enumerate() {
+        body = body.push(unrecognised(at, held, busy));
     }
     if let Some(note) = &form.note {
         body = body.push(text(note.as_str()).size(12).color(theme::colors().muted));

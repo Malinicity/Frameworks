@@ -94,13 +94,19 @@ fn the_classes_of_the_extensions_of_a_project_are_read_without_opening_it() -> O
         assert!(found.catalog.owner(absent).is_none(), "{absent}");
     }
     assert!(!project.join(".godot").exists(), "the project was opened");
-    let kept = builder::stored_classes(&store, &project).ok_or("nothing was kept")?;
-    assert!(kept == found.catalog);
+    let asked = (project.as_path(), ours.as_slice());
+    let stored = || builder::stored_classes(&store, asked, None, &idle);
+    assert!(stored().ok_or("nothing was kept")? == found.catalog);
     // Another library under the same name is asked again.
     let library = project.join("fixtures/frameworks_fixtures.dll");
     let mut bytes = fs::read(&library)?;
     bytes.push(0);
     fs::write(&library, bytes)?;
-    assert!(builder::stored_classes(&store, &project).is_none());
+    assert!(stored().is_none());
+    // A library the engine cannot load is a failure, though the engine itself ends well.
+    fs::write(&library, "not a library")?;
+    let refused = builder::refresh_classes(&store, None, asked, &engine, &idle);
+    let why = refused.err().ok_or("nothing was refused")?.to_string();
+    assert!(why.contains("did not load"), "{why}");
     Ok(())
 }

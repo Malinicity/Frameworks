@@ -5,7 +5,6 @@ mod drift;
 mod pick;
 mod scripts;
 
-pub(in crate::studio) use scripts::exact_project;
 #[cfg(test)]
 pub(super) mod tests;
 
@@ -74,6 +73,12 @@ impl Shared {
     /// The same, when it is of the engine in use.
     pub(super) fn exact(&self) -> Option<&Catalog> {
         self.0.current.then_some(&self.0.catalog)
+    }
+
+    /// Whether it holds the classes the project's extensions had when they were
+    /// last read.
+    pub(super) fn holds_classes(&self) -> bool {
+        self.0.reading.holds_classes()
     }
 }
 
@@ -163,7 +168,9 @@ pub(super) fn offered(
     cancel: &AtomicBool,
 ) -> Option<Shared> {
     let held = builder::stored(root, Some(engine), cancel)?;
-    let (catalog, reading) = scripts::kept(root, Some(folder), held.catalog);
+    let project = Some((folder, scripts::Ours::default()));
+    let at = (root, Some(engine));
+    let (catalog, reading) = scripts::kept(at, project, held.catalog, cancel);
     Some(Shared::new(catalog, held.current, reading))
 }
 
@@ -174,10 +181,13 @@ impl Studio {
         self.reference.project.clone_from(&self.prefs.project);
         let project = self.project_folder();
         self.reference.asking = false;
+        let ours = self.ours();
         self.fetch(move |root, engine, cancel| {
             let held = builder::stored(root, engine, cancel);
             Ok(held.map(|held| {
-                let (catalog, reading) = scripts::kept(root, project.as_ref(), held.catalog);
+                let asked = project.as_ref().map(|folder| (folder, ours));
+                let at = (root, engine);
+                let (catalog, reading) = scripts::kept(at, asked, held.catalog, cancel);
                 Shared::new(catalog, held.current, reading).within(project.as_ref())
             }))
         })
@@ -204,15 +214,14 @@ impl Studio {
         self.reference.failed = None;
         self.reference.asking = true;
         let project = self.project_folder();
-        let ours = whole.then(|| self.ours());
+        let ours = self.ours();
         self.fetch(move |root, engine, cancel| {
             let catalog = builder::refresh(root, engine, cancel);
             let catalog = catalog.map_err(|error| error.to_string())?;
-            let (catalog, reading) = match (&project, ours) {
-                (Some(folder), Some(ours)) => {
-                    scripts::read(root, engine, (folder, ours), catalog, cancel)
-                }
-                _ => scripts::kept(root, project.as_ref(), catalog),
+            let asked = project.as_ref().map(|folder| (folder, ours));
+            let (catalog, reading) = match asked {
+                Some(asked) if whole => scripts::read(root, engine, asked, catalog, cancel),
+                asked => scripts::kept((root, engine), asked, catalog, cancel),
             };
             let held = Shared::new(catalog, true, reading);
             Ok(Some(held.within(project.as_ref())))

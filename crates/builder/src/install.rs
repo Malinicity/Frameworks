@@ -20,6 +20,7 @@ mod project;
 mod tools;
 pub use project::{Installed, Project};
 pub use tools::{has_legacy_tools, offered_tools, remove_legacy_tools};
+pub(crate) use tools::{inventory, legacy_entry};
 pub(crate) use transaction::Step;
 
 /// How the engine names the extension this installs.

@@ -63,7 +63,7 @@ impl AbilitySystemComponent {
 impl AbilitySystemComponent {
     /// Grants the ability and gives the grant back, or nothing when the world said no.
     #[func]
-    pub fn grant_ability_ref(&mut self, name: StringName) -> Option<Gd<GasGrant>> {
+    pub fn grant_ability_ref(&self, name: StringName) -> Option<Gd<GasGrant>> {
         self.grant_handle(&name).map(GasGrant::wrap)
     }
 
@@ -91,7 +91,7 @@ impl AbilitySystemComponent {
 
     /// Gives the grant its input slot; the others lose it when `exclusive`.
     #[func]
-    pub fn bind_grant_input(&mut self, grant: Gd<GasGrant>, input: i64, exclusive: bool) -> bool {
+    pub fn bind_grant_input(&self, grant: Gd<GasGrant>, input: i64, exclusive: bool) -> bool {
         let Ok(input) = u32::try_from(input) else {
             return false;
         };
@@ -102,7 +102,7 @@ impl AbilitySystemComponent {
 
     /// Asks the world to activate this grant. The world may say no for a cost, a cooldown or a tag.
     #[func]
-    pub fn try_activate_grant(&mut self, grant: Gd<GasGrant>) -> bool {
+    pub fn try_activate_grant(&self, grant: Gd<GasGrant>) -> bool {
         self.on_grant(&grant, |world, _, handle| {
             world
                 .try_activate(handle, ActivationContext::default())
@@ -113,7 +113,7 @@ impl AbilitySystemComponent {
     /// Activates this grant as if `event` had come from this entity to `target`.
     #[func]
     pub fn activate_grant_on(
-        &mut self,
+        &self,
         grant: Gd<GasGrant>,
         event: StringName,
         target: Gd<AbilitySystemComponent>,
@@ -147,7 +147,7 @@ impl AbilitySystemComponent {
 
     /// Takes this grant away at once; the other grants of the ability stay.
     #[func]
-    pub fn remove_grant(&mut self, grant: Gd<GasGrant>) -> bool {
+    pub fn remove_grant(&self, grant: Gd<GasGrant>) -> bool {
         self.on_grant(&grant, |world, _, handle| {
             world
                 .remove_ability(handle, RemovalPolicy::CancelImmediately)
@@ -157,7 +157,7 @@ impl AbilitySystemComponent {
 
     /// Says yes to what this entity's tasks ask. True when it reached the entity.
     #[func]
-    pub fn confirm_input(&mut self) -> bool {
+    pub fn confirm_input(&self) -> bool {
         on_entity(self, |world, _, entity| {
             world.confirm(entity);
             true
@@ -166,7 +166,7 @@ impl AbilitySystemComponent {
 
     /// Says no to what this entity's tasks ask. True when it reached the entity.
     #[func]
-    pub fn cancel_input(&mut self) -> bool {
+    pub fn cancel_input(&self) -> bool {
         on_entity(self, |world, _, entity| {
             world.cancel_input(entity);
             true

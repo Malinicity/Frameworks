@@ -1,11 +1,11 @@
 //! Detached persistable content and its validated materialization.
 
-use super::{GraphError, Revision, Session, unresolved, valid_title};
+use super::{GraphError, ImportError, Revision, Session, unresolved, valid_title};
 use crate::graph::Nominals;
-use crate::graph::slots::{self, Held, Side, Slot, Slots};
+use crate::graph::slots::{self, Slots};
 use crate::graph::{
-    CommentFrame, Contract, DataType, EdgeId, Endpoint, FrameId, FrameRect, Given, Kind, Literal,
-    MAX_EDGES, Node, NodeId, Pin, Position, Properties, SymbolId,
+    CommentFrame, Contract, DataType, FrameId, FrameRect, Given, Kind, Literal, MAX_EDGES, Node,
+    NodeId, Pin, Position, Properties, SymbolId,
 };
 use std::sync::Arc;
 
@@ -67,51 +67,6 @@ pub struct GraphData {
     pub nodes: Vec<NodeRecord>,
     pub edges: Vec<EdgeRecord>,
     pub frames: Vec<FrameRecord>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ImportError {
-    Capacity,
-    IdentityOrder,
-    CounterTooLow,
-    MissingNode,
-    MissingMember,
-    OccupiedInput,
-    ExecutionFanOut,
-    EmptyDocument,
-    TooManyGraphs,
-    DuplicateGraph,
-    GraphName,
-    GraphCounter,
-    Declarations(crate::semantic::SymbolError),
-    Graph(GraphError),
-}
-
-impl ImportError {
-    pub const fn message(self) -> &'static str {
-        match self {
-            Self::Capacity => "The graph exceeds the admitted identity capacity.",
-            Self::IdentityOrder => "Identities must be unique and in ascending order.",
-            Self::CounterTooLow => "An allocation counter is below a stored identity.",
-            Self::MissingNode => "A connection refers to a node that is not stored.",
-            Self::MissingMember => "A comment frame refers to a node that is not stored.",
-            Self::OccupiedInput => "Two connections target the same input.",
-            Self::ExecutionFanOut => "An execution output has more than one connection.",
-            Self::EmptyDocument => "The document contains no graphs.",
-            Self::TooManyGraphs => "The document contains more than 64 graphs.",
-            Self::DuplicateGraph => "Two graphs share one identity.",
-            Self::GraphName => "Graph names must be valid and different from each other.",
-            Self::GraphCounter => "The graph identity counter is missing or too low.",
-            Self::Declarations(error) => error.message(),
-            Self::Graph(error) => error.message(),
-        }
-    }
-}
-
-impl From<GraphError> for ImportError {
-    fn from(error: GraphError) -> Self {
-        Self::Graph(error)
-    }
 }
 
 impl GraphData {
@@ -304,83 +259,6 @@ impl Session {
         Ok(session)
     }
 
-    /// Each connection takes the slot that owns it: two producers for one data
-    /// input, or two destinations for one execution output, find it taken.
-    fn restore_edges(&mut self, edges: &[EdgeRecord]) -> Result<(), ImportError> {
-        for edge in edges {
-            let end = |(node, pin): (usize, Pin)| Endpoint {
-                node: NodeId(node),
-                pin,
-            };
-            let (from, to) = (end(edge.from), end(edge.to));
-            self.graph.node(from.node).ok_or(ImportError::MissingNode)?;
-            self.graph.node(to.node).ok_or(ImportError::MissingNode)?;
-            let (slot, far) = Slot::of(from, to, self.graph.stored_type(from, to)?);
-            if self.graph.held(slot).is_some() {
-                return Err(match slot.side {
-                    Side::Input => ImportError::OccupiedInput,
-                    Side::Output => ImportError::ExecutionFanOut,
-                });
-            }
-            let mut held = Some(Held {
-                id: EdgeId(edge.id),
-                far,
-            });
-            self.graph.swap_slot(slot, &mut held)?;
-        }
-        self.reject_data_cycles()
-    }
-
-    /// Kahn's ordering over data connections: linear in nodes and edges.
-    fn reject_data_cycles(&self) -> Result<(), ImportError> {
-        let count = self.graph.nodes.len();
-        let mut pending = Vec::new();
-        reserve(&mut pending, count)?;
-        pending.resize(count, 0_u32);
-        let mut outgoing: Vec<(usize, usize)> = Vec::new();
-        reserve(&mut outgoing, self.graph.edges().count())?;
-        for node in self.graph.nodes() {
-            for (side, _, held) in node.slots.iter() {
-                if side == Side::Input {
-                    outgoing.push((held.far.node.0, node.id.0));
-                    let degree = pending.get_mut(node.id.0).ok_or(ImportError::MissingNode)?;
-                    *degree += 1;
-                }
-            }
-        }
-        outgoing.sort_unstable();
-        let mut ready = Vec::new();
-        reserve(&mut ready, count)?;
-        ready.extend(
-            pending
-                .iter()
-                .enumerate()
-                .filter(|(_, degree)| **degree == 0)
-                .map(|(index, _)| index),
-        );
-        let mut settled = 0;
-        while let Some(source) = ready.pop() {
-            settled += 1;
-            let start = outgoing.partition_point(|(from, _)| *from < source);
-            for (_, target) in outgoing
-                .iter()
-                .skip(start)
-                .take_while(|(from, _)| *from == source)
-            {
-                let degree = pending.get_mut(*target).ok_or(ImportError::MissingNode)?;
-                *degree = degree.saturating_sub(1);
-                if *degree == 0 {
-                    ready.push(*target);
-                }
-            }
-        }
-        if settled == count {
-            Ok(())
-        } else {
-            Err(ImportError::Graph(GraphError::DataCycle))
-        }
-    }
-
     fn restore_frames(&mut self, frames: &[FrameRecord]) -> Result<(), ImportError> {
         for record in frames {
             exact_title(&record.title)?;
@@ -438,7 +316,7 @@ fn below(last: Option<usize>, counter: usize) -> Result<(), ImportError> {
     }
 }
 
-fn reserve<T>(items: &mut Vec<T>, additional: usize) -> Result<(), GraphError> {
+pub(super) fn reserve<T>(items: &mut Vec<T>, additional: usize) -> Result<(), GraphError> {
     items
         .try_reserve_exact(additional)
         .map_err(|_| GraphError::Capacity)

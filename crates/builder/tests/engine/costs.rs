@@ -7,7 +7,6 @@ use crate::support::{Made, Outcome, port};
 use crate::{player, projectile, repository};
 use builder::Profile;
 use compiler::{Generated, SourceFile};
-use std::fs;
 use visual::authoring::Usage;
 use visual::graph::{Builtin, DataType, Element, Flow, Kind, Literal, NodeId, Operation, Pin};
 
@@ -143,6 +142,12 @@ fn with_hand(mut made: Generated) -> Made<Generated> {
     Ok(made)
 }
 
+#[path = "costs_rank.rs"]
+mod rank;
+
+#[path = "costs_verdict.rs"]
+mod verdict;
+
 #[test]
 #[ignore = "measures a running game; run by hand with nothing else running"]
 fn generated_classes_are_measured_in_the_engine() -> Outcome {
@@ -156,13 +161,7 @@ fn generated_classes_are_measured_in_the_engine() -> Outcome {
     label(&mut desk, class)?;
     let made = with_hand(desk.made()?)?;
     let printed = desk.run_of(&made, "game-project-costs", "costs", &[], Profile::Release)?;
-    assert!(printed.contains("END"), "{printed}");
-    assert!(!printed.contains("fault"), "{printed}");
-    let place = repository().join("artifacts/retest/language");
-    fs::create_dir_all(&place)?;
-    let rows = printed
-        .lines()
-        .filter_map(|line| line.strip_prefix("COST\t"));
-    let rows: Vec<&str> = rows.collect();
-    Ok(fs::write(place.join("engine-costs.tsv"), rows.join("\n"))?)
+    // The evidence is written before it is judged, so that a failed run leaves it too.
+    verdict::keep(&repository().join("artifacts/retest/language"), &printed)?;
+    verdict::judge(&printed)
 }

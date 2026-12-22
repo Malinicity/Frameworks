@@ -1,0 +1,64 @@
+use super::*;
+use std::io;
+use std::path::PathBuf;
+
+type Made<T> = Result<T, Box<dyn std::error::Error>>;
+
+pub(in super::super) fn folders(name: &str, files: &[(&str, &str)]) -> Made<(PathBuf, PathBuf)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target")
+        .join(name);
+    match fs::remove_dir_all(&root) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    let (project, copy) = (root.join("project"), root.join("copy"));
+    fs::create_dir_all(&copy)?;
+    for (file, text) in files {
+        let path = project.join(file);
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        fs::write(path, text)?;
+    }
+    Ok((project, copy))
+}
+
+#[test]
+fn a_path_written_from_the_folder_of_a_scene_is_copied() -> Made<()> {
+    let (project, copy) = folders(
+        "builder-unit-scratch-relative",
+        &[
+            (
+                "a/top.tscn",
+                "[gd_scene format=3]\n[ext_resource type=\"Resource\" path=\"../b/held.tres\" id=\"1\"]\n",
+            ),
+            ("b/held.tres", "[gd_resource format=3]\n[resource]\n"),
+        ],
+    )?;
+    scene(&project, &copy, "res://a/top.tscn")?;
+    assert!(copy.join("b/held.tres").is_file());
+    Ok(())
+}
+
+#[test]
+fn two_files_made_into_one_are_copied_once() -> Made<()> {
+    let record = "[remap]\npath=\"res://.godot/imported/shared.ctex\"\n";
+    let (project, copy) = folders(
+        "builder-unit-scratch-shared",
+        &[
+            (
+                "top.tscn",
+                "[gd_scene format=3]\n[ext_resource path=\"res://one.png\" id=\"1\"]\n[ext_resource path=\"res://two.png\" id=\"2\"]\n",
+            ),
+            ("one.png", "pixels"),
+            ("two.png", "pixels"),
+            ("one.png.import", record),
+            ("two.png.import", record),
+            (".godot/imported/shared.ctex", "made"),
+        ],
+    )?;
+    scene(&project, &copy, "res://top.tscn")?;
+    Ok(())
+}

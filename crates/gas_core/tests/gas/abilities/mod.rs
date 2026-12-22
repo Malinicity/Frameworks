@@ -7,6 +7,7 @@ mod fixture;
 mod granting;
 mod input;
 mod pricing;
+mod receipts;
 mod sets;
 mod tags;
 pub mod tasks;

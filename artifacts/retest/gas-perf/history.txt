@@ -50,3 +50,32 @@ activate_accepted_warm allocations=3 bytes=1304
 commit_with_receipt_kept_warm allocations=8 bytes=3032
 activate_refused_for_balance_warm allocations=3 bytes=1304
 commit_refused_for_balance_warm allocations=4 bytes=1400
+
+## allocations.txt before prices and receipts were written in room kept by the world, release
+validate_cold allocations=5 bytes=816
+can_activate_cold allocations=5 bytes=784
+activate_accepted_cold allocations=4 bytes=352
+commit_with_receipt_kept_cold allocations=8 bytes=4472
+activate_refused_for_balance_cold allocations=0 bytes=0
+commit_refused_for_balance_cold allocations=4 bytes=752
+validate_warm allocations=3 bytes=656
+can_activate_warm allocations=0 bytes=0
+activate_accepted_warm allocations=0 bytes=0
+commit_with_receipt_kept_warm allocations=5 bytes=1080
+activate_refused_for_balance_warm allocations=0 bytes=0
+commit_refused_for_balance_warm allocations=4 bytes=752
+
+## Abilities with cooldown effects or with costs of the game's own, before their room existed
+## (release, warm, allocations.txt as first measured with these cases)
+cooldown_check_warm allocations=1 bytes=32
+cooldown_activate_accepted_warm allocations=0 bytes=0
+cooldown_commit_with_receipt_kept_warm allocations=5 bytes=424
+cooldown_activate_refused_warm allocations=0 bytes=0
+cooldown_expiry_warm allocations=0 bytes=0
+cooldown_commit_refused_warm allocations=1 bytes=32
+custom_stateless_commit_with_receipt_kept_warm allocations=5 bytes=424
+custom_stateless_commit_refused_by_check_warm allocations=0 bytes=0
+custom_stateless_commit_rolled_back_warm allocations=5 bytes=424
+custom_boxed_anew_commit_with_receipt_kept_warm allocations=6 bytes=440
+custom_boxed_anew_commit_refused_by_check_warm allocations=0 bytes=0
+custom_boxed_anew_commit_rolled_back_warm allocations=6 bytes=440

@@ -97,6 +97,11 @@ impl World {
         } = staged;
         let commits_base = spec.period <= 0.0;
         let instant = spec.definition.policy == DurationPolicy::Instant;
+        // A list that another effect left, for one that grants tags.
+        let mut tags = Vec::new();
+        if !instant && spec.definition.granted_tags().next().is_some() {
+            tags = super::lend(&mut self.scratch.granted);
+        }
         let Some(held) = self.entity_mut(target) else {
             return ApplicationResult::refused(ApplicationStatus::InvalidSpec);
         };
@@ -117,6 +122,7 @@ impl World {
         if let Some(handle) = handle {
             let mut active = ActiveEffect::new(Rc::clone(&spec), order, Some(handle));
             active.contributions.clone_from(&evaluation.contributions);
+            active.granted_tags = tags;
             active.granted_tags.extend(spec.definition.granted_tags());
             held.effects.push(active);
             held.index_added(held.effects.len() - 1);

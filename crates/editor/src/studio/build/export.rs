@@ -6,6 +6,7 @@ use super::release::{self, Making};
 use super::{Level, Line, Msg, worker};
 use crate::storage;
 use crate::studio::files::Dialog;
+use crate::studio::resource_tools::UNIMPORTED;
 use crate::studio::run::project;
 use crate::studio::{DockTab, Message, Studio};
 use builder::{Preset, Profile};
@@ -172,6 +173,7 @@ impl Studio {
     }
 
     fn start_export(&mut self) -> Task<Message> {
+        let unimported = self.import_pending();
         let state = self.build.store.as_deref().and_then(Path::parent);
         let state = state.map(Path::to_path_buf);
         let engine = project::engine(self.prefs.engine.as_deref());
@@ -180,6 +182,10 @@ impl Studio {
         };
         let output = form.target();
         let program = output.extension();
+        if unimported {
+            form.error = Some(UNIMPORTED);
+            return Task::none();
+        }
         if !program.is_some_and(|held| held.eq_ignore_ascii_case("exe")) {
             form.error = Some(NO_PROGRAM);
             return Task::none();
@@ -213,6 +219,8 @@ impl Studio {
         self.build.exporting = Some(Arc::clone(&cancel));
         worker::spawn(
             move || {
+                // Nothing is exported from a project whose files are not settled.
+                crate::storage::resource_tools::settled(&making.state, &making.project)?;
                 let done = making.export((&preset, &output, replace), &cancel)?;
                 let (made, receipt) = done;
                 let mut lines = made.notes;

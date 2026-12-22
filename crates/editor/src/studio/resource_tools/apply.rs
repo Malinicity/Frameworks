@@ -1,14 +1,20 @@
-//! Applying what was previewed, undoing and redoing it, and taking away what earlier versions
-//! left in the project.
+//! Applying what was previewed, undoing and redoing it, and importing again. Each write has an
+//! operation and a project of its own, and only its own answer settles it.
 
-use super::{Msg, NEEDS_ENGINE, STALE, Stage, assets};
-use crate::storage::resource_tools::{Batch, RECOVERY, apply};
-use crate::studio::build::spawn;
+use super::{Msg, NEEDS_ENGINE, NEEDS_TRUST, STALE, Stage};
+use crate::storage::resource_tools::{Batch, RECOVERY, Step, apply, settled};
+use crate::studio::build::{Line, spawn};
 use crate::studio::{Message, Studio};
-use builder::Proposal;
+use builder::{Level, Proposal};
 use iced::Task;
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+
+const FAILED: &str = "Resource tools failed · see Output";
+
+/// Whether the files were published, and whether the project was imported again.
+type Done = (Result<(), String>, Result<(), String>);
 
 fn primaries(proposal: &Proposal) -> Vec<(String, String)> {
     let moves = proposal.moves.iter();
@@ -25,162 +31,243 @@ fn batch_of(proposal: &Proposal) -> Batch {
     }
 }
 
-/// Publish a batch and, when files moved, have the engine import the project again.
-pub(super) fn publish(
+/// Have the engine import a project again, when its files are settled and its author still allows
+/// it to run.
+pub(super) fn import(state: &Path, engine: &Path, project: &Path) -> Result<(), String> {
+    settled(state, project)?;
+    if !crate::studio::may_run(project) {
+        return Err(String::from(NEEDS_TRUST));
+    }
+    let imported = builder::import(engine, project, &AtomicBool::new(false));
+    imported.map_err(|error| error.to_string())
+}
+
+/// Publish a batch and, when files moved, have the engine import the project again. `still` is
+/// asked again once the storage is about to write its first row.
+fn publish(
     (state, project, engine): (&Path, &Path, &Path),
     batch: &Batch,
+    still: impl Fn() -> Result<(), String>,
 ) -> (Result<(), String>, Result<(), String>) {
-    let published = apply(state, project, batch, |_| Ok(()));
+    if let Err(why) = still() {
+        return (Err(why), Ok(()));
+    }
+    let published = apply(state, project, batch, |step| match step {
+        Step::Before(0) => still().map_err(io::Error::other),
+        _ => Ok(()),
+    });
     if published.is_err() || batch.moves.is_empty() {
         return (published, Ok(()));
     }
-    let imported = builder::import(engine, project, &AtomicBool::new(false));
-    (published, imported.map_err(|error| error.to_string()))
+    (published, import(state, engine, project))
+}
+
+fn answered(operation: u64, answer: Result<Done, &'static str>) -> Message {
+    let (published, imported) = match answer {
+        Ok(done) => done,
+        Err(why) => (Err(why.to_owned()), Ok(())),
+    };
+    Message::ResourceTools(Msg::Applied(operation, published, imported))
 }
 
 impl Studio {
+    /// Take the project for a write, under a new operation.
+    pub(super) fn begin_write(
+        &mut self,
+        project: PathBuf,
+        batch: Option<(Batch, Direction)>,
+    ) -> u64 {
+        let operation = self.operation();
+        self.resources.busy = true;
+        self.pending_batch = Some(Pending {
+            operation,
+            project,
+            batch,
+        });
+        operation
+    }
+
     pub(super) fn apply_proposal(&mut self) -> Task<Message> {
-        let (Some(folder), Some(state)) = (self.project_folder(), self.state_folder()) else {
+        let (Some(project), Some(state)) = (self.resource_project(), self.state_folder()) else {
             return Task::none();
         };
         let engine = crate::studio::run::project::engine(self.prefs.engine.as_deref());
-        let current = match self.build.product.as_ref().map(|product| &product.tools) {
-            Some(crate::studio::build::tools::Kit::Built(generation, _)) => generation.number(),
-            _ => 0,
-        };
         if self.resources.busy {
             return Task::none();
         }
         let Some(form) = self.resource_form() else {
             return Task::none();
         };
-        let Stage::Proposed(proposal, number) = form.stage.clone() else {
+        let Stage::Proposed(proposal, ticket) = form.stage.clone() else {
+            return Task::none();
+        };
+        let chosen = (form.open, form.revision) == (ticket.open, ticket.revision);
+        let current = chosen
+            && self.still_admitted(&ticket)
+            && self.resources.project.as_ref() == Some(&project);
+        let Some(form) = self.resource_form() else {
             return Task::none();
         };
         let Ok(engine) = engine else {
             form.note = Some(NEEDS_ENGINE.to_owned());
             return Task::none();
         };
-        if number != current {
+        if !current {
             form.stage = Stage::Idle;
             form.note = Some(STALE.to_owned());
             return Task::none();
         }
         form.stage = Stage::Applying;
-        let token = form.token;
-        self.resources.busy = true;
-        let (batch, project) = (batch_of(&proposal), folder.path().to_path_buf());
-        self.pending_batch = Some(Pending {
-            batch: batch.clone(),
-            direction: Direction::Forward,
-        });
+        let batch = batch_of(&proposal);
+        let held = Some((batch.clone(), Direction::Forward));
+        let operation = self.begin_write(project.clone(), held);
         spawn(
-            move || publish((&state, &project, &engine), &batch),
-            move |answer| match answer {
-                Ok((published, imported)) => {
-                    Message::ResourceTools(Msg::Applied(token, published, imported))
-                }
-                Err(why) => {
-                    Message::ResourceTools(Msg::Applied(token, Err(why.to_owned()), Ok(())))
-                }
+            move || {
+                let still = || proposal.unchanged(&project);
+                publish((&state, &project, &engine), &batch, still)
             },
+            move |answer| answered(operation, answer),
         )
     }
 
-    /// What came of applying, undoing or redoing: the files, and the import after a move.
-    pub(super) fn applied(
-        &mut self,
-        _token: u64,
-        (published, imported): (Result<(), String>, Result<(), String>),
-    ) -> Task<Message> {
-        self.resources.busy = false;
-        let pending = std::mem::take(&mut self.pending_batch);
-        let told = match (&published, &imported, &pending) {
-            (Ok(()), Ok(()), Some(_)) => String::from("Done · Undo restores what was there"),
-            (Ok(()), Err(why), Some(_)) => ["Changes saved · import failed: ", why].concat(),
-            (Err(why), _, _) => why.clone(),
-            (Ok(()), _, None) => String::from("Done"),
+    pub(super) fn replay(&mut self, forward: bool) -> Task<Message> {
+        let (Some(project), Some(state)) = (self.resource_project(), self.state_folder()) else {
+            return Task::none();
         };
-        if published.is_ok() {
-            if let Some(Pending { batch, direction }) = pending {
-                self.record(batch, direction);
-            }
-        } else if told.contains(RECOVERY) {
+        if self.stranger().is_some() {
+            self.status = NEEDS_TRUST;
+            return Task::none();
+        }
+        let Ok(engine) = crate::studio::run::project::engine(self.prefs.engine.as_deref()) else {
+            self.status = NEEDS_ENGINE;
+            return Task::none();
+        };
+        let history = &self.resources;
+        if history.project.as_ref() != Some(&project) || self.build.publishing() {
+            return Task::none();
+        }
+        let wanted = if forward {
+            history.can_redo().then_some(history.at)
+        } else {
+            history.can_undo().then(|| history.at - 1)
+        };
+        let Some(batch) = wanted.and_then(|at| history.done.get(at)).cloned() else {
+            return Task::none();
+        };
+        let (run, direction) = if forward {
+            (batch.clone(), Direction::Redo)
+        } else {
+            (batch.inverse(), Direction::Undo)
+        };
+        let operation = self.begin_write(project.clone(), Some((batch, direction)));
+        spawn(
+            move || publish((&state, &project, &engine), &run, || Ok(())),
+            move |answer| answered(operation, answer),
+        )
+    }
+
+    pub(super) fn import_again(&mut self) -> Task<Message> {
+        let (Some(project), Some(state)) = (self.resource_project(), self.state_folder()) else {
+            return Task::none();
+        };
+        let engine = crate::studio::run::project::engine(self.prefs.engine.as_deref());
+        if self.resources.busy || !self.import_pending() || self.stranger().is_some() {
+            return Task::none();
+        }
+        let Ok(engine) = engine else {
+            self.status = NEEDS_ENGINE;
+            return Task::none();
+        };
+        let operation = self.begin_write(project.clone(), None);
+        spawn(
+            move || (Ok(()), import(&state, &engine, &project)),
+            move |answer| answered(operation, answer),
+        )
+    }
+
+    /// The write `operation` stands for, when it is the one awaited.
+    pub(super) fn answered_write(&mut self, operation: u64) -> Option<Pending> {
+        let held = self
+            .pending_batch
+            .take_if(|held| held.operation == operation)?;
+        self.resources.busy = false;
+        Some(held)
+    }
+
+    /// Keep what came of a write in the Output, and in the dialog when it is open for the same
+    /// project.
+    pub(super) fn told_of(&mut self, project: &Path, told: &str, failed: bool) -> bool {
+        let shown = self.resource_project().as_deref() == Some(project);
+        let open = shown && self.resource_form().is_some();
+        if failed || !open {
+            self.build.lines.push(Line {
+                level: if failed { Level::Error } else { Level::Note },
+                text: ["Resource Tools · ", &project.to_string_lossy(), " · ", told].concat(),
+                target: None,
+            });
+        }
+        if !open {
+            self.status = if failed {
+                FAILED
+            } else {
+                "Resource tools finished"
+            };
+        }
+        if told.contains(RECOVERY) {
             self.status = "Recovery required · see Tools > Resource Tools";
         }
-        let reread = self
-            .project_folder()
-            .map(|folder| folder.path().to_path_buf());
-        let Some(form) = self.resource_form() else {
-            self.status = "Resource tools finished";
-            return Task::none();
-        };
-        form.stage = Stage::Idle;
-        form.note = Some(told);
-        let Some(root) = reread else {
-            return Task::none();
-        };
-        let token = form.token;
-        spawn(
-            move || assets::read(&root, None),
-            move |answer| {
-                let found = answer.map_err(str::to_owned).and_then(|found| found);
-                Message::ResourceTools(Msg::Read(token, found))
-            },
-        )
-    }
-
-    pub(super) fn remove_legacy(&mut self) -> Task<Message> {
-        let (Some(folder), Some(state)) = (self.project_folder(), self.state_folder()) else {
-            return Task::none();
-        };
-        if self.resources.busy {
-            return Task::none();
+        if let Some(form) = self.resource_form().filter(|_| open) {
+            form.stage = Stage::Idle;
+            form.note = Some(told.to_owned());
         }
-        let Some(form) = self.resource_form() else {
-            return Task::none();
-        };
-        let token = form.token;
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_secs());
-        let backup = state.join("legacy-backup").join(stamp.to_string());
-        let project = folder.path().to_path_buf();
-        self.resources.busy = true;
-        spawn(
-            move || builder::remove(&project, &backup),
-            move |answer| {
-                let done = answer.map_err(str::to_owned).and_then(|done| done);
-                Message::ResourceTools(Msg::Removed(token, done))
-            },
-        )
+        open
     }
 
-    pub(super) fn removed(
+    /// What came of applying, undoing, redoing or importing again.
+    pub(super) fn applied(
         &mut self,
-        token: u64,
-        done: Result<Vec<String>, String>,
+        operation: u64,
+        (published, imported): (Result<(), String>, Result<(), String>),
     ) -> Task<Message> {
-        self.resources.busy = false;
-        let root = self
-            .project_folder()
-            .map(|folder| folder.path().to_path_buf());
-        let Some(form) = self.resource_form().filter(|form| form.token == token) else {
+        let Some(Pending { project, batch, .. }) = self.answered_write(operation) else {
             return Task::none();
         };
-        match done {
-            Ok(lines) => {
-                form.note = Some(lines.join(" · ")).filter(|text| !text.is_empty());
-                form.legacy = root
-                    .and_then(|root| builder::find(&root).ok())
-                    .filter(|found| !found.is_empty());
+        let told = match (&published, &imported) {
+            (Ok(()), Ok(())) if batch.is_some() => {
+                String::from("Done · Undo restores what was there")
             }
-            Err(why) => form.note = Some(why),
+            (Ok(()), Ok(())) => String::from("The project was imported again"),
+            (Ok(()), Err(why)) => ["Changes saved · import failed: ", why].concat(),
+            (Err(why), _) => why.clone(),
+        };
+        if published.is_ok() {
+            let imports = batch
+                .as_ref()
+                .is_none_or(|(batch, _)| !batch.moves.is_empty());
+            if imports {
+                let unimported = &mut self.resources.unimported;
+                unimported.retain(|held| *held != project);
+                if imported.is_err() {
+                    unimported.push(project.clone());
+                }
+            }
+            if let Some((batch, direction)) = batch
+                && self.resources.project.as_ref() == Some(&project)
+            {
+                self.record(batch, direction);
+            }
         }
-        Task::none()
+        let failed = published.is_err() || imported.is_err();
+        if !self.told_of(&project, &told, failed) {
+            return Task::none();
+        }
+        match self.resource_form() {
+            Some(form) => Self::read_scenes(form.open, project),
+            None => Task::none(),
+        }
     }
 
-    pub(super) fn record(&mut self, batch: Batch, direction: Direction) {
+    fn record(&mut self, batch: Batch, direction: Direction) {
         let history = &mut self.resources;
         match direction {
             Direction::Forward => {
@@ -192,50 +279,6 @@ impl Studio {
             Direction::Redo => history.at = (history.at + 1).min(history.done.len()),
         }
     }
-
-    pub(super) fn replay(&mut self, forward: bool) -> Task<Message> {
-        let (Some(folder), Some(state)) = (self.project_folder(), self.state_folder()) else {
-            return Task::none();
-        };
-        let Ok(engine) = crate::studio::run::project::engine(self.prefs.engine.as_deref()) else {
-            self.status = NEEDS_ENGINE;
-            return Task::none();
-        };
-        let history = &mut self.resources;
-        let wanted = if forward {
-            history.can_redo().then_some(history.at)
-        } else {
-            history.can_undo().then(|| history.at - 1)
-        };
-        let Some(batch) = wanted.and_then(|at| history.done.get(at)).cloned() else {
-            return Task::none();
-        };
-        history.busy = true;
-        let run = if forward {
-            batch.clone()
-        } else {
-            batch.inverse()
-        };
-        let direction = if forward {
-            Direction::Redo
-        } else {
-            Direction::Undo
-        };
-        self.pending_batch = Some(Pending { batch, direction });
-        let token = self.resource_form().map_or(0, |form| form.token);
-        let project = folder.path().to_path_buf();
-        spawn(
-            move || publish((&state, &project, &engine), &run),
-            move |answer| match answer {
-                Ok((published, imported)) => {
-                    Message::ResourceTools(Msg::Applied(token, published, imported))
-                }
-                Err(why) => {
-                    Message::ResourceTools(Msg::Applied(token, Err(why.to_owned()), Ok(())))
-                }
-            },
-        )
-    }
 }
 
 /// How a batch that is being run was reached.
@@ -246,9 +289,10 @@ pub enum Direction {
     Redo,
 }
 
-/// The batch whose result is awaited, and what it is for the history.
+/// The write whose result is awaited: which one, of what project, and what it is for the history.
 #[derive(Debug)]
 pub struct Pending {
-    batch: Batch,
-    direction: Direction,
+    pub(super) operation: u64,
+    pub(super) project: PathBuf,
+    pub(super) batch: Option<(Batch, Direction)>,
 }

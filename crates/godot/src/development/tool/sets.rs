@@ -15,7 +15,7 @@ pub(super) struct Set {
     pub(super) after: Variant,
     /// The file that keeps the object.
     pub(super) file: String,
-    /// The place of the node in the scene, or empty for a resource.
+    /// The place of the node in the scene; of a resource, `::id` inside its file or empty.
     pub(super) node: String,
 }
 
@@ -72,16 +72,17 @@ fn checked(change: &VarArray, root: Option<&Gd<Node>>, scene: &str) -> Result<Se
         (scene.to_owned(), place(root, &node))
     } else if let Ok(resource) = object.clone().try_cast::<Resource>() {
         let path = resource.get_path().to_string();
-        let base = path
-            .split("::")
-            .next()
-            .map_or_else(String::new, str::to_owned);
+        // A resource inside a file keeps its id, so that two of them are told apart.
+        let (base, inner) = match path.split_once("::") {
+            Some((base, id)) => (base, ["::", id].concat()),
+            None => (path.as_str(), String::new()),
+        };
         if !base.starts_with("res://") {
             return Err(String::from(
                 "The tool changes a resource that is not of this project",
             ));
         }
-        (base, String::new())
+        (base.to_owned(), inner)
     } else {
         return Err(String::from(
             "The tool changes something that is neither a node nor a resource",

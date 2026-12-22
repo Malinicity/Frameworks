@@ -501,12 +501,10 @@ fn a_missing_declaration_does_not_excuse_structural_corruption() {
         graph.data.counters.edges = 5;
     }
     ahead.next_symbol = 1;
+    let refused = |data| Authoring::restore(data).err().map(ImportError::reason);
+    assert_eq!(refused(&occupied), Some(ImportError::OccupiedInput));
     assert_eq!(
-        Authoring::restore(&occupied).err(),
-        Some(ImportError::OccupiedInput)
-    );
-    assert_eq!(
-        Authoring::restore(&mixed).err(),
+        refused(&mixed),
         Some(ImportError::Graph(GraphError::IncompatibleType))
     );
     assert!(encode(&ahead).is_err());

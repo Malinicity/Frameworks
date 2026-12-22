@@ -1,6 +1,7 @@
 //! What an ability costs: the authored terms, their price for one owner and
 //! the rules a charge and a cooldown have to keep.
 
+use super::answers::PriceRoom;
 use crate::attributes::{AttributeRef, ModifierOp};
 use crate::effects::{Component, DurationPolicy, EffectDefinition, Modifier};
 use crate::identity::{AbilityHandle, AttributeId, EntityId};
@@ -8,6 +9,7 @@ use crate::magnitudes::{Magnitude, Scalable};
 use crate::tags::{TagId, TagQuery};
 use crate::values::{is_equal_approx, is_zero_approx};
 use crate::world::World;
+use std::any::Any;
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -37,6 +39,8 @@ pub enum CostStatus {
     NonFinite,
     PercentOutOfRange,
     Insufficient,
+    /// Every price the world keeps room for is held.
+    CapacityExceeded,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -98,13 +102,32 @@ pub trait CustomCost {
         handle: AbilityHandle,
         level: f64,
     ) -> Option<Box<dyn PreparedCost>>;
+
+    /// `prepare`, offered one this cost prepared before and that settled. Preparing in it, found
+    /// by its type, allocates nothing.
+    fn prepare_in(
+        &self,
+        world: &mut World,
+        handle: AbilityHandle,
+        level: f64,
+        spare: Option<Box<dyn PreparedCost>>,
+    ) -> Option<Box<dyn PreparedCost>> {
+        drop(spare);
+        self.prepare(world, handle, level)
+    }
 }
 
-pub trait PreparedCost {
+pub trait PreparedCost: Any {
     fn commit(&mut self, world: &mut World) -> CommitOutcome;
 
     /// Give back what `commit` took; false when it cannot.
     fn rollback(&mut self, world: &mut World) -> bool;
+
+    /// The commit is over: let go of what this holds. True to be offered again to the cost that
+    /// prepared it.
+    fn settle(&mut self) -> bool {
+        false
+    }
 }
 
 /// The price of one authored term.
@@ -123,7 +146,7 @@ fn price(authored: f64, reference: f64, fractional: bool) -> Result<f64, CostSta
 }
 
 /// An instant effect with nothing to take yet.
-fn empty_charge() -> Rc<EffectDefinition> {
+pub(super) fn empty_charge() -> Rc<EffectDefinition> {
     Rc::new(EffectDefinition::new(DurationPolicy::Instant))
 }
 
@@ -141,12 +164,9 @@ fn fill_charge(
             None => totals.push((entry.target, entry.amount)),
         }
     }
-    // One who still holds this effect keeps what it said; the writing goes to a new one.
+    // The charge is one nobody else holds; were it held, what it said would be left alone.
     let effect = Rc::make_mut(charge);
     effect.modifiers.clear();
-    // Exactly as much room as there are terms, so that a receipt kept is no larger than that.
-    let paying = totals.iter().filter(|total| total.1 > 0.0).count();
-    effect.modifiers.reserve_exact(paying);
     effect
         .modifiers
         .extend(
@@ -210,14 +230,13 @@ pub(crate) fn is_legal_cooldown(effect: &EffectDefinition) -> bool {
 }
 
 impl World {
-    /// Price `costs` for `entity`, taking nothing. `reuse` is the room of a resolution nobody
-    /// has seen, which this one replaces.
-    pub(crate) fn resolve_costs(
+    /// Price `costs` for `entity`, taking nothing, in the buffers of `room`.
+    pub(super) fn resolve_costs(
         &mut self,
         entity: EntityId,
         costs: &[Cost],
         level: f64,
-        reuse: Option<ResolvedCost>,
+        room: &mut PriceRoom,
     ) -> ResolvedCost {
         if !level.is_finite() || self.entity(entity).is_none() {
             return ResolvedCost::refused(CostStatus::InvalidDefinition);
@@ -225,22 +244,15 @@ impl World {
         if self.debug.ignore_costs {
             return ResolvedCost::free();
         }
-        let (mut entries, spare) = match reuse {
-            Some(held) => (held.entries, held.charge),
-            None => (Vec::new(), None),
-        };
-        if let Err(status) = self.price_costs(entity, costs, level, &mut entries) {
+        if let Err(status) = self.price_costs(entity, costs, level, &mut room.entries) {
+            room.entries.clear();
             return ResolvedCost::refused(status);
         }
-        let mut charge = match spare {
-            Some(spare) => spare,
-            None => empty_charge(),
-        };
-        let (status, takes) = self.weigh(entity, &entries, &mut charge);
+        let (status, takes) = self.weigh(entity, &room.entries, &mut room.charge);
         ResolvedCost {
             status,
-            entries,
-            charge: takes.then_some(charge),
+            entries: std::mem::take(&mut room.entries),
+            charge: takes.then(|| Rc::clone(&room.charge)),
         }
     }
 

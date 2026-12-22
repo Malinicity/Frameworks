@@ -1,15 +1,17 @@
 //! The temporary project a tool runs in: the library of the tools, the extensions of the project
 //! that the tool needs, and a copy of the scene it looks at with what that scene names. The
-//! project itself is only read.
+//! project itself is only read, and what was read is remembered as it was.
 
+use super::moves::{external, folder_of, resolved};
 use crate::catalog::extensions;
 use crate::development;
 use crate::paths;
 use crate::store::{Generation, StoreError};
 use compiler::Fnv;
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 const LIBRARY: &str = "frameworks_tools.dll";
@@ -18,6 +20,8 @@ const DESCRIPTION: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\n
 /// The most that is copied for one run.
 const FILES: usize = 4096;
 const BYTES: u64 = 512 << 20;
+/// Resources a tool can change: their bytes are kept, the rest only by size and digest.
+const EDITABLE: [&str; 4] = [".res", ".scn", ".tres", ".tscn"];
 /// What the descriptors of the game's own library are called: the tools' library holds the same
 /// classes, so the game's is not loaded beside it.
 const GAME: [&str; 2] = [
@@ -42,20 +46,90 @@ pub(super) fn relative(name: &str) -> Result<String, StoreError> {
     Ok(inside.to_owned())
 }
 
-/// What the copy holds: the files that may change, and how many bytes there are.
-#[derive(Default)]
-pub(super) struct Copied {
-    pub files: BTreeSet<String>,
+/// What one file of the project was when it was read.
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum Held {
+    /// A resource the tool may change, with the bytes that were copied.
+    Editable(Arc<Vec<u8>>),
+    /// A file that is only read.
+    Read {
+        size: u64,
+        sum: u64,
+    },
+    Absent,
+}
+
+fn sum_of(bytes: &[u8]) -> u64 {
+    let mut sum = Fnv::new();
+    sum.feed(bytes);
+    sum.finish()
+}
+
+/// Everything a run read of the project, as it was.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(super) struct Inventory {
+    files: BTreeMap<String, Held>,
+    /// The digest of the descriptors and libraries of the project's extensions.
+    extensions: Option<u64>,
     bytes: u64,
 }
 
-impl Copied {
+impl Inventory {
+    /// The bytes the tool was given of a resource it may change.
+    pub(super) fn editable(&self, relative: &str) -> Option<&[u8]> {
+        match self.files.get(relative) {
+            Some(Held::Editable(bytes)) => Some(bytes),
+            _ => None,
+        }
+    }
+
+    /// Whether the project still is what was read, or the first thing that differs.
+    pub(super) fn unchanged(&self, project: &Path, cancel: &AtomicBool) -> Result<(), String> {
+        let changed = |what: &str| {
+            [
+                what,
+                " changed since the tool looked at the project. Preview again",
+            ]
+            .concat()
+        };
+        for (name, held) in &self.files {
+            let path = project.join(name);
+            let now = match paths::present(&path) {
+                Ok(true) => paths::read(&path, BYTES).map_err(|_| changed(name))?,
+                Ok(false) => None,
+                Err(_) => return Err(changed(name)),
+            };
+            let same = match (held, now) {
+                (Held::Absent, None) => true,
+                (Held::Editable(bytes), Some(now)) => **bytes == now,
+                (Held::Read { size, sum }, Some(now)) => {
+                    (now.len() as u64, sum_of(&now)) == (*size, *sum)
+                }
+                _ => false,
+            };
+            if !same {
+                return Err(changed(name));
+            }
+        }
+        if let Some(digest) = self.extensions {
+            let now = extensions::gather(project, cancel, &GAME).map(|held| held.digest());
+            if now.ok() != Some(digest) {
+                return Err(changed("An extension of the project"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Copy a file into `scratch`, once: nothing when it was already copied.
     fn copy(
         &mut self,
         project: &Path,
         scratch: &Path,
         relative: &str,
-    ) -> Result<Vec<u8>, StoreError> {
+    ) -> Result<Option<Arc<Vec<u8>>>, StoreError> {
+        if self.files.contains_key(relative) {
+            return Ok(None);
+        }
         let source = project.join(relative);
         let bytes = paths::read(&source, BYTES)?
             .ok_or_else(|| rejected("A resource the tool needs is missing", relative))?;
@@ -70,26 +144,48 @@ impl Copied {
             fs::create_dir_all(folder)?;
         }
         paths::new_file(&target, &bytes)?;
-        self.files.insert(relative.to_owned());
-        Ok(bytes)
+        let bytes = Arc::new(bytes);
+        let lower = relative.to_ascii_lowercase();
+        let held = if EDITABLE.iter().any(|end| lower.ends_with(end)) {
+            Held::Editable(Arc::clone(&bytes))
+        } else {
+            Held::Read {
+                size: bytes.len() as u64,
+                sum: sum_of(&bytes),
+            }
+        };
+        self.files.insert(relative.to_owned(), held);
+        Ok(Some(bytes))
+    }
+
+    /// Copy a file that may not be there, and remember when it is not.
+    fn optional(
+        &mut self,
+        project: &Path,
+        scratch: &Path,
+        relative: &str,
+    ) -> Result<Option<Arc<Vec<u8>>>, StoreError> {
+        if paths::present(&project.join(relative))? {
+            return self.copy(project, scratch, relative);
+        }
+        self.files.insert(relative.to_owned(), Held::Absent);
+        Ok(None)
     }
 }
 
 /// What a scene or a resource of text names, as `a/b` inside the project.
-fn named(text: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    for line in text
-        .lines()
-        .filter(|line| line.trim_start().starts_with("[ext_resource"))
-    {
-        if let Some(after) = line.split_once("path=\"")
-            && let Some(path) = after.1.split('"').next()
-            && let Some(inside) = path.strip_prefix("res://")
-        {
-            found.push(inside.to_owned());
-        }
-    }
-    found
+fn named(from: &str, source: &str) -> Result<Vec<String>, StoreError> {
+    let paths = external(source)
+        .ok_or_else(|| rejected("A resource of the project cannot be read", from))?;
+    paths
+        .iter()
+        .filter(|path| !path.starts_with("uid://"))
+        .map(|path| {
+            let inside = resolved(folder_of(from), path)
+                .ok_or_else(|| rejected("Not a file of the project", path))?;
+            relative(&["res://", &inside].concat())
+        })
+        .collect()
 }
 
 /// The files the engine made of an imported one, which the `.import` record names.
@@ -104,50 +200,40 @@ fn imported(text: &str) -> Vec<String> {
 }
 
 /// Copy the scene and what it names, however deep, with the sidecars of each.
-pub(super) fn scene(project: &Path, scratch: &Path, scene: &str) -> Result<Copied, StoreError> {
-    let mut copied = Copied::default();
+pub(super) fn scene(project: &Path, scratch: &Path, scene: &str) -> Result<Inventory, StoreError> {
+    let mut read = Inventory::default();
     let mut waiting = vec![relative(scene)?];
-    let mut seen = BTreeSet::new();
     while let Some(next) = waiting.pop() {
-        if !seen.insert(next.clone()) {
+        let Some(bytes) = read.copy(project, scratch, &next)? else {
             continue;
+        };
+        if next.ends_with(".tscn") || next.ends_with(".tres") {
+            waiting.extend(named(&next, &String::from_utf8_lossy(&bytes))?);
         }
-        let bytes = copied.copy(project, scratch, &next)?;
-        let text = next.ends_with(".tscn") || next.ends_with(".tres");
-        if text {
-            waiting.extend(named(&String::from_utf8_lossy(&bytes)));
-        }
-        let record = [&next, ".import"].concat();
-        if paths::present(&project.join(&record))? {
-            let held = copied.copy(project, scratch, &record)?;
-            for made in imported(&String::from_utf8_lossy(&held)) {
-                if paths::present(&project.join(&made))? {
-                    copied.copy(project, scratch, &made)?;
-                }
+        if let Some(record) = read.optional(project, scratch, &[&next, ".import"].concat())? {
+            for made in imported(&String::from_utf8_lossy(&record)) {
+                read.optional(project, scratch, &made)?;
             }
         }
-        let unique = [&next, ".uid"].concat();
-        if paths::present(&project.join(&unique))? {
-            copied.copy(project, scratch, &unique)?;
-        }
+        read.optional(project, scratch, &[&next, ".uid"].concat())?;
     }
-    Ok(copied)
+    Ok(read)
 }
 
 /// The library of the tools, verified against what was published, and the extensions of the
-/// project, laid out in `scratch` with the development library.
+/// project, laid out in `scratch` with the development library. What the extensions were is kept
+/// in `read`.
 pub(super) fn lay(
     project: &Path,
     scratch: &Path,
     generation: &Generation,
+    read: &mut Inventory,
     cancel: &AtomicBool,
 ) -> Result<(), StoreError> {
     generation.verify()?;
     let bytes = fs::read(generation.library())?;
     let held = &generation.manifest().library;
-    let mut sum = Fnv::new();
-    sum.feed(&bytes);
-    if (bytes.len() as u64, sum.finish()) != (held.size, held.sum) {
+    if (bytes.len() as u64, sum_of(&bytes)) != (held.size, held.sum) {
         return Err(StoreError::Refused(
             "the library of the tools changed while it was read",
         ));
@@ -156,7 +242,11 @@ pub(super) fn lay(
     paths::new_file(&scratch.join(DESCRIPTOR), DESCRIPTION.as_bytes())?;
     let inputs = extensions::gather(project, cancel, &GAME)?;
     inputs.place(scratch)?;
+    read.extensions = Some(inputs.digest());
     let mut lines = vec!["res://frameworks_tools.gdextension"];
     lines.extend(inputs.descriptors());
     development::lay_out(scratch, &lines)
 }
+
+#[cfg(test)]
+pub(super) mod tests;

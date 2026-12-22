@@ -51,6 +51,8 @@ mod projectile;
 mod promises;
 #[path = "engine/properties.rs"]
 mod properties;
+#[path = "engine/resources.rs"]
+mod resources;
 #[path = "engine/sandbox.rs"]
 mod sandbox;
 #[path = "engine/saving.rs"]

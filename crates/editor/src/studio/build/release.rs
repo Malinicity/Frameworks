@@ -4,7 +4,6 @@
 use super::compile::Asked;
 use super::project::{Closed, Folder};
 use super::publish::{Library, Outcome};
-use super::script_sources::Sources;
 use super::worker::{Finished, Installation, Native, Work};
 use super::{Line, summary};
 use crate::studio::reference;
@@ -38,8 +37,6 @@ pub(crate) struct Made {
     folder: Folder,
     /// The documents of the folder as they were built.
     closed: Vec<Closed>,
-    /// The scripts the project was asked about to build it.
-    scripts: Option<Arc<Sources>>,
 }
 
 const NO_PROJECT: &str = "Name the folder of a Godot project";
@@ -65,7 +62,6 @@ impl Making {
                 root: 0,
                 open: Vec::new(),
                 reference: reference::offered(&store, &self.engine, folder, cancel),
-                inspect_project: true,
                 folder: Some(folder.clone()),
                 whole: true,
             },
@@ -96,7 +92,6 @@ impl Making {
                 installed: None,
                 folder,
                 closed: Vec::new(),
-                scripts: None,
             });
         }
         let finished = self.built(&folder, cancel)?;
@@ -109,9 +104,6 @@ impl Making {
         };
         if !folder.unchanged(&[], &finished.closed, cancel)? {
             return Err(String::from(CHANGED));
-        }
-        if let Some(scripts) = &finished.scripts {
-            scripts.holds(cancel)?;
         }
         Store::open(&self.state.join("build"))
             .map(|store| store.with_engine(self.engine.clone()))
@@ -126,7 +118,6 @@ impl Making {
             generated,
             state: self.state.clone(),
             allowed: None,
-            scripts: finished.scripts.clone(),
         };
         let mut outcome = installation.run()?;
         let mut changed = Vec::new();
@@ -162,7 +153,6 @@ impl Making {
                     installed: Some(library),
                     folder,
                     closed: finished.closed,
-                    scripts: finished.scripts,
                 })
             }
             Outcome::Asks(made) => {
@@ -252,9 +242,6 @@ impl Made {
         }
         let never = AtomicBool::new(false);
         let cancel = if placed { &never } else { cancel };
-        if let Some(scripts) = &self.scripts {
-            scripts.holds(cancel).map_err(ExportError::Refused)?;
-        }
         let documents = match &self.generation {
             Some(_) => self.folder.unchanged(&[], &self.closed, cancel),
             None => (self.folder.files(cancel)).map(|held| {

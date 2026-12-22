@@ -103,3 +103,106 @@ fn an_emptied_list_of_plugins_is_written_as_an_empty_array() -> Made<()> {
     assert_eq!(fs::read_to_string(root.join(SETTINGS))?, settings(&[]));
     Ok(())
 }
+
+const TOOL: &str = "res://frameworks_tools/0123456789abcdef-1/frameworks_tools.gdextension";
+
+/// A tools folder exactly as an earlier version made it, and the cache that names it.
+fn with_tools(name: &str, cache: &str) -> Made<std::path::PathBuf> {
+    let root = folder(name)?;
+    let tools = root.join("frameworks_tools");
+    let version = tools.join("0123456789abcdef-1");
+    fs::create_dir_all(&version)?;
+    fs::write(tools.join("owner"), "Frameworks editor tools v1\n")?;
+    fs::write(tools.join(".gdignore"), "")?;
+    fs::write(tools.join("tools.txt"), "list\n")?;
+    fs::write(version.join("frameworks_tools_1.dll"), "library")?;
+    fs::write(version.join("frameworks_tools.gdextension"), "descriptor")?;
+    fs::create_dir_all(root.join(".godot"))?;
+    fs::write(root.join(".godot/extension_list.cfg"), cache)?;
+    fs::write(root.join(SETTINGS), settings(&[PLUGIN]))?;
+    Ok(root)
+}
+
+fn copy_of(root: &Path, tail: &str) -> std::path::PathBuf {
+    let mut name = root.as_os_str().to_owned();
+    name.push(tail);
+    let backup = std::path::PathBuf::from(name);
+    drop(fs::remove_dir_all(&backup));
+    backup
+}
+
+#[test]
+fn a_note_beside_the_owner_of_the_tools_folder_survives() -> Made<()> {
+    let root = with_tools("builder-unit-legacy-note", &[TOOL, "\n"].concat())?;
+    let note = root.join("frameworks_tools/notes.txt");
+    fs::write(&note, "mine")?;
+    let backup = copy_of(&root, "-copy");
+    let said = remove(&root, &backup)
+        .err()
+        .ok_or("the folder was removed")?;
+    assert!(said.contains("notes.txt"), "{said}");
+    assert_eq!(fs::read(&note)?, b"mine");
+    assert!(root.join("frameworks_tools/tools.txt").is_file());
+    assert_eq!(find(&root)?.others, ["frameworks_tools/notes.txt"]);
+    Ok(())
+}
+
+#[test]
+fn only_the_exact_entries_leave_the_cache() -> Made<()> {
+    let theirs = "res://frameworks_tools/mine.gdextension";
+    let old = "res://.godot/frameworks/development/frameworks_development.gdextension";
+    let cache = [theirs, "\r\n", TOOL, "\r\n", old, "\r\n"].concat();
+    let root = with_tools("builder-unit-legacy-cache", &cache)?;
+    remove(&root, &copy_of(&root, "-copy"))?;
+    assert_eq!(
+        fs::read_to_string(root.join(".godot/extension_list.cfg"))?,
+        [theirs, "\r\n"].concat()
+    );
+    assert!(!root.join("frameworks_tools").exists());
+    assert!(find(&root)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_failure_after_the_cache_was_edited_puts_everything_back() -> Made<()> {
+    let cache = [TOOL, "\n"].concat();
+    let root = with_tools("builder-unit-legacy-rollback", &cache)?;
+    let said = remove_with(&root, &copy_of(&root, "-copy"), |path| {
+        if path.starts_with("frameworks_tools/owner") {
+            return Err(io::Error::other("cancelled"));
+        }
+        Ok(())
+    });
+    said.err().ok_or("it finished")?;
+    let kept = fs::read_to_string(root.join(".godot/extension_list.cfg"))?;
+    assert_eq!(kept, cache);
+    assert_eq!(
+        fs::read_to_string(root.join(SETTINGS))?,
+        settings(&[PLUGIN])
+    );
+    assert!(root.join("frameworks_tools/.gdignore").is_file());
+    assert!(root.join("frameworks_tools/tools.txt").is_file());
+    // The second attempt leaves nothing behind.
+    remove(&root, &copy_of(&root, "-again"))?;
+    assert!(find(&root)?.is_empty());
+    assert!(!root.join("frameworks_tools").exists());
+    Ok(())
+}
+
+#[test]
+fn settings_changed_while_putting_back_are_kept_and_the_copy_is_named() -> Made<()> {
+    let root = with_tools("builder-unit-legacy-third", &[TOOL, "\n"].concat())?;
+    let backup = copy_of(&root, "-copy");
+    let said = remove_with(&root, &backup, |path| {
+        if path.starts_with("frameworks_tools/") {
+            fs::write(root.join(SETTINGS), "the author's")?;
+            return Err(io::Error::other("cancelled"));
+        }
+        Ok(())
+    });
+    let said = said.err().ok_or("it finished")?;
+    assert_eq!(fs::read_to_string(root.join(SETTINGS))?, "the author's");
+    assert!(said.contains(SETTINGS), "{said}");
+    assert!(said.contains("-copy"), "{said}");
+    Ok(())
+}

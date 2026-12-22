@@ -1,5 +1,10 @@
 //! Gameplay operations on warmed storage must not touch the heap.
 
+#[path = "allocations/costs.rs"]
+mod costs;
+#[path = "allocations/nested.rs"]
+mod nested;
+
 use allocation_counter::measure;
 use gas_core::attributes::{
     AttributeDeclaration, AttributeError, AttributeRef, AttributeRules, Attributes, Contribution,
@@ -129,9 +134,12 @@ impl Listener for Counted {
     }
 }
 
+const MARK: &str = "State.Marked";
+
 fn ticking() -> Result<(World, EntityId), Unbuilt> {
     const HEALTH: AttributeId = AttributeId::new(0);
-    let table = TagTable::build(&TagDeclarations::default()).map_err(|_| Unbuilt::Tags)?;
+    let mut table = TagTable::build(&TagDeclarations::default()).map_err(|_| Unbuilt::Tags)?;
+    table.intern(MARK).map_err(|_| Unbuilt::Tags)?;
     let mut world = World::new(WorldConfig {
         limits: Limits::default(),
         table,
@@ -261,27 +269,37 @@ fn is_the_charge_of_ten(receipt: &gas_core::world::CommitResult) -> bool {
         })
 }
 
-/// What a paid activation allocates, by operation, before the storage is warm and after. The
-/// numbers are written to `artifacts/retest/gas-perf/allocations.txt`; each operation also has
-/// to do what it is for, so that a path which quietly stops paying cannot look cheap: balance,
-/// receipt, the order of what is heard, and a receipt kept from one commit untouched by the next.
-#[test]
-fn what_an_ability_with_a_cost_allocates_is_recorded() -> Result<(), Unbuilt> {
-    use gas_core::world::{Cost, CostMode, GrantOptions};
-    const HEALTH: AttributeId = AttributeId::new(0);
-    let (mut world, actor) = ticking()?;
+/// An ability that waits and costs `amount` of health.
+fn paying(amount: f64) -> gas_core::world::AbilityDefinition {
+    use gas_core::world::{Cost, CostMode};
     let mut made = gas_core::world::AbilityDefinition::new(Rc::new(|| {
         Some(Box::new(Waits) as Box<dyn gas_core::world::Ability>)
     }));
     made.costs = vec![Cost {
         mode: CostMode::Absolute,
-        target: HEALTH,
+        target: AttributeId::new(0),
         reference: None,
-        amount: Scalable::flat(10.0),
+        amount: Scalable::flat(amount),
     }];
-    let handle = world
-        .grant(actor, &Rc::new(made), GrantOptions::default())
-        .map_err(|_| Unbuilt::World)?;
+    made
+}
+
+/// What a paid activation allocates, by operation, before the storage is warm and after. The
+/// numbers are written to `artifacts/retest/gas-perf/allocations.txt`; each operation also has
+/// to do what it is for, so that a path which quietly stops paying cannot look cheap: balance,
+/// receipt, the order of what is heard, and a receipt kept from one commit untouched by the next.
+/// Once the storage is warm none of them may touch the heap.
+#[test]
+fn what_an_ability_with_a_cost_allocates_is_recorded() -> Result<(), Unbuilt> {
+    const HEALTH: AttributeId = AttributeId::new(0);
+    let (mut world, actor) = ticking()?;
+    // An owner with a tag, so that a charge has tags to carry.
+    let mark = world.table().find(MARK).ok_or(Unbuilt::Tags)?;
+    world.add_tag(actor, mark);
+    let made = Rc::new(paying(10.0));
+    let mut granted = None;
+    let grant = measure(|| granted = Some(world.grant(actor, &made, Default::default())));
+    let handle = granted.and_then(Result::ok).ok_or(Unbuilt::World)?;
     let receipts = Rc::new(Receipts::default());
     world.listen(actor, receipts.clone());
     let balance = |world: &World| world.attributes(actor).and_then(|set| set.current(HEALTH));
@@ -298,6 +316,8 @@ fn what_an_ability_with_a_cost_allocates_is_recorded() -> Result<(), Unbuilt> {
             .concat(),
         );
     };
+    // Where the room for prices and receipts is made.
+    note("grant_cold", grant);
     let mut first_receipt = None;
     // The first round is before the storage is warm, the second after.
     for warmth in ["cold", "warm"] {
@@ -307,6 +327,10 @@ fn what_an_ability_with_a_cost_allocates_is_recorded() -> Result<(), Unbuilt> {
         let used = measure(|| checked = Some(world.check_cost(handle).status.is_ok()));
         assert_eq!(checked, Some(true));
         note(&["validate_", warmth].concat(), used);
+        let mut price = None;
+        let used = measure(|| price = Some(world.preview_cost(handle).entries.len()));
+        assert_eq!(price, Some(1));
+        note(&["preview_", warmth].concat(), used);
         let mut may = None;
         let used = measure(|| may = Some(world.can_activate(handle).is_ok()));
         assert_eq!(may, Some(true));
@@ -356,12 +380,34 @@ fn what_an_ability_with_a_cost_allocates_is_recorded() -> Result<(), Unbuilt> {
         note(&["commit_refused_for_balance_", warmth].concat(), used);
         world.end_ability(handle, true);
         world.apply(actor, None, &Rc::new(sink(1_000.0)), 1.0);
+        // The same payment with a receipt that nobody keeps once it has been told.
+        assert!(world.try_activate(handle, Default::default()).is_ok());
+        receipts.take();
+        let mut status = None;
+        let used = measure(|| status = Some(world.commit_ability(handle).status));
+        assert_eq!(status, Some(gas_core::world::CommitStatus::Success));
+        note(&["commit_without_retention_", warmth].concat(), used);
+        world.end_ability(handle, true);
     }
     assert!(first_receipt.as_deref().is_some_and(is_the_charge_of_ten));
+    lines.extend(costs::lines()?);
     let root = std::path::Path::new("../../artifacts/retest/gas-perf");
     std::fs::create_dir_all(root).map_err(|_| Unbuilt::World)?;
     std::fs::write(root.join("allocations.txt"), lines.join("\n") + "\n")
         .map_err(|_| Unbuilt::World)?;
+    // A game that boxes the state of its own cost anew at every payment pays that one box.
+    let boxes = |line: &&String| {
+        line.starts_with("custom_boxed_anew_") && !line.contains("refused_by_check")
+    };
+    let warm = lines.iter().filter(|line| line.contains("_warm "));
+    assert!(
+        warm.clone().all(|line| if boxes(&line) {
+            line.contains(" allocations=1 ")
+        } else {
+            line.ends_with(" allocations=0 bytes=0")
+        }) && warm.count() == 23,
+        "{lines:?}"
+    );
     Ok(())
 }
 

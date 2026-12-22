@@ -21,12 +21,44 @@ struct Heard {
     granted: u32,
     committed: u32,
     attributes: Vec<(String, f64, f64)>,
-    /// How many times each signal named in `HERO` was raised.
-    counts: BTreeMap<String, u32>,
+    /// Every signal received, by the class that raised it and its name.
+    received: BTreeMap<(String, String), Reception>,
+    /// Receptions so far, of any signal.
+    arrivals: u32,
 }
 
-/// Signals of the hero's component and of the conversation that are only counted.
-const HERO: [&str; 30] = [
+/// One signal as it was received: how many times, the place of the first among every
+/// reception of the run, and what the first one said.
+struct Reception {
+    times: u32,
+    first: u32,
+    said: String,
+}
+
+/// The signals of the bag, of the journal and of the conversation.
+const BAG: [&str; 1] = ["items_changed"];
+const JOURNAL: [&str; 5] = [
+    "quest_state_changed",
+    "objective_progressed",
+    "objective_completed",
+    "quest_ready",
+    "reward_events_lost",
+];
+const TALK: [&str; 7] = [
+    "line_shown",
+    "choices_shown",
+    "wait_started",
+    "event_awaited",
+    "input_requested",
+    "dialogue_ended",
+    "action_refused",
+];
+
+/// Those of the hero's component.
+const HERO: [&str; 33] = [
+    "ability_granted",
+    "ability_committed",
+    "attribute_changed",
     "ability_actor_info_changed",
     "generic_confirmed",
     "generic_cancelled",
@@ -59,9 +91,6 @@ const HERO: [&str; 30] = [
     "cue_executed",
 ];
 
-/// Those of the conversation.
-const TALK: [&str; 2] = ["choices_shown", "action_refused"];
-
 pub struct Ears(Rc<RefCell<Heard>>);
 
 fn hear(
@@ -75,6 +104,32 @@ fn hear(
         on(&mut held.borrow_mut(), args);
     });
     object.clone().upcast::<Object>().connect(signal, &call);
+}
+
+/// An argument as the record names it: an object by its class, the rest as written.
+fn told(argument: &Variant) -> String {
+    match argument.try_to::<Gd<Object>>() {
+        Ok(object) => object.get_class().to_string(),
+        Err(_) => argument.stringify().to_string(),
+    }
+}
+
+/// Records every reception of `signal` raised by `object`.
+fn tally(object: &Gd<Node>, signal: &str, heard: &Rc<RefCell<Heard>>) {
+    let key = (object.get_class().to_string(), signal.to_string());
+    hear(object, signal, heard, move |h, args| {
+        h.arrivals += 1;
+        let first = h.arrivals;
+        let held = h.received.entry(key.clone()).or_insert_with(|| {
+            let said: Vec<String> = args.iter().map(|held| told(held)).collect();
+            Reception {
+                times: 0,
+                first,
+                said: said.join(", "),
+            }
+        });
+        held.times += 1;
+    });
 }
 
 fn number(args: &[&Variant], at: usize) -> i64 {
@@ -129,23 +184,53 @@ impl Ears {
             };
             h.attributes.push((text(a, 0), number(1), number(2)));
         });
-        for (object, signals) in [(hero, HERO.as_slice()), (talk, TALK.as_slice())] {
+        for (object, signals) in [
+            (hero, HERO.as_slice()),
+            (bag, BAG.as_slice()),
+            (journal, JOURNAL.as_slice()),
+            (talk, TALK.as_slice()),
+        ] {
             for signal in signals {
-                let kept = (*signal).to_string();
-                let on = move |h: &mut Heard, _: &[&Variant]| {
-                    *h.counts.entry(kept.clone()).or_insert(0) += 1;
-                };
-                hear(object, signal, &heard, on);
+                tally(object, signal, &heard);
             }
         }
         Self(heard)
     }
 
+    /// Records the receptions of one more signal, of a node made later.
+    pub fn follow(&self, object: &Gd<Node>, signal: &str) {
+        tally(object, signal, &self.0);
+    }
+
     /// How many times `signal` was raised since the start.
     pub fn count(&self, signal: &str) -> u32 {
-        match self.0.borrow().counts.get(signal) {
-            Some(times) => *times,
-            None => 0,
+        let heard = self.0.borrow();
+        let named = heard
+            .received
+            .iter()
+            .filter(|((_, name), _)| name == signal);
+        named.map(|(_, held)| held.times).sum()
+    }
+
+    /// Prints what was received: class, signal, times, the place of the first and its
+    /// arguments.
+    pub fn tell(&self) {
+        for ((class, signal), held) in &self.0.borrow().received {
+            let line = [
+                "signal ",
+                class,
+                " ",
+                signal,
+                " times=",
+                &held.times.to_string(),
+                " first=",
+                &held.first.to_string(),
+                " args=(",
+                &held.said,
+                ")",
+            ]
+            .concat();
+            godot::global::print(&[GString::from(&line).to_variant()]);
         }
     }
 

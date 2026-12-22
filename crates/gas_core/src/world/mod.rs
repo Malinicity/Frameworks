@@ -47,7 +47,7 @@ use crate::identity::{
     AbilityHandle, ActivationId, DefinitionId, EffectHandle, EntityId, EntitySlots, Sequence,
     TaskId,
 };
-use crate::tags::{TagCounts, TagTable};
+use crate::tags::{TagCounts, TagId, TagTable};
 use crate::values::RandomSource;
 use entity::Entity;
 use publish::Receipts;
@@ -86,6 +86,11 @@ struct Scratch {
     /// Room to price costs for a caller that keeps nothing of the price.
     entries: Vec<Vec<CostEntry>>,
     probes: Vec<Rc<EffectDefinition>>,
+    /// The costs of the game's own that a commit has prepared.
+    prepared: Vec<Vec<ability::Prepared>>,
+    /// The lists of granted tags of effects that left, for effects to come.
+    granted: Vec<Vec<TagId>>,
+    tags: Vec<Vec<TagId>>,
 }
 
 /// What a debugging session turns off. Nothing is cleared: turning a switch back
@@ -119,6 +124,8 @@ pub struct World {
     command_budget: command_budget::CommandBudget,
     listener_ids: Sequence,
     scratch: Scratch,
+    /// The bounded room of the answers a caller may keep.
+    answers: ability::Answers,
     debug: Debug,
 }
 
@@ -143,6 +150,7 @@ impl World {
             command_budget: command_budget::CommandBudget::default(),
             listener_ids: Sequence::default(),
             scratch: Scratch::default(),
+            answers: ability::Answers::new(),
             debug: Debug::default(),
         })
     }

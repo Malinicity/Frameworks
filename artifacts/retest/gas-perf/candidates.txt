@@ -1,9 +1,18 @@
-stack crowd=16 walk=19 candidates=1
-immunity crowd=16 walk=19 candidates=1
-requirement crowd=16 walk=19 candidates=1
-stack crowd=128 walk=131 candidates=1
-immunity crowd=128 walk=131 candidates=1
-requirement crowd=128 walk=131 candidates=1
-stack crowd=1000 walk=1003 candidates=1
-immunity crowd=1000 walk=1003 candidates=1
-requirement crowd=1000 walk=1003 candidates=1
+stack crowd=16 match=present walk=19 candidates=1
+immunity crowd=16 match=present walk=19 candidates=1
+requirement crowd=16 match=present walk=19 candidates=1
+stack crowd=16 match=absent walk=17 candidates=0
+immunity crowd=16 match=absent walk=17 candidates=0
+requirement crowd=16 match=absent walk=17 candidates=0
+stack crowd=128 match=present walk=131 candidates=1
+immunity crowd=128 match=present walk=131 candidates=1
+requirement crowd=128 match=present walk=131 candidates=1
+stack crowd=128 match=absent walk=129 candidates=0
+immunity crowd=128 match=absent walk=129 candidates=0
+requirement crowd=128 match=absent walk=129 candidates=0
+stack crowd=1000 match=present walk=1003 candidates=1
+immunity crowd=1000 match=present walk=1003 candidates=1
+requirement crowd=1000 match=present walk=1003 candidates=1
+stack crowd=1000 match=absent walk=1001 candidates=0
+immunity crowd=1000 match=absent walk=1001 candidates=0
+requirement crowd=1000 match=absent walk=1001 candidates=0

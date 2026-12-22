@@ -4,23 +4,29 @@
 
 use super::extensions;
 use super::extract::{Found, project};
-use super::{DAMAGED, FOLDER, ask, text};
+use super::{BINDING, DAMAGED, FOLDER, ask, text};
 use crate::environment::{Engine, Private, last_words};
 use crate::json;
 use crate::paths;
-use crate::run::Failure;
+use crate::run::{Answer, Failure};
 use crate::store::StoreError;
 use compiler::Fnv;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use visual::catalog::{Catalog, read, write};
+use visual::catalog::{Catalog, READER, read, write};
+
+#[cfg(test)]
+mod tests;
 
 const EXTENSION: &str = "fwproject";
 const SETTINGS: &str = "project.godot";
-/// The way what a project says is read. Another one asks it again.
-const PROJECT_READER: &str = "8";
-const INPUTS: &str = "inputs";
+/// The way what a project says is read and kept. Another one asks it again.
+const PROJECT_READER: &str = "9";
+/// How the first line of what is kept starts.
+const HEAD: &str = "frameworks-project";
+/// What the engine side prints once it has written its answer.
+const MARKER: &str = "FRAMEWORKS_CATALOG_PASS";
 
 /// The classes a project adds, with what of them could not be read.
 #[derive(Clone, Debug)]
@@ -48,22 +54,79 @@ fn place(root: &Path, project: &Path) -> PathBuf {
     root.join(FOLDER).join(name)
 }
 
-/// What was known of `project` the last time it was asked.
-pub fn stored_classes(root: &Path, project: &Path) -> Option<Catalog> {
-    let kept = place(root, project);
-    let inputs = extensions::gather(project, &AtomicBool::new(false), &[]).ok()?;
-    let told = text(&kept.with_extension(INPUTS)).ok()?;
-    (told.trim() == inputs.digest().to_string()).then_some(())?;
-    read(&text(&kept).ok()?).ok()
+/// What an answer is good for: this reader, this engine and binding, these extensions.
+fn identity(engine: &str, inputs: u64) -> String {
+    let inputs = inputs.to_string();
+    [
+        HEAD,
+        PROJECT_READER,
+        engine,
+        BINDING,
+        READER,
+        inputs.as_str(),
+    ]
+    .join(" ")
 }
 
-/// Every name of the engine, for the engine to tell apart what the project
-/// adds. The classes of `ours` are of the documents of the project.
-fn names(catalog: &Catalog, ours: &[String]) -> String {
+/// What is kept: what it is good for and the classes, in one text.
+fn entry(identity: &str, catalog: &Catalog) -> String {
+    [identity, "\n", &write(catalog)].concat()
+}
+
+/// The classes `held` keeps, when they are good for `identity`.
+fn opened(held: &str, identity: &str) -> Option<Catalog> {
+    let (head, body) = held.split_once('\n')?;
+    (head == identity).then_some(())?;
+    read(body).ok()
+}
+
+/// Put `held` in the place `kept`, whole or not at all. `dir` is a folder of this writer alone.
+fn publish(dir: &Path, kept: &Path, held: &str, cancel: &AtomicBool) -> Result<(), StoreError> {
+    let fresh = dir.join("whole");
+    fs::write(&fresh, held)?;
+    fs::File::options().write(true).open(&fresh)?.sync_all()?;
+    if cancel.load(Ordering::Acquire) {
+        return Err(Failure::Cancelled.into());
+    }
+    paths::rename(&fresh, kept)?;
+    Ok(())
+}
+
+/// `catalog` without the classes of the documents, which are not offered twice.
+fn without(catalog: Catalog, ours: &[String]) -> Catalog {
+    let held = |name: &str| ours.iter().any(|own| own == name);
+    if !catalog.owners().iter().any(|owner| held(&owner.name)) {
+        return catalog;
+    }
+    let owners = catalog.owners().iter();
+    let owners = owners.filter(|owner| !held(&owner.name)).cloned().collect();
+    let domains = catalog.domains().to_vec();
+    match Catalog::new(catalog.engine(), owners, domains) {
+        Some(left) => left,
+        None => catalog,
+    }
+}
+
+/// What was known of `project` the last time it was asked, when that was with this `engine` and
+/// the extensions it has now. The classes named in `ours` are of its documents.
+pub fn stored_classes(
+    root: &Path,
+    (project, ours): (&Path, &[String]),
+    engine: Option<&Path>,
+    cancel: &AtomicBool,
+) -> Option<Catalog> {
+    let held = text(&place(root, project)).ok()?;
+    let inputs = extensions::gather(project, cancel, &[]).ok()?;
+    let engine = Engine::capture(engine, cancel).ok()?;
+    let catalog = opened(&held, &identity(&engine.text(), inputs.digest()))?;
+    Some(without(catalog, ours))
+}
+
+/// Every name of the engine, for the engine to tell apart what the project adds.
+fn names(catalog: &Catalog) -> String {
     let mut out = String::new();
-    let owners = catalog.owners().iter().map(|owner| &*owner.name);
-    for name in owners.chain(ours.iter().map(String::as_str)) {
-        out.push_str(name);
+    for owner in catalog.owners() {
+        out.push_str(&owner.name);
         out.push('\n');
     }
     for domain in catalog.domains() {
@@ -72,6 +135,31 @@ fn names(catalog: &Catalog, ours: &[String]) -> String {
         out.push('\n');
     }
     out
+}
+
+/// Why what the engine said does not prove that it loaded the extensions made of `files`: that
+/// it ended well and left an answer that reads is not proof.
+fn unloaded(answer: &Answer, files: &[&str]) -> Option<String> {
+    let lines = answer.stdout.lines().chain(answer.stderr.lines());
+    let failed: Vec<&str> = lines
+        .filter(|line| line.contains("ERROR"))
+        .filter(|line| {
+            let spelled = line.replace('\\', "/");
+            spelled.contains("GDExtension") || files.iter().any(|file| spelled.contains(file))
+        })
+        .collect();
+    if !failed.is_empty() {
+        let said = failed.join("\n");
+        return Some(["Godot did not load an extension:\n", last_words(&said)].concat());
+    }
+    let ended = answer.stdout.lines().any(|line| line.trim() == MARKER);
+    (!ended).then(|| {
+        [
+            "Godot did not say that it read the classes: ",
+            last_words(&answer.stderr),
+        ]
+        .concat()
+    })
 }
 
 /// Load the extensions of `project` in the engine and keep the classes they
@@ -102,7 +190,7 @@ pub fn refresh_classes(
     fs::create_dir(&scratch)?;
     inputs.place(&scratch)?;
     crate::development::lay_out(&scratch, &inputs.descriptors())?;
-    fs::write(&list, names(known, ours))?;
+    fs::write(&list, names(known))?;
     let spelled = |path: &Path| -> Result<String, StoreError> {
         let text = path.to_str().map(|text| text.replace('\\', "/"));
         text.ok_or(StoreError::Refused("a path the engine cannot be given"))
@@ -110,27 +198,27 @@ pub fn refresh_classes(
     let (path_text, answer_text, list) = (spelled(&scratch)?, spelled(&answer)?, spelled(&list)?);
     let args = ["--path", &path_text, "--", "catalog", &answer_text, &list];
     let said = ask(&engine, dir, &args, cancel)?;
+    if let Some(why) = unloaded(&said, &inputs.names()) {
+        return Err(StoreError::Rejected(why));
+    }
     if !answer.is_file() {
-        return Err(StoreError::Rejected(last_words(&said).to_owned()));
+        return Err(StoreError::Rejected(last_words(&said.stderr).to_owned()));
     }
     let found = text(&answer)?;
     let found = json::parse(&found).ok_or(DAMAGED)?;
     let Found { catalog, broken } = project(&found, known).ok_or(DAMAGED)?;
-    if cancel.load(Ordering::Acquire) {
-        return Err(Failure::Cancelled.into());
-    }
     // The answer is kept only for the extensions it was asked with.
     if extensions::gather(path, cancel, &[])?.digest() != inputs.digest() {
         return Err(StoreError::Refused(
             "an extension of the project changed while it was being looked at",
         ));
     }
-    let fresh = dir.join("whole");
-    fs::write(&fresh, write(&catalog))?;
-    let kept = place(root, path);
-    let told = dir.join("told");
-    fs::write(&told, inputs.digest().to_string())?;
-    paths::rename(&fresh, &kept)?;
-    paths::rename(&told, &kept.with_extension(INPUTS))?;
+    let good_for = identity(&engine.text(), inputs.digest());
+    let held = entry(&good_for, &catalog);
+    if opened(&held, &good_for).as_ref() != Some(&catalog) {
+        return Err(StoreError::Refused("a catalog does not read back"));
+    }
+    publish(dir, &place(root, path), &held, cancel)?;
+    let catalog = without(catalog, ours);
     Ok(ProjectClasses { catalog, broken })
 }

@@ -26,9 +26,7 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-pub use catalog::{
-    ProjectClasses, Snapshot, libraries, refresh, refresh_classes, stored, stored_classes,
-};
+pub use catalog::{ProjectClasses, Snapshot, refresh, refresh_classes, stored, stored_classes};
 pub use development::add_development;
 pub use environment::{
     CheckReport, Component, Finding, FindingKind, Purpose, Step, check, ignored_variables, prove,
@@ -40,6 +38,7 @@ pub use install::{
     offered_tools, published, remove_legacy_tools, sandbox,
 };
 pub use legacy::{Leftover, Legacy, admit, find, remove, scan};
+pub use paths::{contained, identity as file_identity};
 pub use project::{
     Asset, Edit, Held, IGNORED, Migration, Preset, SceneNode, Scenes, Use, actions, import,
     imported, is_scene, is_skipped, migration, never_imported, presets, project_files,

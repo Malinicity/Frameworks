@@ -349,3 +349,45 @@ fn the_keyboard_reaches_every_choice_and_starts_on_none() -> Outcome {
     );
     Ok(())
 }
+
+#[test]
+fn a_project_with_an_unsettled_change_of_files_is_told_when_it_is_admitted()
+-> Result<(), Box<dyn Error>> {
+    let mut editor = Editor::new()?;
+    let game = editor.scratch.file("game");
+    std::fs::create_dir(&game)?;
+    std::fs::write(game.join("project.godot"), "config_version=5\n")?;
+    std::fs::write(game.join("top.txt"), "before")?;
+    let state = editor.scratch.file("state");
+    let batch = crate::storage::resource_tools::Batch {
+        files: vec![builder::Replace {
+            path: "top.txt".into(),
+            before: b"before".to_vec(),
+            after: b"after".to_vec(),
+        }],
+        moves: Vec::new(),
+        pairs: Vec::new(),
+    };
+    // The author saves over the file while it is being written, and the change cannot be undone.
+    let cut = crate::storage::resource_tools::apply(&state, &game, &batch, |step| {
+        if step == crate::storage::resource_tools::Step::After(0) {
+            std::fs::write(game.join("top.txt"), "theirs")?;
+            return Err(std::io::Error::other("cut"));
+        }
+        Ok(())
+    });
+    assert!(cut.is_err());
+    editor.studio.build.store = Some(state.join("builds"));
+    editor.studio.prefs.project = Some(game);
+    drop(editor.studio.settle_project());
+    editor.settle();
+    let told = editor
+        .studio
+        .build
+        .lines
+        .last()
+        .map(|line| line.text.clone());
+    assert!(told.is_some_and(|text| text.contains("top.txt")));
+    assert_eq!(editor.studio.status, "Recovery required · see Output");
+    Ok(())
+}

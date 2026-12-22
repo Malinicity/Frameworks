@@ -46,7 +46,6 @@ impl Studio {
         self.note_stage(token, Timed::Work, Some(job.since.elapsed()));
         let build = finished.spent.build;
         self.note_stage(token, Timed::Compile, finished.spent.compile);
-        self.note_stage(token, Timed::Inspect, finished.spent.inspect);
         self.note_stage(token, Timed::Prepare, build.map(|spent| spent.prepare));
         self.note_stage(token, Timed::Cargo, build.and_then(|spent| spent.cargo));
         self.note_stage(token, Timed::Proof, build.and_then(|spent| spent.proof));
@@ -64,7 +63,7 @@ impl Studio {
         }
         let mut job = job;
         self.build.closed.clone_from(&finished.closed);
-        job.request.source.read(finished.closed, finished.scripts);
+        job.request.source.read(finished.closed);
         if finished.elsewhere {
             self.send_elsewhere(&mut job);
         }
@@ -262,8 +261,11 @@ impl Studio {
             Destination::BuildOnly => None,
         };
         let generation = product.generation.clone();
-        self.build.product = Some(*product);
         let still = !job.superseded && self.matches_request(&job.request);
+        let mut product = *product;
+        // A build that no longer answers is kept in the store and runs no tool.
+        product.tools = product.tools.admitted(still);
+        self.build.product = Some(product);
         match game.filter(|_| still) {
             Some(game) => {
                 self.build.job = Some(job);
@@ -292,7 +294,6 @@ impl Studio {
             game,
             generation,
             generated: Arc::clone(&product.generated),
-            scripts: product.source.scripts().cloned(),
             state: state.to_path_buf(),
             allowed,
         })

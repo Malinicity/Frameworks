@@ -185,6 +185,60 @@ fn content_that_cannot_be_built_in_the_second_document_is_refused() -> Outcome {
     Ok(())
 }
 
+/// Of two dialogues the one at fault is named, wherever each of them stands in the document.
+#[test]
+fn a_call_that_leads_nowhere_names_its_own_dialogue_and_beat_whatever_the_order() -> Outcome {
+    use visual::graph::SymbolId;
+    use visual::semantic::{Beat, Content, Dialogue, Held, Then};
+    let call = |dialogue| Beat::Call {
+        dialogue,
+        then: Then::End,
+    };
+    let held = |id: u32, name: &str, beats| Content {
+        id: SymbolId::new(id),
+        name: name.into(),
+        what: Held::Dialogue(Dialogue { beats }),
+    };
+    for reversed in [false, true] {
+        let mut data = document(2)?;
+        // A document keeps its contents by identity: the other order is the other identities.
+        let first = data.next_symbol;
+        data.next_symbol += 2;
+        let (sound, broken) = if reversed {
+            (first + 1, first)
+        } else {
+            (first, first + 1)
+        };
+        let mut added = vec![
+            held(sound, "Sound", vec![call(Some(SymbolId::new(broken)))]),
+            held(
+                broken,
+                "Broken",
+                vec![call(Some(SymbolId::new(sound))), call(None)],
+            ),
+        ];
+        if reversed {
+            added.reverse();
+        }
+        data.symbols.contents.extend(added);
+        let Err(refused) = linked(&[&restore(&data)?]) else {
+            return Err("a call that names no dialogue was accepted".into());
+        };
+        let found = refused.all().first().ok_or("no refusal")?;
+        assert!(found.to_string().starts_with("FC0033"), "{found}");
+        assert!(matches!(
+            found.reason,
+            compiler::Reason::BeatContent { beat: 1, .. }
+        ));
+        assert!(matches!(
+            found.origin,
+            Some(compiler::Origin::Declaration { document: 2, symbol })
+                if symbol == SymbolId::new(broken)
+        ));
+    }
+    Ok(())
+}
+
 /// Text a player reads is only text: it changes neither the cores nor what installs them.
 #[test]
 fn a_line_that_looks_like_code_changes_nothing_of_the_game() -> Outcome {

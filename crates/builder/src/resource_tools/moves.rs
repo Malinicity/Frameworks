@@ -1,9 +1,13 @@
 //! The files a tool asks to move: what moves with each, who names them, and whether each row may
 //! still be done. Nothing here moves a file; it settles what would move and what stops it.
 
+mod refs;
+
+pub(super) use refs::{external, folder_of, resolved};
+
 use crate::paths;
-use crate::project::project_files;
 use compiler::Fnv;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -12,28 +16,12 @@ use std::sync::atomic::AtomicBool;
 const BESIDE: [&str; 3] = ["", ".import", ".uid"];
 /// Folders that are Frameworks' own.
 const OWN: [&str; 2] = ["frameworks_generated", "frameworks_tools"];
-/// Files that can name another by its path or its unique id.
-const NAMING: [&str; 15] = [
-    "cfg",
-    "fwdoc",
-    "gdextension",
-    "gdshader",
-    "gdshaderinc",
-    "gltf",
-    "godot",
-    "json",
-    "mtl",
-    "obj",
-    "res",
-    "scn",
-    "tres",
-    "tscn",
-    "import",
-];
-const BINARY: [&str; 2] = ["res", "scn"];
 /// The most of a file that is read to look for what names a moved one.
 const LARGEST: u64 = 64 << 20;
-const DOCK: &str = ". Move it in the FileSystem dock of Godot, which updates what refers to it";
+
+/// The dependencies the engine listed for a binary container, by its name inside the project. One
+/// that is not here could not be determined.
+pub(super) type Known = BTreeMap<String, Vec<String>>;
 
 /// One file that moves, by its names inside the project, and what it held when it was seen.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -138,6 +126,16 @@ pub fn expand(
     pairs: &[(String, String)],
     cancel: &AtomicBool,
 ) -> Result<Vec<Row>, String> {
+    expand_known(root, pairs, &Known::new(), cancel)
+}
+
+/// [`expand`], with what the engine said some binary containers name.
+pub(in super::super) fn expand_known(
+    root: &Path,
+    pairs: &[(String, String)],
+    known: &Known,
+    cancel: &AtomicBool,
+) -> Result<Vec<Row>, String> {
     let mut rows: Vec<Row> = Vec::new();
     let mut primaries = Vec::new();
     for (from, to) in pairs {
@@ -195,7 +193,7 @@ pub fn expand(
             return Err(["Overlapping source and destination: ", &row.from].concat());
         }
     }
-    holding(root, &primaries, cancel)?;
+    refs::holding(root, &primaries, known, cancel)?;
     Ok(rows)
 }
 
@@ -226,195 +224,33 @@ pub fn ready(root: &Path, row: &Row) -> Result<(), String> {
     Ok(())
 }
 
-/// What a file of each kind names, by a path written from its own folder.
-fn written(extension: &str, text: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    let quoted = |line: &str, marker: &str| -> Option<String> {
-        let after = line.split_once(marker)?.1;
-        Some(after.split('"').next()?.to_owned())
-    };
-    for line in text.lines() {
-        let path = match extension {
-            "tscn" | "tres" if line.trim_start().starts_with("[ext_resource") => {
-                quoted(line, "path=\"")
-            }
-            "gdshader" | "gdshaderinc" if line.trim_start().starts_with("#include") => {
-                quoted(line, "\"")
-            }
-            "gltf" => quoted(line, "\"uri\"").and_then(|_| {
-                let after = line.split_once("\"uri\"")?.1;
-                let (_, rest) = after.split_once('"')?;
-                Some(rest.split('"').next()?.to_owned())
-            }),
-            "obj" if line.trim_start().starts_with("mtllib") => {
-                Some(line.trim_start()["mtllib".len()..].trim().to_owned())
-            }
-            "mtl" => {
-                let word = line.split_whitespace().next().map_or("", str::trim);
-                let texture = word.starts_with("map_")
-                    || matches!(word, "bump" | "disp" | "decal" | "refl" | "norm");
-                texture.then(|| match line.split_whitespace().last() {
-                    Some(held) => held.to_owned(),
-                    None => String::new(),
-                })
-            }
-            _ => None,
-        };
-        if let Some(path) = path.filter(|held| !held.is_empty()) {
-            let path = if extension == "gltf" {
-                uri_decoded(&path)
-            } else {
-                path
-            };
-            if !path.contains("://") && !path.starts_with('/') && !path.starts_with("data:") {
-                found.push(path);
-            }
-        }
-    }
-    found
-}
-
-fn uri_decoded(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::new();
-    let mut at = 0;
-    while let Some(byte) = bytes.get(at) {
-        let code = bytes
-            .get(at + 1..at + 3)
-            .and_then(|pair| std::str::from_utf8(pair).ok())
-            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
-        match (*byte, code) {
-            (b'%', Some(code)) => {
-                out.push(code);
-                at += 3;
-            }
-            (byte, _) => {
-                out.push(byte);
-                at += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// `base/path` without `.` and `..`, or nothing when it climbs out of the project.
-fn joined(base: &str, path: &str) -> Option<String> {
-    let mut parts: Vec<&str> = if base.is_empty() {
-        Vec::new()
-    } else {
-        base.split('/').collect()
-    };
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop()?;
-            }
-            held => parts.push(held),
-        }
-    }
-    Some(parts.join("/"))
-}
-
-fn folder_of(relative: &str) -> &str {
-    relative.rsplit_once('/').map_or("", |(folder, _)| folder)
-}
-
-fn extension_of(relative: &str) -> String {
-    let name = relative.rsplit('/').next().map_or("", str::trim);
-    name.rsplit_once('.')
-        .map_or_else(String::new, |(_, held)| held.to_ascii_lowercase())
-}
-
 /// The relative paths a file writes must still mean the same thing after it moves.
 fn relocation(root: &Path, from: &str, to: &str) -> Result<(), String> {
-    let extension = extension_of(from);
     let (before, after) = (folder_of(from), folder_of(to));
-    if before == after || BINARY.contains(&extension.as_str()) {
+    if before == after {
         return Ok(());
+    }
+    if refs::opaque(from) {
+        return Err([
+            from,
+            " is binary and what it refers to cannot be checked, so it stays in its folder",
+        ]
+        .concat());
     }
     let bytes = read(&full(root, from))?;
     let text = String::from_utf8_lossy(&bytes);
-    for path in written(&extension, &text) {
-        if joined(before, &path) != joined(after, &path) {
-            return Err([from, " has a relative reference to ", &path, DOCK].concat());
-        }
-    }
-    Ok(())
-}
-
-/// The unique id a file has, as the engine writes it beside the file.
-fn unique_id(root: &Path, relative: &str) -> Option<String> {
-    for end in [".uid", ".import"] {
-        let bytes = read(&full(root, &[relative, end].concat())).ok()?;
-        let text = String::from_utf8_lossy(&bytes);
-        let found = text.split("uid://").nth(1)?;
-        let id: String = found
-            .chars()
-            .take_while(char::is_ascii_alphanumeric)
-            .collect();
-        if !id.is_empty() {
-            return Some(["uid://", &id].concat());
-        }
-    }
-    None
-}
-
-/// Why the files cannot move, or nothing when no other file of the project names them, by path or
-/// by unique id. A path a program puts together as it runs cannot be seen: that is the limit of
-/// this look, and what the author is told to check.
-fn holding(root: &Path, primaries: &[(String, String)], cancel: &AtomicBool) -> Result<(), String> {
-    let mut wanted: Vec<(String, Vec<String>)> = Vec::new();
-    for (from, _) in primaries {
-        let mut names = vec![["res://", from].concat()];
-        names.extend(unique_id(root, from));
-        wanted.push((from.clone(), names));
-    }
-    let files = project_files(root, &NAMING, cancel).map_err(|error| error.to_string())?;
-    for path in files {
-        let relative = path
-            .strip_prefix(root)
-            .map_err(|_| String::from("A file outside the project"))?
-            .to_string_lossy()
-            .replace('\\', "/");
-        if primaries
-            .iter()
-            .any(|(from, _)| BESIDE.iter().any(|end| [from, *end].concat() == relative))
-        {
-            continue;
-        }
-        let bytes = read(&path)?;
-        let extension = extension_of(&relative);
-        let binary = BINARY.contains(&extension.as_str());
-        if binary && !bytes.starts_with(b"RSRC") && !bytes.starts_with(b"RSCC") {
-            return Err(["Not read, so nothing moves: res://", &relative].concat());
-        }
-        let text = String::from_utf8_lossy(&bytes);
-        // A document of a tool names files to move them, and uses none.
-        if extension == "fwdoc" && text.replace('\r', "").contains("\ntool\n") {
-            continue;
-        }
-        let relatives = if binary {
-            Vec::new()
-        } else {
-            written(&extension, &text)
-        };
-        for (from, names) in &wanted {
-            let direct = names.iter().any(|name| {
-                if binary {
-                    bytes
-                        .windows(name.len())
-                        .any(|window| window == name.as_bytes())
-                } else {
-                    text.contains(name.as_str())
-                }
-            });
-            let by_path = relatives
-                .iter()
-                .any(|path| joined(folder_of(&relative), path).as_deref() == Some(from.as_str()));
-            if direct || by_path {
-                return Err(["res://", &relative, " refers to res://", from, DOCK].concat());
-            }
+    let unread = || ["Not read, so nothing moves: res://", from].concat();
+    for path in refs::written(&refs::extension_of(from), &text).ok_or_else(unread)? {
+        if resolved(before, &path) != resolved(after, &path) {
+            return Err([
+                from,
+                " has a relative reference to ",
+                &path,
+                ". Nothing moves: change it to a res:// path in res://",
+                from,
+                " first, then Preview again",
+            ]
+            .concat());
         }
     }
     Ok(())

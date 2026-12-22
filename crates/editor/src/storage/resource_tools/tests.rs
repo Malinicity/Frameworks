@@ -1,24 +1,34 @@
 use super::*;
 use std::sync::atomic::AtomicBool;
 
+mod aside;
+mod recovery;
+
 type Made<T> = Result<T, Box<dyn std::error::Error>>;
 
-fn project(name: &str) -> Made<(PathBuf, PathBuf)> {
+const THING: &str = "[gd_resource type=\"Resource\" format=3]\n";
+
+fn place(name: &str) -> (PathBuf, PathBuf) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target")
         .join(name);
-    match fs::remove_dir_all(&root) {
+    (root.join("game"), root.join("state"))
+}
+
+fn project(name: &str) -> Made<(PathBuf, PathBuf)> {
+    let (game, state) = place(name);
+    let root = game.parent().ok_or("no folder")?;
+    match fs::remove_dir_all(root) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error.into()),
     }
-    let game = root.join("game");
     fs::create_dir_all(game.join("kept"))?;
-    fs::create_dir_all(root.join("state"))?;
-    fs::write(game.join("top.tscn"), "before")?;
-    fs::write(game.join("thing.tres"), "thing")?;
+    fs::create_dir_all(&state)?;
+    fs::write(game.join("top.txt"), "before")?;
+    fs::write(game.join("thing.tres"), THING)?;
     fs::write(game.join("thing.tres.uid"), "uid://abc\n")?;
-    Ok((game, root.join("state")))
+    Ok((game, state))
 }
 
 fn made(game: &Path) -> Made<Batch> {
@@ -28,7 +38,7 @@ fn made(game: &Path) -> Made<Batch> {
     )];
     let moves = builder::expand(game, &pairs, &AtomicBool::new(false))?;
     let files = vec![Replace {
-        path: "top.tscn".into(),
+        path: "top.txt".into(),
         before: b"before".to_vec(),
         after: b"after".to_vec(),
     }];
@@ -41,7 +51,7 @@ fn made(game: &Path) -> Made<Batch> {
 
 fn files(game: &Path) -> Vec<String> {
     let have = |name: &str| if game.join(name).exists() { "1" } else { "0" };
-    let top = fs::read_to_string(game.join("top.tscn"))
+    let top = fs::read_to_string(game.join("top.txt"))
         .map_or_else(|_| String::new(), |held| held.clone());
     vec![
         top,
@@ -52,13 +62,33 @@ fn files(game: &Path) -> Vec<String> {
     ]
 }
 
+/// The records that are published and not settled.
+fn records(state: &Path) -> Made<usize> {
+    let mut found = 0;
+    for entry in fs::read_dir(state.join(FOLDER))? {
+        found += usize::from(entry?.file_name().to_string_lossy().ends_with(".batch"));
+    }
+    Ok(found)
+}
+
+/// What a process that ended after `rows` rows leaves.
+fn cut(state: &Path, game: &Path, batch: &Batch, rows: usize) -> Made<PathBuf> {
+    let guard = Guard::take(state, game).map_err(StoreError::message)?;
+    let intent = guard.prepare(batch)?;
+    let dir = guard.publish(&intent)?;
+    for index in 0..rows {
+        rows::forward(game, &intent, index).map_err(|failed| failed.why)?;
+    }
+    Ok(dir)
+}
+
 #[test]
 fn a_batch_is_done_whole_and_undone_whole() -> Made<()> {
     let (game, state) = project("editor-unit-intent-whole")?;
     let batch = made(&game)?;
     apply(&state, &game, &batch, |_| Ok(()))?;
     assert_eq!(files(&game), ["after", "0", "0", "1", "1"]);
-    assert!(!state.join(FOLDER).join("batch").exists());
+    assert_eq!(records(&state)?, 0);
     apply(&state, &game, &batch.inverse(), |_| Ok(()))?;
     assert_eq!(files(&game), ["before", "1", "1", "0", "0"]);
     Ok(())
@@ -73,6 +103,7 @@ fn an_interruption_after_any_row_leaves_the_files_as_they_were() -> Made<()> {
         Step::After(1),
         Step::Before(2),
         Step::After(2),
+        Step::Commit,
     ] {
         let (game, state) = project("editor-unit-intent-interrupted")?;
         let batch = made(&game)?;
@@ -86,38 +117,30 @@ fn an_interruption_after_any_row_leaves_the_files_as_they_were() -> Made<()> {
         let said = said.err().ok_or("it finished")?;
         assert!(said.contains("reversed"), "{stop:?} {said}");
         assert_eq!(files(&game), ["before", "1", "1", "0", "0"], "{stop:?}");
-        assert!(!state.join(FOLDER).join("batch").exists());
+        assert_eq!(records(&state)?, 0);
     }
     Ok(())
 }
 
 #[test]
-fn a_batch_that_was_cut_is_put_back_when_the_application_starts_again() -> Made<()> {
+fn a_batch_that_was_cut_is_put_back_when_the_project_is_admitted() -> Made<()> {
     let (game, state) = project("editor-unit-intent-recover")?;
     let batch = made(&game)?;
-    let dir = record(&state, &game, &batch)?;
     // The first two rows were done, and the process ended.
-    let held = batch.files.first().ok_or("no file")?;
-    replaced(&game.join(&held.path), &held.before, &held.after)?;
-    let first = batch.moves.first().ok_or("no move")?;
-    renamed(&game, first)?;
-    assert_eq!(files(&game), ["after", "0", "1", "1", "0"]);
-    assert_eq!(recover(&state), None);
+    let dir = cut(&state, &game, &batch, 2)?;
+    assert_eq!(files(&game)[0], "after");
+    assert_eq!(recover_project(&state, &game), Ok(Recovery::Reversed));
     assert_eq!(files(&game), ["before", "1", "1", "0", "0"]);
     assert!(!dir.exists());
     // Twice is the same as once.
-    assert_eq!(recover(&state), None);
+    assert_eq!(recover_project(&state, &game), Ok(Recovery::Clean));
     // A batch that finished is only dropped.
     let (game, state) = project("editor-unit-intent-committed")?;
     let batch = made(&game)?;
-    let dir = record(&state, &game, &batch)?;
-    for held in &batch.files {
-        replaced(&game.join(&held.path), &held.before, &held.after)?;
-    }
-    fs::remove_file(dir.join(STATE))?;
-    written(&dir.join(STATE), COMMITTED.as_bytes())?;
-    assert_eq!(recover(&state), None);
-    assert_eq!(files(&game)[0], "after");
+    let dir = cut(&state, &game, &batch, 3)?;
+    record::commit(&dir)?;
+    assert_eq!(recover_project(&state, &game), Ok(Recovery::Finished));
+    assert_eq!(files(&game), ["after", "0", "0", "1", "1"]);
     Ok(())
 }
 
@@ -127,7 +150,7 @@ fn what_someone_else_changed_is_kept_and_said() -> Made<()> {
     let batch = made(&game)?;
     let said = apply(&state, &game, &batch, |step| {
         if step == Step::After(0) {
-            fs::write(game.join("top.tscn"), "the author's own edit")?;
+            fs::write(game.join("top.txt"), "the author's own edit")?;
             return Err(io::Error::other("interrupted"));
         }
         Ok(())
@@ -135,14 +158,15 @@ fn what_someone_else_changed_is_kept_and_said() -> Made<()> {
     let said = said.err().ok_or("it finished")?;
     assert!(said.contains(RECOVERY), "{said}");
     assert_eq!(
-        fs::read_to_string(game.join("top.tscn"))?,
+        fs::read_to_string(game.join("top.txt"))?,
         "the author's own edit"
     );
-    // Nothing else is applied while the first is unsettled.
+    // Nothing else is applied, run or exported while the first is unsettled.
     let refused = apply(&state, &game, &batch, |_| Ok(()))
         .err()
         .ok_or("it went on")?;
     assert!(refused.contains(RECOVERY), "{refused}");
+    assert!(settled(&state, &game).is_err());
     Ok(())
 }
 
@@ -150,14 +174,93 @@ fn what_someone_else_changed_is_kept_and_said() -> Made<()> {
 fn a_file_that_changed_since_the_tool_looked_is_not_replaced() -> Made<()> {
     let (game, state) = project("editor-unit-intent-stale")?;
     let batch = made(&game)?;
-    fs::write(game.join("top.tscn"), "edited meanwhile")?;
+    fs::write(game.join("top.txt"), "edited meanwhile")?;
     let said = apply(&state, &game, &batch, |_| Ok(()))
         .err()
         .ok_or("it applied")?;
     assert!(said.contains("changed since"), "{said}");
     assert_eq!(
-        fs::read_to_string(game.join("top.tscn"))?,
+        fs::read_to_string(game.join("top.txt"))?,
         "edited meanwhile"
     );
+    Ok(())
+}
+
+#[test]
+fn a_destination_that_appears_with_the_same_bytes_is_not_taken_for_ours() -> Made<()> {
+    for text in [THING, "another"] {
+        let (game, state) = project("editor-unit-intent-foreign")?;
+        let batch = made(&game)?;
+        let theirs = game.join("kept/thing.tres");
+        let said = apply(&state, &game, &batch, |step| {
+            if step == Step::Before(1) {
+                fs::write(&theirs, text)?;
+            }
+            Ok(())
+        });
+        said.err().ok_or("it finished")?;
+        assert_eq!(fs::read_to_string(&theirs)?, text);
+        assert_eq!(files(&game), ["before", "1", "1", "1", "0"], "{text}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_cut_between_the_two_names_of_one_file_removes_only_the_new_one() -> Made<()> {
+    let (game, state) = project("editor-unit-intent-two-names")?;
+    let batch = made(&game)?;
+    cut(&state, &game, &batch, 1)?;
+    fs::hard_link(game.join("thing.tres"), game.join("kept/thing.tres"))?;
+    assert_eq!(recover_project(&state, &game), Ok(Recovery::Reversed));
+    assert_eq!(files(&game), ["before", "1", "1", "0", "0"]);
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn a_file_that_cannot_be_read_is_kept_under_both_names() -> Made<()> {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (game, state) = project("editor-unit-intent-locked")?;
+    let batch = made(&game)?;
+    cut(&state, &game, &batch, 1)?;
+    fs::write(game.join("kept/thing.tres"), THING)?;
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(game.join("kept/thing.tres"))?;
+    let found = recover_project(&state, &game).map_err(StoreError::message)?;
+    drop(held);
+    assert!(matches!(found, Recovery::Conflict(_)), "{found:?}");
+    assert_eq!(files(&game)[1], "1");
+    assert_eq!(files(&game)[3], "1");
+    Ok(())
+}
+
+fn spaced(game: &Path) -> Made<Batch> {
+    fs::create_dir_all(game.join("art"))?;
+    fs::create_dir_all(game.join("new"))?;
+    fs::write(game.join("art/Héroe Idle 2.png"), "pixels")?;
+    fs::write(game.join("art/Héroe Idle 2.png.uid"), "uid://png\n")?;
+    let pairs = vec![(
+        String::from("res://art/Héroe Idle 2.png"),
+        String::from("res://new/Héroe Idle 2.png"),
+    )];
+    Ok(Batch {
+        files: Vec::new(),
+        moves: builder::expand(game, &pairs, &AtomicBool::new(false))?,
+        pairs,
+    })
+}
+
+#[test]
+fn names_with_spaces_survive_a_cut_and_a_restart() -> Made<()> {
+    let (game, state) = project("editor-unit-intent-spaces")?;
+    let batch = spaced(&game)?;
+    cut(&state, &game, &batch, 1)?;
+    assert_eq!(recover_project(&state, &game), Ok(Recovery::Reversed));
+    assert!(game.join("art/Héroe Idle 2.png").is_file());
+    assert!(game.join("art/Héroe Idle 2.png.uid").is_file());
+    assert!(!game.join("new/Héroe Idle 2.png").exists());
+    assert!(!game.join("new/Héroe Idle 2.png.uid").exists());
     Ok(())
 }

@@ -554,3 +554,15 @@ fn a_trade_is_alone_in_its_run_and_a_line_or_the_end_follows_it() -> Outcome {
     assert!(!admitted(&mut fixture, id, vec![nothing]));
     Ok(())
 }
+
+#[test]
+fn a_second_dialogue_takes_a_name_of_its_own() -> Outcome {
+    let mut fixture = Fixture::numbered(9_301)?;
+    let first = fixture.declare(&Refactor::CreateDialogue)?;
+    let second = fixture.declare(&Refactor::CreateDialogue)?;
+    let symbols = fixture.authoring.symbols();
+    let name = |id| symbols.content(id).map(|held| &*held.name);
+    assert_eq!(name(first), Some("Dialogue"));
+    assert_eq!(name(second), Some("Dialogue_2"));
+    Ok(())
+}

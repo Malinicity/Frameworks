@@ -4830,3 +4830,33 @@ Defects found by this review and fixed at their source:
 Observed, not fixed: the error on opening a document with a bad wire does not name the wire; one click near the right edge of the canvas did not select a node and was not reproduced.
 
 Closing gates on `916738a` (Godot 4.8.stable.steam, 2026-12-21): `cargo fmt --all -- --check` PASS, `cargo lint` PASS, `cargo xtask export --godot … --templates target/templates` PASS (`FRAMEWORKS_EXPORT_PASS`, `FRAMEWORKS_LOCAL_VERIFY_PASS (GUI NOT_RUN)`, 684 s; logs under `artifacts/local/`), `cargo xtask package` PASS (`FRAMEWORKS_PACKAGE_PASS`, verified by hand as case B above).
+
+## Forensic audit, phases 6–8: second pass (2026-12-21)
+
+Every finding was checked again against its closing paragraph. Base `c14f72f`; the owner committed most of this pass as `971a486`, and the rest is in the work tree. The owner allowed up to four subagents for this task. This section supersedes the "Open and not done" paragraph and the NOT_RUN rows of the table above.
+
+| Finding | State | Change in this pass | Still open |
+|---|---|---|---|
+| 6.1 | PASS | `xtask` refuses a scripting file or embedded code in `check`, `verify` and `package` (`xtask/src/sources.rs`); scripting classes are not offered and a document that takes one is refused (`visual::semantic::is_scripting`, FC0034); "Overridable by scripts" is retired (FC0024); export refuses development libraries and, for a handwritten game, requires the exported library to be the one the project declares | Native 3D repeat and DPI observation |
+| 6.2 | PASS | A file Godot had marked `valid=false` was never imported again after its repair | GUI case D |
+| 7.1 | PASS | none | |
+| 7.2 | PASS in Rust | Requirement lists are filed by tag; cleanup and reset emptied no list (defect); judging order now follows the original; `GAS_Port_Map.md` rows reconciled; candidates and latency in `artifacts/retest/gas-perf/` | Capacity sum and handle lookups are linear; three recorded order differences |
+| 7.3 | OPEN by the audit's own rule | `can_activate`, activation and balance refusal allocate nothing; `check_cost` 3 (656 B), commit with a kept receipt 5 (1,080 B), refused commit 4 (752 B) | The returned price and `Rc<CommitResult>`; no pool, no change to the receipt's lifetime |
+| 8.1, 8.2 | PASS | A version-1 session record was read as version 2; bad indices were accepted; an ended session announced its end again | |
+| 8.3 | PASS | Orphan rows of game tables were dropped silently; a bad beat now names its dialogue and beat | |
+| 8.4, 8.5 | PASS | Tests only | The example's components have not run with generated Rust alone |
+| 8.6, 8.7 | PASS | Tests for lost events, late refusals and trades | `reward_events_lost` has no run in Godot |
+| 8.8 | PASS | A load did not bring back a contribution lost meanwhile; a record requiring what it removes was accepted | |
+| 8.9 | PASS | Tests only | |
+| 8.10, 8.11 | PASS headless | `QuestJournal` leaked bag connections, showed stale levels, announced a payment before reading, accepted a dead owner | |
+| 8.12 | PASS, partial | The Rust comparison, a project without GAS and a Rust consumer without the editor are covered | Input binding from a graph; export of the graph case |
+| 8.13 | PASS | Tests only | |
+| 8.14 | Evidence, with gaps | `artifacts/retest/gas-visual/coverage-matrix.tsv`: one row per class and signature, one column per modality. The historic files left the tree in `7dee6a9` | `graph` has no evidence on any row; five virtual hooks are Rust only; `reward_events_lost` has none |
+
+Rust-only substitutions (audit lines 79–99), defects found and fixed: `GDScript*` classes and script editor classes were still offered; an extension class over another extension class was dropped; a missing main library passed when a dependency was present; the sandbox instantiated every extension class; a proof of a missing method hung until the time limit; the preview leaked a plain object; the development bridge was registered in the library without the feature. Open judgement: `ClassDB.instantiate`, `Object.call`, `ResourceLoader.load` and `str_to_var` stay offered and can reach a script at run time.
+
+Behaviour changes to know: `continue_dialogue` over a question or offer and `submit_text` without a question now return false without an error; a call that returns into the runner while it delivers actions is refused; notices of one tag change follow the original's order.
+
+A last change after the table: a build accepted a member of an extension class that had changed since the last catalog refresh; builds now check the stored catalog (FC0030) without starting Godot, and the dead project-inspection path is gone.
+
+Integrated gate on `971a486` plus the work tree (Godot 4.8.stable.steam, 2026-12-21): `cargo xtask verify` PASS (`FRAMEWORKS_NATIVE_PASS`, `FRAMEWORKS_RUNTIME_PASS`, `FRAMEWORKS_LOCAL_VERIFY_PASS`, 78 test result blocks, no failure). GUI and export NOT_RUN.

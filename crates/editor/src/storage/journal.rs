@@ -161,7 +161,7 @@ fn hold(files: &impl Fs, path: &Path, expected: Base) -> Result<Held, StoreError
 }
 
 /// A journal on disk, locked for as long as this value lives.
-struct Claim {
+pub(super) struct Claim {
     journal: PathBuf,
     lock: PathBuf,
     _held: File,
@@ -169,7 +169,7 @@ struct Claim {
 
 impl Claim {
     /// `Ok(None)` while another editor works on the same journal.
-    fn of(journal: &Path) -> Result<Option<Self>, StoreError> {
+    pub(super) fn of(journal: &Path) -> Result<Option<Self>, StoreError> {
         let lock = journal.with_extension(LOCK_EXTENSION);
         let file = OpenOptions::new()
             .create(true)

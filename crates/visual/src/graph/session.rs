@@ -2,6 +2,7 @@ mod compound;
 mod error;
 mod frame;
 mod group;
+mod import;
 mod links;
 mod rewrite;
 mod snapshot;
@@ -12,7 +13,8 @@ pub(crate) use rewrite::{Rewrite, Staged, Wire};
 pub use compound::{End, Rewire};
 pub use error::GraphError;
 
-pub use snapshot::{Counters, EdgeRecord, FrameRecord, GraphData, ImportError, NodeRecord};
+pub use import::{Broken, Cause, ImportError, RING, Ring};
+pub use snapshot::{Counters, EdgeRecord, FrameRecord, GraphData, NodeRecord};
 
 use super::history::{Change, SlotChange};
 use super::{Endpoint, Graph, Kind, Literal, Node, NodeId, NodeTemplate, Position, Properties};

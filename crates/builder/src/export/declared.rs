@@ -3,7 +3,7 @@
 //! each of those libraries as the author built it.
 
 use super::{ExportError, refused};
-use crate::project::{Text, project_files};
+use crate::project::{Text, library, project_files};
 use crate::store::Profile;
 use std::fs;
 use std::io;
@@ -32,16 +32,8 @@ fn asked(tag: &str, profile: Profile) -> bool {
 /// of the entries with the most tags among those whose tags it all has.
 fn chosen(text: &Text, profile: Profile) -> Option<&str> {
     let section = text.section("libraries")?;
-    let mut best: Option<(usize, &str)> = None;
-    for entry in &section.entries {
-        let tags = text.at(&entry.key).trim().split('.');
-        let count = tags.clone().count();
-        let ours = tags.into_iter().all(|tag| asked(tag, profile));
-        if ours && best.is_none_or(|(held, _)| count > held) {
-            best = Some((count, text.at(&entry.value).trim().trim_matches('"')));
-        }
-    }
-    best.map(|(_, place)| place)
+    let entry = library(text, section, |tag| asked(tag, profile))?;
+    Some(text.at(&entry.value).trim().trim_matches('"'))
 }
 
 fn resolved(project: &Path, descriptor: &Path, place: &str) -> PathBuf {

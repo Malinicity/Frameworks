@@ -45,8 +45,8 @@ pub use service::{
     About, Carried, DAMAGED, Link as Carrier, MISSING, Moved, NEWER, Part, Service, Space, Until,
 };
 pub use session::{
-    Counters, DisconnectScope, EdgeRecord, Edit, End, FrameRecord, GraphData, GraphError,
-    ImportError, NodeRecord, Revision, Rewire, Session,
+    Broken, Cause, Counters, DisconnectScope, EdgeRecord, Edit, End, FrameRecord, GraphData,
+    GraphError, ImportError, NodeRecord, RING, Revision, Rewire, Ring, Session,
 };
 pub(crate) use session::{Rewrite, Staged, Wire};
 pub use value::{DataType, Element, Key, MAX_COLLECTIONS, Nested, ValueType};

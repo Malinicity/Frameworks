@@ -156,3 +156,120 @@ fn a_row_is_refused_when_the_file_changed_after_it_was_seen() -> Made<()> {
     assert!(ready(&root, row).is_err_and(|why| why.contains("occupied")));
     Ok(())
 }
+
+fn moved(root: &Path, from: &str, to: &str) -> Result<Vec<Row>, String> {
+    expand(root, &pair(from, to), &AtomicBool::new(false))
+}
+
+#[test]
+fn an_id_is_read_from_every_place_that_holds_one() -> Made<()> {
+    let root = project(
+        "builder-unit-moves-ids",
+        &[
+            ("a/one.png", "pixels"),
+            ("a/one.png.import", "[remap]\n\nuid=\"uid://t1\"\n"),
+            (
+                "a/thing.tres",
+                "[gd_resource type=\"Resource\" format=3 uid=\"uid://own1\"]\n\n[resource]\n",
+            ),
+            ("c/names.json", "{\"a\":\"uid://t1\",\"b\":\"uid://own1\"}"),
+            ("b/keep.txt", ""),
+        ],
+    )?;
+    for (from, to) in [
+        ("res://a/one.png", "res://b/one.png"),
+        ("res://a/thing.tres", "res://b/thing.tres"),
+    ] {
+        let held = moved(&root, from, to);
+        assert!(held.is_err_and(|why| why.contains("res://c/names.json refers to")));
+    }
+    // Two identifiers that disagree are not settled by picking one.
+    fs::write(root.join("a/one.png.uid"), "uid://other\n")?;
+    let held = moved(&root, "res://a/one.png", "res://b/one.png");
+    assert!(held.is_err_and(|why| why.contains("two different")));
+    Ok(())
+}
+
+#[test]
+fn every_uri_of_a_model_is_read() -> Made<()> {
+    let root = project(
+        "builder-unit-moves-gltf",
+        &[
+            ("a/one two.png", "pixels"),
+            (
+                "c/model.gltf",
+                "{\"buffers\":[{\"uri\":\"other.bin\"}],\"images\":[{\"uri\":\"..\\/a\\/one%20two.png\"}]}",
+            ),
+            ("b/keep.txt", ""),
+        ],
+    )?;
+    let held = moved(&root, "res://a/one two.png", "res://b/one two.png");
+    assert!(held.is_err_and(|why| why.contains("res://c/model.gltf refers to")));
+    Ok(())
+}
+
+#[test]
+fn a_material_name_keeps_its_spaces_and_drops_its_options() -> Made<()> {
+    let root = project(
+        "builder-unit-moves-mtl",
+        &[
+            ("a/my texture.png", "pixels"),
+            (
+                "a/box.mtl",
+                "newmtl box\nmap_Kd -s 1 1 1 -clamp on my texture.png\n",
+            ),
+            ("b/keep.txt", ""),
+        ],
+    )?;
+    let held = moved(&root, "res://a/my texture.png", "res://b/my texture.png");
+    assert!(held.is_err_and(|why| why.contains("res://a/box.mtl refers to")));
+    Ok(())
+}
+
+#[test]
+fn a_model_the_engine_answered_for_stops_only_what_it_names() -> Made<()> {
+    let root = project(
+        "builder-unit-moves-answered",
+        &[
+            ("a/one.png", "pixels"),
+            ("a/one.png.import", "[remap]\n"),
+            ("a/two.png", "pixels"),
+            ("a/two.png.import", "[remap]\n"),
+            ("a/data.bin", "numbers"),
+            ("a/model.glb", "glTF packed"),
+            ("b/keep.txt", ""),
+        ],
+    )?;
+    let known = Known::from([(
+        String::from("a/model.glb"),
+        vec![String::from("uid://c1::::res://a/one.png")],
+    )]);
+    let asked = |from: &str, to: &str| {
+        expand_known(&root, &pair(from, to), &known, &AtomicBool::new(false))
+    };
+    let named = asked("res://a/one.png", "res://b/one.png");
+    assert!(named.is_err_and(|why| why.contains("res://a/model.glb refers to res://a/one.png")));
+    let free = asked("res://a/two.png", "res://b/two.png");
+    assert!(free.is_ok(), "{free:?}");
+    // What the engine never lists as a dependency stays undetermined.
+    let raw = asked("res://a/data.bin", "res://b/data.bin");
+    assert!(raw.is_err_and(|why| why.contains("res://a/model.glb is binary")));
+    Ok(())
+}
+
+#[test]
+fn what_cannot_be_looked_into_stops_the_move() -> Made<()> {
+    for (name, file, bytes) in [
+        ("res", "c/held.res", "RSCC packed"),
+        ("scn", "c/held.scn", "RSRC plain"),
+        ("glb", "a/model.glb", "glTF packed"),
+    ] {
+        let root = project(
+            &["builder-unit-moves-", name].concat(),
+            &[("a/one.png", "pixels"), (file, bytes), ("b/keep.txt", "")],
+        )?;
+        let held = moved(&root, "res://a/one.png", "res://b/one.png");
+        assert!(held.is_err_and(|why| why.contains("cannot be checked")));
+    }
+    Ok(())
+}

@@ -175,7 +175,11 @@ fn node(id: usize, kind: Kind) -> NodeRecord {
 fn with(data: GraphData) -> Option<Problem> {
     let mut only = graph(0, "Event Graph");
     only.data = data;
-    encode(&document([only])).err().map(|error| error.problem)
+    let problem = encode(&document([only])).err()?.problem;
+    Some(match problem {
+        Problem::Broken(_, held) => Problem::Import(held.reason()),
+        other => other,
+    })
 }
 
 #[test]

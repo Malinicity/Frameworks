@@ -42,7 +42,16 @@ impl World {
         self.recompose_and_publish(entity, None);
         self.fire_on_removal(entity, &active, reason);
         self.publish_removed(entity, &active, reason);
+        self.recycle_granted(active.granted_tags);
         true
+    }
+
+    /// Keep the list of an effect that left for one to come.
+    fn recycle_granted(&mut self, mut granted: Vec<TagId>) {
+        if granted.capacity() > 0 {
+            granted.clear();
+            self.scratch.granted.push(granted);
+        }
     }
 
     /// Detach an effect that is no longer in the list.
@@ -209,8 +218,9 @@ impl World {
             self.component_removed(entity, active);
         }
         self.end_mutation(entity);
-        for active in &removed {
-            self.publish_removed(entity, active, RemovalReason::Cleanup);
+        for active in removed {
+            self.publish_removed(entity, &active, RemovalReason::Cleanup);
+            self.recycle_granted(active.granted_tags);
         }
         if let Some(held) = self.entity_mut(entity) {
             held.cleaning = false;
@@ -317,6 +327,7 @@ impl World {
             self.component_removed(entity, &active);
             self.fire_on_removal(entity, &active, RemovalReason::Cleanse);
             self.publish_removed(entity, &active, RemovalReason::Cleanse);
+            self.recycle_granted(active.granted_tags);
         }
     }
 }

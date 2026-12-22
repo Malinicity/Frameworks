@@ -1,14 +1,14 @@
 //! Paying and starting cooldowns as one transaction: it all happens, or what
 //! happened is undone.
 
-use super::cost::{is_legal_cooldown, is_reversible_charge};
-use super::{CommitOutcome, CostStatus, CustomCheck, PreparedCost, ResolvedCost};
+use super::answers::{ChargeSpecs, PriceRoom};
+use super::{CommitOutcome, CustomCost, PreparedCost, ResolvedCost};
 use crate::attributes::WriteJournal;
-use crate::effects::EffectDefinition;
-use crate::identity::{AbilityHandle, ActivationId, EffectHandle};
+use crate::effects::{EffectDefinition, EffectSpec};
+use crate::identity::{AbilityHandle, ActivationId, EffectHandle, EntityId};
 use crate::tags::TagId;
 use crate::world::{Notice, World, lend};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CommitStatus {
@@ -25,6 +25,8 @@ pub enum CommitStatus {
     ResourcesChangedDuringCommit,
     ActivationChangedDuringCommit,
     RollbackFailed,
+    /// Every receipt, price or cooldown the world keeps room for is held. Nothing was paid.
+    CapacityExceeded,
 }
 
 #[derive(Debug, Default)]
@@ -42,9 +44,16 @@ struct Transaction {
     handle: AbilityHandle,
     activation: Option<ActivationId>,
     epoch: u64,
-    /// Each prepared cost and whether it has to be rolled back.
-    prepared: Vec<(Box<dyn PreparedCost>, bool)>,
+    prepared: Vec<Prepared>,
     journal: WriteJournal,
+}
+
+/// A cost of the game's own that a commit has prepared.
+pub(crate) struct Prepared {
+    cost: Box<dyn PreparedCost>,
+    /// Whether it has to be rolled back.
+    paid: bool,
+    by: Weak<dyn CustomCost>,
 }
 
 impl World {
@@ -84,30 +93,45 @@ impl World {
             .position(|held| Rc::ptr_eq(&held.ability, ability))
     }
 
+    /// The receipt is written in room of the world. While `Limits::receipts` of them are held,
+    /// the commit is refused before anything is judged or paid.
     pub(crate) fn commit_instance(
         &mut self,
         handle: AbilityHandle,
         index: usize,
     ) -> Rc<CommitResult> {
-        let entity = handle.entity();
-        let mut result = CommitResult::default();
+        let answers = &mut self.answers;
+        let Some(mut slot) = answers.receipts.take(&answers.blank) else {
+            let activation = self
+                .grant_ref(handle)
+                .and_then(|grant| grant.instances.get(index))
+                .and_then(|instance| instance.run.as_ref().map(|run| run.id));
+            return self.tell_commit(handle, activation, self.answers.receipts.refusal());
+        };
+        let Some(result) = Rc::get_mut(&mut slot.answer) else {
+            return self.answers.receipts.refusal();
+        };
         let held = self
             .grant_mut(handle)
             .and_then(|grant| grant.instances.get_mut(index));
         let Some(instance) = held else {
             result.status = CommitStatus::InvalidCostDefinition;
-            return Rc::new(result);
+            let told = Rc::clone(&slot.answer);
+            self.answers.receipts.put(slot);
+            return told;
         };
         if instance.committing || instance.ending {
             result.status = CommitStatus::AlreadyCommitted;
-            return Rc::new(result);
+            let told = Rc::clone(&slot.answer);
+            self.answers.receipts.put(slot);
+            return told;
         }
         instance.committing = true;
         let activation = instance.run.as_ref().map(|run| run.id);
         if instance.committed {
             result.status = CommitStatus::AlreadyCommitted;
         } else {
-            self.attempt(handle, activation, &mut result);
+            self.attempt(handle, activation, result, &mut slot.room, &mut slot.extra);
         }
         if let Some(instance) = self
             .grant_mut(handle)
@@ -116,7 +140,19 @@ impl World {
             instance.committing = false;
             instance.committed |= result.status == CommitStatus::Success;
         }
-        let result = Rc::new(result);
+        let told = Rc::clone(&slot.answer);
+        self.answers.receipts.put(slot);
+        self.tell_commit(handle, activation, told)
+    }
+
+    /// Tell the owner what the commit answered.
+    fn tell_commit(
+        &mut self,
+        handle: AbilityHandle,
+        activation: Option<ActivationId>,
+        result: Rc<CommitResult>,
+    ) -> Rc<CommitResult> {
+        let entity = handle.entity();
         if self.grant_ref(handle).is_some() {
             let told = Rc::clone(&result);
             self.emit(
@@ -150,6 +186,8 @@ impl World {
         handle: AbilityHandle,
         activation: Option<ActivationId>,
         result: &mut CommitResult,
+        room: &mut PriceRoom,
+        specs: &mut ChargeSpecs,
     ) {
         let Some(epoch) = self.entity(handle.entity()).map(|held| held.epoch) else {
             result.status = CommitStatus::OwnerMissing;
@@ -159,10 +197,10 @@ impl World {
             handle,
             activation,
             epoch,
-            prepared: Vec::new(),
+            prepared: lend(&mut self.scratch.prepared),
             journal: self.journal(),
         };
-        if let Err(status) = self.run_transaction(&mut transaction, result) {
+        if let Err(status) = self.run_transaction(&mut transaction, result, room, specs) {
             result.status = status;
             // A refusal before anything happened has nothing to undo.
             if !self.undo(&mut transaction, &result.cooldowns) {
@@ -172,6 +210,12 @@ impl World {
             }
         }
         self.recycle_journal(transaction.journal);
+        for mut prepared in transaction.prepared.drain(..) {
+            if prepared.cost.settle() {
+                self.answers.put_settled(prepared.by, prepared.cost);
+            }
+        }
+        self.scratch.prepared.push(transaction.prepared);
     }
 
     fn still(&self, transaction: &Transaction) -> Result<(), CommitStatus> {
@@ -186,9 +230,11 @@ impl World {
         &mut self,
         transaction: &mut Transaction,
         result: &mut CommitResult,
+        room: &mut PriceRoom,
+        specs: &mut ChargeSpecs,
     ) -> Result<(), CommitStatus> {
         let handle = transaction.handle;
-        let checked = self.check_cost(handle);
+        let checked = self.judge_cost(handle, room);
         result.refused = checked.refused;
         result.cost = checked.resolved;
         self.still(transaction)?;
@@ -196,88 +242,23 @@ impl World {
         let checked = self.check_cooldown(handle);
         self.still(transaction)?;
         checked?;
+        // Nothing starts and nothing is paid without room for every cooldown.
+        if !self.has_cooldown_room(handle) {
+            return Err(CommitStatus::CapacityExceeded);
+        }
         self.start_cooldowns(transaction, result)?;
         // The first price was never published: the second is written over it.
-        let again = self.check_cost_into(handle, result.cost.take());
+        if let Some(first) = result.cost.take() {
+            room.take_back(first);
+        }
+        let again = self.judge_cost(handle, room);
         result.cost = again.resolved;
         self.still(transaction)?;
         again
             .status
             .map_err(|_| CommitStatus::ResourcesChangedDuringCommit)?;
-        self.pay(transaction, result.cost.as_ref())?;
+        self.pay(transaction, result.cost.as_ref(), specs)?;
         self.still(transaction)
-    }
-
-    /// Whether the owner can pay what the ability asks, taking nothing.
-    pub fn check_cost(&mut self, handle: AbilityHandle) -> CostCheck {
-        self.check_cost_into(handle, None)
-    }
-
-    fn check_cost_into(&mut self, handle: AbilityHandle, reuse: Option<ResolvedCost>) -> CostCheck {
-        let mut check = CostCheck {
-            status: Err(CommitStatus::InvalidCostDefinition),
-            resolved: None,
-            refused: None,
-        };
-        let Some(grant) = self.grant_ref(handle) else {
-            return check;
-        };
-        let level = grant.level;
-        let definition = Rc::clone(&grant.definition);
-        if self.debug.ignore_costs {
-            check.status = Ok(());
-            return check;
-        }
-        let resolved = self.resolve_costs(handle.entity(), &definition.costs, level, reuse);
-        let status = resolved.status;
-        let reversible = resolved
-            .charge
-            .as_ref()
-            .is_none_or(|charge| is_reversible_charge(charge, 1.0))
-            && definition
-                .cost_effect
-                .as_ref()
-                .is_none_or(|effect| is_reversible_charge(effect, level));
-        check.resolved = Some(resolved);
-        if !matches!(status, CostStatus::Ok | CostStatus::Insufficient) || !reversible {
-            return check;
-        }
-        for custom in &definition.custom_costs {
-            let answer = custom.check(self, handle, level);
-            if self.grant_ref(handle).is_none() {
-                return check;
-            }
-            if let CustomCheck::Refused(reason) = answer {
-                check.refused = reason;
-                check.status = Err(CommitStatus::InsufficientResources);
-                return check;
-            }
-        }
-        check.status = if status == CostStatus::Insufficient {
-            Err(CommitStatus::InsufficientResources)
-        } else {
-            Ok(())
-        };
-        check
-    }
-
-    /// Whether the cooldown is legal and over.
-    pub fn check_cooldown(&self, handle: AbilityHandle) -> Result<(), CommitStatus> {
-        let grant = self
-            .grant_ref(handle)
-            .ok_or(CommitStatus::InvalidCooldownDefinition)?;
-        if !grant
-            .definition
-            .cooldowns()
-            .iter()
-            .all(|effect| is_legal_cooldown(effect))
-        {
-            return Err(CommitStatus::InvalidCooldownDefinition);
-        }
-        if self.gated_by_cooldown(handle) {
-            return Err(CommitStatus::OnCooldown);
-        }
-        Ok(())
     }
 
     fn start_cooldowns(
@@ -293,9 +274,9 @@ impl World {
             return Err(CommitStatus::ActivationChangedDuringCommit);
         };
         let level = grant.level;
-        for effect in grant.definition.cooldowns() {
-            let entity = handle.entity();
-            let started = self.apply(entity, Some(entity), &effect, level).handle;
+        let definition = Rc::clone(&grant.definition);
+        for effect in definition.cooldowns() {
+            let started = self.start_cooldown(handle.entity(), effect, level)?;
             result
                 .cooldowns
                 .push(started.ok_or(CommitStatus::CooldownApplicationFailed)?);
@@ -308,6 +289,7 @@ impl World {
         &mut self,
         transaction: &mut Transaction,
         resolved: Option<&ResolvedCost>,
+        [priced, authored]: &mut ChargeSpecs,
     ) -> Result<(), CommitStatus> {
         if self.debug.ignore_costs {
             return Ok(());
@@ -319,16 +301,21 @@ impl World {
         let level = grant.level;
         let definition = Rc::clone(&grant.definition);
         for custom in &definition.custom_costs {
-            let prepared = custom.prepare(self, handle, level);
-            let prepared = prepared.ok_or(CommitStatus::CostApplicationFailed)?;
-            transaction.prepared.push((prepared, false));
+            let spare = self.answers.take_settled(custom);
+            let prepared = custom.prepare_in(self, handle, level, spare);
+            let cost = prepared.ok_or(CommitStatus::CostApplicationFailed)?;
+            transaction.prepared.push(Prepared {
+                cost,
+                paid: false,
+                by: Rc::downgrade(custom),
+            });
             self.still(transaction)?;
         }
         if let Some(charge) = resolved.and_then(|resolved| resolved.charge.as_ref()) {
-            self.charge(transaction, charge, 1.0)?;
+            self.charge(transaction, charge, 1.0, priced)?;
         }
         if let Some(effect) = &definition.cost_effect {
-            self.charge(transaction, effect, level)?;
+            self.charge(transaction, effect, level, authored)?;
         }
         self.pay_custom(transaction)
     }
@@ -339,10 +326,12 @@ impl World {
         transaction: &mut Transaction,
         effect: &Rc<EffectDefinition>,
         level: f64,
+        room: &mut Rc<EffectSpec>,
     ) -> Result<(), CommitStatus> {
         let entity = transaction.handle.entity();
         let mut spec = self.make_spec(Some(entity), effect, level);
-        let applied = self.apply_charge(entity, &mut spec, &mut transaction.journal);
+        spec.source_tags = Some(self.tags_in(entity, room));
+        let applied = self.apply_reusing(entity, spec, Some(&mut transaction.journal), room);
         let owned = self
             .attributes(entity)
             .is_some_and(|held| transaction.journal.owns_committed_writes(held));
@@ -352,6 +341,19 @@ impl World {
         self.still(transaction)
     }
 
+    /// The tags of `entity`, in the list the spec of an earlier charge left in `room`.
+    pub(super) fn tags_in(&self, entity: EntityId, room: &mut Rc<EffectSpec>) -> Vec<TagId> {
+        let mut tags = Vec::new();
+        if let Some(left) = Rc::get_mut(room).and_then(|spec| spec.source_tags.take()) {
+            tags = left;
+        }
+        tags.clear();
+        if let Some(held) = self.entity(entity) {
+            tags.extend(held.tags.tags().map(|(tag, _)| tag));
+        }
+        tags
+    }
+
     fn pay_custom(&mut self, transaction: &mut Transaction) -> Result<(), CommitStatus> {
         for index in 0..transaction.prepared.len() {
             self.still(transaction)
@@ -359,8 +361,8 @@ impl World {
             let Some(entry) = transaction.prepared.get_mut(index) else {
                 break;
             };
-            let outcome = entry.0.commit(self);
-            entry.1 = outcome != CommitOutcome::RefusedUnchanged;
+            let outcome = entry.cost.commit(self);
+            entry.paid = outcome != CommitOutcome::RefusedUnchanged;
             if outcome != CommitOutcome::Committed || !self.is_committing(transaction) {
                 return Err(CommitStatus::CostApplicationFailed);
             }
@@ -379,8 +381,8 @@ impl World {
     fn undo(&mut self, transaction: &mut Transaction, cooldowns: &[EffectHandle]) -> bool {
         let mut restored = true;
         for entry in transaction.prepared.iter_mut().rev() {
-            if entry.1 {
-                restored &= entry.0.rollback(self);
+            if entry.paid {
+                restored &= entry.cost.rollback(self);
             }
         }
         let entity = transaction.handle.entity();
@@ -407,12 +409,4 @@ impl World {
         }
         restored
     }
-}
-
-/// What asking whether an ability can be paid for answered.
-#[derive(Debug)]
-pub struct CostCheck {
-    pub status: Result<(), CommitStatus>,
-    pub resolved: Option<ResolvedCost>,
-    pub refused: Option<TagId>,
 }

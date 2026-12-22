@@ -1,22 +1,27 @@
 //! What a project that cannot be built says of its documents, where there is
 //! no window to lead to a node.
 
-use super::{Outcome, studio};
-use crate::studio::Message;
+use super::{Outcome, compiled, studio};
 use crate::studio::build::compile::{Part, part};
 use crate::studio::build::export::Event;
 use crate::studio::build::place::{place, placed};
 use crate::studio::build::project::Folder;
 use crate::studio::build::target::flags;
 use crate::studio::build::{Level, Line, Msg, Target, summary};
+use crate::studio::contents::{self, TalkMsg};
+use crate::studio::declare::{Act, NewSymbol};
+use crate::studio::reference::tests::{class, entry, method, plain};
+use crate::studio::reference::{self, Reading, Shared};
+use crate::studio::{DockTab, Message, Studio};
 use compiler::{Origin, Use};
 use std::fs;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use visual::authoring::{Authoring, Refactor};
+use visual::catalog::{Catalog, Entry, Form, Owner};
 use visual::document::{DocumentId, GraphId, encode};
 use visual::graph::{DataType, Kind, NodeId, Pin, Position, SymbolId};
-use visual::semantic::Scope;
+use visual::semantic::{NativeSort, Receiver, Scope};
 
 fn declared(authoring: &mut Authoring, refactor: &Refactor) -> Result<SymbolId, &'static str> {
     let plan = authoring.plan(refactor).map_err(|error| error.message())?;
@@ -161,6 +166,71 @@ fn a_node_is_marked_with_the_worst_of_what_the_output_says_of_it() -> Outcome {
     Ok(())
 }
 
+/// The engine's `Node`, and with `strike` a class `Enemy` of an extension of the
+/// project with a static method `strike` of that revision.
+fn read(reading: Reading, strike: Option<u64>) -> Result<Shared, &'static str> {
+    let node = class("Node", &[], Vec::new());
+    let enemy = strike.map(|revision| {
+        let mut form = method(Vec::new(), Some(plain(DataType::Integer)), false);
+        if let Form::Method { receiver, .. } = &mut form {
+            *receiver = Receiver::Static;
+        }
+        let members = Vec::from([Entry {
+            revision,
+            ..entry("strike", form)
+        }]);
+        Owner {
+            sort: NativeSort::Script {
+                uid: "".into(),
+                path: "".into(),
+                engine: "Node".into(),
+            },
+            ..class("Enemy", &["Node"], members)
+        }
+    });
+    let owners = std::iter::once(node).chain(enemy).collect();
+    let made = Catalog::new("engine", owners, Vec::new()).ok_or("not well formed")?;
+    Ok(Shared::new(made, true, reading))
+}
+
+/// A build holds what the documents use of an extension to what was last read of
+/// the project, and asks the engine nothing.
+#[test]
+fn a_member_of_an_extension_class_that_was_last_read_otherwise_is_refused() -> Outcome {
+    let mut studio = studio()?;
+    studio.reference.know(read(Reading::Kept, Some(1))?);
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Function))));
+    drop(studio.update(Message::Search(String::from("strike"))));
+    drop(studio.update(Message::Reference(reference::Msg::Pick(0))));
+    let node = studio.selected().ok_or("not placed")?;
+    let mut told = |held: Shared| {
+        studio.reference.know(held);
+        compiled(&mut studio)?;
+        let lines = studio.build.lines.iter();
+        let refused = lines.filter(|line| line.level == Level::Error);
+        Ok::<_, &str>(
+            refused
+                .map(|line| {
+                    let at =
+                        matches!(&line.target, Some(Target::Node { node: at, .. }) if *at == node);
+                    (line.text.clone(), at)
+                })
+                .collect::<Vec<_>>(),
+        )
+    };
+    let none = told(read(Reading::Kept, Some(1))?)?;
+    assert!(none.is_empty(), "{none:?}");
+    for (held, code) in [(Some(2), "FC0030"), (None, "FC0031")] {
+        let said = told(read(Reading::Kept, held)?)?;
+        let found = said.iter().any(|(text, at)| text.contains(code) && *at);
+        assert!(found, "{code} {said:?}");
+    }
+    // Nothing was read of the project, so nothing is known against it.
+    let unread = told(read(Reading::Never, None)?)?;
+    assert!(unread.is_empty(), "{unread:?}");
+    Ok(())
+}
+
 /// Cancelling is the author's own choice, and is not counted against the game.
 #[test]
 fn an_export_that_was_canceled_is_no_error() -> Outcome {
@@ -170,5 +240,53 @@ fn an_export_that_was_canceled_is_no_error() -> Outcome {
     drop(desk.update(Message::Build(Msg::Export(done))));
     assert_eq!(desk.status, "Export canceled · the game was not exported");
     assert_eq!(summary(&desk.build.lines), None);
+    Ok(())
+}
+
+#[test]
+fn a_beat_the_build_refuses_leads_to_its_own_dialogue_and_beat() -> Outcome {
+    let mut studio = studio()?;
+    let declare = |studio: &mut Studio| {
+        drop(studio.update(Message::Declare(Act::Create(NewSymbol::Dialogue))));
+        studio.declarations.selected().ok_or("no dialogue")
+    };
+    let add = |studio: &mut Studio, kind| {
+        let message = contents::Msg::Talk(TalkMsg::Add(kind));
+        drop(studio.update(Message::Content(message)));
+    };
+    let first = declare(&mut studio)?;
+    add(&mut studio, "say");
+    for act in [Act::Name(String::from("Greeting")), Act::CommitName] {
+        drop(studio.update(Message::Declare(act)));
+    }
+    let second = declare(&mut studio)?;
+    assert_ne!(first, second, "{}", studio.status);
+    add(&mut studio, "say");
+    // A call that names no dialogue.
+    add(&mut studio, "call");
+    compiled(&mut studio)?;
+    let held = studio.workspace.document().ok_or("no document")?;
+    let document = held.id().number();
+    let line = studio.build.lines.first().ok_or("nothing was said")?;
+    assert!(line.text.contains("FC0033"), "{}", line.text);
+    let target = line.target.ok_or("the line leads nowhere")?;
+    let expected = Target::Beat {
+        document,
+        symbol: second,
+        beat: 1,
+    };
+    assert_eq!(target, expected);
+    drop(studio.update(Message::Declare(Act::Select(first))));
+    drop(studio.update(Message::Dock(DockTab::Output)));
+    drop(studio.update(Message::Build(Msg::Goto(target))));
+    assert_eq!(studio.declarations.selected(), Some(second));
+    assert_eq!(studio.dock, DockTab::Dialogue);
+    assert_eq!(studio.contents.talk.shown, Some(1));
+    // A beat that was taken away since is not replaced by another.
+    let message = contents::Msg::Talk(TalkMsg::Remove(1));
+    drop(studio.update(Message::Content(message)));
+    drop(studio.update(Message::Build(Msg::Goto(target))));
+    assert_eq!(studio.contents.talk.shown, None);
+    assert_eq!(studio.status, "That beat is gone");
     Ok(())
 }

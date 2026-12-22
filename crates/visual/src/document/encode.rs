@@ -96,7 +96,14 @@ pub(super) fn admit(document: &DocumentData) -> Result<(), FormatError> {
         };
         let nominals = document.symbols.nominals();
         data.admit_with(|kind| document.symbols.contract(kind, name_of), &nominals)
-            .map_err(|error| whole(Problem::Import(error)))?;
+            .map_err(|error| {
+                whole(match error {
+                    ImportError::Connection(_) | ImportError::Cycle(_) => {
+                        Problem::Broken(graph.id, error)
+                    }
+                    other => Problem::Import(other),
+                })
+            })?;
     }
     document.admit_declarations().map_err(whole)
 }

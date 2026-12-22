@@ -4,7 +4,7 @@
 use crate::studio::Studio;
 use crate::studio::build::project::Folder;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use visual::catalog::Catalog;
 use visual::semantic::Symbols;
 
@@ -20,7 +20,11 @@ pub(in crate::studio) enum Reading {
         /// The scripts the engine could not load.
         broken: Vec<String>,
     },
-    Failed(String),
+    Failed {
+        why: String,
+        /// Whether what was kept of the project is offered all the same.
+        kept: bool,
+    },
 }
 
 impl Reading {
@@ -30,14 +34,22 @@ impl Reading {
             Self::Never => "Engine members · sync to read the classes of the project",
             Self::Kept => "Engine members · project classes as they were last read",
             Self::Fresh { .. } => "Engine members and classes of the project",
-            Self::Failed(_) => "Engine members · the project classes could not be read",
+            Self::Failed { .. } => "Engine members · the project classes could not be read",
         }
+    }
+
+    /// Whether the catalog holds the classes of the project's extensions.
+    pub(super) const fn holds_classes(&self) -> bool {
+        matches!(
+            self,
+            Self::Kept | Self::Fresh { .. } | Self::Failed { kept: true, .. }
+        )
     }
 
     /// What went wrong, for the author to see.
     pub(in crate::studio) fn trouble(&self) -> Option<String> {
         match self {
-            Self::Failed(why) => Some(why.clone()),
+            Self::Failed { why, .. } => Some(why.clone()),
             Self::Fresh { broken } if !broken.is_empty() => {
                 Some(["Godot cannot load: ", &broken.join(", ")].concat())
             }
@@ -47,6 +59,7 @@ impl Reading {
 }
 
 /// The classes of documents: the engine has them too once they are built.
+#[derive(Default)]
 pub(super) struct Ours {
     names: Vec<String>,
     open: Vec<PathBuf>,
@@ -70,15 +83,43 @@ impl Studio {
     }
 }
 
-/// `engine` with what was known of the project.
-pub(super) fn kept(root: &Path, project: Option<&Folder>, engine: Catalog) -> (Catalog, Reading) {
-    let Some(folder) = project else {
-        return (engine, Reading::Alone);
-    };
-    match builder::stored_classes(root, folder.path()) {
+/// The names of the classes of every document of the project: the open ones as they are, the
+/// others as they are kept.
+fn all(folder: &Folder, ours: &mut Ours, cancel: &AtomicBool) -> Result<(), String> {
+    let closed = folder.closed(&ours.open, cancel)?;
+    let closed = closed.iter();
+    ours.names
+        .extend(closed.flat_map(|(_, held)| classes(&held.symbols)));
+    Ok(())
+}
+
+fn known(
+    (root, program): (&Path, Option<&Path>),
+    (folder, names): (&Folder, &[String]),
+    engine: Catalog,
+    cancel: &AtomicBool,
+) -> (Catalog, Reading) {
+    match builder::stored_classes(root, (folder.path(), names), program, cancel) {
         Some(own) => (engine.joined(&own), Reading::Kept),
         None => (engine, Reading::Never),
     }
+}
+
+/// `engine` with what was known of the project.
+pub(super) fn kept(
+    at: (&Path, Option<&Path>),
+    project: Option<(&Folder, Ours)>,
+    engine: Catalog,
+    cancel: &AtomicBool,
+) -> (Catalog, Reading) {
+    let Some((folder, mut ours)) = project else {
+        return (engine, Reading::Alone);
+    };
+    // A document that cannot be read only leaves its names unfiltered; a build reports it.
+    if all(folder, &mut ours, cancel).is_err() && cancel.load(Ordering::Acquire) {
+        return (engine, Reading::Never);
+    }
+    known(at, (folder, &ours.names), engine, cancel)
 }
 
 /// `engine` with what the project says now, or with what was known of it and
@@ -90,11 +131,7 @@ pub(super) fn read(
     engine: Catalog,
     cancel: &AtomicBool,
 ) -> (Catalog, Reading) {
-    let closed = folder.closed(&ours.open, cancel);
-    let found = closed.and_then(|closed| {
-        let closed = closed.iter();
-        ours.names
-            .extend(closed.flat_map(|(_, held)| classes(&held.symbols)));
+    let found = all(folder, &mut ours, cancel).and_then(|()| {
         let place = (folder.path(), &*ours.names);
         let found = builder::refresh_classes(root, program, place, &engine, cancel);
         found.map_err(|error| error.to_string())
@@ -104,25 +141,11 @@ pub(super) fn read(
             let broken = found.broken;
             (engine.joined(&found.catalog), Reading::Fresh { broken })
         }
-        Err(why) => (kept(root, Some(folder), engine).0, Reading::Failed(why)),
+        Err(why) => {
+            let at = (root, program);
+            let (catalog, before) = known(at, (folder, &ours.names), engine, cancel);
+            let kept = before == Reading::Kept;
+            (catalog, Reading::Failed { why, kept })
+        }
     }
-}
-
-/// `engine` with the classes the project in `folder` adds now, or why it could
-/// not be asked. Nothing known from before stands in for it.
-pub(in crate::studio) fn exact_project(
-    root: &Path,
-    program: &Path,
-    (folder, ours): (&Folder, &[String]),
-    cancel: &AtomicBool,
-) -> Result<Catalog, String> {
-    let known = builder::stored(root, Some(program), cancel).filter(|held| held.current);
-    let known = match known {
-        Some(held) => held.catalog,
-        None => builder::refresh(root, Some(program), cancel).map_err(|error| error.to_string())?,
-    };
-    let place = (folder.path(), ours);
-    let found = builder::refresh_classes(root, Some(program), place, &known, cancel);
-    let found = found.map_err(|error| error.to_string())?;
-    Ok(known.joined(&found.catalog))
 }

@@ -127,30 +127,14 @@ impl<'a> Input<'a> {
     }
 
     /// The same, when every member of the engine a node uses is as `catalog`,
-    /// of the engine it will be built with, states it. What scripts declare is
-    /// found while the game runs, and changes with the project.
-    pub fn agreeing(self, catalog: &Catalog) -> Result<Self, Refusals> {
-        self.agreeing_with(catalog, false)
-    }
-
-    /// Whether building needs what the project says now that its scripts
-    /// declare: a member of one is used, or one is taken as a type.
-    pub fn needs_project_catalog(&self) -> bool {
-        self.documents()
-            .any(|document| relied(document).next().is_some())
-    }
-
-    /// [`Input::agreeing`], where `catalog` also says what the scripts of the
-    /// project declare now.
-    pub fn agreeing_project(self, catalog: &Catalog) -> Result<Self, Refusals> {
-        self.agreeing_with(catalog, true)
-    }
-
-    fn agreeing_with(self, catalog: &Catalog, project: bool) -> Result<Self, Refusals> {
+    /// of the engine it will be built with, states it. `extensions` says that
+    /// it also holds the classes the extensions of the project had when they
+    /// were last read, which what is taken of those is then held to.
+    pub fn agreeing(self, catalog: &Catalog, extensions: bool) -> Result<Self, Refusals> {
         let mut found = Gathered::default();
         for document in self.documents() {
             let symbols = document.symbols();
-            for (owner, origin) in relied(document).filter(|_| project) {
+            for (owner, origin) in added(document).filter(|_| extensions) {
                 // Another class of the same name is not the one that was taken.
                 let reason = match catalog.owner(&owner.name) {
                     None => Reason::NativeGone,
@@ -167,7 +151,7 @@ impl<'a> Input<'a> {
             }
             for (id, drift) in document.drifted(catalog) {
                 let owner = symbols.native_member(id).map(|(native, _)| &native.sort);
-                if !project && matches!(owner, Some(NativeSort::Script { .. })) {
+                if !extensions && matches!(owner, Some(NativeSort::Script { .. })) {
                     continue;
                 }
                 let reason = match drift {
@@ -326,6 +310,19 @@ fn relied(document: &Authoring) -> impl Iterator<Item = (&Native, Origin)> {
         let members = owner.members.iter();
         let typed = members.filter(|member| engine || member.route != Route::Stated);
         let used = { typed }.find_map(|member| users(document, member.id).into_iter().next());
+        let used = used.or_else(|| typed_as(document, owner.id));
+        used.map(|origin| (owner, origin))
+    })
+}
+
+/// The classes of extensions `document` takes anything of, each with where.
+fn added(document: &Authoring) -> impl Iterator<Item = (&Native, Origin)> {
+    let natives = document.symbols().natives.iter();
+    let added = natives
+        .filter(|owner| matches!(owner.sort, NativeSort::Script { .. }) && !owner.is_scripting());
+    added.filter_map(|owner| {
+        let mut members = owner.members.iter();
+        let used = members.find_map(|member| users(document, member.id).into_iter().next());
         let used = used.or_else(|| typed_as(document, owner.id));
         used.map(|origin| (owner, origin))
     })

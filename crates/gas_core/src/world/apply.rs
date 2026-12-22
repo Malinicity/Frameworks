@@ -1,7 +1,7 @@
 //! Admitting an application: the checks before anything is written.
 
 use super::ability::PreparedGrant;
-use super::{Notice, Purge, World};
+use super::{Notice, Purge, World, lend};
 use crate::attributes::WriteJournal;
 use crate::effects::{
     Actor, ApplicationResult, ApplicationStatus, CaptureActor, DurationPolicy, EffectContext,
@@ -12,6 +12,20 @@ use std::rc::Rc;
 
 /// How long a chain of effects applying effects may grow.
 pub(super) const MAX_CHAIN_DEPTH: u32 = 32;
+
+/// What a commit brings to an application: the room its spec is written in, and for a cost the
+/// journal that can undo it.
+struct Reused<'j> {
+    journal: Option<&'j mut WriteJournal>,
+    room: &'j mut Rc<EffectSpec>,
+}
+
+/// What an application was allowed to do.
+struct Judged {
+    joins: Option<EffectHandle>,
+    grants: Vec<PreparedGrant>,
+    purge: Option<Purge>,
+}
 
 /// What an application has made ready and can still be undone.
 pub(super) struct Staged<'j> {
@@ -56,33 +70,31 @@ impl World {
 
     /// Apply a spec. What it captures stays with it, for the next target.
     pub fn apply_spec(&mut self, target: EntityId, spec: &mut EffectSpec) -> ApplicationResult {
-        self.apply_journaled(target, spec, None)
-    }
-
-    /// Apply a cost, keeping in `journal` what it wrote.
-    pub(super) fn apply_charge(
-        &mut self,
-        target: EntityId,
-        spec: &mut EffectSpec,
-        journal: &mut WriteJournal,
-    ) -> ApplicationResult {
-        self.apply_journaled(target, spec, Some(journal))
-    }
-
-    fn apply_journaled(
-        &mut self,
-        target: EntityId,
-        spec: &mut EffectSpec,
-        journal: Option<&mut WriteJournal>,
-    ) -> ApplicationResult {
         let result = if self.entity(target).is_none() {
             ApplicationResult::refused(ApplicationStatus::InvalidSpec)
         } else if self.prepare_captures(spec) {
-            self.admit(target, spec.clone(), journal)
+            self.admit(target, spec.clone(), None)
         } else {
-            ApplicationResult::refused(ApplicationStatus::EvaluationFailed(Refusal::of(
-                EvaluationStatus::MissingCapture,
-            )))
+            missing_capture()
+        };
+        self.emit(target, Notice::ApplicationFinished(result));
+        result
+    }
+
+    /// Apply a spec of a commit in `room`, keeping in `journal` what a cost wrote.
+    pub(super) fn apply_reusing(
+        &mut self,
+        target: EntityId,
+        mut spec: EffectSpec,
+        journal: Option<&mut WriteJournal>,
+        room: &mut Rc<EffectSpec>,
+    ) -> ApplicationResult {
+        let result = if self.entity(target).is_none() {
+            ApplicationResult::refused(ApplicationStatus::InvalidSpec)
+        } else if self.prepare_captures(&mut spec) {
+            self.admit(target, spec, Some(Reused { journal, room }))
+        } else {
+            missing_capture()
         };
         self.emit(target, Notice::ApplicationFinished(result));
         result
@@ -171,38 +183,43 @@ impl World {
         }
     }
 
-    fn immune(&self, target: EntityId, spec: &EffectSpec) -> bool {
-        let Some(held) = self.entity(target) else {
+    fn immune(&mut self, target: EntityId, spec: &EffectSpec) -> bool {
+        if self
+            .entity(target)
+            .is_none_or(|held| held.immunity_candidates().next().is_none())
+        {
             return false;
-        };
+        }
+        let mut granted = lend(&mut self.scratch.tags);
+        granted.extend(spec.definition.granted_tags());
         let subject = Subject {
             spec,
-            granted: &[],
+            granted: &granted,
             inhibited: None,
         };
-        let granted: Vec<_> = spec.definition.granted_tags().collect();
-        let subject = Subject {
-            granted: &granted,
-            ..subject
-        };
-        held.immunity_candidates()
-            .filter(|active| !active.inhibited())
-            .any(|active| {
-                active
-                    .spec()
-                    .definition
-                    .immunity()
-                    .is_some_and(|query| query.matches(&self.table, &subject, &held.tags))
-            })
+        let immune = self.entity(target).is_some_and(|held| {
+            held.immunity_candidates()
+                .filter(|active| !active.inhibited())
+                .any(|active| {
+                    active
+                        .spec()
+                        .definition
+                        .immunity()
+                        .is_some_and(|query| query.matches(&self.table, &subject, &held.tags))
+                })
+        });
+        granted.clear();
+        self.scratch.tags.push(granted);
+        immune
     }
 
-    fn admit(
+    /// Whether the application may go on, getting ready what it needs to.
+    fn judge(
         &mut self,
         target: EntityId,
-        mut spec: EffectSpec,
-        journal: Option<&mut WriteJournal>,
-    ) -> ApplicationResult {
-        let refused = ApplicationResult::refused;
+        spec: &mut EffectSpec,
+    ) -> Result<Judged, ApplicationResult> {
+        let refused = |status| Err(ApplicationResult::refused(status));
         if !spec.duration.is_finite() || !spec.period.is_finite() {
             return refused(ApplicationStatus::InvalidSpec);
         }
@@ -212,21 +229,21 @@ impl World {
         if self.entity(target).is_none_or(|held| held.cleaning) {
             return refused(ApplicationStatus::InvalidSpec);
         }
-        if self.immune(target, &spec) {
+        if self.immune(target, spec) {
             return refused(ApplicationStatus::Immune);
         }
         let definition = Rc::clone(&spec.definition);
         if !self.definition_holds(&definition) {
             return refused(ApplicationStatus::InvalidDefinition);
         }
-        let mut candidate = self.stack_candidate(target, &spec);
-        if let (Some(handle), Some(query)) = (candidate, definition.remove_other())
+        let mut joins = self.stack_candidate(target, spec);
+        if let (Some(handle), Some(query)) = (joins, definition.remove_other())
             && !query.is_empty()
             && self.effect_matches(target, handle, query)
         {
-            candidate = None;
+            joins = None;
         }
-        let Some(grants) = self.components_allow(target, &spec, candidate) else {
+        let Some(grants) = self.components_allow(target, spec, joins) else {
             return refused(ApplicationStatus::ComponentRejected);
         };
         let purge = definition
@@ -237,15 +254,49 @@ impl World {
                 .snapshot(CaptureActor::Target, Some(&held.attributes))
         });
         if !captured {
-            return self.rollback(
+            return Err(self.rollback(
                 target,
-                &spec,
+                spec,
                 purge,
                 ApplicationStatus::EvaluationFailed(Refusal::of(EvaluationStatus::MissingCapture)),
-            );
+            ));
         }
-        let spec = Rc::new(spec);
-        match candidate {
+        Ok(Judged {
+            joins,
+            grants,
+            purge,
+        })
+    }
+
+    fn admit(
+        &mut self,
+        target: EntityId,
+        mut spec: EffectSpec,
+        reused: Option<Reused<'_>>,
+    ) -> ApplicationResult {
+        let Judged {
+            joins,
+            grants,
+            purge,
+        } = match self.judge(target, &mut spec) {
+            Ok(judged) => judged,
+            Err(refused) => {
+                // A refused spec goes back too, so that the room keeps its list of tags.
+                if let Some(reused) = reused {
+                    *Rc::make_mut(reused.room) = spec;
+                }
+                return refused;
+            }
+        };
+        let (spec, journal) = match reused {
+            Some(reused) => {
+                // The room is one nobody else holds; were it held, its spec would be left alone.
+                *Rc::make_mut(reused.room) = spec;
+                (Rc::clone(reused.room), reused.journal)
+            }
+            None => (Rc::new(spec), None),
+        };
+        match joins {
             Some(handle) => self.reapply(target, handle, spec, purge),
             None => {
                 let staged = Staged {
@@ -343,4 +394,10 @@ impl World {
     fn definition_holds(&self, definition: &EffectDefinition) -> bool {
         !definition.has_duplicate_components() && self.custom_components_hold(definition)
     }
+}
+
+fn missing_capture() -> ApplicationResult {
+    ApplicationResult::refused(ApplicationStatus::EvaluationFailed(Refusal::of(
+        EvaluationStatus::MissingCapture,
+    )))
 }

@@ -26,7 +26,6 @@ pub(super) mod project;
 mod publish;
 mod release;
 mod request;
-mod script_sources;
 mod target;
 mod timing;
 pub(in crate::studio) mod tools;

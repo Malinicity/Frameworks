@@ -1,17 +1,24 @@
 //! Tools > Resource Tools…: run a tool of the project on the nodes chosen in a scene, see what it
 //! would change, and apply exactly that. The tool runs in a process of its own on a copy, so
 //! looking changes nothing; applying writes what was shown and can be undone and redone from here.
+//! Every answer carries what was asked, and answers nothing else.
 
 use super::assets::{self, Found, NO_PROJECT};
 use super::build::spawn;
 use super::files::Dialog;
 use super::{Message, Studio};
-use crate::storage::resource_tools::{Batch, recover};
+use crate::storage::resource_tools::{Aside, Batch};
 use builder::{Chosen, Proposal, Request, ToolError, preview};
 mod apply;
+mod legacy;
+mod selection;
+#[cfg(test)]
+mod tests;
 
 pub use apply::Pending;
 use iced::Task;
+pub use legacy::Looked;
+pub use selection::Picked;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,15 +28,28 @@ const NEEDS_BUILD: &str =
 const NEEDS_ENGINE: &str = "Godot is needed to run a tool · open File > Preferences and choose it";
 const NEEDS_TRUST: &str = "Trust the project first: a tool loads the native code of its extensions";
 const NO_TOOLS: &str = "The last build of this project has no tools";
-const STALE: &str = "The build changed since the preview. Preview again";
+const STALE: &str = "The build or the project changed since the preview. Preview again";
 const BUSY: &str = "Another change of resources is in progress";
+/// Why the project is neither run nor exported.
+pub(in crate::studio) const UNIMPORTED: &str =
+    "Files moved and Godot has not imported them yet · Tools > Resource Tools > Import again";
+
+/// What a preview was asked for: it answers for this and for nothing else.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Ticket {
+    operation: u64,
+    open: u64,
+    revision: u64,
+    generation: u64,
+    project: PathBuf,
+}
 
 /// What the dialog is doing.
 #[derive(Clone, Debug)]
 pub enum Stage {
     Idle,
-    Running,
-    Proposed(Arc<Proposal>, u64),
+    Running(u64),
+    Proposed(Arc<Proposal>, Ticket),
     Applying,
 }
 
@@ -39,14 +59,18 @@ pub struct Form {
     pub tools: Vec<(String, String)>,
     pub tool: Option<usize>,
     pub found: Option<Result<Arc<Found>, String>>,
-    pub scene: Option<usize>,
+    scene: Option<Picked>,
     /// The nodes chosen in the scene, in the order they were chosen.
-    pub nodes: Vec<usize>,
+    nodes: Vec<Chosen>,
     pub stage: Stage,
     pub note: Option<String>,
     /// What earlier versions left in the project, when something.
     pub legacy: Option<builder::Legacy>,
-    token: u64,
+    /// Those of its folders that are not recognised, with everything in them.
+    pub aside: Vec<Aside>,
+    /// Which opening of the dialog this is, and which choice in it.
+    open: u64,
+    revision: u64,
     cancel: Arc<AtomicBool>,
 }
 
@@ -65,6 +89,8 @@ pub struct History {
     done: Vec<Batch>,
     at: usize,
     busy: bool,
+    /// Projects whose files moved and were not imported again.
+    unimported: Vec<PathBuf>,
 }
 
 impl History {
@@ -79,55 +105,46 @@ impl History {
     pub fn can_redo(&self) -> bool {
         !self.busy && self.at < self.done.len()
     }
+
+    /// Whether the project of this history waits for its import.
+    pub fn needs_import(&self) -> bool {
+        let held = self.project.as_ref();
+        held.is_some_and(|project| self.unimported.contains(project))
+    }
 }
 
 #[derive(Clone, Debug)]
 pub enum Msg {
     Open,
-    Read(u64, Result<Arc<Found>, String>),
+    /// The scenes of a project, for one opening of the dialog.
+    Read(u64, PathBuf, Result<Arc<Found>, String>),
     Tool(usize),
     Scene(usize),
     Node(usize),
     Preview,
-    Previewed(u64, Result<Arc<Proposal>, String>),
+    Previewed(Ticket, Result<Arc<Proposal>, String>),
     Apply,
     /// What was done, whether the files were published and the project imported again.
     Applied(u64, Result<(), String>, Result<(), String>),
     Undo,
     Redo,
+    /// Import a project again after an import that failed.
+    Import,
     /// Take away what earlier versions left in the project.
     RemoveLegacy,
+    /// Move an unrecognised folder of theirs, by its place in the list, to a copy.
+    SetAside(usize),
+    /// What was found in a project, for one opening of the dialog.
+    Looked(u64, PathBuf, Box<Looked>),
     Removed(u64, Result<Vec<String>, String>),
 }
 
 impl Form {
-    /// The chosen nodes as the tool is told of them.
-    fn chosen(&self) -> Vec<Chosen> {
-        let found = self.found.as_ref().and_then(|found| found.as_ref().ok());
-        let asset = self.scene.and_then(|at| found?.assets.get(at));
-        let Some(asset) = asset else {
-            return Vec::new();
-        };
-        let nodes = self.nodes.iter().filter_map(|at| asset.nodes.get(*at));
-        let known = nodes.filter_map(|node| Some((node, node.held.as_ref()?)));
-        known
-            .map(|(node, held)| Chosen {
-                node: node.path.clone(),
-                class: held.class.clone(),
-            })
-            .collect()
-    }
-
-    pub fn scene_path(&self) -> Option<&str> {
-        let found = self.found.as_ref()?.as_ref().ok()?;
-        Some(found.assets.get(self.scene?)?.path.as_str())
-    }
-
     /// Anything that was proposed was for what was chosen before.
     fn changed(&mut self) {
         self.cancel.store(true, Ordering::Release);
         self.cancel = Arc::new(AtomicBool::new(false));
-        self.token = self.token.wrapping_add(1);
+        self.revision = self.revision.wrapping_add(1);
         self.stage = Stage::Idle;
         self.note = None;
     }
@@ -146,13 +163,29 @@ impl Studio {
         Some(store.parent()?.to_path_buf())
     }
 
+    fn resource_project(&self) -> Option<PathBuf> {
+        let folder = self.project_folder();
+        folder.map(|folder| folder.path().to_path_buf())
+    }
+
+    fn operation(&mut self) -> u64 {
+        self.checks = self.checks.wrapping_add(1);
+        self.checks
+    }
+
+    /// Whether files of the project in use moved and were not imported again.
+    pub(in crate::studio) fn import_pending(&self) -> bool {
+        let project = self.resource_project();
+        project.is_some_and(|project| self.resources.unimported.contains(&project))
+    }
+
     /// Why a tool cannot be run now, or nothing.
     pub(super) fn tools_blocked(&self, form: &Form) -> Option<&'static str> {
-        let project = self.project_folder()?;
+        self.project_folder()?;
         if self.resources.busy {
             return Some(BUSY);
         }
-        if !super::trust::may_run(project.path()) {
+        if self.stranger().is_some() {
             return Some(NEEDS_TRUST);
         }
         if super::run::project::engine(self.prefs.engine.as_deref()).is_err() {
@@ -161,7 +194,10 @@ impl Studio {
         if self.build.product.is_none() {
             return Some(NEEDS_BUILD);
         }
-        form.tools.is_empty().then_some(NO_TOOLS)
+        if form.tools.is_empty() {
+            return Some(NO_TOOLS);
+        }
+        self.admitted_kit().is_none().then_some(NEEDS_BUILD)
     }
 
     pub(super) fn resource_tools_message(&mut self, msg: Msg) -> Task<Message> {
@@ -169,11 +205,14 @@ impl Studio {
         self.submenu = None;
         match msg {
             Msg::Open => return self.open_resource_tools(),
-            Msg::Read(token, found) => {
+            Msg::Read(open, project, found) => {
+                let here = self.resource_project() == Some(project);
                 if let Some(form) = self.resource_form()
-                    && form.token == token
+                    && here
+                    && form.open == open
                 {
                     form.found = Some(found);
+                    form.follow();
                 }
             }
             Msg::Tool(at) => {
@@ -184,47 +223,56 @@ impl Studio {
             }
             Msg::Scene(at) => {
                 if let Some(form) = self.resource_form() {
-                    form.scene = (form.scene != Some(at)).then_some(at);
-                    form.nodes.clear();
-                    form.changed();
+                    form.pick_scene(at);
                 }
             }
             Msg::Node(at) => {
                 if let Some(form) = self.resource_form() {
-                    match form.nodes.iter().position(|held| *held == at) {
-                        Some(place) => drop(form.nodes.remove(place)),
-                        None => form.nodes.push(at),
-                    }
-                    form.changed();
+                    form.pick_node(at);
                 }
             }
             Msg::Preview => return self.preview_tool(),
-            Msg::Previewed(token, proposed) => self.previewed(token, proposed),
+            Msg::Previewed(ticket, proposed) => self.previewed(ticket, proposed),
             Msg::Apply => return self.apply_proposal(),
-            Msg::Applied(token, published, imported) => {
-                return self.applied(token, (published, imported));
+            Msg::Applied(operation, published, imported) => {
+                return self.applied(operation, (published, imported));
             }
-            Msg::RemoveLegacy => return self.remove_legacy(),
-            Msg::Removed(token, done) => return self.removed(token, done),
+            Msg::Import => return self.import_again(),
+            Msg::RemoveLegacy => return self.take_legacy(None),
+            Msg::SetAside(at) => return self.take_legacy(Some(at)),
+            Msg::Looked(open, project, found) => self.looked(open, project, *found),
+            Msg::Removed(operation, done) => return self.removed(operation, done),
             Msg::Undo => return self.replay(false),
             Msg::Redo => return self.replay(true),
         }
         Task::none()
     }
 
+    fn read_scenes(open: u64, root: PathBuf) -> Task<Message> {
+        let project = root.clone();
+        spawn(
+            move || assets::read(&root, None),
+            move |answer| {
+                let found = answer.map_err(str::to_owned).and_then(|found| found);
+                Message::ResourceTools(Msg::Read(open, project, found))
+            },
+        )
+    }
+
     fn open_resource_tools(&mut self) -> Task<Message> {
         if self.files.dialog.is_some() {
             return Task::none();
         }
-        let Some(folder) = self.project_folder() else {
+        let Some(root) = self.resource_project() else {
             self.status = NO_PROJECT;
             return Task::none();
         };
-        let root = folder.path().to_path_buf();
-        // What belongs to another project is not undone in this one.
-        if self.resources.project.as_deref() != Some(root.as_path()) {
+        // What belongs to another project is not undone in this one; a change that is being
+        // written keeps its history until it settles.
+        if self.resources.project.as_ref() != Some(&root) && !self.resources.busy {
             self.resources = History {
                 project: Some(root.clone()),
+                unimported: std::mem::take(&mut self.resources.unimported),
                 ..History::default()
             };
         }
@@ -232,8 +280,7 @@ impl Studio {
             Some(product) => product.tools.offered(),
             None => Vec::new(),
         };
-        self.checks = self.checks.wrapping_add(1);
-        let token = self.checks;
+        let open = self.operation();
         let mut form = Form {
             tools,
             tool: None,
@@ -242,25 +289,23 @@ impl Studio {
             nodes: Vec::new(),
             stage: Stage::Idle,
             note: None,
-            legacy: builder::find(&root).ok().filter(|found| !found.is_empty()),
-            token,
+            legacy: None,
+            aside: Vec::new(),
+            open,
+            revision: 0,
             cancel: Arc::new(AtomicBool::new(false)),
         };
-        // A change that was cut off is settled before a new one is allowed.
-        form.note = self.state_folder().and_then(|state| recover(&state));
         form.tool = (form.tools.len() == 1).then_some(0);
         self.files.ask(Dialog::ResourceTools(Box::new(form)));
-        spawn(
-            move || assets::read(&root, None),
-            move |answer| {
-                let found = answer.map_err(str::to_owned).and_then(|found| found);
-                Message::ResourceTools(Msg::Read(token, found))
-            },
-        )
+        // A change that was cut off is settled before a new one is allowed.
+        Task::batch([
+            Self::read_scenes(open, root.clone()),
+            self.look_at(open, root),
+        ])
     }
 
     fn preview_tool(&mut self) -> Task<Message> {
-        let Some(folder) = self.project_folder() else {
+        let Some(project) = self.resource_project() else {
             return Task::none();
         };
         let blocked = match &self.files.dialog {
@@ -271,10 +316,8 @@ impl Studio {
             self.state_folder(),
             super::run::project::engine(self.prefs.engine.as_deref()),
         );
-        let generation = match self.build.product.as_ref().map(|product| &product.tools) {
-            Some(super::build::tools::Kit::Built(generation, _)) => Some((**generation).clone()),
-            _ => None,
-        };
+        let generation = self.admitted_kit().cloned();
+        let operation = self.operation();
         let Some(form) = self.resource_form() else {
             return Task::none();
         };
@@ -290,9 +333,15 @@ impl Studio {
         };
         let (scene, chosen) = (form.scene_path().map(str::to_owned), form.chosen());
         form.changed();
-        form.stage = Stage::Running;
-        let (token, cancel) = (form.token, Arc::clone(&form.cancel));
-        let project = folder.path().to_path_buf();
+        form.stage = Stage::Running(operation);
+        let ticket = Ticket {
+            operation,
+            open: form.open,
+            revision: form.revision,
+            generation: generation.number(),
+            project: project.clone(),
+        };
+        let cancel = Arc::clone(&form.cancel);
         spawn(
             move || {
                 let request = Request {
@@ -312,31 +361,39 @@ impl Studio {
                     Ok(Err(ToolError::Cancelled)) | Err(_) => Err(String::new()),
                     Ok(Err(ToolError::Failed(why))) => Err(why),
                 };
-                Message::ResourceTools(Msg::Previewed(token, made))
+                Message::ResourceTools(Msg::Previewed(ticket, made))
             },
         )
     }
 
-    fn previewed(&mut self, token: u64, proposed: Result<Arc<Proposal>, String>) {
-        let number = match self.build.product.as_ref().map(|product| &product.tools) {
-            Some(super::build::tools::Kit::Built(generation, _)) => generation.number(),
-            _ => 0,
-        };
-        let Some(form) = self.resource_form().filter(|form| form.token == token) else {
+    /// Whether what `ticket` was asked for is still what would be asked now.
+    fn still_admitted(&self, ticket: &Ticket) -> bool {
+        let kit = self.admitted_kit().map(builder::Generation::number);
+        self.resource_project().as_ref() == Some(&ticket.project)
+            && self.stranger().is_none()
+            && kit == Some(ticket.generation)
+    }
+
+    fn previewed(&mut self, ticket: Ticket, proposed: Result<Arc<Proposal>, String>) {
+        let admitted = self.still_admitted(&ticket);
+        let form = self.resource_form().filter(|form| {
+            (form.open, form.revision) == (ticket.open, ticket.revision)
+                && matches!(form.stage, Stage::Running(held) if held == ticket.operation)
+        });
+        let Some(form) = form else {
             return;
         };
+        form.stage = Stage::Idle;
         match proposed {
-            Ok(proposal) => {
+            Ok(proposal) if admitted => {
                 form.note = proposal
                     .is_empty()
                     .then(|| String::from("The tool found nothing to change"));
-                form.stage = Stage::Proposed(proposal, number);
+                form.stage = Stage::Proposed(proposal, ticket);
             }
-            Err(why) => {
-                form.stage = Stage::Idle;
-                // A tool that was stopped says nothing.
-                form.note = Some(why).filter(|why| !why.is_empty());
-            }
+            Ok(_) => form.note = Some(STALE.to_owned()),
+            // A tool that was stopped says nothing.
+            Err(why) => form.note = Some(why).filter(|why| !why.is_empty()),
         }
     }
 }

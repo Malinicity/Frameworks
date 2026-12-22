@@ -19,6 +19,13 @@ impl Studio {
     }
 
     pub(super) fn start(&mut self, native: bool) -> Task<Message> {
+        // A game is not run over files Godot has not imported.
+        let runs = native && self.run.waiting() && self.run.previewing().is_none();
+        if runs && self.import_pending() {
+            self.run.give_up();
+            self.status = crate::studio::resource_tools::UNIMPORTED;
+            return Task::none();
+        }
         if native && let Some(project) = self.stranger() {
             let then = if self.run.waiting() {
                 let shown = self.run.previewing().map(str::to_owned);
@@ -151,14 +158,6 @@ impl Studio {
                 whole: source.folder().is_some(),
                 folder,
                 reference: self.reference.shared(),
-                // A preview asks nothing of the project, and compiling alone
-                // runs nothing of it.
-                inspect_project: settings.as_ref().is_some_and(|held| {
-                    !matches!(
-                        held.destination,
-                        Destination::Run(project::Game::Preview(_))
-                    )
-                }),
             },
             Err(why) => {
                 self.refuse_request(String::from(why));

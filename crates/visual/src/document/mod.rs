@@ -2,6 +2,7 @@
 //!
 //! This module performs no IO. Storage adapters supply and consume text.
 
+mod connections;
 mod decode;
 mod dialect;
 mod encode;
@@ -215,6 +216,8 @@ pub enum Problem {
     TrailingContent,
     Exhausted,
     Import(ImportError),
+    /// A connection of this graph, or a cycle of them.
+    Broken(GraphId, ImportError),
 }
 
 impl Problem {
@@ -245,7 +248,7 @@ impl Problem {
             Self::MisplacedLayout => "Every node needs exactly one placement, in identity order.",
             Self::TrailingContent => "The document continues after its closing record.",
             Self::Exhausted => "Not enough memory is available for the document.",
-            Self::Import(error) => error.message(),
+            Self::Import(error) | Self::Broken(_, error) => error.message(),
         }
     }
 }

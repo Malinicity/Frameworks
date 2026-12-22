@@ -63,9 +63,7 @@ fn told(kind: &str) -> &'static str {
             "The value is not of the type this needs. Check what the class or the file gives."
         }
         "Failed" => "The graph stopped here as its author asked.",
-        "MissingMethod" => {
-            "The object has nothing with this name. Check the class it has."
-        }
+        "MissingMethod" => "The object has nothing with this name. Check the class it has.",
         "Duplicate" => "The list has an item twice, and a set holds each once.",
         "OutsidePhysics" => {
             "This can be asked only during the physics step. Ask it from Physics Process."

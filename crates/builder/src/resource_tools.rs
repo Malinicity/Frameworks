@@ -3,12 +3,14 @@
 //! comes back is data: the files as they would be, the files that would move, and the rows that
 //! say why. Nothing of the project changes until the author applies exactly what was shown.
 
+mod answer;
+mod containers;
 mod moves;
 mod scratch;
 
 use crate::development::{self, Operation};
 use crate::environment::{Engine, Private, last_words};
-use crate::json::{self, Json};
+use crate::json;
 use crate::paths;
 use crate::run::{Failure, capture};
 use crate::store::{Generation, StoreError};
@@ -27,10 +29,6 @@ const VERSION: i64 = 1;
 const PATIENCE: Duration = Duration::from_secs(120);
 /// What may be read back from the tool, before it is read.
 const ANSWER: u64 = 4 << 20;
-const FILE: u64 = 256 << 20;
-const ROWS: usize = 512;
-const TEXT: usize = 4096;
-
 /// A node the author chose, by its place in the scene and the class it was seen to be.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Chosen {
@@ -71,18 +69,26 @@ pub struct Replace {
 }
 
 /// What a tool proposes, whole: applying it is doing exactly this.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Proposal {
     pub title: String,
     pub sets: Vec<SetRow>,
     pub files: Vec<Replace>,
     pub moves: Vec<Row>,
+    /// What the tool was given of the project: applying asks that it still is so.
+    inputs: scratch::Inventory,
 }
 
 impl Proposal {
     /// Whether the tool found nothing to change.
     pub fn is_empty(&self) -> bool {
         self.files.is_empty() && self.moves.is_empty()
+    }
+
+    /// Whether everything the tool read of `project` still is as it was, whether or not the
+    /// proposal writes it; or what is not.
+    pub fn unchanged(&self, project: &Path) -> Result<(), String> {
+        self.inputs.unchanged(project, &AtomicBool::new(false))
     }
 }
 
@@ -111,7 +117,7 @@ fn quote(text: &str) -> String {
     out
 }
 
-fn asked(token: &str, request: &Request<'_>) -> String {
+fn asked(token: &str, request: &Request<'_>, models: &str) -> String {
     let (scene, chosen) = request
         .scene
         .map_or_else(|| ("", &[][..]), |(scene, chosen)| (scene, chosen));
@@ -138,22 +144,11 @@ fn asked(token: &str, request: &Request<'_>) -> String {
         },
         ",\"selection\":[",
         &nodes.join(","),
+        "],\"containers\":[",
+        models,
         "]}",
     ]
     .concat()
-}
-
-fn bounded(held: &Json, key: &str) -> Result<String, StoreError> {
-    let text = held.get(key).and_then(Json::text);
-    let text = text.ok_or(StoreError::Refused(
-        "the answer of the tool is not well formed",
-    ))?;
-    if text.len() > TEXT {
-        return Err(StoreError::Refused(
-            "the answer of the tool has a text too long",
-        ));
-    }
-    Ok(text.to_owned())
 }
 
 /// Why a tool proposes nothing.
@@ -197,16 +192,23 @@ fn run(request: &Request<'_>, cancel: &AtomicBool) -> Result<Proposal, StoreErro
     let private = Private::new(&folder)?;
     let scratch = private.path().join("project");
     fs::create_dir(&scratch)?;
-    let copied = match request.scene {
+    let mut inputs = match request.scene {
         Some((scene, _)) => scratch::scene(request.project, &scratch, scene)?,
-        None => scratch::Copied::default(),
+        None => scratch::Inventory::default(),
     };
     // A copy of the scene may not be laid over what the library or the engine put there.
-    scratch::lay(request.project, &scratch, request.generation, cancel)?;
+    scratch::lay(
+        request.project,
+        &scratch,
+        request.generation,
+        &mut inputs,
+        cancel,
+    )?;
     let token = token()?;
+    let models = containers::asked(request.project, cancel)?;
     paths::new_file(
         &scratch.join("request.json"),
-        asked(&token, request).as_bytes(),
+        asked(&token, request, &models).as_bytes(),
     )?;
     let mut command = Command::new(&engine.path);
     command.current_dir(private.path());
@@ -238,137 +240,6 @@ fn run(request: &Request<'_>, cancel: &AtomicBool) -> Result<Proposal, StoreErro
     let held = json::parse(&text).ok_or(StoreError::Refused(
         "the answer of the tool is not well formed",
     ))?;
-    read_answer(&held, &token, request, &scratch, &copied.files, cancel)
-}
-
-fn read_answer(
-    held: &Json,
-    token: &str,
-    request: &Request<'_>,
-    scratch: &Path,
-    allowed: &std::collections::BTreeSet<String>,
-    cancel: &AtomicBool,
-) -> Result<Proposal, StoreError> {
-    if held.get("version").and_then(Json::whole) != Some(VERSION)
-        || bounded(held, "token")? != token
-    {
-        return Err(StoreError::Refused("the answer is not for this question"));
-    }
-    if bounded(held, "status")? != "ok" {
-        let why = bounded(held, "why")?;
-        let site = held
-            .get("site")
-            .and_then(Json::whole)
-            .map_or(-1, |held| held.max(-1));
-        let said = if site >= 0 {
-            [&why, " (site ", &site.to_string(), ")"].concat()
-        } else {
-            why
-        };
-        return Err(StoreError::Rejected(said));
-    }
-    let list = |key: &str| -> Result<&[Json], StoreError> {
-        let rows = match held.get(key) {
-            Some(held) => Json::list(held),
-            None => &[],
-        };
-        if rows.len() > ROWS {
-            return Err(StoreError::Refused(
-                "the tool proposes more rows than are shown",
-            ));
-        }
-        Ok(rows)
-    };
-    let mut sets = Vec::new();
-    for row in list("sets")? {
-        sets.push(SetRow {
-            file: bounded(row, "file")?,
-            node: bounded(row, "node")?,
-            property: bounded(row, "property")?,
-            before: bounded(row, "before")?,
-            after: bounded(row, "after")?,
-        });
-    }
-    let mut files = Vec::new();
-    for name in list("files")? {
-        let relative = scratch::relative(name.text().map_or("", |held| held))?;
-        if !allowed.contains(&relative) {
-            return Err(StoreError::Rejected(
-                ["The tool changed a file it was not given: ", &relative].concat(),
-            ));
-        }
-        let before = paths::read(&request.project.join(&relative), FILE)?.ok_or_else(|| {
-            StoreError::Rejected(["The project has no file ", &relative].concat())
-        })?;
-        let after = paths::read(&scratch.join(&relative), FILE)?.ok_or(StoreError::Refused(
-            "the tool did not leave a file it said it changed",
-        ))?;
-        let after = without_new_ids(&before, after);
-        if before != after {
-            files.push(Replace {
-                path: relative,
-                before,
-                after,
-            });
-        }
-    }
-    let mut pairs = Vec::new();
-    for row in list("moves")? {
-        let [from, to] = row.list() else {
-            return Err(StoreError::Refused(
-                "the answer of the tool is not well formed",
-            ));
-        };
-        pairs.push((
-            from.text().map_or_else(String::new, str::to_owned),
-            to.text().map_or_else(String::new, str::to_owned),
-        ));
-    }
-    let moves = moves::expand(request.project, &pairs, cancel).map_err(StoreError::Rejected)?;
-    let touched: Vec<&str> = files.iter().map(|held| held.path.as_str()).collect();
-    if let Some(row) = moves
-        .iter()
-        .find(|row| touched.contains(&row.from.as_str()))
-    {
-        return Err(StoreError::Rejected(
-            ["The plan sets and moves the same file: ", &row.from].concat(),
-        ));
-    }
-    let title = request.function.replace('_', " ");
-    let mut letters = title.chars();
-    let title = letters.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(letters).collect()
-    });
-    Ok(Proposal {
-        title,
-        sets,
-        files,
-        moves,
-    })
-}
-
-/// Saving a scene makes the engine number every node it did not number before, with a number it
-/// draws anew each time. Numbers a scene did not have are left out of what is proposed: the
-/// proposal holds what the tool changed, and is the same each time it is asked.
-fn without_new_ids(before: &[u8], after: Vec<u8>) -> Vec<u8> {
-    const MARK: &str = " unique_id=";
-    if before
-        .windows(MARK.len())
-        .any(|window| window == MARK.as_bytes())
-    {
-        return after;
-    }
-    let Ok(text) = String::from_utf8(after.clone()) else {
-        return after;
-    };
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text.as_str();
-    while let Some(at) = rest.find(MARK) {
-        out.push_str(rest.get(..at).map_or("", |held| held));
-        let digits = rest.get(at + MARK.len()..).map_or("", |held| held);
-        let kept = digits.trim_start_matches(|held: char| held.is_ascii_digit());
-        rest = kept;
-    }
-    out.push_str(rest);
-    out.into_bytes()
+    let asked = (request.project, request.function);
+    answer::read(&held, &token, asked, &scratch, inputs, cancel)
 }

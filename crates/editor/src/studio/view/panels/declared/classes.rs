@@ -84,8 +84,7 @@ impl Studio {
             label: String::from(&*import.name),
         }));
         let natives = symbols.natives.iter();
-        let natives =
-            natives.filter(|held| held.sort == NativeSort::Class && !held.is_scripting());
+        let natives = natives.filter(|held| held.sort == NativeSort::Class && !held.is_scripting());
         bases.extend(natives.map(|native| Choice {
             id: Some(native.id),
             label: String::from(&*native.name),

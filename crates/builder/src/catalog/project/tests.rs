@@ -1,0 +1,86 @@
+//! What is kept of the classes of a project, and what of an engine's answer is believed.
+
+use super::*;
+use std::thread;
+
+type Outcome = Result<(), Box<dyn std::error::Error>>;
+
+fn catalog(version: &str) -> Result<Catalog, &'static str> {
+    Catalog::new(version, Vec::new(), Vec::new()).ok_or("no catalog")
+}
+
+fn folder(name: &str) -> std::io::Result<PathBuf> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/project-cache")
+        .join(name);
+    match fs::remove_dir_all(&root) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    fs::create_dir_all(root.join("a"))?;
+    fs::create_dir_all(root.join("b"))?;
+    Ok(root)
+}
+
+#[test]
+fn another_engine_or_other_extensions_do_not_take_what_was_kept() -> Outcome {
+    let held = entry(&identity("engine-a", 7), &catalog("4.8")?);
+    assert!(opened(&held, &identity("engine-a", 7)).is_some());
+    assert!(opened(&held, &identity("engine-b", 7)).is_none());
+    assert!(opened(&held, &identity("engine-a", 8)).is_none());
+    // What an earlier reader kept is not read.
+    assert!(opened(&write(&catalog("4.8")?), &identity("engine-a", 7)).is_none());
+    Ok(())
+}
+
+#[test]
+fn two_writers_leave_one_whole_answer_with_its_own_identity() -> Outcome {
+    let root = folder("writers")?;
+    let kept = root.join("kept");
+    let first = entry(&identity("engine", 1), &catalog("one")?);
+    let second = entry(&identity("engine", 2), &catalog("two")?);
+    let idle = AtomicBool::new(false);
+    let (a, b) = (root.join("a"), root.join("b"));
+    thread::scope(|scope| {
+        let one = scope.spawn(|| publish(&a, &kept, &first, &idle).map_err(|e| e.to_string()));
+        let two = scope.spawn(|| publish(&b, &kept, &second, &idle).map_err(|e| e.to_string()));
+        let done = [one.join(), two.join()];
+        assert!(done.iter().all(Result::is_ok));
+    });
+    let left = fs::read_to_string(&kept)?;
+    assert!(left == first || left == second, "{left}");
+    Ok(())
+}
+
+#[test]
+fn a_cancelled_answer_leaves_what_was_kept() -> Outcome {
+    let root = folder("cancelled")?;
+    let kept = root.join("kept");
+    fs::write(&kept, "before")?;
+    let cancelled = AtomicBool::new(true);
+    assert!(publish(&root.join("a"), &kept, "after", &cancelled).is_err());
+    assert_eq!(fs::read_to_string(&kept)?, "before");
+    Ok(())
+}
+
+#[test]
+fn an_extension_that_did_not_load_is_a_failure_though_the_engine_ends_well() {
+    let files = ["addons/a/a.gdextension", "addons/a/a.dll"];
+    let answer = |stdout: &str, stderr: &str| Answer {
+        success: true,
+        stdout: stdout.to_owned(),
+        stderr: stderr.to_owned(),
+    };
+    let failed = answer(
+        MARKER,
+        "ERROR: Error loading extension: 'res://addons/a/a.gdextension'.",
+    );
+    let why = unloaded(&failed, &files);
+    assert!(why.is_some_and(|why| why.contains("a.gdextension")));
+    let library = answer(MARKER, "ERROR: Can't open: C:\\p\\addons\\a\\a.dll");
+    assert!(unloaded(&library, &files).is_some());
+    assert!(unloaded(&answer("", ""), &files).is_some(), "no marker");
+    let fine = answer(MARKER, "WARNING: addons/a/a.dll is old");
+    assert_eq!(unloaded(&fine, &files), None);
+}

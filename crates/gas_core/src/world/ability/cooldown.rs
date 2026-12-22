@@ -1,8 +1,8 @@
 //! Cooldowns are tags an effect grants for a while; this reads them.
 
-use super::AbilityDefinition;
+use super::{AbilityDefinition, CommitStatus};
 use crate::effects::EffectDefinition;
-use crate::identity::{AbilityHandle, EntityId};
+use crate::identity::{AbilityHandle, EffectHandle, EntityId};
 use crate::tags::TagId;
 use crate::world::World;
 use std::rc::Rc;
@@ -31,22 +31,68 @@ impl AbilityDefinition {
     }
 
     /// The effects a commit starts, one named twice counting once.
-    pub(crate) fn cooldowns(&self) -> Vec<Rc<EffectDefinition>> {
-        let mut unique: Vec<Rc<EffectDefinition>> = Vec::new();
-        for effect in self
-            .cooldown_effect
+    pub(crate) fn cooldowns(&self) -> impl Iterator<Item = &Rc<EffectDefinition>> {
+        self.named_cooldowns()
+            .enumerate()
+            .filter(|(at, effect)| {
+                !self
+                    .named_cooldowns()
+                    .take(*at)
+                    .any(|held| Rc::ptr_eq(held, effect))
+            })
+            .map(|(_, effect)| effect)
+    }
+
+    fn named_cooldowns(&self) -> impl Iterator<Item = &Rc<EffectDefinition>> {
+        self.cooldown_effect
             .iter()
             .chain(&self.shared_cooldown_effects)
-        {
-            if !unique.iter().any(|held| Rc::ptr_eq(held, effect)) {
-                unique.push(Rc::clone(effect));
-            }
-        }
-        unique
     }
 }
 
 impl World {
+    /// Whether every cooldown of the ability has a place to be applied in.
+    pub(super) fn has_cooldown_room(&mut self, handle: AbilityHandle) -> bool {
+        if self.debug.ignore_cooldowns {
+            return true;
+        }
+        let Some(grant) = self.grant_ref(handle) else {
+            return true;
+        };
+        let wanted = grant.definition.cooldowns().count();
+        let own = self
+            .entity_mut(handle.entity())
+            .map_or(wanted, |held| held.abilities.cooldown_room.free(wanted));
+        own + self.answers.spare_cooldowns.free(wanted - own) == wanted
+    }
+
+    /// Apply one cooldown in the room of its owner, or else in one of the world's spares. The
+    /// handle is none when the effect was refused.
+    pub(super) fn start_cooldown(
+        &mut self,
+        entity: EntityId,
+        effect: &Rc<EffectDefinition>,
+        level: f64,
+    ) -> Result<Option<EffectHandle>, CommitStatus> {
+        let own = self
+            .entity_mut(entity)
+            .and_then(|held| held.abilities.cooldown_room.take());
+        let owned = own.is_some();
+        let mut room = own
+            .or_else(|| self.answers.spare_cooldowns.take())
+            .ok_or(CommitStatus::CapacityExceeded)?;
+        let mut spec = self.make_spec(Some(entity), effect, level);
+        spec.source_tags = Some(self.tags_in(entity, &mut room));
+        let applied = self.apply_reusing(entity, spec, None, &mut room);
+        if !owned {
+            self.answers.spare_cooldowns.put(room);
+        } else if let Some(held) = self.entity_mut(entity) {
+            // An owner that left while its cooldown was applied takes its room with it.
+            held.abilities.cooldown_room.put(room);
+        }
+        Ok(applied.handle)
+    }
+
     pub(crate) fn gated_by_cooldown(&self, handle: AbilityHandle) -> bool {
         if self.debug.ignore_cooldowns {
             return false;
@@ -76,7 +122,7 @@ impl World {
             state.infinite || state.seconds_remaining > 0.0 || state.turns_remaining > 0;
         for effect in grant.definition.cooldowns() {
             for active in self.effects(entity) {
-                if Rc::ptr_eq(&active.spec().definition, &effect) {
+                if Rc::ptr_eq(&active.spec().definition, effect) {
                     state.duration = state.duration.max(active.spec().duration);
                     state.turns = state.turns.max(effect.turns);
                 }

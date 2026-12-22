@@ -280,8 +280,23 @@ pub(crate) fn presentation(path: PathBuf) -> PathBuf {
     }
 }
 
+/// `relative` under `root`, when it is made of ordinary names and no link stands for a folder of
+/// the way or for the file itself. Neither has to exist yet.
+pub fn contained(root: &Path, relative: &str) -> io::Result<PathBuf> {
+    plain(Path::new(relative))?;
+    let mut path = root.to_path_buf();
+    let mut parts = relative.split(['/', '\\']).peekable();
+    while let Some(part) = parts.next() {
+        path.push(part);
+        if present(&path)? {
+            ordinary(&path, parts.peek().is_some())?;
+        }
+    }
+    Ok(path)
+}
+
 /// Which file of which volume an open handle is on, whatever its names are.
-pub(crate) fn identity(file: &File) -> io::Result<(u64, u64)> {
+pub fn identity(file: &File) -> io::Result<(u64, u64)> {
     #[cfg(windows)]
     {
         let info = winapi_util::file::information(file)?;

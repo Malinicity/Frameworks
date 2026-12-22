@@ -169,6 +169,9 @@ impl Folder {
                     ": ",
                 ];
                 let mut text = [&parts.concat(), error.message()].concat();
+                if let Some(told) = error.told() {
+                    text.extend([" ", &told]);
+                }
                 if let Some(about) = refused(&path, error.line()) {
                     text.extend([" (", &about, ")"]);
                 }

@@ -24,7 +24,7 @@ impl Studio {
         let loaded = match result {
             Ok(loaded) => loaded,
             Err(error) => {
-                browser.fail(error.message(), error.line());
+                browser.refuse(error);
                 return Task::none();
             }
         };

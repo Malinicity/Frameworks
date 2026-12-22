@@ -1,0 +1,207 @@
+//! What the process of a tool answered, admitted row by row against what it was given.
+
+use super::{Proposal, Replace, SetRow, VERSION, containers, moves, scratch};
+use crate::json::Json;
+use crate::paths;
+use crate::store::StoreError;
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
+
+const FILE: u64 = 256 << 20;
+const ROWS: usize = 512;
+const TEXT: usize = 4096;
+
+fn bounded(held: &Json, key: &str) -> Result<String, StoreError> {
+    let text = held.get(key).and_then(Json::text);
+    let text = text.ok_or(StoreError::Refused(
+        "the answer of the tool is not well formed",
+    ))?;
+    if text.len() > TEXT {
+        return Err(StoreError::Refused(
+            "the answer of the tool has a text too long",
+        ));
+    }
+    Ok(text.to_owned())
+}
+
+pub(super) fn read(
+    held: &Json,
+    token: &str,
+    (project, function): (&Path, &str),
+    scratch: &Path,
+    inputs: scratch::Inventory,
+    cancel: &AtomicBool,
+) -> Result<Proposal, StoreError> {
+    if held.get("version").and_then(Json::whole) != Some(VERSION)
+        || bounded(held, "token")? != token
+    {
+        return Err(StoreError::Refused("the answer is not for this question"));
+    }
+    if bounded(held, "status")? != "ok" {
+        let why = bounded(held, "why")?;
+        let site = held
+            .get("site")
+            .and_then(Json::whole)
+            .map_or(-1, |held| held.max(-1));
+        let said = if site >= 0 {
+            [&why, " (site ", &site.to_string(), ")"].concat()
+        } else {
+            why
+        };
+        return Err(StoreError::Rejected(said));
+    }
+    let sets = sets_of(held)?;
+    let files = files_of(held, &sets, scratch, &inputs)?;
+    let mut pairs = Vec::new();
+    for row in list(held, "moves")? {
+        let malformed = || StoreError::Refused("the answer of the tool is not well formed");
+        let [from, to] = row.list() else {
+            return Err(malformed());
+        };
+        let (from, to) = (from.text(), to.text());
+        let (from, to) = from.zip(to).ok_or_else(malformed)?;
+        pairs.push((from.to_owned(), to.to_owned()));
+    }
+    let known = containers::answered(held)?;
+    let moves =
+        moves::expand_known(project, &pairs, &known, cancel).map_err(StoreError::Rejected)?;
+    let touched: Vec<&str> = files.iter().map(|held| held.path.as_str()).collect();
+    if let Some(row) = moves
+        .iter()
+        .find(|row| touched.contains(&row.from.as_str()))
+    {
+        return Err(StoreError::Rejected(
+            ["The plan sets and moves the same file: ", &row.from].concat(),
+        ));
+    }
+    let title = function.replace('_', " ");
+    let mut letters = title.chars();
+    let title = letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    });
+    // What the tool was given is still what the project holds.
+    inputs
+        .unchanged(project, cancel)
+        .map_err(StoreError::Rejected)?;
+    Ok(Proposal {
+        title,
+        sets,
+        files,
+        moves,
+        inputs,
+    })
+}
+
+/// A list the answer must have, however empty.
+fn list<'a>(held: &'a Json, key: &str) -> Result<&'a [Json], StoreError> {
+    let Some(Json::List(rows)) = held.get(key) else {
+        return Err(StoreError::Refused(
+            "the answer of the tool is not well formed",
+        ));
+    };
+    if rows.len() > ROWS {
+        return Err(StoreError::Refused(
+            "the tool proposes more rows than are shown",
+        ));
+    }
+    Ok(rows)
+}
+
+fn sets_of(held: &Json) -> Result<Vec<SetRow>, StoreError> {
+    let mut sets = Vec::new();
+    let mut seen = BTreeSet::new();
+    for row in list(held, "sets")? {
+        let row = SetRow {
+            file: bounded(row, "file")?,
+            node: bounded(row, "node")?,
+            property: bounded(row, "property")?,
+            before: bounded(row, "before")?,
+            after: bounded(row, "after")?,
+        };
+        if !seen.insert((row.file.clone(), row.node.clone(), row.property.clone())) {
+            return Err(StoreError::Rejected(
+                ["The tool sets a property twice: ", &row.property].concat(),
+            ));
+        }
+        sets.push(row);
+    }
+    Ok(sets)
+}
+
+/// The saved files, each one the tool was given and each explained by the sets: a change a file
+/// does not hold is refused, after what the engine added to it was left out.
+fn files_of(
+    held: &Json,
+    sets: &[SetRow],
+    scratch: &Path,
+    inputs: &scratch::Inventory,
+) -> Result<Vec<Replace>, StoreError> {
+    let mut named = BTreeSet::new();
+    let mut files = Vec::new();
+    for name in list(held, "files")? {
+        let name = name.text().ok_or(StoreError::Refused(
+            "the answer of the tool is not well formed",
+        ))?;
+        let relative = scratch::relative(name)?;
+        let refused = |why: &str| StoreError::Rejected([why, ": ", &relative].concat());
+        let Some(before) = inputs.editable(&relative) else {
+            return Err(refused("The tool changed a file it was not given"));
+        };
+        if !named.insert(name) {
+            return Err(refused("The tool saved a file twice"));
+        }
+        let mut own = sets.iter().filter(|set| set.file == name).peekable();
+        if own.peek().is_none() {
+            return Err(refused("The tool saved a file it set nothing in"));
+        }
+        let after = paths::read(&scratch.join(&relative), FILE)?.ok_or(StoreError::Refused(
+            "the tool did not leave a file it said it changed",
+        ))?;
+        let after = without_new_ids(before, after);
+        if before != after {
+            files.push(Replace {
+                before: before.to_vec(),
+                path: relative,
+                after,
+            });
+        } else if own.any(|set| set.before != set.after) {
+            return Err(refused("The saved file does not hold what the tool set"));
+        }
+    }
+    if sets.iter().any(|set| !named.contains(set.file.as_str())) {
+        return Err(StoreError::Refused(
+            "the tool sets something in a file it did not save",
+        ));
+    }
+    Ok(files)
+}
+
+/// Saving a scene makes the engine number every node it did not number before, with a number it
+/// draws anew each time. Numbers a scene did not have are left out of what is proposed: the
+/// proposal holds what the tool changed, and is the same each time it is asked.
+fn without_new_ids(before: &[u8], after: Vec<u8>) -> Vec<u8> {
+    const MARK: &str = " unique_id=";
+    if before
+        .windows(MARK.len())
+        .any(|window| window == MARK.as_bytes())
+    {
+        return after;
+    }
+    let Ok(text) = String::from_utf8(after.clone()) else {
+        return after;
+    };
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while let Some(at) = rest.find(MARK) {
+        out.push_str(rest.get(..at).map_or("", |held| held));
+        let digits = rest.get(at + MARK.len()..).map_or("", |held| held);
+        let kept = digits.trim_start_matches(|held: char| held.is_ascii_digit());
+        rest = kept;
+    }
+    out.push_str(rest);
+    out.into_bytes()
+}
+
+#[cfg(test)]
+mod tests;

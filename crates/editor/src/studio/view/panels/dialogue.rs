@@ -1,7 +1,7 @@
 //! The panel of a dialogue: its beats in the order they were made, each with
 //! the fields it says and where it leads.
 
-use crate::studio::contents::{Msg, TalkMsg};
+use crate::studio::contents::{BEATS_ID, Msg, TalkMsg};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
@@ -81,7 +81,8 @@ impl Studio {
             let why = text(why).size(11).color(theme::colors().red);
             beats = beats.push(why);
         }
-        column![toolbar, scrollable(beats).height(Fill).width(Fill)].into()
+        let beats = scrollable(beats).id(BEATS_ID).height(Fill).width(Fill);
+        column![toolbar, beats].into()
     }
 
     fn beat_card<'a>(&'a self, held: &Dialogue, at: usize, beat: &Beat) -> Element<'a, Message> {
@@ -115,10 +116,18 @@ impl Studio {
         if matches!(beat, Beat::Offer { .. }) {
             card = card.push(action("+  Answer", Some(say(TalkMsg::AddAnswer(at)))));
         }
+        let shown = self.contents.talk.shown == Some(at);
         container(card)
             .padding(8)
             .width(Fill)
-            .style(|_| theme::surface(theme::colors().panel))
+            .style(move |_| {
+                let mut style = theme::surface(theme::colors().panel);
+                if shown {
+                    style.border.color = theme::colors().accent;
+                    style.border.width = 1.0;
+                }
+                style
+            })
             .into()
     }
 

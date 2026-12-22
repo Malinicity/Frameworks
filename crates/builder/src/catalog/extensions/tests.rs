@@ -88,13 +88,84 @@ fn a_file_that_is_missing_is_named_and_nothing_is_kept() -> Outcome {
         assert!(why.contains(named), "{why}");
         fs::write(&file, "back")?;
     }
-    assert!(stored_classes(&store, &root).is_none());
+    assert!(stored_classes(&store, (&root, &[]), None, &idle).is_none());
     // Code of another language is told before the engine is looked for.
-    fs::write(root.join("enemy.gd"), "extends Node\n")?;
+    let scene = "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://enemy.gd\" id=\"1\"]\n";
+    fs::write(root.join("main.tscn"), scene)?;
     let known = Catalog::new("4.8", Vec::new(), Vec::new()).ok_or("no catalog")?;
     let asked = refresh_classes(&store, Some(&engine), (&root, &[]), &known, &idle);
     let why = said(asked)?;
     assert!(why.contains("enemy.gd"), "{why}");
-    assert!(stored_classes(&store, &root).is_none());
+    assert!(stored_classes(&store, (&root, &[]), None, &idle).is_none());
+    Ok(())
+}
+
+/// The project of [`project`] with `text` as its descriptor.
+fn described(name: &str, text: &str) -> std::io::Result<PathBuf> {
+    let root = project(name)?;
+    fs::write(root.join("addons/a/a.gdextension"), text)?;
+    Ok(root)
+}
+
+#[test]
+fn a_release_library_does_not_stand_in_for_the_one_the_editor_takes() -> Outcome {
+    let text = "[libraries]\nwindows.debug.x86_64 = \"res://addons/a/debug.dll\"\nwindows.release.x86_64 = \"res://addons/a/a.dll\"\n";
+    let root = described("debug-missing", text)?;
+    let why = said(gather(&root, &AtomicBool::new(false), &[]))?;
+    for part in ["a.gdextension:2", "debug.dll", "windows"] {
+        assert!(why.contains(part), "{why}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_descriptor_without_an_entry_for_this_engine_is_refused() -> Outcome {
+    let text = "[libraries]\nlinux.x86_64 = \"res://addons/a/a.so\"\n";
+    let root = described("no-entry", text)?;
+    let why = said(gather(&root, &AtomicBool::new(false), &[]))?;
+    assert!(why.contains("a.gdextension"), "{why}");
+    Ok(())
+}
+
+#[test]
+fn only_what_the_selected_entry_needs_is_asked_for_and_once() -> Outcome {
+    // A dependency of another system, the place a copy goes to, and one library twice.
+    let text = "[libraries]\nwindows.x86_64 = \"res://addons/a/a.dll\"\n[dependencies]\nlinux.x86_64 = { \"res://addons/a/other.dll\" : \"\" }\nwindows.debug = {\n\"res://addons/a/beside.dll\" : \"bin/copy.dll\",\n\"res://addons/a/Beside.dll\" : \"\",\n\"res://addons/a/a.dll\" : \"\"\n}\n";
+    let root = described("selected", text)?;
+    let idle = AtomicBool::new(false);
+    let inputs = gather(&root, &idle, &[])?;
+    let scratch = root.with_file_name("selected-scratch");
+    match fs::remove_dir_all(&scratch) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    fs::create_dir(&scratch)?;
+    inputs.place(&scratch)?;
+    assert!(scratch.join("addons/a/beside.dll").is_file());
+    Ok(())
+}
+
+#[test]
+fn a_library_that_changes_while_it_is_copied_is_not_admitted() -> Outcome {
+    let root = project("changed")?;
+    let inputs = gather(&root, &AtomicBool::new(false), &[])?;
+    fs::write(root.join("addons/a/a.dll"), "exchanged")?;
+    let scratch = root.with_file_name("changed-scratch");
+    match fs::remove_dir_all(&scratch) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    fs::create_dir(&scratch)?;
+    let why = said(inputs.place(&scratch))?;
+    assert!(why.contains("changed"), "{why}");
+    Ok(())
+}
+
+#[test]
+fn cancelling_stops_the_reading_of_the_libraries() -> Outcome {
+    let root = project("cancelled")?;
+    assert!(gather(&root, &AtomicBool::new(true), &[]).is_err());
     Ok(())
 }

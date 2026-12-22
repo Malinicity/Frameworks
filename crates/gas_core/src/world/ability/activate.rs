@@ -58,17 +58,28 @@ impl World {
         }
     }
 
-    /// The price of an ability now, taking nothing.
-    pub fn preview_cost(&mut self, handle: AbilityHandle) -> ResolvedCost {
+    /// The price of an ability now, taking nothing. It is written in room of the world: while
+    /// `Limits::receipts` of them are held, this answers `CostStatus::CapacityExceeded`.
+    pub fn preview_cost(&mut self, handle: AbilityHandle) -> Rc<ResolvedCost> {
         let Some(grant) = self.grant_ref(handle) else {
-            return ResolvedCost {
+            return Rc::new(ResolvedCost {
                 status: CostStatus::InvalidDefinition,
                 ..ResolvedCost::default()
-            };
+            });
         };
         let level = grant.level;
         let definition = Rc::clone(&grant.definition);
-        self.resolve_costs(handle.entity(), &definition.costs, level, None)
+        let answers = &mut self.answers;
+        let Some(mut slot) = answers.previews.take(&answers.blank) else {
+            return answers.previews.refusal();
+        };
+        let Some(answer) = Rc::get_mut(&mut slot.answer) else {
+            return self.answers.previews.refusal();
+        };
+        *answer = self.resolve_costs(handle.entity(), &definition.costs, level, &mut slot.room);
+        let told = Rc::clone(&slot.answer);
+        self.answers.previews.put(slot);
+        told
     }
 
     /// Judge the tags of whoever sent the event that would start it.

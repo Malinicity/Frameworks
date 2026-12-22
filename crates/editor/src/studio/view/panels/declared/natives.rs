@@ -24,23 +24,6 @@ const fn heading(sort: &NativeSort) -> &'static str {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{NativeSort, heading};
-
-    #[test]
-    fn a_class_of_an_extension_is_not_called_a_script() {
-        let class = |path: &str| NativeSort::Script {
-            uid: "".into(),
-            path: path.into(),
-            engine: "Node".into(),
-        };
-        assert_eq!(heading(&class("")), "⌄  Class of an extension");
-        assert_eq!(heading(&class("res://a.gd")), "⌄  Script (no longer supported)");
-        assert_eq!(heading(&NativeSort::Class), "⌄  Class of the engine");
-    }
-}
-
 impl Studio {
     pub(super) fn native_form<'a>(
         &'a self,
@@ -51,10 +34,7 @@ impl Studio {
             return Some(self.native_member_form(symbols, (native, member)));
         }
         let native = symbols.native(id)?;
-        let mut form = column![
-            section(heading(&native.sort)),
-            text(&*native.name).size(13),
-        ];
+        let mut form = column![section(heading(&native.sort)), text(&*native.name).size(13),];
         if let NativeSort::Script { path, engine, .. } = &native.sort {
             form = form
                 .push(text(labelled("File: ", path)).size(12))
@@ -133,5 +113,25 @@ impl Studio {
             .push(references)
             .spacing(10)
             .into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NativeSort, heading};
+
+    #[test]
+    fn a_class_of_an_extension_is_not_called_a_script() {
+        let class = |path: &str| NativeSort::Script {
+            uid: "".into(),
+            path: path.into(),
+            engine: "Node".into(),
+        };
+        assert_eq!(heading(&class("")), "⌄  Class of an extension");
+        assert_eq!(
+            heading(&class("res://a.gd")),
+            "⌄  Script (no longer supported)"
+        );
+        assert_eq!(heading(&NativeSort::Class), "⌄  Class of the engine");
     }
 }

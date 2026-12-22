@@ -107,6 +107,15 @@ impl StoreError {
         }
     }
 
+    /// Which connection of a rejected document is wrong and how, formatted for
+    /// whoever shows the refusal.
+    pub fn told(self) -> Option<String> {
+        match self {
+            Self::Format(error) => error.told(),
+            _ => None,
+        }
+    }
+
     /// One-based line of a rejected document, when the failure has one.
     pub const fn line(self) -> Option<usize> {
         match self {

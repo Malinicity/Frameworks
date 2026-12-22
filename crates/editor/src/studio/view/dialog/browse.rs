@@ -115,6 +115,9 @@ pub(super) fn browse(browser: &Browser) -> Element<'_, Message> {
             notice = notice.push(text(number).size(12).color(theme::colors().red));
         }
         body = body.push(notice.wrap());
+        if let Some(told) = browser.told() {
+            body = body.push(text(told).size(12).color(theme::colors().red));
+        }
     }
     if browser.busy() {
         body = body.push(text("Reading…").size(12).color(theme::colors().muted));

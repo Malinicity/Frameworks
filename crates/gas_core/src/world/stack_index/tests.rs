@@ -318,9 +318,21 @@ fn a_reset_leaves_no_entry_behind() -> Result<(), Unbuilt> {
     Ok(())
 }
 
-/// The candidates of each search, against what a walk of the list reads. The counts are of the
-/// iterators the world itself uses, taken before their last judgement, and are written to
-/// `artifacts/retest/gas-perf/candidates.txt`.
+/// What each search reads for `tag` and `key`: of stacks, immunities and requirements.
+fn read(world: &World, actor: EntityId, key: StackKey, tag: TagId) -> Result<[usize; 3], Unbuilt> {
+    let held = world.entity(actor).ok_or(Unbuilt)?;
+    let mut waiting = Vec::new();
+    held.requirement_candidates(&[tag], &world.table, &mut waiting);
+    Ok([
+        held.stack_candidates(key).count(),
+        held.immunity_candidates().count(),
+        waiting.len(),
+    ])
+}
+
+/// The candidates of each search, with something that matches and with nothing, against what a
+/// walk of the list reads. The counts are of the iterators the world itself uses, taken before
+/// their last judgement, and are written to `artifacts/retest/gas-perf/candidates.txt`.
 #[test]
 fn the_searches_read_their_candidates_and_not_the_crowd() -> Result<(), Unbuilt> {
     let mut report = Vec::new();
@@ -330,37 +342,44 @@ fn the_searches_read_their_candidates_and_not_the_crowd() -> Result<(), Unbuilt>
             let crowd = requiring(query(Operator::AnyOf, tags.unrelated), TagQuery::default());
             assert!(world.apply(actor, None, &crowd, 1.0).handle.is_some());
         }
-        let joined = stacking();
+        let mut handles = Vec::new();
         for made in [
-            Rc::clone(&joined),
+            stacking(),
             ward(tags.burning),
             requiring(query(Operator::AnyOf, tags.marked), TagQuery::default()),
         ] {
-            assert!(world.apply(actor, None, &made, 1.0).handle.is_some());
+            handles.extend(world.apply(actor, None, &made, 1.0).handle);
         }
+        let [joined, warding, _] = handles[..] else {
+            return Err(Unbuilt);
+        };
         let held = world.entity(actor).ok_or(Unbuilt)?;
         let key = held.effects.iter().find_map(key_of).ok_or(Unbuilt)?;
-        let mut waiting = Vec::new();
-        held.requirement_candidates(&[tags.marked], &world.table, &mut waiting);
-        let read = [
-            held.stack_candidates(key).count(),
-            held.immunity_candidates().count(),
-            waiting.len(),
-        ];
-        assert_eq!(read, [1, 1, 1]);
-        for (name, count) in ["stack", "immunity", "requirement"].iter().zip(read) {
-            report.push(
-                [
-                    name,
-                    " crowd=",
-                    &others.to_string(),
-                    " walk=",
-                    &held.effects.len().to_string(),
-                    " candidates=",
-                    &count.to_string(),
-                ]
-                .concat(),
-            );
+        let walk = held.effects.len();
+        // A tag no effect names.
+        let present = read(&world, actor, key, tags.marked)?;
+        for handle in [joined, warding] {
+            assert!(world.remove_effect(handle, None).is_ok());
+        }
+        let absent = read(&world, actor, key, tags.stunned)?;
+        assert_eq!((present, absent), ([1, 1, 1], [0, 0, 0]));
+        for (matching, counts, walk) in [("present", present, walk), ("absent", absent, walk - 2)] {
+            for (name, count) in ["stack", "immunity", "requirement"].iter().zip(counts) {
+                report.push(
+                    [
+                        name,
+                        " crowd=",
+                        &others.to_string(),
+                        " match=",
+                        matching,
+                        " walk=",
+                        &walk.to_string(),
+                        " candidates=",
+                        &count.to_string(),
+                    ]
+                    .concat(),
+                );
+            }
         }
     }
     let root = std::path::Path::new("../../artifacts/retest/gas-perf");

@@ -241,6 +241,46 @@ impl Text {
         let end = rest.take_while(|byte| **byte != b'\n').count() + entry.value.end;
         entry.key.start..(end + 1).min(self.source.len())
     }
+
+    /// The line, from one, where `span` starts.
+    pub fn line(&self, span: &Span) -> usize {
+        let before = self.source.as_bytes().iter().take(span.start);
+        before.filter(|byte| **byte == b'\n').count() + 1
+    }
+}
+
+/// Whether a game or an editor that `has` these features has every tag of `key`.
+fn all_tags(key: &str, has: &impl Fn(&str) -> bool) -> bool {
+    key.trim().split('.').all(|tag| has(tag.trim()))
+}
+
+/// The entry of the `[libraries]` of a descriptor the engine takes for the features it `has`:
+/// of those whose tags it all has, the first with the most tags.
+pub(crate) fn library<'e>(
+    text: &Text,
+    section: &'e Section,
+    has: impl Fn(&str) -> bool,
+) -> Option<&'e Entry> {
+    let mut best: Option<(usize, &Entry)> = None;
+    for entry in &section.entries {
+        let key = text.at(&entry.key);
+        let count = key.split('.').count();
+        if all_tags(key, &has) && best.is_none_or(|(held, _)| count > held) {
+            best = Some((count, entry));
+        }
+    }
+    best.map(|(_, entry)| entry)
+}
+
+/// The entry of the `[dependencies]` of a descriptor the engine takes: the first whose tags it
+/// all has.
+pub(crate) fn dependencies<'e>(
+    text: &Text,
+    section: &'e Section,
+    has: impl Fn(&str) -> bool,
+) -> Option<&'e Entry> {
+    let mut entries = section.entries.iter();
+    entries.find(|entry| all_tags(text.at(&entry.key), &has))
 }
 
 /// What a text between quotes says, also one marked as a name or a path.

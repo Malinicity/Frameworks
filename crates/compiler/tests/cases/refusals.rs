@@ -712,7 +712,10 @@ fn a_document_that_only_takes_a_scripting_class_is_refused_at_its_declaration() 
     let resource = ["Resource", "RefCounted", "Object"];
     for (name, lineage) in [
         ("Script", &resource[..]),
-        ("GDScript", &["Script", "Resource", "RefCounted", "Object"][..]),
+        (
+            "GDScript",
+            &["Script", "Resource", "RefCounted", "Object"][..],
+        ),
         ("Expression", &["RefCounted", "Object"][..]),
     ] {
         let (fixture, class) = typed(name, lineage)?;

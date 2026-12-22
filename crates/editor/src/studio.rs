@@ -226,10 +226,11 @@ impl App {
                 let recent = studio.load_recent();
                 let scan = studio.scan_drafts(false);
                 let sets = studio.recover_sets();
+                let settle = studio.settle_project();
                 let reference = studio.load_reference();
                 (
                     Self::Ready(Box::new(studio)),
-                    iced::Task::batch([recent, scan, sets, reference]),
+                    iced::Task::batch([recent, scan, sets, settle, reference]),
                 )
             }
             Err(error) => (Self::Failed(error), iced::Task::none()),

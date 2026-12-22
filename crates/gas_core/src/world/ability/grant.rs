@@ -1,7 +1,7 @@
 //! What a world holds for the abilities of one entity.
 
 use super::tasks::{Pending, Waiting};
-use super::{Ability, AbilityDefinition, ActivationContext};
+use super::{Ability, AbilityDefinition, ActivationContext, CooldownRoom};
 use crate::identity::{AbilityHandle, ActivationId, EffectHandle, TaskId};
 use crate::signals::Actor;
 use crate::tags::{TagId, TagQuery};
@@ -186,6 +186,8 @@ pub(crate) struct Abilities {
     pub wakes: Vec<Pending>,
     /// In the order they were granted.
     pub grants: Vec<Grant>,
+    /// Where the cooldowns of these grants are applied.
+    pub cooldown_room: CooldownRoom,
     pub held: Vec<u32>,
     /// Queries blocked from outside, with how often each was blocked.
     pub blocks: Vec<(TagQuery, u32)>,
@@ -207,6 +209,7 @@ impl Abilities {
             watchers: Vec::new(),
             wakes: Vec::new(),
             grants: Vec::with_capacity(capacity),
+            cooldown_room: CooldownRoom::default(),
             held: Vec::with_capacity(capacity),
             blocks: Vec::new(),
             woken: Vec::with_capacity(capacity),

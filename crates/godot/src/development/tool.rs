@@ -4,17 +4,18 @@
 //! question is in `request.json` and the answer goes to `response.json`, both in the temporary
 //! project, with a token that must come back as it went.
 
+mod depends;
+mod owners;
 mod sets;
 
-use self::sets::{Set, apply, planned, same};
+use self::sets::{Set, apply, planned};
 use super::dict::{plain_list, text};
+use godot::classes::ResourceLoader;
 use godot::classes::file_access::ModeFlags;
 use godot::classes::resource_loader::CacheMode;
 use godot::classes::{ClassDb, FileAccess, Json, Node, PackedScene, Resource};
-use godot::classes::{ResourceLoader, ResourceSaver};
 use godot::global::var_to_str;
 use godot::prelude::*;
-use std::collections::BTreeSet;
 
 const REQUEST: &str = "res://request.json";
 const RESPONSE: &str = "res://response.json";
@@ -27,6 +28,8 @@ struct Asked {
     function: String,
     /// The scene and the nodes chosen in it, as place and class.
     scene: Option<(String, Vec<(String, String)>)>,
+    /// The binary models whose dependencies are wanted when files are to move.
+    containers: VarArray,
 }
 
 fn read() -> Result<(String, Asked), String> {
@@ -66,6 +69,7 @@ fn read() -> Result<(String, Asked), String> {
         class: text(&dictionary, "class"),
         function: text(&dictionary, "function"),
         scene,
+        containers: plain_list(&dictionary, "containers"),
     };
     Ok((text(&dictionary, "token"), asked))
 }
@@ -119,91 +123,6 @@ fn chosen(root: &Gd<Node>, wanted: &[(String, String)]) -> Result<Array<Gd<Node>
         found.push(&held);
     }
     Ok(found)
-}
-
-/// The nodes of a scene as place, class and owner: what saving must not change.
-fn shape(root: &Gd<Node>) -> Vec<String> {
-    let mut found = Vec::new();
-    let mut waiting = vec![root.clone()];
-    while let Some(node) = waiting.pop() {
-        let owner = node
-            .get_owner()
-            .map_or_else(String::new, |held| place(root, &held));
-        let groups = node.get_groups().len();
-        found.push(
-            [
-                &place(root, &node),
-                "|",
-                &node.get_class().to_string(),
-                "|",
-                &owner,
-                "|",
-                &groups.to_string(),
-            ]
-            .concat(),
-        );
-        waiting.extend(node.get_children().iter_shared());
-    }
-    found.sort();
-    found
-}
-
-/// Save what the sets changed, in the copy, and check that the files say the same afterwards.
-fn save(sets: &[Set], root: Option<&Gd<Node>>, scene: &str) -> Result<BTreeSet<String>, String> {
-    let files: BTreeSet<String> = sets.iter().map(|held| held.file.clone()).collect();
-    for file in &files {
-        if let (Some(root), true) = (root, file == scene) {
-            let before = shape(root);
-            let mut packed = PackedScene::new_gd();
-            if packed.pack(root) != godot::global::Error::OK {
-                return Err([file, " cannot be packed"].concat());
-            }
-            let saved = ResourceSaver::singleton()
-                .save_ex(&packed)
-                .path(file.as_str())
-                .done();
-            if saved != godot::global::Error::OK {
-                return Err([file, " cannot be saved"].concat());
-            }
-            let again = instance(file)?;
-            let verdict = shape(&again) == before;
-            let held = sets
-                .iter()
-                .filter(|held| held.file == *file && !held.node.is_empty());
-            let values = held.clone().all(|held| {
-                let node = if held.node == "." {
-                    Some(again.clone())
-                } else {
-                    again.try_get_node_as::<Node>(&NodePath::from(held.node.as_str()))
-                };
-                node.is_some_and(|node| same(&node.get(held.name.as_str()), &held.after))
-            });
-            again.free();
-            if !verdict || !values {
-                return Err([
-                    file,
-                    " does not say the same when it is read again; nothing was proposed",
-                ]
-                .concat());
-            }
-        } else {
-            let object = sets
-                .iter()
-                .find(|held| held.file == *file)
-                .map(|held| held.object.clone());
-            let resource = object
-                .and_then(|held| held.try_cast::<Resource>().ok())
-                .ok_or_else(|| [file, " has no resource to save"].concat())?;
-            let saved = ResourceSaver::singleton()
-                .save_ex(&resource)
-                .path(file.as_str())
-                .done();
-            if saved != godot::global::Error::OK {
-                return Err([file, " cannot be saved"].concat());
-            }
-        }
-    }
-    Ok(files)
 }
 
 fn rows(sets: &[Set]) -> VarArray {
@@ -264,9 +183,12 @@ fn execute(asked: &Asked) -> Result<VarDictionary, (String, i64)> {
         })
         .and_then(|said| planned(&said, root.as_ref(), &scene).map_err(|why| (why, -1)))
         .and_then(|plan| {
+            // Who keeps each object is settled before any of them is changed.
+            let owners = owners::resolve(&plan.sets, root.as_ref(), &scene);
+            let owners = owners.map_err(|why| (why, -1))?;
             apply(&plan.sets).map_err(|why| (why, -1))?;
-            let files = save(&plan.sets, root.as_ref(), &scene).map_err(|why| (why, -1))?;
-            Ok((plan, files))
+            owners::save(&owners).map_err(|why| (why, -1))?;
+            Ok((plan, owners.into_keys().collect::<Vec<_>>()))
         })
     } else {
         // Without a scene there is no selection at all, which the fault alone
@@ -290,6 +212,9 @@ fn execute(asked: &Asked) -> Result<VarDictionary, (String, i64)> {
     let mut moves = VarArray::new();
     for (from, to) in &plan.moves {
         moves.push(&varray![from.as_str(), to.as_str()].to_variant());
+    }
+    if !plan.moves.is_empty() {
+        answer.set("depends", &depends::named(&asked.containers).to_variant());
     }
     answer.set("moves", &moves.to_variant());
     let listed: VarArray = files.iter().map(|file| file.to_variant()).collect();

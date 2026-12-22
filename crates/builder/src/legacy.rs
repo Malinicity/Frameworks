@@ -3,37 +3,34 @@
 //! looking for these, so that nothing of the kind runs on its account. Data, shaders and native
 //! extensions are not found here; the files stay where they are, for their author to correct.
 
+mod inspect;
 mod migrate;
 
 use crate::paths;
 use crate::project::project_files;
+use inspect::Kind;
+use std::collections::BTreeSet;
 use std::fs;
-use std::io;
-use std::path::Path;
-use std::sync::atomic::AtomicBool;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub use migrate::{Legacy, find, remove};
 
 const SETTINGS: &str = "project.godot";
-/// Files of code of the engine's own languages.
-const SCRIPTS: [&str; 3] = ["gd", "gdc", "cs"];
-/// Files that may hold a script inside them.
-const DATA: [&str; 2] = ["tscn", "tres"];
-/// The most of a scene or resource that is read to look for a script.
+/// The most of one text that is read to inspect it.
 const LARGEST: u64 = 16 << 20;
 /// The most that is told to the author at once.
 const SHOWN: usize = 8;
-/// What a scene says of a script it holds.
-const EMBEDDED: [&str; 3] = [
-    "type=\"GDScript\"",
-    "type=\"CSharpScript\"",
-    "script/source",
-];
 
 /// One thing found, where it is and what it is.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Leftover {
     pub path: String,
+    /// From one; zero for the whole file.
+    pub line: usize,
+    /// What the file refers to there, when something.
+    pub names: String,
     pub why: &'static str,
 }
 
@@ -46,59 +43,116 @@ fn named(root: &Path, path: &Path) -> String {
     ["res://", &spelled].concat()
 }
 
-/// The plugins the settings enable, as `res://` paths.
-fn plugins(text: &str) -> Vec<String> {
-    let Ok(read) = crate::project::Text::read(text.to_owned()) else {
-        return Vec::new();
-    };
-    let Some(section) = read.section("editor_plugins") else {
-        return Vec::new();
-    };
-    let Some(listed) = read.value(section, "enabled") else {
-        return Vec::new();
-    };
-    listed
-        .split('"')
-        .skip(1)
-        .step_by(2)
-        .map(str::to_owned)
-        .collect()
+/// The text of the file at `path`, or why it cannot be inspected.
+fn source(path: &Path) -> Result<String, &'static str> {
+    let file = fs::File::open(path).map_err(|_| inspect::UNREAD)?;
+    let mut held = String::new();
+    let read = file.take(LARGEST + 1).read_to_string(&mut held);
+    if read.is_err() {
+        return Err(inspect::UNREAD);
+    }
+    if held.len() as u64 > LARGEST {
+        return Err(inspect::LARGE);
+    }
+    Ok(held)
 }
 
-/// Everything in the project at `root` that Frameworks does not run.
-pub fn scan(root: &Path, cancel: &AtomicBool) -> io::Result<Vec<Leftover>> {
-    let mut found = Vec::new();
-    for path in project_files(root, &SCRIPTS, cancel)? {
-        found.push(Leftover {
-            path: named(root, &path),
-            why: "a script, which Frameworks does not run",
+/// The files of one project as they are inspected, each once.
+struct Scan<'r> {
+    root: &'r Path,
+    found: Vec<Leftover>,
+    queue: Vec<PathBuf>,
+}
+
+impl Scan<'_> {
+    fn tell(&mut self, path: String, line: usize, names: String, why: &'static str) {
+        self.found.push(Leftover {
+            path,
+            line,
+            names,
+            why,
         });
     }
+
+    /// Keep what one text said, and give the files it refers to that are inspected too: also
+    /// those in a folder the engine does not list, which it still loads by path.
+    fn take(&mut self, place: &str, read: inspect::Read) -> Vec<PathBuf> {
+        for said in read.said {
+            if said.why == inspect::PLUGIN {
+                self.tell(said.names, 0, String::new(), said.why);
+            } else {
+                self.tell(place.to_owned(), said.line, said.names, said.why);
+            }
+        }
+        let mut refers = Vec::new();
+        for name in read.refers {
+            let Some(inside) = name.strip_prefix("res://") else {
+                continue;
+            };
+            let kind = inspect::kind(inside);
+            if inside.starts_with(".godot/") || !matches!(kind, Kind::Binary | Kind::Data) {
+                continue;
+            }
+            if paths::plain(Path::new(inside)).is_err() {
+                self.tell(place.to_owned(), 0, name, inspect::UNREAD);
+                continue;
+            }
+            let path = self.root.join(inside);
+            if path.is_file() {
+                refers.push(path);
+            }
+        }
+        refers
+    }
+
+    fn file(&mut self, path: &Path) {
+        let place = named(self.root, path);
+        match inspect::kind(&place) {
+            Kind::Program => self.tell(place, 0, String::new(), inspect::SCRIPT),
+            Kind::Binary => self.tell(place, 0, String::new(), inspect::OPAQUE),
+            Kind::Data => match source(path) {
+                Ok(text) => {
+                    let refers = self.take(&place, inspect::data(text));
+                    self.queue.extend(refers);
+                }
+                Err(why) => self.tell(place, 0, String::new(), why),
+            },
+            Kind::Other => {}
+        }
+    }
+}
+
+/// Everything in the project at `root` that Frameworks does not run, or cannot tell that it does
+/// not. Nothing of the project runs to answer.
+pub fn scan(root: &Path, cancel: &AtomicBool) -> io::Result<Vec<Leftover>> {
+    let mut scan = Scan {
+        root,
+        found: Vec::new(),
+        queue: Vec::new(),
+    };
+    let mut loaded = Vec::new();
     let settings = root.join(SETTINGS);
-    if let Some(bytes) = paths::read(&settings, LARGEST)? {
-        for plugin in plugins(&String::from_utf8_lossy(&bytes)) {
-            found.push(Leftover {
-                path: plugin,
-                why: "an enabled plugin of the Godot editor",
-            });
+    if settings.try_exists()? {
+        let place = named(root, &settings);
+        match source(&settings) {
+            Ok(text) => loaded = scan.take(&place, inspect::settings(text)),
+            Err(why) => scan.tell(place, 0, String::new(), why),
         }
     }
-    for path in project_files(root, &DATA, cancel)? {
-        let small = fs::metadata(&path).is_ok_and(|meta| meta.len() <= LARGEST);
-        if !small {
-            continue;
+    scan.queue = project_files(root, &inspect::looked_at(), cancel)?;
+    scan.queue.extend(loaded);
+    let mut seen = BTreeSet::new();
+    let mut at = 0;
+    while let Some(path) = scan.queue.get(at).cloned() {
+        at += 1;
+        if cancel.load(Ordering::Acquire) {
+            return Err(io::ErrorKind::Interrupted.into());
         }
-        let Ok(text) = fs::read_to_string(&path) else {
-            continue;
-        };
-        if EMBEDDED.iter().any(|mark| text.contains(mark)) {
-            found.push(Leftover {
-                path: named(root, &path),
-                why: "a script kept inside the file",
-            });
+        if seen.insert(named(root, &path).to_lowercase()) {
+            scan.file(&path);
         }
     }
-    Ok(found)
+    Ok(scan.found)
 }
 
 /// Why the engine is not started on the project at `root`, or nothing when it may be.
@@ -108,10 +162,18 @@ pub fn admit(root: &Path, cancel: &AtomicBool) -> Result<(), String> {
         return Ok(());
     }
     let mut said = String::from(
-        "The project holds code that Frameworks does not run. Open the data it affects and correct it: ",
+        "The project holds code that Frameworks does not run, or files it cannot verify. Correct them: ",
     );
     for finding in found.iter().take(SHOWN) {
-        said.push_str(&["\n  ", &finding.path, ": ", finding.why].concat());
+        said.push_str("\n  ");
+        said.push_str(&finding.path);
+        if finding.line > 0 {
+            said.push_str(&[":", &finding.line.to_string()].concat());
+        }
+        said.push_str(&[": ", finding.why].concat());
+        if !finding.names.is_empty() {
+            said.push_str(&[" (", &finding.names, ")"].concat());
+        }
     }
     if found.len() > SHOWN {
         said.push_str(&["\n  and ", &(found.len() - SHOWN).to_string(), " more"].concat());
@@ -120,64 +182,4 @@ pub fn admit(root: &Path, cancel: &AtomicBool) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    type Made<T> = Result<T, Box<dyn std::error::Error>>;
-
-    fn project(name: &str, files: &[(&str, &str)]) -> Made<std::path::PathBuf> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../target")
-            .join(name);
-        match fs::remove_dir_all(&root) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
-        }
-        for (file, text) in files {
-            let path = root.join(file);
-            if let Some(folder) = path.parent() {
-                fs::create_dir_all(folder)?;
-            }
-            fs::write(path, text)?;
-        }
-        Ok(root)
-    }
-
-    #[test]
-    fn a_project_of_data_and_native_extensions_is_admitted() -> Made<()> {
-        let root = project(
-            "builder-unit-legacy-clean",
-            &[
-                ("project.godot", "config_version=5\n"),
-                (
-                    "main.tscn",
-                    "[gd_scene format=3]\n[node name=\"A\" type=\"Node\"]\n",
-                ),
-                ("a/shade.gdshader", "shader_type spatial;\n"),
-                ("a/x.gdextension", "[configuration]\n"),
-            ],
-        )?;
-        assert_eq!(admit(&root, &AtomicBool::new(false)), Ok(()));
-        Ok(())
-    }
-
-    #[test]
-    fn scripts_inside_scenes_and_enabled_plugins_are_told_with_their_place() -> Made<()> {
-        let plugin = "config_version=5\n\n[editor_plugins]\n\nenabled=PackedStringArray(\"res://addons/other/plugin.cfg\")\n";
-        let root = project(
-            "builder-unit-legacy-found",
-            &[
-                ("project.godot", plugin),
-                ("x/a.gd", ""),
-                ("b.tscn", "[sub_resource type=\"GDScript\" id=\"1\"]\n"),
-            ],
-        )?;
-        let found = scan(&root, &AtomicBool::new(false))?;
-        let paths: Vec<&str> = found.iter().map(|held| held.path.as_str()).collect();
-        assert!(paths.contains(&"res://x/a.gd"));
-        assert!(paths.contains(&"res://addons/other/plugin.cfg"));
-        assert!(paths.contains(&"res://b.tscn"));
-        Ok(())
-    }
-}
+mod tests;

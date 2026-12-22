@@ -29,6 +29,7 @@ impl Authoring {
             let enumerations = symbols.enumerations.iter().map(|item| &*item.name);
             let classes = symbols.classes.iter().map(|item| &*item.name);
             let imports = symbols.imports.iter().map(|item| &*item.name);
+            let contents = symbols.contents.iter().map(|item| &*item.name);
             graphs
                 .chain(variables)
                 .chain(ports.map(|port| &*port.name))
@@ -37,6 +38,7 @@ impl Authoring {
                 .chain(enumerations)
                 .chain(classes)
                 .chain(imports)
+                .chain(contents)
                 .any(|other| same_name(other, name))
         };
         let mut name: String = base.chars().take(56).collect();

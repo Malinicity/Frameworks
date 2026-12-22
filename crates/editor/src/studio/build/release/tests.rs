@@ -26,7 +26,6 @@ fn a_game_is_packaged_only_from_the_project_as_it_was_built() -> Result<(), Stri
         installed: None,
         folder: Folder::of(&root).ok_or("no folder")?,
         closed: Vec::new(),
-        scripts: None,
     };
     let cancel = AtomicBool::new(false);
     let asked = |placed| made.unchanged(&settings, placed, &cancel);

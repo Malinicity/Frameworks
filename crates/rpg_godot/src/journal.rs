@@ -318,17 +318,9 @@ impl QuestJournal {
     /// Reads how many of each item the bag holds into the levels that follow items.
     #[func]
     pub fn sync_items(&mut self) -> bool {
-        let Some(bag) = self.bag_node() else {
-            return false;
-        };
-        let at_bag = bag.bind();
-        let Some(inventory) = at_bag.inventory.as_ref() else {
-            return false;
-        };
-        let done = self.edit(|log, content| {
-            quest_core::gas::Bridge::sync_items(log, inventory, &content.item_levels);
-        });
-        done.is_some()
+        // Marked first: with no bag ready it stays to be read when there is one.
+        self.link.items_dirty.set(true);
+        self.edit(|_, _| ()).is_some() && !self.link.items_dirty.get()
     }
 
     #[func]
@@ -361,9 +353,8 @@ impl QuestJournal {
         }
         // What was saved is not what the owner is now: the levels that follow it are read again
         // before the record is taken, and a source that cannot be read refuses the record.
-        let (Some(owner), Some(bridge), Some(bag)) =
-            (self.owner, self.bridge.as_ref(), self.bag_node())
-        else {
+        let bag = self.follow_bag();
+        let (Some(owner), Some(bridge), Some(bag)) = (self.owner, self.bridge.as_ref(), bag) else {
             return false;
         };
         if !Self::read_world(bridge, &mut loaded, owner) {
@@ -412,7 +403,7 @@ impl INode for QuestJournal {
         self.log = Some(log);
         self.content = Some(content);
         self.attach();
-        self.wire_bag();
+        self.read_items_if_dirty();
         self.announce();
     }
 
@@ -421,7 +412,7 @@ impl INode for QuestJournal {
         if self.log.is_some() {
             self.locate();
             self.attach();
-            self.wire_bag();
+            self.read_items_if_dirty();
         }
     }
 
@@ -437,7 +428,8 @@ impl INode for QuestJournal {
     }
 
     fn process(&mut self, delta: f64) {
-        // The bag changed since: its items are read before anything is announced or asked.
+        // The bag at the path is followed, and what changed in it is read before anything is
+        // announced or asked.
         self.read_items_if_dirty();
         if let Some(log) = self.log.as_ref() {
             log.borrow_mut().tick(delta);

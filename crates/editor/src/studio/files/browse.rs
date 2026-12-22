@@ -80,6 +80,8 @@ pub struct Browser {
     busy: bool,
     error: Option<&'static str>,
     line: Option<usize>,
+    /// What the error is about, when its message cannot say it.
+    told: Option<String>,
 }
 
 impl Browser {
@@ -114,6 +116,17 @@ impl Browser {
         self.busy = false;
         self.error = Some(message);
         self.line = line;
+        self.told = None;
+    }
+
+    /// Refuse what was read, saying once what of it is wrong.
+    pub(super) fn refuse(&mut self, error: StoreError) {
+        self.fail(error.message(), error.line());
+        self.told = error.told();
+    }
+
+    pub fn told(&self) -> Option<&str> {
+        self.told.as_deref()
     }
 
     pub(super) fn awaits(&self, generation: u64) -> bool {
@@ -299,6 +312,7 @@ impl Studio {
             busy: false,
             error: None,
             line: None,
+            told: None,
         }));
         Task::batch([
             self.background(

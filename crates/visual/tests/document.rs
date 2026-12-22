@@ -339,10 +339,14 @@ end document
 
 fn rejected(text: &str) -> Result<Problem, Failure> {
     match decode(text) {
-        Err(error) => Ok(error.problem),
+        // Which connection is at fault is told apart; see `broken.rs`.
+        Err(error) => Ok(match error.problem {
+            Problem::Broken(_, held) => Problem::Import(held.reason()),
+            other => other,
+        }),
         Ok(document) => match document.graphs.first() {
             Some(graph) => match Session::restore(&graph.data, 64, 64) {
-                Err(error) => Ok(Problem::Import(error)),
+                Err(error) => Ok(Problem::Import(error.reason())),
                 Ok(_) => Err(Failure("an invalid document was admitted")),
             },
             None => Err(Failure("an empty document was admitted")),

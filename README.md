@@ -53,7 +53,7 @@ A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model,
 - A static function of an extension class, and a function of an extension that takes any number of arguments, are shown unavailable.
 - A construction preview runs in a folder of its own, without the game's autoloads, and shows only what is made of engine classes.
 - A project that holds scripts or enabled editor plugins is refused: games are written in Rust, by hand or as graphs.
-- Performance is measured on one machine. Generated code is within the canon's budget against handwritten Rust with the same checks; the time from a change to the running game has only a few samples. See [docs/Editor_Retest.md](docs/Editor_Retest.md).
+- Performance is measured on one machine. Against handwritten Rust with the same checks, generated code was within the canon's budget in four of the five timed cases of the last recorded run; the list-building loop's p95 was 19 % over (767 against 644 µs, budget +10 %) and has not been measured again. The time from a change to the running game has only a few samples. See [docs/Editor_Retest.md](docs/Editor_Retest.md).
 - Screen-reader support on Windows is provided through AccessKit and verified with UI Automation; no full evaluation with Narrator or NVDA has been made. Display scales of 125% and 150% are verified on a single display; two displays with different scales have not been tried. Known limits are listed in [docs/editor-design.md](docs/editor-design.md).
 - Windows x86_64 is the only platform. No parity with Unreal Blueprint is claimed; what matches and what does not is in [docs/visual-editor-audit.md](docs/visual-editor-audit.md), section 7.
 

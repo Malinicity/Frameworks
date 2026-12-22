@@ -19,7 +19,7 @@ use super::values::{read_body, read_typed};
 use super::{
     CATALOG_VERSION, Dialect, DocumentData, DocumentId, FormatError, GraphId,
     IMPLIED_COUNTER_SCHEMA, MAX_BYTES, MAX_EDGES, MAX_GRAPHS, MAX_NODES, NamedGraph, Problem,
-    SCHEMA_VERSION, TRADE_SCHEMA, same_name, valid_graph_name,
+    SCHEMA_VERSION, TRADE_SCHEMA, connections, same_name, valid_graph_name,
 };
 use crate::graph::{
     Counters, EdgeRecord, FrameRecord, FrameRect, Given, GraphData, ImportError, Kind, MAX_PORTS,
@@ -33,6 +33,7 @@ pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
     document
         .admit_declarations()
         .map_err(|problem| FormatError::new(0, problem))?;
+    connections::admit(&document, text)?;
     Ok(document)
 }
 

@@ -3,10 +3,15 @@
 //! reticles, the overlay, and what the dialogue runner keeps and saves.
 
 use crate::listen::Ears;
-use gas_godot::{CueArgs, CueEffectSet, CueNotify, GasOverlay, TargetReticle2D, TargetReticle3D};
-use godot::classes::Node;
+use crate::rules::FLASH;
+use gas_core::signals::CueParams;
+use gas_godot::{
+    AbilitySystemComponent, CueArgs, CueEffectSet, CueNotify, GasOverlay, TargetReticle2D,
+    TargetReticle3D, bind_cue, pooled_count, with_world,
+};
+use godot::classes::{Node, PackedScene, SceneTree};
 use godot::prelude::*;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 fn yes(answer: &Variant) -> bool {
@@ -160,9 +165,96 @@ pub fn component(hero: Gd<Node>, foe: Gd<Node>, ears: &Ears) -> Vec<(&'static st
     ]
 }
 
+/// Listens to every cue node the game makes from now on, keeping what each of its plays
+/// marked, in order.
+fn marks_of(tree: &Gd<SceneTree>) -> (Rc<RefCell<Vec<String>>>, Callable) {
+    let marks: Rc<RefCell<Vec<String>>> = Rc::default();
+    let held = Rc::clone(&marks);
+    let listener = Callable::from_fn("hear_cue_node", move |args: &[&Variant]| {
+        let Some(Ok(cue)) = args.first().map(|node| node.try_to::<Gd<CueNotify>>()) else {
+            return;
+        };
+        let held = Rc::clone(&held);
+        let hear = Callable::from_fn("hear_mark", move |args: &[&Variant]| {
+            if let Some(mark) = args.first() {
+                held.borrow_mut().push(mark.stringify().to_string());
+            }
+        });
+        cue.upcast::<Object>().connect("haptics_requested", &hear);
+    });
+    tree.clone()
+        .upcast::<Object>()
+        .connect("node_added", &listener);
+    (marks, listener)
+}
+
+/// A cue of the game told by the world to a scene of the game, once and as a lasting one. Each
+/// entry plays a set that leaves its own mark; `while_active` plays none, and no hook can be
+/// replaced by a graph.
+pub fn produced(hero: Gd<Node>) -> Vec<(&'static str, bool)> {
+    let tree = hero.get_tree();
+    let mut notify = CueNotify::new_alloc();
+    for (slot, mark) in [
+        ("burst", "burst"),
+        ("on_application", "applied"),
+        ("looping", "looping"),
+        ("on_removal", "removed"),
+    ] {
+        let mut set = CueEffectSet::new_gd();
+        set.set("haptics", &name(mark));
+        notify.set(slot, &set.to_variant());
+    }
+    let mut scene = PackedScene::new_gd();
+    let packed = scene.pack(&notify);
+    notify.free();
+    let bound = packed == godot::global::Error::OK && bind_cue(FLASH, &scene);
+    let (marks, listener) = marks_of(&tree);
+    let taken = || std::mem::take(&mut *marks.borrow_mut()).join(" ");
+    let entity = hero
+        .clone()
+        .try_cast::<AbilitySystemComponent>()
+        .ok()
+        .and_then(|component| component.bind().entity());
+    let mut object = hero.upcast::<Object>();
+    let played = yes(&object.call("execute_gameplay_cue", &[name(FLASH)]));
+    let once = taken();
+    let free_before = pooled_count(FLASH);
+    let handle = entity.and_then(|entity| {
+        let added = with_world(|world| {
+            let tag = world.table().find(FLASH)?;
+            world.add_cue(entity, CueParams::new(tag))
+        });
+        added.ok().flatten().map(|handle| (entity, handle))
+    });
+    let started = taken();
+    let removed = handle.is_some_and(|(entity, handle)| {
+        with_world(|world| world.remove_cue(entity, handle)).is_ok_and(|done| done)
+    });
+    let ended = taken();
+    tree.upcast::<Object>().disconnect("node_added", &listener);
+    vec![
+        (
+            "cue_told_once_plays_only_its_burst",
+            bound && played && once == "burst",
+        ),
+        (
+            "lasting_cue_starts_with_its_two_sets",
+            started == "applied looping",
+        ),
+        (
+            "lasting_cue_ends_with_its_removal_set",
+            removed && ended == "removed",
+        ),
+        (
+            "lasting_cue_node_goes_back_to_the_pool",
+            pooled_count(FLASH) == free_before + 1,
+        ),
+    ]
+}
+
 /// A cue node played and finished, a reticle drawn again, the overlay asked
 /// for a list: nodes made here and freed here.
-pub fn presentation() -> Vec<(&'static str, bool)> {
+pub fn presentation(ears: &Ears) -> Vec<(&'static str, bool)> {
     let mut notify = CueNotify::new_alloc();
     notify.set("auto_destroy", &false.to_variant());
     notify.set("gameplay_cue_tag", &name("Cue.Strike.Impact"));
@@ -175,6 +267,13 @@ pub fn presentation() -> Vec<(&'static str, bool)> {
         counted(&notify, "camera_shake_requested"),
         counted(&notify, "haptics_requested"),
     );
+    for signal in [
+        "cue_finished",
+        "camera_shake_requested",
+        "haptics_requested",
+    ] {
+        ears.follow(&notify.clone().upcast(), signal);
+    }
     let mut args = CueArgs::new_gd();
     args.set("cue_tag", &name("Cue.Strike.Impact"));
     let mut cue = notify.clone().upcast::<Object>();
@@ -199,6 +298,8 @@ pub fn presentation() -> Vec<(&'static str, bool)> {
     let flat = TargetReticle2D::new_alloc();
     let solid = TargetReticle3D::new_alloc();
     let (drawn_flat, drawn_solid) = (counted(&flat, "redrawn"), counted(&solid, "redrawn"));
+    ears.follow(&flat.clone().upcast(), "redrawn");
+    ears.follow(&solid.clone().upcast(), "redrawn");
     for reticle in [
         flat.clone().upcast::<Object>(),
         solid.clone().upcast::<Object>(),

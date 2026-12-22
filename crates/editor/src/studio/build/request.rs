@@ -2,12 +2,10 @@
 //! is asked until what it produced is run.
 
 use super::project::{Closed, Folder};
-use super::script_sources::Sources;
 use crate::studio::run::project::Game;
 use crate::studio::workspace::{Document, Workspace};
 use builder::Profile;
 use std::path::PathBuf;
-use std::sync::Arc;
 use visual::authoring::SessionIdentity;
 
 /// One document a request was made from.
@@ -40,8 +38,6 @@ pub struct Source {
     folder: Option<Folder>,
     /// Its documents that were not open.
     closed: Vec<Closed>,
-    /// The scripts the project was asked about.
-    scripts: Option<Arc<Sources>>,
 }
 
 impl Source {
@@ -61,13 +57,8 @@ impl Source {
         &self.closed
     }
 
-    pub(super) fn scripts(&self) -> Option<&Arc<Sources>> {
-        self.scripts.as_ref()
-    }
-
-    pub(super) fn read(&mut self, closed: Vec<Closed>, scripts: Option<Arc<Sources>>) {
+    pub(super) fn read(&mut self, closed: Vec<Closed>) {
         self.closed = closed;
-        self.scripts = scripts;
     }
 }
 
@@ -158,7 +149,6 @@ impl Workspace {
                 documents: open.map(Held::of).collect(),
                 folder: folder.cloned(),
                 closed: Vec::new(),
-                scripts: None,
             });
         }
         let mut documents: Vec<Held> = Vec::new();
@@ -187,7 +177,6 @@ impl Workspace {
             documents,
             folder: None,
             closed: Vec::new(),
-            scripts: None,
         })
     }
 

@@ -73,6 +73,13 @@ impl World {
         options: GrantOptions,
     ) -> Result<AbilityHandle, GrantError> {
         let limit = usize::from(self.limits.abilities);
+        // Granting is the cold boundary where the room for its prices and receipts is made.
+        let cooldowns = definition.cooldown_effect.is_some() as usize
+            + definition.shared_cooldown_effects.len();
+        self.answers
+            .reserve(&self.limits, definition.costs.len(), cooldowns);
+        self.answers
+            .reserve_settled(&self.limits, definition.custom_costs.len());
         let held = self.entity_mut(entity).ok_or(GrantError::Stale)?;
         if held.abilities.grants.len() >= limit {
             return Err(GrantError::Capacity);
@@ -96,12 +103,37 @@ impl World {
             retiring: false,
             attempted: false,
         });
+        self.reserve_cooldowns(entity);
         if per_actor {
             self.call_instance(handle, 0, |ability, cx| ability.granted(cx));
         }
         self.granted_policy(handle);
         self.emit(entity, Notice::AbilityGranted(handle));
         Ok(handle)
+    }
+
+    /// A place for every cooldown the grants of `entity` start, and the world's spares.
+    fn reserve_cooldowns(&mut self, entity: EntityId) {
+        let tags = self.limits.tags as usize;
+        let blank = Rc::clone(&self.answers.blank);
+        let Some(held) = self.entity_mut(entity) else {
+            return;
+        };
+        let grants = &held.abilities.grants;
+        let cooldowns = || grants.iter().flat_map(|grant| grant.definition.cooldowns());
+        let wanted = cooldowns().count();
+        if wanted == 0 {
+            return;
+        }
+        let most = cooldowns()
+            .map(|effect| effect.granted_tags().count())
+            .fold(0, usize::max);
+        let mut made = held.abilities.cooldown_room.reserve(wanted, &blank, tags);
+        made += self.answers.reserve_spare_cooldowns(&self.limits);
+        // Each effect that holds keeps the list of the tags it granted.
+        self.scratch
+            .granted
+            .extend(std::iter::repeat_with(|| Vec::with_capacity(most)).take(made));
     }
 
     /// Grant, activate and take away once nothing of it runs.

@@ -26,8 +26,9 @@ pub(super) struct Link {
     /// Shared with the connection, which must not borrow the journal: the bag also changes while
     /// the journal itself is paying or loading.
     pub(super) items_dirty: Rc<Cell<bool>>,
-    /// The connection to the bag, cut when the journal leaves the tree.
-    bag: Option<ConnectHandle>,
+    /// The bag connected to, by instance, and what cuts the connection: while the path names
+    /// that node there is nothing to connect.
+    bag: Option<(InstanceId, ConnectHandle)>,
 }
 
 /// Reads how many of each item the bag holds into the levels that follow items; false while the
@@ -92,11 +93,7 @@ impl QuestJournal {
     /// Stops hearing the owner and the bag, now or as soon as the world is free.
     pub(super) fn detach(&mut self) {
         self.link.turn.set(self.link.turn.get().wrapping_add(1));
-        if let Some(bag) = self.link.bag.take()
-            && bag.is_connected()
-        {
-            bag.disconnect();
-        }
+        self.detach_bag();
         let (Some(owner), Some(id)) = (self.owner, self.link.listener.take()) else {
             return;
         };
@@ -122,37 +119,56 @@ impl QuestJournal {
         .is_ok_and(|alive| alive)
     }
 
-    /// Listens to the bag while in the tree, so that the levels that follow items are read as it
-    /// changes, and reads what it holds now.
-    pub(super) fn wire_bag(&mut self) {
-        if self.link.bag.is_some() {
-            return;
+    /// Cuts the connection to the bag, if there is one.
+    fn detach_bag(&mut self) {
+        if let Some((_, bag)) = self.link.bag.take()
+            && bag.is_connected()
+        {
+            bag.disconnect();
         }
-        let (Some(bag), Some(log), Some(content)) =
-            (self.bag_node(), self.log.clone(), self.content.clone())
-        else {
-            return;
-        };
-        let (dirty, source) = (Rc::clone(&self.link.items_dirty), bag.clone());
-        // The bag announces with no borrow of its own held, so it is read at once.
-        let connected = bag
-            .signals()
-            .items_changed()
-            .connect(move || dirty.set(!read_items(&source, &log, &content)));
-        self.link.bag = Some(connected);
-        self.link.items_dirty.set(true);
-        self.read_items_if_dirty();
+    }
+
+    /// The bag the path names now, listened to while in the tree. The node at a path may be
+    /// replaced, the path moved or the bag come late, so this is asked at every frame and before
+    /// every use; the same node costs one look up and nothing of it is read.
+    pub(super) fn follow_bag(&mut self) -> Option<Gd<ItemBag>> {
+        let found = self.bag_node();
+        let held = self.link.bag.as_ref().map(|(id, _)| *id);
+        if held == found.as_ref().map(|bag| bag.instance_id()) {
+            return found;
+        }
+        self.detach_bag();
+        if let (true, Some(bag), Some(log), Some(content)) = (
+            self.base().is_inside_tree(),
+            found.as_ref(),
+            self.log.clone(),
+            self.content.clone(),
+        ) {
+            let (dirty, source) = (Rc::clone(&self.link.items_dirty), bag.clone());
+            // The bag announces with no borrow of its own held, so it is read at once.
+            let connected = bag
+                .signals()
+                .items_changed()
+                .connect(move || dirty.set(!read_items(&source, &log, &content)));
+            self.link.bag = Some((bag.instance_id(), connected));
+            self.link.items_dirty.set(true);
+        }
+        found
     }
 
     /// Reads the items left unread, before anything that looks at them; never scans a quiet bag.
+    /// What could not be read stays to be read.
     pub(super) fn read_items_if_dirty(&mut self) {
-        if !self.link.items_dirty.get() {
+        let bag = self.follow_bag();
+        if !self.link.items_dirty.replace(false) {
             return;
         }
-        if let (Some(bag), Some(log), Some(content)) =
-            (self.bag_node(), self.log.as_ref(), current(&self.content))
-        {
-            self.link.items_dirty.set(!read_items(&bag, log, &content));
+        let read = match (bag, self.log.as_ref(), current(&self.content)) {
+            (Some(bag), Some(log), Some(content)) => read_items(&bag, log, &content),
+            _ => false,
+        };
+        if !read {
+            self.link.items_dirty.set(true);
         }
     }
 
