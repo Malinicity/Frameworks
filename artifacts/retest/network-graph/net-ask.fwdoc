@@ -1,0 +1,173 @@
+frameworks-document 8
+catalog core 1
+document b54d6289276c2d29cdfa9156b806523b
+graphs next=4
+symbols next=36
+library "PlayerHealthLibrary"
+variable 1 class=0 mutable "health" f64 100
+function 3 graph=1 owner=0
+input 4 "amount" f64 0
+end function
+function 10 graph=2 owner=7 overrides=9
+end function
+signal 2 "died" owner=0
+end signal
+class 0 "PlayerHealth"
+class 6 "Interface" interface
+class 7 "NetAsk" base=8
+native 8 class "Node"
+ancestor "Object"
+function 9 revision=10794396973797252549 virtual "_ready"
+end function
+signal 35 revision=11875475743496330606 "ready"
+end signal
+end native
+native 11 script "AbilitySystemComponent" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 15 revision=2140532431910154463 "share_on_network"
+input 12 12 "id" i64 0
+input 13 13 "owner" i64 0
+output 14 14 "result" bool false
+end function
+function 19 revision=4330143307413632832 "join_network"
+input 16 16 "address" string ""
+input 17 17 "port" i64 0
+output 18 18 "result" bool false
+end function
+signal 21 revision=16165421007751797407 "network_peer_joined"
+input 20 20 "peer" i64 0
+end signal
+function 25 revision=9243401702122491582 "grant_ability_ref"
+input 23 23 "name" name ""
+output 24 24 "result" object=22 none
+end function
+function 28 revision=12945726879555764897 "request_activation"
+input 26 26 "grant" object=22 none
+output 27 27 "result" string ""
+end function
+signal 30 revision=14633380799244820491 "activation_answered"
+input 29 29 "accepted" bool false
+end signal
+function 33 revision=4384967352864494274 "get_attribute"
+input 31 31 "name" name ""
+output 32 32 "result" f64 0
+end function
+end native
+native 22 script counted "GasGrant" "" "" "RefCounted"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+graph 1 "PlayerHealth.take_damage"
+counters nodes=7 edges=8 frames=1
+node 0 entry=3 character
+node 1 get=1 character
+node 2 subtract character
+node 3 set=1 character
+node 4 relate:less-equal:f64 character
+node 5 branch character
+node 6 emit=2 character
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.left
+edge 3 0.p4 -> 2.right
+edge 4 2.result -> 3.value
+edge 5 2.result -> 4.left
+edge 6 3.next -> 5.enter
+edge 7 4.result -> 5.condition
+edge 8 5.true -> 6.enter
+layout
+place 0 34 115
+place 1 62 265
+place 2 268 190
+place 3 493 112
+place 4 493 276
+place 5 719 112
+place 6 934 112
+frame 0 15 62 1135 365 "Update player health when damage is received" 0 1 2 3 4 5 6
+end graph
+graph 2 "NetAsk._ready"
+counters nodes=23 edges=39 frames=0
+node 0 entry=10 character
+node 1 call=15 character with p12  i64 1
+node 2 call=19 character with p16  string "127.0.0.1" with p17  i64 27015
+node 3 do:get-node:11 character with #0  path "Hero/AbilitySystemComponent"
+node 4 await=21 character
+node 5 call=25 character with p23  name "Rally"
+node 6 call=28 character
+node 7 print character
+node 8 await=30 character
+node 9 print character
+node 10 select:string character with true  string "true" with false  string "false"
+node 11 call=25 character with p23  name "Decree"
+node 12 call=28 character
+node 13 print character
+node 14 await=30 character
+node 15 print character
+node 16 select:string character with true  string "true" with false  string "false"
+node 17 delay character with seconds  f64 1
+node 18 call=33 character with p31  name "Mana"
+node 19 print character
+node 20 show:f64 character
+node 22 handler=35 character
+edge 2 2.next -> 1.enter
+edge 3 3.#0 -> 2.target
+edge 5 3.next -> 2.enter
+edge 6 3.#0 -> 1.target
+edge 7 1.next -> 4.enter
+edge 8 3.#0 -> 4.target
+edge 9 4.completed -> 5.enter
+edge 10 3.#0 -> 5.target
+edge 11 5.next -> 6.enter
+edge 12 5.p24 -> 6.p26
+edge 13 3.#0 -> 6.target
+edge 14 6.next -> 7.enter
+edge 15 6.p27 -> 7.message
+edge 16 7.next -> 8.enter
+edge 17 3.#0 -> 8.target
+edge 18 8.completed -> 9.enter
+edge 19 8.p29 -> 10.condition
+edge 20 10.result -> 9.message
+edge 21 9.next -> 11.enter
+edge 22 3.#0 -> 11.target
+edge 23 11.next -> 12.enter
+edge 24 11.p24 -> 12.p26
+edge 25 3.#0 -> 12.target
+edge 26 12.next -> 13.enter
+edge 27 12.p27 -> 13.message
+edge 28 13.next -> 14.enter
+edge 29 3.#0 -> 14.target
+edge 30 14.completed -> 15.enter
+edge 31 14.p29 -> 16.condition
+edge 32 16.result -> 15.message
+edge 33 15.next -> 17.enter
+edge 34 17.completed -> 18.enter
+edge 35 3.#0 -> 18.target
+edge 36 18.next -> 19.enter
+edge 37 18.p32 -> 20.value
+edge 38 20.result -> 19.message
+edge 39 22.next -> 3.enter
+layout
+place 0 80 120
+place 1 780 100
+place 2 420 100
+place 3 31 343
+place 4 791 362
+place 5 67 579
+place 6 447 568
+place 7 827 568
+place 8 31 796
+place 9 447 771
+place 10 393 1013
+place 11 1120 129
+place 12 1120 403
+place 13 1120 678
+place 14 1120 954
+place 15 790 1173
+place 16 1064 1448
+place 17 350 1338
+place 18 -36 1421
+place 19 460 1530
+place 20 -256 1284
+place 22 -228 18
+end graph
+end document

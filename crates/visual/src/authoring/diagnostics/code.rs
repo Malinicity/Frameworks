@@ -230,7 +230,7 @@ impl Code {
                 "This has no value yet. Give it a default, or connect the value it needs."
             }
             Self::SuspendingFunction => {
-                "A function runs to completion, and this step waits. Move it to an event graph, or say in the Inspector that the function waits."
+                "A function runs to completion, and this step waits. Start the wait from an event of the class, such as On ready. A function that overrides nothing can also say in the Inspector that it waits."
             }
             Self::RecursiveMacro => {
                 "This macro or waiting function contains a use of itself and would have no end."

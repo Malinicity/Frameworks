@@ -5,6 +5,7 @@ mod generated {
     // Written by the compiler from the sample's dialogue documents.
     include!("../generated/content.rs");
 }
+mod ask;
 mod audit;
 mod bag;
 mod extra;
