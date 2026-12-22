@@ -145,6 +145,15 @@ fn plain(value: &Variant) -> bool {
     }
 }
 
+/// Whether `node` or any under it is a `T`.
+fn holds<T: Inherits<Node>>(node: &Gd<Node>) -> bool {
+    node.clone().try_cast::<T>().is_ok()
+        || node
+            .get_children()
+            .iter_shared()
+            .any(|child| holds::<T>(&child))
+}
+
 fn display_only(node: &Gd<Node>, is_root: bool, depth: usize) -> Result<Gd<Node>, String> {
     let called = node.get_name().to_string();
     if depth > DEEPEST || node.get_script().is_some() {
@@ -302,7 +311,8 @@ impl FrameworksPreview {
             // The root is still setting up its children, so the scene hangs from this node.
             self.base_mut().add_child(&scene);
             scene.add_child(&display);
-            if display.clone().try_cast::<Node3D>().is_ok() {
+            // Each kind needs its own camera, wherever in the tree it is.
+            if holds::<Node3D>(&display) {
                 let mut camera = Camera3D::new_alloc();
                 scene.add_child(&camera);
                 camera.look_at_from_position(Vector3::new(4.0, 3.0, 6.0), Vector3::ZERO);
@@ -310,7 +320,8 @@ impl FrameworksPreview {
                 let mut sun = DirectionalLight3D::new_alloc();
                 sun.set_rotation_degrees(Vector3::new(-50.0, -30.0, 0.0));
                 scene.add_child(&sun);
-            } else if display.clone().try_cast::<Node2D>().is_ok() {
+            }
+            if holds::<Node2D>(&display) {
                 let mut camera = Camera2D::new_alloc();
                 scene.add_child(&camera);
                 camera.set_enabled(true);

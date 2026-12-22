@@ -179,6 +179,8 @@ impl Studio {
     /// itself.
     pub(super) fn load_reference(&mut self) -> Task<Message> {
         self.reference.project.clone_from(&self.prefs.project);
+        // A failure said of the project before says nothing of this one.
+        self.reference.failed = None;
         let project = self.project_folder();
         self.reference.asking = false;
         let ours = self.ours();
@@ -267,7 +269,8 @@ impl Studio {
             }
             Msg::Taken(token, answer) if token == self.reference.token => {
                 let asked = std::mem::take(&mut self.reference.asking);
-                self.reference.cancel = None;
+                let cancel = self.reference.cancel.take();
+                let canceled = cancel.is_some_and(|flag| flag.load(Ordering::Acquire));
                 match answer {
                     Ok(Some(held)) => {
                         self.reference.held = Some(held);
@@ -278,6 +281,8 @@ impl Studio {
                         self.seek_offer(None);
                     }
                     Ok(None) => {}
+                    // What the author stopped is no failure of the engine.
+                    Err(_) if canceled => self.status = "The catalog sync was canceled",
                     Err(error) => {
                         self.status = "The engine could not describe itself";
                         self.reference.failed = Some(error);

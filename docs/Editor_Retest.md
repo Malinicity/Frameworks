@@ -6,7 +6,7 @@
 
 - Audited revision: `c14f72f`. Delivered state: `f8dfb55` plus the work tree.
 - Latest result: [Standalone retest audit of `c14f72f`](#standalone-retest-audit-of-c14f72f-2026-12-21) and [debt closed after it](#debt-closed-after-the-standalone-audit-2026-12-22).
-- Open: the manual cases of E01 and E02 (the clean-machine cases were removed on 2026-12-22), and the product limits listed in [README](../README.md), which are new capabilities and not regressions shown by evidence.
+- Open: the manual cases of E02 (the clean-machine cases were removed on 2026-12-22), and the product limits listed in [README](../README.md), which are new capabilities and not regressions shown by evidence.
 - Evidence kinds are kept apart below: automated test, native integration in Godot, GUI walkthrough, CLI run and measurement. Logs under `artifacts/local/` are ignored by git and are not published evidence.
 
 **Status: stabilization closed on the local tree (2026-12-16).** See [Closing stabilization session](#closing-stabilization-session-2026-12-16) for the current results, gates and open items. Sections above it are the historical ledger and describe earlier trees.
@@ -4855,15 +4855,15 @@ Every finding was checked again against its closing paragraph. Base `c14f72f`; t
 | 6.2 | PASS | A file Godot had marked `valid=false` was never imported again after its repair | GUI case D |
 | 7.1 | PASS | none | |
 | 7.2 | PASS in Rust | Requirement lists are filed by tag; cleanup and reset emptied no list (defect); judging order now follows the original; `GAS_Port_Map.md` rows reconciled; candidates and latency in `artifacts/retest/gas-perf/` | Indexed later, see [the debt section](#debt-closed-after-the-standalone-audit-2026-12-22) |
-| 7.3 | OPEN by the audit's own rule | `can_activate`, activation and balance refusal allocate nothing; `check_cost` 3 (656 B), commit with a kept receipt 5 (1,080 B), refused commit 4 (752 B) | The returned price and `Rc<CommitResult>`; no pool, no change to the receipt's lifetime |
+| 7.3 | PASS | Validation, activation, refusals and commit with a kept receipt allocate nothing once warm (`artifacts/retest/gas-perf/allocations.txt`); closed after this table, in the allocation work | A custom cost of the game that boxes anew allocates once per commit |
 | 8.1, 8.2 | PASS | A version-1 session record was read as version 2; bad indices were accepted; an ended session announced its end again | |
 | 8.3 | PASS | Orphan rows of game tables were dropped silently; a bad beat now names its dialogue and beat | |
-| 8.4, 8.5 | PASS | Tests only | The example's components have not run with generated Rust alone |
+| 8.4, 8.5 | PASS | Tests only | Since then the hand key mapping (`rpg.rs`) is gone and the sample runs on generated content; `extra.rs` keeps its own declarations |
 | 8.6, 8.7 | PASS | Tests for lost events, late refusals and trades | `reward_events_lost` has no run in Godot |
 | 8.8 | PASS | A load did not bring back a contribution lost meanwhile; a record requiring what it removes was accepted | |
 | 8.9 | PASS | Tests only | |
 | 8.10, 8.11 | PASS headless | `QuestJournal` leaked bag connections, showed stale levels, announced a payment before reading, accepted a dead owner | |
-| 8.12 | PASS, partial | The Rust comparison, a project without GAS and a Rust consumer without the editor are covered | Input binding from a graph; export of the graph case |
+| 8.12 | PASS, partial | The Rust comparison, a project without GAS and a Rust consumer without the editor are covered | Closed later: `builder/tests/routes.rs` walks input binding from a graph, exported. A network operation from a graph stays pending |
 | 8.13 | PASS | Tests only | |
 | 8.14 | Evidence, with gaps | `artifacts/retest/gas-visual/coverage-matrix.tsv`: one row per class and signature, one column per modality. The historic files left the tree in `7dee6a9` | Closed later: see [the debt section](#debt-closed-after-the-standalone-audit-2026-12-22) |
 
@@ -4999,3 +4999,36 @@ State: `f8dfb55` plus the work tree. The owner listed this debt and allowed suba
 **Clean-machine cases removed (2026-12-22).** The product owner: a second or clean machine will not be available for a long time, so E01 cases A and B are removed and no later run owes them. Canon 5.16 drops the remaining clean-installation wording, and `CLAUDE.md` follows. The other E01 and E02 cases stay.
 
 Seen and left: a wait started inside `on_removed` of a pooled cue stands still until the pool uses the node again (read from the code, not run).
+
+**Performance measurement left out of the general verification (2026-12-22).** At the owner's decision, the generated-against-handwritten table of `builder/tests/perf.rs` (about 125 s of the gate) is `#[ignore]` and runs on request with `cargo test --locked -p builder --test perf -- --ignored`; its five report tests stay in the gate.
+
+## Manual cases of E01 walked again (2026-12-22)
+
+Driven by computer control of the debug editor, on disposable projects and state folders under `artifacts/local/walk/` (ignored by git). The rows replace those of the standalone table for these cases.
+
+| Case | State | Observed |
+|---|---|---|
+| C | PASS | Run executed the authored autoload, which printed its witness line in `engine.log`; `project.godot` and `extension_list.cfg` had the same SHA-256 across sync and tool Preview. That sync and Preview do not run it is held by tests with their control: `editor studio::build::tests::with_engine::a_preview_runs_in_a_project_of_its_own_and_leaves_nothing`, `builder catalog::offered::the_classes_of_the_extensions_of_a_project_are_read_without_opening_it` and, for a tool preview, the missing autoload of `builder tools::the_application_proposes_what_a_tool_would_change_without_changing_it`. |
+| D | PASS | With an unreadable `broken.svg`, two Runs reported the import error and launched nothing; repaired, Run imported and launched. Godot 4.8 accepts a truncated SVG. |
+| E | PASS | A tool set two nodes and the `resource_name` of an external resource; a new process read them back. |
+| F | PASS | A non-persistent property, an invalid selection, an editor-only API and an immediate change each gave a message and wrote nothing. |
+| G | PASS | An imported file moved with its `.import`; refusals for a referenced file, a collision, a relative reference, a UID reference and a mixed batch wrote nothing; a locked file failed and the changes were reversed. Destination folders must already exist. |
+| H | PASS | A record cut after transition 3: opening restored the originals and two restarts kept them. Nothing is said in the window when recovery succeeds; only a conflict is shown, which the canon allows. |
+| I | PASS | A canceled sync left the catalog unchanged; no answer arrived after switching project; no Godot process or scratch folder stayed. A tool Preview lasts about a second, so canceling one while it runs was not proven. |
+
+Defects found and fixed:
+
+1. With nothing kept of the engine (never synced), a build did not know what is only of the editor: a game calling it built and ran. The build now asks the engine first (`editor studio::build::tests::with_engine::a_call_to_the_editor_is_refused_before_any_sync`, which fails without the fix).
+2. A canceled catalog sync was reported as "The engine could not describe itself", and that failure stayed after choosing another project (`studio::reference::tests::only_the_answer_to_the_last_question_is_kept`).
+
+Left for the owner: `Load Resource` is refused in an editor tool as an immediate change, because a tool is allowed only what is known to do nothing but look and loading can run code of the resource.
+
+E02 manual cases: `NOT_RUN`, the request for access to the editor was not answered.
+
+**P04 small and medium Debug, measured again (2026-12-22).** Release editor as shipped, 10 samples of each change, p50 of the whole edit to play: small 2.74 s for a logic change, 2.81 s structural and 1.40 s with nothing to build; medium (63 graphs, 2361 nodes) 3.08 s, 3.16 s and 1.55 s. The first build of a state folder, about 40 s, includes about 2 s asking the engine what it offers. Raw data: `artifacts/retest/iteration/small-medium-debug-release-editor.{txt,tsv}`. A first run showed the editor-only fix costing 1.8 s on every build of a project never synced, because it asked the engine each time; it now reads what the first asking kept.
+
+**Distributions inspected (E01 L, 2026-12-22).** `cargo xtask package`: 309 files (the executable, the development library, texts and licenses), checksums verify, no script or `plugin.cfg`. No such file in the tracked or untracked tree.
+
+**Final verification (2026-12-22, base `728210f` with local changes).** `cargo xtask export --templates target/templates` PASS (exit 0, 406 s, 82 test results ok, `FRAMEWORKS_NATIVE_PASS`, `RUNTIME_PASS`, `EXPORT_PASS`, `LOCAL_VERIFY_PASS`, GUI `NOT_RUN`), then `cargo xtask package` PASS with its checksums verified; the exports and the package hold no script file. A first run of the gate failed one editor test: with an engine that cannot answer, the new editor-only question hid the refusal of the document, which is now reported first.
+
+**7.2, reading order (2026-12-22).** Requirements are tag queries only. One that names no tag has the same answer at every change, so judging it again, as the original does, changes no state and sends no notice: observable order and results are the original's.

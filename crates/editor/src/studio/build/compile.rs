@@ -11,6 +11,7 @@ use compiler::{Generated, Input, Reason, Refusals, Warning, compile};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use visual::authoring::Authoring;
+use visual::catalog::Catalog;
 use visual::document::{DocumentData, DocumentId};
 
 /// An open document of a request, as it was when it was asked.
@@ -141,7 +142,11 @@ impl Asked {
         root.is_some_and(|open| open.data.symbols.settings.tool)
     }
 
-    pub(super) fn compiled(&self, cancel: &AtomicBool) -> Result<Compiled, Box<Finished>> {
+    pub(super) fn compiled(
+        &self,
+        engine: Option<&Catalog>,
+        cancel: &AtomicBool,
+    ) -> Result<Compiled, Box<Finished>> {
         let mut parts = Vec::new();
         for open in &self.open {
             parts.push(part(Some(open.key), open.name.clone(), &open.data)?);
@@ -170,7 +175,7 @@ impl Asked {
         });
         let admitted = input.and_then(|input| Ok((input, tools.transpose()?)));
         let held = self.reference.as_ref();
-        let reference = held.map(Shared::catalog);
+        let reference = held.map(Shared::catalog).or(engine);
         let exact = held.and_then(|held| Some((held.exact()?, held.holds_classes())));
         let made = |input: Input<'_>| {
             let input = match exact {

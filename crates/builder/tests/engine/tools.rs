@@ -98,7 +98,9 @@ fn the_application_proposes_what_a_tool_would_change_without_changing_it() -> Ou
     for (name, text) in [
         (
             "project.godot",
-            "config_version=5\n\n[application]\n\nconfig/name=\"tools\"\n",
+            // The autoload is not there. An engine that started the project would say so, and
+            // a preview that hears an error is refused: none of the runs below starts it.
+            "config_version=5\n\n[application]\n\nconfig/name=\"tools\"\n\n[autoload]\n\nWitness=\"*res://witness.tscn\"\n",
         ),
         ("own.fwdoc", &text),
         ("top.tscn", SCENE),

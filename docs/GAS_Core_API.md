@@ -81,7 +81,7 @@ Every function is one call of the world on the grant it is given. A grant of ano
 
 | Class | Signature | Operation | Actor | Success | Refusal | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| `AbilitySystemComponent` | `grant_ability_ref(name) -> GasGrant?` | grant once | owner | the exact grant | `null` (unknown name, world full or suppressed) | Engine cases in `examples/action_sample/src/audit.rs`; editor graph recorded in `docs/Editor_Retest.md` under "8.12 graph in the real editor" (input binding not in the graph) |
+| `AbilitySystemComponent` | `grant_ability_ref(name) -> GasGrant?` | grant once | owner | the exact grant | `null` (unknown name, world full or suppressed) | Engine cases in `examples/action_sample/src/audit.rs`; editor graph recorded in `docs/Editor_Retest.md` under "8.12 graph in the real editor" (that graph has no input binding; `crates/builder/tests/routes.rs` binds, confirms and cancels from a graph, in the engine and exported) |
 | `AbilitySystemComponent` | `ability_grants(name) -> Array[GasGrant]` | query | owner | grants in order, none leaving | empty | as above |
 | `AbilitySystemComponent` | `bind_grant_input(grant, input, exclusive) -> bool` | bind | owner | bound | not this actor's grant, input out of range | as above |
 | `AbilitySystemComponent` | `try_activate_grant(grant) -> bool` | activate | owner | admitted | the core's activation error | as above |
@@ -90,4 +90,4 @@ Every function is one call of the world on the grant it is given. A grant of ano
 | `AbilitySystemComponent` | `confirm_input()` / `cancel_input()` | decide | owner | delivered to the owner, also when called from a signal handler (`&self`); the signals say what the core decided | no entity | as above |
 | `GasNotice` | `notice_kind`, `grant_ref`, `activation_number`, `commit_succeeded`, `was_cancelled`, `application_succeeded` | read | none | value of the notice | `-1` or `null` when the notice has no such field | as above |
 
-Pending: a hook overridden from a graph, a network operation and binding a grant to input are proved from Rust only.
+Pending: a network operation is proved from Rust only. A graph replaces the hooks of a cue in `crates/builder/tests/cue_hooks.rs`.

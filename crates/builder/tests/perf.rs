@@ -79,9 +79,12 @@ fn raised_by_an_addition(generated: &Generated, log: &str, name: &str) -> Outcom
     Ok(())
 }
 
-/// The whole table of nine series. `FRAMEWORKS_PERF_SERIES` runs one of them
-/// alone, to look into it, and never stands for the table.
+/// The whole table of nine series. A measurement, not part of the general verification: run it
+/// when the emitter or a measured path changes, with
+/// `cargo test --locked -p builder --test perf -- --ignored`.
+/// `FRAMEWORKS_PERF_SERIES` runs one series alone, to look into it, and never stands for the table.
 #[test]
+#[ignore = "a measurement, run on request"]
 fn generated_functions_are_measured_against_handwritten_rust() -> Outcome {
     let generated = generated()?;
     let root = repository().join("target/game-store-release");

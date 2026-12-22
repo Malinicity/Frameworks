@@ -328,7 +328,17 @@ fn only_the_answer_to_the_last_question_is_kept() -> Outcome {
     assert!(cancel.load(std::sync::atomic::Ordering::Acquire));
     drop(studio.update(answer(last, Err(String::from("canceled")))));
     assert!(!studio.reference.busy());
-    assert_eq!(studio.reference.failed.as_deref(), Some("canceled"));
+    assert_eq!(studio.reference.failed, None);
+    assert_eq!(studio.status, "The catalog sync was canceled");
+
+    // A failure nobody asked for is told, until another project is chosen.
+    studio.reference.asking = true;
+    let (token, _) = studio.reference.begin();
+    drop(studio.update(answer(token, Err(String::from("no engine")))));
+    assert!(!studio.reference.busy());
+    assert_eq!(studio.reference.failed.as_deref(), Some("no engine"));
+    drop(studio.load_reference());
+    assert_eq!(studio.reference.failed, None);
     Ok(())
 }
 

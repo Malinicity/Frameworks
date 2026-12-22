@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+use visual::catalog::Catalog;
 
 /// Why a worker gave no answer.
 const LOST: &str = "The work ended without an answer";
@@ -190,10 +191,39 @@ impl Work {
         done
     }
 
+    /// What the engine itself states, for a build asked for before anything was
+    /// kept of it: what is only of the editor is refused all the same. It is asked
+    /// once; later builds read what that kept.
+    fn engine_alone(&self) -> Result<Option<Catalog>, String> {
+        match (&self.asked.reference, &self.native) {
+            (None, Some(native)) => {
+                let engine = Some(native.engine.as_path());
+                let kept = builder::stored(&native.root, engine, &self.cancel);
+                if let Some(kept) = kept.filter(|kept| kept.current) {
+                    return Ok(Some(kept.catalog));
+                }
+                builder::refresh(&native.root, engine, &self.cancel)
+                    .map(Some)
+                    .map_err(|error| error.to_string())
+            }
+            _ => Ok(None),
+        }
+    }
+
     /// What the request came to, and the documents its lines lead into.
     fn finished(self) -> (Finished, Vec<Part>) {
         let started = Instant::now();
-        let outcome = self.asked.compiled(&self.cancel);
+        // What the documents themselves get wrong is told first. A program they make
+        // is not built unless what is only of the editor could be checked.
+        let engine = self.engine_alone();
+        let known = engine.as_ref().ok().and_then(Option::as_ref);
+        let outcome = self
+            .asked
+            .compiled(known, &self.cancel)
+            .and_then(|held| match engine {
+                Ok(_) => Ok(held),
+                Err(why) => Err(Box::new(Finished::failed(why, None))),
+            });
         let spent = Durations {
             compile: Some(started.elapsed()),
             build: None,

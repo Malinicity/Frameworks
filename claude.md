@@ -86,6 +86,7 @@ Choose by scope. Verify actual coverage in `.cargo/config.toml` and `xtask/src/m
 | Documentation only | Check cited paths, contracts, links and diff. No build, full suite or redeploy solely for prose. |
 | Rust module | `cargo test --locked -p <package> <filter>` with the required features. Confirm the intended tests actually ran. |
 | Formatting and lint | `cargo fmt --all -- --check` and `cargo lint` when needed. Avoid rewriting unrelated files. |
+| Performance measurement | Not part of the general gates. Run only when the emitter or a measured path changes: `cargo test --locked -p builder --test perf -- --ignored`. |
 | Visual/editor iteration | `cargo xtask visual` plus relevant focused targets. This excludes engine execution, GUI and export. |
 | Desktop editor | `cargo build --locked -p editor` and, for interaction, `cargo run --locked -p editor`. |
 | Desktop application | `cargo xtask editor` builds the desktop application; `--godot PATH` also prepares the development library and `--open` starts it for an authorized interactive session. Frameworks never depends on an EditorPlugin or on an open Godot editor. |

@@ -7,9 +7,14 @@ use super::{Outcome, settle, studio};
 use crate::studio::Message;
 use crate::studio::build::{Finished, Msg, Next, worker};
 use crate::studio::declare::{Act, NewSymbol};
+use crate::studio::reference::tests::{class, entry, method};
+use crate::studio::reference::{self, Reading, Shared};
 use builder::StoreError;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
+use visual::catalog::{Catalog, Form};
+use visual::graph::{Edit, Endpoint, Kind, Pin};
+use visual::semantic::Receiver;
 
 /// The whole admission with a real library: built and loaded by the engine,
 /// activated, installed, and only then launched.
@@ -176,6 +181,60 @@ fn a_preview_runs_in_a_project_of_its_own_and_leaves_nothing() -> Outcome {
     );
     drop(library);
     assert!(!folder.exists(), "{}", folder.display());
+    Ok(())
+}
+
+/// Nothing was ever kept of the engine, so a build asks it: a game that calls
+/// the editor is refused all the same.
+#[test]
+fn a_call_to_the_editor_is_refused_before_any_sync() -> Outcome {
+    let state = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/editor-unsynced");
+    let state = std::path::absolute(state).map_err(|_| "no state folder")?;
+    remove(&state)?;
+    let mut studio = studio()?;
+    studio.build.store = Some(state.join("build"));
+
+    // The document was made where the engine had been asked about.
+    let mut form = method(Vec::new(), None, false);
+    if let Form::Method { receiver, .. } = &mut form {
+        *receiver = Receiver::Static;
+    }
+    let members = Vec::from([entry("save_scene", form)]);
+    let owners = Vec::from([class("EditorInterface", &[], members)]);
+    let made = Catalog::new("engine", owners, Vec::new()).ok_or("not well formed")?;
+    studio
+        .reference
+        .know(Shared::new(made, true, Reading::Alone));
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Function))));
+    drop(studio.update(Message::Search(String::from("save_scene"))));
+    drop(studio.update(Message::Reference(reference::Msg::Pick(0))));
+    let call = studio.selected().ok_or("not placed")?;
+    let mut nodes = studio.session().graph().nodes();
+    let entry = nodes.find(|node| matches!(node.kind(), Kind::Entry(_)));
+    let entry = entry.ok_or("no entry")?.id();
+    drop(nodes);
+    let from = Endpoint {
+        node: entry,
+        pin: Pin::Next,
+    };
+    let to = Endpoint {
+        node: call,
+        pin: Pin::Enter,
+    };
+    let (tab, revision) = (studio.workspace.active, studio.session().revision());
+    let edit = Message::Commit(tab, revision, Edit::Connect(from, to));
+    drop(studio.update(edit));
+    studio.reference = reference::State::default();
+
+    let work = studio.admit(true).ok_or("no request was taken")?;
+    assert!(matches!(settle(&mut studio, work), Next::Nothing));
+    let lines = studio.build.lines.iter();
+    let said: Vec<_> = lines.map(|line| line.text.as_str()).collect();
+    assert!(
+        said.iter()
+            .any(|line| line.contains("only the Godot editor has")),
+        "{said:?}"
+    );
     Ok(())
 }
 
