@@ -42,6 +42,9 @@ pub struct Recents {
     filter: String,
     /// What was read of each root.
     cards: Vec<(PathBuf, Card)>,
+    /// The documents of a root, when opening it had listed them. No walk is
+    /// made to fill this.
+    counted: Vec<(PathBuf, usize)>,
     /// The roots still to be read.
     queue: Vec<PathBuf>,
     reading: bool,
@@ -171,8 +174,23 @@ impl Recents {
         let needle = self.filter.trim().to_lowercase();
         let now = now();
         let entries = self.list.iter().flat_map(List::shown);
-        let rows = entries.map(|entry| Row::new(entry, self.card_of(entry.root()), now));
+        let rows = entries.map(|entry| {
+            let root = entry.root();
+            let mut counted = self.counted.iter();
+            let documents = counted.find(|(held, _)| held == root);
+            let documents = documents.map(|(_, count)| *count);
+            Row::new(entry, self.card_of(root), documents, now)
+        });
         self.rows = rows.filter(|row| row.answers(&needle)).collect();
+    }
+
+    /// What the opening of `root` knew of its documents, in place of what an
+    /// earlier one did.
+    pub(super) fn count(&mut self, root: &Path, documents: Option<usize>) {
+        self.counted.retain(|(held, _)| held != root);
+        let counted = documents.map(|count| (root.to_path_buf(), count));
+        self.counted.extend(counted);
+        self.rebuild();
     }
 }
 

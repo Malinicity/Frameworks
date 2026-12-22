@@ -237,3 +237,28 @@ fn focus_does_not_carry_from_one_decision_to_the_next() -> Outcome {
     assert_eq!(editor.studio.files.focused(), None);
     Ok(())
 }
+
+#[test]
+fn a_report_queued_behind_another_decision_stops_the_exit_until_it_is_decided() -> Outcome {
+    let mut editor = Editor::new()?;
+    let root = editor.scratch.file("Game");
+    editor.studio.files.ask(Dialog::Notice {
+        title: "Said first",
+        message: "",
+        path: String::new(),
+    });
+    let report = crate::studio::welcome::Pending::waiting(&root);
+    editor.studio.files.notice(Dialog::Report(Box::new(report)));
+    // Only the project being left counts when one is closed.
+    let other = editor.scratch.file("Other");
+    assert!(!editor.studio.files.report_waits(Some(&other)));
+    assert!(matches!(editor.dialog(), Some(Dialog::Notice { .. })));
+
+    editor.command(F::Exit);
+    assert!(matches!(editor.dialog(), Some(Dialog::Report(_))));
+    assert!(editor.studio.status.contains("before exiting"));
+    // Continue Without Report: the notice it went ahead of comes back.
+    editor.act(Action::Cancel);
+    assert!(matches!(editor.dialog(), Some(Dialog::Notice { .. })));
+    Ok(())
+}

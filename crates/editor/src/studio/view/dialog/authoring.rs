@@ -125,6 +125,23 @@ fn rows(report: &CheckReport, verified: bool, details: bool, asking: bool) -> Co
     rows
 }
 
+/// What the button of the details says, when there are details it would show or
+/// hide. A failure shows its own without being asked.
+fn toggle(held: &State) -> Option<&'static str> {
+    let (Phase::NeedsAction(report) | Phase::Ready(report)) = &held.phase else {
+        return None;
+    };
+    let said = if held.details {
+        "Hide details"
+    } else {
+        "Show details"
+    };
+    let mut findings = report.findings.iter().chain(&report.warnings);
+    findings
+        .any(|finding| PARTS.contains(&finding.component) && !finding.detail.is_empty())
+        .then_some(said)
+}
+
 pub(in crate::studio) fn section(held: &State) -> Element<'_, Message> {
     let colors = theme::colors();
     let (title, tint) = match &held.phase {
@@ -188,6 +205,8 @@ pub(in crate::studio) fn section(held: &State) -> Element<'_, Message> {
         body = body.push(container(scrollable(content).width(Fill)).max_height(HEIGHT));
     }
     let again = || secondary("Check again", Some(ask(Msg::Check)));
+    let details = || toggle(held).map(|said| secondary(said, Some(ask(Msg::Details))));
+    let copy = || secondary("Copy diagnostics", Some(ask(Msg::CopyDiagnostics)));
     let buttons = match &held.phase {
         Phase::Idle | Phase::Canceled => {
             row![secondary("Check environment", Some(ask(Msg::Check)))]
@@ -199,17 +218,51 @@ pub(in crate::studio) fn section(held: &State) -> Element<'_, Message> {
             secondary("Not now", Some(ask(Msg::Decline))),
             primary("Install", Some(ask(Msg::Consent))),
         ],
-        Phase::NeedsAction(_) => row![
-            primary("Set up authoring", Some(ask(Msg::SetUp))),
-            again(),
-            secondary("Show details", Some(ask(Msg::Details))),
-            secondary("Copy diagnostics", Some(ask(Msg::CopyDiagnostics))),
-        ],
-        Phase::Ready(_) | Phase::Failed(_) => row![
-            again(),
-            secondary("Show details", Some(ask(Msg::Details))),
-            secondary("Copy diagnostics", Some(ask(Msg::CopyDiagnostics))),
-        ],
+        Phase::NeedsAction(_) => row![primary("Set up authoring", Some(ask(Msg::SetUp))), again()]
+            .extend(details())
+            .push(copy()),
+        Phase::Ready(_) | Phase::Failed(_) => row![again()].extend(details()).push(copy()),
     };
     body.push(buttons.spacing(8)).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::toggle;
+    use crate::studio::authoring::{Phase, State};
+    use builder::{CheckReport, Component, Finding, FindingKind};
+
+    fn report(detail: &str) -> CheckReport {
+        CheckReport {
+            warnings: vec![Finding {
+                component: Component::Disk,
+                kind: FindingKind::Unverified,
+                detail: detail.to_owned(),
+            }],
+            ..CheckReport::default()
+        }
+    }
+
+    #[test]
+    fn details_are_offered_only_where_there_are_some_to_show_or_hide() {
+        let mut held = State::default();
+        for phase in [
+            Phase::Ready(CheckReport::default()),
+            Phase::NeedsAction(report("")),
+            Phase::Failed(report("not measured")),
+        ] {
+            held.phase = phase;
+            assert_eq!(toggle(&held), None);
+        }
+        for phase in [
+            Phase::Ready(report("not measured")),
+            Phase::NeedsAction(report("not measured")),
+        ] {
+            held.phase = phase;
+            held.details = false;
+            assert_eq!(toggle(&held), Some("Show details"));
+            held.details = true;
+            assert_eq!(toggle(&held), Some("Hide details"));
+        }
+    }
 }

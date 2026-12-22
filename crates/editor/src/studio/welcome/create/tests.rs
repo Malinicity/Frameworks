@@ -5,6 +5,7 @@ use super::*;
 use crate::storage::tests::Scratch;
 use crate::studio::app::Sources;
 use crate::studio::files::{Dialog, FileCommand};
+use crate::studio::welcome::Request;
 use crate::studio::welcome::document::tests::{ENGINE, keep};
 use std::error::Error;
 use std::fs;
@@ -210,5 +211,29 @@ fn without_a_stored_catalog_create_waits_for_one() -> Test {
     drop(desk.studio.catalog_prepared());
     desk.studio.deliver();
     assert!(desk.studio.hub.form().ready());
+    Ok(())
+}
+
+#[test]
+fn a_new_project_opened_again_holds_its_one_class_and_the_same_bytes() -> Test {
+    let mut desk = Desk::new()?;
+    desk.filled("Quest");
+    desk.form(Msg::Create);
+    desk.studio.deliver();
+    let root = desk.games.join("Quest");
+    let entry = root.join("graphs").join("main.fwdoc");
+    let written = fs::read(&entry)?;
+    let close = Action::Command(FileCommand::CloseProject);
+    drop(desk.studio.update(Message::File(close)));
+    desk.studio.deliver();
+    desk.send(HubMsg::Ask(Request::OpenFolder(root)));
+    desk.studio.deliver();
+
+    assert_eq!(desk.screen(), Screen::Workspace);
+    assert_eq!(desk.studio.workspace.documents().len(), 1);
+    let document = desk.studio.workspace.document().ok_or("no document")?;
+    assert_eq!(document.authoring().symbols().classes.len(), 1);
+    assert!(!document.is_dirty());
+    assert_eq!(fs::read(&entry)?, written);
     Ok(())
 }

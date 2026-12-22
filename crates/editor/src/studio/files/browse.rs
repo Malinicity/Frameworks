@@ -1,15 +1,26 @@
 //! The integrated file chooser: one folder listing and one file name.
 
+mod listing;
+
+pub use listing::Listing;
+
 use super::{Action, After, Dialog, NAME_ID};
 use crate::storage::manifest::PROJECT_EXTENSION;
 use crate::storage::{self, EXTENSION, StoreError, creatable};
 use crate::studio::{Message, Studio};
 use iced::Task;
 use iced::widget::operation;
+use listing::list;
 use std::path::{Path, PathBuf};
 
-/// Entries shown for one folder. A file beyond them opens by typing its name.
-const MAX_ENTRIES: usize = 2_000;
+/// The file that makes a folder an engine project.
+const ENGINE_PROJECT: &str = "project.godot";
+
+pub(super) fn engine_project(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case(ENGINE_PROJECT))
+}
+
 /// What programs of spreadsheets call the text they export.
 const SHEETS: [&str; 3] = ["csv", "tsv", "txt"];
 
@@ -63,6 +74,17 @@ impl Purpose {
             | Self::InsertTemplate => &[EXTENSION],
         }
     }
+
+    /// Whether the file at `path` is listed and taken. A project is also opened
+    /// from its engine project file, which stands for a folder that may have no
+    /// project file of its own.
+    fn takes(self, path: &Path) -> bool {
+        let known = path.extension().is_some_and(|value| {
+            let mut wanted = self.extensions().iter();
+            wanted.any(|known| value.eq_ignore_ascii_case(known))
+        });
+        known || (self == Self::Manifest && engine_project(path))
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -99,6 +121,10 @@ impl Browser {
 
     pub const fn first_graph(&self) -> bool {
         self.first_graph
+    }
+
+    pub(super) const fn say_first_graph(&mut self, said: bool) {
+        self.first_graph = said;
     }
 
     pub(super) fn replacing(&self) -> Option<&Path> {
@@ -212,12 +238,9 @@ impl Browser {
             return Err(StoreError::InvalidPath);
         }
         let path = self.folder.join(name);
-        let has_extension = path.extension().is_some_and(|value| {
-            let mut wanted = wanted.iter();
-            wanted.any(|known| value.eq_ignore_ascii_case(known))
-        });
+        let taken = self.purpose.takes(&path);
         if matches!(self.purpose, Purpose::Manifest | Purpose::Locate) {
-            if !has_extension {
+            if !taken {
                 return Err(StoreError::InvalidPath);
             }
             if !path.is_file() {
@@ -225,7 +248,7 @@ impl Browser {
             }
         }
         if saving
-            && !has_extension
+            && !taken
             && let Some(extension) = wanted.first()
         {
             let mut named = std::ffi::OsString::from(name);
@@ -235,53 +258,6 @@ impl Browser {
         }
         Ok(path)
     }
-}
-
-/// One folder as the chooser shows it, with what it had to leave out.
-#[derive(Clone, Debug, Default)]
-pub struct Listing {
-    entries: Vec<Entry>,
-    /// Folders and documents beyond the display limit.
-    more: usize,
-    /// Entries the operating system refused to describe.
-    unreadable: usize,
-}
-
-fn list(folder: &Path, purpose: Purpose) -> Result<Listing, StoreError> {
-    let read = std::fs::read_dir(folder).map_err(|error| match error.kind() {
-        std::io::ErrorKind::NotFound => StoreError::NotFound,
-        std::io::ErrorKind::PermissionDenied => StoreError::Denied,
-        _ => StoreError::Io,
-    })?;
-    let wanted = purpose.extensions();
-    let mut listing = Listing::default();
-    for item in read {
-        let Ok(item) = item else {
-            listing.unreadable += 1;
-            continue;
-        };
-        let path = item.path();
-        let is_folder = path.is_dir();
-        let document = path.extension().is_some_and(|value| {
-            let mut wanted = wanted.iter();
-            wanted.any(|known| value.eq_ignore_ascii_case(known))
-        });
-        let name = item.file_name().to_string_lossy().into_owned();
-        if (is_folder && !name.starts_with('.')) || (!is_folder && document) {
-            listing.entries.push(Entry {
-                folder: is_folder,
-                name,
-            });
-        }
-    }
-    // Sorted before it is bounded, so what is shown does not depend on the
-    // order in which the filesystem enumerates.
-    listing
-        .entries
-        .sort_by(|a, b| b.folder.cmp(&a.folder).then_with(|| a.name.cmp(&b.name)));
-    listing.more = listing.entries.len().saturating_sub(MAX_ENTRIES);
-    listing.entries.truncate(MAX_ENTRIES);
-    Ok(listing)
 }
 
 impl Studio {
@@ -356,8 +332,9 @@ impl Studio {
             line: None,
             told: None,
             replacing: None,
-            first_graph: matches!(purpose, Purpose::Save { .. }) && self.graphless(),
+            first_graph: false,
         }));
+        self.mark_first_graph();
         Task::batch([
             self.background(
                 Action::Listed(generation, Err(StoreError::Interrupted)),

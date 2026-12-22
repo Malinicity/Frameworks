@@ -115,3 +115,91 @@ fn a_project_stays_open_while_it_is_being_run_or_written() -> Outcome {
     assert_eq!(editor.documents(), documents);
     Ok(())
 }
+
+#[test]
+fn a_migration_report_survives_the_decisions_that_take_its_place() -> Outcome {
+    let report = |editor: &Editor| {
+        let root = editor.scratch.file("Adopted");
+        Dialog::Report(Box::new(crate::studio::welcome::Pending::waiting(&root)))
+    };
+    let shown = |editor: &Editor| matches!(editor.dialog(), Some(Dialog::Report(_)));
+
+    // A save conflict arrives while the report is in front.
+    let mut editor = Editor::new()?;
+    editor.save_as("Shared");
+    editor.settle();
+    fs::write(editor.scratch.file("Shared.fwdoc"), "theirs")?;
+    editor.add();
+    editor.command(F::Save);
+    let waiting = report(&editor);
+    editor.studio.files.ask(waiting);
+    editor.settle();
+    assert!(matches!(editor.dialog(), Some(Dialog::Conflict { .. })));
+    editor.act(Action::Cancel);
+    assert!(shown(&editor));
+
+    // Closing another project asks about its second document after a save.
+    let mut editor = Editor::new()?;
+    editor.start_project("Quest")?;
+    for name in ["Hero", "Second"] {
+        if name == "Second" {
+            editor.command(F::New);
+        }
+        editor.command(F::Save);
+        editor.settle();
+        editor.act(Action::Name(String::from(name)));
+        editor.act(Action::Submit);
+        editor.settle();
+        editor.act(Action::Cancel);
+        editor.add();
+    }
+    let waiting = report(&editor);
+    editor.studio.files.notice(waiting);
+    editor.command(F::CloseProject);
+    editor.act(Action::Confirm);
+    assert!(shown(&editor));
+    editor.settle();
+    assert!(matches!(editor.dialog(), Some(Dialog::Unsaved { .. })));
+    editor.act(Action::Discard);
+    assert!(shown(&editor));
+    Ok(())
+}
+
+#[test]
+fn a_save_that_fails_keeps_the_project_and_a_close_leaves_no_fallback() -> Outcome {
+    let mut editor = Editor::new()?;
+    editor.start_project("Quest")?;
+    let dir = editor.scratch.file("Quest");
+    editor.command(F::Save);
+    editor.settle();
+    editor.act(Action::Name(String::from("Hero")));
+    editor.act(Action::Submit);
+    editor.settle();
+    // The first graph is offered as the startup document.
+    editor.act(Action::Cancel);
+    // A folder where the document was cannot be written over.
+    let file = dir.join("Hero.fwdoc");
+    fs::remove_file(&file)?;
+    fs::create_dir(&file)?;
+    editor.add();
+    editor.command(F::CloseProject);
+    editor.act(Action::Confirm);
+    editor.settle();
+    assert!(matches!(
+        editor.dialog(),
+        Some(Dialog::Notice { .. } | Dialog::Conflict { .. })
+    ));
+    assert!(open_in(&editor, &dir));
+    assert!(editor.dirty());
+
+    // What the environment names is not taken up by the closed session.
+    editor.studio.named_project = Some(dir.clone());
+    editor.act(Action::Cancel);
+    editor.command(F::CloseProject);
+    editor.act(Action::Discard);
+    editor.settle();
+    assert_eq!(editor.studio.project_path(), None);
+    assert!(editor.studio.project_folder().is_none());
+    assert!(editor.studio.warrant().is_none());
+    Ok(())
+}

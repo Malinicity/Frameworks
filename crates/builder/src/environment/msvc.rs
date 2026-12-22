@@ -219,11 +219,20 @@ fn validate(vars: Vars, cancel: &AtomicBool) -> Result<Msvc, Refusal> {
     Ok(Msvc { vars, linker, sdk })
 }
 
-/// The variables the environment script of an installation sets.
-pub(super) fn scripted(system: &Path, script: &str, cancel: &AtomicBool) -> Result<Vars, Refusal> {
+/// The interpreter that runs an environment script.
+pub(super) fn launcher(system: &Path, script: &str) -> Command {
     let mut command = Command::new(system.join("cmd.exe"));
+    // It searches its own folder first for bare program names, and the editor's
+    // may be a project nobody has allowed.
+    command.current_dir(system);
     // Written as is: the quoting of arguments is not the shell's.
     command.raw_arg(["/u /d /s /c \"call \"", script, "\" >nul && set\""].concat());
+    command
+}
+
+/// The variables the environment script of an installation sets.
+pub(super) fn scripted(system: &Path, script: &str, cancel: &AtomicBool) -> Result<Vars, Refusal> {
+    let command = launcher(system, script);
     let (success, told) = capture_raw(command, cancel, PATIENCE)?;
     if !success {
         let why = "the environment script of Visual Studio failed";

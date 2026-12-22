@@ -32,7 +32,7 @@ impl Studio {
         // An exit waiting on this save is over; it must be asked for again.
         self.files.discarded.clear();
         self.files.exiting = false;
-        self.files.dialog = Some(Dialog::Unverified { key });
+        self.files.ask(Dialog::Unverified { key });
         self.status = "Not confirmed · the file could not be read back as written";
         Task::none()
     }
@@ -96,7 +96,7 @@ impl Studio {
                 Task::batch([self.note_recent(&noted), self.settle_draft(key), offered])
             }
             Ok(observed) => {
-                self.files.dialog = Some(Dialog::Conflict {
+                self.files.ask(Dialog::Conflict {
                     key,
                     after: After::Stay,
                     path: binding.path,
@@ -106,7 +106,7 @@ impl Studio {
                 Task::none()
             }
             Err(error) => {
-                self.files.dialog = Some(Dialog::Unverified { key });
+                self.files.ask(Dialog::Unverified { key });
                 self.status = error.message();
                 Task::none()
             }

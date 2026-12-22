@@ -244,6 +244,40 @@ fn a_file_changed_by_another_editor_is_kept_until_the_preferences_are_reloaded()
 }
 
 #[test]
+fn a_grant_revoked_by_another_instance_is_not_restored_by_an_older_one() -> Outcome {
+    let (mut studio, dir) = opened("revoked")?;
+    let file = studio.preferences.clone().ok_or("no preferences file")?;
+    let ours = project_folder(&dir)?;
+    studio.choose_project(Some(ours.clone()));
+    studio.allow_project()?;
+    let warrant = studio.admitted().ok_or("not allowed")?;
+    let root = studio.project_folder().ok_or("no project")?;
+
+    // Another instance takes the grant back.
+    let (mut theirs, expect) = preferences::load(&file).map_err(|why| why.message())?;
+    theirs.trusted.clear();
+    preferences::write(&file, &theirs, expect).map_err(|why| why.message())?;
+    let revoked = std::fs::read(&file)?;
+    assert!(warrant.check().is_err());
+
+    // Nothing this one still believes is written over it.
+    choose(&mut studio, super::Change::ReopenLast(true));
+    assert!(studio.status.contains("reload"), "{}", studio.status);
+    studio.store_preferences();
+    assert!(studio.remember_trust(root.path()).is_err());
+    assert_eq!(std::fs::read(&file)?, revoked);
+
+    // What it writes after reading the file again holds no grant.
+    choose(&mut studio, super::Change::Reload);
+    assert!(studio.prefs.trusted.is_empty());
+    choose(&mut studio, super::Change::ReopenLast(true));
+    let stored = preferences::read(&file);
+    assert!(stored.reopen_last_project && stored.trusted.is_empty());
+    assert!(studio.admitted().is_none());
+    Ok(())
+}
+
+#[test]
 fn a_file_of_another_version_is_never_written() -> Outcome {
     let (mut studio, _) = opened("version")?;
     let file = studio.preferences.clone().ok_or("no preferences file")?;
@@ -307,13 +341,11 @@ fn the_contrast_button_of_the_preferences_works_while_they_are_open() -> Outcome
     let (mut studio, _) = opened("contrast")?;
     let file = studio.preferences.clone().ok_or("no preferences file")?;
     // The theme is one for the process and other tests load theirs into it, so
-    // what is checked is that the message was carried out and kept.
+    // what is checked is that the message was carried out and kept, and that the
+    // look, which says it, writes no status.
+    let status = studio.status;
     drop(studio.update(Message::Contrast));
-    assert!(
-        studio.status.starts_with("Dark High Contrast"),
-        "{}",
-        studio.status
-    );
+    assert_eq!(studio.status, status);
     assert!(file.exists());
     assert_eq!(preferences::read(&file).contrast, studio.prefs.contrast);
     assert!(matches!(studio.files.dialog, Some(Dialog::Settings(_))));

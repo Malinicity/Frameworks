@@ -16,6 +16,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 type Outcome = Result<(), Box<dyn Error>>;
 
+mod session;
+
 const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Top\" type=\"Node\"]\n\n[node name=\"One\" type=\"Node\" parent=\".\"]\n";
 
 struct Desk {

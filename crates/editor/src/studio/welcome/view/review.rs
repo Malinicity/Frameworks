@@ -171,6 +171,10 @@ impl Studio {
         .spacing(8);
         let candidates = !plan.classes().is_empty();
         let mut body = column![text("Decisions").size(13), ways.wrap()].spacing(8);
+        if !plan.catalog() {
+            let prepare = free.then(|| hub(Msg::PrepareCatalog));
+            body = body.push(press("Prepare Catalog from Home", prepare));
+        }
         if options.workspace
             && let Some(why) = plan.graphs()
         {
@@ -230,7 +234,7 @@ impl Studio {
     }
 
     /// One page of the inventory, with the way to the others.
-    fn inventory(&self) -> Column<'_, Message> {
+    pub(in crate::studio) fn inventory(&self) -> Column<'_, Message> {
         let Some(held) = self.hub.adoption().held() else {
             return Column::new();
         };

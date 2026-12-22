@@ -1,11 +1,16 @@
 use super::files::Dialog;
+use super::welcome::{self, Screen};
 use super::{Command, DOCK_SCROLL_ID, GraphTab, Message, RightTab, SIDE_SCROLL_ID, Studio, keys};
 use crate::graph::node_bounds;
-use iced::advanced::widget::operation::{focusable, focusable::count, scope};
-use iced::advanced::widget::{Id, operate};
+use iced::advanced::widget::operation::{Focusable, focusable, focusable::count, scope};
+use iced::advanced::widget::{Id, Operation, operate};
 use iced::widget::{operation, scrollable::AbsoluteOffset};
 use iced::{Rectangle, Task};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use visual::graph::{FrameId, Graph, GraphError, Node, NodeId, Revision, SymbolId};
+
+mod reveal;
 
 /// How a set of nodes is folded into the selection.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -271,21 +276,142 @@ pub(super) fn within_modal(reverse: bool) -> Task<Message> {
     })
 }
 
-/// What lies over the workspace: the open dialog, if any, and whether a menu is.
-pub(super) type Layer = (Option<std::mem::Discriminant<Dialog>>, bool);
+/// The page in front, told apart as far as its controls differ.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Page {
+    screen: Screen,
+    /// Whether the hub shows a decision in place of the page of its step.
+    told: bool,
+}
 
-/// Lets go of the keyboard before `task` when something new opens over what
-/// held it: a button keeps no ring, nor Enter, underneath.
-pub(super) fn beneath(before: Layer, now: Layer, task: Task<Message>) -> Task<Message> {
-    if before == now || now == (None, false) {
-        return task;
+impl Page {
+    fn in_workspace(self) -> bool {
+        self.screen == Screen::Workspace
     }
-    operate(focusable::unfocus()).chain(task)
+}
+
+/// The page in front and what lies over it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Layer {
+    dialog: Option<std::mem::Discriminant<Dialog>>,
+    menu: bool,
+    page: Page,
+}
+
+impl Layer {
+    fn covered(self) -> bool {
+        self.dialog.is_some() || self.menu
+    }
+}
+
+/// The control that had the keyboard when something opened over `page`: its
+/// place among the focusable ones, from one, and zero for none.
+pub(super) struct Invoker {
+    page: Page,
+    place: Arc<AtomicUsize>,
+}
+
+/// Note where the keyboard is, and let go of it.
+fn hold<T>(place: Arc<AtomicUsize>) -> impl Operation<T> {
+    struct Hold(Arc<AtomicUsize>, usize);
+    impl<T> Operation<T> for Hold {
+        fn focusable(&mut self, _: Option<&Id>, _: Rectangle, state: &mut dyn Focusable) {
+            self.1 += 1;
+            if state.is_focused() {
+                self.0.store(self.1, Ordering::Release);
+            }
+            state.unfocus();
+        }
+
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+            operate(self);
+        }
+    }
+    Hold(place, 0)
+}
+
+/// Put the keyboard back where [`hold`] found it, when it found it somewhere.
+fn give_back<T>(place: Arc<AtomicUsize>) -> impl Operation<T> {
+    struct GiveBack(Arc<AtomicUsize>, usize);
+    impl<T> Operation<T> for GiveBack {
+        fn focusable(&mut self, _: Option<&Id>, _: Rectangle, state: &mut dyn Focusable) {
+            let wanted = self.0.load(Ordering::Acquire);
+            self.1 += 1;
+            if wanted == self.1 {
+                state.focus();
+            } else if wanted > 0 {
+                state.unfocus();
+            }
+        }
+
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+            operate(self);
+        }
+    }
+    GiveBack(place, 0)
+}
+
+/// Move the keyboard one control on, staying within the open dialog when there
+/// is one, and bring that control into sight.
+pub(super) fn step(modal: bool, reverse: bool) -> Task<Message> {
+    let moved = if modal {
+        within_modal(reverse)
+    } else if reverse {
+        operation::focus_previous()
+    } else {
+        operation::focus_next()
+    };
+    moved.chain(operate(reveal::reveal()))
 }
 
 impl Studio {
     pub(super) fn layer(&self) -> Layer {
-        let dialog = self.files.dialog.as_ref().map(std::mem::discriminant);
-        (dialog, self.menu.is_some())
+        Layer {
+            dialog: self.files.dialog.as_ref().map(std::mem::discriminant),
+            menu: self.menu.is_some(),
+            page: Page {
+                screen: self.hub.screen(),
+                told: !matches!(self.hub.shown(), welcome::Shown::Nothing),
+            },
+        }
+    }
+
+    /// Lets go of the keyboard before `task` when something new opens over what
+    /// held it: a button keeps no ring, nor Enter, underneath. The control that
+    /// had it gets it back once that is closed and its page is in front again.
+    pub(super) fn beneath(&mut self, before: Layer, task: Task<Message>) -> Task<Message> {
+        let now = self.layer();
+        if before == now {
+            return task;
+        }
+        if now.covered() {
+            if (before.dialog, before.menu) == (now.dialog, now.menu) {
+                return task;
+            }
+            if before.covered() {
+                return operate(focusable::unfocus()).chain(task);
+            }
+            let place = Arc::default();
+            self.files.invoker = Some(Invoker {
+                page: now.page,
+                place: Arc::clone(&place),
+            });
+            return operate(hold(place)).chain(task);
+        }
+        let Some(held) = &self.files.invoker else {
+            return task;
+        };
+        // The hub and the Workspace do not outlive each other's controls.
+        if held.page.in_workspace() != now.page.in_workspace() {
+            self.files.invoker = None;
+            return task;
+        }
+        if held.page != now.page || !(before.covered() || before.page != now.page) {
+            return task;
+        }
+        let place = Arc::clone(&held.place);
+        self.files.invoker = None;
+        // Before `task`: a focus it asks for itself has the last word.
+        operate(give_back(place)).chain(task)
     }
 }

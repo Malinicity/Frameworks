@@ -8,7 +8,7 @@ use super::open::{Decision, Records, resolve};
 use super::{Candidate, Hub, Msg as HubMsg, Request, Screen, Shown, Step};
 use crate::storage::Base;
 use crate::studio::build::project::same_file;
-use crate::studio::files::Action;
+use crate::studio::files::{Action, Dialog};
 use crate::studio::trust::Consent;
 use crate::studio::{Message, Studio};
 use iced::Task;
@@ -24,6 +24,7 @@ const WRITTEN: &str = "The project file was written";
 const NOT_WRITTEN: &str = "The project file was not written";
 const UNKNOWN: &str = "What was written is not known · Retry looks at the folder";
 const STAGING: &str = "A temporary file could not be removed from the folder";
+const UNCONFIRMED: &str = "The write of the project file is unconfirmed";
 
 #[cfg(test)]
 mod tests;
@@ -43,8 +44,17 @@ pub enum Msg {
 #[derive(Clone, Debug)]
 pub struct Outcome {
     decision: Decision,
-    /// Why nothing was written, or whether a temporary file was left.
-    result: Result<bool, String>,
+    /// Whether a temporary file was left, or why the write did not come through.
+    result: Result<bool, Refusal>,
+}
+
+#[derive(Clone, Debug)]
+enum Refusal {
+    /// The folder is not as it was confirmed: no write was tried.
+    Moved,
+    /// The write reported an error, which may have come after it replaced the
+    /// file.
+    Write(String),
 }
 
 #[derive(Default)]
@@ -81,6 +91,11 @@ impl Choice {
 impl Hub {
     pub(super) const fn choice(&self) -> &Choice {
         &self.choice
+    }
+
+    /// Say on the Upgrade in front why the user landed there.
+    pub(super) fn explain_choice(&mut self, why: &str) {
+        self.choice.note = Some(String::from(why));
     }
 
     /// Another decision is shown: what was chosen for the last one is gone.
@@ -135,15 +150,24 @@ fn carried(
     if !unchanged(seen, &again) {
         return Outcome {
             decision: again,
-            result: Err(String::from(MOVED_ON)),
+            result: Err(Refusal::Moved),
         };
     }
-    let result = entry::commit(order, records);
+    let result = entry::commit(order, records).map_err(Refusal::Write);
     let decision = match result {
-        Ok(_) => look(Request::OpenManifest {
-            path: order.manifest_path(),
-            replacing: None,
-        }),
+        Ok(_) => {
+            let mut written = look(Request::OpenManifest {
+                path: order.manifest_path(),
+                replacing: None,
+            });
+            // The documents listed to confirm the write are not listed again.
+            if let Decision::Open(opened, _) = &mut written
+                && let Decision::Upgrade(listed) | Decision::Repair(listed, _) = again
+            {
+                opened.documents = listed.documents;
+            }
+            written
+        }
         Err(_) => look(folder()),
     };
     Outcome { decision, result }
@@ -270,22 +294,32 @@ impl Studio {
                 }
                 task
             }
-            Err(why) => {
-                // What stands there now was not confirmed: it is never entered
-                // by itself.
-                let task = if matches!(decision, Decision::Open(..) | Decision::Bare(_)) {
-                    self.hub.screen = Screen::Welcome(Step::Home);
-                    self.hub.shown = Shown::Decided(Box::new(decision));
-                    Task::none()
-                } else {
-                    let task = self.decided(None, decision);
-                    self.hub.choice.note = Some(why);
-                    task
-                };
-                self.status = NOT_WRITTEN;
-                task
-            }
+            Err(refusal) => self.choice_refused(refusal, decision),
         }
+    }
+
+    /// What stands there now was not confirmed: it is never entered by itself.
+    fn choice_refused(&mut self, refusal: Refusal, decision: Decision) -> Task<Message> {
+        let (why, status) = match refusal {
+            Refusal::Moved => (String::from(MOVED_ON), NOT_WRITTEN),
+            Refusal::Write(why) => (why, UNCONFIRMED),
+        };
+        if matches!(decision, Decision::Open(..) | Decision::Bare(_)) {
+            // Neither screen has a place for the reason: it is said on its own.
+            self.hub.screen = Screen::Welcome(Step::Home);
+            self.hub.shown = Shown::Decided(Box::new(decision));
+            self.status = status;
+            self.files.notice(Dialog::Notice {
+                title: status,
+                message: "Check the project file before going on.",
+                path: why,
+            });
+            return Task::none();
+        }
+        let task = self.decided(None, decision);
+        self.hub.choice.note = Some(why);
+        self.status = NOT_WRITTEN;
+        task
     }
 
     /// The project file is in place: open it as it now stands.

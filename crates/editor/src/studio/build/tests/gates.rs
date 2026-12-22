@@ -126,6 +126,38 @@ fn compiled(desk: &mut Studio) -> Result<(Arc<Generated>, Source), &'static str>
     Ok((generated, source))
 }
 
+/// Give the project at `game`, the one in use, a current build that has tools,
+/// as a preview asks for. Its library is not one.
+pub(in crate::studio) fn tooled(
+    desk: &mut Studio,
+    game: &Path,
+    store: &Path,
+) -> Result<u64, &'static str> {
+    desk.workspace.create().map_err(|_| "no document")?;
+    housed(desk, game)?;
+    let (generated, source) = compiled(desk)?;
+    let generation = generation(store)?;
+    let number = generation.number();
+    let sandbox = Game::Sandbox(store.join("sandbox"));
+    desk.build.product = Some(Product {
+        source,
+        settings: Settings {
+            profile: desk.build.profile,
+            engine: store.join("engine.exe"),
+            destination: Destination::Run(sandbox),
+            chosen: (
+                desk.prefs.engine.clone(),
+                desk.project_path().map(Path::to_path_buf),
+            ),
+        },
+        generation: generation.clone(),
+        crate_dir: store.join("crate"),
+        generated: Arc::clone(&generated),
+        tools: Kit::Built(Box::new(generation), generated),
+    });
+    Ok(number)
+}
+
 #[test]
 fn only_the_documents_of_the_project_reach_it_and_only_with_its_project_file() -> Outcome {
     let scratch = Scratch::new().map_err(|_| "no folder")?;

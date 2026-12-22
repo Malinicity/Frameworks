@@ -347,4 +347,4 @@ pub(crate) fn contained(root: &Path, relative: &Path) -> Result<PathBuf, StoreEr
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

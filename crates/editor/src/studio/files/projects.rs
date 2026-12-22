@@ -4,7 +4,7 @@ use super::{After, Dialog, Unfinished};
 use crate::studio::build::Line;
 use crate::studio::build::project::Folder;
 use crate::studio::settings::HELD;
-use crate::studio::welcome::Interrupted;
+use crate::studio::welcome::{Interrupted, PUBLISHING};
 use crate::studio::workspace::Document;
 use crate::studio::{Message, Studio};
 use builder::Level;
@@ -71,6 +71,9 @@ impl Studio {
             Some("Wait for the environment to be set up before closing the project")
         } else if self.unfinished_saves() == Unfinished::Recovering {
             Some("Wait for the recovery to finish before closing the project")
+        } else if self.hub.publishing() {
+            // A retry of the migration report may ask again once it is over.
+            Some(PUBLISHING)
         } else {
             None
         }
@@ -87,6 +90,11 @@ impl Studio {
             self.status = why;
             return Task::none();
         }
+        // The report of the project is only retried while the project is here.
+        if self.files.report_waits(Some(folder.path())) {
+            self.status = "Retry the migration report, or continue without it, before closing";
+            return Task::none();
+        }
         let mut closing = Vec::new();
         loop {
             let mut open = self.workspace.documents().iter();
@@ -101,7 +109,7 @@ impl Studio {
             if dirty {
                 closing.push(self.bring_forward(key, "Unsaved changes"));
                 let after = After::Project;
-                self.files.dialog = Some(Dialog::Unsaved { key, after });
+                self.files.ask(Dialog::Unsaved { key, after });
                 return Task::batch(closing);
             }
             closing.push(self.remove_document(key));

@@ -43,7 +43,12 @@ pub struct Row {
 }
 
 impl Row {
-    pub(super) fn new(entry: &Entry, card: Option<&Card>, now: u64) -> Self {
+    pub(super) fn new(
+        entry: &Entry,
+        card: Option<&Card>,
+        documents: Option<usize>,
+        now: u64,
+    ) -> Self {
         let root = entry.root();
         let path = crate::storage::display(root);
         let title = match card.and_then(Card::name) {
@@ -61,6 +66,15 @@ impl Row {
         if let Some(manifest) = card.and_then(Card::manifest) {
             details.push_str(" · ");
             details.push_str(manifest);
+        }
+        if let Some(count) = documents {
+            details.push_str(" · ");
+            details.push_str(&count.to_string());
+            details.push_str(if count == 1 {
+                " document"
+            } else {
+                " documents"
+            });
         }
         details.push_str(" · ");
         details.push_str(&age(entry.used(), now));

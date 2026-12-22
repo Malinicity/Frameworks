@@ -8,19 +8,29 @@ mod new;
 mod review;
 mod steps;
 
-use super::{Msg, Shown, Step};
+use super::{Msg, Step};
 use crate::access::{Button, button, reachable};
 use crate::studio::files::{Action, FileCommand};
+use crate::studio::view::icon_action;
 use crate::studio::{Message, Studio};
 use crate::{icons::Icon, theme};
 use iced::widget::{column, container, responsive, row, scrollable, space, text};
 use iced::{Element, Fill, FillPortion};
 
+/// The status the editor starts with, over the example document.
+pub(in crate::studio) const SAMPLE: &str = "Sample document · Godot disconnected";
 const BAR_HEIGHT: u32 = 44;
+/// What the status of the hub says. What the start says is about the
+/// Workspace behind it.
+pub(in crate::studio) fn told(status: &'static str) -> &'static str {
+    match status {
+        SAMPLE => "Ready",
+        other => other,
+    }
+}
+
 /// Below this width the two columns of Home are stacked, the actions first.
 const TWO_COLUMNS: f32 = 880.0;
-/// Below this width the bar leaves out what the product is.
-const SUBTITLE: f32 = 700.0;
 
 fn hub(message: Msg) -> Message {
     Message::File(Action::Hub(message))
@@ -57,28 +67,35 @@ fn rule() -> Element<'static, Message> {
 }
 
 impl Studio {
-    pub(in crate::studio) fn hub_view(&self, step: Step) -> Element<'_, Message> {
+    /// Home, which also stays behind a step.
+    pub(in crate::studio) fn home_view(&self) -> Element<'_, Message> {
+        self.framed(None)
+    }
+
+    pub(in crate::studio) fn step_view(&self, step: Step) -> Element<'_, Message> {
+        self.framed(Some(step))
+    }
+
+    fn framed(&self, step: Option<Step>) -> Element<'_, Message> {
         // What is built here is built during layout, so it is marked anew.
         responsive(move |size| reachable(|| self.hub_page(step, size.width))).into()
     }
 
-    fn hub_page(&self, step: Step, width: f32) -> Element<'_, Message> {
+    fn hub_page(&self, step: Option<Step>, width: f32) -> Element<'_, Message> {
         let body = match step {
-            Step::Home if matches!(self.hub.shown(), Shown::Nothing) => {
-                self.home(width >= TWO_COLUMNS)
-            }
-            Step::Home | Step::ChooseDocument => self.decision_page(),
-            Step::Trust => self.trust_page(),
-            Step::Inspecting | Step::Opening => self.progress_page(),
-            Step::Publishing => self.publishing_page(),
-            Step::New => self.new_project_page(),
-            Step::Upgrade => self.upgrade_page(),
-            Step::Repair => self.repair_page(),
-            Step::Review => self.review_page(),
+            None => self.home(width >= TWO_COLUMNS),
+            Some(Step::Home | Step::ChooseDocument) => self.decision_page(),
+            Some(Step::Trust) => self.trust_page(),
+            Some(Step::Inspecting) => self.progress_page(),
+            Some(Step::Publishing) => self.publishing_page(),
+            Some(Step::New) => self.new_project_page(),
+            Some(Step::Upgrade) => self.upgrade_page(),
+            Some(Step::Repair) => self.repair_page(),
+            Some(Step::Review) => self.review_page(),
         };
-        let status = crate::access::status(muted(self.status).size(11));
+        let status = crate::access::status(muted(told(self.status)).size(11));
         let page = column![
-            self.hub_bar(width >= SUBTITLE),
+            self.hub_bar(),
             rule(),
             container(body).width(Fill).height(Fill),
             rule(),
@@ -91,20 +108,16 @@ impl Studio {
             .into()
     }
 
-    fn hub_bar(&self, subtitle: bool) -> Element<'_, Message> {
-        let mut bar = row![
+    fn hub_bar(&self) -> Element<'_, Message> {
+        let preferences = Some(command(FileCommand::Preferences));
+        let bar = row![
             Icon::Cube.view(theme::colors().accent),
             text("Frameworks").size(22),
+            space::horizontal(),
+            icon_action(Icon::Gear, "", preferences, false, true).name("Preferences"),
         ]
         .spacing(10)
         .align_y(iced::Alignment::Center);
-        if subtitle {
-            bar = bar.push(muted("Standalone Visual Rust IDE for Godot 4.8"));
-        }
-        let bar = bar
-            .push(space::horizontal())
-            .push(press("Contrast", Some(Message::Contrast)).padding([4, 10]))
-            .push(press("Preferences", Some(command(FileCommand::Preferences))).padding([4, 10]));
         container(bar)
             .padding([0, 12])
             .height(BAR_HEIGHT - 1)

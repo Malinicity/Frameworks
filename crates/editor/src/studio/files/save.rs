@@ -92,7 +92,7 @@ impl Studio {
             .get(key)
             .is_some_and(|document| document.unverified().is_some())
         {
-            self.files.dialog = Some(Dialog::Unverified { key });
+            self.files.ask(Dialog::Unverified { key });
             self.status = "Not confirmed · the file could not be read back as written";
             return Task::none();
         }
@@ -102,7 +102,10 @@ impl Studio {
         });
         match bound {
             Some((path, base)) => self.publish(key, after, path, Expect::Matches(base)),
-            None => self.browse(super::Purpose::Save { key, after }),
+            None => {
+                self.files.keep_report();
+                self.browse(super::Purpose::Save { key, after })
+            }
         }
     }
 
@@ -243,7 +246,7 @@ impl Studio {
                 }),
                 _,
             ) => {
-                self.files.dialog = Some(Dialog::Upgrade {
+                self.files.ask(Dialog::Upgrade {
                     key,
                     after,
                     path,
@@ -288,7 +291,7 @@ impl Studio {
                 }),
                 Some(observed),
             ) => {
-                self.files.dialog = Some(Dialog::Conflict {
+                self.files.ask(Dialog::Conflict {
                     key,
                     after,
                     path,
@@ -304,7 +307,7 @@ impl Studio {
                 } else {
                     failed.error.message()
                 };
-                self.files.dialog = Some(Dialog::Notice {
+                self.files.ask(Dialog::Notice {
                     title: "The document was not saved",
                     message: failed.error.message(),
                     path: storage::display(&path),

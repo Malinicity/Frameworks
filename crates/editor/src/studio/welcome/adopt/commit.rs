@@ -87,12 +87,29 @@ pub struct Pending {
 }
 
 impl Pending {
+    /// The project the report is of.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn why(&self) -> &str {
         &self.why
     }
 
     pub(super) fn failed(&mut self, why: String) {
         self.why = why;
+    }
+
+    /// A report of `root` that waits, for the decisions about it.
+    #[cfg(test)]
+    pub(in crate::studio) fn waiting(root: &Path) -> Self {
+        Self {
+            root: root.to_path_buf(),
+            manifest: String::new(),
+            held: Vec::new(),
+            report: Vec::new(),
+            why: String::new(),
+        }
     }
 }
 
@@ -116,12 +133,17 @@ pub(super) fn write_report(files: &impl Fs, pending: &Pending) -> Result<bool, S
         return Err(String::from(UNLIKE));
     }
     let path = manifest::contained(root, Path::new(REPORT)).map_err(told)?;
+    let there = || {
+        let held = files.read(&path, pending.report.len());
+        held.is_ok_and(|held| held == pending.report)
+    };
+    // A write that could not be read back left these bytes: nothing is owed.
+    if there() {
+        return Ok(false);
+    }
     let published = storage::publish(files, &path, &pending.report, Expect::Absent);
     let published = published.map_err(|failed| told(failed.error))?;
-    if files
-        .read(&path, pending.report.len())
-        .is_ok_and(|held| held == pending.report)
-    {
+    if there() {
         Ok(published.warning == Some(Warning::StagingLeft))
     } else {
         Err(String::from(Warning::Unconfirmed.message()))

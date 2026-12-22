@@ -5085,3 +5085,32 @@ Base `d9f5ee2` with the changes of this entry uncommitted. Windows x86_64, Godot
 **Package: PASS.** `cargo xtask package` exit 0 (`FRAMEWORKS_PACKAGE_PASS`, 191 crates; its own line says `verification NOT_RUN`). The launch was verified apart: a copy of `target/package/frameworks-editor` outside the repository started on a disposable project, opened the graph document and validated it. A build from the packaged editor was not run.
 
 **Final gate on this code.** `cargo xtask export --templates target/templates` PASS (exit 0, 83 test results ok and none failed, `FRAMEWORKS_NATIVE_PASS`, `RUNTIME_PASS`, `EXPORT_PASS`, `LOCAL_VERIFY_PASS`, GUI `NOT_RUN` by the gate). No code changed after it.
+
+## Welcome Hub and Godot adoption (2026-12-22, base `4714de5`)
+
+Specification: `Welcome_Hub_And_Adoption_Implementation_Guide_v4.md` (owner's copy). The owner committed during the work (`64daa89`, `0d54355`, `cf63b1f`); the rest of this entry is local changes. Windows x86_64 MSVC, Rust 1.100.1, Godot 4.8 stable (Steam), debug editor and adapter, Vulkan on an NVIDIA RTX 4080 SUPER. Canon moved to 5.19 (A7.1, a project file as a launch argument).
+
+**Built.** A Welcome Hub (New Project, Open Project, Import Godot Project, recents with filter, Pin, Remove and Locate, the authoring environment check, Reopen last project); New Project 2D and 3D written in one publication; Upgrade, Repair, Review and Adopt for Godot projects, each writing only what it shows; Set as Startup Document; project trust with Safe Mode; build guards that keep a build inside what the project owns.
+
+**Owner changes to the Hub, applied.** "Show details" appears only when there is a detail to show. The Contrast button and the contrast status text are gone (the option stays in Preferences). "Preferences" is a gear button. "Open Document", "Open Folder" and "Blank Document" are gone from the Hub; Open Project also takes `project.godot`. The subtitle is gone. A folder with neither a `.fwks` nor a `project.godot` opens from File > Open Folder in the workspace.
+
+**Review and defects fixed.** Three read-only reviews (security, publication, coverage). The environment check ran `cmd.exe` in the inherited folder, so a program planted in an untrusted project could run (`builder/src/environment/msvc.rs`; it now runs in the system folder). A queued migration report could be dropped by another dialog or a project close; a lost or failed write of the startup document could claim that nothing changed; a refused Upgrade or Repair did not say why; a report already on disk with the same bytes was asked for again. Opening a project no longer starts the engine. No equivalent of the launcher or of these publication paths was checked in Unreal or Orchestrator.
+
+**Editor trial on the owner's PC.** Computer control on disposable projects in the session scratch folder. Evidence: `artifacts/retest/welcome-hub/`.
+
+| Case | Result |
+|---|---|
+| Check environment, all ready, no empty details button | PASS |
+| New 2D project, name with a space and `Ñ`, create, run, stop | PASS |
+| Export Release twice over the same folder; exported game runs; package holds no authoring file | PASS |
+| New 3D project, run, stop, export Release, exported game runs | PASS |
+| Launch with a `.fwks` argument, Safe Mode refuses Run, Trust Project | PASS |
+| Open Project on `project.godot`: Upgrade writes only the `.fwks` | PASS |
+| Import Godot Project: Review, Cancel leaves the tree as it was; Adopt writes three new files | PASS |
+| Repair a missing startup document: only the `.fwks` line changes, trust asked apart | PASS |
+| Set as Startup Document: only the `.fwks` changes | PASS |
+| Recents: Pin, Remove keeps the files, Missing and Locate | PASS |
+| Reopen last project on the next start | PASS |
+| `Ctrl+O`, `Ctrl+N`, `Tab` ring, `Escape`; High Contrast from Preferences without status text | PASS |
+| Rust skeletons from the scripts of an adopted project | NOT_RUN |
+| Offline use (needs a system network change) | NOT_RUN |

@@ -99,4 +99,14 @@ mod tests {
             assert_eq!(route(words(args)), Launch::Command(words(args)));
         }
     }
+
+    /// The shell hands a quoted path over as one argument, and it stays whole.
+    #[test]
+    fn a_path_with_spaces_and_letters_outside_ascii_is_one_project_file() {
+        let path = "D:\\Juegos\\Mi jard\u{ed}n \u{5ead}\\Mi jard\u{ed}n \u{1f331}.fwks";
+        assert_eq!(route(words(&[path])), Launch::Project(path.into()));
+        // Cut at its spaces it would be no project file.
+        let cut: Vec<&str> = path.split(' ').collect();
+        assert_eq!(route(words(&cut)), Launch::Command(words(&cut)));
+    }
 }

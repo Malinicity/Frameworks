@@ -4,15 +4,16 @@
 use super::{NOT_SAVED, REMEMBERED, SAFE_MODE, TRUSTED};
 use crate::storage::{StoreError, preferences};
 use crate::studio::app::Sources;
-use crate::studio::files::{Action, Dialog};
+use crate::studio::files::{Action, Dialog, FileCommand};
 use crate::studio::settings::Change;
 use crate::studio::welcome::{Msg, Request, Screen, Shown, Step};
 use crate::studio::{Message, Studio, build, reference, run};
+use crate::theme::Contrast;
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 use visual::document::{DocumentData, DocumentId, GraphId, NamedGraph, encode};
-use visual::graph::GraphData;
+use visual::graph::{GraphData, Kind};
 
 type Outcome = Result<(), Box<dyn Error>>;
 
@@ -322,5 +323,101 @@ fn a_chosen_safe_session_is_not_lifted_from_outside() -> Outcome {
     // A new explicit opening takes the stored grant.
     desk.ask(&root);
     assert!(desk.entered() && !desk.safe());
+    Ok(())
+}
+
+type Contents = Vec<(PathBuf, Vec<u8>)>;
+
+/// Every file under `folder` with what it holds.
+fn contents(folder: &Path) -> Result<Contents, Box<dyn Error>> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            found.extend(contents(&path)?);
+        } else {
+            let bytes = fs::read(&path)?;
+            found.push((path, bytes));
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+#[test]
+fn an_edit_and_a_save_made_in_safe_mode_survive_trust_project() -> Outcome {
+    let mut desk = Desk::new("edited")?;
+    let root = desk.game("Quest")?;
+    desk.ask(&root);
+    desk.hub(Msg::OpenSafe);
+    let entry = root.join("graphs/main.fwdoc");
+    let before = fs::read(&entry)?;
+    desk.send(Message::Add(Kind::Health));
+    desk.send(Message::File(Action::Command(FileCommand::Save)));
+    let saved = fs::read(&entry)?;
+    assert_ne!(saved, before);
+    desk.send(Message::Add(Kind::Health));
+
+    desk.hub(Msg::TrustProject);
+    assert!(!desk.safe(), "{}", desk.studio.status);
+    assert_eq!(desk.studio.session().graph().nodes().count(), 2);
+    let document = desk.studio.workspace.document();
+    assert!(document.is_some_and(|document| document.is_dirty()));
+    assert_eq!(fs::read(&entry)?, saved);
+    assert!(!desk.studio.build.building() && !desk.studio.run.active());
+    Ok(())
+}
+
+#[test]
+fn a_project_with_a_library_and_legacy_files_is_opened_without_running() -> Outcome {
+    let mut desk = Desk::new("passive")?;
+    let root = desk.game("Quest")?;
+    fs::create_dir_all(root.join("bin"))?;
+    fs::create_dir_all(root.join("addons/frameworks"))?;
+    fs::write(root.join("bin/game.dll"), "not a library")?;
+    fs::write(root.join("game.gdextension"), "[libraries]\n")?;
+    fs::write(root.join("addons/frameworks/plugin.cfg"), "[plugin]\n")?;
+    let before = contents(&root)?;
+
+    desk.ask(&root);
+    desk.hub(Msg::OpenSafe);
+    assert!(desk.entered() && desk.safe(), "{}", desk.studio.status);
+    desk.send(Message::Run(run::Msg::Start));
+    assert_eq!(desk.studio.status, SAFE_MODE);
+    assert!(!desk.studio.build.building() && !desk.studio.run.active());
+    assert!(!desk.studio.reference.busy() && desk.studio.admitted().is_none());
+    assert!(!desk.base.join("state/builds").exists());
+    assert_eq!(contents(&root)?, before);
+    Ok(())
+}
+
+#[test]
+fn a_first_start_and_old_preferences_open_home_and_looking_writes_nothing() -> Outcome {
+    let desk = Desk::new("startup")?;
+    assert_eq!(desk.screen(), Screen::Welcome(Step::Home));
+    assert_eq!(desk.studio.project_path(), None);
+    assert!(!desk.preferences().exists());
+
+    // What an earlier version wrote: nothing of reopening or of trust.
+    let root = desk.game("Quest")?;
+    let shown = root.display().to_string();
+    let old = [
+        "frameworks-preferences 1\ncontrast high\nproject ",
+        &shown,
+        "\n",
+    ]
+    .concat();
+    fs::write(desk.preferences(), &old)?;
+    let before = contents(&root)?;
+    let mut again = Desk::start(desk.base.clone())?;
+    assert_eq!(again.screen(), Screen::Welcome(Step::Home));
+    assert_eq!(again.studio.project_path(), None);
+    assert_eq!(again.studio.prefs.contrast, Contrast::High);
+
+    again.ask(&root);
+    assert_eq!(again.screen(), DECIDING);
+    assert_eq!(contents(&root)?, before);
+    assert_eq!(fs::read_to_string(again.preferences())?, old);
+    assert!(!again.base.join("state/builds").exists());
     Ok(())
 }

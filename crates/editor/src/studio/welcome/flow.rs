@@ -10,7 +10,7 @@ use crate::storage::recent_projects::{self, Refused, Stored};
 use crate::storage::{Warning, resource_tools};
 use crate::studio::files::{Action, FileCommand, Purpose};
 use crate::studio::trust::{self, Consent};
-use crate::studio::{Message, Studio};
+use crate::studio::{Message, Studio, reference};
 use iced::Task;
 use iced::widget::operation;
 use std::path::{Path, PathBuf};
@@ -42,6 +42,8 @@ pub enum Msg {
     Locate(Option<PathBuf>),
     /// Ask where a new project is to be made.
     ChooseParent,
+    /// Go Home and prepare the catalog that the review in front has none of.
+    PrepareCatalog,
     /// Choose a document in a folder that has some and is no project.
     ChooseDocument(PathBuf),
     /// Go back to where the hub was asked from.
@@ -152,6 +154,13 @@ impl Studio {
                 return self.refresh_cards();
             }
             Msg::New => return self.open_form(),
+            Msg::PrepareCatalog => {
+                let again = self.hub.asked.clone();
+                self.show_step(Step::Home);
+                self.hub.reinspect = again;
+                let prepare = self.reference(reference::Msg::Prepare);
+                return Task::batch([prepare, self.refresh_cards()]);
+            }
             Msg::Form(message) => return self.form_message(message),
             Msg::Choice(message) => return self.choice_message(message),
             Msg::Review(message) => return self.adoption_message(message),
@@ -244,6 +253,7 @@ impl Studio {
         self.hub.screen = Screen::Welcome(Step::Inspecting);
         self.hub.shown = Shown::Nothing;
         self.hub.failure = None;
+        self.hub.reinspect = None;
         self.hub.asked = Some(request.clone());
         let records = self.records();
         let lost = Action::Hub(Msg::Answered(id, None));

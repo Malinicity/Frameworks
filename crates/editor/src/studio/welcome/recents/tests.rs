@@ -133,7 +133,8 @@ fn rows_are_filled_pinned_filtered_and_removed() -> Outcome {
     assert_eq!(desk.titles(), ["Beta Run", "Alpha Quest"]);
     for row in desk.rows() {
         assert_eq!(row.place(), Some(Place::Folder));
-        assert_eq!(row.details(), "Godot 4.8 · Game.fwks · Today");
+        // Opening a project without a document walked it and found none.
+        assert_eq!(row.details(), "Godot 4.8 · Game.fwks · 0 documents · Today");
     }
 
     desk.hub(Msg::Pin(desk.root_of("Alpha Quest")?, true));
@@ -167,5 +168,28 @@ fn a_damaged_list_is_kept_until_the_user_resets_it() -> Outcome {
     assert_eq!(desk.studio.hub.recents().refused(), None);
     assert_eq!(fs::read_to_string(&file)?, "frameworks-recent-projects 1\n");
     assert_eq!(desk.studio.hub.screen(), HOME);
+    Ok(())
+}
+
+#[test]
+fn a_moved_project_keeps_one_row_and_its_name_after_locate() -> Outcome {
+    let mut desk = Desk::new("located", None)?;
+    let old = desk.game("Old", "Alpha Quest")?;
+    desk.visit(&old);
+    let gone = desk.root_of("Alpha Quest")?;
+    let new = desk.base.join("New");
+    fs::rename(&old, &new)?;
+    let settings = fs::read(new.join("project.godot"))?;
+
+    desk.hub(Msg::Ask(Request::OpenManifest {
+        path: new.join("Game.fwks"),
+        replacing: Some(gone),
+    }));
+    desk.hub(Msg::OpenSafe);
+    desk.hub(Msg::Home);
+    assert_eq!(desk.titles(), ["Alpha Quest"]);
+    let held = fs::canonicalize(desk.root_of("Alpha Quest")?)?;
+    assert_eq!(held, fs::canonicalize(&new)?);
+    assert_eq!(fs::read(new.join("project.godot"))?, settings);
     Ok(())
 }

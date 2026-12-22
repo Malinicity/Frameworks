@@ -130,6 +130,51 @@ fn the_oldest_unpinned_row_makes_room_and_a_list_of_pins_takes_no_more() -> Outc
 }
 
 #[test]
+fn an_unpinned_row_is_shown_by_its_use_again_and_can_make_room() -> Outcome {
+    let file = scratch("unpin")?;
+    for number in 0..MAX_ENTRIES {
+        touch(&file, number)?;
+    }
+    pin(&file, 0)?;
+    let unpin = Intent::SetPinned {
+        root: root(0),
+        pinned: false,
+    };
+    let list = done(&file, unpin)?.list;
+    assert!(list.entries().iter().all(|held| !held.pinned()));
+    let last = list.shown().last().map(super::Entry::root);
+    assert_eq!(last, Some(root(0).as_path()));
+    assert_eq!(read(&file), Ok(list));
+
+    let list = touch(&file, 100)?.list;
+    assert_eq!(list.entries().len(), MAX_ENTRIES);
+    assert!(!roots(&list).contains(&root(0).as_path()));
+    Ok(())
+}
+
+#[test]
+fn a_path_outside_ascii_is_read_back_as_it_was() -> Outcome {
+    let file = scratch("unicode")?;
+    let held = PathBuf::from("C:\\Juegos\\Mi jard\u{ed}n \u{5ead} \u{1f331}");
+    let intent = Intent::Touch {
+        root: held.clone(),
+        at: 7,
+    };
+    let list = done(&file, intent)?.list;
+    assert_eq!(roots(&list), [held.as_path()]);
+    assert_eq!(read(&file), Ok(list));
+    let intent = Intent::SetPinned {
+        root: held.clone(),
+        pinned: true,
+    };
+    done(&file, intent)?;
+    let text = std::fs::read_to_string(&file)?;
+    let row = "1\t7\tC:\\Juegos\\Mi jard\u{ed}n \u{5ead} \u{1f331}\n";
+    assert_eq!(text, ["frameworks-recent-projects 1\n", row].concat());
+    Ok(())
+}
+
+#[test]
 fn a_file_that_cannot_be_used_is_kept_until_it_is_reset() -> Outcome {
     let file = scratch("broken")?;
     let head = "frameworks-recent-projects 1\n";

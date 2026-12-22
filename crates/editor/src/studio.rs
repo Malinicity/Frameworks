@@ -334,7 +334,7 @@ impl Studio {
             sought: String::new(),
             name,
             name_error: None,
-            status: "Sample document · Godot disconnected",
+            status: welcome::SAMPLE,
             build: build::State::new(),
             authoring: authoring::State::default(),
             reference: reference::State::default(),

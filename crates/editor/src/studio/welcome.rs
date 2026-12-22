@@ -24,6 +24,9 @@ pub use flow::Msg;
 pub(in crate::studio) use flow::RECOVERING;
 pub use open::{Decision, Interrupted};
 use recents::Recents;
+pub(in crate::studio) use view::SAMPLE;
+#[cfg(test)]
+pub(in crate::studio) use view::told;
 
 use super::build::project::same_file;
 use super::trust::Consent;
@@ -51,8 +54,6 @@ pub enum Step {
     Repair,
     Review,
     Publishing,
-    #[expect(dead_code)]
-    Opening,
 }
 
 /// What was asked. Every way into a project is one of these, and all of them
@@ -185,6 +186,9 @@ pub struct Hub {
     decided: Option<Box<Decided>>,
     /// The location chosen for a new project, for its form to show.
     parent: Option<PathBuf>,
+    /// What a review without a catalog asked, to be asked again from Home once
+    /// the catalog is prepared.
+    reinspect: Option<Request>,
     form: create::Form,
     /// What the Upgrade or the Repair in front was asked to write.
     choice: choose::Choice,
@@ -215,6 +219,7 @@ impl Default for Hub {
             entering: None,
             decided: None,
             parent: None,
+            reinspect: None,
             form: create::Form::default(),
             choice: choose::Choice::default(),
             adoption: adopt::Adoption::default(),
@@ -275,6 +280,11 @@ impl Hub {
     /// Whether Cancel leads back to the Workspace.
     pub const fn over_workspace(&self) -> bool {
         self.from_workspace
+    }
+
+    /// The review that waits for a catalog.
+    pub const fn reinspect(&self) -> Option<&Request> {
+        self.reinspect.as_ref()
     }
 
     /// Where a new project is to be made, once a folder was chosen for it.

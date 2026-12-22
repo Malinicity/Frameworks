@@ -5,10 +5,15 @@ use crate::storage::tests::Scratch;
 use crate::studio::app::Sources;
 use crate::studio::welcome::Request;
 use crate::studio::welcome::document::tests::{ENGINE, keep};
+use iced::Element;
+use iced::advanced::widget::Tree as Widgets;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use visual::graph::Kind;
 
 type Test = Result<(), Box<dyn Error>>;
 /// Every entry of a folder, with what each file holds.
@@ -205,6 +210,8 @@ fn a_document_that_appears_turns_the_adoption_into_an_upgrade() -> Test {
     desk.send(HubMsg::TrustAndOpen);
     assert_eq!(tree(&desk.root)?, changed);
     assert_eq!(desk.studio.hub.screen(), Screen::Welcome(Step::Upgrade));
+    let note = desk.studio.hub.choice().note();
+    assert!(note.is_some_and(|why| why.starts_with("A document appeared")));
     Ok(())
 }
 
@@ -219,5 +226,98 @@ fn a_report_that_is_there_is_never_touched() -> Test {
     desk.send(HubMsg::TrustAndOpen);
     assert_eq!(desk.studio.hub.screen(), Screen::Workspace);
     assert_eq!(desk.read(plan::REPORT)?, "mine");
+    Ok(())
+}
+
+#[test]
+fn a_review_without_a_catalog_goes_home_to_prepare_it_and_inspect_again() -> Test {
+    let mut desk = Desk::new()?;
+    desk.studio.build.store = None;
+    desk.review()?;
+    desk.send(HubMsg::PrepareCatalog);
+    assert_eq!(desk.studio.hub.screen(), Screen::Welcome(Step::Home));
+    let again = desk.studio.hub.reinspect().cloned().ok_or("nothing kept")?;
+    assert_eq!(again, Request::ImportFolder(desk.root.clone()));
+    desk.send(HubMsg::Ask(again));
+    assert_eq!(desk.studio.hub.screen(), Screen::Welcome(Step::Review));
+    assert!(desk.studio.hub.reinspect().is_none());
+    Ok(())
+}
+
+#[test]
+fn an_error_and_a_cancel_add_no_recent_project_and_no_file() -> Test {
+    let mut desk = Desk::new()?;
+    desk.review()?;
+    let other = SCENE.replace("name=\"Player\"", "name=\"Other\"");
+    fs::write(desk.root.join("other.tscn"), other)?;
+    let before = tree(&desk.root)?;
+    desk.send(HubMsg::TrustAndOpen);
+    assert!(desk.studio.hub.adoption().note().is_some());
+    desk.send(HubMsg::Cancel);
+    assert_eq!(tree(&desk.root)?, before);
+    assert!(desk.studio.prefs.trusted.is_empty());
+    assert!(desk.studio.hub.recents().rows().is_empty());
+    let listed = desk.studio.hub.projects();
+    assert!(listed.is_none_or(|list| list.entries().is_empty()));
+    Ok(())
+}
+
+#[test]
+fn an_adoption_whose_trust_cannot_be_saved_opens_in_safe_mode_and_says_so() -> Test {
+    let mut desk = Desk::new()?;
+    desk.review()?;
+    let preferences = desk.studio.preferences.clone().ok_or("no file")?;
+    fs::write(preferences, "theirs")?;
+    desk.send(HubMsg::TrustAndOpen);
+    assert_eq!(desk.studio.hub.screen(), Screen::Workspace);
+    assert!(desk.root.join(MANIFEST).is_file());
+    assert!(desk.studio.prefs.trusted.is_empty());
+    assert!(desk.studio.stranger().is_some());
+    assert_eq!(desk.studio.status, crate::studio::trust::NOT_SAVED);
+    Ok(())
+}
+
+#[test]
+fn an_adopted_project_with_blockers_is_edited_and_not_run() -> Test {
+    let mut desk = Desk::new()?;
+    desk.review()?;
+    let held = desk.studio.hub.adoption().held().ok_or("no plan")?;
+    assert!(held.plan.blocked());
+    desk.send(HubMsg::TrustAndOpen);
+    drop(desk.studio.update(Message::Add(Kind::Health)));
+    let documents = desk.studio.workspace.documents();
+    assert!(documents.iter().any(|document| document.is_dirty()));
+    // The check Run makes before the engine is started on the project.
+    let refused = builder::admit(&desk.root, &AtomicBool::new(false));
+    let why = refused.err().ok_or("it was admitted")?;
+    assert!(why.contains("actors/player.tscn"), "{why}");
+    Ok(())
+}
+
+#[test]
+fn the_inventory_is_drawn_fifty_rows_at_a_time_from_one_reading() -> Test {
+    let mut desk = Desk::new()?;
+    for at in 0..120 {
+        let name = [&at.to_string(), ".tscn"].concat();
+        fs::write(desk.root.join(name), "[gd_scene format=3]\n")?;
+    }
+    desk.review()?;
+    let held = desk.studio.hub.adoption().held().ok_or("no plan")?;
+    let plan = Arc::clone(&held.plan);
+    let total = plan.rows().len();
+    assert!(total > 100 && total < 150);
+    // Nothing is left that could be read again.
+    fs::remove_dir_all(&desk.root)?;
+    for (page, shown) in [(0, PAGE), (1, PAGE), (2, total - 2 * PAGE), (0, PAGE)] {
+        desk.send(HubMsg::Review(Msg::Page(page)));
+        desk.send(HubMsg::Review(Msg::Report(page == 1)));
+        // The rows, under their count and the buttons of the pages.
+        let drawn: Element<'_, Message> = desk.studio.inventory().into();
+        assert_eq!(Widgets::new(drawn.as_widget()).children.len(), shown + 2);
+        drop(drawn);
+        let held = desk.studio.hub.adoption().held().ok_or("no plan")?;
+        assert!(Arc::ptr_eq(&held.plan, &plan));
+        assert_eq!(held.page, page);
+    }
     Ok(())
 }

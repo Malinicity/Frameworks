@@ -114,6 +114,10 @@ impl Studio {
         if !same && self.resources.busy() {
             return self.entry_refused(root, HELD);
         }
+        // Only what the look already listed: a project without a document to
+        // read was walked and has none.
+        let listed = candidate.documents().len();
+        let listed = (listed > 0 || loaded.is_none()).then_some(listed);
         let integrated = match &loaded {
             Some(loaded) if !folder.admits(&loaded.path) => Err(OUTSIDE),
             Some(loaded) => self.integrate(loaded, Some(&folder)),
@@ -156,6 +160,7 @@ impl Studio {
             Request::OpenManifest { replacing, .. } => replacing.as_deref(),
             _ => None,
         };
+        self.hub.recents.count(&root, listed);
         let noted = self.note_opening(root, replacing);
         let granted = match consent {
             Consent::Trust => self.grant_trust(),

@@ -19,7 +19,11 @@ impl Studio {
         let about = self.palette_about();
         let layer = self.layer();
         let task = self.handle(message);
-        let task = super::selection::beneath(layer, self.layer(), task);
+        if deciding && self.files.dialog.is_none() {
+            // The canvas takes the keyboard after this decision, below.
+            self.files.invoker = None;
+        }
+        let task = self.beneath(layer, task);
         self.follow_declarations();
         if about != self.palette_about() {
             self.seek_palette();
@@ -172,13 +176,7 @@ impl Studio {
                 if self.files.step_focus(reverse) {
                     return Task::none();
                 }
-                return if self.files.dialog.is_some() {
-                    super::selection::within_modal(reverse)
-                } else if reverse {
-                    operation::focus_previous()
-                } else {
-                    operation::focus_next()
-                };
+                return super::selection::step(self.files.dialog.is_some(), reverse);
             }
             Message::FocusSearch => {
                 self.explorer = true;
@@ -260,10 +258,6 @@ impl Studio {
                 let chosen = crate::theme::contrast().toggled();
                 crate::theme::set_contrast(chosen);
                 self.prefs.contrast = chosen;
-                self.status = match chosen {
-                    crate::theme::Contrast::High => "Dark High Contrast on",
-                    crate::theme::Contrast::Standard => "Dark High Contrast off",
-                };
                 // One short line in the state folder; a failure only loses
                 // the preference for the next start.
                 self.store_preferences();

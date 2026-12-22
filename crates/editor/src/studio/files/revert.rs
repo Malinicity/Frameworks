@@ -116,7 +116,7 @@ impl Studio {
         }
         if request.approved != Some(loaded.base) {
             self.status = "Revert to saved";
-            self.files.dialog = Some(Dialog::Revert(Question {
+            self.files.ask(Dialog::Revert(Question {
                 key: request.key,
                 external: bound != Some(loaded.base),
                 candidate: loaded.base,
@@ -145,7 +145,7 @@ impl Studio {
 
     fn refuse_revert(&mut self, message: &'static str, path: &std::path::Path) -> Task<Message> {
         self.status = message;
-        self.files.dialog = Some(Dialog::Notice {
+        self.files.ask(Dialog::Notice {
             title: "The document was not reverted",
             message,
             path: storage::display(path),

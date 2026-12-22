@@ -25,7 +25,7 @@ impl Studio {
         match self.workspace.get(key).map(Document::is_dirty) {
             Some(true) => {
                 let shown = self.bring_forward(key, "Unsaved changes");
-                self.files.dialog = Some(Dialog::Unsaved {
+                self.files.ask(Dialog::Unsaved {
                     key,
                     after: After::Close,
                 });
@@ -121,7 +121,7 @@ impl Studio {
             return Task::none();
         }
         // Ending the process would drop the report that waits to be written.
-        if matches!(self.files.dialog, Some(Dialog::Report(_))) {
+        if self.files.report_waits(None) {
             self.status = "Retry the migration report, or continue without it, before exiting";
             return Task::none();
         }
@@ -169,7 +169,7 @@ impl Studio {
             }
             Some(key) => {
                 let shown = self.bring_forward(key, "Unsaved changes · choose before exiting");
-                self.files.dialog = Some(Dialog::Unsaved {
+                self.files.ask(Dialog::Unsaved {
                     key,
                     after: After::Exit,
                 });

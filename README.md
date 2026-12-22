@@ -99,7 +99,7 @@ cargo run --locked -p editor
 The editor opens on the welcome hub. A Frameworks project is a Godot project with a `<Name>.fwks` manifest beside `project.godot` that names its startup document.
 
 - **New Project** creates a Blank 2D or Blank 3D game in an empty folder.
-- **Open Project** takes a `.fwks` file, **Open Folder** takes the project folder. Recent projects are listed, and can be pinned.
+- **Open Project** takes the project's `.fwks` file, or its `project.godot` when it has no manifest or a broken one. Recent projects are listed, and can be pinned.
 - **Import Godot Project** reviews an engine project and adds a manifest, visual class skeletons and a migration report only after you confirm. Scenes, scripts and settings are not changed.
 - A folder with documents and no manifest is upgraded, and a manifest whose startup document is gone is repaired, each after you confirm.
 - The first time a project from elsewhere is opened, choose **Trust and Open** or **Open in Safe Mode**. Safe Mode reads, edits and saves, and runs nothing until **Trust Project**.

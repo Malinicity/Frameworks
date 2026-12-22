@@ -3,7 +3,9 @@
 use super::check::{kept, lacking_templates, room};
 use super::config::{changes_the_build, conflicting, home};
 use super::disk::free;
-use super::msvc::{Vars, batch, installations, libraries, microsoft_linker, scripted, variables};
+use super::msvc::{
+    Vars, batch, installations, launcher, libraries, microsoft_linker, scripted, variables,
+};
 use super::toolchain::{listed, pinned};
 use super::tools::Tools;
 use super::{CheckReport, Component, Finding, FindingKind, Purpose, Refusal, system};
@@ -340,6 +342,10 @@ fn an_environment_script_that_fails_is_a_lack_of_the_build_tools() {
         return;
     };
     let script = "C:\\no-such-folder\\vcvars64.bat";
+    // The interpreter looks in its own folder first for the programs a script
+    // names, so it never starts in the folder the editor was opened from.
+    let started = launcher(&system, script);
+    assert_eq!(started.get_current_dir(), Some(system.as_path()));
     let outcome = scripted(&system, script, &AtomicBool::new(false));
     let lacks = match outcome {
         Err(Refusal::Lacks(lacks)) => lacks,

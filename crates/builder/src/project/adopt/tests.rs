@@ -233,6 +233,33 @@ fn a_project_is_told_whole_and_left_byte_for_byte() -> Outcome {
 }
 
 #[test]
+fn the_leftovers_are_those_of_the_admission_of_a_project() -> Outcome {
+    let settings = "config_version=5\n\n[editor_plugins]\n\nenabled=PackedStringArray(\"res://addons/tool/plugin.cfg\")\n";
+    let root = project(
+        "leftovers",
+        &[
+            ("project.godot", settings),
+            ("hero.tscn", HERO),
+            ("addons/tool/plugin.cfg", "[plugin]\n"),
+            ("old.scn", "RSRC"),
+        ],
+    )?;
+    let idle = AtomicBool::new(false);
+    let report = AdoptionReport::inspect(&root, &idle)?;
+    assert_eq!(report.leftovers(), legacy::scan(&root, &idle)?);
+    let plugin = report
+        .leftovers()
+        .iter()
+        .find(|held| held.path == "res://addons/tool/plugin.cfg")
+        .ok_or("the plugin is not told")?;
+    assert_eq!(
+        (plugin.line, plugin.why),
+        (0, "an enabled plugin of the Godot editor")
+    );
+    Ok(())
+}
+
+#[test]
 fn what_a_project_does_not_say_is_not_made_up() -> Outcome {
     let settings = "[application]\n\nconfig/features=PackedStringArray(\"4.7\")\nrun/main_scene=\"uid://gone\"\n";
     let root = project("bare", &[("project.godot", settings)])?;

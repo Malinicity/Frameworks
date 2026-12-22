@@ -189,7 +189,7 @@ fn a_name_is_added_to_the_whole_name_or_falls_back() {
     assert_eq!(folder_name(Path::new("C:\\")), "project.fwks");
 }
 
-fn junction(at: &Path, to: &Path) -> Outcome {
+pub(crate) fn junction(at: &Path, to: &Path) -> Outcome {
     let plain = |path: &Path| crate::storage::display(path);
     let made = Command::new("cmd")
         .args(["/C", "mklink", "/J"])

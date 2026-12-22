@@ -4,6 +4,7 @@
 use super::*;
 use crate::storage::tests::Scratch;
 use crate::studio::app::Sources;
+use crate::studio::trust::NOT_SAVED;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
@@ -18,12 +19,16 @@ const SETTINGS: &str = "config_version=5\n\n[application]\n\nconfig/name=\"Game\
 const GONE: &str = "frameworks-project 1\nentry graphs/gone.fwdoc\n";
 
 fn document() -> Result<String, Box<dyn Error>> {
+    numbered(7)
+}
+
+fn numbered(id: u128) -> Result<String, Box<dyn Error>> {
     let graph = NamedGraph {
         id: GraphId::new(0),
         name: "Main".into(),
         data: GraphData::default(),
     };
-    let data = DocumentData::new(DocumentId::new(7), Vec::from([graph]));
+    let data = DocumentData::new(DocumentId::new(id), Vec::from([graph]));
     encode(&data).map_err(|_| "the sample document was refused".into())
 }
 
@@ -138,6 +143,12 @@ fn an_upgrade_writes_only_the_project_file_and_grants_after_it() -> Test {
     assert_eq!(desk.screen(), Screen::Welcome(Step::Upgrade));
     desk.studio.deliver();
     assert_eq!(desk.screen(), Screen::Workspace);
+    // The walk that confirmed the write is what the recent project counts.
+    let rows = desk.studio.hub.recents().rows();
+    assert!(
+        rows.iter()
+            .any(|row| row.details().contains("1 document ·"))
+    );
     let mut after = held(&root)?;
     let manifest = after.remove(&root.join("Old.fwks"));
     assert_eq!(
@@ -315,5 +326,122 @@ fn what_an_unfinished_new_project_leaves_is_told_and_kept() -> Test {
     fs::create_dir(odd.join("scenes"))?;
     desk.ask(&odd);
     assert!(matches!(desk.decision(), Some(Decision::NoProject(_))));
+    Ok(())
+}
+
+#[test]
+fn a_write_that_reports_an_error_over_a_project_file_says_why_and_claims_nothing() -> Test {
+    let text = document()?;
+    let mut desk = Desk::new()?;
+    let files = [
+        ("Game.fwks", "frameworks-project 1\nentry a.fwdoc\n"),
+        ("project.godot", SETTINGS),
+        ("a.fwdoc", text.as_str()),
+    ];
+    let root = desk.folder("Quest", &files)?;
+    // What the fresh look finds after a write whose read-back failed.
+    let found = resolve(
+        Request::OpenFolder(root),
+        &desk.studio.records(),
+        &AtomicBool::new(false),
+    );
+    assert!(matches!(found, Decision::Open(..)));
+    desk.studio.hub.choice.writing = Some((900, None));
+    let outcome = Outcome {
+        decision: found,
+        result: Err(Refusal::Write(String::from("not read back"))),
+    };
+    desk.settled(HubMsg::Choice(Msg::Written(900, Some(Arc::new(outcome)))));
+    assert_eq!(desk.screen(), Screen::Welcome(Step::Home));
+    assert_eq!(desk.studio.status, UNCONFIRMED);
+    assert!(matches!(
+        &desk.studio.files.dialog,
+        Some(Dialog::Notice { path, .. }) if path == "not read back"
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_document_used_lately_is_not_preselected_and_only_the_chosen_one_is_declared() -> Test {
+    let mut desk = Desk::new()?;
+    let root = desk.folder("Old", &[("project.godot", SETTINGS)])?;
+    fs::create_dir(root.join("graphs"))?;
+    for at in 0..12 {
+        let name = ["graphs/", &at.to_string(), ".fwdoc"].concat();
+        fs::write(root.join(name), numbered(at + 1)?)?;
+    }
+    let used = root.join("graphs/7.fwdoc");
+    drop(desk.studio.open_path(&used));
+    desk.studio.deliver();
+    let listed = crate::storage::recent::read(&desk.scratch.file("state").join("recent.txt"));
+    let listed = listed.map_err(|error| error.message())?;
+    assert!(listed.iter().any(|path| same_file(path, &used)));
+    let before = held(&root)?;
+    desk.ask(&root);
+    assert_eq!(desk.studio.hub.choice().chosen(), None);
+    assert_eq!(desk.verified(), None);
+    desk.choose(root.join("graphs/3.fwdoc"));
+    desk.settled(HubMsg::OpenSafe);
+    let mut after = held(&root)?;
+    assert_eq!(
+        after.remove(&root.join("Old.fwks")).as_deref(),
+        Some(&b"frameworks-project 1\nentry graphs/3.fwdoc\n"[..])
+    );
+    assert_eq!(after, before);
+    Ok(())
+}
+
+#[test]
+fn a_cancelled_repair_leaves_the_tree_and_lists_nothing() -> Test {
+    let text = document()?;
+    let mut desk = Desk::new()?;
+    let files = [
+        ("Game.fwks", GONE),
+        ("project.godot", SETTINGS),
+        ("other.fwdoc", text.as_str()),
+    ];
+    let root = desk.folder("Quest", &files)?;
+    let before = held(&root)?;
+    desk.ask(&root);
+    assert_eq!(desk.verified(), Some(true));
+    desk.settled(HubMsg::Cancel);
+    assert_eq!(desk.screen(), Screen::Welcome(Step::Home));
+    assert_eq!(held(&root)?, before);
+    assert!(desk.studio.hub.recents().rows().is_empty());
+    Ok(())
+}
+
+#[test]
+fn an_upgrade_grants_nothing_that_was_not_saved() -> Test {
+    let text = document()?;
+    let mut desk = Desk::new()?;
+    let root = desk.folder("Old", &[("project.godot", SETTINGS), ("a.fwdoc", &text)])?;
+    desk.ask(&root);
+    // The project file is not registered.
+    let found = resolve(
+        Request::OpenFolder(root.clone()),
+        &desk.studio.records(),
+        &AtomicBool::new(false),
+    );
+    desk.studio.hub.choice.writing = Some((900, Some(Consent::Trust)));
+    let outcome = Outcome {
+        decision: found,
+        result: Err(Refusal::Write(String::from("refused"))),
+    };
+    desk.settled(HubMsg::Choice(Msg::Written(900, Some(Arc::new(outcome)))));
+    assert_eq!(desk.screen(), Screen::Welcome(Step::Upgrade));
+    assert!(desk.studio.prefs.trusted.is_empty());
+
+    // It is registered, and the preferences are another program's by then.
+    let preferences = desk.studio.preferences.clone().ok_or("no file")?;
+    fs::create_dir_all(preferences.parent().ok_or("no folder")?)?;
+    fs::write(preferences, "theirs")?;
+    desk.choose(root.join("a.fwdoc"));
+    desk.settled(HubMsg::TrustAndOpen);
+    assert_eq!(desk.screen(), Screen::Workspace);
+    assert!(root.join("Old.fwks").is_file());
+    assert!(desk.studio.prefs.trusted.is_empty());
+    assert!(desk.studio.stranger().is_some());
+    assert_eq!(desk.studio.status, NOT_SAVED);
     Ok(())
 }

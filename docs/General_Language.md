@@ -774,7 +774,7 @@ The approved mockup and the chapters 8 to 10 of the canon govern appearance and 
 A Frameworks project is an engine project with a `<Name>.fwks` manifest beside `project.godot` (canon §12.6). The editor starts on the welcome hub.
 
 - *New Project* asks for a name, a parent folder and Blank 2D or Blank 3D. It writes five files into an absent or empty folder, the manifest last, and never overwrites: `graphs/main.fwdoc` with the class `MainController`, `scenes/main.tscn`, `export_presets.cfg`, `project.godot` and the manifest.
-- *Open Project* takes a manifest and *Open Folder* a folder. Both end in one resolution: the declared document is opened; an engine project with documents and no manifest is offered *Upgrade*; a manifest whose startup document is missing or unfit is offered *Repair*; anything ambiguous is shown with its cause and nothing is chosen for the user.
+- *Open Project* takes a manifest or a `project.godot`; *File > Open Folder* takes a folder. All end in one resolution: the declared document is opened; an engine project with documents and no manifest is offered *Upgrade*; a manifest whose startup document is missing or unfit is offered *Repair*; anything ambiguous is shown with its cause and nothing is chosen for the user.
 - *Import Godot Project* shows a review of an engine project without documents. On confirmation it writes the manifest and, if chosen, a document with class skeletons and `FRAMEWORKS_MIGRATION.md`. It changes no existing file and writes no script.
 - *Set as Startup Document* changes the document the manifest names. Saving documents never writes the manifest.
 - *Close Project* returns to the hub. A project without main scene can be built; Run says what is missing.

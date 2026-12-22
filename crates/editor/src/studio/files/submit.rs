@@ -2,6 +2,7 @@
 
 mod template;
 
+use super::browse::engine_project;
 use super::{Action, Dialog, Purpose};
 use crate::storage::{self, Disk, Expect, Loaded, StoreError};
 use crate::studio::welcome::{self, Request};
@@ -105,6 +106,12 @@ impl Studio {
         }
         match purpose {
             Purpose::SaveTemplate => Task::none(),
+            // The engine project file stands for its folder, which the hub
+            // opens, upgrades or repairs.
+            Purpose::Manifest if engine_project(&path) => match path.parent() {
+                Some(folder) => self.ask_hub(Request::OpenFolder(folder.to_path_buf())),
+                None => self.refuse_choice(StoreError::InvalidPath.message()),
+            },
             Purpose::Manifest | Purpose::Locate => {
                 let replacing = browser.replacing().map(Path::to_path_buf);
                 self.ask_hub(Request::OpenManifest { path, replacing })

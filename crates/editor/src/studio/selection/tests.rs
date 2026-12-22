@@ -119,3 +119,5 @@ fn only_what_is_related_to_the_selection_is_shown_in_full() -> Outcome {
     assert_eq!(studio.related_nodes(), None);
     Ok(())
 }
+
+mod keyboard;

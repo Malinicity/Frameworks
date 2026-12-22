@@ -1,9 +1,13 @@
-//! What the choosers of projects take, and what they ask the hub.
+//! What the choosers of projects take, what they ask the hub, and what an
+//! opening or a recovery leaves as it was.
 
 use super::hub::{
-    SETTINGS, allow, at_home, bare_game, decided, folder, game, hub, open_in, same, screen,
+    SETTINGS, allow, at_home, bare_game, decided, document, folder, game, hub, open_in, same,
+    screen, started,
 };
 use super::*;
+use crate::storage::resource_tools::{Batch, Step as Write, apply};
+use crate::studio::files::recovery::Choice;
 use crate::studio::settings::Field;
 use crate::studio::welcome::{Decision, Msg, Request, Screen, Step};
 
@@ -47,7 +51,14 @@ fn a_project_is_opened_from_its_file_named_in_full() -> Outcome {
     editor.command(F::OpenProject);
     editor.settle();
     enter(&mut editor, "Quest");
-    assert_eq!(listed(&editor), [(true, "graphs"), (false, "Game.fwks")]);
+    assert_eq!(
+        listed(&editor),
+        [
+            (true, "graphs"),
+            (false, "Game.fwks"),
+            (false, "project.godot")
+        ]
+    );
     // No name is completed, and no other file stands for the one asked.
     submit(&mut editor, "Game");
     assert_eq!(refused(&editor), Some("Enter a valid file name."));
@@ -58,6 +69,39 @@ fn a_project_is_opened_from_its_file_named_in_full() -> Outcome {
     assert!(editor.dialog().is_none());
     allow(&mut editor);
     assert!(open_in(&editor, &dir));
+    Ok(())
+}
+
+#[test]
+fn a_folder_without_a_project_file_is_opened_from_its_engine_project() -> Outcome {
+    let scratch = Scratch::new()?;
+    let dir = folder(&scratch, "Plain", &[("project.godot", SETTINGS)])?;
+    let mut editor = at_home(scratch)?;
+    editor.command(F::OpenProject);
+    editor.settle();
+    enter(&mut editor, "Plain");
+    assert_eq!(listed(&editor), [(false, "project.godot")]);
+    submit(&mut editor, "project.godot");
+    assert!(editor.dialog().is_none());
+    assert!(matches!(
+        editor.studio.hub.asked(),
+        Some(Request::OpenFolder(asked)) if same(Some(asked), &dir)
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_project_is_located_by_its_project_file_alone() -> Outcome {
+    let scratch = Scratch::new()?;
+    bare_game(&scratch, "Quest")?;
+    let gone = scratch.file("Gone");
+    let mut editor = at_home(scratch)?;
+    hub(&mut editor, Msg::Locate(Some(gone)));
+    editor.settle();
+    enter(&mut editor, "Quest");
+    assert_eq!(listed(&editor), [(false, "Game.fwks")]);
+    submit(&mut editor, "project.godot");
+    assert_eq!(refused(&editor), Some("Enter a valid file name."));
     Ok(())
 }
 
@@ -169,5 +213,121 @@ fn another_root_from_the_preferences_waits_for_the_project_to_be_closed() -> Out
     editor.act(Action::Discard);
     editor.settle();
     assert!(open_in(&editor, &second));
+    Ok(())
+}
+
+/// Ask for the folder `root` and answer the decision about trusting it.
+fn opened(editor: &mut Editor, root: &std::path::Path) {
+    hub(editor, Msg::Ask(Request::OpenFolder(root.to_path_buf())));
+    editor.settle();
+    allow(editor);
+}
+
+#[test]
+fn a_recovered_draft_takes_the_place_of_reopen_and_keeps_one_tab() -> Outcome {
+    let scratch = Scratch::new()?;
+    let dir = game(&scratch, "Quest")?;
+    let mut editor = at_home(scratch)?;
+    opened(&mut editor, &dir);
+    editor.add();
+    editor.autosave();
+    assert_eq!(editor.drafts(), 1);
+    // The editor dies with its draft behind it.
+    let Editor { studio, scratch } = editor;
+    drop(studio);
+
+    let mut editor = started(scratch, Some(&dir), true, None)?;
+    editor.settle();
+    assert!(matches!(editor.dialog(), Some(Dialog::Recovery(_))));
+    assert_eq!(editor.studio.project_path(), None);
+    editor.act(Action::Recovery(Choice::Recover(0)));
+    editor.settle();
+    // The recovered work comes first: the reopen is over, not run over it.
+    assert_eq!(editor.studio.project_path(), None);
+    opened(&mut editor, &dir);
+    assert!(open_in(&editor, &dir), "{}", editor.studio.status);
+    assert_eq!(editor.documents(), 1);
+    assert!(editor.dirty());
+    assert_eq!(editor.nodes(), 1);
+    Ok(())
+}
+
+#[test]
+fn an_edited_example_and_an_outside_document_survive_opening_a_project() -> Outcome {
+    let scratch = Scratch::new()?;
+    let dir = game(&scratch, "Quest")?;
+    let mut editor = at_home(scratch)?;
+    hub(&mut editor, Msg::Resume);
+    editor.add();
+    let example = (editor.studio.workspace.active.document(), editor.nodes());
+    editor.command(F::New);
+    editor.add();
+    editor.save_as("Out");
+    editor.settle();
+    editor.add();
+    let outside = (editor.studio.workspace.active.document(), editor.nodes());
+    let written = std::fs::read(editor.scratch.file("Out.fwdoc"))?;
+
+    opened(&mut editor, &dir);
+    assert!(open_in(&editor, &dir), "{}", editor.studio.status);
+    assert_eq!(editor.documents(), 3);
+    for (key, nodes) in [example, outside] {
+        let held = editor
+            .studio
+            .workspace
+            .get(key)
+            .ok_or(Failure("replaced"))?;
+        assert!(held.is_dirty());
+        editor.studio.workspace.activate(key);
+        assert_eq!(editor.nodes(), nodes);
+    }
+    assert_eq!(std::fs::read(editor.scratch.file("Out.fwdoc"))?, written);
+    Ok(())
+}
+
+#[test]
+fn a_lost_or_late_recovery_answer_opens_nothing_and_keeps_the_bytes() -> Outcome {
+    let scratch = Scratch::new()?;
+    let dir = game(&scratch, "Quest")?;
+    std::fs::write(dir.join("top.txt"), "before")?;
+    let batch = Batch {
+        files: vec![builder::Replace {
+            path: "top.txt".into(),
+            before: b"before".to_vec(),
+            after: b"after".to_vec(),
+        }],
+        moves: Vec::new(),
+        pairs: Vec::new(),
+    };
+    apply(&scratch.file("state"), &dir, &batch, |step| match step {
+        Write::Cleanup => Err(std::io::Error::other("stopped")),
+        _ => Ok(()),
+    })?;
+    let mut editor = at_home(scratch)?;
+    opened(&mut editor, &dir);
+    hub(&mut editor, Msg::Recover);
+    let work = editor.studio.files.pending.pop_front();
+    let work = work.ok_or(Failure("nothing recovers"))?;
+    editor.act(work.lost);
+    assert!(!editor.studio.hub.busy());
+    assert!(editor.studio.hub.recovery_failure().is_some());
+    assert!(matches!(decided(&editor), Some(Decision::Recover { .. })));
+    // The worker ran after all: what it says now is not taken.
+    editor.act((work.run)());
+    editor.settle();
+    assert!(matches!(decided(&editor), Some(Decision::Recover { .. })));
+    assert_eq!(editor.studio.project_path(), None);
+    assert_eq!(std::fs::read(dir.join("top.txt"))?, b"after");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("graphs/main.fwdoc"))?,
+        document(7)?
+    );
+
+    // Asked again, it settles and the project is what was committed.
+    hub(&mut editor, Msg::Recover);
+    editor.settle();
+    allow(&mut editor);
+    assert!(open_in(&editor, &dir), "{}", editor.studio.status);
+    assert_eq!(std::fs::read(dir.join("top.txt"))?, b"after");
     Ok(())
 }

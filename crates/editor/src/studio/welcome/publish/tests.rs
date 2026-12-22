@@ -1,5 +1,6 @@
 use super::*;
 use crate::storage::Disk;
+use crate::storage::manifest::tests::junction;
 use crate::storage::tests::Scratch;
 use crate::storage::{Held, resolve};
 use crate::studio::welcome::templates::{self, ProjectTemplate};
@@ -230,5 +231,29 @@ fn a_project_with_content_admits_its_real_folder_and_is_never_sole() -> Outcome 
         fs::read_to_string(root.join("project.godot"))?,
         "config_version=5\n"
     );
+    Ok(())
+}
+
+#[test]
+fn a_junction_in_the_way_is_refused_and_nothing_goes_through_it() -> Outcome {
+    let scratch = Scratch::new()?;
+    let outside = Scratch::new()?;
+    let plan = planned(&scratch)?;
+    // In the place of the whole project.
+    junction(&plan.root, outside.path())?;
+    let report = run(&Faulty::default(), &plan, None);
+    assert!(report.stopped.is_some() && report.published.is_empty());
+    let target = templates::target("Quest", Some(scratch.path()), &[]);
+    assert!(matches!(target, Err(templates::Problem::NotFolder)));
+    fs::remove_dir(&plan.root)?;
+
+    // In the place of a folder inside it, after the plan was made.
+    fs::create_dir(&plan.root)?;
+    let plan = planned(&scratch)?;
+    junction(&plan.root.join("graphs"), outside.path())?;
+    let report = run(&Faulty::default(), &plan, None);
+    assert!(report.stopped.is_some() && report.published.is_empty());
+    assert_eq!(fs::read_dir(outside.path())?.count(), 0);
+    assert!(!plan.root.join("Quest.fwks").exists());
     Ok(())
 }

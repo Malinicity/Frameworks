@@ -135,6 +135,8 @@ pub struct Files {
     discarded: Vec<u64>,
     /// The dialog button the keyboard has reached, if any.
     focused: Option<Control>,
+    /// The control that gets the keyboard back when what covers it is closed.
+    pub(super) invoker: Option<crate::studio::selection::Invoker>,
     /// An exit is waiting for draft work to finish.
     exiting: bool,
     drafts: recovery::Drafts,
@@ -160,6 +162,7 @@ struct Work {
 impl Files {
     /// Put a decision in front of the user, with no button chosen yet.
     pub(super) fn ask(&mut self, dialog: Dialog) {
+        self.keep_report();
         self.dialog = Some(dialog);
         self.focused = None;
     }
@@ -182,6 +185,7 @@ impl Files {
             unfinished: Unfinished::default(),
             discarded: Vec::new(),
             focused: None,
+            invoker: None,
             exiting: false,
             notices: set::Notices::default(),
             recents: recent::Recents::new(drafts.as_deref()),
@@ -261,6 +265,7 @@ impl Studio {
     pub(super) fn file_action(&mut self, action: Action) -> Task<Message> {
         let before = self.files.dialog.as_ref().map(std::mem::discriminant);
         let task = self.dispatch(action);
+        self.mark_first_graph();
         self.files.next_notice();
         // What a start asked for waits until nothing else is being decided.
         let task = Task::batch([task, self.start_up()]);

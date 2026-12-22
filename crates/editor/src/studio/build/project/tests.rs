@@ -1,4 +1,5 @@
 use super::Folder;
+use crate::storage::manifest;
 use crate::storage::tests::Scratch;
 use crate::studio::build::{Level, Msg, Next};
 use crate::studio::declare::{Act, NewSymbol};
@@ -146,6 +147,42 @@ fn a_file_changed_during_a_build_is_noticed_before_it_is_published() -> Outcome 
     assert!(folder.unchanged(&open, source.closed(), &never)?);
     save(&part(4, "Fourth")?, &held.file("Fourth.fwdoc"))?;
     assert!(!folder.unchanged(&open, source.closed(), &never)?);
+    Ok(())
+}
+
+/// The project file says only which document opens: naming another one leaves
+/// the program, every class of it and the start of the game as they were.
+#[test]
+fn another_startup_document_leaves_the_program_and_the_start_of_the_game() -> Outcome {
+    let held = Scratch::new()?;
+    let settings = "config_version=5\n\n[application]\nrun/main_scene=\"res://main.tscn\"\n";
+    fs::write(held.file("project.godot"), settings)?;
+    let start = |entry: &str| -> Outcome {
+        let bytes = manifest::encode(Some(Path::new(entry))).map_err(|why| why.message())?;
+        fs::write(held.file("game.fwks"), bytes)?;
+        Ok(())
+    };
+    start("Second.fwdoc")?;
+    let mut studio = project(&held)?;
+    assert_eq!(compiled(&mut studio)?, [1, 2, 3]);
+    let made = studio.build.generated.clone().ok_or("nothing made")?;
+    for class in ["First", "Second", "Third"] {
+        assert!(
+            made.files.iter().any(|file| file.text.contains(class)),
+            "{class}"
+        );
+    }
+    let source = studio.build.compiled.clone().ok_or("nothing compiled")?;
+    let folder = source.folder().ok_or("not a project")?.clone();
+    let open = [crate::storage::resolve(&held.file("First.fwdoc")).map_err(|e| e.message())?];
+
+    start("Third.fwdoc")?;
+    assert_eq!(studio.build_label(), "Compiled");
+    assert!(folder.unchanged(&open, source.closed(), &AtomicBool::new(false))?);
+    assert_eq!(compiled(&mut studio)?, [1, 2, 3]);
+    let again = studio.build.generated.as_ref().ok_or("nothing made")?;
+    assert_eq!(again.files, made.files);
+    assert_eq!(fs::read_to_string(held.file("project.godot"))?, settings);
     Ok(())
 }
 

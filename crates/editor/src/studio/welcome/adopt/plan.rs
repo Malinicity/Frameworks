@@ -343,7 +343,7 @@ fn warnings(read: &AdoptionReport, catalog: bool) -> Vec<String> {
     }
     if !catalog {
         warnings.push(String::from(
-            "No compatible Godot 4.8 catalog is stored, so no class skeletons are offered. Adopt without them, or go Back, prepare the catalog from New Project and import again.",
+            "No compatible Godot 4.8 catalog is stored, so no class skeletons are offered. Adopt without them, or prepare the catalog from Home and inspect the project again.",
         ));
     }
     warnings.push(String::from(

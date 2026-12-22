@@ -5,6 +5,7 @@ use super::save::Flight;
 use super::{Action, After, Dialog};
 use crate::storage::journal::{self, Change, Recovered, SetResult};
 use crate::storage::{self, Disk, StoreError};
+use crate::studio::build::project::same_file;
 use crate::studio::workspace::{Binding, Document, Version};
 use crate::studio::{Message, Studio};
 use iced::Task;
@@ -60,6 +61,41 @@ impl super::Files {
     /// Ask `dialog` once nothing else is being asked, for work outside the files.
     pub(in crate::studio) fn notice(&mut self, dialog: Dialog) {
         self.notices.add(dialog);
+    }
+
+    /// Whether a migration report still waits to be written, of the project at
+    /// `left` or of any. One queued behind another decision is put in front, so
+    /// that leaving cannot drop it unseen.
+    pub(super) fn report_waits(&mut self, left: Option<&Path>) -> bool {
+        let waits = |held: &Dialog| match held {
+            Dialog::Report(pending) => left.is_none_or(|root| same_file(pending.root(), root)),
+            _ => false,
+        };
+        if self.dialog.as_ref().is_some_and(waits) {
+            return true;
+        }
+        let at = self.notices.0.iter().position(waits);
+        let Some(report) = at.and_then(|at| self.notices.0.remove(at)) else {
+            return false;
+        };
+        // Another notice comes back after it; any other dialog is asked anew.
+        if let Some(shown @ (Dialog::Notice { .. } | Dialog::Unproven { .. })) = self.dialog.take()
+        {
+            self.notices.0.push_front(shown);
+        }
+        self.ask(report);
+        true
+    }
+
+    /// A report in front goes back to wait before another decision takes its
+    /// place, so that it is not dropped unseen.
+    pub(super) fn keep_report(&mut self) {
+        let report = self
+            .dialog
+            .take_if(|held| matches!(held, Dialog::Report(_)));
+        if let Some(report) = report {
+            self.notices.0.push_front(report);
+        }
     }
 
     /// Show the next waiting notice, if nothing else is being asked.

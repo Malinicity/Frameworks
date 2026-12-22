@@ -1,12 +1,15 @@
 mod dialog;
 mod footer;
 pub(super) mod panels;
+mod parked;
 mod safe;
 mod tabs;
+#[cfg(test)]
+mod tests;
 mod workspace;
 mod zoom;
 
-use super::welcome::Screen;
+use super::welcome::{Screen, Shown, Step};
 use super::{Menu, Message, Studio, keys};
 use crate::access::{button, reachable};
 use crate::graph::CameraAction;
@@ -143,16 +146,26 @@ impl Studio {
     /// The body of the screen in front, with any dialog over it. A dialog is
     /// drawn over the hub as over the Workspace.
     pub(super) fn view(&self) -> Element<'_, Message> {
-        let window = match self.hub.screen() {
-            Screen::Welcome(step) => self.hub_view(step),
-            Screen::Workspace => self.editor_window(),
+        let screen = self.hub.screen();
+        let hub = matches!(screen, Screen::Welcome(_));
+        let home =
+            screen == Screen::Welcome(Step::Home) && matches!(self.hub.shown(), Shown::Nothing);
+        // One slot each, so that what is out of sight keeps its state. An
+        // empty slot is not `void`, or the stack would leave it out.
+        let window = parked::kept(self.editor_window(), !hub);
+        let front = match hub {
+            true => parked::kept(self.home_view(), home),
+            false => space().into(),
         };
-        // The second slot is stable so opening a dialog keeps the canvas state.
+        let step = match screen {
+            Screen::Welcome(step) if !home => self.step_view(step),
+            _ => space().into(),
+        };
         let dialog = match reachable(|| self.dialog()) {
             Some(dialog) => Element::from(container(dialog).id(keys::MODAL_ID)),
-            None => space::horizontal().height(0).into(),
+            None => space().into(),
         };
-        iced::widget::stack![window, dialog].into()
+        iced::widget::stack![window, front, step, dialog].into()
     }
 
     /// The Workspace under its title bar, with whatever floats over it.

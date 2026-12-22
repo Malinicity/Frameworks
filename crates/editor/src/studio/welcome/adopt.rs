@@ -31,6 +31,7 @@ const STAGING: &str = "A temporary file could not be removed from the folder";
 const NOTHING: &str = "Nothing was written";
 const MOVED_ON: &str = "The folder changed after it was reviewed · nothing was written";
 const UNKNOWN: &str = "What was written is not known · Retry looks at the folder";
+const APPEARED: &str = "A document appeared after the review, so nothing was adopted or written. Upgrade the project with it.";
 const CANCELLED: &str = "The inspection was cancelled";
 const LOST: &str = "The worker that was looking at the project was lost";
 
@@ -320,7 +321,12 @@ impl Studio {
             self.hub.shown = Shown::Decided(Box::new(decision));
             return Task::none();
         }
-        self.decided(None, decision)
+        let appeared = matches!(decision, Decision::Upgrade(_));
+        let task = self.decided(None, decision);
+        if appeared {
+            self.hub.explain_choice(APPEARED);
+        }
+        task
     }
 
     fn enter_adopted(&mut self, consent: Option<Consent>, adopted: Adopted) -> Task<Message> {
@@ -330,6 +336,8 @@ impl Studio {
             staging_left,
         } = adopted;
         self.hub.adoption.forget();
+        // Entering says more when it has to, such as a grant that was not saved.
+        self.status = ADOPTED;
         let task = match (decision, consent) {
             (Decision::Open(candidate, loaded), Some(consent)) => {
                 self.hub.asked = Some(candidate.request().clone());
@@ -346,7 +354,6 @@ impl Studio {
                 self.decided(None, decision)
             }
         };
-        self.status = ADOPTED;
         if staging_left {
             self.status = STAGING;
         }

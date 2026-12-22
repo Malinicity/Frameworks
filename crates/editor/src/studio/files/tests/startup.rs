@@ -3,6 +3,7 @@
 
 use super::hub::{SETTINGS, allow, at_home, bare_game, document, folder, game, hub, screen};
 use super::*;
+use crate::studio::files::startup::answer;
 use crate::studio::welcome::{Decision, Msg, Request, Screen, Shown, Step};
 use std::path::{Path, PathBuf};
 
@@ -141,10 +142,25 @@ fn the_first_graph_is_announced_and_then_offered() -> Outcome {
     let mut editor = entered(at_home(scratch)?, &root);
     editor.command(F::New);
     editor.command(F::Save);
-    assert!(matches!(
-        editor.dialog(),
-        Some(Dialog::Browse(browser)) if browser.first_graph()
-    ));
+    let said = |editor: &Editor| {
+        matches!(
+            editor.dialog(),
+            Some(Dialog::Browse(browser)) if browser.first_graph()
+        )
+    };
+    assert!(said(&editor));
+    // A place outside the project proposes nothing.
+    let go = |editor: &mut Editor, folder: &Path| {
+        editor.settle();
+        editor.act(Action::Location(folder.display().to_string()));
+        editor.act(Action::Go);
+        editor.settle();
+    };
+    let outside = editor.scratch.path().to_path_buf();
+    go(&mut editor, &outside);
+    assert!(!said(&editor));
+    go(&mut editor, &root);
+    assert!(said(&editor));
     named(&mut editor, "main");
     editor.settle();
     assert_eq!(proposed(&editor), Some((None, PathBuf::from("main.fwdoc"))));
@@ -189,5 +205,42 @@ fn a_save_that_goes_on_to_close_asks_nothing_and_the_repair_stays_on_disk() -> O
         editor.studio.hub.shown(),
         Shown::Decided(decision) if matches!(**decision, Decision::Repair(..))
     ));
+    Ok(())
+}
+
+#[test]
+fn a_write_that_cannot_be_told_apart_from_a_done_one_claims_nothing() -> Outcome {
+    let scratch = Scratch::new()?;
+    let root = game(&scratch, "Quest")?;
+    let manifest = root.join("Game.fwks");
+    let mut editor = entered(at_home(scratch)?, &root);
+    editor.command(F::SaveAs);
+    named(&mut editor, "other");
+    editor.settle();
+    let order = match editor.dialog() {
+        Some(Dialog::Startup(order)) => (**order).clone(),
+        _ => return Err(Box::new(Failure("no offer"))),
+    };
+    let unsure = "What was written is not known · check the project file";
+
+    // The worker dies: it may or may not have replaced the file.
+    editor.act(Action::Confirm);
+    editor.lose();
+    assert_eq!(editor.studio.status, unsure);
+    editor.act(Action::Cancel);
+
+    // An error over a file that still holds what it did is a refusal.
+    let failed = || Err(String::from("not read back"));
+    editor.act(Action::Startup(answer(&order, failed())));
+    assert_eq!(editor.studio.status, "The startup document was not changed");
+    editor.act(Action::Cancel);
+
+    // The same error over a file that names the new document is not.
+    fs::write(
+        &manifest,
+        "frameworks-project 1\nentry graphs/other.fwdoc\n",
+    )?;
+    editor.act(Action::Startup(answer(&order, failed())));
+    assert_eq!(editor.studio.status, unsure);
     Ok(())
 }

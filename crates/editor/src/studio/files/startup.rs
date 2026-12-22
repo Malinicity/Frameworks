@@ -2,8 +2,8 @@
 //! put a document somewhere new, and confirmed before the one project file is
 //! replaced. Nothing else ever writes it.
 
-use super::{Action, After, Dialog};
-use crate::storage::Base;
+use super::{Action, After, Dialog, Purpose};
+use crate::storage::{self, Base};
 use crate::studio::build::project::same_file;
 use crate::studio::welcome::Screen;
 use crate::studio::welcome::entry::{self, Order};
@@ -31,6 +31,25 @@ pub enum Msg {
     Proposed(Option<bool>, Result<Option<Order>, String>),
     /// Whether a temporary file was left, or why nothing changed.
     Written(Result<bool, String>),
+    /// The project file may or may not have been replaced: what is known.
+    Unconfirmed(String),
+}
+
+/// What a write came to. One that reports an error claims that nothing changed
+/// only while the project file on disk still shows it.
+pub(super) fn answer(order: &Order, result: Result<bool, String>) -> Msg {
+    let why = match result {
+        Ok(staging) => return Msg::Written(Ok(staging)),
+        Err(why) => why,
+    };
+    let held = entry::sole(order.root());
+    let untouched = held.is_ok_and(|held| held.entry() != Some(order.entry()));
+    let why = [why, entry::standing(order.root())].join("\n");
+    if untouched {
+        Msg::Written(Err(why))
+    } else {
+        Msg::Unconfirmed(why)
+    }
 }
 
 impl Studio {
@@ -40,6 +59,26 @@ impl Studio {
         let folder = self.project_folder();
         let graphless = self.hub.graphless();
         folder.is_some_and(|folder| graphless.is_some_and(|root| folder.is_at(root)))
+    }
+
+    /// Say in an open save chooser that the graph would be proposed, only while
+    /// the path it names is one the project takes.
+    pub(super) fn mark_first_graph(&mut self) {
+        let Some(Dialog::Browse(browser)) = &self.files.dialog else {
+            return;
+        };
+        if !matches!(browser.purpose(), Purpose::Save { .. }) {
+            return;
+        }
+        let named = self.graphless().then(|| browser.target().ok()).flatten();
+        let said = named.is_some_and(|path| {
+            let path = storage::resolve(&path).ok();
+            let folder = self.project_folder();
+            folder.is_some_and(|folder| path.is_some_and(|path| folder.admits(&path)))
+        });
+        if let Some(Dialog::Browse(browser)) = &mut self.files.dialog {
+            browser.say_first_graph(said);
+        }
     }
 
     /// The file of document `key`, when it holds all there is of it.
@@ -125,6 +164,7 @@ impl Studio {
                 self.status = if staging { STAGING } else { SET };
             }
             Msg::Written(Err(why)) => self.startup_refused(why),
+            Msg::Unconfirmed(why) => self.startup_told(UNKNOWN, why),
         }
         Task::none()
     }
@@ -149,9 +189,14 @@ impl Studio {
     }
 
     fn startup_refused(&mut self, why: String) {
-        self.status = UNCHANGED;
+        self.startup_told(UNCHANGED, why);
+    }
+
+    /// Say what came of a change that is not in place, or is not known to be.
+    fn startup_told(&mut self, title: &'static str, why: String) {
+        self.status = title;
         self.files.notices.add(Dialog::Notice {
-            title: UNCHANGED,
+            title,
             message: "Check the project file and ask again.",
             path: why,
         });
@@ -167,11 +212,9 @@ impl Studio {
         }
         self.status = WRITING;
         let records = self.records();
-        let lost = Action::Startup(Msg::Written(Err(String::from(UNKNOWN))));
-        self.background(lost, move || {
-            let written = entry::commit(&order, &records)
-                .map_err(|why| [why, entry::standing(order.root())].join("\n"));
-            Action::Startup(Msg::Written(written))
+        let lost = Msg::Unconfirmed(storage::display(&order.manifest_path()));
+        self.background(Action::Startup(lost), move || {
+            Action::Startup(answer(&order, entry::commit(&order, &records)))
         })
     }
 

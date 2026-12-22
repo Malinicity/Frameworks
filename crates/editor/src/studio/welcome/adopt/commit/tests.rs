@@ -13,15 +13,20 @@ use std::io;
 
 type Test = Result<(), Box<dyn Error>>;
 
-/// The disk, with one name refused or taken by someone else first.
+/// The disk, with one name refused, taken by someone else first, or never
+/// read back.
 #[derive(Default)]
 struct Faulty {
     refuse: Option<&'static str>,
     intrude: Option<&'static str>,
+    mute: Option<&'static str>,
 }
 
 impl Fs for Faulty {
     fn read(&self, path: &Path, limit: usize) -> io::Result<Vec<u8>> {
+        if self.mute.is_some_and(|end| path.ends_with(end)) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
         Disk.read(path, limit)
     }
 
@@ -79,7 +84,7 @@ fn a_publication_cut_after_the_document_is_left_to_an_upgrade() -> Test {
     let order = order(&mut desk)?;
     let cut = Faulty {
         refuse: Some("Game.fwks"),
-        intrude: None,
+        ..Faulty::default()
     };
     let Outcome::Stopped(stopped) = adopt(&cut, &order) else {
         return Err("it did not stop".into());
@@ -104,8 +109,8 @@ fn a_document_another_wrote_first_is_left_as_it_is() -> Test {
     let mut desk = Desk::new()?;
     let order = order(&mut desk)?;
     let beaten = Faulty {
-        refuse: None,
         intrude: Some(DOCUMENT),
+        ..Faulty::default()
     };
     let Outcome::Stopped(stopped) = adopt(&beaten, &order) else {
         return Err("it did not stop".into());
@@ -123,7 +128,7 @@ fn a_report_that_fails_waits_for_its_retry_and_holds_the_exit() -> Test {
     let order = order(&mut desk)?;
     let full = Faulty {
         refuse: Some(REPORT),
-        intrude: None,
+        ..Faulty::default()
     };
     let outcome = adopt(&full, &order);
     assert!(desk.root.join("Game.fwks").is_file());
@@ -152,10 +157,53 @@ fn a_report_that_fails_waits_for_its_retry_and_holds_the_exit() -> Test {
     assert_eq!(tree(&desk.root)?.len(), written.len() + 1);
 
     // Another report is never touched, nor one written over a changed project.
+    fs::write(desk.root.join(REPORT), "mine")?;
     assert!(write_report(&Disk, &pending).is_err());
+    assert_eq!(fs::read(desk.root.join(REPORT))?, b"mine");
     fs::remove_file(desk.root.join(REPORT))?;
     fs::write(desk.root.join("Game.fwks"), "frameworks-project 1\n")?;
     assert_eq!(write_report(&Disk, &pending), Err(String::from(UNLIKE)));
     assert!(!desk.root.join(REPORT).exists());
+    Ok(())
+}
+
+#[test]
+fn a_report_that_was_written_but_not_read_back_is_done_on_its_retry() -> Test {
+    let mut desk = Desk::new()?;
+    let order = order(&mut desk)?;
+    let mute = Faulty {
+        mute: Some(REPORT),
+        ..Faulty::default()
+    };
+    let Outcome::Adopted(adopted) = adopt(&mute, &order) else {
+        return Err("it did not adopt".into());
+    };
+    let pending = adopted.pending.ok_or("the report was confirmed")?;
+    let written = tree(&desk.root)?;
+    assert_eq!(write_report(&Disk, &pending), Ok(false));
+    assert_eq!(tree(&desk.root)?, written);
+    Ok(())
+}
+
+#[test]
+fn a_registration_that_fails_grants_nothing() -> Test {
+    let mut desk = Desk::new()?;
+    let order = order(&mut desk)?;
+    let cut = Faulty {
+        refuse: Some("Game.fwks"),
+        ..Faulty::default()
+    };
+    let outcome = adopt(&cut, &order);
+    desk.studio.hub.adoption.writing = Some((900, Some(Consent::Trust)));
+    desk.send(HubMsg::Review(super::super::Msg::Written(
+        900,
+        Some(Arc::new(outcome)),
+    )));
+    assert_eq!(desk.studio.hub.screen(), Screen::Welcome(Step::Review));
+    assert!(desk.studio.prefs.trusted.is_empty());
+    assert!(!crate::studio::trust::kept(
+        desk.studio.preferences.as_deref(),
+        &desk.root
+    ));
     Ok(())
 }

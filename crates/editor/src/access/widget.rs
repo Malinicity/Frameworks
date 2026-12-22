@@ -280,6 +280,9 @@ pub fn check<'a>(
     toggle: Option<Message>,
     control: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
+    // Iced gives a checkbox no focus: within `reachable` it is reached and
+    // pressed as a button is.
+    let control = super::reach::wrap(control.into(), toggle.clone());
     marked(Meaning::Check(name, checked, toggle), control)
 }
 

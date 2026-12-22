@@ -219,7 +219,7 @@ impl Studio {
             acknowledged: false,
         };
         review.weigh();
-        self.files.dialog = Some(Dialog::Merge(review));
+        self.files.ask(Dialog::Merge(review));
         Task::none()
     }
 
@@ -349,7 +349,7 @@ impl Studio {
 
     fn refuse_merge(&mut self, message: &'static str, path: &std::path::Path) -> Task<Message> {
         self.status = message;
-        self.files.dialog = Some(Dialog::Notice {
+        self.files.ask(Dialog::Notice {
             title: "Nothing was merged",
             message,
             path: storage::display(path),
