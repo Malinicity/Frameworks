@@ -21,6 +21,7 @@ mod operations;
 mod projects;
 mod sets;
 mod spread;
+mod startup;
 mod tables;
 mod templates;
 mod unknown;

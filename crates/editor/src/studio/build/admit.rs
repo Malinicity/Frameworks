@@ -1,6 +1,7 @@
 //! Taking a request: everything it depends on is resolved and copied here, once.
 
 use super::compile::{Asked, Open};
+use super::destined::Destined;
 use super::request::{Destination, Request, Settings};
 use super::timing::Timed;
 use super::worker::{self, Native};
@@ -179,11 +180,15 @@ impl Studio {
         let cancel = Arc::new(AtomicBool::new(false));
         // A native build of the project in use asks again where it runs.
         let warrant = native.as_ref().and_then(|_| self.warrant());
+        // What installs into the project or runs it has to be its documents.
+        let destined = settings.as_ref();
+        let destined = destined.and_then(|held| Destined::of(&held.destination, &source));
         let work = Work {
             token,
             asked,
             native,
             warrant,
+            destined,
             cancel: Arc::clone(&cancel),
         };
         self.build.job = Some(Job {

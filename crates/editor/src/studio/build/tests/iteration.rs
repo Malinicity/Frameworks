@@ -107,7 +107,7 @@ impl Bench {
         studio.build.store = Some(state.join("build"));
         studio.build.timings = Timings(Some(state.join("timings.tsv")));
         studio.prefs.engine = Some(engine.to_path_buf());
-        studio.choose_project(Some(game));
+        studio.choose_project(Some(game.clone()));
         studio.allow_project()?;
         let key = studio
             .workspace
@@ -115,6 +115,8 @@ impl Bench {
             .map_err(|error| error.message())?;
         let tab = studio.workspace.tab(key, fixture.graph.number());
         studio.workspace.open(tab);
+        // Only a document of the project is built into it.
+        super::housed(&mut studio, &game)?;
         if release {
             drop(studio.update(Message::Build(Msg::Profile)));
         }

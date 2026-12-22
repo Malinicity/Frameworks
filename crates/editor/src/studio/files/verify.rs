@@ -85,13 +85,15 @@ impl Studio {
         match result {
             Ok(Expect::Matches(found)) if found == binding.base => {
                 let noted = binding.path.clone();
+                let previous = document.path().map(std::path::Path::to_path_buf);
                 document.written(&version, binding);
                 self.status = if document.is_dirty() {
                     "Saved · newer edits are not saved yet"
                 } else {
                     "Saved"
                 };
-                Task::batch([self.note_recent(&noted), self.settle_draft(key)])
+                let offered = self.suggest_startup(key, previous.as_deref(), After::Stay);
+                Task::batch([self.note_recent(&noted), self.settle_draft(key), offered])
             }
             Ok(observed) => {
                 self.files.dialog = Some(Dialog::Conflict {

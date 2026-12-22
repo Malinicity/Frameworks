@@ -1,6 +1,7 @@
 //! What a request to open a project means. There is one resolution, it runs on
 //! a worker, it only reads, and it answers with one decision for what it finds.
 
+use super::templates::OUTPUTS;
 use super::{Candidate, Request};
 use crate::storage::manifest;
 use crate::storage::{self, Disk, Loaded, StoreError, journal, resource_tools};
@@ -112,6 +113,9 @@ pub enum Decision {
     Review(Candidate),
     /// Documents in a folder that is no project: each is opened on its own.
     Documents(Candidate),
+    /// Only what a new project that was not finished leaves. It says nothing
+    /// about who made it.
+    Partial(Candidate),
     /// A folder with no project and no documents.
     NoProject(PathBuf),
     /// The file asked for is not the manifest of its folder. No other is taken.
@@ -356,6 +360,39 @@ fn native(
     })
 }
 
+/// Whether the folder holds nothing but what a new project leaves before its
+/// engine settings: its folders, then its files in the order they are written.
+fn unfinished(root: &Path) -> std::io::Result<bool> {
+    // What a publication that was cut may leave behind.
+    let staged = |name: &str| name.starts_with('.') && name.ends_with(".tmp");
+    let written = || OUTPUTS.iter().copied().filter(|output| *output != SETTINGS);
+    let mut folders = Vec::new();
+    let mut files = Vec::new();
+    let mut open = Vec::from([(root.to_path_buf(), String::new())]);
+    while let Some((folder, prefix)) = open.pop() {
+        for entry in std::fs::read_dir(folder)? {
+            let entry = entry?;
+            let kind = entry.file_type()?;
+            let name = [&prefix, &*entry.file_name().to_string_lossy()].concat();
+            let leads = [&name, "/"].concat();
+            if kind.is_dir() && written().any(|output| output.starts_with(&leads)) {
+                open.push((entry.path(), leads));
+                folders.push(name);
+            } else if kind.is_file() && written().any(|output| output == name) {
+                files.push(name);
+            } else if !staged(entry.file_name().to_string_lossy().as_ref()) {
+                return Ok(false);
+            }
+        }
+    }
+    // Both folders are made before the first file, and `graphs` first.
+    let made = |wanted: &str| folders.iter().any(|held| held == wanted);
+    let in_order = written()
+        .skip_while(|output| files.iter().any(|held| held == output))
+        .all(|output| files.iter().all(|held| held != output));
+    Ok(made("graphs") && in_order && (files.is_empty() || made("scenes")))
+}
+
 /// A folder without a manifest.
 fn foreign(
     folder: &Folder,
@@ -364,6 +401,10 @@ fn foreign(
 ) -> Result<Decision, Stop> {
     let engine = settings(folder.path()).map_err(Decision::Rejected)?;
     candidate.documents = walk(folder, cancel)?;
+    let unreadable = |error| rejected(folder.path(), Cause::File(storage::classify(&error)));
+    if !engine && unfinished(folder.path()).map_err(unreadable)? {
+        return Ok(Decision::Partial(candidate));
+    }
     Ok(match (engine, candidate.documents.is_empty()) {
         (true, false) => Decision::Upgrade(candidate),
         (true, true) => Decision::Review(candidate),

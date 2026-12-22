@@ -2,7 +2,7 @@
 
 use super::{Candidate, Decided, Request, Screen, Shown, Step};
 use crate::storage::{Loaded, StoreError};
-use crate::studio::build::project::Folder;
+use crate::studio::build::project::{Folder, same_file};
 use crate::studio::files::{After, Dialog, NO_FIELD_ID};
 use crate::studio::settings::HELD;
 use crate::studio::trust::{Consent, SAFE_MODE};
@@ -41,12 +41,7 @@ impl Studio {
         if let Some(consent) = chosen {
             return self.enter_project(candidate, loaded, consent);
         }
-        let folder = Folder::of(candidate.root());
-        let remembered = folder.is_some_and(|folder| {
-            let mut trusted = self.prefs.trusted.iter();
-            trusted.any(|held| folder.is_at(held))
-        });
-        if candidate.granted && remembered {
+        if self.allowed(&candidate) {
             self.enter_project(candidate, loaded, Consent::Granted)
         } else if matches!(candidate.request(), Request::Reopen(_)) {
             self.enter_project(candidate, loaded, Consent::Safe)
@@ -58,9 +53,24 @@ impl Studio {
         }
     }
 
+    /// Whether both the grant a worker read and the one in memory allow the
+    /// root. Reads no disk, for the view.
+    pub(super) fn allowed(&self, candidate: &Candidate) -> bool {
+        let mut trusted = self.prefs.trusted.iter();
+        candidate.granted && trusted.any(|held| same_file(held, candidate.root()))
+    }
+
     /// Look again with the decision made: what was decided about is entered
     /// only if it is still what is there.
     pub(super) fn decide(&mut self, consent: Consent) -> Task<Message> {
+        // The same buttons of an Upgrade or an adoption also confirm what it
+        // writes.
+        if self.hub.screen == Screen::Welcome(Step::Upgrade) {
+            return self.confirm_choice(Some(consent));
+        }
+        if self.hub.screen == Screen::Welcome(Step::Review) {
+            return self.confirm_adoption(Some(consent));
+        }
         if self.hub.screen != Screen::Welcome(Step::Trust) {
             return Task::none();
         }
@@ -116,12 +126,18 @@ impl Studio {
                 return self.entry_refused(path, why);
             }
         };
+        if let Some(loaded) = &loaded {
+            self.show_body(loaded.document.id);
+        }
         let unkept = if same {
             None
         } else {
             self.choose_project(Some(root.clone()))
         };
         self.files.set_folder(root.clone());
+        let declared = candidate.manifest();
+        let graphless = declared.is_some_and(|held| held.entry().is_none());
+        self.hub.graphless = graphless.then(|| root.clone());
         self.hub.show_workspace();
         // The access of this session is settled before anything can act on it.
         self.withhold(consent != Consent::Granted);

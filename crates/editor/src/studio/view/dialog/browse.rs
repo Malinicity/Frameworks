@@ -86,6 +86,10 @@ pub(super) fn browse(browser: &Browser) -> Element<'_, Message> {
         ),
     ]
     .spacing(10);
+    if browser.first_graph() {
+        let told = "This project names no startup document. A graph saved inside it is then proposed as one.";
+        body = body.push(text(told).size(12).color(theme::colors().accent));
+    }
     let (more, unreadable) = browser.omitted();
     if more > 0 {
         let note = row![

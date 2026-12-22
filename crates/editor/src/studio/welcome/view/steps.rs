@@ -5,7 +5,7 @@ use super::{hub, muted, press, primary};
 use crate::storage;
 use crate::studio::trust::WARNING;
 use crate::studio::welcome::enter::TRUST_ID;
-use crate::studio::welcome::{Candidate, Decision, Interrupted, Msg, Shown};
+use crate::studio::welcome::{Candidate, Decision, Interrupted, Msg, Request, Shown};
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{Column, column, container, row, scrollable, text};
@@ -149,13 +149,14 @@ impl Studio {
                 page("Project file not found", body)
             }
             Decision::Documents(candidate) => documents(candidate),
+            Decision::Partial(candidate) => incomplete_folder(candidate),
+            // Only an import, or a write that failed, leaves these to be said.
+            Decision::Open(candidate, _) | Decision::Bare(candidate) => native(candidate.root()),
             Decision::Recover { root, left } => self.recovery_page(root, *left),
             // Said at Home by a reopen: going on looks again as a request.
             Decision::Upgrade(candidate) | Decision::Review(candidate) => go_on(candidate.root()),
             Decision::Repair(candidate, _) => go_on(candidate.root()),
-            Decision::Open(..) | Decision::Bare(_) | Decision::Cancelled => {
-                page("Nothing to decide", column![leave(Vec::new())])
-            }
+            Decision::Cancelled => page("Nothing to decide", column![leave(Vec::new())]),
         }
     }
 
@@ -197,14 +198,18 @@ fn go_on<'a>(root: &Path) -> Element<'a, Message> {
     page("Not opened yet", body)
 }
 
-/// Documents of a folder that is no project: each is opened on its own.
-fn documents<'a>(candidate: &'a Candidate) -> Element<'a, Message> {
+/// A folder that is already a project: it is opened as it is.
+fn native<'a>(root: &Path) -> Element<'a, Message> {
+    let told = "This folder already has a project file. It opens as it is and nothing is migrated.";
+    let request = Request::OpenFolder(root.to_path_buf());
+    let open = primary("Open Project", Some(hub(Msg::Ask(request))));
+    let body = column![place(root), text(told).size(13), leave(vec![open.into()])].spacing(10);
+    page("Already a Frameworks project", body)
+}
+
+/// The first documents of a folder, by their place in it.
+fn named<'a>(candidate: &'a Candidate, mut body: Column<'a, Message>) -> Column<'a, Message> {
     let root = candidate.root();
-    let mut body = column![
-        place(root),
-        text("This folder has documents and no project. Each is opened on its own.").size(13),
-    ]
-    .spacing(8);
     for path in candidate.documents().iter().take(NAMED) {
         let inside = path
             .strip_prefix(root)
@@ -215,7 +220,39 @@ fn documents<'a>(candidate: &'a Candidate) -> Element<'a, Message> {
     if more > 0 {
         body = body.push(muted([&more.to_string(), " more"].concat()));
     }
+    body
+}
+
+fn choose_document<'a>(root: &Path) -> Element<'a, Message> {
     let choose = hub(Msg::ChooseDocument(root.to_path_buf()));
-    let choose = primary("Open Document…", Some(choose));
-    page("Choose a document", body.push(leave(vec![choose.into()])))
+    primary("Open Document…", Some(choose)).into()
+}
+
+/// Documents of a folder that is no project: each is opened on its own.
+fn documents<'a>(candidate: &'a Candidate) -> Element<'a, Message> {
+    let root = candidate.root();
+    let told = "This folder has documents and no project. Each is opened on its own.";
+    let body = column![place(root), text(told).size(13)].spacing(8);
+    let buttons = vec![choose_document(root)];
+    page(
+        "Choose a document",
+        named(candidate, body).push(leave(buttons)),
+    )
+}
+
+/// What a new project that was not finished leaves. Nothing is taken as ours.
+fn incomplete_folder<'a>(candidate: &'a Candidate) -> Element<'a, Message> {
+    let root = candidate.root();
+    let told = "The folder holds only what a new project leaves when it is not finished. Nothing in it is changed or deleted. Create the project in another location, or open a document that is there.";
+    let body = column![place(root), text(told).size(13)].spacing(8);
+    let new = primary("New Project", Some(hub(Msg::New)));
+    let mut buttons = Vec::from([new.into()]);
+    if !candidate.documents().is_empty() {
+        buttons.push(choose_document(root));
+    }
+    buttons.push(retry());
+    page(
+        "Incomplete folder",
+        named(candidate, body).push(leave(buttons)),
+    )
 }

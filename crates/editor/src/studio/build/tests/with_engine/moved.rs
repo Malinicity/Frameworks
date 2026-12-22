@@ -1,6 +1,6 @@
 //! A scene that uses what a new library calls another way.
 
-use super::{Outcome, remove, settle, studio};
+use super::{Outcome, housed, remove, settle, studio};
 use crate::studio::build::release::Making;
 use crate::studio::build::{Msg, Next};
 use crate::studio::declare::{Act, Change, NewSymbol, Part};
@@ -56,6 +56,7 @@ fn a_renamed_property_is_followed_into_the_scenes_or_nothing_changes() -> Outcom
     desk.build.store = Some(root.join("build"));
     desk.choose_project(Some(game.clone()));
     desk.allow_project()?;
+    housed(&mut desk, &game)?;
     declare(&mut desk, Act::Create(NewSymbol::Class));
     named(&mut desk, "Hero");
     let hero = desk.declarations.selected().ok_or("no class")?;

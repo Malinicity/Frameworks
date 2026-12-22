@@ -75,6 +75,8 @@ impl Making {
                 engine: self.engine.clone(),
             }),
             warrant: self.warrant.clone(),
+            // Built from the files of the project, whatever a window shows.
+            destined: None,
             cancel: Arc::clone(cancel),
         };
         Ok(work.run())

@@ -1,6 +1,9 @@
+pub(in crate::studio) mod gates;
 mod iteration;
 mod refusals;
 mod with_engine;
+
+use gates::housed;
 
 use super::{Finished, Line, Msg, Next, Progress, Target, Work, listed, summary, worker};
 use crate::studio::authoring::Blocked;

@@ -19,6 +19,9 @@ pub use disk::{
     Disk, Failed, Fs, Published, Warning, admit_format, classify, load, observe, publish,
 };
 pub(crate) use names::creatable;
+// A test elsewhere implements [`Fs`], which names it.
+#[cfg(test)]
+pub(crate) use disk::Held;
 
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};

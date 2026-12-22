@@ -96,7 +96,15 @@ cd Frameworks
 cargo run --locked -p editor
 ```
 
-In **Edit > Preferences** choose the Godot executable and, to run inside a game, its project folder (the one with `project.godot`). Without a choice the editor takes the engine from `GDRUST_GODOT_BIN` and the project from `FRAMEWORKS_PROJECT`, and otherwise runs its own sandbox project. Stop the game before changing that project's settings on disk. The first build compiles the Godot bindings and takes much longer than the next ones.
+The editor opens on the welcome hub. A Frameworks project is a Godot project with a `<Name>.fwks` manifest beside `project.godot` that names its startup document.
+
+- **New Project** creates a Blank 2D or Blank 3D game in an empty folder.
+- **Open Project** takes a `.fwks` file, **Open Folder** takes the project folder. Recent projects are listed, and can be pinned.
+- **Import Godot Project** reviews an engine project and adds a manifest, visual class skeletons and a migration report only after you confirm. Scenes, scripts and settings are not changed.
+- A folder with documents and no manifest is upgraded, and a manifest whose startup document is gone is repaired, each after you confirm.
+- The first time a project from elsewhere is opened, choose **Trust and Open** or **Open in Safe Mode**. Safe Mode reads, edits and saves, and runs nothing until **Trust Project**.
+
+`editor "C:\path\to\game\Game.fwks"` opens that project. In **Preferences** choose the Godot executable; without a choice the editor takes it from `GDRUST_GODOT_BIN`. **Reopen last project on startup** is off by default; when it is off, `FRAMEWORKS_PROJECT` is offered on the hub. With no project open, Run uses the editor's own sandbox project. Stop the game before changing that project's settings on disk. The first build compiles the Godot bindings and takes much longer than the next ones.
 
 Game libraries are built offline. If a dependency has not been downloaded yet, or a tool is missing, the failed build offers **Set up authoring**, which opens the environment check in Preferences.
 

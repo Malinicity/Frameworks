@@ -3,7 +3,7 @@
 
 mod moved;
 
-use super::{Outcome, settle, studio};
+use super::{Outcome, housed, settle, studio};
 use crate::studio::Message;
 use crate::studio::build::{Finished, Msg, Next, worker};
 use crate::studio::declare::{Act, NewSymbol};
@@ -79,14 +79,43 @@ fn a_run_is_activated_installed_and_only_then_launched() -> Outcome {
     assert_eq!(studio.build_label(), "Build canceled");
     assert_eq!(self::active(&store)?, active);
 
+    // A document of elsewhere runs alone beside a project with documents of
+    // its own, and nothing reaches the project.
+    let other = own.join("other.fwdoc");
+    let settings = "[application]\nrun/main_scene=\"res://main.tscn\"\n";
+    std::fs::create_dir_all(&own).map_err(|_| "no project")?;
+    std::fs::write(own.join("project.godot"), settings).map_err(|_| "no project")?;
+    std::fs::write(&other, "").map_err(|_| "no document")?;
+    studio.choose_project(Some(own.clone()));
+    studio.allow_project()?;
+    studio.run.start_waiting();
+    let work = studio.admit(true).ok_or("no request was taken")?;
+    let token = work.token();
+    let Next::Commit(committal) = settle(&mut studio, work) else {
+        return Err("a loose document was not built");
+    };
+    let activated = committal.run();
+    let Next::Install(installation) = studio.committed(token, activated) else {
+        return Err("a loose document was not installed to run");
+    };
+    let Next::Launch(library) = studio.installed(token, installation.run()) else {
+        return Err("a loose document does not run");
+    };
+    assert!(
+        library
+            .installed
+            .library()
+            .starts_with(state.join("sandbox"))
+    );
+    drop(library);
+    assert!(!own.join("frameworks_generated").exists());
+    std::fs::remove_file(other).map_err(|_| "not removed")?;
+
     // A project that cannot take it: built, not installed, not launched.
     let foreign = own.join("frameworks_generated");
     std::fs::create_dir_all(&foreign).map_err(|_| "no project")?;
     std::fs::write(foreign.join("notes.txt"), "mine").map_err(|_| "no project")?;
-    let settings = "[application]\nrun/main_scene=\"res://main.tscn\"\n";
-    std::fs::write(own.join("project.godot"), settings).map_err(|_| "no project")?;
-    studio.choose_project(Some(own.clone()));
-    studio.allow_project()?;
+    housed(&mut studio, &own)?;
     studio.run.start_waiting();
     let work = studio.admit(true).ok_or("no request was taken")?;
     let token = work.token();

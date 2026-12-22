@@ -18,6 +18,7 @@ use std::time::Instant;
 mod admit;
 mod answer;
 mod compile;
+mod destined;
 mod diagnostics;
 mod export;
 mod notes;
@@ -289,7 +290,7 @@ fn store_root() -> Option<PathBuf> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(in crate::studio) mod tests;
 
 impl Studio {
     /// What the build state is, for every place that shows it.

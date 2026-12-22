@@ -291,7 +291,7 @@ pub(in crate::studio) fn class_name(text: &str) -> String {
 }
 
 /// Letters of a name made from a file, with room for what is added to it.
-const LONGEST: usize = 48;
+pub(in crate::studio) const LONGEST: usize = 48;
 
 #[cfg(test)]
 mod tests;

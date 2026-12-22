@@ -48,8 +48,10 @@ impl Dialog {
             | Self::Assets(_)
             | Self::ResourceTools(_) => Vec::new(),
             Self::Confirm { .. }
+            | Self::Startup(_)
             | Self::DeleteGraph { .. }
             | Self::Upgrade { .. }
+            | Self::Report(_)
             | Self::Impact { .. }
             | Self::Revert(_) => Vec::from([Control::Cancel, Control::Confirm]),
             Self::Rows(sheet) if sheet.plan.is_none() => Vec::from([Control::Cancel]),

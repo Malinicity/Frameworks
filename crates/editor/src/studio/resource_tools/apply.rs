@@ -48,7 +48,7 @@ pub(super) fn import(
 
 /// Publish a batch and, when files moved, have the engine import the project again. The grant and
 /// `still` are asked before anything and once the storage is about to write its first row.
-fn publish(
+pub(super) fn publish(
     warrant: &Warrant,
     (state, project, engine): (&Path, &Path, &Path),
     batch: &Batch,

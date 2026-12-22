@@ -6,7 +6,7 @@
 use super::assets::{self, Found, NO_PROJECT};
 use super::build::spawn;
 use super::files::Dialog;
-use super::trust::{self, SAFE_MODE};
+use super::trust::{self, SAFE_MODE, Warrant};
 use super::{Message, Studio};
 use crate::storage::resource_tools::{Aside, Batch};
 use builder::{Chosen, Proposal, Request, ToolError, preview};
@@ -143,6 +143,17 @@ pub enum Msg {
     /// What was found in a project, for one opening of the dialog.
     Looked(u64, PathBuf, Box<Looked>),
     Removed(u64, Result<Vec<String>, String>),
+}
+
+/// What the worker of a preview runs: the tool of the project, only while its
+/// grant still holds.
+fn granted_preview(
+    warrant: Option<&Warrant>,
+    request: &Request<'_>,
+    cancel: &AtomicBool,
+) -> Result<Proposal, ToolError> {
+    trust::check(warrant).map_err(ToolError::Failed)?;
+    preview(request, cancel)
 }
 
 impl Form {
@@ -362,7 +373,6 @@ impl Studio {
         let cancel = Arc::clone(&form.cancel);
         spawn(
             move || {
-                trust::check(warrant.as_ref()).map_err(ToolError::Failed)?;
                 let request = Request {
                     root: &state,
                     engine: Some(&engine),
@@ -373,7 +383,7 @@ impl Studio {
                     function: &function,
                     scene: scene.as_deref().map(|scene| (scene, chosen.as_slice())),
                 };
-                preview(&request, &cancel)
+                granted_preview(warrant.as_ref(), &request, &cancel)
             },
             move |answer| {
                 let made = match answer {

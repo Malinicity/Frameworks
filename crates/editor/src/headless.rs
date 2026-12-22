@@ -172,12 +172,40 @@ pub fn run(words: Vec<OsString>) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{Asked, read};
+    use super::{Asked, STRANGER, read, work};
     use builder::Profile;
     use std::ffi::OsString;
 
     fn words(text: &str) -> Vec<OsString> {
         text.split(' ').map(OsString::from).collect()
+    }
+
+    #[test]
+    fn a_project_nobody_allowed_is_refused_unless_this_run_trusts_it()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let scratch = crate::storage::tests::Scratch::new()?;
+        let project = scratch.path().to_path_buf();
+        std::fs::write(scratch.file("project.godot"), "config_version=5\n")?;
+        let engine = scratch.file("engine.cmd");
+        std::fs::write(&engine, "@exit /b 1\r\n")?;
+        let asked = |trust| Asked {
+            project: Some(project.clone()),
+            godot: Some(engine.clone()),
+            profile: Some(Profile::Debug),
+            trust,
+            ..Asked::default()
+        };
+        let preferences = || crate::storage::preferences::file().map(std::fs::read);
+        let before = preferences().and_then(Result::ok);
+        assert_eq!(work(asked(false)), Err(String::from(STRANGER)));
+        // Without documents there is nothing to build, so no engine is started.
+        let done = work(asked(true))?;
+        assert_eq!(done, ["The project has no documents"]);
+        // The flag is of this process: nothing was written and nothing allowed.
+        assert_eq!(preferences().and_then(Result::ok), before);
+        assert!(!crate::studio::may_run(&project));
+        assert_eq!(work(asked(false)), Err(String::from(STRANGER)));
+        Ok(())
     }
 
     #[test]

@@ -49,7 +49,19 @@ struct Member {
 #[derive(Default)]
 pub(super) struct Notices(std::collections::VecDeque<Dialog>);
 
+impl Notices {
+    /// Said once nothing else is being asked.
+    pub(super) fn add(&mut self, notice: Dialog) {
+        self.0.push_back(notice);
+    }
+}
+
 impl super::Files {
+    /// Ask `dialog` once nothing else is being asked, for work outside the files.
+    pub(in crate::studio) fn notice(&mut self, dialog: Dialog) {
+        self.notices.add(dialog);
+    }
+
     /// Show the next waiting notice, if nothing else is being asked.
     pub(super) fn next_notice(&mut self) {
         if self.dialog.is_none()

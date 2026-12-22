@@ -6,6 +6,8 @@ use crate::studio::{Message, Studio};
 use builder::Profile;
 use std::fs;
 
+mod with_engine;
+
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 const PRESETS: &str = "[preset.0]\nname=\"Game\"\nplatform=\"Windows Desktop\"\nexport_path=\"out/game.exe\"\n[preset.1]\nname=\"Demo\"\nplatform=\"Windows Desktop\"\nexport_path=\"\"\n";
@@ -59,6 +61,33 @@ fn an_export_is_asked_with_the_presets_and_the_place_of_the_project() -> Outcome
     say(&mut desk, Event::Done(Err("one\ntwo".into())));
     let said: Vec<_> = desk.build.lines.iter().map(|line| &*line.text).collect();
     assert_eq!(said, ["one", "two"]);
+    Ok(())
+}
+
+#[test]
+fn the_worker_of_an_export_asks_the_grant_and_the_project_file_again() -> Outcome {
+    let scratch = crate::storage::tests::Scratch::new()?;
+    let dir = scratch.file("game");
+    // A library with no documents left: the export itself refuses it.
+    fs::create_dir_all(dir.join("frameworks_generated"))?;
+    fs::write(dir.join("project.godot"), "config_version=5\n")?;
+    fs::write(dir.join("export_presets.cfg"), PRESETS)?;
+    let engine = scratch.file("engine.cmd");
+    fs::write(&engine, "@exit /b 1\r\n")?;
+    let mut desk = Studio::new().map_err(|error| error.message())?;
+    desk.build.store = Some(scratch.file("state").join("build"));
+    desk.prefs.engine = Some(engine);
+    desk.choose_project(Some(dir.clone()));
+    desk.allow_project()?;
+    say(&mut desk, Event::Ask(Profile::Release));
+    let packaging = desk.admit_export().ok_or("nothing was admitted")?;
+    let none = "The folder does not hold exactly one ordinary project file.";
+    assert_eq!(packaging.run(), Err(String::from(none)));
+    fs::write(dir.join("Game.fwks"), "frameworks-project 1\n")?;
+    let said = packaging.run().err().ok_or("it was exported")?;
+    assert!(said.contains("frameworks_generated folder"), "{said}");
+    fs::remove_file(desk.preferences.clone().ok_or("no preferences")?)?;
+    assert_eq!(packaging.run(), Err(String::from(SAFE_MODE)));
     Ok(())
 }
 

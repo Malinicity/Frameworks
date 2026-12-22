@@ -121,6 +121,7 @@ impl Studio {
                 *outside,
                 buttons,
             ),
+            Dialog::Startup(order) => documents::startup(order, buttons),
             Dialog::Recovery(recovery) => recover(recovery, buttons),
             Dialog::Upgrade { path, .. } => documents::upgrade(path, buttons),
             Dialog::Unproven { files, .. } => documents::unproven(files, buttons),
@@ -146,6 +147,22 @@ impl Studio {
                 graphs::impact((plan, symbols), buttons)
             }
             Dialog::Rows(held) => rows::sheet(held, buttons),
+            Dialog::Report(pending) => card(
+                "Project adopted. Migration report was not written.",
+                column![
+                    text(pending.why()).size(12).color(theme::colors().red),
+                    message_text(
+                        "Retry Report writes only the report. Continuing without it discards it."
+                    ),
+                    row![
+                        space::horizontal(),
+                        buttons.secondary("Continue Without Report", Control::Cancel),
+                        buttons.primary("Retry Report", Control::Confirm),
+                    ]
+                    .spacing(8),
+                ]
+                .spacing(12),
+            ),
             Dialog::Notice {
                 title,
                 message,

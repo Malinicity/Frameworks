@@ -88,11 +88,17 @@ pub struct Browser {
     told: Option<String>,
     /// The recent project whose row a located project takes.
     replacing: Option<PathBuf>,
+    /// A save that may be the first graph of a project, which is said first.
+    first_graph: bool,
 }
 
 impl Browser {
     pub const fn purpose(&self) -> Purpose {
         self.purpose
+    }
+
+    pub const fn first_graph(&self) -> bool {
+        self.first_graph
     }
 
     pub(super) fn replacing(&self) -> Option<&Path> {
@@ -350,6 +356,7 @@ impl Studio {
             line: None,
             told: None,
             replacing: None,
+            first_graph: matches!(purpose, Purpose::Save { .. }) && self.graphless(),
         }));
         Task::batch([
             self.background(

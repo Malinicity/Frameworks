@@ -63,6 +63,11 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Save", "Ctrl+S", Some(C::File(F::Save))),
             A("Save All", "Ctrl+Shift+S", Some(C::File(F::SaveAll))),
             A("Save As…", "Ctrl+Alt+S", Some(C::File(F::SaveAs))),
+            A(
+                "Set as Startup Document",
+                "",
+                Some(C::File(F::StartupDocument)),
+            ),
             A("Revert to Saved…", "", Some(C::File(F::Revert))),
             A("Merge External Changes…", "", Some(C::File(F::Merge))),
             A("Compare with Saved", "", Some(C::File(F::Compare))),

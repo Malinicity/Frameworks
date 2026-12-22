@@ -11,7 +11,7 @@ use visual::semantic::Symbols;
 /// How much is known of the project.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::studio) enum Reading {
-    /// There is none.
+    /// There is none, or it was only opened and nothing of it was read.
     Alone,
     Never,
     /// As it was the last time it was asked.

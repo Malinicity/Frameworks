@@ -1,6 +1,7 @@
 //! Exporting the game of the project: what is asked first, and what is said
 //! when it ends.
 
+use super::destined::project_file;
 use super::project::Folder;
 use super::release::{self, Making};
 use super::{Level, Line, Msg, worker};
@@ -177,6 +178,21 @@ impl Studio {
     }
 
     fn start_export(&mut self) -> Task<Message> {
+        let Some(packaging) = self.admit_export() else {
+            return Task::none();
+        };
+        worker::spawn(
+            move || packaging.run(),
+            |answer: Result<Result<String, String>, &'static str>| {
+                let answer = answer.map_err(str::to_owned).and_then(|done| done);
+                Message::Build(Msg::Export(Event::Done(answer)))
+            },
+        )
+    }
+
+    /// Take what the form asks for and the work it needs; `None` when there is
+    /// no form or it says why not.
+    fn admit_export(&mut self) -> Option<Packaging> {
         let unimported = self.import_pending();
         let state = self.build.store.as_deref().and_then(Path::parent);
         let state = state.map(Path::to_path_buf);
@@ -184,40 +200,41 @@ impl Studio {
         let warrant = self.admitted();
         let epoch = self.build.epoch;
         let Some(Dialog::Export(form)) = &mut self.files.dialog else {
-            return Task::none();
+            return None;
         };
         let Some(warrant) = warrant else {
             form.error = Some(SAFE_MODE);
-            return Task::none();
+            return None;
         };
         if form.epoch != epoch || !warrant.is_for(&form.project) {
             form.error = Some(CHANGED);
-            return Task::none();
+            return None;
         }
         let output = form.target();
         let program = output.extension();
         if unimported {
             form.error = Some(UNIMPORTED);
-            return Task::none();
+            return None;
         }
         if !program.is_some_and(|held| held.eq_ignore_ascii_case("exe")) {
             form.error = Some(NO_PROGRAM);
-            return Task::none();
+            return None;
         }
         let (engine, state) = match (engine, state) {
             (Ok(engine), Some(state)) => (engine, state),
             (Err(why), _) => {
                 form.error = Some(why);
-                return Task::none();
+                return None;
             }
             (_, None) => {
                 form.error = Some("There is no state folder to build in");
-                return Task::none();
+                return None;
             }
         };
-        let Some(preset) = form.presets.get(form.chosen).map(|held| held.name.clone()) else {
-            return Task::none();
-        };
+        let preset = form
+            .presets
+            .get(form.chosen)
+            .map(|held| held.name.clone())?;
         let making = Making {
             state,
             project: form.project.clone(),
@@ -232,22 +249,38 @@ impl Studio {
         self.status = "Exporting the game…";
         let cancel = Arc::new(AtomicBool::new(false));
         self.build.exporting = Some(Arc::clone(&cancel));
-        worker::spawn(
-            move || {
-                trust::check(making.warrant.as_ref())?;
-                // Nothing is exported from a project whose files are not settled.
-                crate::storage::resource_tools::settled(&making.state, &making.project)?;
-                let done = making.export((&preset, &output, replace), &cancel)?;
-                let (made, receipt) = done;
-                let mut lines = made.notes;
-                lines.push(release::told(&receipt));
-                Ok(lines.join("\n"))
-            },
-            |answer: Result<Result<String, String>, &'static str>| {
-                let answer = answer.map_err(str::to_owned).and_then(|done| done);
-                Message::Build(Msg::Export(Event::Done(answer)))
-            },
-        )
+        Some(Packaging {
+            making,
+            preset,
+            output,
+            replace,
+            cancel,
+        })
+    }
+}
+
+/// One export that was admitted, owned for its worker.
+struct Packaging {
+    making: Making,
+    preset: String,
+    output: PathBuf,
+    replace: bool,
+    cancel: Arc<AtomicBool>,
+}
+
+impl Packaging {
+    /// What the worker does. The grant and the project file are asked again
+    /// before anything of the project is touched.
+    fn run(&self) -> Result<String, String> {
+        trust::check(self.making.warrant.as_ref())?;
+        project_file(&self.making.project)?;
+        // Nothing is exported from a project whose files are not settled.
+        crate::storage::resource_tools::settled(&self.making.state, &self.making.project)?;
+        let order = (self.preset.as_str(), self.output.as_path(), self.replace);
+        let (made, receipt) = self.making.export(order, &self.cancel)?;
+        let mut lines = made.notes;
+        lines.push(release::told(&receipt));
+        Ok(lines.join("\n"))
     }
 }
 

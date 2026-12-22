@@ -2,17 +2,17 @@
 //! types, and asked of the engine again only when the author says so.
 
 mod drift;
+mod fetch;
 mod pick;
 mod scripts;
 
 #[cfg(test)]
 pub(super) mod tests;
 
+pub(super) use fetch::offered;
 pub(super) use pick::{Pick, Seen, picks};
 pub(super) use scripts::Reading;
 
-use super::build::spawn;
-use super::trust::{self, SAFE_MODE};
 use super::{Message, Studio};
 use crate::storage::preferences::Favorite;
 use iced::Task;
@@ -87,6 +87,8 @@ impl Shared {
 pub enum Msg {
     /// Ask the engine to describe itself and what the project adds to it.
     Sync,
+    /// Ask the engine to describe itself alone, which runs nothing of a project.
+    Prepare,
     /// Take the members the document in front uses as the engine states them
     /// now.
     Update,
@@ -172,121 +174,12 @@ impl State {
             _ if self.busy() => "Asking the engine what it offers…",
             None => "Engine members: Tools · Sync Project Catalog",
             Some(held) if held.current => held.reading.told(),
-            Some(_) => "Engine members of another engine · sync to update",
+            Some(_) => "Engine members as last read · sync to update",
         }
     }
-}
-
-/// What is known of the engine and of the project in `folder`, for a build
-/// nobody looks at.
-pub(super) fn offered(
-    root: &std::path::Path,
-    engine: &std::path::Path,
-    folder: &super::build::project::Folder,
-    cancel: &AtomicBool,
-) -> Option<Shared> {
-    let held = builder::stored(root, Some(engine), cancel)?;
-    let project = Some((folder, scripts::Ours::default()));
-    let at = (root, Some(engine));
-    let (catalog, reading) = scripts::kept(at, project, held.catalog, cancel);
-    Some(Shared::new(catalog, held.current, reading))
 }
 
 impl Studio {
-    /// Read the catalog kept from before. No engine is asked to describe
-    /// itself.
-    pub(super) fn load_reference(&mut self) -> Task<Message> {
-        self.reference.project = self.project_path().map(std::path::Path::to_path_buf);
-        self.reference.loaded = true;
-        // A failure said of the project before says nothing of this one.
-        self.reference.failed = None;
-        let project = self.project_folder();
-        self.reference.asking = false;
-        let ours = self.ours();
-        self.fetch(move |root, engine, cancel| {
-            let held = builder::stored(root, engine, cancel);
-            Ok(held.map(|held| {
-                let asked = project.as_ref().map(|folder| (folder, ours));
-                let at = (root, engine);
-                let (catalog, reading) = scripts::kept(at, asked, held.catalog, cancel);
-                Shared::new(catalog, held.current, reading).within(project.as_ref())
-            }))
-        })
-    }
-
-    /// Read what was kept the first time a document is shown without it, and
-    /// again when another project is chosen.
-    pub(super) fn follow_reference(&mut self) -> Task<Message> {
-        if self.confined() || self.reference.busy() {
-            return Task::none();
-        }
-        let reference = &self.reference;
-        let known = reference.loaded || reference.held.is_some();
-        if known && reference.project.as_deref() == self.project_path() {
-            return Task::none();
-        }
-        self.load_reference()
-    }
-
-    /// Ask the engine what it offers and what the project adds to it, which
-    /// loads the project's extensions: Safe Mode does not sync.
-    fn sync_reference(&mut self) -> Task<Message> {
-        if self.reference.busy() {
-            self.status = "The engine is already being asked";
-            return Task::none();
-        }
-        if self.stranger().is_some() {
-            self.status = SAFE_MODE;
-            return Task::none();
-        }
-        self.status = "Asking the engine what it offers…";
-        self.reference.failed = None;
-        self.reference.asking = true;
-        let project = self.project_folder();
-        let warrant = self.warrant();
-        let ours = self.ours();
-        self.fetch(move |root, engine, cancel| {
-            let catalog = builder::refresh(root, engine, cancel);
-            let catalog = catalog.map_err(|error| error.to_string())?;
-            let (catalog, reading) = match project.as_ref() {
-                Some(folder) => {
-                    trust::check(warrant.as_ref())?;
-                    scripts::read(root, engine, (folder, ours), catalog, cancel)
-                }
-                None => scripts::kept((root, engine), None, catalog, cancel),
-            };
-            let held = Shared::new(catalog, true, reading);
-            Ok(Some(held.within(project.as_ref())))
-        })
-    }
-
-    fn fetch(
-        &mut self,
-        job: impl FnOnce(
-            &std::path::Path,
-            Option<&std::path::Path>,
-            &AtomicBool,
-        ) -> Result<Option<Shared>, String>
-        + Send
-        + 'static,
-    ) -> Task<Message> {
-        let Some(root) = self.build.store.clone() else {
-            return Task::none();
-        };
-        let engine = self.prefs.engine.clone();
-        let engine = engine.or_else(|| {
-            std::env::var_os(super::run::project::ENGINE).map(std::path::PathBuf::from)
-        });
-        let (token, cancel) = self.reference.begin();
-        spawn(
-            move || job(&root, engine.as_deref(), &cancel),
-            move |answer| {
-                let answer = answer.map_err(str::to_owned).and_then(|held| held);
-                Message::Reference(Msg::Taken(token, answer))
-            },
-        )
-    }
-
     pub(super) fn reference(&mut self, message: Msg) -> Task<Message> {
         match message {
             Msg::Sync => return self.sync_reference(),
@@ -309,6 +202,7 @@ impl Studio {
                         self.seek_palette();
                         self.seek_offer(None);
                     }
+                    Ok(None) if asked => self.status = "The catalog of the engine was prepared",
                     Ok(None) => {}
                     // What the author stopped is no failure of the engine.
                     Err(_) if canceled => self.status = "The catalog sync was canceled",
@@ -317,7 +211,11 @@ impl Studio {
                         self.reference.failed = Some(error);
                     }
                 }
+                if asked {
+                    return self.catalog_prepared();
+                }
             }
+            Msg::Prepare => return self.prepare_reference(),
             Msg::Taken(..) => {}
             Msg::Pick(at) => {
                 let position = self.add_position.take();

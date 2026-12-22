@@ -29,6 +29,8 @@ fn closing_a_project_asks_for_what_is_not_saved_and_leaves_the_rest_open() -> Ou
     editor.act(Action::Name(String::from("Hero")));
     editor.act(Action::Submit);
     editor.settle();
+    // The first graph is offered as the startup document.
+    editor.act(Action::Cancel);
     assert!(dir.join("Hero.fwdoc").exists());
     editor.add();
 
@@ -90,6 +92,8 @@ fn a_project_stays_open_while_it_is_being_run_or_written() -> Outcome {
     editor.act(Action::Name(String::from("Hero")));
     editor.act(Action::Submit);
     editor.settle();
+    // The first graph is offered as the startup document.
+    editor.act(Action::Cancel);
     let documents = editor.documents();
 
     editor.add();

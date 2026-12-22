@@ -1,15 +1,18 @@
 //! Answers that arrive late, twice or for something else than what is on screen.
 
-use super::apply::{Direction, Pending, import};
-use super::{Msg, STALE, Stage, Ticket, assets};
+use super::apply::{Direction, Pending, import, publish};
+use super::{Msg, STALE, Stage, Ticket, assets, granted_preview};
 use crate::storage::resource_tools::{Batch, RECOVERY, Step};
 use crate::storage::tests::Scratch;
+use crate::studio::build::tests::gates::generation;
+use crate::studio::files::Dialog;
 use crate::studio::trust::SAFE_MODE;
 use crate::studio::{Message, Studio};
 use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 type Outcome = Result<(), Box<dyn Error>>;
 
@@ -305,6 +308,111 @@ fn a_grant_that_is_withdrawn_stops_an_import_before_the_engine() -> Outcome {
     assert_eq!(said.err().as_deref(), Some(SAFE_MODE));
     // The failed check left the session in Safe Mode.
     assert!(desk.studio.admitted().is_none());
+    Ok(())
+}
+
+#[test]
+fn a_dialog_left_without_a_project_runs_no_tool() -> Outcome {
+    let mut desk = Desk::new()?;
+    desk.open()?;
+    desk.studio.choose_project(None);
+    let Some(Dialog::ResourceTools(form)) = &desk.studio.files.dialog else {
+        return Err("no dialog".into());
+    };
+    assert_eq!(desk.studio.tools_blocked(form), Some(assets::NO_PROJECT));
+    Ok(())
+}
+
+#[test]
+fn the_worker_of_a_preview_asks_the_grant_again() -> Outcome {
+    let mut desk = Desk::new()?;
+    desk.studio.allow_project()?;
+    let warrant = desk.studio.admitted().ok_or("not allowed")?;
+    let generation = generation(&desk.scratch.file("store"))?;
+    fs::remove_file(desk.studio.preferences.clone().ok_or("no preferences")?)?;
+    let (project, state) = (desk.project()?, desk.scratch.file("state"));
+    let request = builder::Request {
+        root: &state,
+        engine: None,
+        project: &project,
+        generation: &generation,
+        loads: &[],
+        class: "Tool",
+        function: "run",
+        scene: None,
+    };
+    let looked = granted_preview(Some(&warrant), &request, &AtomicBool::new(false));
+    assert!(matches!(looked, Err(builder::ToolError::Failed(why)) if why == SAFE_MODE));
+    Ok(())
+}
+
+/// A change of the one scene, as a preview would have proposed it.
+fn rewritten() -> Batch {
+    let held = builder::Replace {
+        path: String::from("top.tscn"),
+        before: SCENE.as_bytes().to_vec(),
+        after: b"[gd_scene format=3]\n".to_vec(),
+    };
+    Batch {
+        files: vec![held],
+        moves: Vec::new(),
+        pairs: Vec::new(),
+    }
+}
+
+#[test]
+fn nothing_is_published_when_access_is_lost_before_the_first_row() -> Outcome {
+    let mut desk = Desk::new()?;
+    desk.studio.allow_project()?;
+    let warrant = desk.studio.admitted().ok_or("not allowed")?;
+    let (project, state) = (desk.project()?, desk.scratch.file("state"));
+    let engine = desk.scratch.file("no-engine.exe");
+    let asked = AtomicUsize::new(0);
+    let held = (state.as_path(), project.as_path(), engine.as_path());
+    // What was previewed still holds when the work starts and not at the first row.
+    let changed = || match asked.fetch_add(1, Ordering::Relaxed) {
+        0 => Ok(()),
+        _ => Err(String::from("changed meanwhile")),
+    };
+    let (published, _) = publish(&warrant, held, &rewritten(), changed);
+    let said = published.err().ok_or("it was published")?;
+    assert!(said.contains("changed meanwhile"), "{said}");
+    assert_eq!(fs::read_to_string(project.join("top.tscn"))?, SCENE);
+
+    // The grant is withdrawn between the two askings.
+    let file = desk.studio.preferences.clone().ok_or("no preferences")?;
+    let revoked = || fs::remove_file(&file).map_err(|error| error.to_string());
+    let (published, _) = publish(&warrant, held, &rewritten(), revoked);
+    let said = published.err().ok_or("it was published")?;
+    assert!(said.contains(SAFE_MODE), "{said}");
+    assert_eq!(fs::read_to_string(project.join("top.tscn"))?, SCENE);
+    Ok(())
+}
+
+#[test]
+fn access_revoked_after_a_preview_applies_nothing() -> Outcome {
+    let mut desk = Desk::new()?;
+    desk.studio.allow_project()?;
+    let open = desk.open()?;
+    let engine = desk.scratch.file("engine.cmd");
+    fs::write(&engine, "@exit /b 1\r\n")?;
+    desk.studio.prefs.engine = Some(engine);
+    let ticket = Ticket {
+        operation: 1,
+        open,
+        revision: 0,
+        generation: 1,
+        epoch: desk.studio.build.epoch,
+        project: desk.project()?,
+    };
+    let form = desk.studio.resource_form().ok_or("closed")?;
+    form.stage = Stage::Proposed(Arc::default(), ticket);
+    desk.studio.withhold(true);
+    desk.say(Msg::Apply);
+    assert!(!desk.studio.resources.busy && desk.studio.pending_batch.is_none());
+    let form = desk.studio.resource_form().ok_or("closed")?;
+    assert!(matches!(form.stage, Stage::Idle));
+    assert_eq!(form.note.as_deref(), Some(SAFE_MODE));
     Ok(())
 }
 

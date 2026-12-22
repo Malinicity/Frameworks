@@ -767,11 +767,19 @@ The approved mockup and the chapters 8 to 10 of the canon govern appearance and 
 | Deliver here | Entry |
 |---|---|
 | Block 1 | Sync Project Catalog, Validate Project |
-| Block 2 | New Project…, Close Project… |
+| Block 2 | New Project…, Open Project…, Open Folder…, Import Godot Project…, Close Project… |
 | Block 4 | Rust Native Debug…, Rust Native Release…, Godot Scene Picker…, Resource Picker…, Resource Tools… |
 | Block 6 | Dependency Inspector… (uses of classes and resources), Clear Breakpoints, Documentation (help of the selected node), Environment Info… |
 
-*New Project* asks for a folder. If it has a `project.godot`, it uses it as it is; if not, it writes a minimal one and nothing else, and never overwrites. It becomes the project of Settings (`FRAMEWORKS_PROJECT` keeps working) and its first document is created with a class. A project without main scene can be built; Run says what is missing.
+A Frameworks project is an engine project with a `<Name>.fwks` manifest beside `project.godot` (canon §12.6). The editor starts on the welcome hub.
+
+- *New Project* asks for a name, a parent folder and Blank 2D or Blank 3D. It writes five files into an absent or empty folder, the manifest last, and never overwrites: `graphs/main.fwdoc` with the class `MainController`, `scenes/main.tscn`, `export_presets.cfg`, `project.godot` and the manifest.
+- *Open Project* takes a manifest and *Open Folder* a folder. Both end in one resolution: the declared document is opened; an engine project with documents and no manifest is offered *Upgrade*; a manifest whose startup document is missing or unfit is offered *Repair*; anything ambiguous is shown with its cause and nothing is chosen for the user.
+- *Import Godot Project* shows a review of an engine project without documents. On confirmation it writes the manifest and, if chosen, a document with class skeletons and `FRAMEWORKS_MIGRATION.md`. It changes no existing file and writes no script.
+- *Set as Startup Document* changes the document the manifest names. Saving documents never writes the manifest.
+- *Close Project* returns to the hub. A project without main scene can be built; Run says what is missing.
+
+Opening runs neither the engine nor the project; §20.4 and canon §13.2 govern what does.
 
 The rest stays disabled and is listed as pending: it is either of a later delivery (Watches, Call Stack, Profiler, GAS_Core Browser) or not required by this one.
 

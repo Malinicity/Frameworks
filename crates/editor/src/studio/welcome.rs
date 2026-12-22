@@ -1,16 +1,25 @@
 //! The welcome hub: which screen the editor shows, what was asked to be opened
 //! and what looking at it found. Nothing here is the project in use.
 
+mod adopt;
 mod cards;
+mod choose;
+mod create;
+pub(super) mod document;
 mod enter;
+pub(super) mod entry;
 mod flow;
 mod open;
+mod publish;
 mod recents;
 mod route;
 mod rows;
+mod templates;
 mod view;
 
+pub use adopt::Pending;
 pub use cards::Card;
+pub(in crate::studio) use create::PUBLISHING;
 pub use flow::Msg;
 pub(in crate::studio) use flow::RECOVERING;
 pub use open::{Decision, Interrupted};
@@ -41,7 +50,6 @@ pub enum Step {
     Upgrade,
     Repair,
     Review,
-    #[expect(dead_code)]
     Publishing,
     #[expect(dead_code)]
     Opening,
@@ -94,7 +102,6 @@ impl Candidate {
     }
 
     /// The manifest as it was read, when the project has one.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) const fn manifest(&self) -> Option<&Manifest> {
         self.manifest.as_ref()
     }
@@ -178,6 +185,14 @@ pub struct Hub {
     decided: Option<Box<Decided>>,
     /// The location chosen for a new project, for its form to show.
     parent: Option<PathBuf>,
+    form: create::Form,
+    /// What the Upgrade or the Repair in front was asked to write.
+    choice: choose::Choice,
+    /// The review of an engine project that is being adopted.
+    adoption: adopt::Adoption,
+    /// The project in use whose project file names no startup document: its
+    /// first graph is proposed as one.
+    graphless: Option<PathBuf>,
     /// The project in use has no visual documents, and that is what is shown.
     bare: bool,
     recents: Recents,
@@ -200,6 +215,10 @@ impl Default for Hub {
             entering: None,
             decided: None,
             parent: None,
+            form: create::Form::default(),
+            choice: choose::Choice::default(),
+            adoption: adopt::Adoption::default(),
+            graphless: None,
             bare: false,
             recents: Recents::default(),
         }
@@ -234,9 +253,9 @@ impl Hub {
         self.asked.as_ref()
     }
 
-    /// Whether a request or a recovery is running.
+    /// Whether a request, a recovery or a publication is running.
     pub const fn busy(&self) -> bool {
-        self.flight.is_some() || self.recovering.is_some()
+        self.flight.is_some() || self.recovering.is_some() || self.publishing()
     }
 
     pub fn recovery_failure(&self) -> Option<&str> {
@@ -265,6 +284,7 @@ impl Hub {
 
     pub(super) fn choose_parent(&mut self, folder: PathBuf) {
         self.parent = Some(folder);
+        self.check_form();
     }
 
     /// The root whose files a recovery is writing.
@@ -279,6 +299,21 @@ impl Hub {
     pub(super) fn show_workspace(&mut self) {
         self.screen = Screen::Workspace;
         self.shown = Shown::Nothing;
+    }
+
+    /// The project that names no startup document yet.
+    pub(super) fn graphless(&self) -> Option<&Path> {
+        self.graphless.as_deref()
+    }
+
+    /// Its first graph was proposed, or a startup document was written.
+    pub(super) fn named_startup(&mut self) {
+        self.graphless = None;
+    }
+
+    /// Whether a project waits for the one in use to be closed.
+    pub(super) const fn switching(&self) -> bool {
+        self.entering.is_some()
     }
 
     /// A document or another project takes the place of the empty panel.
@@ -316,6 +351,7 @@ impl Hub {
         self.entering = None;
         self.decided = None;
         self.stop();
+        self.adoption.abandon();
         if self.screen == Screen::Welcome(Step::Inspecting) {
             self.screen = self.origin();
         }

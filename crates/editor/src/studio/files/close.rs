@@ -115,6 +115,16 @@ impl Studio {
     }
 
     pub(super) fn request_exit(&mut self) -> Task<Message> {
+        // Ending the process would leave a project half written.
+        if self.hub.publishing() {
+            self.status = crate::studio::welcome::PUBLISHING;
+            return Task::none();
+        }
+        // Ending the process would drop the report that waits to be written.
+        if matches!(self.files.dialog, Some(Dialog::Report(_))) {
+            self.status = "Retry the migration report, or continue without it, before exiting";
+            return Task::none();
+        }
         match &self.files.dialog {
             // An exit is already waiting for a decision.
             Some(

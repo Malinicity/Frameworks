@@ -24,6 +24,8 @@ impl Studio {
                 observed,
             }) => self.publish(key, after, path, observed),
             Some(Dialog::Unsaved { key, after }) => self.save(key, after),
+            Some(Dialog::Startup(order)) => self.write_startup(*order),
+            Some(Dialog::Report(pending)) => self.retry_report(*pending),
             Some(Dialog::Unverified { key }) => self.verify_publication(key),
             Some(Dialog::Upgrade {
                 key,
@@ -63,6 +65,8 @@ impl Studio {
         // about again when the interrupted saves are recovered.
         match self.files.dialog.take() {
             Some(Dialog::Merge(_)) => self.status = "Merge cancelled",
+            Some(Dialog::Startup(order)) => self.startup_declined(&order),
+            Some(Dialog::Report(_)) => self.status = "The migration report was not written",
             Some(held @ Dialog::Migrate(_)) => {
                 self.files.dialog = Some(held);
                 // It starts no work: the library that is there stays.

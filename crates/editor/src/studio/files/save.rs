@@ -265,15 +265,19 @@ impl Studio {
                 };
                 let base = published.base;
                 let noted = path.clone();
+                let previous = document.path().map(Path::to_path_buf);
                 document.written(&version, Binding { path, base });
                 self.status = match published.warning {
                     Some(warning) => warning.message(),
                     None if document.is_dirty() => "Saved · newer edits are not saved yet",
                     None => "Saved",
                 };
+                // Before what follows the save, which may close the document.
+                let offered = self.suggest_startup(key, previous.as_deref(), after);
                 Task::batch([
                     self.note_recent(&noted),
                     self.settle_draft(key),
+                    offered,
                     self.after_save(key, after),
                 ])
             }

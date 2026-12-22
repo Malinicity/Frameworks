@@ -2,6 +2,7 @@
 //! it needs and answers with a value; none of them touches the studio.
 
 use super::compile::{Asked, Part, warned};
+use super::destined::Destined;
 use super::place::placed;
 use super::project::Closed;
 use super::publish::{Outcome, Publication};
@@ -61,6 +62,8 @@ pub(in crate::studio) struct Work {
     pub(super) native: Option<Native>,
     /// What a native build of a project asks before it runs anything.
     pub(super) warrant: Option<Warrant>,
+    /// The project of the window, when its library is meant for it.
+    pub(super) destined: Option<Destined>,
     pub(super) cancel: Arc<AtomicBool>,
 }
 
@@ -275,6 +278,11 @@ impl Work {
         match self.asked.is_elsewhere(&self.cancel) {
             Ok(elsewhere) => done.elsewhere = elsewhere,
             Err(why) => return (Finished::failed(why, None), parts),
+        }
+        // A document that runs alone never reaches the project.
+        let own = self.destined.as_ref().filter(|_| !done.elsewhere);
+        if let Some(Err(why)) = own.map(Destined::admit) {
+            return (Finished::failed(why, None), parts);
         }
         let asked = (native.engine.as_path(), native.root.as_path());
         let built = Store::open(&native.root)

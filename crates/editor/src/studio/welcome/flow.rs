@@ -2,7 +2,10 @@
 //! that runs at a time, and the recovery that comes before it.
 
 use super::open::{Decision, Interrupted, Records, resolve};
-use super::{Card, Flight, Recovering, Request, Screen, Shown, Step};
+use super::{
+    Card, Decided, Flight, PUBLISHING, Recovering, Request, Screen, Shown, Step, adopt, choose,
+    create,
+};
 use crate::storage::recent_projects::{self, Refused, Stored};
 use crate::storage::{Warning, resource_tools};
 use crate::studio::files::{Action, FileCommand, Purpose};
@@ -28,6 +31,12 @@ pub enum Msg {
     Home,
     /// Show the form of a new project.
     New,
+    /// What the form of a new project is asked, and what answers it.
+    Form(create::Msg),
+    /// What an Upgrade or a Repair is asked, and what answers it.
+    Choice(choose::Msg),
+    /// What the review of an adoption is asked, and what answers it.
+    Review(adopt::Msg),
     /// Ask for the file of a project that was not found. The root is that of
     /// the recent project whose row the answer takes.
     Locate(Option<PathBuf>),
@@ -80,7 +89,25 @@ impl Msg {
                 | Self::ListReset(_)
                 | Self::Examined(..)
                 | Self::Confirmed(..)
+                | Self::Form(create::Msg::Catalog(_) | create::Msg::Done(..))
+                | Self::Choice(choose::Msg::Verified(..) | choose::Msg::Written(..))
+                | Self::Review(
+                    adopt::Msg::Inspected(..) | adopt::Msg::Written(..) | adopt::Msg::Reported(..)
+                )
         )
+    }
+}
+
+/// Read, on the worker that looked, whether the root a decision may enter is
+/// allowed to run.
+pub(super) fn read_grant(decision: &mut Decision, preferences: Option<&Path>) {
+    if let Decision::Open(candidate, _)
+    | Decision::Bare(candidate)
+    | Decision::Upgrade(candidate)
+    | Decision::Review(candidate)
+    | Decision::Repair(candidate, _) = decision
+    {
+        candidate.granted = trust::kept(preferences, &candidate.root);
     }
 }
 
@@ -108,6 +135,11 @@ impl Studio {
                 self.status = RECOVERING;
                 return Task::none();
             }
+            // What was confirmed is not called back, nor left behind.
+            if self.hub.publishing() && !matches!(message, Msg::Filter(_)) {
+                self.status = PUBLISHING;
+                return Task::none();
+            }
         }
         match message {
             Msg::Ask(request) => {
@@ -119,7 +151,10 @@ impl Studio {
                 self.show_step(Step::Home);
                 return self.refresh_cards();
             }
-            Msg::New => self.show_step(Step::New),
+            Msg::New => return self.open_form(),
+            Msg::Form(message) => return self.form_message(message),
+            Msg::Choice(message) => return self.choice_message(message),
+            Msg::Review(message) => return self.adoption_message(message),
             Msg::Locate(replacing) => {
                 self.hub.navigated();
                 return self.locate_project(replacing);
@@ -169,7 +204,7 @@ impl Studio {
     }
 
     /// Show a step of the hub that nothing was looked at for.
-    fn show_step(&mut self, step: Step) {
+    pub(super) fn show_step(&mut self, step: Step) {
         self.hub.navigated();
         if self.hub.screen == Screen::Workspace {
             self.hub.from_workspace = true;
@@ -210,19 +245,22 @@ impl Studio {
         self.hub.shown = Shown::Nothing;
         self.hub.failure = None;
         self.hub.asked = Some(request.clone());
-        let records = Records {
-            journals: self.files.journals().map(Path::to_path_buf),
-            state: self.state_folder(),
-        };
+        let records = self.records();
         let lost = Action::Hub(Msg::Answered(id, None));
         let preferences = self.preferences.clone();
         self.background(lost, move || {
             let mut decision = resolve(request, &records, &cancel);
-            if let Decision::Open(candidate, _) | Decision::Bare(candidate) = &mut decision {
-                candidate.granted = trust::kept(preferences.as_deref(), &candidate.root);
-            }
+            read_grant(&mut decision, preferences.as_deref());
             Action::Hub(Msg::Answered(id, Some(Arc::new(decision))))
         })
+    }
+
+    /// Where the records of interrupted work are.
+    pub(in crate::studio) fn records(&self) -> Records {
+        Records {
+            journals: self.files.journals().map(Path::to_path_buf),
+            state: self.state_folder(),
+        }
     }
 
     fn answered(&mut self, id: u64, decision: Option<Arc<Decision>>) -> Task<Message> {
@@ -238,7 +276,24 @@ impl Studio {
             self.status = "The folder could not be looked at · try again";
             return Task::none();
         };
-        match Arc::unwrap_or_clone(decision) {
+        self.decided(decided, Arc::unwrap_or_clone(decision))
+    }
+
+    /// Act on what a look came to.
+    pub(super) fn decided(
+        &mut self,
+        decided: Option<Box<Decided>>,
+        decision: Decision,
+    ) -> Task<Message> {
+        // An import of what is already a project only offers to open it.
+        if let Decision::Open(candidate, _) | Decision::Bare(candidate) = &decision
+            && matches!(candidate.request(), Request::ImportFolder(_))
+        {
+            self.hub.screen = Screen::Welcome(Step::Home);
+            self.hub.shown = Shown::Decided(Box::new(decision));
+            return Task::none();
+        }
+        match decision {
             Decision::Open(candidate, loaded) => {
                 self.decide_entry(decided, candidate, Some(loaded))
             }
@@ -251,7 +306,9 @@ impl Studio {
                 let reopening = matches!(self.hub.asked, Some(Request::Reopen(_)));
                 self.hub.screen = Screen::Welcome(step_of(&decision, reopening));
                 self.hub.shown = Shown::Decided(Box::new(decision));
-                Task::none()
+                self.hub.forget_choice();
+                self.hub.adoption.forget();
+                Task::batch([self.choose_only(), self.inspect_adoption()])
             }
         }
     }

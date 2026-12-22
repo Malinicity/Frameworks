@@ -26,6 +26,8 @@ pub enum Dialog {
         expect: Expect,
         outside: bool,
     },
+    /// What the project file names now and would name, before it is replaced.
+    Startup(Box<crate::studio::welcome::entry::Order>),
     Unsaved {
         key: u64,
         after: After,
@@ -78,6 +80,9 @@ pub enum Dialog {
     DeleteGraph {
         tab: GraphTab,
     },
+    /// An adopted project whose migration report was not written. It is left
+    /// only by retrying it or giving it up.
+    Report(Box<crate::studio::welcome::Pending>),
     Notice {
         title: &'static str,
         message: &'static str,

@@ -2,8 +2,10 @@
 //! status. Drawing reads no file and sorts nothing.
 
 mod actions;
-mod later;
+mod choose;
 mod list;
+mod new;
+mod review;
 mod steps;
 
 use super::{Msg, Shown, Step};
@@ -67,7 +69,8 @@ impl Studio {
             }
             Step::Home | Step::ChooseDocument => self.decision_page(),
             Step::Trust => self.trust_page(),
-            Step::Inspecting | Step::Publishing | Step::Opening => self.progress_page(),
+            Step::Inspecting | Step::Opening => self.progress_page(),
+            Step::Publishing => self.publishing_page(),
             Step::New => self.new_project_page(),
             Step::Upgrade => self.upgrade_page(),
             Step::Repair => self.repair_page(),

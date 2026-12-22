@@ -3,6 +3,7 @@
 use super::{Buttons, LIST_HEIGHT, card, message_text};
 use crate::storage;
 use crate::studio::files::{Control, Question, RecentChoice, RecentList};
+use crate::studio::welcome::entry::Order;
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{column, container, row, scrollable, space, text};
@@ -118,6 +119,37 @@ pub(super) fn unproven(files: &[PathBuf], buttons: Buttons) -> Element<'_, Messa
                 space::horizontal(),
                 buttons.secondary("Decide later", Control::Cancel),
                 buttons.primary("Replace these files", Control::Confirm),
+            ]
+            .spacing(8),
+        ]
+        .spacing(12),
+    )
+}
+
+pub(super) fn startup(order: &Order, buttons: Buttons) -> Element<'_, Message> {
+    let named = |entry: Option<&Path>| entry.map_or_else(|| String::from("None"), storage::display);
+    let change = [
+        "Startup document now: ",
+        &named(order.previous()),
+        "\nAfter: ",
+        &named(Some(order.entry())),
+    ]
+    .concat();
+    card(
+        "Set as Startup Document",
+        column![
+            text(storage::display(&order.manifest_path()))
+                .size(12)
+                .wrapping(text::Wrapping::Glyph)
+                .color(theme::colors().muted),
+            text(change).size(13).color(theme::colors().text),
+            message_text(
+                "Only the project file is replaced. The project opens this document next time."
+            ),
+            row![
+                space::horizontal(),
+                buttons.secondary("Cancel", Control::Cancel),
+                buttons.primary("Set as Startup", Control::Confirm),
             ]
             .spacing(8),
         ]

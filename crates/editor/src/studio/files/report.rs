@@ -14,6 +14,7 @@ impl Action {
         matches!(
             self,
             Self::Checked(..)
+                | Self::Startup(_)
                 | Self::Settled(..)
                 | Self::Pending(_)
                 | Self::Journals(_)

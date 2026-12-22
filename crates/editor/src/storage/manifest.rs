@@ -1,10 +1,6 @@
 //! The project manifest: the small file in a project's root that names the document to open.
 //! Its syntax is checked apart from the disk, and only the editor reads what it says.
 
-// The open coordinator that calls most of this comes after it; the expectation
-// fails, and this goes, once all of it is used.
-#![cfg_attr(not(test), expect(dead_code))]
-
 use super::names::creatable;
 use super::{Base, Disk, EXTENSION, Fs as _, StoreError, classify};
 use std::fs;

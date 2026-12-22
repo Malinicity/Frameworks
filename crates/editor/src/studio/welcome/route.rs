@@ -63,7 +63,10 @@ impl Studio {
             | Message::Escape
             | Message::FocusStep(_)
             | Message::DockScroll(..)
-            | Message::Reference(reference::Msg::Taken(..))
+            // Asking the engine alone acts on no graph.
+            | Message::Reference(
+                reference::Msg::Taken(..) | reference::Msg::Prepare | reference::Msg::Cancel,
+            )
             | Message::Run(
                 run::Msg::Event(..)
                 | run::Msg::Printed(..)

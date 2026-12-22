@@ -24,6 +24,7 @@ mod report;
 mod revert;
 mod save;
 mod set;
+mod startup;
 mod submit;
 #[cfg(test)]
 mod tests;
@@ -84,6 +85,8 @@ pub enum Action {
     SavedSet(SetReceipt),
     /// What the welcome hub is asked, and what answers it.
     Hub(crate::studio::welcome::Msg),
+    /// What answers Set as Startup Document.
+    Startup(startup::Msg),
     /// The recovery of files of this identity is over: why nothing may write
     /// there, when that is so.
     Settled(u64, Result<(), String>),
@@ -285,6 +288,7 @@ impl Studio {
             | Action::Checked(..)
             | Action::Pending(_)
             | Action::Settled(..)
+            | Action::Startup(_)
             | Action::Recent(recent::Event::Stored(_)) => None,
             Action::Hub(ref message) if message.is_answer() => None,
             _ => self.files.focused.take(),
@@ -298,6 +302,7 @@ impl Studio {
             Action::Preference(change) => self.change_preference(change),
             Action::Settled(id, result) => self.files_recovered(id, result),
             Action::Hub(message) => self.hub_message(message),
+            Action::Startup(message) => self.startup_message(message),
             Action::Cancel => {
                 self.cancel_dialog();
                 Task::none()

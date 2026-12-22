@@ -19,6 +19,8 @@ pub enum FileCommand {
     Save,
     SaveAs,
     SaveAll,
+    /// Make the document in front the one its project opens.
+    StartupDocument,
     Close,
     Recover,
     /// Finish the saves of several documents that an earlier run left unfinished.
@@ -63,6 +65,10 @@ impl Studio {
                 self.status = crate::studio::welcome::RECOVERING;
                 return Task::none();
             }
+            if self.hub.publishing() {
+                self.status = crate::studio::welcome::PUBLISHING;
+                return Task::none();
+            }
             self.hub.navigated();
         }
         let active = self.workspace.active.document();
@@ -98,6 +104,7 @@ impl Studio {
                 after: After::Stay,
             }),
             FileCommand::SaveAll => self.save_all(),
+            FileCommand::StartupDocument => self.set_startup(),
             FileCommand::Close => self.close_document(active),
             FileCommand::Recover => self.scan_drafts(true),
             FileCommand::RecoverSaves => {
