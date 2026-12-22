@@ -1,5 +1,5 @@
 //! Edit → Compile → Play, measured through the editor's own request pipeline
-//! on a disposable game whose `_ready` calls the generated function, checks
+//! on a disposable game whose main node calls the generated function, checks
 //! its result and says so. It is a measurement and runs on request:
 //!
 //! `cargo test --locked -p editor iteration -- --ignored --nocapture`
@@ -8,6 +8,8 @@
 //! commas; without it, the exploratory baseline is taken. What differs from the
 //! interface is that no event loop delivers the replies of the workers.
 
+#[path = "../../../../../builder/tests/engine/fixtures.rs"]
+mod consumers;
 mod fixtures;
 mod window;
 
@@ -34,9 +36,7 @@ const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"Framewor
 const HIDDEN: &str =
     "display_server/driver.windows=\"headless\"\n\n[audio]\ndriver/driver=\"Dummy\"\n";
 
-const SCENE: &str = "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n";
-
-const SCRIPT: &str = "extends Node\n\nfunc _ready():\n\tvar expected := FileAccess.get_file_as_string(\"res://expected.txt\").to_int()\n\tvar got: int = Functions.probe()\n\tprint(\"READY \" if got == expected else \"WRONG \", got)\n";
+const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"IterationProbe\"]\n";
 
 /// Longer than any build measured here.
 const PATIENCE: Duration = Duration::from_secs(300);
@@ -91,7 +91,7 @@ impl Bench {
         fs::create_dir_all(&game)?;
         fs::write(game.join("project.godot"), [PROJECT, extra].concat())?;
         fs::write(game.join("main.tscn"), SCENE)?;
-        fs::write(game.join("main.gd"), SCRIPT)?;
+        consumers::place(&game)?;
         let fixture = fixtures::build(size)?;
         let mut studio = Studio::new().map_err(|error| error.message())?;
         studio.build.store = Some(state.join("build"));

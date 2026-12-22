@@ -3,7 +3,6 @@ use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const DLL: &str = "project/addons/frameworks/bin/frameworks.dll";
 
@@ -127,15 +126,6 @@ fn register_extension() -> io::Result<()> {
     Ok(())
 }
 
-pub fn build_editor(runner: &mut Runner) -> io::Result<()> {
-    runner.cargo(
-        "editor-build",
-        &["build", "-p", "godot_adapter", "--features", "editor"],
-    )?;
-    install("debug")?;
-    register_extension()
-}
-
 pub fn engine_check(
     runner: &mut Runner,
     engine: &Path,
@@ -172,7 +162,8 @@ pub fn validate_output(name: &str, output: &str, markers: &[&str]) -> io::Result
 /// The tools' node, built for the temporary projects of the tools and never for an editor.
 /// Where it is built apart from every other variant of the library: the tools of the builder and
 /// of the editor look for it there.
-pub fn build_development(runner: &mut Runner) -> io::Result<()> {
+pub fn build_development(runner: &mut Runner) -> io::Result<PathBuf> {
+    let target = development_target();
     runner.cargo(
         "development-build",
         &[
@@ -182,16 +173,46 @@ pub fn build_development(runner: &mut Runner) -> io::Result<()> {
             "--features",
             "development",
             "--target-dir",
-            "target/development",
+            &target.to_string_lossy(),
         ],
     )?;
+    Ok(target.join("debug").join("frameworks.dll"))
+}
+
+/// Where the development library is built, apart from every other variant of the library.
+fn development_target() -> PathBuf {
+    target_dir().join("development")
+}
+
+/// Put a built development library in the fixture project and name it in the list the engine
+/// reads at startup, before anything imports.
+fn place_development(built: &Path) -> io::Result<()> {
+    if !built.is_file() {
+        return Err(failure(
+            [
+                "the development library was not built: ",
+                &built.to_string_lossy(),
+            ]
+            .concat(),
+        ));
+    }
     fs::create_dir_all("project/addons/frameworks/bin")?;
-    fs::copy("target/development/debug/frameworks.dll", DLL)?;
+    fs::copy(built, DLL)?;
     register_extension()
 }
 
-/// A library made for games has neither the editor's class nor the tools' node: a scene that
-/// names them gets the engine's refusal to make them, and nothing else is wrong.
+/// What a scene of the runtime project names and a library made for games does not have: the
+/// engine refuses to make each, and nothing else is wrong.
+const ABSENT: [&str; 4] = [
+    "FrameworksEditor",
+    "FrameworksRun",
+    "FrameworksSandbox",
+    "FrameworksPreview",
+];
+
+/// A library made for games has neither the editor's class nor the tools' nodes: a scene that
+/// names them gets the engine's refusal to make them, and nothing else is wrong. That the
+/// library was loaded at all is told by the line its Rust runtime prints when it starts.
 fn check_runtime(runner: &mut Runner, engine: &Path) -> io::Result<()> {
     let output = runner.run(
         "runtime",
@@ -206,8 +227,14 @@ fn check_runtime(runner: &mut Runner, engine: &Path) -> io::Result<()> {
         ],
         180,
     )?;
+    if !output
+        .lines()
+        .any(|line| line.starts_with("Initialize godot-rust"))
+    {
+        return Err(failure("runtime: the game library was not loaded"));
+    }
     let refused = |class: &str| ["Cannot get class '", class, "'"].concat();
-    for class in ["FrameworksEditor", "FrameworksRun"] {
+    for class in ABSENT {
         if !output.contains(&refused(class)) {
             return Err(failure(
                 ["runtime: the game library registered ", class].concat(),
@@ -215,9 +242,7 @@ fn check_runtime(runner: &mut Runner, engine: &Path) -> io::Result<()> {
         }
     }
     let others = output.lines().map(str::trim_start).any(|line| {
-        line.starts_with("ERROR:")
-            && !line.contains(&refused("FrameworksEditor"))
-            && !line.contains(&refused("FrameworksRun"))
+        line.starts_with("ERROR:") && !ABSENT.iter().any(|class| line.contains(&refused(class)))
     });
     if others {
         return Err(failure("runtime: the engine reported an error"));
@@ -225,16 +250,17 @@ fn check_runtime(runner: &mut Runner, engine: &Path) -> io::Result<()> {
     runner.note("FRAMEWORKS_RUNTIME_PASS")
 }
 
+/// The development library built by `test`, the engine importing the fixture project with it
+/// registered, the native check, and the library made for games.
 pub fn verify(runner: &mut Runner, engine: &Path) -> io::Result<()> {
-    build_editor(runner)?;
+    place_development(&development_target().join("debug").join("frameworks.dll"))?;
     engine_check(
         runner,
         engine,
-        "editor-import",
-        &["--headless", "--path", "project", "--editor", "--import"],
-        &["FRAMEWORKS_EDITOR_ATTACHED", "FRAMEWORKS_EDITOR_DETACHED"],
+        "import",
+        &["--headless", "--path", "project", "--import"],
+        &[],
     )?;
-    build_development(runner)?;
     engine_check(
         runner,
         engine,
@@ -260,25 +286,5 @@ pub fn verify(runner: &mut Runner, engine: &Path) -> io::Result<()> {
         ],
     )?;
     install("release")?;
-    let result = check_runtime(runner, engine);
-    let restored = build_editor(runner);
-    match (result, restored) {
-        (Ok(()), Ok(())) => Ok(()),
-        (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
-        (Err(error), Err(restore)) => Err(failure(
-            [
-                &error.to_string(),
-                "; restoring editor DLL also failed: ",
-                &restore.to_string(),
-            ]
-            .concat(),
-        )),
-    }
-}
-
-pub fn open_editor(engine: &Path) -> io::Result<()> {
-    Command::new(engine)
-        .args(["--editor", "--path", "project"])
-        .spawn()?;
-    Ok(())
+    check_runtime(runner, engine)
 }

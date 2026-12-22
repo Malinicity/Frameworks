@@ -689,7 +689,7 @@ Constraints found:
 | `semantic_effect_membership` | 8 | 8 | partial: the Rust case `what_is_found_by_position_still_is_after_an_earlier_effect_leaves` covers stack, immunity and requirement answers after removal from the front; the original membership index does not exist, only the derived lists; not run in Godot |
 | `semantic_commit_and_chain` | 4 | 8 | partial: essential cases ported in `world/requirements.rs` |
 | `semantic_runtime_state` | 6 | 8 | not ported: exercises the original internal state object |
-| `effect_index_scaling` | 9 | 8 | partial: density case `the_search_for_a_stack_does_not_grow_with_the_crowd` records the port (miss 8.3 µs, hit 5.5 µs at 1000); the original thresholds are not compared and handle lookups still scan; no parity claimed |
+| `effect_index_scaling` | 9 | 8 | partial: density case `the_search_for_a_stack_does_not_grow_with_the_crowd` records the port (miss 7.0 µs, hit 4.7 µs, and an effect that does not stack 7.0 µs, at 1000): the growth is the capacity sum and the handle scans, not the search; the original thresholds are not compared; no parity claimed |
 | `gf_empty_cohort_regression` | 2 | 8 | not ported: regression of the original internal cohorts |
 | `entity_composition` | 13 | 9 | partial: essential cases in `entity/mod.rs` |
 | `asc_teardown_ownership` | 7 | 9 | partial: essential cases in `entity/mod.rs` |

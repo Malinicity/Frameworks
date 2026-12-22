@@ -2,6 +2,7 @@
 //! itself. Loading a project can run code of it, so this is done only when the
 //! author asks for it.
 
+use super::extensions;
 use super::extract::{Found, project};
 use super::{DAMAGED, FOLDER, ask, text};
 use crate::environment::{Engine, Private, last_words};
@@ -18,7 +19,8 @@ use visual::catalog::{Catalog, read, write};
 const EXTENSION: &str = "fwproject";
 const SETTINGS: &str = "project.godot";
 /// The way what a project says is read. Another one asks it again.
-const PROJECT_READER: &str = "5";
+const PROJECT_READER: &str = "6";
+const INPUTS: &str = "inputs";
 
 /// The classes a project adds, with the scripts that could not be read.
 #[derive(Clone, Debug)]
@@ -48,7 +50,11 @@ fn place(root: &Path, project: &Path) -> PathBuf {
 
 /// What was known of `project` the last time it was asked.
 pub fn stored_scripts(root: &Path, project: &Path) -> Option<Catalog> {
-    read(&text(&place(root, project)).ok()?).ok()
+    let kept = place(root, project);
+    let inputs = extensions::gather(project, &AtomicBool::new(false), &[]).ok()?;
+    let told = text(&kept.with_extension(INPUTS)).ok()?;
+    (told.trim() == inputs.digest().to_string()).then_some(())?;
+    read(&text(&kept).ok()?).ok()
 }
 
 /// Every name of the engine, for the engine to tell apart what the project
@@ -82,31 +88,28 @@ pub fn refresh_scripts(
             "the folder is not a project of the engine",
         ));
     }
+    crate::legacy::admit(path, cancel).map_err(StoreError::Rejected)?;
     let engine = Engine::capture(engine, cancel)?;
     let folder = root.join(FOLDER);
     fs::create_dir_all(&folder)?;
     let private = Private::new(&folder)?;
     let dir = private.path();
     let (answer, list) = (dir.join("found.json"), dir.join("known"));
+    // The engine is given a project of its own, with the extensions of the real one and nothing
+    // else: no autoload, plugin or main scene of the project runs to answer this.
+    let inputs = extensions::gather(path, cancel, &[])?;
+    let scratch = dir.join("project");
+    fs::create_dir(&scratch)?;
+    inputs.place(&scratch)?;
+    crate::development::lay_out(&scratch, &inputs.descriptors())?;
     fs::write(&list, names(known, ours))?;
     let spelled = |path: &Path| -> Result<String, StoreError> {
         let text = path.to_str().map(|text| text.replace('\\', "/"));
         text.ok_or(StoreError::Refused("a path the engine cannot be given"))
     };
-    let (path_text, answer_text, list) = (spelled(path)?, spelled(&answer)?, spelled(&list)?);
-    let args = [
-        "--path",
-        &path_text,
-        crate::development::SCENE_OF_RUN,
-        "--",
-        "catalog",
-        &answer_text,
-        &list,
-    ];
-    let registered = crate::development::Registered::new(path)?;
-    let said = ask(&engine, dir, &args, cancel);
-    registered.release()?;
-    let said = said?;
+    let (path_text, answer_text, list) = (spelled(&scratch)?, spelled(&answer)?, spelled(&list)?);
+    let args = ["--path", &path_text, "--", "catalog", &answer_text, &list];
+    let said = ask(&engine, dir, &args, cancel)?;
     if !answer.is_file() {
         return Err(StoreError::Rejected(last_words(&said).to_owned()));
     }
@@ -116,8 +119,18 @@ pub fn refresh_scripts(
     if cancel.load(Ordering::Acquire) {
         return Err(Failure::Cancelled.into());
     }
+    // The answer is kept only for the extensions it was asked with.
+    if extensions::gather(path, cancel, &[])?.digest() != inputs.digest() {
+        return Err(StoreError::Refused(
+            "an extension of the project changed while it was being looked at",
+        ));
+    }
     let fresh = dir.join("whole");
     fs::write(&fresh, write(&catalog))?;
-    paths::rename(&fresh, &place(root, path))?;
+    let kept = place(root, path);
+    let told = dir.join("told");
+    fs::write(&told, inputs.digest().to_string())?;
+    paths::rename(&fresh, &kept)?;
+    paths::rename(&told, &kept.with_extension(INPUTS))?;
     Ok(Scripts { catalog, broken })
 }

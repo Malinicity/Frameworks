@@ -5,6 +5,7 @@ mod generated {
     // Written by the compiler from the sample's dialogue documents.
     include!("../generated/content.rs");
 }
+mod audit;
 mod bag;
 mod extra;
 mod journal;
@@ -252,17 +253,39 @@ impl ActionSample {
         let bag = self.base().try_get_node_as::<Node>("Hero/Bag");
         let journal = self.base().try_get_node_as::<Node>("Hero/Journal");
         let chest = self.base().try_get_node_as::<Node>("Foe/Chest");
-        let (Some(bag), Some(journal), Some(chest)) = (bag, journal, chest) else {
+        let hero = self
+            .base()
+            .try_get_node_as::<Node>("Hero/AbilitySystemComponent");
+        let (Some(bag), Some(journal), Some(chest), Some(hero)) = (bag, journal, chest, hero)
+        else {
             self.note("pack_nodes_found", false);
             return;
         };
         for (name, holds) in bag::bag(bag.clone()) {
             self.note(name, holds);
         }
-        for (name, holds) in bag::layout(bag.clone(), chest) {
+        for (name, holds) in bag::layout(bag.clone(), chest.clone()) {
             self.note(name, holds);
         }
-        for (name, holds) in journal::journal(journal, bag) {
+        for (name, holds) in journal::journal(journal, bag.clone(), hero.clone()) {
+            self.note(name, holds);
+        }
+        let foe = self
+            .base()
+            .try_get_node_as::<Node>("Foe/AbilitySystemComponent");
+        let owner = self.base().try_get_node_as::<Node>("Hero");
+        let (Some(foe), Some(owner)) = (foe, owner) else {
+            self.note("audit_nodes_found", false);
+            return;
+        };
+        let probes = [
+            audit::wearing(bag.clone()),
+            audit::transfers(bag, chest),
+            audit::notices(foe.clone()),
+            audit::grants(foe, hero.clone()),
+            audit::journals(hero, owner),
+        ];
+        for (name, holds) in probes.into_iter().flatten() {
             self.note(name, holds);
         }
     }

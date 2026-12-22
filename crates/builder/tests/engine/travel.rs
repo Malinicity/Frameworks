@@ -8,30 +8,6 @@ use visual::graph::{Kind, Literal, Pin, Service};
 
 const NEXT: &str = "[gd_scene format=3]\n\n[node name=\"Next\" type=\"Node\"]\n";
 
-const PLAY: &str = r#"extends SceneTree
-var door
-var steps = 0
-func _initialize():
-	door = Door.new()
-	door.enter()
-	print("OUTSIDE ", current_scene)
-	root.add_child(door)
-	scene_changed.connect(_entered)
-func _entered():
-	print("INSIDE ", current_scene.name)
-	door.leave()
-func _process(_delta):
-	steps += 1
-	if steps == 1:
-		door.enter()
-	if steps == 600:
-		print("STUCK")
-		quit()
-	return false
-func _finalize():
-	print("CLOSED ", steps < 600)
-"#;
-
 #[test]
 fn a_game_changes_its_scene_and_closes() -> Outcome {
     let mut desk = Desk::new(0x7e)?;
@@ -49,23 +25,11 @@ fn a_game_changes_its_scene_and_closes() -> Outcome {
         desk.chain(body.graph, &[body.entry, call])?;
     }
     let files = [("next.tscn", NEXT)];
-    let printed = desk.play("game-project-travel", PLAY, &files)?;
-    expect(
-        &printed,
-        &["OUTSIDE <Object#null>", "INSIDE Next", "CLOSED true"],
-    );
+    let printed = desk.play("game-project-travel", "travel", &files)?;
+    expect(&printed, &["OUTSIDE Run:", "INSIDE Next", "CLOSED true"]);
     assert!(!printed.contains("panicked"), "{printed}");
     Ok(())
 }
-
-const QUIET: &str = r#"extends SceneTree
-func _initialize():
-	var gun = Gun.new()
-	root.add_child(gun)
-	gun.fire()
-	print("AFTER ", gun.get_child_count())
-	quit()
-"#;
 
 #[test]
 fn a_failure_nobody_handles_is_said() -> Outcome {
@@ -75,7 +39,7 @@ fn a_failure_nobody_handles_is_said() -> Outcome {
     let shot = Kind::Service(Service::Spawn, Some(class));
     let shot = desk.put(body.graph, shot)?;
     desk.chain(body.graph, &[body.entry, shot])?;
-    let printed = desk.play("game-project-quiet", QUIET, &[])?;
+    let printed = desk.play("game-project-quiet", "quiet", &[])?;
     let said = "WARNING: Spawn Scene · Gun: Failed, and nothing is connected to it (site ";
     expect(&printed, &[said, "AFTER 0"]);
     Ok(())

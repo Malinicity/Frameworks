@@ -265,6 +265,13 @@ pub(super) fn exports(program: &Program, names: &Names<'_>) -> Vec<Export> {
         out.push(observer(class, "fault_site", BoundaryType::Int));
         if program.tools {
             out.push(observer(class, "take_plan", BoundaryType::Array));
+            out.push(Export::Method {
+                class: String::from(class),
+                name: String::from("frameworks_bind_selection"),
+                args: Vec::from([BoundaryType::Array]),
+                result: BoundaryType::Unit,
+                is_static: true,
+            });
         }
         for function in exposed(program, library) {
             out.push(method(class, ident(&function.name), function));

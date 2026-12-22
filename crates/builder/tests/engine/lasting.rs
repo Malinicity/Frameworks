@@ -9,105 +9,6 @@ use visual::graph::{
     Builtin, Kind, Literal, Moved, NodeId, Parts, Pin, Service, Space, SymbolId, Until,
 };
 
-const PLAY: &str = r#"extends SceneTree
-var show
-var body
-var agent
-var time = 0.0
-var at = 0
-var plan = []
-var walks = true
-var changes = 0
-func wave():
-	var held = AnimationLibrary.new()
-	for name in ["wave", "long"]:
-		var one = Animation.new()
-		one.length = 0.1 if name == "wave" else 5.0
-		held.add_animation(name, one)
-	var player = AnimationPlayer.new()
-	player.name = "Player"
-	player.add_animation_library("", held)
-	return player
-func tone(seconds):
-	var held = AudioStreamWAV.new()
-	held.format = AudioStreamWAV.FORMAT_8_BITS
-	held.mix_rate = 8000
-	var data = PackedByteArray()
-	data.resize(int(8000 * seconds))
-	held.data = data
-	return held
-func _initialize():
-	show = Show.new()
-	root.add_child(show)
-	show.add_child(wave())
-	var voice = AudioStreamPlayer.new()
-	voice.name = "Voice"
-	voice.stream = tone(0.1)
-	show.add_child(voice)
-	var box = Sprite2D.new()
-	box.name = "Box"
-	show.add_child(box)
-	var region = NavigationRegion2D.new()
-	var floor = NavigationPolygon.new()
-	floor.vertices = PackedVector2Array([Vector2(0, 0), Vector2(400, 0), Vector2(400, 100), Vector2(0, 100)])
-	floor.add_polygon(PackedInt32Array([0, 1, 2, 3]))
-	region.navigation_polygon = floor
-	root.add_child(region)
-	body = Node2D.new()
-	body.name = "Body"
-	body.position = Vector2(10, 50)
-	show.add_child(body)
-	agent = NavigationAgent2D.new()
-	agent.name = "Agent"
-	agent.path_desired_distance = 4.0
-	agent.target_desired_distance = 4.0
-	body.add_child(agent)
-	print("EARLY ", show.walk(agent, Vector2(100, 50)))
-	print("NONE ", show.play(show.get_node("Player"), "other", 1.0, false), " ", show.turn(box, ^"missing", 1.0, 1.0, false), " ", show.turn(box, ^"visible", 1.0, 1.0, false))
-	controls()
-	plan = [
-		[0.2, func(): show.go_wave.emit()],
-		[0.6, func(): show.play(show.get_node("Player"), "long", 1.0, false)],
-		[0.7, func(): show.go_wave.emit(); show.get_node("Player").play("long")],
-		[1.0, func(): show.go_wave.emit(); show.get_node("Player").stop()],
-		[1.3, func(): show.go_tone.emit()],
-		[2.0, func(): voice.stream = tone(5.0); show.go_tone.emit()],
-		[2.2, func(): voice.stop()],
-		[2.5, func(): show.go_turn.emit()],
-		[2.9, func(): print("AT ", box.position, " ", box.modulate)],
-		[3.0, func(): show.go_turn.emit(); box.free()],
-		[3.3, func(): show.go_walk.emit()],
-		[4.5, func(): print("BODY ", body.position.distance_to(Vector2(100, 50)) < 8.0); agent.target_position = Vector2(50, 50)],
-		[5.0, func(): show.go_far.emit()],
-		[8.5, func(): show.go_walk.emit(); walks = false; agent.free()],
-		[8.8, func(): show.go_wave.emit(); show.get_node("Player").free()],
-		[9.2, func(): quit()],
-	]
-func controls():
-	var bar = ProgressBar.new()
-	var label = Label.new()
-	var line = LineEdit.new()
-	for held in [bar, label, line]:
-		show.add_child(held)
-	bar.value_changed.connect(func(_value): changes += 1)
-	for value in [30.0, 30.0, 30.0, 45.0]:
-		show.value(bar, value)
-	show.text(label, "Lives 3")
-	show.text(label, "Lives 3")
-	show.words(line, "Ana")
-	print("SHOWN ", bar.value, " ", changes, " ", label.text, " ", line.text)
-func _process(delta):
-	time += delta
-	while at < plan.size() and time >= plan[at][0]:
-		at += 1
-		plan[at - 1][1].call()
-	return false
-func _physics_process(delta):
-	if walks and time > 3.3:
-		body.position += show.head(agent, 150.0)[0] * delta
-	return false
-"#;
-
 fn text(value: &str) -> Literal {
     Literal::Text(value.into())
 }
@@ -229,7 +130,7 @@ fn what_takes_a_while_ends_fails_or_is_lost() -> Outcome {
     ] {
         wrap.add(name, Kind::Service(service, Some(of)), &[])?;
     }
-    let printed = desk.play("game-project-lasting", PLAY, &[])?;
+    let printed = desk.play("game-project-lasting", "lasting", &[])?;
     expect(
         &printed,
         &[

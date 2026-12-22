@@ -6,6 +6,8 @@
 
 #[path = "../../compiler/tests/cases/corpus.rs"]
 mod corpus;
+#[path = "../../builder/tests/engine/fixtures.rs"]
+mod fixtures;
 #[path = "../../compiler/tests/cases/support.rs"]
 mod support;
 
@@ -25,11 +27,9 @@ mod game {
 
         const ENGINE: &str = "GDRUST_GODOT_BIN";
         const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"Delivery\"\nrun/main_scene=\"res://main.tscn\"\n";
-        const CODED: &str = "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n";
+        const CODED: &str = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"DeliveryCode\"]\n";
+        const NATIVE: &str = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"DeliveryMixed\"]\n";
         const VISUAL: &str = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Greeter\"]\n";
-        const MIXED: &str =
-            "extends Node\nfunc _ready():\n\tprint(\"MIXED \", Functions.add(40, 2))\n";
-        const ALONE: &str = "extends Node\nfunc _ready():\n\tprint(\"CODE \", 40 + 2)\n";
 
         struct Desk {
             root: PathBuf,
@@ -195,10 +195,11 @@ mod game {
             let corpus = corpus::document()?.snapshot();
             let corpus = corpus.map_err(|error| error.message())?;
             let corpus = encode(&corpus).map_err(|error| error.problem.message())?;
-            desk.project("code", CODED, &[("main.gd", ALONE)])?;
+            desk.project("code", CODED, &[])?;
+            crate::fixtures::place(&desk.root.join("code"))?;
             desk.project("visual", VISUAL, &[("greeter.fwdoc", &greeter(&desk)?)])?;
-            let files = [("main.gd", MIXED), ("corpus.fwdoc", &*corpus)];
-            desk.project("mixed", CODED, &files)?;
+            desk.project("mixed", NATIVE, &[("corpus.fwdoc", &*corpus)])?;
+            crate::fixtures::place(&desk.root.join("mixed"))?;
 
             // Nobody allowed this project to run.
             let refused = desk.editor("compile", "mixed", &["--profile", "debug"])?;

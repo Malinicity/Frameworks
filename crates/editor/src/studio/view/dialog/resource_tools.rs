@@ -1,0 +1,240 @@
+//! Choosing a tool of the project and the nodes it works on, seeing what it would change, and
+//! applying it.
+
+use super::{LIST_HEIGHT, card, file, message_text, primary, secondary};
+use crate::access::button;
+use crate::studio::Message;
+use crate::studio::files::Action;
+use crate::studio::resource_tools::{Form, History, Msg, Stage};
+use crate::theme;
+use builder::{Proposal, SceneNode};
+use iced::widget::{Column, column, row, scrollable, space, text};
+use iced::{Element, Fill};
+
+/// How far a node is drawn from its parent.
+const STEP: f32 = 14.0;
+
+const fn say(msg: Msg) -> Message {
+    Message::ResourceTools(msg)
+}
+
+fn choice<'a>(
+    (name, class): (&'a str, &'a str),
+    chosen: bool,
+    message: Msg,
+) -> Element<'a, Message> {
+    let colors = theme::colors();
+    let content = row![
+        text(name).size(12),
+        space::horizontal(),
+        text(class).size(11).color(colors.muted),
+    ];
+    let look = if chosen { theme::selected } else { theme::flat };
+    button(content)
+        .width(Fill)
+        .padding([4, 8])
+        .style(look)
+        .on_press(say(message))
+        .into()
+}
+
+fn node_row(at: usize, node: &SceneNode, order: Option<usize>) -> Element<'_, Message> {
+    let depth = match node.path.as_str() {
+        "." => 0,
+        path => path.split('/').count(),
+    };
+    let depth = u16::try_from(depth).map_or(f32::from(u16::MAX), f32::from);
+    let name = match node.path.rsplit('/').next() {
+        Some(".") | None => "The scene itself",
+        Some(name) => name,
+    };
+    let class = node
+        .held
+        .as_ref()
+        .map_or("cannot be read", |held| held.class.as_str());
+    let mark = order.map_or_else(String::new, |place| {
+        ["#", &(place + 1).to_string(), " "].concat()
+    });
+    let label = [&mark, name].concat();
+    let held = button(row![
+        text(label).size(12),
+        space::horizontal(),
+        text(class).size(11).color(theme::colors().muted),
+    ])
+    .width(Fill)
+    .padding([4, 8])
+    .style(if order.is_some() {
+        theme::selected
+    } else {
+        theme::flat
+    })
+    .on_press(say(Msg::Node(at)));
+    row![space::horizontal().width(STEP * depth), held].into()
+}
+
+fn tools(form: &Form) -> Column<'_, Message> {
+    let mut list = column![text("Tool").size(12).color(theme::colors().muted)].spacing(2);
+    for (at, (class, function)) in form.tools.iter().enumerate() {
+        let name = [class.as_str(), " · ", function].concat();
+        let look = if form.tool == Some(at) {
+            theme::selected
+        } else {
+            theme::flat
+        };
+        let held = button(text(name).size(12))
+            .width(Fill)
+            .padding([4, 8])
+            .style(look);
+        list = list.push(held.on_press(say(Msg::Tool(at))));
+    }
+    list
+}
+
+fn scenes(form: &Form) -> Element<'_, Message> {
+    let found = match &form.found {
+        None => return message_text("Reading the project…"),
+        Some(Err(error)) => return message_text(error),
+        Some(Ok(found)) => found,
+    };
+    let mut list = column![
+        text("Scene · a tool that only moves files needs none")
+            .size(12)
+            .color(theme::colors().muted)
+    ]
+    .spacing(2);
+    for (at, asset) in found
+        .assets
+        .iter()
+        .enumerate()
+        .filter(|(_, held)| !held.nodes.is_empty())
+    {
+        let root = asset.nodes.first().and_then(|root| root.held.as_ref());
+        let class = root.map_or("cannot be read", |held| held.class.as_str());
+        list = list.push(choice(
+            (&asset.path, class),
+            form.scene == Some(at),
+            Msg::Scene(at),
+        ));
+        if form.scene == Some(at) {
+            for (place, node) in asset.nodes.iter().enumerate() {
+                let order = form.nodes.iter().position(|held| *held == place);
+                list = list.push(node_row(place, node, order));
+            }
+        }
+    }
+    list.into()
+}
+
+fn proposed(proposal: &Proposal) -> Column<'_, Message> {
+    let colors = theme::colors();
+    let mut shown = column![text(&proposal.title).size(13).color(colors.accent)].spacing(2);
+    for held in &proposal.sets {
+        let place = if held.node.is_empty() {
+            held.file.as_str()
+        } else {
+            held.node.as_str()
+        };
+        let line = [
+            place,
+            " · ",
+            &held.property,
+            ": ",
+            &held.before,
+            " → ",
+            &held.after,
+        ]
+        .concat();
+        shown = shown.push(text(line).size(12));
+    }
+    for held in &proposal.moves {
+        shown = shown.push(text(["res://", &held.from, " → res://", &held.to].concat()).size(12));
+    }
+    let files: Vec<&str> = proposal
+        .files
+        .iter()
+        .map(|held| held.path.as_str())
+        .collect();
+    if !files.is_empty() {
+        let line = ["Files that change: ", &files.join(", ")].concat();
+        shown = shown.push(text(line).size(11).color(colors.muted));
+    }
+    shown
+}
+
+fn legacy(found: &builder::Legacy, busy: bool) -> Column<'_, Message> {
+    let mut items: Vec<String> = found
+        .files
+        .iter()
+        .map(|name| ["addons/frameworks_bridge/", name].concat())
+        .collect();
+    if found.enabled {
+        items.push(String::from("the plugin enabled in project.godot"));
+    }
+    if found.tools {
+        items.push(String::from("frameworks_tools"));
+    }
+    let mut shown = column![
+        text("An earlier version left this in the project. It is not used any more; a copy is kept outside the project.")
+            .size(12)
+            .color(theme::colors().muted),
+        text(items.join(", ")).size(12),
+    ]
+    .spacing(4);
+    if !found.others.is_empty() {
+        let line = [
+            "Not written by Frameworks, left as it is: ",
+            &found.others.join(", "),
+        ]
+        .concat();
+        shown = shown.push(text(line).size(12).color(theme::colors().red));
+    }
+    let can = found.others.is_empty() && !busy;
+    shown.push(secondary(
+        "Remove legacy Frameworks integration",
+        can.then_some(say(Msg::RemoveLegacy)),
+    ))
+}
+
+pub(super) fn resource_tools<'a>(
+    form: &'a Form,
+    history: &History,
+    blocked: Option<&'static str>,
+) -> Element<'a, Message> {
+    let busy = history.busy();
+    let mut body = column![tools(form)].spacing(8);
+    body = body.push(scrollable(scenes(form)).height(LIST_HEIGHT).width(Fill));
+    if let Some(why) = blocked {
+        body = body.push(text(why).size(12).color(theme::colors().red));
+    }
+    match &form.stage {
+        Stage::Running => body = body.push(message_text("Running the tool…")),
+        Stage::Applying => body = body.push(message_text("Applying…")),
+        Stage::Proposed(proposal, _) => {
+            body = body.push(scrollable(proposed(proposal)).height(120).width(Fill))
+        }
+        Stage::Idle => {}
+    }
+    if let Some(found) = &form.legacy {
+        body = body.push(legacy(found, busy));
+    }
+    if let Some(note) = &form.note {
+        body = body.push(text(note.as_str()).size(12).color(theme::colors().muted));
+    }
+    let idle = matches!(form.stage, Stage::Idle | Stage::Proposed(..));
+    let preview = (blocked.is_none() && idle && form.tool.is_some()).then_some(say(Msg::Preview));
+    let can_apply = matches!(&form.stage, Stage::Proposed(held, _) if !held.is_empty());
+    card(
+        "Resource Tools",
+        body.push(
+            row![
+                secondary("Undo", history.can_undo().then_some(say(Msg::Undo))),
+                secondary("Redo", history.can_redo().then_some(say(Msg::Redo))),
+                space::horizontal(),
+                secondary("Preview", preview),
+                primary("Apply", can_apply.then_some(say(Msg::Apply))),
+                secondary("Close", Some(file(Action::Cancel))),
+            ]
+            .spacing(8),
+        ),
+    )
+}

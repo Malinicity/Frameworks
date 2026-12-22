@@ -9,32 +9,6 @@ use visual::authoring::Refactor;
 use visual::graph::{DataType, Literal};
 use visual::semantic::Exported;
 
-const SAVE: &str = r#"extends SceneTree
-func _initialize():
-	var top = Node.new()
-	for held in [["Kept", null], ["Same", 10], ["Chosen", 14]]:
-		var one = Crate.new()
-		one.name = held[0]
-		if held[1] != null:
-			one.hits = held[1]
-		top.add_child(one)
-		one.owner = top
-	var scene = PackedScene.new()
-	scene.pack(top)
-	print("SAVED ", ResourceSaver.save(scene, "res://crates.tscn"))
-	print("STORED ", FileAccess.get_file_as_string("res://crates.tscn").count("hits ="))
-	top.free()
-	quit()
-"#;
-
-const LOAD: &str = r#"extends SceneTree
-func _initialize():
-	var top = load("res://crates.tscn").instantiate()
-	print("HELD ", top.get_children().map(func(one): return one.hits))
-	top.free()
-	quit()
-"#;
-
 #[test]
 fn a_changed_default_reaches_the_instances_that_never_differed_from_it() -> Outcome {
     let engine = catalog::catalog()?;
@@ -60,10 +34,10 @@ fn a_changed_default_reaches_the_instances_that_never_differed_from_it() -> Outc
         Ok(())
     };
     put(&fixture)?;
-    expect(&run(&project, SAVE)?, &["SAVED 0", "STORED 1"]);
+    expect(&run(&project, "save")?, &["SAVED 0", "STORED 1"]);
     let value = Literal::Integer(20);
     fixture.commit(&Refactor::SetDefault { id: hits, value })?;
     put(&fixture)?;
-    expect(&run(&project, LOAD)?, &["HELD [20, 20, 14]"]);
+    expect(&run(&project, "load")?, &["HELD [20, 20, 14]"]);
     Ok(())
 }

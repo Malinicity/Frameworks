@@ -13,78 +13,6 @@ use visual::graph::{
 };
 use visual::semantic::Exported;
 
-const PLAY: &str = r#"extends SceneTree
-
-var steps = 0
-
-func _initialize():
-	for action in ["left", "right", "up", "down"]:
-		InputMap.add_action(action)
-	var sums = Sums.new()
-	var v = Vector3(1.5, -2.0, 4.0)
-	var w = Vector3(0.5, 8.0, -2.0)
-	print("REALS ", sums.add_vector3(v, w) == v + w, sums.subtract_vector3(v, w) == v - w,
-		sums.multiply_vector3(v, w) == v * w, sums.divide_vector3(v, w) == v / w,
-		sums.scale_vector3(v, 2.5) == v * 2.5, sums.reduce_vector3(v, 2.5) == v / 2.5,
-		sums.negate_vector3(v) == -v)
-	var i = Vector2i(7, -9)
-	var j = Vector2i(2, 3)
-	print("WHOLES ", sums.add_vector2i(i, j) == i + j, sums.subtract_vector2i(i, j) == i - j,
-		sums.multiply_vector2i(i, j) == i * j, sums.divide_vector2i(i, j) == i / j,
-		sums.scale_vector2i(i, 4) == i * 4, sums.reduce_vector2i(i, 4) == i / 4,
-		sums.negate_vector2i(i) == -i)
-	var b = Basis.from_euler(Vector3(0.1, 0.7, -0.3))
-	var t = Transform3D(b, w)
-	var f = Transform2D(0.4, Vector2(3, 5))
-	var q = Quaternion(b)
-	print("TURNS ", sums.apply_basis(b, v) == b * v, sums.apply_transform3d(t, v) == t * v,
-		sums.apply_transform2d(f, Vector2(1, 2)) == f * Vector2(1, 2),
-		sums.apply_quaternion(q, v).is_equal_approx(q * v),
-		sums.multiply_transform3d(t, t) == t * t, sums.multiply_basis(b, b) == b * b)
-	print("COLORS ", sums.scale_color(Color(0.1, 0.2, 0.3, 0.4), 2.0) == Color(0.1, 0.2, 0.3, 0.4) * 2.0)
-	var values = {
-		"vector2": Vector2(1, 2), "vector3": v, "vector4": Vector4(1, 2, 3, 4),
-		"vector2i": i, "vector3i": Vector3i(1, 2, 3), "vector4i": Vector4i(1, 2, 3, 4),
-		"rect2": Rect2(1, 2, 3, 4), "rect2i": Rect2i(1, 2, 3, 4), "transform2d": f, "transform3d": t,
-		"basis": b, "quaternion": q, "aabb": AABB(v, w), "plane": Plane(Vector3(0, 0.6, 0.8), 3),
-		"projection": Projection(Vector4(1, 2, 3, 4), Vector4(5, 6, 7, 8), Vector4(9, 10, 11, 12), Vector4(13, 14, 15, 16)),
-		"color": Color(0.1, 0.2, 0.3, 0.4)}
-	var kept = true
-	for name in values:
-		if sums.call("again_" + name, values[name]) != values[name]:
-			kept = false
-			print("CHANGED ", name, " ", sums.call("again_" + name, values[name]))
-	print("AGAIN ", values.size(), " ", kept)
-	print("SAME ", sums.same(Vector2(1, 2), Vector2(1, 2)), sums.same(Vector2(1, 2), Vector2(2, 1)))
-	sums.reduce_vector2i(i, 0)
-	sums.scale_vector2i(i, 1 << 31)
-	sums.reduce_vector3(v, 0.0)
-	sums.free()
-
-	var hero = Hero.new()
-	hero.speed = 320.0
-	root.add_child(hero)
-	var heard = []
-	hero.moved.connect(func(speed): heard.append(speed))
-	Input.action_press("right")
-	await physics_frame
-	await physics_frame
-	var start = hero.position
-	await physics_frame
-	var along = hero.position.distance_to(start)
-	Input.action_press("down")
-	await physics_frame
-	start = hero.position
-	await physics_frame
-	var across = hero.position - start
-	var step = 320.0 / Engine.physics_ticks_per_second
-	print("MOVES ", absf(along - step) < 0.01, " ", absf(across.length() - step) < 0.01,
-		" ", absf(across.x - across.y) < 0.001, " ", heard.size() > 3, " ", heard[0])
-	hero.queue_free()
-	await process_frame
-	quit()
-"#;
-
 /// Answer with what `last` gives and finish.
 fn answers(fixture: &mut Fixture, function: &mut Function, last: (NodeId, Pin)) -> Outcome {
     let ret = fixture.returns(function)?;
@@ -267,7 +195,7 @@ fn a_character_moves_as_it_is_asked_and_values_compute_as_in_the_engine() -> Out
         launch::clear(&project)?;
         install(&built.generation, &project)?;
     }
-    let printed = run(&project, PLAY)?;
+    let printed = run(&project, "player")?;
     expect(
         &printed,
         &[

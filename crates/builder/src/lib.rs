@@ -8,25 +8,25 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::panic, clippy::indexing_slicing)]
 
-mod bridge;
 mod catalog;
 mod development;
 mod environment;
 mod export;
 mod install;
 mod json;
+mod legacy;
 mod manifest;
 mod paths;
 mod probe;
 mod project;
 mod report;
+mod resource_tools;
 mod run;
 mod store;
 #[cfg(test)]
 mod tests;
 
-pub use bridge::{Ask, Reply, ask, connect};
-pub use catalog::{Scripts, Snapshot, refresh, refresh_scripts, stored, stored_scripts};
+pub use catalog::{Scripts, Snapshot, libraries, refresh, refresh_scripts, stored, stored_scripts};
 pub use development::add_development;
 pub use environment::{
     CheckReport, Component, Finding, FindingKind, Purpose, Step, check, ignored_variables, prove,
@@ -34,13 +34,17 @@ pub use environment::{
 };
 pub use export::{ExportError, Order, Receipt, export_checked};
 pub use install::{
-    Installed, Project, RESOURCE, discard, install, install_for_run, install_tools, published,
-    remove_tools, sandbox,
+    Installed, Project, RESOURCE, discard, has_legacy_tools, install, install_for_run,
+    offered_tools, published, remove_legacy_tools, sandbox,
 };
+pub use legacy::{Leftover, Legacy, admit, find, remove, scan};
 pub use project::{
     Asset, Edit, Held, IGNORED, Migration, Preset, SceneNode, Scenes, Use, actions, import,
     imported, is_scene, is_skipped, migration, never_imported, presets, project_files,
 };
 pub use report::{Diagnostic, Level, Located, Place, Report};
+pub use resource_tools::{
+    Chosen, Proposal, Replace, Request, Row, SetRow, ToolError, expand, preview, ready,
+};
 pub use run::{Failure, Output};
 pub use store::{Built, CommitGate, Generation, Profile, Recovery, Spent, Store, StoreError};

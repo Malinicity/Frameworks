@@ -1,4 +1,4 @@
-Declarations of #[func] and #[signal] in the adapters at this revision, by file and line. Evidence of execution per member: none in this checkout (no instrumented run was repeated); every row is 'sin evidencia' until a run is linked to it.
+Declarations of #[func] and #[signal] in the adapters at this revision, by file and line. Evidence of execution per member: see the instrumented run at the end of this file and coverage-run.tsv.
 Names repeated across classes are separate rows: set_valid, face_source, set_radius, redrawn (2D and 3D reticles), hear_event, save_bytes, load_bytes (RPG classes).
 
 == gas_godot
@@ -344,3 +344,13 @@ crates/rpg_godot/src/talk.rs:402: #[func]
 crates/rpg_godot/src/talk.rs-403- fn choice_text
 crates/rpg_godot/src/talk.rs:413: #[func]
 crates/rpg_godot/src/talk.rs-414- fn choice_enabled
+
+== Recount and executed members (Godot headless, debug library, examples/action_sample/src/audit.rs and journal.rs)
+Declarations at this revision: gas_godot 50 #[func] and 38 #[signal]; rpg_godot 69 #[func] and 13 #[signal]. The historical 98 and 49 were distinct names, not declarations, and are kept with their original scope.
+ejecutado (call by name through the engine, result checked): AbilitySystemComponent::grant_ability_ref, ability_grants, bind_grant_input, try_activate_grant, remove_grant, confirm_input, cancel_input; ItemBag::transfer_item, equip_item, unequip_slot (a listener asks the bag during items_changed); QuestJournal::set_level (refused for derived levels), accept_quest and quest_state (listener asks during quest_state_changed).
+sin evidencia: the five virtual hooks overridden from a graph. The graph case of 8.12 in the real editor was not run.
+
+== Instrumented run (8.14), this revision
+Build: RUSTFLAGS="-C instrument-coverage" cargo build --locked -p action_sample --target-dir target/cov/build. Run: Godot 4.8 headless on the sample project with that library, LLVM_PROFILE_FILE=target/cov/raw1/%m-%p.profraw (one binary, one run, 169 `ok` lines, `ok action_sample_passed`). Merge with llvm-profdata, export with llvm-cov, counts taken per function of crates/gas_godot and crates/rpg_godot, matched by file, class and method name. Result per declaration: coverage-run.tsv.
+Totals: 119 #[func] (114 plain, 5 virtual) and 51 #[signal]. Plain functions: 114 of 114 ejecutado (the GasNotice reads and GasGrant::number are read inside their signals by audit.rs::notices; the run was repeated after adding it). The 5 virtual hooks of CueNotify have no counted body: sin evidencia. Signals have no counter per signal: the table says so and does not claim them.
+Limits: a count includes calls made from Rust as well as from the engine, so `ejecutado` does not separate them (no 'solo Rust' row can be proven from this run); the run is debug only and not repeated on release. The two reticle classes (2D and 3D) and the RPG classes (hear_event, save_bytes, load_bytes) have separate rows with their own counts. A relay arm executed does not prove a receiver or a graph.

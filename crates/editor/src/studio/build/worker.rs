@@ -375,7 +375,6 @@ pub(in crate::studio) struct Installation {
     pub(super) game: Game,
     pub(super) generation: Generation,
     pub(super) generated: Arc<Generated>,
-    pub(super) tools: Kit,
     /// Where the editor keeps its own records.
     pub(super) state: PathBuf,
     /// What its author allowed to be changed in the scenes.
@@ -398,14 +397,7 @@ impl Installation {
             allowed: self.allowed.as_deref(),
             cancel: &AtomicBool::new(false),
         };
-        let outcome = publication.run()?;
-        Ok(match outcome {
-            Outcome::Ready(library, mut notes) => {
-                notes.extend(self.tools.install(&self.game)?);
-                Outcome::Ready(library, notes)
-            }
-            asks @ Outcome::Asks(_) => asks,
-        })
+        publication.run()
     }
 
     pub(super) fn spawn(self) -> Task<Message> {

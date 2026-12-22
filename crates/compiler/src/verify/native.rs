@@ -35,9 +35,10 @@ pub(super) fn check(
         }
     );
     match (&owner.sort, receiver) {
+        (NativeSort::Script { .. }, _) => return Err(bad("a member of a script")),
         (NativeSort::Singleton | NativeSort::Utility, None) => {}
         (_, None) if free => {}
-        (NativeSort::Class | NativeSort::Script { .. }, Some(atom)) if !free => {
+        (NativeSort::Class, Some(atom)) if !free => {
             instance(program, function, atom, what.owner)?;
         }
         (NativeSort::Builtin, Some(atom)) if !free => {

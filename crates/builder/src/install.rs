@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 mod project;
 mod tools;
 pub use project::{Installed, Project};
-pub use tools::{install_tools, remove_tools};
+pub use tools::{has_legacy_tools, offered_tools, remove_legacy_tools};
 pub(crate) use transaction::Step;
 
 /// How the engine names the extension this installs.

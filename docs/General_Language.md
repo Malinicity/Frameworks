@@ -652,7 +652,7 @@ Compare the published contract with the new one by symbol identity before replac
 
 Godot's scene editor and Inspector are the tools for layout, hierarchy and instance values: open them from Frameworks and refresh on return. Frameworks adds what they cannot give: create a class from a scene root, see which scenes use a class, drag a node of a scene into a graph as a typed reference, choose scenes and resources by UID and path with their type checked. A stored reference keeps both: resolve the UID first, use the path only if the UID is unknown, and report it when they point to different files instead of choosing.
 
-Read scenes as data. The editor bridge (`crates/godot/src/editor.rs`) today only attaches a label; it becomes the channel for "open scene", "select node" and "reload after build" with a running Godot editor. Without it, everything but those actions works.
+Read scenes as data. Frameworks reads them itself, and asks a headless Godot only for what needs the engine. There is no channel to a running Godot editor.
 
 Runtime nodes: instantiate, add, remove, move in the tree, find by path, unique name and group, change scene, `Queue free`. `Spawn` creates the scene, checks its root class, sets properties, adds it to the parent and returns it; if the class is wrong, the created object is freed and the failure path runs. Adding to the tree during physics callbacks follows the engine's rule of deferring, offered as an option of the node.
 
@@ -662,7 +662,7 @@ A class may have one `Construction` function. It runs in the game before `_ready
 
 ### 16.3 Loading and unloading
 
-`reloadable = false` stays. The engine keeps the library until restart: after a build, ask the open Godot editor to restart through the bridge, or tell the user. Two generations of a class are never registered at once. Do not promise hot reload.
+`reloadable = false` stays. The engine keeps the library until restart: after a build, tell the user that the engine keeps the library until the game starts again. Two generations of a class are never registered at once. Do not promise hot reload.
 
 ### 16.4 Data
 
@@ -738,7 +738,7 @@ On Godot's `MultiplayerAPI` with ENet, and WebSocket as provided by the engine. 
 They cannot be in the game library. Today there is one descriptor with game profiles.
 
 - A document or class marked **editor** compiles to a second library with its own crate, `frameworks_tools`, with the binding's editor classes. Runtime code that reaches an editor-only member, directly or through functions, macros, interfaces or imports, is refused with the whole chain. The check belongs to `compiler/src/verify`.
-- Install it in a directory of the project with `.gdignore`, so Godot neither scans nor exports it, and load it from the editor bridge with `GDExtensionManager.load_extension`. *Verified*: a library in such a directory is not listed by the engine on its own and loads when asked. An entry in the game descriptor instead would make every export warn about a missing library and the game try to load it.
+- Install it in a directory of the project with `.gdignore`, so Godot neither scans nor exports it, and load it from the process the application starts for each operation. *Verified*: a library in such a directory is not listed by the engine on its own and loads when asked. An entry in the game descriptor instead would make every export warn about a missing library and the game try to load it.
 - Operations: read the selection, validate, change properties, rename assets. Every change goes through `EditorUndoRedoManager` as one action. Nothing runs when a document, scene or project opens: only when the user starts it. A selection that changed since it was read is refused.
 
 **Proof.** Select, preview, apply, undo and redo in the real Godot editor; a runtime graph that reaches an editor member through a macro is refused; the exported game contains neither the library nor its classes.
@@ -765,7 +765,7 @@ The approved mockup and the chapters 8 to 10 of the canon govern appearance and 
 |---|---|
 | Block 1 | Sync Project Catalog, Validate Project |
 | Block 2 | New Project…, Close Project… |
-| Block 4 | Rust Native Debug…, Rust Native Release…, Godot Scene Picker…, Resource Picker…, Open in Godot… |
+| Block 4 | Rust Native Debug…, Rust Native Release…, Godot Scene Picker…, Resource Picker…, Resource Tools… |
 | Block 6 | Dependency Inspector… (uses of classes and resources), Clear Breakpoints, Documentation (help of the selected node), Environment Info… |
 
 *New Project* asks for a folder. If it has a `project.godot`, it uses it as it is; if not, it writes a minimal one and nothing else, and never overwrites. It becomes the project of Settings (`FRAMEWORKS_PROJECT` keeps working) and its first document is created with a class. A project without main scene can be built; Run says what is missing.

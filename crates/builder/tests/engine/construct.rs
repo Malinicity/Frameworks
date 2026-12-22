@@ -10,29 +10,6 @@ use visual::authoring::Refactor;
 use visual::catalog::{Catalog, Form, GLOBAL};
 use visual::graph::{Kind, Literal, NodeId, Pin, Refer, Service, SymbolId, ValueType};
 
-const PLAY: &str = r#"extends SceneTree
-func told(held):
-	return held.get_children().map(func(one): return one.get_class() + ":" + one.name)
-func _initialize():
-	for kind in [Maker, Heir]:
-		var held = kind.new()
-		var mine = Node.new()
-		mine.name = "Mine"
-		held.add_child(mine)
-		print("BEFORE ", told(held))
-		held.Construction()
-		print("ONCE ", told(held))
-		held.Construction()
-		print("AGAIN ", told(held), " ", held.size)
-		root.add_child(held)
-		print("ADDED ", held.is_node_ready())
-		await process_frame
-		print("READY ", told(held), " ", held.size)
-		held.free()
-	print("LEFT ", Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
-	quit()
-"#;
-
 /// A node that a construction may not have, and whether it works on an object.
 type Reaching<'c> = &'c dyn Fn(&mut Maker<'_>) -> Made<(Kind, Option<SymbolId>)>;
 
@@ -255,7 +232,7 @@ fn a_class_makes_itself_before_it_is_ready_and_again_without_leftovers() -> Outc
         launch::clear(&project)?;
         install(&built.generation, &project)?;
     }
-    let printed = run(&project, PLAY)?;
+    let printed = run(&project, "construct")?;
     let once = "[\"Node:Mine\", \"Node2D:@Node2D@";
     for line in printed.lines() {
         if let Some(said) = line

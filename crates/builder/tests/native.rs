@@ -2,8 +2,6 @@
 
 #[path = "../../compiler/tests/cases/below.rs"]
 mod below;
-#[path = "engine/bridge.rs"]
-mod bridge;
 #[path = "engine/catalog.rs"]
 mod catalog;
 #[path = "engine/construct.rs"]
@@ -17,6 +15,8 @@ mod defaults;
 #[path = "engine/desk.rs"]
 mod desk;
 mod engine;
+#[path = "engine/fixtures.rs"]
+mod fixtures;
 #[path = "engine/flow.rs"]
 mod flow;
 #[path = "engine/growth.rs"]
@@ -53,8 +53,6 @@ mod promises;
 mod properties;
 #[path = "engine/saving.rs"]
 mod saving;
-#[path = "engine/scripts.rs"]
-mod scripts;
 #[path = "engine/services.rs"]
 mod services;
 #[path = "../../compiler/tests/cases/support.rs"]
@@ -71,7 +69,7 @@ mod words;
 mod wrap;
 
 use engine::{generated, repository};
-use launch::{godot, prepare};
+use launch::godot;
 
 use builder::{Profile, Store, StoreError, install};
 use compiler::{BoundaryType, Export, Input, compile};
@@ -82,16 +80,20 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 use support::{Made, Outcome};
 
-/// Run `script` in a headless engine project that loads the generation and
-/// return everything the engine printed.
-fn run(project: &Path, script: &str) -> Made<String> {
-    prepare(project, script)?;
+/// Run the case `name` of the consumers in a headless engine project that loads the generation
+/// and return everything the engine printed.
+fn run(project: &Path, name: &str) -> Made<String> {
+    run_with(project, (name, ""))
+}
+
+/// The same, with the word the case is given.
+fn run_with(project: &Path, case: (&str, &str)) -> Made<String> {
+    fixtures::prepare(project, case)?;
     let log = project.join("engine.log");
     let sink = fs::File::create(&log)?;
     let mut child = Command::new(godot()?)
         .args(["--headless", "--path"])
         .arg(project)
-        .args(["--script", "res://check.gd"])
         .stdin(Stdio::null())
         .stdout(sink.try_clone()?)
         .stderr(sink)
@@ -126,47 +128,6 @@ fn run(project: &Path, script: &str) -> Made<String> {
     }
     Ok(said)
 }
-
-const SCRIPT: &str = r#"extends SceneTree
-var waiter
-var elapsed = 0.0
-var hurt = false
-func _initialize():
-	print("ADD ", Functions.add(2, 3))
-	print("TWICE ", Functions.twice(21))
-	print("CHOOSE ", Functions.choose(true, 1, 2), " ", Functions.choose(false, 1, 2))
-	print("PICK ", Functions.pick(0), " ", Functions.pick(1), " ", Functions.pick(2))
-	print("SUM ", Functions.sum_to_five())
-	print("SQUARE ", Functions.square(3))
-	print("SCALE ", Functions.scale(3, 1.5))
-	print("COLLECT ", Functions.collect(7, 9))
-	Functions.say("hello from the graph")
-	print("WIDE ", Functions.add(9223372036854775807, 1))
-	print("BIG ", Functions.square(4294967296))
-	print("FOREVER ", Functions.forever(1))
-	print("AGAIN ", Functions.add(1, 1))
-	Functions.type_()
-	var actor = Actor.new()
-	actor.hit.connect(func(amount): print("HEARD ", amount))
-	print("HURT ", actor.hurt(4.0))
-	print("REREAD ", actor.reread())
-	print("STRIKE ", Functions.strike(actor, 1.5))
-	print("GONE ", Functions.strike(null, 1.0))
-	actor.free()
-	waiter = Actor.new()
-	root.add_child(waiter)
-func _process(delta):
-	elapsed += delta
-	if not hurt and elapsed > 0.1:
-		hurt = true
-		waiter.hurt(2.5)
-		print("BEFORE ", waiter.remembered())
-		elapsed = 0.0
-	if hurt and elapsed > 0.5:
-		print("AFTER ", waiter.remembered())
-		return true
-	return false
-"#;
 
 /// Tests that build into the same store take turns; running them is parallel.
 /// This one is of the store built for debugging, which most tests use.
@@ -220,7 +181,7 @@ fn check(profile: Profile, name: &str) -> Outcome {
     install(&built.generation, &project)?;
     // Only building takes turns: the engines run side by side.
     drop(turn);
-    let printed = run(&project, SCRIPT)?;
+    let printed = run(&project, "basic")?;
     for expected in [
         "ADD 5",
         "TWICE 42",
@@ -275,35 +236,10 @@ fn the_release_library_runs_in_the_engine_as_the_graph_says() -> Outcome {
     check(Profile::Release, "release")
 }
 
-const WAITS: &str = r#"extends SceneTree
-var crowd
-var doomed
-var frames = 0
-var elapsed = 0.0
-func _initialize():
-	crowd = Actor.new()
-	doomed = Actor.new()
-	root.add_child(crowd)
-	root.add_child(doomed)
-func _process(delta):
-	frames += 1
-	if frames == 3:
-		for index in 17:
-			crowd.hurt(float(index))
-		doomed.hurt(1.0)
-		doomed.free()
-	if frames > 3:
-		elapsed += delta
-	if elapsed > 0.6:
-		print("LAST ", crowd.remembered())
-		return true
-	return false
-"#;
-
 #[test]
 fn waits_resume_in_creation_order_overflow_faults_and_a_destroyed_owner_never_resumes() -> Outcome {
     let project = installed("waits")?;
-    let printed = run(&project, WAITS)?;
+    let printed = run(&project, "waits")?;
     // 17 arrivals at one wait with room for 16: the last one faults at the
     // wait node, once, and the sixteen before it still resume.
     assert_eq!(
@@ -321,36 +257,10 @@ fn waits_resume_in_creation_order_overflow_faults_and_a_destroyed_owner_never_re
     Ok(())
 }
 
-const PAUSED: &str = r#"extends SceneTree
-var actor
-var frames = 0
-var elapsed = 0.0
-var released = false
-func _initialize():
-	actor = Actor.new()
-	root.add_child(actor)
-func _process(delta):
-	frames += 1
-	if frames == 3:
-		actor.hurt(1.0)
-		paused = true
-	if frames > 3:
-		elapsed += delta
-	if not released and elapsed > 0.4:
-		print("MARK_PAUSED")
-		released = true
-		paused = false
-		elapsed = 0.0
-	if released and elapsed > 0.4:
-		print("MARK_END")
-		return true
-	return false
-"#;
-
 #[test]
 fn a_paused_tree_does_not_advance_a_wait_and_it_resumes_when_the_tree_runs_again() -> Outcome {
     let project = installed("paused")?;
-    let printed = run(&project, PAUSED)?;
+    let printed = run(&project, "paused")?;
     let pause = printed.find("MARK_PAUSED").ok_or("the pause never ended")?;
     let resumed = printed
         .find("after the wait")
@@ -363,38 +273,13 @@ fn a_paused_tree_does_not_advance_a_wait_and_it_resumes_when_the_tree_runs_again
     Ok(())
 }
 
-const STACK: &str = "extends SceneTree\nfunc _initialize():\n\tprint(\"HEAVY \", Functions.heavy(1))\n\tprint(\"STILL_RUNNING\")\n\tquit()\n";
-
-const FRAMES: &str = r#"extends SceneTree
-var echo
-var frames = 0
-func _initialize():
-	echo = Echo.new()
-	root.add_child(echo)
-	print("SPREAD ", Functions.spread(3))
-	print("DEEP_SPREAD ", Functions.spread(1000000), " ", Functions.fault_site() >= 0)
-	print("SPREAD_AGAIN ", Functions.spread(2))
-	print("CARRIED ", Functions.carried(3))
-	print("DEEP_CARRIED ", Functions.carried(1000000), " ", Functions.fault_site() >= 0)
-	print("CARRIED_AGAIN ", Functions.carried(4))
-func _process(_delta):
-	frames += 1
-	if frames < 3:
-		return false
-	echo.shout(1000000)
-	var before = echo.heard()
-	echo.shout(3)
-	print("ECHOED ", echo.heard() - before)
-	return true
-"#;
-
 /// Recursions with four hundred live integers, with a structure passed by
 /// value and through a signal: each ends in one fault, never in a crash, and
 /// the next call is served.
 #[test]
 fn deep_recursions_of_every_shape_fault_and_the_next_call_is_served() -> Outcome {
     let project = installed("frames")?;
-    let printed = run(&project, FRAMES)?;
+    let printed = run(&project, "frames")?;
     for expected in [
         "SPREAD 2400",
         "DEEP_SPREAD 0 true",
@@ -415,29 +300,12 @@ fn deep_recursions_of_every_shape_fault_and_the_next_call_is_served() -> Outcome
     Ok(())
 }
 
-const CAPTURES: &str = r#"extends SceneTree
-var keeper
-var frames = 0
-func _initialize():
-	keeper = Keeper.new()
-	root.add_child(keeper)
-func _process(_delta):
-	frames += 1
-	if frames == 2:
-		keeper.keep()
-		keeper.change()
-	if frames < 20:
-		return false
-	print("KEPT ", keeper.kept_value(), " NOW ", keeper.value_now())
-	return true
-"#;
-
 /// What was saved before the first wait and read only after the second is
 /// what it was, while a new read of the member sees what changed since.
 #[test]
 fn a_value_saved_before_two_waits_is_the_one_read_after_them() -> Outcome {
     let project = installed("captures")?;
-    let printed = run(&project, CAPTURES)?;
+    let printed = run(&project, "captures")?;
     assert!(printed.contains("KEPT 37 NOW 100"), "{printed}");
     Ok(())
 }
@@ -482,66 +350,12 @@ fn expect(printed: &str, lines: &[&str]) {
     }
 }
 
-const OWNERS: &str = r#"extends SceneTree
-var frames = 0
-var short
-func _initialize():
-	var caller = Caller.new()
-	root.add_child(caller)
-	print("NULL ", caller.ask(), " ", Functions.fault_kind())
-	var plain = Node.new()
-	root.add_child(plain)
-	_wrong(caller, plain)
-	print("WRONG ", caller.ask(), " ", Functions.fault_kind())
-	var target = Receiver.new()
-	root.add_child(target)
-	caller.remember(target)
-	print("GOOD ", caller.ask(), " [", Functions.fault_kind(), "] ", Functions.fault_site())
-	var doomed = Receiver.new()
-	root.add_child(doomed)
-	caller.remember(doomed)
-	doomed.free()
-	print("FREED ", caller.ask(), " ", Functions.fault_kind())
-	var killer = Killer.new()
-	root.add_child(killer)
-	for way in ["leave_by_poke", "leave_by_emit"]:
-		var leaving = Caller.new()
-		root.add_child(leaving)
-		leaving.remember(target)
-		# The engine will not free an object that is running a call of its
-		# own, so the method is entered from Rust.
-		var heard = Callable(killer, "finish").bind(leaving)
-		target.poked.connect(heard)
-		if way == "leave_by_poke":
-			Functions.leave_by_poke(leaving)
-		else:
-			Functions.leave_by_emit(leaving)
-		target.poked.disconnect(heard)
-		print("LEFT ", is_instance_valid(leaving), " [", Functions.fault_kind(), "]")
-# The engine leaves the function whose call it refuses.
-func _wrong(caller, plain):
-	caller.remember(plain)
-func _process(_delta):
-	frames += 1
-	if frames == 2:
-		short = Caller.new()
-		root.add_child(short)
-		var killer = Killer.new()
-		root.add_child(killer)
-		short.done.connect(Callable(killer, "finish").bind(short))
-		short.twice()
-	if frames < 10:
-		return false
-	print("TWICE ", is_instance_valid(short))
-	return true
-"#;
-
 /// A receiver is checked before it is called, and whoever is freed by what it
 /// called runs no further node and is never bound again.
 #[test]
 fn a_call_checks_its_receiver_and_an_owner_freed_by_what_it_called_goes_no_further() -> Outcome {
     let project = owned("owners")?;
-    let printed = run(&project, OWNERS)?;
+    let printed = run(&project, "owners")?;
     expect(
         &printed,
         &[
@@ -559,38 +373,16 @@ fn a_call_checks_its_receiver_and_an_owner_freed_by_what_it_called_goes_no_furth
     }
     // An object of another class does not get past the boundary.
     assert_eq!(printed.matches("cannot convert to class").count(), 1);
-    assert_eq!(printed.matches("SCRIPT ERROR").count(), 1, "{printed}");
     assert_eq!(printed.matches("Frameworks fault ").count(), 3, "{printed}");
     Ok(())
 }
-
-const REPORTS: &str = r#"extends SceneTree
-var failing
-func _initialize():
-	failing = Failing.new()
-	root.add_child(failing)
-# A node is ready, and so hears its own signals, from the first step on.
-func _process(_delta):
-	print("ZERO ", Functions.shade_of(0), " [", Functions.fault_kind(), "]")
-	print("BAD ", Functions.shade_of(99), " ", Functions.fault_kind(), " ", Functions.fault_site() >= 0)
-	print("AGAIN ", Functions.shade_of(1), " [", Functions.fault_kind(), "] ", Functions.fault_site())
-	failing.announce()
-	var kind = Functions.fault_kind()
-	var site = Functions.fault_site()
-	print("ANNOUNCED [", kind, "] ", site, " ", failing.counted())
-	var heard = []
-	failing.quiet.connect(func(): heard.append(true))
-	failing.announce_then_fail()
-	print("THEN ", Functions.fault_kind(), " ", Functions.fault_site() >= 0, " ", heard.size())
-	return true
-"#;
 
 /// The queries say what became of the last call: a listener that failed inside
 /// an emitter that succeeded does not stand for the emitter.
 #[test]
 fn the_boundary_says_what_became_of_the_call_that_just_returned() -> Outcome {
     let project = owned("reports")?;
-    let printed = run(&project, REPORTS)?;
+    let printed = run(&project, "reports")?;
     expect(
         &printed,
         &[
@@ -609,34 +401,12 @@ fn the_boundary_says_what_became_of_the_call_that_just_returned() -> Outcome {
     Ok(())
 }
 
-const ORDER: &str = r#"extends SceneTree
-# Processes before the order in every pass of the nodes.
-class Step extends Node:
-	func _process(_delta):
-		print("PASS")
-var order
-var frames = 0
-func _initialize():
-	var step = Step.new()
-	step.process_priority = -1
-	root.add_child(step)
-	order = Order.new()
-	root.add_child(order)
-func _process(_delta):
-	frames += 1
-	if frames == 2:
-		order.start()
-	if frames == 4:
-		order.opened()
-	return frames > 10
-"#;
-
 /// Two waits woken together resume in one step, and what the first arms while
 /// it runs waits for a later step, even for no time.
 #[test]
 fn what_a_continuation_arms_runs_only_after_the_owner_processes_again() -> Outcome {
     let project = owned("order")?;
-    let printed = run(&project, ORDER)?;
+    let printed = run(&project, "order")?;
     let at = |text: &str| {
         printed
             .find(text)
@@ -650,14 +420,6 @@ fn what_a_continuation_arms_runs_only_after_the_owner_processes_again() -> Outco
     assert_eq!(between(second, later), Some(true), "{printed}");
     Ok(())
 }
-
-const BELOW: &str = r#"extends SceneTree
-func _initialize():
-	var below = Below.new()
-	print("BELOW ", below.drop_lift())
-	below.free()
-	quit()
-"#;
 
 /// A number below zero everywhere a constant is written, in a library built
 /// with warnings denied.
@@ -674,7 +436,7 @@ fn a_number_below_zero_is_built_wherever_it_is_written() -> Outcome {
         install(&built.generation, &project)?;
         project
     };
-    let printed = run(&project, BELOW)?;
+    let printed = run(&project, "below")?;
     expect(&printed, &["BELOW [-520.0, -4.0, -7, -3, -9.0, true, -9]"]);
     Ok(())
 }
@@ -701,20 +463,8 @@ fn literals_that_read_like_imported_names_are_built_and_returned_as_written() ->
         install(&built(&terms::every()?)?, &project)?;
         project
     };
-    let mut script = String::from("extends SceneTree\nfunc _initialize():\n");
-    for at in 0..terms::TERMS.len() {
-        let at = at.to_string();
-        let line = [
-            "\tprint(\"SAY ",
-            &at,
-            " \", Functions.say_",
-            &at,
-            "().to_utf8_buffer().hex_encode(), \".\")\n",
-        ];
-        script.push_str(&line.concat());
-    }
-    script.push_str("\tprint(\"SIZED \", Functions.sized())\n\tquit()\n");
-    let printed = run(&project, &script)?;
+    let count = terms::TERMS.len().to_string();
+    let printed = run_with(&project, ("terms", &count))?;
     for (at, term) in terms::TERMS.iter().enumerate() {
         let digit = |nibble: u8| char::from_digit(u32::from(nibble), 16);
         let hex: String = term
@@ -733,7 +483,7 @@ fn literals_that_read_like_imported_names_are_built_and_returned_as_written() ->
 fn recursion_with_large_frames_faults_on_the_stack_margin_and_the_engine_keeps_running() -> Outcome
 {
     let project = installed("stack")?;
-    let printed = run(&project, STACK)?;
+    let printed = run(&project, "stack")?;
     assert_eq!(
         printed.matches("Frameworks fault Stack").count(),
         1,
@@ -746,26 +496,11 @@ fn recursion_with_large_frames_faults_on_the_stack_margin_and_the_engine_keeps_r
     Ok(())
 }
 
-const BOUNDARY: &str = r#"extends SceneTree
-func _initialize():
-	print("ROOM ", Functions.descend(1022), " [", Functions.fault_kind(), "]")
-	print("EDGE ", Functions.descend(1023), " [", Functions.fault_kind(), "] ", Functions.fault_site() >= 0)
-	print("SHALLOW ", Functions.descend(5), " [", Functions.fault_kind(), "]")
-	print("NAN ", Functions.scale(3, NAN), " [", Functions.fault_kind(), "]")
-	print("TENTH ", Functions.scale(1, 0.1) == 0.1, " [", Functions.fault_kind(), "]")
-	print("WIDE ", Functions.scale(3, 1.0e308), " [", Functions.fault_kind(), "]")
-	print("INF ", Functions.scale(3, INF), " [", Functions.fault_kind(), "]")
-	print("ZERO ", Functions.scale(0, 1.5), " [", Functions.fault_kind(), "]")
-	print("BIG ", Functions.square(4294967296), " [", Functions.fault_kind(), "]")
-	print("PLAIN ", Functions.square(3), " [", Functions.fault_kind(), "]")
-	quit()
-"#;
-
 #[test]
 fn the_boundary_keeps_the_depth_limit_for_leaf_calls_refuses_non_finite_floats_and_says_why_it_failed()
 -> Outcome {
     let project = installed("boundary")?;
-    let printed = run(&project, BOUNDARY)?;
+    let printed = run(&project, "boundary")?;
     for expected in [
         // 1,023 activations and one leaf call at depth 1,023: inside the limit.
         "ROOM 1 []",
@@ -792,24 +527,10 @@ fn the_boundary_keeps_the_depth_limit_for_leaf_calls_refuses_non_finite_floats_a
     Ok(())
 }
 
-const STAGES: &str = r#"extends SceneTree
-var actor
-var frames = 0
-func _initialize():
-	actor = Actor.new()
-	root.add_child(actor)
-func _process(_delta):
-	frames += 1
-	print("FRAME ", frames)
-	if frames == 3:
-		actor.pulse()
-	return frames > 12
-"#;
-
 #[test]
 fn a_wait_of_no_time_resumes_at_the_next_processing_step_never_in_the_same_one() -> Outcome {
     let project = installed("stages")?;
-    let printed = run(&project, STAGES)?;
+    let printed = run(&project, "stages")?;
     let at = |text: &str| printed.find(text);
     let (Some(a), Some(b), Some(c)) = (at("stage A"), at("stage B"), at("stage C")) else {
         return Err(["a stage never ran in:\n", &printed].concat().into());
@@ -826,29 +547,10 @@ fn a_wait_of_no_time_resumes_at_the_next_processing_step_never_in_the_same_one()
     Ok(())
 }
 
-const REENTRY: &str = r#"extends SceneTree
-var actor
-var again = true
-func _initialize():
-	actor = Actor.new()
-	actor.hit.connect(func(amount):
-		print("FIRST ", amount)
-		if again:
-			again = false
-			print("INNER ", actor.hurt(1.0)))
-	actor.hit.connect(func(amount): print("SECOND ", amount))
-	print("OUTER ", actor.hurt(4.0))
-	root.add_child(actor)
-	root.remove_child(actor)
-	root.add_child(actor)
-	print("READY_AGAIN ", actor.hurt(1.0))
-	quit()
-"#;
-
 #[test]
 fn every_listener_hears_a_signal_even_when_one_calls_back_into_the_emitter() -> Outcome {
     let project = installed("reentry")?;
-    let printed = run(&project, REENTRY)?;
+    let printed = run(&project, "reentry")?;
     let order: Vec<&str> = printed
         .lines()
         .filter(|line| {
@@ -878,8 +580,6 @@ fn every_listener_hears_a_signal_even_when_one_calls_back_into_the_emitter() -> 
 
 /// The scene a game of its own starts with: it uses the library the way any
 /// script of a game does and ends itself.
-const MAIN_SCRIPT: &str = "extends Node\nfunc _ready():\n\tprint(\"MAIN ADD \", Functions.add(40, 2))\n\tvar actor = Actor.new()\n\tadd_child(actor)\n\tprint(\"MAIN HURT \", actor.hurt(2.0))\n\tget_tree().quit()\n";
-
 #[test]
 fn the_main_scene_of_a_project_of_its_own_runs_against_the_installed_library() -> Outcome {
     let project = installed("own")?;
@@ -887,11 +587,11 @@ fn the_main_scene_of_a_project_of_its_own_runs_against_the_installed_library() -
         project.join("project.godot"),
         "config_version=5\n\n[application]\nconfig/name=\"own\"\nrun/main_scene=\"res://main.tscn\"\n",
     )?;
-    fs::write(project.join("main.gd"), MAIN_SCRIPT)?;
     fs::write(
         project.join("main.tscn"),
-        "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n",
+        "[gd_scene format=3]\n\n[node name=\"Main\" type=\"OwnMain\"]\n",
     )?;
+    fixtures::place(&project)?;
     let log = project.join("engine.log");
     let sink = fs::File::create(&log)?;
     let status = Command::new(godot()?)
@@ -908,47 +608,6 @@ fn the_main_scene_of_a_project_of_its_own_runs_against_the_installed_library() -
     Ok(())
 }
 
-const NUMBERS: &str = r#"extends SceneTree
-func show(label, value):
-	print(label, " ", value, " [", Functions.fault_kind(), "]")
-func _initialize():
-	var low = -9223372036854775807 - 1
-	show("DIV", Functions.divide(-7, 2))
-	show("REM", Functions.rest(-7, 2))
-	show("DIVZERO", Functions.divide(7, 0))
-	show("REMZERO", Functions.rest(7, 0))
-	show("MINDIV", Functions.divide(low, -1))
-	show("MINREM", Functions.rest(low, -1))
-	show("OR_ZERO", Functions.divide_or(7, 0, 1))
-	show("OR_REAL", Functions.divide_or(7, 2, 1))
-	show("OR_MIN", Functions.divide_or(low, -1, 1))
-	show("RATIO", Functions.ratio(3.0, 2.0))
-	show("RATIO_ZERO", Functions.ratio(1.0, 0.0))
-	show("RATIO_NEGZERO", Functions.ratio(1.0, -0.0))
-	show("RATIO_NOTHING", Functions.ratio(0.0, 0.0))
-	show("RATIO_WIDE", Functions.ratio(1.0e308, 0.01))
-	show("TRUNC", Functions.truncate(-1.9))
-	show("FLOOR", Functions.floor(-1.9))
-	show("CEIL", Functions.ceiling(-1.9))
-	show("ROUND_UP", Functions.round(2.5))
-	show("ROUND_DOWN", Functions.round(-2.5))
-	show("TRUNC_NEGZERO", Functions.truncate(-0.0))
-	show("TRUNC_HUGE", Functions.truncate(9.3e18))
-	show("FLOOR_HUGE", Functions.floor(-9.3e18))
-	show("EDGE_BELOW", Functions.truncate(9223372036854774784.0))
-	show("EDGE", Functions.truncate(9223372036854775808.0))
-	show("EDGE_LOW", Functions.truncate(-9223372036854775808.0))
-	show("GUARD_ZERO", Functions.guarded(7, 0))
-	show("GUARD_REAL", Functions.guarded(7, 2))
-	show("LENIENT_ZERO", Functions.lenient(0))
-	show("LENIENT_FIVE", Functions.lenient(2))
-	show("LENIENT_NO", Functions.lenient(3))
-	show("STRICT_ZERO", Functions.strict(0))
-	show("STRICT_FIVE", Functions.strict(2))
-	show("STRICT_NO", Functions.strict(3))
-	quit()
-"#;
-
 /// Division, conversions and lazy choices, built with `profile` and run in the
 /// engine. Both profiles must say the same.
 fn numbers(profile: Profile, name: &str) -> Outcome {
@@ -961,7 +620,7 @@ fn numbers(profile: Profile, name: &str) -> Outcome {
     install(&built.generation, &project)?;
     // Only building takes turns: the engines run side by side.
     drop(turn);
-    let printed = run(&project, NUMBERS)?;
+    let printed = run(&project, "numbers")?;
     for expected in [
         // Toward zero, and the remainder takes the sign of the dividend.
         "DIV -3 []",
@@ -1018,38 +677,6 @@ fn numbers_behave_as_the_decisions_say_in_the_release_library() -> Outcome {
     numbers(Profile::Release, "numbers-release")
 }
 
-const GATE: &str = r#"extends SceneTree
-var gate
-var step = 0
-func _initialize():
-	gate = Gate.new()
-	root.add_child(gate)
-func _process(_delta):
-	step += 1
-	if step == 1:
-		gate.knock()
-		gate.knock()
-	elif step == 2:
-		print("RELEASE_TWICE")
-		gate.release()
-		gate.release()
-	elif step == 5:
-		print("CANCEL")
-		gate.knock()
-		gate.drop_all()
-		gate.release()
-	elif step == 8:
-		print("SAME_STEP")
-		gate.knock_open()
-	elif step == 10:
-		print("OWNER_FREED")
-		gate.knock()
-		gate.free()
-	elif step == 12:
-		print("END")
-	return step > 13
-"#;
-
 /// A handler that waits for a signal of its own instance, built with `profile`.
 fn gate(profile: Profile, name: &str) -> Outcome {
     let turn = turn(profile)?;
@@ -1061,7 +688,7 @@ fn gate(profile: Profile, name: &str) -> Outcome {
     install(&built.generation, &project)?;
     // Only building takes turns: the engines run side by side.
     drop(turn);
-    let printed = run(&project, GATE)?;
+    let printed = run(&project, "gate")?;
     let section = |from: &str, to: &str| -> Made<String> {
         let start = printed.find(from).ok_or("a phase never started")?;
         let end = printed.find(to).ok_or("a phase never ended")?;
@@ -1128,20 +755,6 @@ impl Killer {
 }
 "#;
 
-const REFUSED: &str = r#"extends SceneTree
-func _initialize():
-	var actor = Actor.new()
-	var killer = Killer.new()
-	actor.hit.connect(Callable(killer, "kill").bind(actor))
-	print("GONE ", actor.hurt(4.0), " [", Functions.fault_kind(), "] ", is_instance_valid(actor))
-	var other = Actor.new()
-	other.set_block_signals(true)
-	print("BLOCKED ", other.hurt(4.0), " [", Functions.fault_kind(), "]")
-	other.set_block_signals(false)
-	print("AFTER ", other.hurt(1.0), " [", Functions.fault_kind(), "]")
-	quit()
-"#;
-
 /// The two ways an emission can end an activation: the engine refuses it
 /// (a fault) or a listener frees the emitter (a quiet end).
 fn emission(profile: Profile, name: &str) -> Outcome {
@@ -1154,7 +767,7 @@ fn emission(profile: Profile, name: &str) -> Outcome {
     install(&built.generation, &project)?;
     // Only building takes turns: the engines run side by side.
     drop(turn);
-    let printed = run(&project, REFUSED)?;
+    let printed = run(&project, "refused")?;
     for expected in [
         // Freed by a listener: the rest of the method never runs, so the
         // result is the default, and nothing is reported (ADR decision 7).
@@ -1190,20 +803,6 @@ fn an_emission_the_engine_refuses_faults_and_one_that_frees_the_emitter_ends_qui
     emission(Profile::Release, "emission-release")
 }
 
-const SHARED: &str = r#"extends SceneTree
-func _initialize():
-	for flag in [true, false]:
-		print("CASE side ", Functions.side_only(flag))
-		print("CASE shared ", Functions.shared_choice(flag))
-	for outer in [true, false]:
-		for inner in [true, false]:
-			print("CASE nested ", Functions.nested_choice(outer, inner))
-	print("CASE looped ", Functions.looped_choice())
-	for flag in [true, false]:
-		print("CASE macro ", Functions.macro_choice(flag))
-	quit()
-"#;
-
 /// The corpus with a line printed every time `traced` really runs.
 fn probed() -> Made<compiler::Generated> {
     let mut generated = generated()?;
@@ -1233,7 +832,7 @@ fn a_producer_shared_with_a_side_runs_exactly_once() -> Outcome {
     launch::clear(&project)?;
     install(&built.generation, &project)?;
     drop(turn);
-    let printed = run(&project, SHARED)?;
+    let printed = run(&project, "shared")?;
     let mut cases = Vec::new();
     let mut runs = 0;
     for line in printed.lines() {

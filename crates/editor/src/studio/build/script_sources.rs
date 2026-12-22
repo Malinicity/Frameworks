@@ -1,6 +1,6 @@
-//! What the classes of a project's scripts were read from. The engine tells
-//! them by running the project, so a library made with that answer is admitted
-//! only while the files the answer came from are as they were.
+//! What the native classes of a project were read from. The engine tells them by loading
+//! the libraries its descriptors name, so a library made with that answer is admitted only
+//! while the files the answer came from are as they were.
 
 use compiler::Fnv;
 use std::collections::BTreeSet;
@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 const CHANGED: &str =
-    "A script of the project changed while it was being looked at or built. Build again.";
+    "A native library of the project changed while it was being looked at or built. Build again.";
 const SETTINGS: &str = "project.godot";
 /// Descriptors name the native libraries that add classes.
 const DESCRIPTOR: &str = "gdextension";
-const LOOKED: [&str; 4] = ["gd", "cs", "uid", DESCRIPTOR];
+const LOOKED: [&str; 2] = ["uid", DESCRIPTOR];
 
 /// Every file a project says its classes in, with what each holds. A library a
 /// descriptor names and nobody has is recorded as absent: the engine loads only
@@ -50,42 +50,6 @@ fn sum(path: &Path, cancel: &AtomicBool) -> io::Result<Option<u64>> {
     }
 }
 
-/// Tags of a library that is not the one of this system and processor.
-const ELSEWHERE: [&str; 9] = [
-    "linux", "linuxbsd", "macos", "android", "ios", "web", "x86_32", "arm64", "arm32",
-];
-
-/// The libraries the descriptor at `path` names that this system may load: its
-/// own, those named for no system, and what they need beside them.
-fn libraries(root: &Path, path: &Path, text: &str) -> Vec<PathBuf> {
-    let section = |name: &'static str| {
-        let lines = text.lines().map(str::trim);
-        let after = lines.skip_while(move |line| *line != name).skip(1);
-        after.take_while(|line| !line.starts_with('['))
-    };
-    let listed = section("[libraries]").filter_map(|line| {
-        let (features, place) = line.split_once('=')?;
-        let mut features = features.trim().split('.');
-        let ours = !features.any(|feature| ELSEWHERE.contains(&feature));
-        ours.then(|| place.trim().trim_matches('"'))
-    });
-    // Every library named in any of the lists: one too many is only read.
-    let needed = section("[dependencies]")
-        .flat_map(|line| line.split('"').skip(1).step_by(2))
-        .filter(|name| name.to_ascii_lowercase().ends_with(".dll"));
-    let beside = match path.parent() {
-        Some(folder) => folder,
-        None => Path::new(""),
-    };
-    let placed = listed
-        .chain(needed)
-        .map(|place| match place.strip_prefix("res://") {
-            Some(inside) => root.join(inside),
-            None => beside.join(place),
-        });
-    placed.collect()
-}
-
 impl Sources {
     /// The files of the project in `root` as they are now.
     pub(in crate::studio) fn capture(root: &Path, cancel: &AtomicBool) -> Result<Self, String> {
@@ -102,7 +66,7 @@ impl Sources {
                 .is_some_and(|held| held.eq_ignore_ascii_case(DESCRIPTOR));
             if descriptor {
                 let text = fs::read_to_string(path).map_err(|error| told(path, &error))?;
-                named.extend(libraries(root, path, &text));
+                named.extend(builder::libraries(root, path, &text));
             }
         }
         paths.extend(named);

@@ -46,41 +46,44 @@ impl ItemBag {
         found.map(|(id, _)| id)
     }
 
-    pub(crate) fn changed(&mut self) {
-        self.signals().items_changed().emit();
-    }
-
-    /// Runs `work` on the bag, and tells listeners when it answered yes.
-    fn edit(&mut self, work: impl FnOnce(&mut Inventory, &Content) -> bool) -> bool {
-        let (Some(inventory), Some(content)) = (self.inventory.as_mut(), current(&self.content))
-        else {
-            fail(&["RPG: the bag is not ready, or no content is installed."]);
-            return false;
+    /// Runs `work` on the bag with the borrow held, and tells listeners when it answered yes after
+    /// the borrow is over: a listener may ask this bag again.
+    fn edit(this: &mut Gd<Self>, work: impl FnOnce(&mut Inventory, &Content) -> bool) -> bool {
+        let done = {
+            let mut held = this.bind_mut();
+            let content = current(&held.content);
+            let (Some(inventory), Some(content)) = (held.inventory.as_mut(), content) else {
+                fail(&["RPG: the bag is not ready, or no content is installed."]);
+                return false;
+            };
+            work(inventory, &content)
         };
-        let done = work(inventory, &content);
         if done {
-            self.changed();
+            this.signals().items_changed().emit();
         }
         done
     }
 
-    /// Runs `work` on the bag, the world and the equipment of this entity.
+    /// Runs `work` on the bag, the world and the equipment of this entity, and tells listeners
+    /// afterwards, with no borrow held.
     pub(crate) fn wear(
-        &mut self,
+        this: &mut Gd<Self>,
         work: impl FnOnce(&mut Equipment, &mut gas_core::world::World, &mut Inventory, &Content) -> bool,
     ) -> bool {
-        let (Some(inventory), Some(gear), Some(content)) = (
-            self.inventory.as_mut(),
-            self.gear.as_mut(),
-            current(&self.content),
-        ) else {
-            fail(&["RPG: the bag is not ready, or no content is installed."]);
-            return false;
+        let done = {
+            let mut held = this.bind_mut();
+            let held = &mut *held;
+            let content = current(&held.content);
+            let (Some(inventory), Some(gear), Some(content)) =
+                (held.inventory.as_mut(), held.gear.as_mut(), content)
+            else {
+                fail(&["RPG: the bag is not ready, or no content is installed."]);
+                return false;
+            };
+            with_world(|world| work(gear, world, inventory, &content)).is_ok_and(|done| done)
         };
-        let done =
-            with_world(|world| work(gear, world, inventory, &content)).is_ok_and(|done| done);
         if done {
-            self.changed();
+            this.signals().items_changed().emit();
         }
         done
     }
@@ -89,9 +92,9 @@ impl ItemBag {
 #[godot_api(secondary)]
 impl ItemBag {
     /// Puts units of an item in, wherever there is room.
-    #[func]
-    pub fn add_item(&mut self, name: StringName, count: i64) -> bool {
-        self.edit(|bag, content| {
+    #[func(gd_self)]
+    pub fn add_item(mut this: Gd<Self>, name: StringName, count: i64) -> bool {
+        Self::edit(&mut this, |bag, content| {
             let offer = content
                 .item(&name.to_string())
                 .zip(u32::try_from(count).ok());
@@ -102,9 +105,9 @@ impl ItemBag {
     }
 
     /// Puts one stack in at a cell of the grid.
-    #[func]
-    pub fn add_item_at(&mut self, name: StringName, count: i64, x: i64, y: i64) -> bool {
-        self.edit(|bag, content| {
+    #[func(gd_self)]
+    pub fn add_item_at(mut this: Gd<Self>, name: StringName, count: i64, x: i64, y: i64) -> bool {
+        Self::edit(&mut this, |bag, content| {
             let (Some(proto), Ok(count), Ok(x), Ok(y)) = (
                 content.item(&name.to_string()),
                 u32::try_from(count),
@@ -141,9 +144,9 @@ impl ItemBag {
     }
 
     /// Takes units of an item out, from whichever stacks hold them.
-    #[func]
-    pub fn take_items(&mut self, name: StringName, count: i64) -> bool {
-        self.edit(|bag, content| {
+    #[func(gd_self)]
+    pub fn take_items(mut this: Gd<Self>, name: StringName, count: i64) -> bool {
+        Self::edit(&mut this, |bag, content| {
             let need = content
                 .item(&name.to_string())
                 .zip(u32::try_from(count).ok());
@@ -152,32 +155,34 @@ impl ItemBag {
     }
 
     /// Takes one whole item out.
-    #[func]
-    pub fn remove_item(&mut self, index: i64) -> bool {
-        let id = self.id_of(index);
-        self.edit(|bag, _| id.is_some_and(|id| bag.remove(id).is_ok()))
+    #[func(gd_self)]
+    pub fn remove_item(mut this: Gd<Self>, index: i64) -> bool {
+        let id = this.bind().id_of(index);
+        Self::edit(&mut this, |bag, _| {
+            id.is_some_and(|id| bag.remove(id).is_ok())
+        })
     }
 
     /// Takes `count` units out of one stack.
-    #[func]
-    pub fn take_from(&mut self, index: i64, count: i64) -> bool {
-        let id = self.id_of(index);
-        self.edit(|bag, _| {
+    #[func(gd_self)]
+    pub fn take_from(mut this: Gd<Self>, index: i64, count: i64) -> bool {
+        let id = this.bind().id_of(index);
+        Self::edit(&mut this, |bag, _| {
             id.zip(u32::try_from(count).ok())
                 .is_some_and(|(id, count)| bag.take(id, count).is_ok())
         })
     }
 
     /// Gives `take` and receives `give` in one step: all or nothing.
-    #[func]
+    #[func(gd_self)]
     pub fn exchange(
-        &mut self,
+        mut this: Gd<Self>,
         take: StringName,
         take_count: i64,
         give: StringName,
         give_count: i64,
     ) -> bool {
-        self.edit(|bag, content| {
+        Self::edit(&mut this, |bag, content| {
             let (Some(out), Some(inn)) = (
                 content.item(&take.to_string()),
                 content.item(&give.to_string()),
@@ -237,10 +242,10 @@ impl ItemBag {
         })
     }
 
-    #[func]
-    pub fn move_item(&mut self, index: i64, x: i64, y: i64) -> bool {
-        let id = self.id_of(index);
-        self.edit(|bag, _| {
+    #[func(gd_self)]
+    pub fn move_item(mut this: Gd<Self>, index: i64, x: i64, y: i64) -> bool {
+        let id = this.bind().id_of(index);
+        Self::edit(&mut this, |bag, _| {
             let (Some(id), Ok(x), Ok(y)) = (id, u8::try_from(x), u8::try_from(y)) else {
                 return false;
             };
@@ -256,18 +261,20 @@ impl ItemBag {
         })
     }
 
-    #[func]
-    pub fn rotate_item(&mut self, index: i64) -> bool {
-        let id = self.id_of(index);
-        self.edit(|bag, _| id.is_some_and(|id| bag.rotate(id).is_ok()))
+    #[func(gd_self)]
+    pub fn rotate_item(mut this: Gd<Self>, index: i64) -> bool {
+        let id = this.bind().id_of(index);
+        Self::edit(&mut this, |bag, _| {
+            id.is_some_and(|id| bag.rotate(id).is_ok())
+        })
     }
 
     /// Splits `count` units off a stack; the index of the new item, or -1.
-    #[func]
-    pub fn split_item(&mut self, index: i64, count: i64) -> i64 {
-        let id = self.id_of(index);
+    #[func(gd_self)]
+    pub fn split_item(mut this: Gd<Self>, index: i64, count: i64) -> i64 {
+        let id = this.bind().id_of(index);
         let mut made = -1;
-        self.edit(|bag, _| {
+        Self::edit(&mut this, |bag, _| {
             let Some((id, count)) = id.zip(u32::try_from(count).ok()) else {
                 return false;
             };
@@ -279,21 +286,23 @@ impl ItemBag {
         made
     }
 
-    #[func]
-    pub fn merge_items(&mut self, from: i64, into: i64) -> bool {
-        let (a, b) = (self.id_of(from), self.id_of(into));
-        self.edit(|bag, _| a.zip(b).is_some_and(|(a, b)| bag.merge(a, b).is_ok()))
+    #[func(gd_self)]
+    pub fn merge_items(mut this: Gd<Self>, from: i64, into: i64) -> bool {
+        let (a, b) = (this.bind().id_of(from), this.bind().id_of(into));
+        Self::edit(&mut this, |bag, _| {
+            a.zip(b).is_some_and(|(a, b)| bag.merge(a, b).is_ok())
+        })
     }
 
-    #[func]
-    pub fn sort_items(&mut self) -> bool {
-        self.edit(|bag, _| bag.sort().is_ok())
+    #[func(gd_self)]
+    pub fn sort_items(mut this: Gd<Self>) -> bool {
+        Self::edit(&mut this, |bag, _| bag.sort().is_ok())
     }
 
-    #[func]
-    pub fn set_item_state(&mut self, index: i64, slot: i64, value: i64) -> bool {
-        let id = self.id_of(index);
-        self.edit(|bag, _| {
+    #[func(gd_self)]
+    pub fn set_item_state(mut this: Gd<Self>, index: i64, slot: i64, value: i64) -> bool {
+        let id = this.bind().id_of(index);
+        Self::edit(&mut this, |bag, _| {
             let Some((id, slot)) = id.zip(usize::try_from(slot).ok()) else {
                 return false;
             };
@@ -312,25 +321,23 @@ impl ItemBag {
     }
 
     /// Moves one item into another bag, all or nothing.
-    #[func]
-    pub fn transfer_item(&mut self, index: i64, mut other: Gd<ItemBag>) -> bool {
+    #[func(gd_self)]
+    pub fn transfer_item(mut this: Gd<Self>, index: i64, mut other: Gd<ItemBag>) -> bool {
         // The same bag twice would borrow itself twice: refused before the first borrow.
-        if !other.is_instance_valid() || other.instance_id() == self.base().instance_id() {
+        if !other.is_instance_valid() || other.instance_id() == this.instance_id() {
             return false;
         }
-        if current(&self.content).is_none() {
-            fail(&["RPG: the bag is not ready, or no content is installed."]);
-            return false;
-        }
-        let Some(id) = self.id_of(index) else {
-            return false;
-        };
         let done = {
+            let mut here = this.bind_mut();
             let mut there = other.bind_mut();
-            if current(&there.content).is_none() {
+            if current(&here.content).is_none() || current(&there.content).is_none() {
+                fail(&["RPG: the bag is not ready, or no content is installed."]);
                 return false;
             }
-            match (self.inventory.as_mut(), there.inventory.as_mut()) {
+            let Some(id) = here.id_of(index) else {
+                return false;
+            };
+            match (here.inventory.as_mut(), there.inventory.as_mut()) {
                 (Some(from), Some(to)) => from.transfer(id, to).is_ok(),
                 _ => false,
             }
@@ -338,7 +345,7 @@ impl ItemBag {
         if done {
             // Both borrows are over: a listener may read either bag again.
             other.signals().items_changed().emit();
-            self.changed();
+            this.signals().items_changed().emit();
         }
         done
     }

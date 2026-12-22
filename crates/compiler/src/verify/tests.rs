@@ -303,17 +303,17 @@ fn a_local_read_before_any_path_wrote_it_is_refused() {
     );
 }
 
-/// A program that calls `twice` of a script by its name, on nothing.
+/// A program that calls `twice` of a class by its name, on nothing.
 fn invoking(receiver: Receiver) -> Program {
+    with_owner(receiver, NativeSort::Class)
+}
+
+fn with_owner(receiver: Receiver, sort: NativeSort) -> Program {
     let script = NativeClass {
         id: qual(),
         name: String::from("Enemy"),
         editor: false,
-        sort: NativeSort::Script {
-            uid: "".into(),
-            path: "res://enemy.gd".into(),
-            engine: "Node".into(),
-        },
+        sort,
         holding: Holding::Identity,
         lineage: vec![String::from("Node")],
         signals: Vec::new(),
@@ -347,5 +347,19 @@ fn a_call_by_name_without_an_instance_is_only_of_a_static_function() {
     assert!(matches!(
         refused.map_err(|refusal| refusal.reason),
         Err(Reason::Internal("a native member without what it works on"))
+    ));
+}
+
+#[test]
+fn a_member_of_a_script_is_never_verified() {
+    let script = NativeSort::Script {
+        uid: "".into(),
+        path: "res://enemy.gd".into(),
+        engine: "Node".into(),
+    };
+    let refused = program(&with_owner(Receiver::Static, script));
+    assert!(matches!(
+        refused.map_err(|refusal| refusal.reason),
+        Err(Reason::Internal("a member of a script"))
     ));
 }

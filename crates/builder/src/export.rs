@@ -226,6 +226,7 @@ pub fn export_checked(
     still: &dyn Fn(bool) -> Result<(), ExportError>,
 ) -> Result<Receipt, ExportError> {
     let preset = chosen(order)?;
+    crate::legacy::admit(&order.project, cancel).map_err(ExportError::Refused)?;
     if order
         .output
         .extension()

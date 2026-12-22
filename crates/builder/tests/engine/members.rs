@@ -10,22 +10,6 @@ use visual::catalog::{Catalog, Form};
 use visual::document::GraphId;
 use visual::graph::{DataType, Kind, Literal, Pin, Position, SymbolId};
 
-const PLAY: &str = r#"extends SceneTree
-func _initialize():
-	var skin = Swatch.new()
-	print("SKIN ", skin.get_width(), " ", skin.get_height(), " ", skin.get_size())
-	var tally = Tally.new()
-	tally.emit_changed()
-	tally.emit_changed()
-	print("TALLY ", tally.count())
-	var held = weakref(tally)
-	tally = null
-	await process_frame
-	await process_frame
-	print("GONE ", held.get_ref() == null)
-	quit()
-"#;
-
 /// A class of the document that extends the engine's `base`.
 fn extending(fixture: &mut Fixture, catalog: &Catalog, name: &str, base: &str) -> Made<SymbolId> {
     let class = fixture.class(name)?;
@@ -127,7 +111,7 @@ fn a_class_answers_what_its_base_requires_and_hears_it_from_the_moment_it_is_mad
         launch::clear(&project)?;
         install(&built.generation, &project)?;
     }
-    let printed = run(&project, PLAY)?;
+    let printed = run(&project, "members")?;
     expect(
         &printed,
         &["SKIN 12 7 (12.0, 7.0)", "TALLY 12", "GONE true"],

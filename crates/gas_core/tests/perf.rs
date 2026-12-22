@@ -269,6 +269,9 @@ fn the_search_for_a_stack_does_not_grow_with_the_crowd() -> Result<(), String> {
         ..Stacking::default()
     };
     let stacking = Rc::new(stacking);
+    // The control: an effect that does not stack, applied in the same crowd. What it costs is not
+    // the search for a stack.
+    let plain = Rc::new(EffectDefinition::new(DurationPolicy::Infinite));
     for others in DENSITIES {
         let mut held = field_with(1, u16::try_from(others + 8).map_err(|why| why.to_string())?)
             .ok_or("the world did not build")?;
@@ -282,7 +285,7 @@ fn the_search_for_a_stack_does_not_grow_with_the_crowd() -> Result<(), String> {
                 return Err("the crowd did not fit".to_owned());
             }
         }
-        let (mut misses, mut hits) = (Vec::new(), Vec::new());
+        let (mut misses, mut hits, mut controls) = (Vec::new(), Vec::new(), Vec::new());
         for _ in 0..ROUNDS * 5 {
             let started = Instant::now();
             let first = world.apply(owner, None, &stacking, 1.0).handle;
@@ -293,8 +296,18 @@ fn the_search_for_a_stack_does_not_grow_with_the_crowd() -> Result<(), String> {
             for handle in first.into_iter().chain(again) {
                 let _ = world.remove_effect(handle, None);
             }
+            let started = Instant::now();
+            let control = world.apply(owner, None, &plain, 1.0).handle;
+            controls.push(started.elapsed().as_nanos() as f64);
+            if let Some(handle) = control {
+                let _ = world.remove_effect(handle, None);
+            }
         }
-        for (name, samples) in [("stack_miss", misses), ("stack_hit_at_end", hits)] {
+        for (name, samples) in [
+            ("stack_miss", misses),
+            ("stack_hit_at_end", hits),
+            ("apply_without_stacking", controls),
+        ] {
             let spread = spread(samples);
             // The owner's crowd is the candidate list a full scan has to read.
             let limit = APPLY_P50_NS * 5.0;

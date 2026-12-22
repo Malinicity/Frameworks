@@ -7,87 +7,6 @@ use crate::support::{Made, Outcome, port};
 use visual::authoring::Usage;
 use visual::graph::{Builtin, DataType, Kind, Listen, Literal, Parts, Pin, SymbolId, Tie};
 
-const PLAY: &str = r#"extends SceneTree
-
-var taken = []
-
-func tap(event):
-	for pressed in [true, false]:
-		var held = event.duplicate()
-		held.pressed = pressed
-		Input.parse_input_event(held)
-		Input.flush_buffered_events()
-
-func key(code):
-	var event = InputEventKey.new()
-	event.keycode = code
-	event.physical_keycode = code
-	tap(event)
-
-func pad(button):
-	var event = InputEventJoypadButton.new()
-	event.button_index = button
-	tap(event)
-
-func _initialize():
-	# A project says which button of a controller accepts.
-	var accepts = InputEventJoypadButton.new()
-	accepts.button_index = JOY_BUTTON_A
-	InputMap.action_add_event("ui_accept", accepts)
-	root.size = Vector2i(400, 300)
-	var health = Health.new()
-	root.add_child(health)
-	var bars = [Bar.new(), Bar.new()]
-	for bar in bars:
-		bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-		bar.follow(health)
-		root.add_child(bar)
-	health.hurt(30.0)
-	print("BARS ", bars[0].value, " ", bars[1].value)
-
-	# One goes: the other keeps following, and nobody asks for the first.
-	bars[0].free()
-	health.hurt(20.0)
-	print("LEFT ", bars[1].value, " ", health.get_signal_connection_list("changed").size())
-	health.hurt(500.0)
-	print("FLOOR ", bars[1].value)
-
-	var menu = VBoxContainer.new()
-	for name in ["Play", "Options", "Quit"]:
-		var choice = Choice.new()
-		choice.text = name
-		choice.first = name == "Play"
-		choice.chosen.connect(func(what): taken.append(what))
-		menu.add_child(choice)
-	root.add_child(menu)
-	await process_frame
-	await process_frame
-	print("FOCUS ", root.gui_get_focus_owner().text)
-	key(KEY_ENTER)
-	key(KEY_DOWN)
-	key(KEY_SPACE)
-	pad(JOY_BUTTON_DPAD_DOWN)
-	pad(JOY_BUTTON_A)
-	pad(JOY_BUTTON_DPAD_UP)
-	pad(JOY_BUTTON_A)
-	print("TAKEN ", taken)
-
-	# The bar hears that the window is another size.
-	root.size = Vector2i(640, 300)
-	await process_frame
-	print("WIDER ", bars[1].wide)
-
-	# A choice frees its menu while it is being taken.
-	taken = []
-	menu.get_child(0).chosen.connect(func(_what): menu.queue_free())
-	menu.get_child(0).grab_focus()
-	key(KEY_ENTER)
-	await process_frame
-	key(KEY_ENTER)
-	print("CLOSED ", taken, " ", is_instance_valid(menu), " ", root.gui_get_focus_owner())
-	quit()
-"#;
-
 /// What has health, and says how much is left.
 fn health(desk: &mut Desk) -> Made<(SymbolId, SymbolId)> {
     let class = desk.class("Health", "Node")?;
@@ -182,7 +101,7 @@ fn an_interface_follows_takes_choices_and_survives_what_goes() -> Outcome {
     let held = health(&mut desk)?;
     bar(&mut desk, held)?;
     choice(&mut desk)?;
-    let printed = desk.play("game-project-interface", PLAY, &[])?;
+    let printed = desk.play("game-project-interface", "interface", &[])?;
     expect(
         &printed,
         &[
@@ -192,27 +111,12 @@ fn an_interface_follows_takes_choices_and_survives_what_goes() -> Outcome {
             "FOCUS Play",
             "TAKEN [\"Play\", \"Options\", \"Quit\", \"Options\"]",
             "WIDER 640.0",
-            "CLOSED [\"Play\"] false <Object#null>",
+            "CLOSED [\"Play\"] false <null>",
         ],
     );
     assert!(!printed.contains("fault"), "{printed}");
     Ok(())
 }
-
-const SPOKEN: &str = r#"extends SceneTree
-func _initialize():
-	var spanish = Translation.new()
-	spanish.locale = "es"
-	spanish.add_message(&"Play", &"Jugar")
-	TranslationServer.add_translation(spanish)
-	var sign = Sign.new()
-	root.add_child(sign)
-	for locale in ["es", "en"]:
-		TranslationServer.set_locale(locale)
-		sign.show_words()
-		print("SIGN ", sign.text)
-	quit()
-"#;
 
 #[test]
 fn a_text_is_shown_in_the_language_of_the_player() -> Outcome {
@@ -227,7 +131,7 @@ fn a_text_is_shown_in_the_language_of_the_player() -> Outcome {
     let said = desk.pin(graph, words, true, 0)?;
     desk.give(graph, said, shows, 0)?;
     desk.chain(graph, &[body.entry, shows])?;
-    let printed = desk.play("game-project-spoken", SPOKEN, &[])?;
+    let printed = desk.play("game-project-spoken", "spoken", &[])?;
     expect(&printed, &["SIGN Jugar", "SIGN Play"]);
     Ok(())
 }

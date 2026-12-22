@@ -82,13 +82,7 @@ fn export_project(
         runner,
         engine,
         &[kind, "-consumer-import"].concat(),
-        &[
-            "--headless",
-            "--path",
-            &project_path,
-            "--editor",
-            "--import",
-        ],
+        &["--headless", "--path", &project_path, "--import"],
         &[],
     )?;
     for (profile, flag) in [("debug", "--export-debug"), ("release", "--export-release")] {

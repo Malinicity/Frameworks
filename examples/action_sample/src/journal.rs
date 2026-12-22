@@ -22,8 +22,10 @@ const COMPLETED: i64 = 3;
 const FAILED: i64 = 4;
 
 /// What the journal does, in order, as receipts (name, holds). The bag is the
-/// hero's, which the quests count from and pay into.
-pub fn journal(journal: Gd<Node>, bag: Gd<Node>) -> Vec<(&'static str, bool)> {
+/// hero's, which the quests count from and pay into. The levels that follow the world, a tag and
+/// an attribute, are changed where they live: in the hero's component, never in the journal.
+pub fn journal(journal: Gd<Node>, bag: Gd<Node>, hero: Gd<Node>) -> Vec<(&'static str, bool)> {
+    let mut hero = hero.upcast::<Object>();
     let mut journal = journal.upcast::<Object>();
     let mut bag = bag.upcast::<Object>();
     let mut ask = |method: &str, args: &[Variant]| journal.call(method, args);
@@ -41,12 +43,20 @@ pub fn journal(journal: Gd<Node>, bag: Gd<Node>) -> Vec<(&'static str, bool)> {
     let cannot = ask("abandon_quest", &[name("gather_herbs")]);
     let locked = ask("quest_state", &[name("blessed_trial")]);
     let early_accept = ask("accept_quest", &[name("blessed_trial")]);
-    let blessed = ask("set_level", &[name("blessed"), 1.to_variant()]);
+    let refused = ask("set_level", &[name("blessed"), 1.to_variant()]);
+    let itself = hero.to_variant();
+    let blessed = hero.call(
+        "apply_effect_to",
+        &[itself, name("Blessing"), 1.0.to_variant()],
+    );
     let level = ask("get_level", &[name("blessed")]);
     let unlocked = ask("quest_state", &[name("blessed_trial")]);
     let took = ask("accept_quest", &[name("blessed_trial")]);
-    let mana = ask("set_level", &[name("mana"), 60.to_variant()]);
+    let barred = ask("set_level", &[name("mana"), 60.to_variant()]);
+    let mana = hero.call("set_base_attribute", &[name("Mana"), 60.0.to_variant()]);
     let kept = ask("objective_done", &[name("blessed_trial"), 0.to_variant()]);
+    // The blessing was only for the journal to read: the hero is left as it was.
+    hero.call("remove_effect", &[name("Blessing")]);
     let patrol = ask("accept_quest", &[name("timed_patrol")]);
     let stay = ask("abandon_quest", &[name("timed_patrol")]);
     let hunting = ask("accept_quest", &[name("hunt_wolves")]);
@@ -84,11 +94,14 @@ pub fn journal(journal: Gd<Node>, bag: Gd<Node>) -> Vec<(&'static str, bool)> {
         ),
         (
             "journal_unlocks_by_level",
-            yes(&blessed) && count(&level) == Some(1) && count(&unlocked) == Some(AVAILABLE),
+            !yes(&refused)
+                && yes(&blessed)
+                && count(&level) == Some(1)
+                && count(&unlocked) == Some(AVAILABLE),
         ),
         (
             "journal_keeps_a_level_reached",
-            yes(&took) && yes(&mana) && yes(&kept),
+            yes(&took) && !yes(&barred) && yes(&mana) && yes(&kept),
         ),
         (
             "journal_forbids_abandoning_a_timed_quest",

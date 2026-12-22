@@ -1,19 +1,18 @@
-//! The signatures of the classes a project adds to the engine, those of its scripts and those of
-//! its extensions, written as the JSON the builder reads. It runs as a main loop of its own and
-//! not as a scene tree, so that no autoload of the project starts. Arguments after `--`: the
+//! The signatures of the classes the extensions of a project add to the engine, written as the JSON
+//! the builder reads. It runs in a temporary project that holds those extensions and nothing else of
+//! the project, so that no autoload of it starts. A script is not a class here. Arguments after `--`: the
 //! file to write and the file that lists the names the engine has without the project.
 
 use super::OURS;
 use super::dict::{list, number, plain_list, table, text};
 use godot::classes::file_access::ModeFlags;
-use godot::classes::{ClassDb, DirAccess, FileAccess, Json, ResourceLoader, ResourceUid, Script};
+use godot::classes::{ClassDb, FileAccess, Json};
 use godot::global::{type_string, var_to_str};
 use godot::prelude::*;
 use godot::register::info::{MethodFlags, PropertyHint, PropertyUsageFlags};
 use std::collections::HashSet;
 
 const FORMAT: i64 = 2;
-const SKIPPED: [&str; 2] = [".godot", "frameworks_generated"];
 /// What a class of ours is called: the tools' own classes are not the project's.
 const NIL: i64 = 0;
 const INT: i64 = 2;
@@ -65,22 +64,6 @@ impl Names {
     }
 
     fn inspect(mut self) -> VarDictionary {
-        let mut loaded: Vec<(String, Gd<Script>)> = Vec::new();
-        let mut broken = VarArray::new();
-        for path in scripts("res://") {
-            let script = ResourceLoader::singleton()
-                .load(&path)
-                .and_then(|resource| resource.try_cast::<Script>().ok());
-            match script {
-                Some(script)
-                    if script.can_instantiate() || !script.get_instance_base_type().is_empty() =>
-                {
-                    self.ours.insert(called(&script, &path));
-                    loaded.push((path, script));
-                }
-                _ => broken.push(&path.to_variant()),
-            }
-        }
         let db = ClassDb::singleton();
         let mut classes = Vec::new();
         for name in db.get_class_list().as_slice() {
@@ -96,87 +79,14 @@ impl Names {
             }
         }
         let mut found = VarArray::new();
-        for (path, script) in &loaded {
-            found.push(&self.of_script(script, path).to_variant());
-        }
         for name in &classes {
             found.push(&self.of_class(name).to_variant());
         }
         let mut all = VarDictionary::new();
         all.set("frameworks", &(FORMAT).to_variant());
         all.set("classes", &(found).to_variant());
-        all.set("broken", &(broken).to_variant());
+        all.set("broken", &(VarArray::new()).to_variant());
         all
-    }
-
-    fn of_script(&self, script: &Gd<Script>, path: &str) -> VarDictionary {
-        let mut above = VarArray::new();
-        let mut held: HashSet<String> = HashSet::new();
-        let mut next = script.get_base_script();
-        let first = next.clone();
-        while let Some(base) = next {
-            above.push(&called(&base, &base.get_path().to_string()).to_variant());
-            next = base.get_base_script();
-        }
-        if let Some(base) = first {
-            for item in base.get_script_method_list().iter_shared() {
-                held.insert(text(&item, "name"));
-            }
-            for item in base.get_script_signal_list().iter_shared() {
-                held.insert(["signal ", &text(&item, "name")].concat());
-            }
-            for item in base.get_script_property_list().iter_shared() {
-                held.insert(["property ", &text(&item, "name")].concat());
-            }
-        }
-        let mut methods = VarArray::new();
-        for item in script.get_script_method_list().iter_shared() {
-            let name = text(&item, "name");
-            if !held.contains(&name) && !name.starts_with('@') {
-                methods.push(&self.method(&item).to_variant());
-            }
-        }
-        let mut properties = VarArray::new();
-        for item in script.get_script_property_list().iter_shared() {
-            let name = text(&item, "name");
-            if usage(&item, PropertyUsageFlags::SCRIPT_VARIABLE)
-                && !held.contains(&["property ", &name].concat())
-            {
-                properties.push(&self.property(&item).to_variant());
-            }
-        }
-        let mut signals = VarArray::new();
-        for item in script.get_script_signal_list().iter_shared() {
-            if !held.contains(&["signal ", &text(&item, "name")].concat()) {
-                signals.push(&self.signal(&item).to_variant());
-            }
-        }
-        let mut constants = VarArray::new();
-        for (name, value) in script.get_script_constant_map().iter_shared() {
-            if let Ok(value) = value.try_to::<i64>() {
-                constants.push(&constant(&name.stringify().to_string(), value).to_variant());
-            }
-        }
-        let id = ResourceLoader::singleton().get_resource_uid(path);
-        let uid = if id == -1 {
-            String::new()
-        } else {
-            ResourceUid::singleton().id_to_text(id).to_string()
-        };
-        let mut whole = VarDictionary::new();
-        whole.set("name", &(called(script, path)).to_variant());
-        whole.set("path", &(path).to_variant());
-        whole.set("uid", &(uid).to_variant());
-        whole.set("above", &(above).to_variant());
-        whole.set(
-            "inherits",
-            &(script.get_instance_base_type().to_string()).to_variant(),
-        );
-        whole.set("methods", &(methods).to_variant());
-        whole.set("properties", &(properties).to_variant());
-        whole.set("signals", &(signals).to_variant());
-        whole.set("constants", &(constants).to_variant());
-        whole
     }
 
     fn of_class(&self, name: &str) -> VarDictionary {
@@ -361,44 +271,4 @@ fn constant(name: &str, value: i64) -> VarDictionary {
     said.set("name", &(name).to_variant());
     said.set("value", &(value).to_variant());
     said
-}
-
-fn called(script: &Gd<Script>, path: &str) -> String {
-    let name = script.get_global_name().to_string();
-    if name.is_empty() {
-        path.trim_start_matches("res://").to_owned()
-    } else {
-        name
-    }
-}
-
-/// The scripts of a folder and of those under it, but not of a folder that is told to be left
-/// alone nor of the folders of the engine's own cache.
-fn joined(folder: &str, name: &str) -> String {
-    if folder.ends_with('/') {
-        [folder, name].concat()
-    } else {
-        [folder, "/", name].concat()
-    }
-}
-
-/// The scripts of a folder and of those under it.
-fn scripts(folder: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    if FileAccess::file_exists(&joined(folder, ".gdignore")) {
-        return found;
-    }
-    for name in DirAccess::get_files_at(folder).as_slice() {
-        let name = name.to_string();
-        if name.ends_with(".gd") || name.ends_with(".cs") {
-            found.push(joined(folder, &name));
-        }
-    }
-    for name in DirAccess::get_directories_at(folder).as_slice() {
-        let name = name.to_string();
-        if !SKIPPED.contains(&name.as_str()) {
-            found.extend(scripts(&joined(folder, &name)));
-        }
-    }
-    found
 }

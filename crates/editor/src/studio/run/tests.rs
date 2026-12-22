@@ -73,7 +73,7 @@ fn played(engine: &str, project: &Path) -> Result<Option<Event>, Box<dyn std::er
     let path = project.to_str().ok_or("the folder has no name")?;
     let import = builder::never_imported(project).then(|| project.to_path_buf());
     let handle = Handle::start(
-        launch(engine, &["--headless", "--path", path]),
+        launch(engine, &["--headless", "--path", path, "--quit-after", "3"]),
         Vec::new(),
         Arc::<Sites>::default(),
         None,
@@ -95,12 +95,8 @@ fn a_project_never_imported_is_imported_before_its_game_starts() -> Outcome {
             "[application]\nrun/main_scene=\"res://main.tscn\"\n",
         ),
         (
-            "main.gd",
-            "extends Node\n\nfunc _ready():\n\tget_tree().quit(3 if load(\"res://dot.svg\") != null else 4)\n",
-        ),
-        (
             "main.tscn",
-            "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n",
+            "[gd_scene format=3]\n\n[ext_resource type=\"Texture2D\" path=\"res://dot.svg\" id=\"1\"]\n\n[node name=\"Main\" type=\"Sprite2D\"]\ntexture = ExtResource(\"1\")\n",
         ),
         (
             "dot.svg",
@@ -129,7 +125,7 @@ fn a_project_never_imported_is_imported_before_its_game_starts() -> Outcome {
                 matches!(
                     event,
                     Some(Event::Stopped {
-                        stop: Stop::Exited(3),
+                        stop: Stop::Exited(0),
                         ..
                     })
                 ),

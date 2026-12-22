@@ -3,8 +3,6 @@ use godot::prelude::*;
 mod bridge;
 #[cfg(feature = "development")]
 mod development;
-#[cfg(feature = "editor")]
-mod editor;
 
 struct Frameworks;
 

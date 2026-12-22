@@ -606,3 +606,75 @@ fn what_the_analysis_warns_of_is_told_with_the_compilation_it_came_with() -> Out
     assert_eq!(warned(told.warnings()), expected);
     Ok(())
 }
+
+/// A class of a script of the project, as an old catalog or an old document holds it.
+fn scripted() -> Made<Fixture> {
+    use visual::authoring::{Usage, Use};
+    use visual::catalog::{Availability, Catalog, Entry, Form, Owner, Slot, Type};
+    use visual::graph::Position;
+    use visual::semantic::{Holding, NativeSort, Passing, Receiver};
+    let member = Entry {
+        name: "strike".into(),
+        revision: 1,
+        form: Form::Method {
+            receiver: Receiver::Static,
+            overridable: false,
+            dynamic: false,
+            reads: false,
+            inputs: Vec::new(),
+            output: Some(Slot {
+                ty: Type::Plain(DataType::Integer),
+                passing: Passing::Natural,
+            }),
+        },
+        availability: Availability::Available,
+        help: "Hits.".into(),
+    };
+    let owner = Owner {
+        name: "Enemy".into(),
+        sort: NativeSort::Script {
+            uid: "uid://enemy".into(),
+            path: "res://enemy.gd".into(),
+            engine: "Node".into(),
+        },
+        holding: Holding::Identity,
+        lineage: Vec::from([Box::from("Node")]),
+        required: Vec::new(),
+        creatable: true,
+        availability: Availability::Available,
+        help: "A script.".into(),
+        members: Vec::from([member]),
+    };
+    let node = Owner {
+        name: "Node".into(),
+        sort: NativeSort::Class,
+        lineage: Vec::new(),
+        members: Vec::new(),
+        ..owner.clone()
+    };
+    let catalog = Catalog::new("4.8", Vec::from([node, owner]), Vec::new());
+    let catalog = catalog.ok_or("the catalog is not well formed")?;
+    let (owner, entry) = catalog
+        .member("Enemy", "strike", |_| true)
+        .ok_or("no member")?;
+    let offer = catalog.offer(owner, entry).ok_or("it cannot be used")?;
+    let mut fixture = Fixture::new(77)?;
+    let work = fixture.function("work", Vec::new(), Vec::new())?;
+    fixture.commit(&Refactor::Use(Box::new(Use {
+        offer,
+        usage: Usage::Call,
+        graph: work.graph,
+        position: Position::new(0, 0),
+        wire: None,
+    })))?;
+    Ok(fixture)
+}
+
+#[test]
+fn a_class_written_in_a_script_is_refused_at_the_node_that_uses_it() -> Outcome {
+    let fixture = scripted()?;
+    let (id, origin) = refused(&fixture)?;
+    assert_eq!(id, "FC0034");
+    assert!(origin.is_some());
+    Ok(())
+}

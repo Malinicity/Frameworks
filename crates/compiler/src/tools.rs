@@ -17,9 +17,10 @@ use visual::semantic::{NativeSort, Receiver};
 const KEPT: [&str; 2] = ["Node", "Resource"];
 
 pub(crate) fn check(program: &Program, found: &mut Gathered) -> Result<(), Refusal> {
-    let finds = if program.tools { undone } else { edits };
     for (at, function) in program.functions.iter().enumerate() {
-        let Some((why, site)) = finds(program, function) else {
+        let problem = edits(program, function)
+            .or_else(|| program.tools.then(|| undone(program, function)).flatten());
+        let Some((why, site)) = problem else {
             continue;
         };
         let origin = program.sites.get(site).cloned();
@@ -27,12 +28,22 @@ pub(crate) fn check(program: &Program, found: &mut Gathered) -> Result<(), Refus
         let refused = Refusal::at(Reason::Unsupported(why), origin);
         found.add(refused.and(way(program, at)));
     }
-    for class in program.classes.iter().filter(|_| !program.tools) {
+    for class in &program.classes {
         let known = |name: &String| {
             let mut natives = program.natives.iter();
             natives.any(|held| held.editor && held.name == *name)
         };
-        if class.engine.iter().any(known) {
+        let held = |ty: &Ty| {
+            objects(ty, &mut |of| {
+                program.native(of).is_some_and(|held| held.editor)
+            })
+        };
+        let typed = class.members.iter().any(|member| held(&member.ty))
+            || class
+                .signals
+                .iter()
+                .any(|signal| signal.params.iter().any(|(_, ty)| held(ty)));
+        if typed || class.engine.iter().any(known) {
             let origin = program.sites.get(class.site).cloned();
             let why = Reason::Unsupported(Unsupported::EditorOnly);
             found.add(Refusal::new(why).found_at(origin.as_ref()));
@@ -89,7 +100,7 @@ fn is(program: &Program, callee: Callee, function: &Function) -> bool {
 /// Whether an object of `class` is part of what the author works on.
 pub(crate) fn is_kept(class: &NativeClass) -> bool {
     let is = |name: &&str| class.name == **name || class.lineage.iter().any(|held| held == *name);
-    matches!(class.sort, NativeSort::Class | NativeSort::Script { .. }) && KEPT.iter().any(is)
+    matches!(class.sort, NativeSort::Class) && KEPT.iter().any(is)
 }
 
 fn objects(ty: &Ty, held: &mut impl FnMut(Qual) -> bool) -> bool {
@@ -109,13 +120,14 @@ fn edits(program: &Program, function: &Function) -> Option<(Unsupported, SiteId)
     let stmts = function.blocks.iter().flat_map(|block| &block.stmts);
     let mut sites = stmts.filter_map(|stmt| match stmt {
         Stmt::Native { what, site, .. } if known(what.owner) => Some(*site),
-        Stmt::Serve { what, site, .. } if what.is_tool() => Some(*site),
+        Stmt::Serve { what, site, .. } if !program.tools && what.is_tool() => Some(*site),
         _ => None,
     });
     let used = sites.next().or_else(|| {
         let mut held = function.locals.iter();
         let held = held.any(|local| objects(&local.ty, &mut known));
-        held.then_some(function.site)
+        let returned = function.results.iter().any(|ty| objects(ty, &mut known));
+        (held || returned).then_some(function.site)
     });
     used.map(|site| (Unsupported::EditorOnly, site))
 }
@@ -201,7 +213,7 @@ fn changes(program: &Program, what: &Native) -> bool {
     let Some(owner) = program.native(what.owner) else {
         return true;
     };
-    if matches!(owner.sort, NativeSort::Script { .. }) || matches!(what.act, Act::Invoke { .. }) {
+    if matches!(what.act, Act::Invoke { .. }) {
         return true;
     }
     let typed = matches!(what.act, Act::Call { dynamic: false, .. });

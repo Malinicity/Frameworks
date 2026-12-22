@@ -187,21 +187,34 @@ fn run(runner: &mut Runner) -> io::Result<()> {
                 runner.note("FRAMEWORKS_LOCAL_VERIFY_PASS (GUI and export NOT_RUN)")
             }
         }
-        Some("package") if !open && godot.is_none() => {
+        Some("package") if !open => {
+            native::prepare(runner, godot)?;
             package::package(runner)?;
             runner.note("FRAMEWORKS_PACKAGE_PASS (verification NOT_RUN)")
         }
         Some("editor") => {
-            let engine = native::prepare(runner, godot)?;
-            native::build_editor(runner)?;
-            runner.note("FRAMEWORKS_EDITOR_BUILD_PASS (verification NOT_RUN)")?;
+            let engine = if godot.is_some() {
+                let path = native::prepare(runner, godot)?;
+                native::build_development(runner)?;
+                Some(path)
+            } else {
+                None
+            };
+            runner.cargo("desktop-build", &["build", "-p", "editor"])?;
+            runner.note("FRAMEWORKS_DESKTOP_BUILD_PASS (verification NOT_RUN)")?;
             if open {
-                native::open_editor(&engine)?;
+                let mut app = std::process::Command::new(
+                    native::target_dir().join("debug").join("editor.exe"),
+                );
+                if let Some(path) = engine {
+                    app.env("GDRUST_GODOT_BIN", path);
+                }
+                app.spawn()?;
             }
             Ok(())
         }
         _ => Err(failure(
-            "usage: cargo xtask visual|lint|check|test|verify|export [--godot PATH] [--templates PATH] | editor [--godot PATH] [--open] | package",
+            "usage: cargo xtask visual|lint|check|test|verify|export [--godot PATH] [--templates PATH] | editor [--godot PATH] [--open] | package [--godot PATH]",
         )),
     }
 }

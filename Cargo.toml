@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/visual", "crates/compiler", "crates/builder", "crates/debugger", "crates/godot", "crates/editor", "crates/gas_core", "crates/gas_godot", "crates/snapshot", "crates/inventory_core", "crates/quest_core", "crates/dialogue_core", "crates/rpg_godot", "examples/action_sample", "xtask"]
+members = ["crates/visual", "crates/compiler", "crates/builder", "crates/builder/tests/fixtures", "crates/debugger", "crates/godot", "crates/editor", "crates/gas_core", "crates/gas_godot", "crates/snapshot", "crates/inventory_core", "crates/quest_core", "crates/dialogue_core", "crates/rpg_godot", "examples/action_sample", "xtask"]
 resolver = "3"
 
 [workspace.package]

@@ -10,36 +10,6 @@ use visual::document::GraphId;
 use visual::graph::{DataType, Kind, Literal, NodeId, Pin, Refer, SymbolId};
 use visual::semantic::Exported;
 
-const PLAY: &str = r#"extends SceneTree
-func _initialize():
-	var cat = Cat.new()
-	var dog = Dog.new()
-	var puppy = Puppy.new()
-	print("ABSTRACT ", ClassDB.class_exists("Creature"), " ", ClassDB.class_exists("Dog"))
-	var zoo = Zoo.new()
-	for held in zoo.get_property_list():
-		if held.name == "pet": print("PET ", held.hint, " ", held.hint_string)
-	zoo.pet = dog
-	print("KEPT ", zoo.pet == dog)
-	root.add_child(zoo)
-	for held in [cat, dog, puppy]:
-		root.add_child(held)
-		held.hurt.connect(func(n): print("HURT ", held.get_class(), " ", n))
-	await process_frame
-	for held in [cat, dog, puppy]:
-		print("EACH ", held.get_class(), " rank ", held.rank(), " health ", held.health,
-			" woken ", held.woken)
-		print("ZOO ", zoo.ask(held), " ", zoo.harm(held), " ", held.health, " ", zoo.barks(held),
-			" ", zoo.tail(held))
-	print("NOTHING ", zoo.barks(null), " ", zoo.tail(null), " ", zoo.valid(null), " ", zoo.valid(cat))
-	var other = Node.new()
-	print("OTHER ", zoo.ask(other))
-	other.free()
-	puppy.free()
-	print("FREED ", zoo.valid(cat))
-	quit()
-"#;
-
 fn whole(name: &str) -> visual::authoring::PortDraft {
     port(name, Literal::Integer(0))
 }
@@ -341,5 +311,5 @@ fn a_class_is_what_it_inherits_and_what_it_changes_of_it() -> Outcome {
         "OTHER 0",
         "FREED true",
     ];
-    play(&generated, "heirs", (PLAY, &lines))
+    play(&generated, "heirs", ("heirs", &lines))
 }

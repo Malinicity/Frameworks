@@ -6,7 +6,6 @@
 //! the document changes text but never meaning.
 
 use crate::ir::{Class, Function, LocalId, Program, Qual, Reach, Role, SignalId};
-use visual::semantic::NativeSort;
 
 /// Words Rust reads as syntax in edition 2024, strict and reserved. A name the
 /// author chose that is one of them gets a trailing underscore.
@@ -154,11 +153,7 @@ impl<'p> Names<'p> {
         // all extend: the engine knows nothing of what they share.
         let shared = |class: &Class| class.among != [id];
         let name = match (self.program.native(id), self.program.class(id)) {
-            (Some(native), _) => Some(match &native.sort {
-                // A script has no type of its own: its nearest engine class has.
-                NativeSort::Script { engine, .. } => &**engine,
-                _ => native.name.as_str(),
-            }),
+            (Some(native), _) => Some(native.name.as_str()),
             (None, Some(class)) if shared(class) => class.engine.first().map(String::as_str),
             (None, _) => return ["crate::classes::", &self.class(id)].concat(),
         };
@@ -219,14 +214,6 @@ impl<'p> Names<'p> {
     /// Whether the object `place` refers to is of `class` and not of one that
     /// inherits from it in the project.
     pub fn is_only(&self, class: Qual, place: &str) -> String {
-        let native = self.program.native(class);
-        if let Some((native, NativeSort::Script { path, .. })) = native.map(|of| (of, &of.sort)) {
-            let (verb, name) = match &**path {
-                "" => ("support::is_called(", native.name.as_str()),
-                path => ("support::follows(", path),
-            };
-            return [verb, place, ", ", &super::ty::quoted(name), ")"].concat();
-        }
         ["support::is::<", &self.own_path(class), ">(", place, ")"].concat()
     }
 
@@ -265,10 +252,6 @@ impl<'p> Names<'p> {
 
     /// Whether an object of `class` may be of several classes or of another.
     pub fn is_shared(&self, class: Qual) -> bool {
-        let native = self.program.native(class);
-        if native.is_some_and(|of| matches!(of.sort, NativeSort::Script { .. })) {
-            return true;
-        }
         let held = self.program.class(class);
         held.is_some_and(|held| held.among != [class])
     }

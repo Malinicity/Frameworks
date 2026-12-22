@@ -47,7 +47,6 @@ impl Studio {
             }
             Some(Dialog::Trust(question)) => self.trust(*question),
             Some(Dialog::Spread(spread)) => self.spread(*spread),
-            Some(Dialog::Bridge(root)) => self.add_bridge(root),
             Some(held @ Dialog::Migrate(_)) => {
                 self.files.dialog = Some(held);
                 self.build_message(crate::studio::build::Msg::Migrate(true))

@@ -5,9 +5,9 @@ use super::QuestJournal;
 use crate::content::{Content, fail};
 use gas_core::world::ListenerId;
 use gas_godot::{with_world, with_world_or_later};
-use godot::prelude::*;
 use quest_core::LevelKey;
 use quest_core::gas::{Bridge, QuestListener};
+use std::cell::Cell;
 use std::rc::Rc;
 
 /// What the journal keeps of its link to the world.
@@ -15,7 +15,9 @@ use std::rc::Rc;
 pub(super) struct Link {
     pub(super) listener: Option<ListenerId>,
     /// The bag told the journal its items changed, and the levels have not read them yet.
-    pub(super) items_dirty: bool,
+    /// Shared with the connection, which must not borrow the journal: the bag also changes while
+    /// the journal itself is paying or loading.
+    pub(super) items_dirty: Rc<Cell<bool>>,
     pub(super) bag_wired: bool,
 }
 
@@ -86,16 +88,16 @@ impl QuestJournal {
         let Some(bag) = self.bag_node() else {
             return;
         };
-        let this = self.to_gd();
+        let dirty = Rc::clone(&self.link.items_dirty);
         bag.signals()
             .items_changed()
-            .connect_other(&this, |journal: &mut Self| journal.link.items_dirty = true);
+            .connect(move || dirty.set(true));
         self.link.bag_wired = true;
     }
 
     /// Reads the items into their levels when the bag changed since; never scans a quiet bag.
     pub(super) fn read_items_if_dirty(&mut self) {
-        if std::mem::take(&mut self.link.items_dirty) {
+        if self.link.items_dirty.take() {
             self.sync_items();
         }
     }
@@ -119,7 +121,7 @@ impl QuestJournal {
             Bridge::sync_items(&mut log.borrow_mut(), inventory, &content.item_levels);
         }
         Self::read_world(&bridge, &mut log.borrow_mut(), owner);
-        self.link.items_dirty = false;
+        self.link.items_dirty.set(false);
         self.announce();
     }
 }

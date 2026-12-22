@@ -1,8 +1,10 @@
 # Frameworks
 
 **Technical canon, engineering constitution, product specification, and execution roadmap**  
-Canon version: 5.14 · December 21, 2026\
+Canon version: 5.15 · December 21, 2026\
 **Status.** Normative product design. Implementation authorization remains separate.
+
+**Revision 5.15.** Frameworks is a standalone desktop application. Godot runs headless, one operation at a time, in a process the application starts and ends; there is no EditorPlugin, mailbox or connection to an open Godot editor, and no second way to reach one. §1.1 carries the definition once.
 
 **Revision 5.14.** Rust-only execution now applies to the entire product and its games. The native boundary, tooling and acceptance rules follow that decision. The state and query contracts now distinguish committed actions from refusals, live state from saved data, and reproducible replay from live engine behavior. Chapter 21 separates the evidence for each capability while retaining the combined exit requirements.
 
@@ -42,6 +44,7 @@ Frameworks is a modular game development platform for Godot. Its two primary cap
 
 ### 1.1 Mandates
 
+- **Standalone application.** Frameworks is an Iced desktop application that owns every workflow. It invokes Godot headless for one scoped operation at a time (import, catalog, contract and proof checks, a Resource Tool on a copy, export) and ends the process. Play and Preview may open a render window of their own. Nothing is loaded into an open Godot editor: no EditorPlugin, no mailbox, no bridge and no second path or feature flag. Resource Tools run in a scratch copy of the project, show what they would change, and publish exactly that with recovery and Undo. The development library is installed beside the application, never in a project, and never in a game export.
 - **Rust only.** All Frameworks and game code must be handwritten Rust or generated Rust compiled ahead of time. This includes the domain, editor, compiler, Godot adapters, extensions, tools, installation and verification logic, probes, previews, examples, tests, fixtures and export consumers. No GDScript, C#, Python, shell glue or other scripting backend is permitted, including temporary files or source strings embedded in Rust. This rule supersedes earlier language exceptions.
 - **Native boundary.** Games integrate with the standard Godot engine through Rust and GDExtension. Scenes, resources, `project.godot`, `.gdextension`, metadata and visual documents carry data. They cannot embed or load a script, interpreter or secondary gameplay runtime. Register native Rust classes and instantiate them directly from scenes. The language rule governs Frameworks and game code. Godot itself, its engine APIs, the operating system, graphics drivers and standard platform tools retain their existing implementations.
 - **Supported build.** Target Godot 4.8 stable on Windows x86_64 MSVC, Rust 1.100.1, edition 2024 and gdext 0.5.6. Generate the matching API and GDExtension interface from the validated editor with `api-custom`. Keep generated binding artifacts in Cargo build output. No fallback to an older API or committed API dump. Verify generator and runtime compatibility on the actual target before certifying it. Retain the pinned minimum until another profile passes the same checks. Installation requires no custom engine build.
@@ -191,7 +194,7 @@ These policies cover all production crates, adapters, integration, editor, CLI, 
 
 **One development runner.** Keep `cargo xtask` as a thin Rust entry point for Cargo, rustfmt, Clippy, standard Rust tests and native Godot verification. Use `std::process::Command`. It ships no game code and owns no editor, compiler or GAS behavior. Local terminals and authorized CI may invoke commands directly. Do not implement project logic or orchestration in PowerShell, batch, shell or Python. Keep Python out of product dependencies, generators, verification, CI and installation.
 
-**Native checks.** Apply §1.1 to the editor plugin, catalog inspection, library contract validation, authoring proof, sandbox, preview, debugger and consumer fixtures. Reuse the existing Rust adapter and isolated native test scenes. Accept a successful process only with the expected fresh result for the tested generation. Never invoke a script entry point. Keep development-only classes and binaries out of game exports.
+**Native checks.** Apply §1.1 to the desktop application, catalog inspection, library contract validation, authoring proof, sandbox, preview, debugger and consumer fixtures. Reuse the existing Rust adapter and isolated native test scenes. Accept a successful process only with the expected fresh result for the tested generation. Never invoke a script entry point. Keep development-only classes and binaries out of game exports.
 
 **Execution policy.** The maintainer's Windows PC is the primary verification environment. Publish cohesive changes when authorized and provide exact commands for the RustRover terminal. Record tested revision, dirty-tree status, environment and complete results. Hosted CI remains suspended by owner decision of 2026-12-15. Do not create, restore, trigger or rerun GitHub Actions without explicit permission. Historical receipts apply only to their own revisions. Local evidence must cover the affected scope. Release certification still requires the applicable supported matrix. Expand tooling only for an actual unmet need.
 
@@ -215,7 +218,7 @@ Make classification trivial: write new large tests in `tests/`, `benches/`, or e
 | Focused benchmark | Use the existing Rust benchmark or measured test for the affected operation. Retain comparable inputs and raw results. |
 | `cargo xtask visual` | Focused iteration over the selected workspace packages. Report the actual selection. Engine, GUI and export remain unverified by this command. |
 | `cargo xtask verify` | Verify the current workspace and native consumers. Record omitted export and GUI checks explicitly. |
-| `cargo xtask editor` | Compile/install the editor development library; optional `--open` launches Godot. Not an acceptance test. |
+| `cargo xtask editor` | Build the desktop application; with `--godot` also the development library; `--open` starts the application. Not an acceptance test. |
 | `cargo xtask export --templates <path>` | Include native consumer and export verification with the selected templates. Verify interactive behavior separately. |
 | `cargo xtask package` | Prepare the supported distribution. Installation and clean launch still require observed results. |
 
@@ -375,7 +378,7 @@ Before committing each irreversible boundary, run minimum experiments affecting 
 
 State ownership: document/history belong to authoring session; application coordinates transactions; compiler consumes snapshots; persistence backend owns temporary files and IO handles; engine owns objects under its rules; GAS_Core owns gameplay registries/scopes; composition root controls teardown order. No two authoritative mutable copies. UI owns only ephemeral interaction and preferences; cache is not truth.
 
-Plugin lifecycle: register classes, start services, open workspace, accept operations, stop admission, cancel work, drain or reject continuations per contract, disconnect signals, release resources, deregister in reverse order. Transitions idempotent where documented; terminal retirement admits nothing new. Verify normal editor/game/export shutdown on Windows, restart, supported unload, initialization failure. Reusable GAS cleanup is not terminal plugin closure.
+Library lifecycle: register classes, start services, open workspace, accept operations, stop admission, cancel work, drain or reject continuations per contract, disconnect signals, release resources, deregister in reverse order. Transitions idempotent where documented; terminal retirement admits nothing new. Verify normal editor/game/export shutdown on Windows, restart, supported unload, initialization failure. Reusable GAS cleanup is not terminal plugin closure.
 
 ## 6. Gameplay cores, direct GAS_Engine port, states and spatial queries
 
@@ -836,7 +839,7 @@ Flow arrows do not authorize reverse dependencies; infrastructure implements por
 | Type & Symbol System | Type/class resolution, overload, inference, conversion, scope, access | No arbitrary Variant coercion to suppress errors. |
 | Graph Persistence | Canonical serialization, migration, atomic save, references, fragment import/export | Behind ports, format decision requires test. |
 | Graph Compiler | Structural/semantic validation, IR, CFG/def-use, lowering, optimization, emission | No UI dependency, reproducible offline. |
-| Godot Editor Integration | Thin EditorPlugin, project identity, launch/focus, resource/scene selection, run/debug bridge | Adapter, no language rules. |
+| Godot invocation | Headless operations started and ended by the application: project identity, import, scene and resource data, Resource Tools on a copy, run and debug | Adapter, no language rules. |
 | Iced Workspace | Native windows, menus, panels, text controls, focus, command routing, theme | Editor only; no domain or runtime dependency. |
 | Canvas Rendering & Interaction | Input routing, layout, rendering, picking, LOD, minimap, focus, states | Reads projections, typed commands. |
 | Debug & Profiler | Source maps, sessions, breakpoints, trace, watches, correlation | Detached observations, release instrumentation optional/excluded. |
@@ -1375,7 +1378,7 @@ Visual priority dictates product sequence, not inversion of technical dependenci
 
 - Fix repository/license, GAS snapshot, Rust/gdext/Godot/Windows x86_64 ABI. Preserve Blueprint and Orchestrator references without copying upstream. Do not reinvent inventory of thousands of GAS contracts before UI; reuse existing inventory and complete mapping during port.
 - Create only workspace/minimum adapter needed to load Rust extension in Godot, show actual surface and test native call. Initial xtask runs check/test; basic production gates via Cargo/simple rules. No empty crates, receipt system, test framework, empty catalogs, full differential harness or premature multiplatform pipeline. Verify other capabilities when they exist.
-- Resolve design-critical boundary blockers with small native Rust examples covering EditorPlugin and Control, class registration, callbacks, clean exit, loading AOT code in Godot, source mapping and export. Verify limitations before depending on them. Experiments alone do not close production contracts.
+- Resolve design-critical boundary blockers with small native Rust examples covering Control, class registration, callbacks, clean exit, loading AOT code in Godot, source mapping and export. Verify limitations before depending on them. Experiments alone do not close production contracts.
 
 **Exit:** minimum working native tool, verified fundamental boundaries, active production policies and reliable basic runner. Add remaining infrastructure alongside consuming capability. Move immediately to visual design, not autonomous foundation project.
 
@@ -1595,4 +1598,4 @@ Visual research sources retained from previous plan. Section 2 includes Orchestr
 
 ---
 
-**Scope of this revision.** Canon 5.14 defines the product contract. Its publication certifies no build, port, benchmark or interactive review. Historical observations apply to the cited revisions. Performance targets require the evidence in chapter 20. All unresolved obligations in chapters 21–24 remain in force.
+**Scope of this revision.** Canon 5.15 defines the product contract. Its publication certifies no build, port, benchmark or interactive review. Historical observations apply to the cited revisions. Performance targets require the evidence in chapter 20. All unresolved obligations in chapters 21–24 remain in force.

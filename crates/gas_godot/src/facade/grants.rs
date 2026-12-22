@@ -3,7 +3,7 @@
 //! and a grant that belongs to another entity, or is leaving, is refused before anything runs.
 
 use super::{on_entity, tag_of};
-use crate::report::report;
+use crate::report::{refused, report};
 use crate::{AbilitySystemComponent, GasGrant};
 use gas_core::identity::{AbilityHandle, EntityId};
 use gas_core::signals::EventData;
@@ -20,7 +20,7 @@ fn usable(world: &World, owner: EntityId, handle: AbilityHandle) -> bool {
 }
 
 fn refuse_foreign() {
-    report(&["GAS_Core: the grant is not one of this component's, or it is gone."]);
+    refused(&["GAS_Core: the grant is not one of this component's, or it is gone."]);
 }
 
 impl AbilitySystemComponent {

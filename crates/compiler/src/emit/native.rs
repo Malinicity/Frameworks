@@ -210,7 +210,6 @@ fn text(cx: &Cx<'_>, owner: &NativeClass, held: &Use<'_>, site: &str) -> (String
         each.collect()
     };
     let name = ["\"", &what.name, "\""].concat();
-    let scripted = matches!(owner.sort, NativeSort::Script { .. });
     match &what.act {
         Act::Invoke { .. } => {
             let given = slots.clone().filter_map(|(((slot, place), cross), kept)| {
@@ -221,16 +220,7 @@ fn text(cx: &Cx<'_>, owner: &NativeClass, held: &Use<'_>, site: &str) -> (String
             });
             let given: Vec<String> = given.collect();
             let args = ["&[", &given.join(", "), "]"].concat();
-            // Without an instance the script itself is what is called.
-            let (function, object) = match (&owner.sort, &what.act) {
-                (
-                    NativeSort::Script { path, .. },
-                    Act::Invoke {
-                        receiver: Receiver::Static,
-                    },
-                ) => ("support::invoke_static(", super::ty::quoted(path)),
-                _ => ("support::invoke(", anything(cx, held)),
-            };
+            let (function, object) = ("support::invoke(", anything(cx, held));
             let call = [&object, ", ", &name, ", ", &args, ", ", site].concat();
             ([function, &call, ")?"].concat(), Some(Passing::Variant))
         }
@@ -285,7 +275,7 @@ fn text(cx: &Cx<'_>, owner: &NativeClass, held: &Use<'_>, site: &str) -> (String
             let plan = [&object, ", ", &name, ", ", &value, ", ", site].concat();
             (["crate::plan::set(", &plan, ")?"].concat(), None)
         }
-        Act::Write { setter, .. } if setter.is_empty() || scripted => {
+        Act::Write { setter, .. } if setter.is_empty() => {
             let object = anything(cx, held);
             let value = ["&", &loose().concat()].concat();
             let write = [&object, ", ", &name, ", ", &value, ", ", site].concat();
@@ -320,13 +310,12 @@ fn typed_argument((((slot, place), cross), kept): Given<'_>) -> Option<String> {
 fn needs_traits(tools: bool, owner: &NativeClass, held: &Use<'_>) -> bool {
     let what = held.what;
     let planned = tools && crate::tools::is_kept(owner);
-    let (free, mut loose) = match &what.act {
+    let (free, loose) = match &what.act {
         Act::Call { receiver, dynamic } => (*receiver == Receiver::Static, *dynamic),
         Act::Invoke { .. } => (false, true),
         Act::Read { .. } => (false, false),
         Act::Write { setter, .. } => (false, setter.is_empty() || planned),
     };
-    loose |= matches!(owner.sort, NativeSort::Script { .. });
     let called = match owner.sort {
         NativeSort::Singleton => !free,
         NativeSort::Builtin => !free && !of_vector(owner),

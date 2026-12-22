@@ -47,6 +47,7 @@ fn refused(why: &str) -> io::Error {
 /// cut leaves none, so the next Run prepares the project again.
 pub fn import(engine: &Path, root: &Path, cancel: &AtomicBool) -> io::Result<()> {
     stopped(cancel)?;
+    crate::legacy::admit(root, cancel).map_err(io::Error::other)?;
     let cache = paths::descend(root, ".godot")
         .map_err(|error| refused(&[": ", &error.to_string()].concat()))?;
     let ready = cache.join(READY);

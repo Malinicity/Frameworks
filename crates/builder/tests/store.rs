@@ -4,13 +4,15 @@
 #[path = "../../compiler/tests/cases/corpus.rs"]
 mod corpus;
 mod engine;
+#[path = "engine/fixtures.rs"]
+mod fixtures;
 #[path = "engine/launch.rs"]
 mod launch;
 #[path = "../../compiler/tests/cases/support.rs"]
 mod support;
 
 use engine::{generated, repository};
-use launch::{clear, godot, prepare};
+use launch::{clear, godot};
 
 use builder::{CommitGate, Failure, Generation, Level, Profile, Store, StoreError, install};
 use compiler::{Generated, Origin};
@@ -256,12 +258,9 @@ fn add(generation: &Generation, name: &str) -> Made<String> {
     let project = repository().join(["target/game-project-", name].concat());
     clear(&project)?;
     install(generation, &project)?;
-    prepare(
-        &project,
-        "extends SceneTree\nfunc _initialize():\n\tprint(\"ADD \", Functions.add(2, 3))\n\tquit()\n",
-    )?;
+    fixtures::prepare(&project, ("add", ""))?;
     let output = Command::new(godot()?)
-        .args(["--headless", "--script", "res://check.gd", "--path"])
+        .args(["--headless", "--path"])
         .arg(&project)
         .output()?;
     let printed = String::from_utf8_lossy(&output.stdout).into_owned();

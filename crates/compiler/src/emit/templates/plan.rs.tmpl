@@ -1,8 +1,8 @@
-//! What a tool of the Godot editor wants to change. Nothing changes here: the
-//! plugin of the project shows it, applies it whole and can undo it.
+//! What a tool wants to change. Nothing changes here: the application shows it, applies it whole
+//! and can undo it. The nodes the author chose are given by the application before the tool runs.
 
 use crate::support::{Fault, FaultKind, Outcome, Ref};
-use godot::classes::{EditorInterface, Object};
+use godot::classes::{Node, Object};
 use godot::prelude::*;
 use std::cell::RefCell;
 
@@ -29,16 +29,25 @@ struct Plan {
 
 thread_local! {
     static PLAN: RefCell<Plan> = RefCell::default();
+    /// The nodes the application gave, in the order it chose them. Empty is a selection; none is
+    /// a tool run without one.
+    static INPUT: RefCell<Option<Array<Gd<Node>>>> = const { RefCell::new(None) };
 }
 
-/// The selected nodes that are `known`. The plan holds for this selection.
+/// Start a plan on the nodes the application gives.
+pub fn bind(nodes: Array<Gd<Node>>) {
+    PLAN.with_borrow_mut(|plan| *plan = Plan::default());
+    INPUT.with_borrow_mut(|input| *input = Some(nodes));
+}
+
+/// The chosen nodes that are `known`. The plan holds for this selection.
 pub fn selected<L: FromIterator<Ref>>(known: impl Fn(&Ref) -> bool, site: u32) -> Outcome<L> {
-    let selection = EditorInterface::singleton().get_selection();
-    let selection = selection.ok_or(Fault {
-        site,
-        kind: FaultKind::Null,
-    })?;
-    let nodes = selection.get_selected_nodes();
+    let nodes = INPUT
+        .with_borrow(|input| input.clone())
+        .ok_or(Fault {
+            site,
+            kind: FaultKind::Null,
+        })?;
     let ids = nodes.iter_shared().map(|node| node.instance_id().to_variant());
     let ids: VarArray = ids.collect();
     PLAN.with_borrow_mut(|plan| plan.chosen = Some(ids));
@@ -93,6 +102,7 @@ pub fn plan_rename(from: &str, to: &str, _site: u32) -> Outcome<()> {
 /// Everything planned since the last time: the selection or nothing, and the
 /// changes in the order they were said.
 pub fn take() -> VarArray {
+    INPUT.with_borrow_mut(|input| *input = None);
     let plan = PLAN.take();
     let changes = plan.changes.into_iter().map(|change| match change {
         Change::Set {

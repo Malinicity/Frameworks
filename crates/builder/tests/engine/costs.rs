@@ -11,7 +11,6 @@ use std::fs;
 use visual::authoring::Usage;
 use visual::graph::{Builtin, DataType, Element, Flow, Kind, Literal, NodeId, Operation, Pin};
 
-const PLAY: &str = include_str!("costs.gd");
 const HAND: &str = include_str!("costs_hand.rs");
 
 /// A loop of `body` with as many turns as the first parameter says, then
@@ -156,7 +155,7 @@ fn generated_classes_are_measured_in_the_engine() -> Outcome {
     walk(&mut desk, class)?;
     label(&mut desk, class)?;
     let made = with_hand(desk.made()?)?;
-    let printed = desk.run_of(&made, "game-project-costs", PLAY, &[], Profile::Release)?;
+    let printed = desk.run_of(&made, "game-project-costs", "costs", &[], Profile::Release)?;
     assert!(printed.contains("END"), "{printed}");
     assert!(!printed.contains("fault"), "{printed}");
     let place = repository().join("artifacts/retest/language");

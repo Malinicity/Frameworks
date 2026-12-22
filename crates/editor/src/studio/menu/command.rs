@@ -63,8 +63,7 @@ pub enum Command {
     SyncReference,
     UpdateMembers,
     Assets(crate::studio::assets::Sort),
-    OpenGodot,
-    Connection,
+    ResourceTools,
     Compile,
     Build,
     CancelBuild,
@@ -197,8 +196,9 @@ impl Command {
             Self::SyncReference => Some(Message::Reference(crate::studio::reference::Msg::Sync)),
             Self::UpdateMembers => Some(Message::Reference(crate::studio::reference::Msg::Update)),
             Self::Assets(sort) => Some(Message::Assets(Asset::Pick(sort))),
-            Self::Connection => Some(Message::Bridge(crate::studio::bridge::Msg::Settings)),
-            Self::OpenGodot => Some(Message::Assets(Asset::Open(None))),
+            Self::ResourceTools => Some(Message::ResourceTools(
+                crate::studio::resource_tools::Msg::Open,
+            )),
             Self::Compile => Some(Message::Build(Msg::Compile)),
             Self::Build => Some(Message::Build(Msg::Build)),
             Self::CancelBuild => studio

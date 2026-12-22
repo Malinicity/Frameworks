@@ -18,6 +18,8 @@ const KEPT: &str = "crates/editor/licenses";
 const FAMILIES: [(&str, &str); 1] = [("iced_", "iced")];
 /// Licences that ask nothing of what is distributed as machine code alone.
 const BINARY_FREE: [&str; 2] = ["BSL-1.0", "CC0-1.0"];
+/// The text of MPL-2.0 is the one of the project licence, which is that same licence.
+const MPL: &str = "MPL-2.0";
 const REQUIRES: &str = "Windows 11 or 10, x86_64. To compile a game the editor also needs the \
 pinned Rust toolchain, the MSVC build tools, the Windows SDK and Godot 4.8; it finds them and \
 says what is missing.\n";
@@ -104,13 +106,21 @@ fn inspect(binary: &Path, root: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// The crates the editor is linked from, the ones of this repository apart.
+/// The crates the application and the adapter of the tools are linked from, the ones of this
+/// repository apart.
 fn dependencies(runner: &mut Runner) -> io::Result<Crates> {
-    let args = [
-        "tree", "--locked", "-p", "editor", "-e", "normal", "--target", TARGET, "--prefix", "none",
-        "-f", "{p}|{l}",
-    ];
-    let listed = runner.cargo("package-crates", &args)?;
+    let mut listed = String::new();
+    for package in [["-p", "editor"], ["-p", "godot_adapter"]] {
+        let mut args = vec!["tree", "--locked", package[0], package[1]];
+        if package[1] == "godot_adapter" {
+            args.extend(["--no-default-features", "--features", "development"]);
+        }
+        args.extend([
+            "-e", "normal", "--target", TARGET, "--prefix", "none", "-f", "{p}|{l}",
+        ]);
+        listed.push_str(&runner.cargo("package-crates", &args)?);
+        listed.push('\n');
+    }
     let mut crates = Crates::new();
     for line in listed.lines() {
         let Some((package, licence)) = line.split_once('|') else {
@@ -190,6 +200,7 @@ fn licences(crates: &Crates, out: &Path) -> io::Result<String> {
          (MIT or Apache-2.0).\n\n",
     );
     let mut uncovered = Vec::new();
+    let mut mpl = false;
     for ((name, version), licence) in crates {
         let mut files = shipped(name, version)?;
         let mut folder = [name, "-", version].concat();
@@ -207,6 +218,9 @@ fn licences(crates: &Crates, out: &Path) -> io::Result<String> {
             ["licenses/", &folder].concat()
         } else if licence.contains("Apache-2.0") {
             String::from("under Apache-2.0, licenses/apache-2.0")
+        } else if licence == MPL {
+            mpl = true;
+            String::from("licenses/mpl-2.0")
         } else if BINARY_FREE.contains(&licence.as_str()) {
             String::from("asks no notice of machine code")
         } else {
@@ -215,6 +229,9 @@ fn licences(crates: &Crates, out: &Path) -> io::Result<String> {
         };
         let line = [name, " ", version, " · ", licence, " · ", &covered, "\n"].concat();
         notices.push_str(&line);
+    }
+    if mpl {
+        copy_into(&[PathBuf::from("LICENSE")], &texts.join("mpl-2.0"))?;
     }
     if !uncovered.is_empty() {
         let listed = uncovered.join(", ");
@@ -247,6 +264,30 @@ pub fn package(runner: &mut Runner) -> io::Result<()> {
         _ => {}
     }
     fs::create_dir_all(out)?;
+    // The library the tools of the application run in: built here, with the same flags, target
+    // and engine version, and never one found by a search.
+    runner.cargo(
+        "package-development",
+        &[
+            "build",
+            "-p",
+            "godot_adapter",
+            "--no-default-features",
+            "--features",
+            "development",
+            "--release",
+            "--target",
+            TARGET,
+            "--target-dir",
+            BUILD,
+        ],
+    )?;
+    let adapter = Path::new(BUILD)
+        .join(TARGET)
+        .join("release")
+        .join("frameworks.dll");
+    inspect(&adapter, &root)?;
+    fs::copy(&adapter, out.join("frameworks_development.dll"))?;
     let crates = dependencies(runner)?;
     let notices = licences(&crates, out)?;
     fs::write(out.join("NOTICES.txt"), notices)?;
@@ -259,6 +300,7 @@ pub fn package(runner: &mut Runner) -> io::Result<()> {
     }
     let files = [
         "editor.exe",
+        "frameworks_development.dll",
         "LICENSE",
         "THIRD_PARTY.md",
         "NOTICES.txt",

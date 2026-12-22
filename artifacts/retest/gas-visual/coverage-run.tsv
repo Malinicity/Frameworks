@@ -1,0 +1,171 @@
+file	line	class	kind	name	state
+crates/gas_godot/src/component.rs	60	AbilitySystemComponent	signal	tag_added	sin contador por señal
+crates/gas_godot/src/component.rs	62	AbilitySystemComponent	signal	tag_count_changed	sin contador por señal
+crates/gas_godot/src/component.rs	64	AbilitySystemComponent	signal	tag_removed	sin contador por señal
+crates/gas_godot/src/component.rs	66	AbilitySystemComponent	signal	tag_or_child_count_changed	sin contador por señal
+crates/gas_godot/src/component.rs	68	AbilitySystemComponent	signal	tag_or_child_presence_changed	sin contador por señal
+crates/gas_godot/src/component.rs	70	AbilitySystemComponent	signal	attribute_changed	sin contador por señal
+crates/gas_godot/src/component.rs	72	AbilitySystemComponent	signal	effect_applied_to_target	sin contador por señal
+crates/gas_godot/src/component.rs	77	AbilitySystemComponent	signal	effect_received	sin contador por señal
+crates/gas_godot/src/component.rs	79	AbilitySystemComponent	signal	effect_application_refused	sin contador por señal
+crates/gas_godot/src/component.rs	81	AbilitySystemComponent	signal	gameplay_effect_application_finished	sin contador por señal
+crates/gas_godot/src/component.rs	83	AbilitySystemComponent	signal	gameplay_effect_executed	sin contador por señal
+crates/gas_godot/src/component.rs	85	AbilitySystemComponent	signal	gameplay_event_received	sin contador por señal
+crates/gas_godot/src/component.rs	87	AbilitySystemComponent	signal	active_effect_added	sin contador por señal
+crates/gas_godot/src/component.rs	89	AbilitySystemComponent	signal	active_effect_removed	sin contador por señal
+crates/gas_godot/src/component.rs	91	AbilitySystemComponent	signal	active_effect_refreshed	sin contador por señal
+crates/gas_godot/src/component.rs	93	AbilitySystemComponent	signal	ability_activation_failed	sin contador por señal
+crates/gas_godot/src/component.rs	95	AbilitySystemComponent	signal	ability_activation_failed_with_tag	sin contador por señal
+crates/gas_godot/src/component.rs	97	AbilitySystemComponent	signal	ability_granted	sin contador por señal
+crates/gas_godot/src/component.rs	99	AbilitySystemComponent	signal	ability_committed	sin contador por señal
+crates/gas_godot/src/component.rs	101	AbilitySystemComponent	signal	cue_executed	sin contador por señal
+crates/gas_godot/src/component.rs	103	AbilitySystemComponent	signal	generic_confirmed	sin contador por señal
+crates/gas_godot/src/component.rs	105	AbilitySystemComponent	signal	generic_cancelled	sin contador por señal
+crates/gas_godot/src/component.rs	107	AbilitySystemComponent	signal	ability_activated	sin contador por señal
+crates/gas_godot/src/component.rs	109	AbilitySystemComponent	signal	ability_actor_info_changed	sin contador por señal
+crates/gas_godot/src/component.rs	111	AbilitySystemComponent	signal	ability_runtime_ended	sin contador por señal
+crates/gas_godot/src/component.rs	113	AbilitySystemComponent	signal	live_magnitude_cycle_aborted	sin contador por señal
+crates/gas_godot/src/component.rs	115	AbilitySystemComponent	signal	active_effect_inhibition_changed	sin contador por señal
+crates/gas_godot/src/component.rs	117	AbilitySystemComponent	signal	effect_requirement_cycle_aborted	sin contador por señal
+crates/gas_godot/src/component.rs	119	AbilitySystemComponent	signal	active_effect_time_changed	sin contador por señal
+crates/gas_godot/src/component.rs	121	AbilitySystemComponent	signal	ability_spec_changed	sin contador por señal
+crates/gas_godot/src/component.rs	123	AbilitySystemComponent	signal	active_effect_stack_changed	sin contador por señal
+crates/gas_godot/src/component.rs	125	AbilitySystemComponent	signal	active_effect_stack_overflowed	sin contador por señal
+crates/gas_godot/src/component.rs	127	AbilitySystemComponent	signal	gameplay_effect_removal_finished	sin contador por señal
+crates/gas_godot/src/cues/notify.rs	59	CueNotify	signal	cue_finished	sin contador por señal
+crates/gas_godot/src/cues/notify.rs	61	CueNotify	signal	camera_shake_requested	sin contador por señal
+crates/gas_godot/src/cues/notify.rs	63	CueNotify	signal	haptics_requested	sin contador por señal
+crates/gas_godot/src/cues/notify.rs	66	CueNotify	func	execute_cue	ejecutado (3)
+crates/gas_godot/src/cues/notify.rs	90	CueNotify	func	auto_destroy_elapsed	ejecutado (11)
+crates/gas_godot/src/cues/notify.rs	97	CueNotify	func	finish_cue	ejecutado (5)
+crates/gas_godot/src/cues/notify.rs	106	CueNotify	func	begin_persistent	ejecutado (1)
+crates/gas_godot/src/cues/notify.rs	113	CueNotify	func	end_persistent	ejecutado (1)
+crates/gas_godot/src/cues/notify.rs	119	CueNotify	func(virtual)	executed	sin evidencia (sin instrumentar)
+crates/gas_godot/src/cues/notify.rs	125	CueNotify	func(virtual)	play_cue	sin evidencia (sin instrumentar)
+crates/gas_godot/src/cues/notify.rs	131	CueNotify	func(virtual)	on_active	sin evidencia (sin instrumentar)
+crates/gas_godot/src/cues/notify.rs	141	CueNotify	func(virtual)	while_active	sin evidencia (sin instrumentar)
+crates/gas_godot/src/cues/notify.rs	144	CueNotify	func(virtual)	on_removed	sin evidencia (sin instrumentar)
+crates/gas_godot/src/debug/overlay.rs	68	GasOverlay	func	run_command	ejecutado (1)
+crates/gas_godot/src/facade.rs	76	AbilitySystemComponent	func	has_tag	ejecutado (2)
+crates/gas_godot/src/facade.rs	82	AbilitySystemComponent	func	tag_count	ejecutado (4)
+crates/gas_godot/src/facade.rs	94	AbilitySystemComponent	func	add_loose_tag	ejecutado (2)
+crates/gas_godot/src/facade.rs	101	AbilitySystemComponent	func	remove_loose_tag	ejecutado (2)
+crates/gas_godot/src/facade.rs	109	AbilitySystemComponent	func	get_attribute	ejecutado (2)
+crates/gas_godot/src/facade.rs	115	AbilitySystemComponent	func	get_base_attribute	ejecutado (3)
+crates/gas_godot/src/facade.rs	120	AbilitySystemComponent	func	set_base_attribute	ejecutado (13)
+crates/gas_godot/src/facade.rs	132	AbilitySystemComponent	func	apply_effect	ejecutado (9)
+crates/gas_godot/src/facade.rs	140	AbilitySystemComponent	func	apply_effect_to	ejecutado (4)
+crates/gas_godot/src/facade.rs	163	AbilitySystemComponent	func	remove_effect	ejecutado (9)
+crates/gas_godot/src/facade.rs	190	AbilitySystemComponent	func	has_effect	ejecutado (2)
+crates/gas_godot/src/facade.rs	206	AbilitySystemComponent	func	grant_ability	ejecutado (1)
+crates/gas_godot/src/facade.rs	211	AbilitySystemComponent	func	remove_ability	ejecutado (1)
+crates/gas_godot/src/facade.rs	220	AbilitySystemComponent	func	has_ability	ejecutado (2)
+crates/gas_godot/src/facade.rs	226	AbilitySystemComponent	func	try_activate_ability	ejecutado (3)
+crates/gas_godot/src/facade.rs	235	AbilitySystemComponent	func	cancel_all_abilities	ejecutado (1)
+crates/gas_godot/src/facade.rs	244	AbilitySystemComponent	func	send_gameplay_event	ejecutado (1)
+crates/gas_godot/src/facade.rs	258	AbilitySystemComponent	func	execute_gameplay_cue	ejecutado (1)
+crates/gas_godot/src/facade/grants.rs	66	AbilitySystemComponent	func	grant_ability_ref	ejecutado (3)
+crates/gas_godot/src/facade/grants.rs	72	AbilitySystemComponent	func	ability_grants	ejecutado (3)
+crates/gas_godot/src/facade/grants.rs	94	AbilitySystemComponent	func	bind_grant_input	ejecutado (2)
+crates/gas_godot/src/facade/grants.rs	105	AbilitySystemComponent	func	try_activate_grant	ejecutado (3)
+crates/gas_godot/src/facade/grants.rs	115	AbilitySystemComponent	func	activate_grant_on	ejecutado (1)
+crates/gas_godot/src/facade/grants.rs	150	AbilitySystemComponent	func	remove_grant	ejecutado (5)
+crates/gas_godot/src/facade/grants.rs	160	AbilitySystemComponent	func	confirm_input	ejecutado (1)
+crates/gas_godot/src/facade/grants.rs	169	AbilitySystemComponent	func	cancel_input	ejecutado (1)
+crates/gas_godot/src/targeting/reticle.rs	24	TargetReticle3D	signal	redrawn	sin contador por señal
+crates/gas_godot/src/targeting/reticle.rs	27	TargetReticle3D	func	set_valid	ejecutado (1)
+crates/gas_godot/src/targeting/reticle.rs	33	TargetReticle3D	func	face_source	ejecutado (1)
+crates/gas_godot/src/targeting/reticle.rs	39	TargetReticle3D	func	set_radius	ejecutado (1)
+crates/gas_godot/src/targeting/reticle.rs	80	TargetReticle2D	signal	redrawn	sin contador por señal
+crates/gas_godot/src/targeting/reticle.rs	83	TargetReticle2D	func	set_valid	ejecutado (1)
+crates/gas_godot/src/targeting/reticle.rs	89	TargetReticle2D	func	face_source	ejecutado (1)
+crates/gas_godot/src/targeting/reticle.rs	95	TargetReticle2D	func	set_radius	ejecutado (1)
+crates/gas_godot/src/values.rs	47	GasNotice	func	notice_kind	ejecutado (6)
+crates/gas_godot/src/values.rs	62	GasNotice	func	grant_ref	ejecutado (6)
+crates/gas_godot/src/values.rs	76	GasNotice	func	activation_number	ejecutado (6)
+crates/gas_godot/src/values.rs	90	GasNotice	func	commit_succeeded	ejecutado (6)
+crates/gas_godot/src/values.rs	101	GasNotice	func	was_cancelled	ejecutado (6)
+crates/gas_godot/src/values.rs	110	GasNotice	func	application_succeeded	ejecutado (6)
+crates/gas_godot/src/values.rs	140	GasGrant	func	number	ejecutado (4)
+crates/rpg_godot/src/bag.rs	31	ItemBag	signal	items_changed	sin contador por señal
+crates/rpg_godot/src/bag.rs	96	ItemBag	func	add_item	ejecutado (6)
+crates/rpg_godot/src/bag.rs	109	ItemBag	func	add_item_at	ejecutado (3)
+crates/rpg_godot/src/bag.rs	131	ItemBag	func	can_add_item	ejecutado (1)
+crates/rpg_godot/src/bag.rs	148	ItemBag	func	take_items	ejecutado (3)
+crates/rpg_godot/src/bag.rs	159	ItemBag	func	remove_item	ejecutado (4)
+crates/rpg_godot/src/bag.rs	168	ItemBag	func	take_from	ejecutado (1)
+crates/rpg_godot/src/bag.rs	178	ItemBag	func	exchange	ejecutado (1)
+crates/rpg_godot/src/bag.rs	213	ItemBag	func	can_exchange	ejecutado (1)
+crates/rpg_godot/src/bag.rs	246	ItemBag	func	move_item	ejecutado (2)
+crates/rpg_godot/src/bag.rs	265	ItemBag	func	rotate_item	ejecutado (1)
+crates/rpg_godot/src/bag.rs	274	ItemBag	func	split_item	ejecutado (1)
+crates/rpg_godot/src/bag.rs	290	ItemBag	func	merge_items	ejecutado (1)
+crates/rpg_godot/src/bag.rs	298	ItemBag	func	sort_items	ejecutado (1)
+crates/rpg_godot/src/bag.rs	303	ItemBag	func	set_item_state	ejecutado (1)
+crates/rpg_godot/src/bag.rs	314	ItemBag	func	item_state	ejecutado (1)
+crates/rpg_godot/src/bag.rs	325	ItemBag	func	transfer_item	ejecutado (5)
+crates/rpg_godot/src/bag/reads.rs	10	ItemBag	func	count_of	ejecutado (24)
+crates/rpg_godot/src/bag/reads.rs	20	ItemBag	func	has_item	ejecutado (2)
+crates/rpg_godot/src/bag/reads.rs	26	ItemBag	func	item_total	ejecutado (1)
+crates/rpg_godot/src/bag/reads.rs	32	ItemBag	func	item_index_at	ejecutado (2)
+crates/rpg_godot/src/bag/reads.rs	42	ItemBag	func	find_item	ejecutado (19)
+crates/rpg_godot/src/bag/reads.rs	54	ItemBag	func	item_name	ejecutado (1)
+crates/rpg_godot/src/bag/reads.rs	65	ItemBag	func	item_units	ejecutado (1)
+crates/rpg_godot/src/bag/reads.rs	74	ItemBag	func	carried_mass	ejecutado (1)
+crates/rpg_godot/src/bag/reads.rs	81	ItemBag	func	occupied_cells	ejecutado (2)
+crates/rpg_godot/src/bag/reads.rs	89	ItemBag	func	revision	ejecutado (2)
+crates/rpg_godot/src/gear.rs	12	ItemBag	func	equip_item	ejecutado (2)
+crates/rpg_godot/src/gear.rs	27	ItemBag	func	unequip_slot	ejecutado (2)
+crates/rpg_godot/src/gear.rs	36	ItemBag	func	is_slot_worn	ejecutado (4)
+crates/rpg_godot/src/gear.rs	47	ItemBag	func	consume_item	ejecutado (1)
+crates/rpg_godot/src/gear.rs	56	ItemBag	func	save_bytes	ejecutado (1)
+crates/rpg_godot/src/gear.rs	67	ItemBag	func	load_bytes	ejecutado (2)
+crates/rpg_godot/src/journal.rs	43	QuestJournal	signal	quest_state_changed	sin contador por señal
+crates/rpg_godot/src/journal.rs	45	QuestJournal	signal	objective_progressed	sin contador por señal
+crates/rpg_godot/src/journal.rs	47	QuestJournal	signal	objective_completed	sin contador por señal
+crates/rpg_godot/src/journal.rs	50	QuestJournal	signal	quest_ready	sin contador por señal
+crates/rpg_godot/src/journal.rs	53	QuestJournal	signal	reward_events_lost	sin contador por señal
+crates/rpg_godot/src/journal.rs	134	QuestJournal	func	accept_quest	ejecutado (6)
+crates/rpg_godot/src/journal.rs	144	QuestJournal	func	abandon_quest	ejecutado (2)
+crates/rpg_godot/src/journal.rs	155	QuestJournal	func	turn_in_quest	ejecutado (1)
+crates/rpg_godot/src/journal.rs	202	QuestJournal	func	quest_state	ejecutado (7)
+crates/rpg_godot/src/journal.rs	214	QuestJournal	func	count_in_state	ejecutado (12)
+crates/rpg_godot/src/journal.rs	232	QuestJournal	func	quest_progress	ejecutado (1)
+crates/rpg_godot/src/journal.rs	248	QuestJournal	func	objective_done	ejecutado (2)
+crates/rpg_godot/src/journal.rs	263	QuestJournal	func	is_quest_ready	ejecutado (2)
+crates/rpg_godot/src/journal.rs	274	QuestJournal	func	hear_event	ejecutado (1)
+crates/rpg_godot/src/journal.rs	289	QuestJournal	func	set_level	ejecutado (2)
+crates/rpg_godot/src/journal.rs	302	QuestJournal	func	get_level	ejecutado (5)
+crates/rpg_godot/src/journal.rs	313	QuestJournal	func	sync_items	ejecutado (2)
+crates/rpg_godot/src/journal.rs	328	QuestJournal	func	save_bytes	ejecutado (1)
+crates/rpg_godot/src/journal.rs	337	QuestJournal	func	load_bytes	ejecutado (2)
+crates/rpg_godot/src/talk.rs	41	DialogueRunner	signal	line_shown	sin contador por señal
+crates/rpg_godot/src/talk.rs	44	DialogueRunner	signal	choices_shown	sin contador por señal
+crates/rpg_godot/src/talk.rs	46	DialogueRunner	signal	wait_started	sin contador por señal
+crates/rpg_godot/src/talk.rs	49	DialogueRunner	signal	event_awaited	sin contador por señal
+crates/rpg_godot/src/talk.rs	51	DialogueRunner	signal	input_requested	sin contador por señal
+crates/rpg_godot/src/talk.rs	53	DialogueRunner	signal	dialogue_ended	sin contador por señal
+crates/rpg_godot/src/talk.rs	56	DialogueRunner	signal	action_refused	sin contador por señal
+crates/rpg_godot/src/talk.rs	277	DialogueRunner	func	start_dialogue	ejecutado (10)
+crates/rpg_godot/src/talk.rs	303	DialogueRunner	func	hear_event	ejecutado (2)
+crates/rpg_godot/src/talk.rs	314	DialogueRunner	func	continue_dialogue	ejecutado (10)
+crates/rpg_godot/src/talk.rs	323	DialogueRunner	func	choose	ejecutado (3)
+crates/rpg_godot/src/talk.rs	335	DialogueRunner	func	submit_text	ejecutado (2)
+crates/rpg_godot/src/talk.rs	340	DialogueRunner	func	cancel_dialogue	ejecutado (5)
+crates/rpg_godot/src/talk.rs	345	DialogueRunner	func	is_running	ejecutado (4)
+crates/rpg_godot/src/talk.rs	352	DialogueRunner	func	current_speaker	ejecutado (2)
+crates/rpg_godot/src/talk.rs	360	DialogueRunner	func	current_line	ejecutado (7)
+crates/rpg_godot/src/talk.rs	371	DialogueRunner	func	line_cues	ejecutado (1)
+crates/rpg_godot/src/talk.rs	395	DialogueRunner	func	choice_count	ejecutado (2)
+crates/rpg_godot/src/talk.rs	403	DialogueRunner	func	choice_text	ejecutado (1)
+crates/rpg_godot/src/talk.rs	414	DialogueRunner	func	choice_enabled	ejecutado (3)
+crates/rpg_godot/src/talk/memory.rs	11	DialogueRunner	func	get_session_int	ejecutado (2)
+crates/rpg_godot/src/talk/memory.rs	28	DialogueRunner	func	set_session_int	ejecutado (2)
+crates/rpg_godot/src/talk/memory.rs	44	DialogueRunner	func	get_saved_int	ejecutado (2)
+crates/rpg_godot/src/talk/memory.rs	55	DialogueRunner	func	set_saved_int	ejecutado (2)
+crates/rpg_godot/src/talk/memory.rs	64	DialogueRunner	func	has_visited	ejecutado (4)
+crates/rpg_godot/src/talk/memory.rs	79	DialogueRunner	func	history_count	ejecutado (1)
+crates/rpg_godot/src/talk/memory.rs	86	DialogueRunner	func	save_memory	ejecutado (1)
+crates/rpg_godot/src/talk/memory.rs	95	DialogueRunner	func	load_memory	ejecutado (1)
+crates/rpg_godot/src/talk/memory.rs	103	DialogueRunner	func	save_session	ejecutado (1)
+crates/rpg_godot/src/talk/memory.rs	115	DialogueRunner	func	load_session	ejecutado (1)

@@ -8,6 +8,8 @@ mod coverage;
 mod engine;
 #[path = "debug/fixture.rs"]
 mod fixture;
+#[path = "engine/fixtures.rs"]
+mod fixtures;
 #[path = "engine/launch.rs"]
 mod launch;
 #[path = "debug/stepping.rs"]
@@ -86,7 +88,7 @@ fn a_breakpoint_stops_before_the_node_acts_and_step_and_continue_follow() -> Out
     Ok(())
 }
 
-const IDENTITY: &str = "extends SceneTree\nvar actor\nvar frames = 0\nfunc _initialize():\n\tactor = Actor.new()\n\troot.add_child(actor)\n\tprint(\"ACTOR \", actor.get_instance_id())\nfunc _process(delta):\n\tframes += 1\n\tif frames == 3:\n\t\tactor.hurt(1.0)\n\tif frames > 6:\n\t\treturn true\n\treturn false\n";
+const IDENTITY: &str = "identity";
 
 #[test]
 fn the_instance_that_a_handler_runs_for_is_known_at_the_stop() -> Outcome {
@@ -124,7 +126,7 @@ fn the_instance_that_a_handler_runs_for_is_known_at_the_stop() -> Outcome {
     Ok(())
 }
 
-const SLOW: &str = "extends SceneTree\nfunc _initialize():\n\tfor index in 40:\n\t\tOS.delay_msec(100)\n\tprint(\"SLOW_DONE\")\n\tquit()\n";
+const SLOW: &str = "slow";
 
 #[test]
 fn a_running_process_pauses_on_request_and_continues() -> Outcome {
@@ -245,8 +247,7 @@ fn only_the_installed_library_is_debugged() -> Outcome {
     Ok(())
 }
 
-const TWICE: &str =
-    "extends SceneTree\nfunc _initialize():\n\tprint(\"GOT \", Functions.twice(21))\n\tquit()\n";
+const TWICE: &str = "twice";
 
 #[test]
 fn a_stop_tells_the_calls_that_led_to_it_and_what_each_holds() -> Outcome {
@@ -327,7 +328,7 @@ fn the_nodes_execution_reaches_are_heard_without_stopping_the_game_for_them() ->
 }
 
 /// Says something ten times a second for twenty seconds.
-const REPEATING: &str = "extends SceneTree\nfunc _initialize():\n\tfor index in 200:\n\t\tFunctions.say(\"again\")\n\t\tOS.delay_msec(100)\n\tprint(\"REPEATED\")\n\tquit()\n";
+const REPEATING: &str = "repeating";
 
 #[test]
 fn a_breakpoint_set_or_taken_while_the_game_runs_counts_at_once() -> Outcome {

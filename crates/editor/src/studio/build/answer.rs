@@ -292,7 +292,6 @@ impl Studio {
             game,
             generation,
             generated: Arc::clone(&product.generated),
-            tools: product.tools.clone(),
             scripts: product.source.scripts().cloned(),
             state: state.to_path_buf(),
             allowed,
@@ -379,7 +378,7 @@ impl Studio {
                 self.run.give_up();
                 self.status = "Built · your project has the new library";
                 self.note_end(token, End::Built);
-                Next::Told
+                Next::Nothing
             }
             Ok(_) => {
                 self.run.give_up();

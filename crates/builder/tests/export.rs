@@ -8,6 +8,8 @@
 #[path = "../../compiler/tests/cases/corpus.rs"]
 mod corpus;
 mod engine;
+#[path = "engine/fixtures.rs"]
+mod fixtures;
 #[path = "export/pack.rs"]
 mod pack;
 #[path = "../../compiler/tests/cases/support.rs"]
@@ -25,8 +27,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use support::{Made, Outcome};
 
 const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"AOT export\"\nrun/main_scene=\"res://main.tscn\"\n";
-const SCENE: &str = "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n";
-const FIXTURE: &str = include_str!("export/export-consumer-main.gd");
+const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"ExportConsumer\"]\n";
 
 /// The precise operation called by WIDE, independently of the reported site.
 fn expected_wide() -> Made<Origin> {
@@ -90,20 +91,6 @@ fn fault_must_be_unique_and_belong_to_the_wide_call() -> Outcome {
     assert!(fault_site(&[fault, "WIDE 0", "AGAIN 2", "CLEAN -1"]).is_err());
     assert!(fault_site(&["WIDE 0", fault, fault, "AGAIN 2", "CLEAN -1"]).is_err());
     Ok(())
-}
-
-/// The consumer of the evidence, asking also what became of the failed call.
-fn fixture() -> Result<String, &'static str> {
-    let marker = "\tprint(\"AGAIN \", Functions.add(1, 1))";
-    let (before, after) = FIXTURE.split_once(marker).ok_or("export fixture changed")?;
-    Ok([
-        before,
-        "\tprint(\"FAULT \", Functions.fault_kind(), \" \", Functions.fault_site())\n",
-        marker,
-        "\n\tprint(\"CLEAN \", Functions.fault_site())",
-        after,
-    ]
-    .concat())
 }
 
 /// Every library in the exported folder.
@@ -197,7 +184,7 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
         install(&other.generation, &project)?;
         fs::write(project.join("project.godot"), PROJECT)?;
         fs::write(project.join("main.tscn"), SCENE)?;
-        fs::write(project.join("main.gd"), fixture()?)?;
+        fixtures::place(&project)?;
         fs::write(project.join("export_presets.cfg"), &presets)?;
         // Where the tools of the editor go: neither listed nor exported.
         let tools = project.join("frameworks_tools/1");
@@ -225,10 +212,15 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
         let mut found = Vec::new();
         libraries(&out, &mut found)?;
         let made = fs::read(built.generation.library())?;
-        let [packed] = found.as_slice() else {
-            return Err("the package does not hold exactly one library".into());
-        };
-        assert_eq!(fs::read(packed)?, made, "another library was packaged");
+        let consumers = fs::read(fixtures::library()?)?;
+        let held: Vec<Vec<u8>> = found.iter().map(fs::read).collect::<Result<_, _>>()?;
+        assert_eq!(
+            held.len(),
+            2,
+            "the package does not hold the game and its consumer"
+        );
+        assert!(held.contains(&made), "the game library was not packaged");
+        assert!(held.contains(&consumers), "the consumer was not packaged");
         let pack = fs::read(game.with_extension("pck"))?;
         let named = b"frameworks_tools";
         assert!(!pack.windows(named.len()).any(|part| part == named));
@@ -285,7 +277,6 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
     install(&debug.generation, &project)?;
     fs::write(project.join("project.godot"), PROJECT)?;
     fs::write(project.join("main.tscn"), SCENE)?;
-    fs::write(project.join("main.gd"), fixture()?)?;
     fs::write(project.join("export_presets.cfg"), &presets)?;
     let limit = Duration::from_secs(180);
     let engine = |arguments: &[&str]| {

@@ -45,7 +45,8 @@ impl Dialog {
             | Self::Commands(_)
             | Self::Formula { .. }
             | Self::Export(_)
-            | Self::Assets(_) => Vec::new(),
+            | Self::Assets(_)
+            | Self::ResourceTools(_) => Vec::new(),
             Self::Confirm { .. }
             | Self::DeleteGraph { .. }
             | Self::Upgrade { .. }
@@ -61,7 +62,7 @@ impl Dialog {
             }
             // What could not be read cannot be migrated over.
             Self::Migrate(made) if made.blocked() => Vec::from([Control::Cancel]),
-            Self::Trust(_) | Self::Migrate(_) | Self::Spread(_) | Self::Bridge(_) => {
+            Self::Trust(_) | Self::Migrate(_) | Self::Spread(_) => {
                 Vec::from([Control::Cancel, Control::Confirm])
             }
             Self::Conflict { .. } | Self::Unverified { .. } => {

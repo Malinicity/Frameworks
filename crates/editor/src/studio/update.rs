@@ -59,7 +59,7 @@ impl Studio {
             Message::Reference(answer @ Taken(..)) => return self.reference(answer),
             Message::Authoring(msg) => return self.authoring_message(msg),
             Message::Assets(msg) => return self.assets_message(msg),
-            Message::Bridge(msg) => return self.bridge_message(msg),
+            Message::ResourceTools(msg) => return self.resource_tools_message(msg),
             Message::Run(
                 event @ (super::run::Msg::Event(..)
                 | super::run::Msg::Printed(..)
@@ -244,7 +244,7 @@ impl Studio {
             Message::Access(_)
             | Message::Authoring(_)
             | Message::Assets(_)
-            | Message::Bridge(_)
+            | Message::ResourceTools(_)
             | Message::DismissPopup
             | Message::Escape => {}
             Message::Contrast => {

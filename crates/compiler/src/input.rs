@@ -210,6 +210,13 @@ impl<'a> Input<'a> {
         let mut wrong = Gathered::default();
         let mut warned = Vec::new();
         for document in input.documents() {
+            // A class written in a script is never admitted: only native classes are compiled.
+            for (_, origin) in relied(document) {
+                wrong.add(Refusal::at(
+                    Reason::Unsupported(Unsupported::Script),
+                    origin,
+                ));
+            }
             for found in document.diagnostics_with(|id| input.document(id)) {
                 let stale = found.code == Code::StaleImport;
                 let origin = match (found.node, found.symbol) {

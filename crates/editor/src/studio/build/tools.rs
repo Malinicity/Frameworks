@@ -1,7 +1,6 @@
-//! The tools of the Godot editor, which a project builds beside its game.
+//! The tools of a project, which a build makes beside its game and Frameworks runs itself.
 
-use crate::studio::run::project::Game;
-use builder::{Generation, install_tools, remove_tools};
+use builder::{Generation, offered_tools};
 use compiler::Generated;
 use std::sync::Arc;
 
@@ -16,24 +15,15 @@ pub enum Kit {
     Built(Box<Generation>, Arc<Generated>),
 }
 
-const READY: &str = "The editor tools are built. Godot lists them under Project > Tools > Frameworks with the plugin of Tools > Connection Settings turned on";
 /// A document of tools has no game to run in.
-pub(super) const ALONE: &str = "This document holds tools for the Godot editor. Save it in the project chosen in Preferences and build: the tools go there";
+pub(super) const ALONE: &str = "This document holds tools. Save it in the project chosen in Preferences and build: Tools > Resource Tools runs them";
 
 impl Kit {
-    /// Bring the tools of the project up to date with this, and what to tell
-    /// its author.
-    pub(super) fn install(&self, game: &Game) -> Result<Option<String>, String> {
-        let Game::Own(project) = game else {
-            return Ok(None);
-        };
-        let done = match self {
-            Self::Unknown => return Ok(None),
-            Self::None => remove_tools(project.dir()).map(|()| None),
-            Self::Built(generation, generated) => {
-                install_tools(generation, generated, project.dir()).map(|()| Some(READY.into()))
-            }
-        };
-        done.map_err(|error| error.to_string())
+    /// The tools a build offers, as class and function, in a stable order.
+    pub fn offered(&self) -> Vec<(String, String)> {
+        match self {
+            Self::Built(_, generated) => offered_tools(generated),
+            Self::Unknown | Self::None => Vec::new(),
+        }
     }
 }

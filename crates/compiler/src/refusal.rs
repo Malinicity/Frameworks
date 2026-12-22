@@ -32,6 +32,8 @@ pub enum Unsupported {
     SignalParameter,
     /// A function scripts may replace, with values they cannot give or take.
     ScriptedValue,
+    /// A class that is written in a script of the project: only native classes are compiled.
+    Script,
     /// Nodes in a graph that is not the body of a function or macro.
     FreeGraph,
     /// A member of the engine used in a way it has no form for.
@@ -120,6 +122,7 @@ impl Reason {
             Self::Unsupported(Unsupported::NotUndone) => "FC0028",
             Self::Unsupported(Unsupported::GameClasses) => "FC0029",
             Self::Unsupported(Unsupported::TurnedOff) => "FC0032",
+            Self::Unsupported(Unsupported::Script) => "FC0034",
             Self::NativeChanged => "FC0030",
             Self::NativeGone => "FC0031",
             Self::ExcludedDocument => "FC0019",
@@ -207,6 +210,9 @@ impl Reason {
             }
             Self::Unsupported(Unsupported::GameClasses) => {
                 "An editor tool cannot import a document with classes: the library of the game already has them in the editor. Move what it needs to a document of functions and types."
+            }
+            Self::Unsupported(Unsupported::Script) => {
+                "This uses a class written in a script of the project. Frameworks compiles native Rust classes only: replace it with a class of a native library."
             }
             Self::Unsupported(Unsupported::TurnedOff) => {
                 "This node is turned off, or runs in a Debug build only, and cannot be passed over: execution does not go through it by one way only, it waits, or its values are used. Turn it on for every build, or remove it."

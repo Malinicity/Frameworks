@@ -213,13 +213,12 @@ fn entries(menu: Menu) -> &'static [Entry] {
         Menu::Tools => &[
             A("Godot Scene Picker…", "", Some(C::Assets(Sort::Scenes))),
             A("Resource Picker…", "", Some(C::Assets(Sort::Resources))),
-            A("Open in Godot…", "", Some(C::OpenGodot)),
+            A("Resource Tools…", "", Some(C::ResourceTools)),
             A("Sync Project Catalog", "", Some(C::SyncReference)),
             A("Update Engine Members", "", Some(C::UpdateMembers)),
             A("Dependency Inspector…", "", Some(C::Go(Go::Depends))),
             A("Validate Project", "", Some(C::Compile)),
             A("GAS_Core Browser…", "", Some(C::Go(Go::Rules))),
-            A("Connection Settings…", "", Some(C::Connection)),
         ],
         Menu::Help => &[
             A("Documentation", "F1", Some(C::Aid(Aid::Node))),

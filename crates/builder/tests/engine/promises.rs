@@ -12,26 +12,6 @@ use visual::catalog::Form;
 use visual::graph::{DataType, Float, Kind, Literal, Pin, Refer, SymbolId};
 use visual::semantic::{Exported, Receiver};
 
-const PLAY: &str = r#"extends SceneTree
-func _initialize():
-	var arena = Arena.new()
-	var knight = Knight.new()
-	var crate = Crate.new()
-	for held in [arena, knight, crate]: root.add_child(held)
-	print("STATED ", ClassDB.class_exists("Hurtable"))
-	print("KNIGHT ", arena.strike(knight, 3), " ", arena.strike(knight, 3), " ", knight.health)
-	print("CRATE ", arena.strike(crate, 3), " ", arena.can(crate), " ", arena.can(arena))
-	print("OTHER ", arena.strike(arena, 3))
-	print("NULL ", arena.strike(null, 3))
-	print("STATIC ", Knight.tariff(5), " ", arena.price())
-	await process_frame
-	knight.emit_signal("rest")
-	var from = Time.get_ticks_msec()
-	while knight.rested == 0 and Time.get_ticks_msec() - from < 3000: await process_frame
-	print("STEP ", knight.steps > 0, " ", knight.rested)
-	quit()
-"#;
-
 /// Run `script` with `generated` built in both profiles. What each prints was
 /// worked out by hand and holds `lines`.
 pub fn play(generated: &Generated, name: &str, (script, lines): (&str, &[&str])) -> Outcome {
@@ -292,5 +272,5 @@ fn objects_go_where_their_interface_is_asked_for() -> Outcome {
         "STATIC 12 107",
         "STEP true 1",
     ];
-    play(&generated, "promises", (PLAY, &lines))
+    play(&generated, "promises", ("interfaces", &lines))
 }

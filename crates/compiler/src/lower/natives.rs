@@ -11,8 +11,7 @@ use std::collections::BTreeMap;
 use visual::authoring::Authoring;
 use visual::graph::{DataType, Pin, SymbolId};
 use visual::semantic::{
-    Native as Declared, NativeMember, NativeSort, Passing, Purity, Receiver, Route, Shape,
-    TakenPort,
+    Native as Declared, NativeMember, Passing, Purity, Receiver, Route, Shape, TakenPort,
 };
 
 /// A declaration as the document that holds its record names it.
@@ -241,24 +240,9 @@ impl Doc<'_> {
                     outputs,
                 },
             ) => {
-                // A function of a script takes what it declares, and one of
-                // no instance needs the script it is written in.
-                if let NativeSort::Script { path, .. } = &declared.sort
-                    && (*dynamic || (*receiver == Receiver::Static && path.is_empty()))
-                {
-                    let origin = Origin::declaration(self.authoring.id(), member.id);
-                    let why = Reason::Unsupported(Unsupported::NativeUse);
-                    return Err(Refusal::at(why, origin));
-                }
-                let act = if matches!(declared.sort, NativeSort::Script { .. }) {
-                    Act::Invoke {
-                        receiver: *receiver,
-                    }
-                } else {
-                    Act::Call {
-                        receiver: *receiver,
-                        dynamic: *dynamic,
-                    }
+                let act = Act::Call {
+                    receiver: *receiver,
+                    dynamic: *dynamic,
                 };
                 let args = inputs.iter().map(|taken| slot(self, taken)).collect();
                 let result = outputs.first().map(|taken| slot(self, taken));

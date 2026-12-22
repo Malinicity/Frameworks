@@ -9,78 +9,6 @@ use visual::document::GraphId;
 use visual::graph::{DataType, Element, Flow, Key, Kind, Literal, NodeId, Pin, Relation, SymbolId};
 use visual::semantic::{Carries, Purity};
 
-const PLAY: &str = r#"extends SceneTree
-
-var heard = []
-
-func told(flows, asked: Callable) -> Array:
-	heard = []
-	asked.call()
-	return heard
-
-func _initialize():
-	var flows = Flows.new()
-	var other = Flows.new()
-	root.add_child(flows)
-	root.add_child(other)
-	for held in [flows, other]:
-		held.said.connect(func(n): heard.append(n))
-	print("SEQUENCE ", told(flows, flows.in_order))
-	for last in [0, 1, 3]:
-		print("RANGE ", last, " ", told(flows, flows.range_up.bind(0, last, 1)))
-	print("DOWN ", told(flows, flows.range_up.bind(5, 0, -2)))
-	print("EDGE ", told(flows, flows.range_up.bind(9223372036854775805, 9223372036854775807, 5)))
-	print("NESTED ", told(flows, flows.nested))
-	print("SKIPS ", told(flows, flows.skips))
-	print("WHILE ", told(flows, flows.while_less))
-	print("EACH ", told(flows, flows.each_item))
-	print("SWITCH ", told(flows, flows.chosen.bind("b")), told(flows, flows.chosen.bind("z")))
-	print("ONCE ", told(flows, func():
-		for held in [flows, flows, other, flows]: held.once(false)
-		flows.once(true)
-		flows.once(false)))
-	print("TIMES ", told(flows, func(): for n in 4: flows.times()))
-	print("FLIP ", told(flows, func(): for n in 3: flows.flip()))
-	print("MULTI ", told(flows, func(): for n in 5: flows.multi(false, false)))
-	var many = Flows.new()
-	many.said.connect(func(n): heard.append(n))
-	var all = told(many, func(): for n in 6: many.multi(true, true))
-	var first = all.slice(0, 3)
-	var second = all.slice(3, 6)
-	first.sort()
-	second.sort()
-	print("RANDOM ", first, " ", second)
-	many.free()
-	print("GATE ", told(flows, func():
-		for way in [0, 2, 0, 1, 0, 3, 0, 3, 0]: flows.gate(way)))
-	print("USES ", told(flows, func(): for n in 3: flows.each_use()))
-	flows.certain(true)
-	flows.certain(false)
-	flows.range_up(0, 5, 0)
-	await process_frame
-	heard = []
-	flows.go.emit()
-	print("BEFORE ", heard)
-	await create_timer(0.4).timeout
-	print("WAITED ", heard)
-	heard = []
-	for n in 3:
-		flows.poke.emit()
-		await create_timer(0.02).timeout
-	print("QUIET ", heard)
-	await create_timer(0.4).timeout
-	print("SETTLED ", heard)
-	heard = []
-	flows.doze.emit()
-	print("CALLED ", heard)
-	await create_timer(0.4).timeout
-	print("CAME BACK ", heard, " ", flows.has_method("dwell"))
-	flows.queue_free()
-	other.queue_free()
-	await process_frame
-	quit()
-"#;
-
 struct Work {
     fixture: Fixture,
     class: SymbolId,
@@ -531,5 +459,5 @@ fn execution_goes_the_way_and_the_times_the_author_said() -> Outcome {
         "CALLED []",
         "CAME BACK [5, 105, 6, 106, 7] false",
     ];
-    play(&generated, "flow", (PLAY, &lines))
+    play(&generated, "flow", ("flow", &lines))
 }

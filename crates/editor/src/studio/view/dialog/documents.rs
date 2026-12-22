@@ -204,29 +204,6 @@ impl Studio {
     }
 }
 
-/// What connecting a Godot editor adds to the project.
-pub(super) fn bridge(root: &Path, buttons: Buttons) -> Element<'static, Message> {
-    card(
-        "Connect the Godot editor",
-        column![
-            message_text(
-                "Adds a small plugin, addons/frameworks_bridge, to your project. With it, an open Godot editor shows the scenes you ask for here and offers to restart after a build. Turn it on in Godot: Project > Project Settings > Plugins."
-            ),
-            text(storage::display(root))
-                .size(12)
-                .wrapping(text::Wrapping::Glyph)
-                .color(theme::colors().muted),
-            row![
-                space::horizontal(),
-                buttons.secondary("Cancel", Control::Cancel),
-                buttons.primary("Add or update the plugin", Control::Confirm),
-            ]
-            .spacing(8),
-        ]
-        .spacing(12),
-    )
-}
-
 impl Studio {
     pub(super) fn unverified(&self, key: u64, buttons: Buttons) -> Element<'_, Message> {
         let path = self

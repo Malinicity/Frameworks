@@ -13,51 +13,6 @@ use visual::graph::{
 };
 use visual::semantic::{Purity, Receiver};
 
-const PLAY: &str = r#"extends SceneTree
-
-func ints(items) -> Array[int]:
-	var all: Array[int] = []
-	all.assign(items)
-	return all
-
-func words(items) -> Array[String]:
-	var all: Array[String] = []
-	all.assign(items)
-	return all
-
-func _initialize():
-	var w = Words.new()
-	print("SIZE ", w.length_text("añ☃"), " ", w.find_text("añ☃ñ", "☃"), w.find_text_1("añ", "z"))
-	print("CASE ", w.upper_text("añ"), w.lower_text("ÑB"), "[", w.trim_text(" a b "), "]")
-	print("PART ", w.slice_text("añ☃b", 1, 3), "|", w.slice_text("abc", -4, 99), "|", w.slice_text("abc", 2, 1), "|")
-	print("SPLIT ", w.split_text("a,b,,c", ","), w.split_text("añ", ""), w.join_texts(words(["a", "b"]), "-"))
-	print("SWAP ", w.substitute_text("a-b-a", "a", "xa"), " ", w.substitute_text("ab", "", "z"))
-	print("PAD ", w.pad_start_text("7", 3, "0"), w.pad_end_text("ñ", 4, ".-"), w.pad_start_text("long", 2, "0"))
-	print("ENDS ", w.starts_with_text("abc", "ab"), w.ends_with_text("abc", "ab"), w.contains_text("abc", "bc"))
-	print("FILL ", w.fill_text("{0} of {1} {2} {x} {", words(["{1}", "b"])), "|", w.format_two("{1}{0}", "a", "b"))
-	print("WHOLE ", w.to_integer_text(" -12 "), w.to_integer_text_1("12a"), w.to_integer_text_1("99999999999999999999"))
-	print("REAL ", w.to_float_text("1e3"), w.to_float_text_1("inf"), w.to_float_text_1("NaN"))
-	print("SHOW ", w.show_float(1.0) == str(1.0), w.show_bool(true), w.show_vector(Vector2(1, 2)) == str(Vector2(1, 2)), w.show_whole(-3))
-	print("NAME ", w.to_name_text("jump") == &"jump", " ", w.to_path_text("../A") == ^"../A")
-	var list = ints([3, 1, 2, 1])
-	print("LIST ", w.sort_list(list), w.reverse_list(list), w.slice_list(list, 1, 3), w.find_list(list, 2), w.find_list_1(list, 9))
-	print("ENDS ", w.first_list(list), w.last_list(list), w.first_list_1(ints([])), w.first_list(ints([])))
-	print("BOTH ", w.concatenate_list(list, ints([9])), " ", list)
-	var mixed = w.shuffle_list(ints(range(20)), 7)
-	print("MIXED ", mixed == w.shuffle_list(ints(range(20)), 7), mixed != ints(range(20)), w.sort_list(mixed) == ints(range(20)))
-	print("MAKE ", w.make_three(4, 5, 6))
-	print("MAP ", w.map(list, 10), w.map(ints([]), 10))
-	print("FILTER ", w.filter(list, 1), " ", w.any(list, 2), w.any(list, 3), w.all(list, 0), w.all(list, 1), w.all(ints([]), 1))
-	print("REDUCE ", w.reduce(list, 100))
-	print("SORT ", w.sort(words(["ccc", "a", "bb", "b", "dd"])))
-	print("BROKEN ", w.broken(ints([1, 0, 2])))
-	var callable: Callable = w.bound()
-	print("CALL ", callable.is_valid(), callable.get_method(), callable.call(20))
-	w.free()
-	print("GONE ", callable.is_valid())
-	quit()
-"#;
-
 const TEXT: DataType = DataType::Text;
 const LIST: DataType = DataType::List(Element::Integer);
 
@@ -293,24 +248,8 @@ fn texts_lists_and_functions_over_them_give_what_they_say() -> Outcome {
         "CALL truehalved10",
         "GONE false",
     ];
-    play(&generated, "words", (PLAY, &lines))
+    play(&generated, "words", ("words", &lines))
 }
-
-const SAY: &str = r#"extends SceneTree
-func _initialize():
-	var l = Labels.new()
-	l.say_fixed()
-	print("FIXED ", l.editor_description == "a \"quoted\" \\ line\nnext", " ", l.get_meta("held"))
-	l.say_given("from outside")
-	print("GIVEN ", l.editor_description)
-	print("BOTH ", l.say_both(), " ", l.editor_description)
-	print("KEPT ", l.say_kept(), " ", l.editor_description)
-	l.say_fixed()
-	l.say_fixed()
-	print("AGAIN ", l.editor_description.ends_with("next"), " ", l.say_there())
-	l.free()
-	quit()
-"#;
 
 /// A text of the source reaches the engine as the one it keeps; any other
 /// text is made for each use.
@@ -396,7 +335,7 @@ fn a_constant_text_is_given_to_the_engine_once_made() -> Outcome {
         assert_eq!(source.matches(part).count(), times, "{part}\n{source}");
     }
     for profile in [Profile::Debug, Profile::Release] {
-        let printed = desk.run_of(&made, "game-project-texts", SAY, &[], profile)?;
+        let printed = desk.run_of(&made, "game-project-texts", "labels", &[], profile)?;
         for line in [
             "FIXED true held text",
             "GIVEN from outside",

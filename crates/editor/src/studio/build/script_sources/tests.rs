@@ -15,7 +15,7 @@ fn what_the_classes_of_a_project_are_read_from_is_known_to_change() -> Result<()
     fs::create_dir_all(root.join("addons/a")).map_err(told)?;
     let write = |name: &str, text: &str| fs::write(root.join(name), text).map_err(told);
     write("project.godot", "config_version=5\n")?;
-    write("hero.gd", "extends Node\n")?;
+    write("addons/a/a.gdextension.uid", "uid://a")?;
     let libraries = "[libraries]\nwindows.x86_64 = \"res://addons/a/a.dll\"\n\
                      windows.debug.x86_64 = \"b.dll\"\nwindows.arm64 = \"arm.dll\"\n\
                      x86_64 = \"any.dll\"\nlinux.x86_64 = \"lin.so\"\n\
@@ -26,16 +26,19 @@ fn what_the_classes_of_a_project_are_read_from_is_known_to_change() -> Result<()
     let cancel = AtomicBool::new(false);
     let held = Sources::capture(&root, &cancel)?;
     assert_eq!(held.holds(&cancel), Ok(()));
-    // A body, a new script, a library and one that only now is there.
+    // An identity, a library, one that only now is there, and the descriptor.
     for (name, text) in [
-        ("hero.gd", "extends Node2D\n"),
-        ("new.gd", ""),
-        ("hero.gd.uid", "uid://a"),
+        ("addons/a/a.gdextension.uid", "uid://b"),
         ("addons/a/a.dll", "two"),
         ("addons/a/b.dll", "came"),
         // One named for no system is used on this one, and so is what one needs.
         ("addons/a/any.dll", "came"),
         ("addons/a/beside.dll", "came"),
+        // The descriptor itself, last: the others are named by the one above.
+        (
+            "addons/a/a.gdextension",
+            "[libraries]\nwindows.x86_64 = \"res://addons/a/c.dll\"\n",
+        ),
     ] {
         let before = Sources::capture(&root, &cancel)?;
         write(name, text)?;

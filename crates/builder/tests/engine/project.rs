@@ -10,16 +10,6 @@ use visual::authoring::{Authoring, Refactor, TunnelDraft};
 use visual::graph::{DataType, Kind, Literal, Pin, SymbolId};
 use visual::semantic::{Carries, Settings};
 
-const PLAY: &str = r#"extends SceneTree
-func _initialize():
-	var alpha = Alpha.new()
-	var beta = Beta.new()
-	var gamma = Gamma.new()
-	print("ASKED ", alpha.ask(beta), " ", beta.ask(gamma), " ", gamma.ask(alpha))
-	print("FREE ", First.number(), " ", Second.number(), " ", Third.number())
-	quit()
-"#;
-
 struct Part {
     fixture: Fixture,
     class: SymbolId,
@@ -129,17 +119,11 @@ fn three_documents_that_import_each_other_are_one_library() -> Outcome {
 
     let documents = [&third, &first, &second].map(|part| &part.fixture.authoring);
     let project = built("target/game-project-documents", documents)?;
-    let printed = run(&project, PLAY)?;
+    let printed = run(&project, "project")?;
     expect(&printed, &["ASKED 20 30 10", "FREE 1 2 3"]);
     assert!(!printed.contains("ERROR"), "{printed}");
     Ok(())
 }
-
-const TOTAL: &str = r#"extends SceneTree
-func _initialize():
-	print("TOTAL ", Totals.total())
-	quit()
-"#;
 
 fn library(id: u128, name: &str) -> Made<Fixture> {
     let mut fixture = Fixture::new(id)?;
@@ -251,7 +235,7 @@ fn a_structure_a_macro_and_a_function_of_one_document_serve_another() -> Outcome
 
     let documents = [&totals.authoring, &shapes.authoring];
     let project = built("target/game-project-types", documents)?;
-    let printed = run(&project, TOTAL)?;
+    let printed = run(&project, "total")?;
     expect(&printed, &["TOTAL 7"]);
     assert!(!printed.contains("ERROR"), "{printed}");
     Ok(())

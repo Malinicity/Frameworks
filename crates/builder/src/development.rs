@@ -11,10 +11,15 @@ use std::path::{Path, PathBuf};
 /// What names the development library in the temporary project.
 const LIBRARY: &str = "frameworks_development.dll";
 const DESCRIPTOR: &str = "frameworks_development.gdextension";
-/// The library is found by this variable first, then beside the running program, then under the
-/// `development` folder of the Cargo target the program stands in.
+/// In development and tests the library is found by this variable first, then beside the running
+/// program, then under the `development` folder of the Cargo target the program stands in; an
+/// installed program looks only beside itself.
 const OVERRIDE: &str = "FRAMEWORKS_DEVELOPMENT_LIBRARY";
-const REPAIR: &str = "the development library is missing: repair the installation";
+const REPAIR: &str = if cfg!(debug_assertions) {
+    "the development library is missing: build it with cargo xtask test or set FRAMEWORKS_DEVELOPMENT_LIBRARY"
+} else {
+    "the development library is missing: frameworks_development.dll must sit beside editor.exe; install the Frameworks package"
+};
 
 const SCENE: &str = concat!(
     "[gd_scene format=3]\n\n",
@@ -28,6 +33,7 @@ pub(crate) const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name
 pub(crate) enum Operation {
     Contract,
     Proof,
+    Tool,
 }
 
 impl Operation {
@@ -35,20 +41,29 @@ impl Operation {
         match self {
             Self::Contract => "contract",
             Self::Proof => "proof",
+            Self::Tool => "tool",
         }
     }
 }
 
 fn candidates() -> Vec<PathBuf> {
     let mut found = Vec::new();
-    if let Some(path) = env::var_os(OVERRIDE) {
+    // The variable and the folders of a build tree are for development and tests: an installed
+    // program looks beside itself and nowhere else, and never in a project.
+    if cfg!(debug_assertions)
+        && let Some(path) = env::var_os(OVERRIDE)
+    {
         found.push(PathBuf::from(path));
     }
     if let Ok(program) = env::current_exe() {
         if let Some(folder) = program.parent() {
             found.push(folder.join(LIBRARY));
         }
-        for ancestor in program.ancestors().skip(1) {
+        for ancestor in program
+            .ancestors()
+            .skip(1)
+            .filter(|_| cfg!(debug_assertions))
+        {
             for profile in ["debug", "release"] {
                 found.push(
                     ancestor
@@ -73,20 +88,25 @@ pub(crate) fn library() -> Result<PathBuf, StoreError> {
 /// Put the development library in `dir` and register it there, with `others` after it. What the
 /// list already held is kept.
 pub fn add_development(dir: &Path, others: &[&str]) -> Result<(), StoreError> {
-    let engine = dir.join(".godot");
-    std::fs::create_dir_all(&engine)?;
     std::fs::write(dir.join(LIBRARY), std::fs::read(library()?)?)?;
     std::fs::write(dir.join(DESCRIPTOR), DESCRIPTION)?;
+    let lines = ["res://frameworks_development.gdextension"];
+    register(dir, &[&lines[..], others].concat())
+}
+
+/// Name libraries in the list the engine reads at startup, so that it loads them from the first
+/// start: a library the engine finds while it imports is loaded unevenly. What the list held is
+/// kept.
+pub(crate) fn register(dir: &Path, wanted: &[&str]) -> Result<(), StoreError> {
+    let engine = dir.join(".godot");
+    std::fs::create_dir_all(&engine)?;
     let list = engine.join("extension_list.cfg");
     let mut text = match std::fs::read_to_string(&list) {
         Ok(held) => held,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(error) => return Err(error.into()),
     };
-    for line in ["res://frameworks_development.gdextension"]
-        .iter()
-        .chain(others)
-    {
+    for line in wanted {
         if !text.lines().any(|held| held.trim() == *line) {
             if !text.is_empty() && !text.ends_with('\n') {
                 text.push('\n');
@@ -116,76 +136,4 @@ pub(crate) fn arguments(scratch: &Path, operation: Operation) -> Vec<std::ffi::O
         "--".into(),
         operation.word().into(),
     ]
-}
-
-/// The development library registered in a project that is not ours, for one run. What the
-/// project held is put back when the run is over, and the files made for it are removed.
-pub(crate) struct Registered {
-    list: PathBuf,
-    before: Option<Vec<u8>>,
-    folder: PathBuf,
-    released: bool,
-}
-
-/// The scene the engine is told to run, in place of the main scene of the project.
-pub(crate) const SCENE_OF_RUN: &str = "res://.godot/frameworks/development/run.tscn";
-const LISTED: &str = "res://.godot/frameworks/development/frameworks_development.gdextension";
-const ENGINE_CACHE: &str = ".godot";
-
-impl Registered {
-    pub(crate) fn new(project: &Path) -> Result<Self, StoreError> {
-        let cache = project.join(ENGINE_CACHE);
-        let folder = cache.join("frameworks").join("development");
-        std::fs::create_dir_all(&folder)?;
-        let bytes = std::fs::read(library()?)?;
-        std::fs::write(folder.join(LIBRARY), bytes)?;
-        let place = |name: &str| ["res://.godot/frameworks/development/", name].concat();
-        let descriptor = DESCRIPTION.replace("res://frameworks_development.dll", &place(LIBRARY));
-        std::fs::write(folder.join(DESCRIPTOR), descriptor)?;
-        std::fs::write(folder.join("run.tscn"), SCENE)?;
-        let list = cache.join("extension_list.cfg");
-        let before = match std::fs::read(&list) {
-            Ok(held) => Some(held),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => return Err(error.into()),
-        };
-        let mut text = match &before {
-            Some(held) => held.clone(),
-            None => Vec::new(),
-        };
-        if !text.is_empty() && !text.ends_with(b"\n") {
-            text.push(b'\n');
-        }
-        text.extend_from_slice(LISTED.as_bytes());
-        text.push(b'\n');
-        std::fs::write(&list, text)?;
-        Ok(Self {
-            list,
-            before,
-            folder,
-            released: false,
-        })
-    }
-
-    /// Put the project back as it was.
-    pub(crate) fn release(mut self) -> Result<(), StoreError> {
-        self.released = true;
-        self.restore().map_err(StoreError::Io)
-    }
-
-    fn restore(&self) -> std::io::Result<()> {
-        match &self.before {
-            Some(held) => std::fs::write(&self.list, held)?,
-            None => std::fs::remove_file(&self.list)?,
-        }
-        std::fs::remove_dir_all(&self.folder)
-    }
-}
-
-impl Drop for Registered {
-    fn drop(&mut self) {
-        if !self.released {
-            self.released = self.restore().is_ok();
-        }
-    }
 }

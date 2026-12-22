@@ -29,7 +29,7 @@ mod request;
 mod script_sources;
 mod target;
 mod timing;
-mod tools;
+pub(in crate::studio) mod tools;
 pub(in crate::studio) use timing::{End, Timed};
 mod worker;
 
@@ -179,8 +179,6 @@ pub(in crate::studio) enum Next {
     Launch(Arc<Library>),
     /// To the first error, as the user asked of a compilation that fails.
     Jump(Target),
-    /// The project has it, and an open Godot editor should know.
-    Told,
 }
 
 pub struct State {
@@ -426,7 +424,6 @@ impl Studio {
             Next::Commit(committal) => committal.spawn(),
             Next::Install(installation) => installation.spawn(),
             Next::Launch(library) => self.launch_run(library),
-            Next::Told => self.tell_godot(),
         }
     }
 }

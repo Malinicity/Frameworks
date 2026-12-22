@@ -26,7 +26,7 @@ A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model,
 - **The engine from a graph**: every class, method, property and signal that the Godot binding has (over 23,000 members), the scripts and extensions of the project, exported properties, scenes and resources, inheritance, interfaces, construction, physics queries, saving and loading, tables and timelines.
 - **Time**: delays, signals with a time limit, animations, tweens, sounds, navigation and scene changes are awaited where they are written, also inside loops and functions.
 - **Network**: remote functions with their permissions and a check of their own, hosting and joining over ENet and WebSocket. Tried with two processes of an exported game on one machine.
-- **Tools for the Godot editor**: a document marked *Editor tool* adds actions to the Godot editor that are shown before they are done and undone in one step. The plugin of Tools > Connection Settings puts them in Project > Tools > Frameworks. Neither they nor the plugin are part of the exported game.
+- **Resource Tools**: a document marked *Editor tool* adds actions that Tools > Resource Tools… runs in a copy of the project, shows before anything changes, applies exactly as shown and can undo and redo. Nothing is installed in the project or in the exported game.
 - **Compilation**: graphs become Rust source and a GDExtension library. There is no runtime VM. Arithmetic faults, evaluation order, signals, waits, references and collections behave as fixed in [docs/Compiler_Semantics_ADR.md](docs/Compiler_Semantics_ADR.md). What the compiler does not accept is reported at its node.
 - **Build and Run**: Compile, Build (Debug or Release) and Run, in your Godot project or in the editor's sandbox. A library is activated only after the engine has loaded it. Installation writes its own files under `frameworks_generated`, registers the extension in `.godot/extension_list.cfg`, and can be repeated after an interruption. One session owns a project at a time. Godot's Debug export takes the Debug library and its Release export the Release one: run each profile once from the editor after the last change to the graphs. A profile that was not run is left out, and Godot warns that it found no library.
 - **Export**: *File > Export* (native Debug or Release) or `editor export` on a command line build the project and export it with Godot. The new game takes the place of the files an earlier Frameworks export wrote and nobody changed since, only when everything went well; other files stay, and a game without that record is never written over. An export cut off part way is put back by the next one into that folder. On a command line `editor compile` and `editor export` ask nothing: when scenes use something the new library calls another way, they refuse and list it, and `--accept-changes` makes those changes, keeping what the scenes said before. A file that could not be read refuses them either way.
@@ -46,7 +46,7 @@ A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model,
 - The debugger shows integers, decimals and truth values only; texts, vectors, objects and collections are not shown, and a value cannot be changed. When execution arrives faster than the editor can be told, the panel says how many arrivals were not shown.
 - Every function and graph in error is reported, but inside one function the compiler stops at its first error.
 - A node can have no executable line after optimization. A breakpoint there is reported as unavailable.
-- Run starts the game itself, apart from an open Godot editor. A project whose files Frameworks has not seen Godot finish importing is imported first, once, so that the game finds its pictures and sounds. Tools > Connection Settings adds a small plugin with which an open editor shows scenes and offers to restart after a build; a library is never replaced while Godot runs.
+- Run starts the game itself, apart from an open Godot editor. A project whose files Frameworks has not seen Godot finish importing is imported first, once, so that the game finds its pictures and sounds. Frameworks starts Godot itself, headless, for each operation, and never connects to an open Godot editor.
 - Exporting from Godot's own window checks nothing: the project may have an old library or none for that profile. File > Export and `editor export` build first and refuse what is not ready.
 - Scenes, animations and interfaces are made in Godot; there are no graphs for materials, animation states or behavior trees. Loading without stopping the game is not available.
 - A tool of the editor can change properties and rename files. A file that another file of the project names, by path or unique id, is not moved, nor does a script, shader or text resource change folder when its own relative paths would stop resolving: that is done in the FileSystem dock of Godot, which updates them. A path a script puts together as it runs cannot be seen. Adding or removing nodes is refused, and so is anything a tool would do before it is shown.
@@ -143,10 +143,10 @@ cargo test --locked --workspace --all-features
 
 The xtask commands look for Godot in this order: `--godot <path>`, `GDRUST_GODOT_BIN`, `GODOT_EXE`, the standard Steam installation, then `PATH`.
 
-Build the extension and open the development project:
+Build the desktop application and its development library, and start it:
 
 ```powershell
-cargo xtask editor --open
+cargo xtask editor --godot "<path to Godot>" --open
 ```
 
 Run the full checks, including the native boundary:

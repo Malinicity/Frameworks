@@ -3,7 +3,7 @@
 //! project is changed.
 
 use super::{Found, Msg, NOT_OF_GRAPHS, OUTSIDE, read};
-use crate::studio::bridge::NO_PROJECT;
+use crate::studio::assets::NO_PROJECT;
 use crate::studio::build::spawn;
 use crate::studio::{Message, Studio};
 use iced::Task;

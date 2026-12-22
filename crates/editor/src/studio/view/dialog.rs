@@ -11,6 +11,7 @@ mod formula;
 mod graphs;
 mod merge;
 mod migrate;
+mod resource_tools;
 mod rows;
 mod settings;
 mod spread;
@@ -123,7 +124,10 @@ impl Studio {
             Dialog::Trust(question) => documents::trust(question, buttons),
             Dialog::Export(form) => export::export(form),
             Dialog::Assets(form) => assets::assets(form),
-            Dialog::Bridge(root) => documents::bridge(root, buttons),
+            Dialog::ResourceTools(form) => {
+                let blocked = self.tools_blocked(form);
+                resource_tools::resource_tools(form, &self.resources, blocked)
+            }
             Dialog::Spread(made) => spread::documents(made, buttons),
             Dialog::Migrate(made) => migrate::changes(made, buttons),
             Dialog::Unverified { key } => self.unverified(*key, buttons),

@@ -5,3 +5,7 @@
 [node name="Editor" type="FrameworksEditor" parent="."]
 
 [node name="Run" type="FrameworksRun" parent="."]
+
+[node name="Sandbox" type="FrameworksSandbox" parent="."]
+
+[node name="Preview" type="FrameworksPreview" parent="."]

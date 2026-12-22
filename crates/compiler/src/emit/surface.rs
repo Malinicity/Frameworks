@@ -26,12 +26,16 @@ fn fault_site() -> i64 {
     support::last_fault().map_or(-1, |fault| i64::from(fault.site))
 }";
 
-/// What a tool of the editor planned since the last time.
-pub(super) const PLANNED: &str =
-    "#[func]\nfn take_plan() -> VarArray {\n    crate::plan::take()\n}";
+/// What a tool planned since the last time, and the way the application gives it the selection.
+pub(super) const PLANNED: &str = "#[func]\nfn take_plan() -> VarArray {\n    crate::plan::take()\n}\n\n/// The nodes the author chose, given by the application that runs the tool.\n#[func]\nfn frameworks_bind_selection(nodes: Array<Gd<Node>>) {\n    crate::plan::bind(nodes);\n}";
 
 /// The methods every class of functions has.
-const OBSERVING: [&str; 3] = ["fault_kind", "fault_site", "take_plan"];
+const OBSERVING: [&str; 4] = [
+    "fault_kind",
+    "fault_site",
+    "take_plan",
+    "frameworks_bind_selection",
+];
 
 /// What a generated class takes from the engine, or may, whatever the author
 /// names. Its other methods are listed by `auxiliaries`.

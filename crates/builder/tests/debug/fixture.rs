@@ -2,7 +2,8 @@
 //! generated lines that take breakpoints.
 
 use crate::engine::{generated, repository};
-use crate::launch::{self, godot, prepare};
+use crate::fixtures;
+use crate::launch::{self, godot};
 use crate::support::Made;
 use builder::{Profile, Store, install};
 use compiler::{Generated, Origin};
@@ -11,9 +12,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-pub(crate) const SAY: &str = "extends SceneTree\nfunc _initialize():\n\tprint(\"BEFORE_SAY\")\n\tFunctions.say(\"hello from the graph\")\n\tprint(\"AFTER_SAY\")\n\tquit()\n";
-pub(crate) const STRIKE: &str = "extends SceneTree\nfunc _initialize():\n\tvar actor = Actor.new()\n\tprint(\"LEFT \", Functions.strike(actor, 2.0))\n\tquit()\n";
-pub(crate) const TWINS: &str = "extends SceneTree\nvar first\nvar second\nvar frames = 0\nfunc _initialize():\n\tfirst = Actor.new()\n\tsecond = Actor.new()\n\troot.add_child(first)\n\troot.add_child(second)\n\tprint(\"TWINS \", first.get_instance_id(), \" \", second.get_instance_id())\nfunc _process(delta):\n\tframes += 1\n\tif frames == 3:\n\t\tfirst.hurt(1.0)\n\tif frames == 4:\n\t\tsecond.hurt(1.0)\n\tif frames > 6:\n\t\treturn true\n\treturn false\n";
+pub(crate) const SAY: &str = "say";
+pub(crate) const STRIKE: &str = "strike";
+pub(crate) const TWINS: &str = "twins";
 
 /// One installation of the corpus: what was compiled, its project, the folder
 /// of its symbols, the sources it was built from and the installed library.
@@ -33,7 +34,7 @@ pub(crate) fn installed(name: &str, script: &str) -> Made<Installed> {
     let project = repository().join(["target/game-project-", name].concat());
     launch::clear(&project)?;
     let library = install(&built.generation, &project)?;
-    prepare(&project, script)?;
+    fixtures::prepare(&project, (script, ""))?;
     let symbols = built
         .generation
         .library()
@@ -60,7 +61,6 @@ pub(crate) fn launch_of(
             .iter()
             .map(Into::into)
             .chain([project.as_os_str().to_owned()])
-            .chain(["--script", "res://check.gd"].iter().map(Into::into))
             .collect(),
         log: project.join("engine.log"),
         library: Some(installed.library.clone()),

@@ -11,52 +11,6 @@ use visual::graph::{
 
 const BULLET: &str = "[gd_scene load_steps=2 format=3 uid=\"uid://bullet1\"]\n\n[sub_resource type=\"CircleShape2D\" id=\"1\"]\nradius = 4.0\n\n[node name=\"Bullet\" type=\"Bullet\"]\n\n[node name=\"Shape\" type=\"CollisionShape2D\" parent=\".\"]\nshape = SubResource(\"1\")\n";
 
-const PLAY: &str = r#"extends SceneTree
-var steps = 0
-var gun
-var targets = []
-func target(at, health):
-	var held = Target.new()
-	held.health = health
-	var shape = CollisionShape2D.new()
-	shape.shape = RectangleShape2D.new()
-	shape.shape.size = Vector2(20, 60)
-	held.add_child(shape)
-	held.position = at
-	root.add_child(held)
-	targets.append(held)
-func count(): return gun.get_children().filter(func(held): return held is Bullet).size()
-func _initialize():
-	gun = Gun.new()
-	root.add_child(gun)
-	target(Vector2(60, 0), 3)
-	target(Vector2(60, 400), 1)
-	gun.fire()
-	print("UNSET ", count())
-	gun.ammo = "res://wrong.tscn"
-	gun.fire()
-	print("WRONG ", count())
-	gun.ammo = "uid://bullet1"
-	gun.fire()
-	print("FIRED ", count())
-	physics_frame.connect(_step)
-func _step():
-	steps += 1
-	if steps == 60:
-		print("HIT ", targets[0].health, " ", count())
-		gun.position = Vector2(0, 400)
-		gun.fire()
-		gun.fire()
-	if steps == 120:
-		print("DEAD ", is_instance_valid(targets[1]), " ", count())
-		gun.position = Vector2.ZERO
-		gun.fire()
-		targets[0].free()
-	if steps == 130:
-		print("GONE ", count())
-		quit()
-"#;
-
 fn target(desk: &mut Desk) -> Made<(SymbolId, SymbolId)> {
     let class = desk.class("Target", "StaticBody2D")?;
     let health = desk.exported(class, "health", Literal::Integer(3))?;
@@ -162,7 +116,7 @@ fn a_projectile_hits_once_hurts_by_signal_and_leaves() -> Outcome {
     gun(&mut desk, shot)?;
     let wrong = "[gd_scene format=3]\n\n[node name=\"Other\" type=\"Node2D\"]\n";
     let files = [("bullet.tscn", BULLET), ("wrong.tscn", wrong)];
-    let printed = desk.play("game-project-projectile", PLAY, &files)?;
+    let printed = desk.play("game-project-projectile", "projectile", &files)?;
     expect(
         &printed,
         &[

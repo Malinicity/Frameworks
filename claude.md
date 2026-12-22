@@ -1,6 +1,6 @@
 # Frameworks · Engineering instructions
 
-**Aligned with Frameworks Canon 5.14.** Communicate with the owner in Spanish. Write code, tests, diagnostics and project documentation in English.
+**Aligned with Frameworks Canon 5.15.** Communicate with the owner in Spanish. Write code, tests, diagnostics and project documentation in English.
 
 ## 1. Authority and starting point.
 
@@ -79,7 +79,7 @@ Choose by scope. Verify actual coverage in `.cargo/config.toml` and `xtask/src/m
 | Formatting and lint | `cargo fmt --all -- --check` and `cargo lint` when needed. Avoid rewriting unrelated files. |
 | Visual/editor iteration | `cargo xtask visual` plus relevant focused targets. This excludes engine execution, GUI and export. |
 | Desktop editor | `cargo build --locked -p editor` and, for interaction, `cargo run --locked -p editor`. |
-| Native Godot editor adapter | `cargo xtask editor` builds the development adapter. Use `--open` for an authorized interactive session. |
+| Desktop application | `cargo xtask editor` builds the desktop application; `--godot PATH` also prepares the development library and `--open` starts it for an authorized interactive session. Frameworks never depends on an EditorPlugin or on an open Godot editor. |
 | Workspace | `cargo xtask check` for source and build checks, `cargo xtask test` for workspace tests. |
 | Native integration | `cargo xtask verify` for integrated checks and native consumers. GUI and export remain separate. |
 | Distribution | `cargo xtask export --templates target/templates` includes verification and consumer export. `cargo xtask package` prepares a package. Verify clean installation and launch separately. |

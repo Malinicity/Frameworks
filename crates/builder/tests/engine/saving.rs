@@ -11,74 +11,6 @@ use visual::graph::{
 
 const NAME: &str = "game-project-saving";
 
-const FIRST: &str = r#"extends SceneTree
-func bytes(path): return FileAccess.get_file_as_bytes(path)
-func put(path, held):
-	var file = FileAccess.open(path, FileAccess.WRITE)
-	file.store_buffer(held)
-	file.close()
-func clear(path):
-	for name in DirAccess.get_directories_at(path):
-		clear(path.path_join(name))
-	for name in DirAccess.get_files_at(path):
-		DirAccess.remove_absolute(path.path_join(name))
-	DirAccess.remove_absolute(path)
-func _initialize():
-	var slot = Slots.new()
-	clear("user://saves/.frameworks-save")
-	clear("user://saves")
-	print("MISSING ", slot.load("user://saves/one"))
-	print("SAVED ", slot.save("user://saves/one", 12, "Ana"), " ", slot.load("user://saves/one"))
-	print("COPY ", slot.copy("user://saves/one", "user://saves/two"), " ", bytes("user://saves/one") == bytes("user://saves/two"))
-	put("user://saves/one.bak", "mine".to_utf8_buffer())
-	put("user://saves/one.tmp", "temp".to_utf8_buffer())
-	slot.save("user://saves/one", 30, "Bea")
-	print("AGAIN ", slot.load("user://saves/one"), " ", bytes("user://saves/one.bak").get_string_from_utf8(), " ", bytes("user://saves/one.tmp").get_string_from_utf8())
-	var held = bytes("user://saves/one")
-	var torn = held.slice(0, held.size() - 9)
-	put("user://saves/torn", torn)
-	print("TORN ", slot.load("user://saves/torn"))
-	held[held.size() - 5] ^= 1
-	put("user://saves/bad", held)
-	print("BAD ", slot.load("user://saves/bad"))
-	put("user://saves/empty", PackedByteArray())
-	print("EMPTY ", slot.load("user://saves/empty"))
-	put("user://saves/one", torn)
-	print("REPLACED ", slot.save("user://saves/one", 40, "Cal"), " ", slot.load("user://saves/one"))
-	DirAccess.remove_absolute("user://saves/one")
-	print("HALF ", slot.load("user://saves/one"))
-	put("user://saves/old.bak", bytes("user://saves/two"))
-	print("LEGACY ", slot.load("user://saves/old"), " ", FileAccess.file_exists("user://saves/old"))
-	DirAccess.make_dir_absolute("user://saves/folder")
-	print("REFUSED ", slot.save("user://saves/folder", 1, "Cid"))
-	var real = ProjectSettings.globalize_path("user://saves/")
-	OS.execute("cmd.exe", ["/c", "mklink", "/J", (real + "linked").replace("/", "\\"), real.replace("/", "\\")])
-	print("LINKED ", DirAccess.dir_exists_absolute("user://saves/linked"), " ", slot.save("user://saves/linked/x", 1, "Cid"))
-	DirAccess.remove_absolute("user://saves/linked")
-	for path in ["res://one", "user://../one", "user://saves/../../one", "user://", "C:/one", "one", "user://a:b", "user://saves/con", "user://saves/a.", "user://saves/.frameworks-save/one/previous"]:
-		print("OUT ", slot.save(path, 1, "Cid"))
-	slot.free()
-	quit()
-"#;
-
-const NEXT: &str = r#"extends SceneTree
-func _initialize():
-	var slot = Slots.new()
-	print("OLDER ", slot.load("user://saves/two"), " ", slot.added("user://saves/two"))
-	print("SAVED ", slot.save("user://saves/three", 8, "Dan"))
-	slot.free()
-	quit()
-"#;
-
-const BACK: &str = r#"extends SceneTree
-func _initialize():
-	var slot = Slots.new()
-	print("NEWER ", slot.load("user://saves/three"))
-	print("KEPT ", slot.save("user://saves/three", 1, "Eve"), " ", slot.load("user://saves/three"))
-	slot.free()
-	quit()
-"#;
-
 fn fields(desk: &mut Desk, name: &str, fields: Vec<PortDraft>) -> Made<SymbolId> {
     let id = desk.fixture.declare(&Refactor::CreateStructure)?;
     let name = name.into();
@@ -291,7 +223,7 @@ fn reads(
 #[test]
 fn a_saved_game_is_read_whole_or_not_at_all() -> Outcome {
     let first = slots(false)?;
-    let printed = first.play(NAME, FIRST, &[])?;
+    let printed = first.play(NAME, "saves_first", &[])?;
     expect(
         &printed,
         &[
@@ -316,10 +248,10 @@ fn a_saved_game_is_read_whole_or_not_at_all() -> Outcome {
         11,
         "{printed}"
     );
-    let printed = slots(true)?.play(NAME, NEXT, &[])?;
+    let printed = slots(true)?.play(NAME, "saves_next", &[])?;
     let older = "OLDER [\"loaded\", 12, \"Ana\"] [\"loaded\", 77]";
     expect(&printed, &[older, "SAVED true"]);
-    let printed = first.play(NAME, BACK, &[])?;
+    let printed = first.play(NAME, "saves_back", &[])?;
     expect(
         &printed,
         &[

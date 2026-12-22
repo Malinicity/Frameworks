@@ -2,7 +2,6 @@
 //! run Godot and leaves this module out; `test` and `verify` run it.
 
 mod moved;
-mod scripted;
 
 use super::{Outcome, settle, studio};
 use crate::studio::Message;
@@ -110,11 +109,10 @@ fn a_preview_runs_in_a_project_of_its_own_and_leaves_nothing() -> Outcome {
     let own = state.join("own-project");
     remove(&own)?;
     std::fs::create_dir_all(&own).map_err(|_| "no project")?;
-    // No main scene, and a script of its own that says when the project ran.
-    let settings = "config_version=5\n\n[autoload]\nWitness=\"*res://witness.gd\"\n";
-    let witness = "extends Node\nfunc _init():\n\tFileAccess.open(\"res://ran.txt\", FileAccess.WRITE).store_string(\"ran\")\n";
+    // No main scene, and an autoload that is not there: the engine says so only when it starts
+    // the project, which is what shows that it did.
+    let settings = "config_version=5\n\n[autoload]\nWitness=\"*res://witness.tscn\"\n";
     std::fs::write(own.join("project.godot"), settings).map_err(|_| "no project")?;
-    std::fs::write(own.join("witness.gd"), witness).map_err(|_| "no project")?;
     let mut studio = studio()?;
     studio.build.store = Some(state.join("build"));
     studio.prefs.project = Some(own.clone());
@@ -151,9 +149,12 @@ fn a_preview_runs_in_a_project_of_its_own_and_leaves_nothing() -> Outcome {
         .map_err(|_| "the engine did not start")?;
     let errors = String::from_utf8_lossy(&shown.stderr);
     assert!(errors.contains("has no instances to preview"), "{errors}");
-    assert!(!own.join("ran.txt").exists(), "the project was started");
+    assert!(
+        !errors.contains("witness.tscn"),
+        "the project was started: {errors}"
+    );
     assert!(!own.join("frameworks_generated").exists());
-    // The same engine does run the script, when the project is what it starts.
+    // The same engine does start the project, when the project is what it starts.
     // It is given a main scene first: without one the engine stops to say so.
     let scene = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node\"]\n";
     let settings = [
@@ -163,12 +164,16 @@ fn a_preview_runs_in_a_project_of_its_own_and_leaves_nothing() -> Outcome {
     .concat();
     std::fs::write(own.join("main.tscn"), scene).map_err(|_| "no scene")?;
     std::fs::write(own.join("project.godot"), settings).map_err(|_| "no project")?;
-    std::process::Command::new(&engine)
+    let started = std::process::Command::new(&engine)
         .args(["--headless", "--quit", "--path"])
         .arg(&own)
         .output()
         .map_err(|_| "the engine did not start")?;
-    assert!(own.join("ran.txt").exists(), "the witness does not work");
+    let errors = String::from_utf8_lossy(&started.stderr);
+    assert!(
+        errors.contains("witness.tscn"),
+        "the witness does not work: {errors}"
+    );
     drop(library);
     assert!(!folder.exists(), "{}", folder.display());
     Ok(())

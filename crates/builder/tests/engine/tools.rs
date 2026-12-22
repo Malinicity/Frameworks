@@ -1,15 +1,13 @@
-//! A tool of the Godot editor: it reads the selection, says what it would
-//! change, and the editor does it as one action it can undo.
+//! A tool of a project: it reads the chosen nodes and says what it would change, and the
+//! application shows it before anything is written.
 
 use crate::desk::Desk;
 use crate::support::{Made, Outcome, port};
-use crate::{TURN, catalog, expect, launch, repository, store_of};
-use builder::{Profile, connect, install_tools};
+use crate::{TURN, catalog, launch, repository, store_of};
+use builder::{Chosen, Profile, Request, preview};
 use compiler::{Input, Origin, compile};
 use std::fs;
-use std::process::{Command, Stdio};
 use std::sync::atomic::AtomicBool;
-use std::time::{Duration, Instant};
 use visual::authoring::{Refactor, TunnelDraft, Usage};
 use visual::document::GraphId;
 use visual::graph::{
@@ -21,242 +19,6 @@ use visual::semantic::{Carries, Settings};
 const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Top\" type=\"Node2D\"]\n\n[node name=\"One\" type=\"Node2D\" parent=\".\"]\nposition = Vector2(1, 1)\n\n[node name=\"Two\" type=\"Node2D\" parent=\".\"]\nposition = Vector2(2, 2)\n\n[node name=\"Rest\" type=\"Node\" parent=\".\"]\n";
 const THING: &str =
     "[gd_resource type=\"Resource\" format=3 uid=\"uid://btools1thing\"]\n\n[resource]\n";
-const PLUGIN: &str =
-    "[plugin]\nname=\"probe\"\ndescription=\"\"\nauthor=\"\"\nversion=\"1\"\nscript=\"probe.gd\"\n";
-const PROBE: &str = r#"@tool
-extends EditorPlugin
-var tools = preload("res://addons/frameworks_bridge/tools.gd").new()
-
-func _enter_tree():
-	_probe.call_deferred()
-
-func pick(names):
-	var selection = EditorInterface.get_selection()
-	selection.clear()
-	var root = EditorInterface.get_edited_scene_root()
-	for name in names:
-		selection.add_node(root.get_node(name))
-
-func places():
-	var root = EditorInterface.get_edited_scene_root()
-	return [root.get_node("One").position, root.get_node("Two").position]
-
-func _probe():
-	while EditorInterface.get_resource_filesystem().is_scanning():
-		await get_tree().process_frame
-	EditorInterface.open_scene_from_path("res://top.tscn")
-	await get_tree().process_frame
-	print("CLASS ", ClassDB.class_exists("Tidy"))
-	print("OFFERED ", tools.offered())
-	pick(["One", "Two", "Rest"])
-	var held = tools.plan("Tidy", "gather")
-	print("CLASS ", ClassDB.class_exists("Tidy"))
-	for line in tools.shown(held): print("PLANS ", line)
-	print("STILL ", places())
-	var whole = [["set", EditorInterface.get_edited_scene_root(), "position", Vector2.ZERO, Vector2.ONE]]
-	print("ROOT ", tools.shown({"changes": whole}))
-	print("APPLY '", tools.apply(held), "' ", places())
-	var actions = EditorInterface.get_editor_undo_redo()
-	var root = EditorInterface.get_edited_scene_root()
-	var history = actions.get_history_undo_redo(actions.get_object_history_id(root))
-	history.undo()
-	print("UNDO ", places())
-	history.redo()
-	print("REDO ", places())
-	history.undo()
-	held = tools.plan("Tidy", "gather")
-	pick(["One"])
-	print("OTHER '", tools.apply(held), "' ", places())
-	held = tools.plan("Tidy", "gather")
-	root.get_node("One").position = Vector2(5, 5)
-	print("CHANGED '", tools.apply(held), "' ", places())
-	_scripted(history)
-	print("STOPPED ", tools.plan("Tidy", "refuse").why, " ", places())
-	held = tools.plan("Tidy", "rename")
-	for line in tools.shown(held): print("PLANS ", line)
-	print("APPLY '", tools.apply(held), "' ", FileAccess.file_exists("res://kept/thing.tres"), FileAccess.file_exists("res://thing.tres"), " ", load("uid://btools1thing").resource_path)
-	history = actions.get_history_undo_redo(EditorUndoRedoManager.GLOBAL_HISTORY)
-	history.undo()
-	print("UNDO ", FileAccess.file_exists("res://kept/thing.tres"), FileAccess.file_exists("res://thing.tres"))
-	history.redo()
-	print("TWICE '", tools.plan("Tidy", "rename").why, "'")
-	history.undo()
-	_dependents(history)
-	_outgoing_paths(history)
-	await _moves(history)
-	print("PROBED")
-	# The editor ends as it does when a person closes it.
-	get_tree().quit()
-
-func have(path):
-	return FileAccess.file_exists("res://" + path)
-
-# A move that would leave another file pointing at nothing is not made.
-func _dependents(history):
-	var scene = "[gd_scene format=3]\n\n[ext_resource type=\"Resource\" path=\"res://thing.tres\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nmetadata/held = ExtResource(\"1\")\n"
-	var cases = {
-		"uses.tscn": scene,
-		"byid.gd": "extends Node\n\nfunc held():\n\treturn load(\"uid://btools1thing\")\n",
-		"near.gd": "extends Node\n\nconst THING = preload(\"thing.tres\")\n",
-		"game.fwdoc": "a document of the game\nres://thing.tres\n",
-	}
-	for named in cases:
-		_write("res://" + named, cases[named])
-		print("USED ", named, " ", tools.plan("Tidy", "rename").why)
-		DirAccess.remove_absolute("res://" + named)
-	# A binary resource says what it refers to only through the engine.
-	var holder = Resource.new()
-	holder.set_meta("held", load("res://thing.tres"))
-	ResourceSaver.save(holder, "res://holder.res")
-	holder = null
-	print("USED holder.res ", tools.plan("Tidy", "rename").why)
-	DirAccess.remove_absolute("res://holder.res")
-	# One that appears between the plan and the change, or before an undo.
-	var held = tools.plan("Tidy", "rename")
-	_write("res://uses.tscn", scene)
-	print("SINCE '", tools.apply(held), "' ", have("thing.tres"), have("kept/thing.tres"))
-	DirAccess.remove_absolute("res://uses.tscn")
-	held = tools.plan("Tidy", "rename")
-	print("FREE '", tools.apply(held), "' ", have("kept/thing.tres"))
-	_write("res://uses.tscn", scene.replace("res://thing.tres", "res://kept/thing.tres"))
-	history.undo()
-	print("HELD ", have("thing.tres"), have("kept/thing.tres"))
-	DirAccess.remove_absolute("res://uses.tscn")
-	history.redo()
-	history.undo()
-	print("FREED ", have("thing.tres"), have("kept/thing.tres"))
-
-# A script whose own loads would mean something else in another folder stays.
-func _outgoing_paths(history):
-	# The editor instantiates only the scripts of tools.
-	var relative = "@tool\nextends Node\nconst THING = preload(\"thing.tres\")\n"
-	var rooted = "@tool\nextends Node\nconst THING = preload(\"res://thing.tres\")\n"
-	_write("res://moving.gd", relative)
-	_write("res://absolute.gd", rooted)
-	var source := load("res://moving.gd") as Script
-	assert(source != null and source.can_instantiate())
-	var move = [["move", "res://moving.gd", "res://kept/moving.gd"]]
-	var version = history.get_version()
-	var bytes := FileAccess.get_sha256("res://moving.gd")
-	var id := ResourceLoader.get_resource_uid("res://moving.gd")
-	var denied = tools._expand(move)
-	print("OUTGOING ", denied.why)
-	var asked = {"why": "", "title": "Outgoing", "chosen": null, "changes": move, "moves": []}
-	tools.apply(asked)
-	print("UNMOVED ", FileAccess.get_sha256("res://moving.gd") == bytes, ResourceLoader.get_resource_uid("res://moving.gd") == id, " ", have("kept/moving.gd"), " ", history.get_version() == version)
-	var same = tools._expand([["move", "res://moving.gd", "res://renamed.gd"]])
-	var absolute = [["move", "res://absolute.gd", "res://kept/absolute.gd"]]
-	var expanded = tools._expand(absolute)
-	if not denied.why.is_empty() and same.why == "" and expanded.why == "":
-		print("OUTGOING CONTROLS PASS")
-	# The engine also reads an include of a shader and an entry of a text
-	# resource from the folder of the file that writes them.
-	_write("res://common.gdshaderinc", "float half(float x) { return x * 0.5; }\n")
-	_write("res://glow.gdshader", "shader_type canvas_item;\n#include \"common.gdshaderinc\"\n")
-	_write("res://close.tres", "[gd_resource type=\"Resource\" format=3]\n\n[ext_resource type=\"Gradient\" path=\"thing.tres\" id=\"1\"]\n\n[resource]\n")
-	for file in ["glow.gdshader", "close.tres", "common.gdshaderinc"]:
-		print("WRITTEN ", tools._expand([["move", "res://" + file, "res://kept/" + file]]).why)
-	for file in ["common.gdshaderinc", "glow.gdshader", "close.tres"]:
-		DirAccess.remove_absolute("res://" + file)
-		DirAccess.remove_absolute("res://" + file + ".uid")
-	# A model names its buffers, materials and images from its own folder.
-	_write("res://part.gltf", "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"uri\":\"data:application/octet-stream;base64,AA==\",\"byteLength\":1},{\"uri\":\"part%20data.bin\",\"byteLength\":1}]}")
-	_write("res://shape.obj", "mtllib shape.mtl\nv 0 0 0\n")
-	_write("res://shape.mtl", "newmtl skin\nmap_Kd -o 0 0 0 skin.png\n")
-	_write("res://part data.bin", "0")
-	for file in ["part.gltf", "shape.obj", "shape.mtl", "part data.bin"]:
-		print("MODEL ", tools._expand([["move", "res://" + file, "res://kept/" + file]]).why)
-	for file in ["part.gltf", "shape.obj", "shape.mtl", "part data.bin"]:
-		DirAccess.remove_absolute("res://" + file)
-	# Looked at again when it is applied, and when it is undone.
-	var plan = {"why": "", "title": "Absolute", "chosen": null, "changes": absolute, "moves": expanded.rows}
-	_write("res://absolute.gd", relative)
-	print("EDITED '", tools.apply(plan), "' ", have("absolute.gd"), have("kept/absolute.gd"), " ", history.get_version() == version)
-	_write("res://absolute.gd", rooted)
-	plan.moves = tools._expand(absolute).rows
-	print("MOVED '", tools.apply(plan), "' ", have("absolute.gd"), have("kept/absolute.gd"))
-	_write("res://kept/absolute.gd", "extends Node\n\nfunc held():\n\treturn load(\"keep.txt\")\n")
-	history.undo()
-	print("STAYED ", have("absolute.gd"), have("kept/absolute.gd"))
-	history.redo()
-	_write("res://kept/absolute.gd", rooted)
-	history.undo()
-	print("HOMED ", have("absolute.gd"), have("kept/absolute.gd"))
-	for path in ["res://moving.gd", "res://absolute.gd"]:
-		DirAccess.remove_absolute(path)
-		DirAccess.remove_absolute(path + ".uid")
-
-# A script that comes to take over properties is never run by a tool.
-func _scripted(history):
-	var one = EditorInterface.get_edited_scene_root().get_node("One")
-	var script = GDScript.new()
-	script.source_code = "@tool\nextends Node2D\nstatic var reads := 0\nfunc _get(property):\n\tif property == &\"position\": reads += 1\n\treturn null\n"
-	script.reload()
-	var held = tools.plan("Tidy", "gather")
-	one.set_script(script)
-	print("SCRIPTED '", tools.apply(held), "' ", script.reads)
-	one.set_script(null)
-	print("PLAIN '", tools.apply(tools.plan("Tidy", "gather")), "'")
-	one.set_script(script)
-	history.undo()
-	print("KEPT ", one.get_script() == script, " ", script.reads)
-	one.set_script(null)
-	history.redo()
-	history.undo()
-	print("RETURNED ", one.position)
-
-# Files that move together or not at all.
-func _moves(history):
-	var root = EditorInterface.get_edited_scene_root()
-	var one = root.get_node("One")
-	var held = tools.plan("Tidy", "rename")
-	_write("res://thing.tres.uid", "uid://btools1thing")
-	print("LATE '", tools.apply(held), "' ", have("thing.tres"), have("kept/thing.tres"))
-	held = tools.plan("Tidy", "rename")
-	for line in tools.shown(held): print("BOTH ", line)
-	var version = history.get_version()
-	var open = FileAccess.open("res://thing.tres.uid", FileAccess.READ)
-	print("LOCKED '", tools.apply(held), "' ", have("thing.tres"), have("kept/thing.tres"), " ", history.get_version() == version)
-	# A property and a move: neither stays when one file does not move.
-	var mixed = {"why": "", "title": "Mixed", "chosen": null, "changes": [["set", one, "position", one.position, Vector2(7, 7)], ["move", "res://thing.tres", "res://kept/thing.tres"]]}
-	mixed.moves = tools._expand([mixed.changes[1]]).rows
-	version = history.get_version()
-	print("MIXED '", tools.apply(mixed), "' ", one.position, " ", have("thing.tres"), have("kept/thing.tres"), " ", history.get_version() == version)
-	open.close()
-	# The first file moves, the second does not, and the first cannot go back.
-	var kept = []
-	tools.moved = func(row):
-		kept.append(FileAccess.open(row[1], FileAccess.READ))
-		kept.append(FileAccess.open("res://thing.tres.uid", FileAccess.READ))
-	held = tools.plan("Tidy", "rename")
-	print("STUCK '", tools.apply(held), "'")
-	tools.moved = Callable()
-	for file in kept:
-		if file: file.close()
-	DirAccess.rename_absolute("res://kept/thing.tres", "res://thing.tres")
-	held = tools.plan("Tidy", "rename")
-	version = history.get_version()
-	print("WHOLE '", tools.apply(held), "' ", have("thing.tres.uid"), have("kept/thing.tres.uid"), " ", history.get_version() == version + 1)
-	_write("res://thing.tres", "in the way")
-	history.undo()
-	print("BLOCKED ", have("thing.tres"), have("kept/thing.tres"), " ", ResourceUID.get_id_path(ResourceUID.text_to_id("uid://btools1thing")))
-	DirAccess.remove_absolute("res://thing.tres")
-	history.redo()
-	history.undo()
-	print("BACK ", have("thing.tres"), have("thing.tres.uid"), have("kept/thing.tres"), " ", ResourceUID.get_id_path(ResourceUID.text_to_id("uid://btools1thing")))
-	OS.execute("cmd", ["/c", "mklink", "/J", ProjectSettings.globalize_path("res://linked").replace("/", "\\"), ProjectSettings.globalize_path("res://kept").replace("/", "\\")])
-	print("LINKED ", DirAccess.dir_exists_absolute("res://linked"), " ", tools._expand([["move", "res://thing.tres", "res://linked/thing.tres"]]).why)
-	DirAccess.remove_absolute("res://linked")
-	print("CASED ", tools._expand([["move", "res://thing.tres", "res://Thing.tres"]]).why)
-	print("TWICE OVER ", tools._expand([["move", "res://thing.tres", "res://kept/a.tres"], ["move", "res://thing.tres", "res://kept/b.tres"]]).why)
-	print("SAME PLACE ", tools._expand([["move", "res://thing.tres", "res://kept/a.tres"], ["move", "res://top.tscn", "res://kept/a.tres"]]).why)
-	print("SIDECAR ", tools._expand([["move", "res://thing.tres.uid", "res://kept/a.uid"]]).why)
-
-func _write(path, text):
-	var file = FileAccess.open(path, FileAccess.WRITE)
-	file.store_string(text)
-	file.close()
-"#;
 
 fn node_of(origin: &Origin) -> Option<(GraphId, NodeId)> {
     match origin {
@@ -313,7 +75,7 @@ fn document() -> Made<Desk> {
 }
 
 #[test]
-fn the_editor_shows_applies_and_undoes_what_a_tool_plans() -> Outcome {
+fn the_application_proposes_what_a_tool_would_change_without_changing_it() -> Outcome {
     let desk = document()?;
     let catalog = catalog::catalog()?;
     // Alone in the project: the game has nothing to build of it.
@@ -322,150 +84,116 @@ fn the_editor_shows_applies_and_undoes_what_a_tool_plans() -> Outcome {
     let made = compile(&input.against(Some(&catalog)))?;
     let project = repository().join("target/game-project-tools");
     launch::clear(&project)?;
-    fs::create_dir_all(project.join("addons/probe"))?;
     fs::create_dir_all(project.join("kept"))?;
-    {
+    let built = {
         let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
         let store = store_of(Profile::Debug)?;
-        let built = store.build(&made, Profile::Debug, &AtomicBool::new(false))?;
-        install_tools(&built.generation, &made, &project)?;
-        install_tools(&built.generation, &made, &project)?;
-    }
-    connect(&project)?;
-    launch::prepare(&project, "extends SceneTree\n")?;
+        store.build(&made, Profile::Debug, &AtomicBool::new(false))?
+    };
     // The document of the tool names what it moves, and is no user of it.
     let held = desk.fixture.authoring.snapshot();
     let held = held.map_err(|error| error.message())?;
     let text = visual::document::encode(&held).map_err(|_| "the document did not encode")?;
     assert!(text.contains("res://thing.tres"), "{text}");
-    fs::write(project.join("own.fwdoc"), text)?;
     for (name, text) in [
+        (
+            "project.godot",
+            "config_version=5\n\n[application]\n\nconfig/name=\"tools\"\n",
+        ),
+        ("own.fwdoc", &text),
         ("top.tscn", SCENE),
         ("thing.tres", THING),
         ("kept/keep.txt", ""),
-        // The probe names the files it moves: the engine is not to count it.
-        ("addons/probe/.gdignore", ""),
-        ("addons/probe/plugin.cfg", PLUGIN),
-        ("addons/probe/probe.gd", PROBE),
     ] {
         fs::write(project.join(name), text)?;
     }
-    let file = project.join("project.godot");
-    let mut text = fs::read_to_string(&file)?;
-    text.push_str("\n[editor_plugins]\n\nenabled=PackedStringArray(\"res://addons/frameworks_bridge/plugin.cfg\", \"res://addons/probe/plugin.cfg\")\n");
-    fs::write(&file, text)?;
-    let log = project.join("editor.log");
-    let sink = fs::File::create(&log)?;
-    let mut editor = Command::new(launch::godot()?)
-        .args(["--headless", "--editor", "--path"])
-        .arg(&project)
-        .stdin(Stdio::null())
-        .stdout(sink.try_clone()?)
-        .stderr(sink)
-        .spawn()?;
-    let began = Instant::now();
-    let ended = loop {
-        if let Some(status) = editor.try_wait()? {
-            break Some(status);
-        }
-        if began.elapsed() >= Duration::from_secs(90) {
-            break None;
-        }
-        std::thread::sleep(Duration::from_millis(50));
+    let state = repository().join("target/game-project-tools-state");
+    let cancel = AtomicBool::new(false);
+    let engine = launch::godot()?;
+    let run = |function: &str, chosen: Option<&[Chosen]>| {
+        let request = Request {
+            root: &state,
+            engine: Some(&engine),
+            project: &project,
+            generation: &built.generation,
+            class: "Tidy",
+            function,
+            scene: chosen.map(|chosen| ("res://top.tscn", chosen)),
+        };
+        preview(&request, &cancel)
     };
-    if ended.is_none() {
-        #[cfg(windows)]
-        {
-            let pid = editor.id().to_string();
-            let _ended = Command::new("taskkill.exe")
-                .args(["/PID", &pid, "/T", "/F"])
-                .status();
-        }
-        drop(editor.kill());
-        editor.wait()?;
-    }
-    let said = fs::read_to_string(&log)?;
-    assert!(said.contains("PROBED"), "{said}");
+    let pick = |name: &str| Chosen {
+        node: name.into(),
+        class: "Node2D".into(),
+    };
+    let before = fs::read(project.join("top.tscn"))?;
+    let chosen = [pick("One"), pick("Two")];
+    let proposal = run("gather", Some(&chosen))?;
+    let shown: Vec<String> = proposal
+        .sets
+        .iter()
+        .map(|row| {
+            [
+                &row.node,
+                " · ",
+                &row.property,
+                ": ",
+                &row.before,
+                " → ",
+                &row.after,
+            ]
+            .concat()
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            "One · position: Vector2(1, 1) → Vector2(9, 4)",
+            "Two · position: Vector2(2, 2) → Vector2(9, 4)"
+        ]
+    );
+    // A preview changes nothing in the project.
+    assert_eq!(fs::read(project.join("top.tscn"))?, before);
+    let file = proposal.files.first().ok_or("no file")?;
+    assert_eq!((proposal.files.len(), file.path.as_str()), (1, "top.tscn"));
+    assert_eq!(file.before, before);
+    let after = String::from_utf8(file.after.clone())?;
+    assert!(after.matches("Vector2(9, 4)").count() == 2, "{after}");
+    // Asking again gives the same proposal.
+    assert_eq!(run("gather", Some(&chosen))?, proposal);
+    // What is not chosen is not planned: an empty choice is a choice.
+    assert!(run("gather", Some(&[]))?.is_empty());
+    // Without a scene the selection is missing, which is not the same as empty.
+    let missing = run("gather", None)
+        .err()
+        .ok_or("it ran without a context")?;
+    assert!(missing.to_string().contains("Null"), "{missing}");
+    // A tool that fails after it planned proposes nothing.
+    let failed = run("refuse", Some(&chosen))
+        .err()
+        .ok_or("a failed tool proposed")?;
     assert!(
-        ended.is_some_and(|status| status.success()),
-        "{ended:?}\n{said}"
+        failed.to_string().contains("The tool stopped (Failed)"),
+        "{failed}"
     );
-    expect(
-        &said,
-        &[
-            "CLASS false",
-            "OFFERED [[\"Tidy\", \"gather\"], [\"Tidy\", \"refuse\"], [\"Tidy\", \"rename\"]]",
-            "CLASS true",
-            "PLANS One · position: (1.0, 1.0) → (9.0, 4.0)",
-            "PLANS Two · position: (2.0, 2.0) → (9.0, 4.0)",
-            "STILL [(1.0, 1.0), (2.0, 2.0)]",
-            "ROOT [\"Top · position: (0.0, 0.0) → (1.0, 1.0)\"]",
-            "APPLY '' [(9.0, 4.0), (9.0, 4.0)]",
-            "UNDO [(1.0, 1.0), (2.0, 2.0)]",
-            "REDO [(9.0, 4.0), (9.0, 4.0)]",
-            "OTHER 'The selection is not the one",
-            "CHANGED 'One changed since",
-            "SCRIPTED 'One has another script than the tool looked at",
-            "again' 0",
-            "PLAIN ''",
-            "KEPT true 0",
-            "RETURNED (5.0, 5.0)",
-            "STOPPED The tool stopped (Failed)",
-            "PLANS res://thing.tres → res://kept/thing.tres",
-            "APPLY '' truefalse res://kept/thing.tres",
-            "UNDO falsetrue",
-            "TWICE 'The project has no file res://thing.tres'",
-            "USED uses.tscn res://uses.tscn refers to res://thing.tres",
-            "USED byid.gd res://byid.gd refers to res://thing.tres",
-            "OUTGOING res://moving.gd has a relative reference to thing.tres",
-            "UNMOVED truetrue false true",
-            "OUTGOING CONTROLS PASS",
-            "WRITTEN res://glow.gdshader has a relative reference to common.gdshaderinc",
-            "WRITTEN res://close.tres has a relative reference to thing.tres",
-            "WRITTEN res://glow.gdshader refers to res://common.gdshaderinc",
-            "MODEL res://part.gltf has a relative reference to part data.bin",
-            "MODEL res://shape.obj has a relative reference to shape.mtl",
-            "MODEL res://shape.mtl has a relative reference to skin.png",
-            "MODEL res://part.gltf refers to res://part data.bin",
-            "EDITED 'res://absolute.gd has a relative reference to thing.tres",
-            "truefalse true",
-            "MOVED '' falsetrue",
-            "Absolute was not undone. res://kept/absolute.gd has a relative reference to keep.txt",
-            "STAYED falsetrue",
-            "HOMED truefalse",
-            "USED near.gd res://near.gd refers to res://thing.tres",
-            "USED game.fwdoc res://game.fwdoc refers to res://thing.tres",
-            "USED holder.res res://holder.res refers to res://thing.tres. Move it in the FileSystem dock",
-            "SINCE 'res://uses.tscn refers to res://thing.tres",
-            "updates what refers to it' truefalse",
-            "FREE '' true",
-            "Rename was not undone. res://uses.tscn refers to res://kept/thing.tres",
-            "HELD falsetrue",
-            "FREED truefalse",
-            "LATE 'The files changed since the plan",
-            "BOTH res://thing.tres.uid → res://kept/thing.tres.uid",
-            "LOCKED 'Cannot move res://thing.tres.uid",
-            "All completed moves were reversed.' truefalse true",
-            "MIXED 'Cannot move res://thing.tres.uid",
-            "reversed.' (5.0, 5.0) truefalse true",
-            "STUCK 'Cannot move res://thing.tres.uid",
-            "Recovery required; files preserved at:",
-            "res://kept/thing.tres → res://thing.tres'",
-            "WHOLE '' falsetrue true",
-            "Rename was not undone. There is already res://thing.tres",
-            "BLOCKED truetrue res://kept/thing.tres",
-            "BACK truetruefalse res://thing.tres",
-            "LINKED true Not a file Frameworks can move",
-            "CASED Only the case differs",
-            "TWICE OVER The plan moves res://thing.tres twice",
-            "SAME PLACE Two files would be called res://kept/a.tres",
-            "SIDECAR Move the primary resource",
-        ],
-    );
-    // Nothing of it is where the engine looks or what it exports.
-    assert!(project.join("frameworks_tools/.gdignore").is_file());
-    let listed = fs::read_to_string(project.join(".godot/extension_list.cfg"));
-    assert!(!listed.is_ok_and(|text| text.contains("frameworks_tools")));
+    // A node that is not where it was seen, or not what it was seen to be.
+    let wrong = [Chosen {
+        node: "One".into(),
+        class: "Node3D".into(),
+    }];
+    assert!(run("gather", Some(&wrong)).is_err());
+    let gone = [pick("Nowhere")];
+    assert!(run("gather", Some(&gone)).is_err());
+    // A move needs no scene, and names every file that goes with it.
+    let moved = run("rename", None)?;
+    let rows: Vec<(&str, &str)> = moved
+        .moves
+        .iter()
+        .map(|row| (row.from.as_str(), row.to.as_str()))
+        .collect();
+    assert_eq!(rows, [("thing.tres", "kept/thing.tres")]);
+    assert!(moved.files.is_empty());
+    assert!(project.join("thing.tres").is_file() && !project.join("kept/thing.tres").exists());
     // The game of a project that only has tools has nothing in it.
     let game = compile(&Input::project(documents)?.against(Some(&catalog)))?;
     assert!(game.api.is_empty() && !game.tools);

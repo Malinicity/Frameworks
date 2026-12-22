@@ -105,7 +105,7 @@ fn leaving_the_outermost_generated_function_lets_the_game_continue() -> Outcome 
     Ok(())
 }
 
-const TWICE: &str = "extends SceneTree\nfunc _initialize():\n\tvar actor = Actor.new()\n\tprint(\"LEFT \", Functions.strike(actor, 2.0))\n\tprint(\"LEFT \", Functions.strike(actor, 2.0))\n\tquit()\n";
+const TWICE: &str = "strike_twice";
 
 /// Two breakpoints on one instruction are one stop, a step over the call they
 /// are on gives the byte back, and the next arrival stops there again.

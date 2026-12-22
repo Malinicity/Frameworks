@@ -185,7 +185,7 @@ impl Desk {
         }
         if !files.is_empty() {
             // The engine learns where each identity is.
-            launch::prepare(&project, "extends SceneTree\n")?;
+            crate::fixtures::prepare(&project, ("", ""))?;
             let mut import = std::process::Command::new(launch::godot()?);
             import.args(["--headless", "--import", "--path"]);
             import.arg(&project).output()?;

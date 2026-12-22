@@ -7,11 +7,13 @@
 
 mod binding;
 mod defaults;
+pub(crate) mod extensions;
 mod extract;
 mod notes;
 mod project;
 mod types;
 
+pub use extensions::libraries;
 pub use project::{Scripts, refresh_scripts, stored_scripts};
 
 use crate::environment::{Engine, Private, last_words};

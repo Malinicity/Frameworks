@@ -9,62 +9,6 @@ use visual::semantic::{
     Clock, Command, FINISHED, FOUND, Held, Lanes, Row, Table, Timeline, TrackSort, UPDATED,
 };
 
-/// Steps of a quarter of a second, each after one order.
-const PLAY: &str = r#"extends SceneTree
-var show
-var said = []
-var rows = []
-var row = 0
-var named = ""
-func _initialize():
-	Engine.physics_ticks_per_second = 64
-	Engine.max_physics_steps_per_frame = 1
-	Engine.time_scale = 16.0
-	show = Show.new()
-	for name in ["once", "turning"]:
-		show.connect(name + "_passed", func(what): said.append(what))
-		show.connect(name + "_moved", func(at, fade): said.append("%s=%s" % [at, fade]))
-		show.connect(name + "_done", func(): said.append("end"))
-	root.add_child(show)
-	rows = [
-		["untold", func(): pass],
-		["play", func(): tell("once_play")],
-		["on", func(): pass],
-		["on", func(): pass],
-		["on", func(): pass],
-		["over", func(): pass],
-		["play again", func(): tell("once_play")],
-		["back", func(): tell("once_reverse")],
-		["on", func(): pass],
-		["turn", func(): tell("once_play")],
-		["jump", func(): show.emit_signal("once_set_time", 0.5)],
-		["stop", func(): tell("once_stop")],
-		["whole", func(): show.emit_signal("once_set_rate", 8.0); tell("once_play_from_start")],
-		["whole back", func(): tell("once_reverse_from_end")],
-		["wrong", func(): show.emit_signal("once_set_rate", -1.0)],
-		["none", func(): show.emit_signal("once_set_rate", 0.0); tell("once_play_from_start")],
-		["loop", func(): show.emit_signal("turning_set_rate", 3.0); tell("turning_play")],
-		["loop", func(): pass],
-		["two turns", func(): show.emit_signal("turning_set_rate", 9.0)],
-		["loop back", func(): show.emit_signal("turning_set_rate", 4.0); tell("turning_reverse")],
-		["freed", func(): show.connect("turning_moved", func(_at, _fade): show.queue_free())],
-		["gone", func(): pass],
-	]
-func tell(what):
-	show.emit_signal(what)
-func _physics_process(_delta):
-	if row > 0:
-		print(named, ": ", " ".join(said))
-	said.clear()
-	if row >= rows.size():
-		quit()
-		return false
-	named = rows[row][0]
-	rows[row][1].call()
-	row += 1
-	return false
-"#;
-
 fn real(value: f64) -> Made<Float> {
     Ok(Float::new(value).ok_or("no number")?)
 }
@@ -166,7 +110,7 @@ fn a_timeline_passes_each_moment_once_and_in_order() -> Outcome {
     let class = desk.class("Show", "Node")?;
     heard(&mut desk, class, "once", false)?;
     heard(&mut desk, class, "turning", true)?;
-    let printed = desk.play("game-project-moving", PLAY, &[])?;
+    let printed = desk.play("game-project-moving", "moving", &[])?;
     expect(
         &printed,
         &[
@@ -197,18 +141,6 @@ fn a_timeline_passes_each_moment_once_and_in_order() -> Outcome {
     );
     Ok(())
 }
-
-const HELD: &str = r#"extends SceneTree
-func _initialize():
-	var show = Child.new()
-	show.told.connect(func(at, where, tint): print("AT ", at, " ", where, " ", tint))
-	show.over.connect(func(): print("OVER"))
-	root.add_child(show)
-	for name in ["sword", "Ñandú", "row 70", "other", ""]:
-		print(name, ": ", show.find(name))
-	print(show.all().size(), " ", show.all()[0], " ", show.all()[1])
-	create_timer(0.2).timeout.connect(quit)
-"#;
 
 /// A table of more rows than one function makes, read by its names.
 fn table(desk: &mut Desk, class: SymbolId) -> Outcome {
@@ -345,7 +277,7 @@ fn a_table_gives_its_rows_and_an_heir_has_the_timelines_of_its_base() -> Outcome
         base: Some(base),
     };
     desk.fixture.commit(&of)?;
-    let printed = desk.play("game-project-tables", HELD, &[])?;
+    let printed = desk.play("game-project-tables", "held", &[])?;
     expect(
         &printed,
         &[

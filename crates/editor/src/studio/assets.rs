@@ -8,7 +8,6 @@ use dropped::resource_path;
 #[cfg(test)]
 mod tests;
 
-use super::bridge::NO_PROJECT;
 use super::build::project::class_name;
 use super::build::spawn;
 use super::files::Dialog;
@@ -24,6 +23,7 @@ use visual::graph::Kind;
 /// Most rows shown for one search.
 const MOST: usize = 200;
 
+pub(super) const NO_PROJECT: &str = "Choose the folder of your project in File > Preferences first";
 const UNKNOWN: &str = "Nothing known here is of that class · open the document that declares it, or sync the project catalog";
 const HELD: &str = "The build is being activated · try again in a moment";
 const UNREAD: &str = "What this node is could not be read";
@@ -76,8 +76,6 @@ pub enum Msg {
     Node(usize, usize),
     /// A class for what the root of the scene is.
     Derive(usize),
-    /// Open the project in Godot, at a scene when one is said.
-    Open(Option<usize>),
     /// A file was dropped on the window.
     Dropped(PathBuf),
     /// The file at this resource path, among what the project holds.
@@ -116,7 +114,7 @@ impl Form {
     }
 }
 
-fn read(root: &Path, class: Option<&str>) -> Result<Arc<Found>, String> {
+pub(super) fn read(root: &Path, class: Option<&str>) -> Result<Arc<Found>, String> {
     let cancel = AtomicBool::new(false);
     let said = |error: std::io::Error| error.to_string();
     let scenes = Scenes::read(root, &cancel).map_err(said)?;
@@ -167,14 +165,6 @@ impl Studio {
             Msg::Take(at) => self.use_asset(at, None),
             Msg::Node(at, node) => self.use_asset(at, Some(node)),
             Msg::Derive(at) => self.derive_class(at),
-            Msg::Open(at) => {
-                let form = self.asset_form();
-                let shown = form.and_then(|form| {
-                    let scene = form.asset(at?)?.path.clone();
-                    Some((scene, form.class.clone()))
-                });
-                return self.open_godot(shown);
-            }
         }
         Task::none()
     }

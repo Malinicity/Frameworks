@@ -210,6 +210,12 @@ impl Text {
             .map(|entry| self.at(&entry.value))
     }
 
+    /// Where the value of `key` is in the lines of `section`.
+    pub fn span(&self, section: &Section, key: &str) -> Option<Span> {
+        self.among(&section.entries, key)
+            .map(|entry| entry.value.clone())
+    }
+
     /// The section of settings called `tag`.
     pub fn section(&self, tag: &str) -> Option<&Section> {
         self.sections.iter().find(|held| self.tag(held) == tag)

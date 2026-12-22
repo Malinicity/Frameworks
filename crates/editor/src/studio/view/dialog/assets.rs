@@ -62,7 +62,6 @@ fn opened(at: usize, asset: &Asset) -> Column<'_, Message> {
         row![
             secondary("Use the scene", Some(say(Msg::Take(at)))),
             secondary("New class for its root", Some(say(Msg::Derive(at)))),
-            secondary("Open in Godot", Some(say(Msg::Open(Some(at))))),
         ]
         .spacing(6)
         .wrap(),

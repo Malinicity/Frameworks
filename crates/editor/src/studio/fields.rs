@@ -95,7 +95,7 @@ pub(super) const fn arrives(message: &Message) -> bool {
         Message::Access(_)
         | Message::Assets(_)
         | Message::Authoring(_)
-        | Message::Bridge(_)
+        | Message::ResourceTools(_)
         | Message::DismissPopup
         | Message::DockScroll(..)
         | Message::Reference(Msg::Taken(..))

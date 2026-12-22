@@ -1,7 +1,6 @@
 mod assets;
 mod assist;
 mod authoring;
-mod bridge;
 mod build;
 mod commands;
 mod contents;
@@ -17,6 +16,7 @@ mod given;
 mod help;
 mod keys;
 mod menu;
+mod resource_tools;
 mod run;
 mod settings;
 pub use given::{Asked, Msg as ValueMsg, Slot};
@@ -110,7 +110,7 @@ pub enum FrameAction {
 #[derive(Clone, Debug)]
 pub enum Message {
     Assets(assets::Msg),
-    Bridge(bridge::Msg),
+    ResourceTools(resource_tools::Msg),
     Authoring(authoring::Msg),
     Build(build::Msg),
     Run(run::Msg),
@@ -322,6 +322,8 @@ pub struct Studio {
     /// preferences: an answer for a dialog
     /// that was closed or edited since is not taken.
     checks: u64,
+    resources: resource_tools::History,
+    pending_batch: Option<resource_tools::Pending>,
     camera: CameraRequest,
     minimap: bool,
     /// What is typed above the nodes to place.
@@ -386,6 +388,8 @@ impl Studio {
             dock: DockTab::Source,
             dock_scroll: 0,
             checks: 0,
+            resources: resource_tools::History::default(),
+            pending_batch: None,
             camera: CameraRequest::default(),
             minimap: true,
             search: String::new(),

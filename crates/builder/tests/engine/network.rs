@@ -4,7 +4,7 @@
 use crate::desk::Desk;
 use crate::support::{Made, Outcome, port};
 use crate::{TURN, expect, launch, pack, repository, store_of};
-use builder::{Profile, connect, install};
+use builder::{Profile, install};
 use compiler::{Input, compile};
 use std::fs;
 use std::io::ErrorKind;
@@ -20,105 +20,15 @@ use visual::graph::{
 };
 use visual::semantic::{Caller, Exported, Purity, Remote, Transfer};
 
-const MAIN: &str = r#"extends Node
-
-var match_
-var board
-var port
-
-func until(what: Callable, seconds := 20.0) -> bool:
-	var end = Time.get_ticks_msec() + int(seconds * 1000)
-	while not what.call():
-		if Time.get_ticks_msec() > end:
-			print("LATE ", what)
-			return false
-		await get_tree().process_frame
-	return true
-
-func _ready():
-	var asked = OS.get_cmdline_user_args()
-	port = int(asked[1])
-	match_ = Match.new()
-	match_.name = "Match"
-	add_child(match_)
-	match_.watch()
-	board = $Board
-	print("CONFIG ", match_.get_node_rpc_config() if match_.has_method("get_node_rpc_config") else "")
-	if asked[0] == "host":
-		await host()
-	else:
-		await join()
-	get_tree().quit()
-
-func host():
-	match_.score = 7
-	var opened: bool = match_.open(port)
-	print("OPEN ", opened, " ", match_.who(), " ", match_.decides())
-	if not opened:
-		get_tree().quit(1)
-		return
-	print("HOST_READY")
-	print("TWICE ", match_.open(70000))
-	print("OPEN ", match_.open(port))
-	await until(func(): return match_.score == 11)
-	print("SCORE ", match_.score)
-	board.points = 5
-	match_.hand_over(multiplayer.get_peers()[0])
-	await until(func(): return match_.score == 20)
-	print("SCORE ", match_.score, " ", match_.decides())
-	await until(func(): return match_.left == 1)
-	print("ALONE ", match_.decides())
-	await until(func(): return match_.came == 2)
-	await until(func(): return match_.left == 2)
-	print("END ", match_.score)
-
-func join():
-	# Nobody answers there.
-	print("NOWHERE ", match_.enter_web("ws://127.0.0.1:1"))
-	await until(func(): return match_.failed == 1)
-	print("FAILED ", match_.failed)
-	print("ENTER ", match_.enter(port))
-	await until(func(): return match_.score == 7)
-	print("SCORE ", match_.score, " ", match_.decides(), " ", match_.who() > 1)
-	# Without authority nothing is sent, and the host refuses who insists.
-	print("CLAIM ", match_.claim(99), " ", match_.score)
-	match_.rpc_id(1, "set_score", 99)
-	# The check says no, a text is no number, and nobody is there.
-	print("ASK ", match_.ask_for(-3))
-	match_.rpc_id(1, "ask", "many")
-	var spare = Match.new()
-	spare.name = "Spare"
-	add_child(spare)
-	spare.ask_for(50)
-	print("ASK ", match_.ask_for(11))
-	await until(func(): return match_.score == 11)
-	print("SCORE ", match_.score)
-	await until(func(): return board.points == 5)
-	print("SHARED ", board.points, " ", board.heard > 0)
-	await until(func(): return match_.decides())
-	print("CLAIM ", match_.claim(20), " ", match_.score)
-	await get_tree().create_timer(0.5).timeout
-	match_.quit_game()
-	print("OUT ", match_.who(), " ", match_.decides(), " ", match_.claim(5), " ", match_.score)
-	print("ENTER ", match_.enter(port))
-	await until(func(): return match_.score == 20)
-	print("SCORE ", match_.score, " ", match_.decides())
-	await get_tree().create_timer(0.3).timeout
-	match_.quit_game()
-"#;
-
-const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"match\"\nrun/main_scene=\"res://main.tscn\"\n\n[editor_plugins]\n\nenabled=PackedStringArray(\"res://addons/frameworks_bridge/plugin.cfg\")\n";
-const SCENE: &str = r#"[gd_scene load_steps=3 format=3]
-
-[ext_resource type="Script" path="res://main.gd" id="1"]
+const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"match\"\nrun/main_scene=\"res://main.tscn\"\n";
+const SCENE: &str = r#"[gd_scene load_steps=2 format=3]
 
 [sub_resource type="SceneReplicationConfig" id="2"]
 properties/0/path = NodePath(".:points")
 properties/0/spawn = true
 properties/0/replication_mode = 2
 
-[node name="Main" type="Node"]
-script = ExtResource("1")
+[node name="Main" type="MatchMain"]
 
 [node name="Board" type="Board" parent="."]
 
@@ -484,21 +394,20 @@ fn an_exported_game_of_two_agrees_and_refuses_what_is_not_allowed() -> Outcome {
             launch::clear(folder)?;
         }
         install(&built.generation, &project)?;
-        connect(&project)?;
     }
     fs::write(project.join("project.godot"), PROJECT)?;
     fs::write(project.join("main.tscn"), SCENE)?;
-    fs::write(project.join("main.gd"), MAIN)?;
+    crate::fixtures::place(&project)?;
     let game = out.join("game.exe");
     export(&project, &game, &out, "--export-debug")?;
-    // The author has the plugin on, and its scripts are not of the game.
+    // Nothing of an editor plugin is in the project, so nothing of it is in the pack.
     let packed = fs::read(out.join("game.pck"))?;
     let shipped = |name: &[u8]| packed.windows(name.len()).any(|held| held == name);
     assert!(
-        shipped(b"main.gd"),
+        shipped(b"main.tscn"),
         "the pack does not list its files by name"
     );
-    assert!(!shipped(b"frameworks_bridge/tools.gd"));
+    assert!(!shipped(b"frameworks_bridge"));
 
     let play = |role: &str| {
         let mut command = Command::new(&game);

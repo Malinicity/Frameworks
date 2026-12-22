@@ -12,94 +12,7 @@ use visual::authoring::Refactor;
 use visual::graph::{DataType, Kind, Literal, Pin, Service, Space, SymbolId};
 use visual::semantic::Exported;
 
-const PLAY: &str = r#"extends SceneTree
-var walker
-var flyer
-var wall
-var steps = 0
-func solid(body, shape, at):
-	var held = CollisionShape2D.new() if body is Node2D else CollisionShape3D.new()
-	held.shape = shape
-	body.add_child(held)
-	body.position = at
-	root.add_child(body)
-	return body
-func _initialize():
-	walker = Walker.new()
-	var kid = Foe.new()
-	kid.name = "Kid"
-	walker.add_child(kid)
-	var plain = Node.new()
-	plain.name = "Plain"
-	walker.add_child(plain)
-	var round = CircleShape2D.new()
-	round.radius = 10.0
-	solid(walker, round, Vector2.ZERO)
-	var box = RectangleShape2D.new()
-	box.size = Vector2(20, 200)
-	wall = solid(StaticBody2D.new(), box, Vector2(100, 0))
-	flyer = Flyer.new()
-	solid(flyer, SphereShape3D.new(), Vector3.ZERO)
-	var cube = BoxShape3D.new()
-	solid(StaticBody3D.new(), cube, Vector3(5, 0, 0))
-	print("FIND ", walker.seek(^"Kid") == [true, kid], walker.seek(^"Plain"), walker.seek(^"Nobody"), walker.seek(^""))
-	print("LOAD ", walker.hold()[0], " ", walker.hold()[1].resource_name, " ", walker.miss())
-	var before = walker.get_child_count()
-	var made = walker.spawn(^"", false)
-	print("SPAWN ", made[0], " ", made[1].power, " ", made[1].get_parent() == walker, " ", walker.get_child_count() - before)
-	var beside = walker.spawn(^"..", false)
-	print("BESIDE ", beside[1].get_parent() == root)
-	var late = walker.spawn(^"Kid", true)
-	print("LATE ", late[0], " ", late[1].get_parent())
-	print("LOST ", walker.spawn(^"Nobody", false), " ", walker.other(^"", false))
-	walker.launch()
-	print("UNSET ", walker.bullet, "|", walker.get_child_count() - before)
-	walker.bullet = "uid://foe1"
-	walker.launch()
-	var shown = walker.get_property_list().filter(func(held): return held.name == "bullet")[0]
-	print("SET ", walker.bullet, " ", walker.get_child_count() - before, " ", shown.type, " ", shown.hint, " ", shown.hint_string)
-	walker.timed()
-	walker.heed("careful")
-	walker.fail("broken")
-	walker.cast(Vector2.ZERO, Vector2(500, 0), 1, false, true)
-	physics_frame.connect(_step)
-func _lines():
-	print("LINES ", root.get_children().filter(func(held): return held is Line2D or held is MeshInstance3D).size())
-func _step():
-	steps += 1
-	if steps == 2:
-		var orphans = Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
-		walker.spawn(^"Nobody", false)
-		walker.other(^"", false)
-		print("ORPHANS ", Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - orphans)
-		walker.mark(Vector2.ZERO, Vector2(5, 5), Color.RED, 2.0, 0.2)
-		flyer.mark3(Vector3.ZERO, Vector3(5, 5, 0), Color.RED, 0.2)
-	if steps == 4:
-		print("RAY ", walker.cast(Vector2.ZERO, Vector2(500, 0), 1, false, true))
-		print("OWN ", walker.cast(Vector2(-50, 0), Vector2(500, 0), 1, false, false))
-		print("MASK ", walker.cast(Vector2.ZERO, Vector2(500, 0), 2, false, true))
-		print("MISS ", walker.cast(Vector2.ZERO, Vector2(0, 500), 1, false, true))
-		print("NEAR ", walker.near(Vector2(100, 0), 5.0, 1, false, true) == [true, 1, [wall]], walker.near(Vector2(100, 900), 5.0, 1, false, true))
-		print("RAY3 ", flyer.cast3(Vector3.ZERO, Vector3(50, 0, 0), 1, false, true))
-		print("NEAR3 ", flyer.near3(Vector3(5, 0, 0), 1.0, 1, false, true))
-		print("FREE ", walker.slide(Vector2(0, 60)), " ", walker.position)
-		print("FREE3 ", flyer.slide3(Vector3(0, 60, 0)), " ", flyer.position)
-		walker.position = Vector2(79, 0)
-		var hit = walker.slide(Vector2(600, 0))
-		print("BUMP ", hit[0].x, " ", hit[1], " ", hit[2])
-		wall.free()
-	if steps == 6:
-		_lines()
-		print("GONE ", walker.cast(Vector2.ZERO, Vector2(500, 0), 1, false, true))
-		print("MONITOR ", Performance.has_custom_monitor("Frameworks/loop"))
-	if steps == 40:
-		_lines()
-		print("KID ", walker.get_node("Kid").get_child_count())
-		quit()
-"#;
-
-const FOE: &str = "[gd_scene load_steps=2 format=3 uid=\"uid://foe1\"]\n\n[ext_resource type=\"Script\" path=\"res://eye.gd\" id=\"1\"]\n\n[node name=\"Foe\" type=\"Foe\"]\n\n[node name=\"Eye\" type=\"Node\" parent=\".\"]\nscript = ExtResource(\"1\")\n";
-const EYE: &str = "extends Node\nfunc _enter_tree():\n\tprint(\"ENTERED \", get_parent().power)\n";
+const FOE: &str = "[gd_scene format=3 uid=\"uid://foe1\"]\n\n[node name=\"Foe\" type=\"Foe\"]\n\n[node name=\"Eye\" type=\"Eye\" parent=\".\"]\n";
 const OTHER: &str = "[gd_scene format=3]\n\n[node name=\"Other\" type=\"Node2D\"]\n";
 const CURVE: &str =
     "[gd_resource type=\"Curve\" format=3]\n\n[resource]\nresource_name = \"ease\"\n";
@@ -236,19 +149,18 @@ fn the_frequent_jobs_of_a_game_work_in_the_engine() -> Outcome {
     }
     for (file, text) in [
         ("foe.tscn", FOE),
-        ("eye.gd", EYE),
         ("other.tscn", OTHER),
         ("ease.tres", CURVE),
     ] {
         fs::write(project.join(file), text)?;
     }
-    launch::prepare(&project, "extends SceneTree\n")?;
+    crate::fixtures::prepare(&project, ("", ""))?;
     std::process::Command::new(launch::godot()?)
         .args(["--headless", "--path"])
         .arg(&project)
         .arg("--import")
         .output()?;
-    let printed = run(&project, PLAY)?;
+    let printed = run(&project, "services")?;
     expect(
         &printed,
         &[

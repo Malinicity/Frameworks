@@ -13,6 +13,7 @@ mod dict;
 mod preview;
 mod proof;
 mod sandbox;
+mod tool;
 
 /// The classes of this library: they are not the game's.
 pub(super) const OURS: [&str; 6] = [
@@ -28,6 +29,7 @@ enum Operation {
     Native,
     Contract,
     Proof,
+    Tool,
     Catalog { answer: String, listed: String },
 }
 
@@ -37,6 +39,7 @@ impl Operation {
             [name] if name == "native" => Some(Self::Native),
             [name] if name == "contract" => Some(Self::Contract),
             [name] if name == "proof" => Some(Self::Proof),
+            [name] if name == "tool" => Some(Self::Tool),
             [name, answer, listed] if name == "catalog" => Some(Self::Catalog {
                 answer: answer.clone(),
                 listed: listed.clone(),
@@ -50,6 +53,7 @@ impl Operation {
             Self::Native => native(),
             Self::Contract => contract::run(),
             Self::Proof => proof::run(),
+            Self::Tool => tool::run(),
             Self::Catalog { answer, listed } => catalog::run(answer, listed),
         }
     }

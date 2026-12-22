@@ -153,7 +153,8 @@ fn a_changed_library_tells_what_each_scene_would_say() -> Outcome {
     let root = folder("migration")?;
     fs::write(root.join("hero.tscn"), HERO)?;
     fs::write(root.join("level.tscn"), LEVEL)?;
-    fs::write(root.join("hero.gd"), "extends Hero\nvar x = speed\n")?;
+    // A file of an old project that the program never runs: only the names in its text matter.
+    fs::write(root.join("hero.gd"), "# Hero\n# speed\n")?;
     let cancel = AtomicBool::new(false);
     let made = migration(&root, (&before(), &after()), &cancel)?;
     let edited = |name: &str| {

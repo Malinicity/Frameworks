@@ -7,6 +7,7 @@ pub mod journal;
 pub mod migration;
 pub mod preferences;
 pub mod recent;
+pub mod resource_tools;
 #[cfg(test)]
 pub(crate) mod tests;
 

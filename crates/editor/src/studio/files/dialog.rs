@@ -75,8 +75,8 @@ pub enum Dialog {
     Migrate(std::sync::Arc<builder::Migration>),
     /// What a new name changes in other documents of the project.
     Spread(Box<crate::studio::navigate::Spread>),
-    /// Whether the project gets the plugin that listens to the editor.
-    Bridge(PathBuf),
+    /// A tool of the project is chosen, shown and applied.
+    ResourceTools(Box<crate::studio::resource_tools::Form>),
     DeleteGraph {
         tab: GraphTab,
     },

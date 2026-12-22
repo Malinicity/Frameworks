@@ -8,10 +8,10 @@ use inventory_core::SlotSet;
 #[godot_api(secondary)]
 impl ItemBag {
     /// Wears an item in the slots named; the world may refuse for a tag, a place or a cost.
-    #[func]
-    pub fn equip_item(&mut self, index: i64, slots: PackedStringArray) -> bool {
-        let id = self.id_of(index);
-        self.wear(|gear, world, bag, content| {
+    #[func(gd_self)]
+    pub fn equip_item(mut this: Gd<Self>, index: i64, slots: PackedStringArray) -> bool {
+        let id = this.bind().id_of(index);
+        Self::wear(&mut this, |gear, world, bag, content| {
             let mut set = SlotSet::default();
             for name in slots.as_slice() {
                 let Some(slot) = content.slot(&name.to_string()) else {
@@ -23,9 +23,9 @@ impl ItemBag {
         })
     }
 
-    #[func]
-    pub fn unequip_slot(&mut self, slot: StringName) -> bool {
-        self.wear(|gear, world, bag, content| {
+    #[func(gd_self)]
+    pub fn unequip_slot(mut this: Gd<Self>, slot: StringName) -> bool {
+        Self::wear(&mut this, |gear, world, bag, content| {
             content
                 .slot(&slot.to_string())
                 .is_some_and(|slot| gear.unequip(world, bag, slot).is_ok())
@@ -43,10 +43,10 @@ impl ItemBag {
     }
 
     /// Uses up an item made to be used: its effects apply and a unit goes.
-    #[func]
-    pub fn consume_item(&mut self, index: i64) -> bool {
-        let id = self.id_of(index);
-        self.wear(|gear, world, bag, content| {
+    #[func(gd_self)]
+    pub fn consume_item(mut this: Gd<Self>, index: i64) -> bool {
+        let id = this.bind().id_of(index);
+        Self::wear(&mut this, |gear, world, bag, content| {
             id.is_some_and(|id| gear.consume(world, bag, id, &content.kits).is_ok())
         })
     }
@@ -63,10 +63,10 @@ impl ItemBag {
 
     /// Replaces the bag and what is worn with a saved record; nothing changes if it is refused.
     /// A record of the bag alone, from before what is worn was kept, is not taken.
-    #[func]
-    pub fn load_bytes(&mut self, bytes: PackedByteArray) -> bool {
+    #[func(gd_self)]
+    pub fn load_bytes(mut this: Gd<Self>, bytes: PackedByteArray) -> bool {
         let bytes = bytes.to_vec();
-        self.wear(|gear, world, bag, content| {
+        Self::wear(&mut this, |gear, world, bag, content| {
             gear.restore_bag(world, bag, &content.kits, &bytes).is_ok()
         })
     }

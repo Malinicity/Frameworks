@@ -124,7 +124,6 @@ impl Making {
             game: Game::Own(game),
             generation: candidate.generation.clone(),
             generated,
-            tools: finished.tools,
             state: self.state.clone(),
             allowed: None,
             scripts: finished.scripts.clone(),

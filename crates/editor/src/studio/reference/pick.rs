@@ -62,8 +62,8 @@ const fn reason(of: Unavailable) -> &'static str {
     }
 }
 
-/// Why what belongs to the Godot editor is not for the graphs of a game.
-const EDITOR: &str = "Only an editor tool can use it: the game does not have it";
+/// Why the API of the Godot editor is not offered.
+const EDITOR: &str = "Requires the Godot editor API. Choose a Frameworks tool operation.";
 
 const CONNECT: Tie = Tie::Connect {
     deferred: false,
@@ -113,7 +113,7 @@ fn of_class(held: &Held, owner: &Owner, seen: &Seen<'_>, out: &mut Vec<Pick>) {
     let Some(offer) = held.catalog.offer_class(&owner.name) else {
         return;
     };
-    if owner.availability == Availability::Editor && !seen.symbols.settings.tool {
+    if owner.availability == Availability::Editor {
         return;
     }
     let mut add = |verb: &str, refactor: Refactor| {
@@ -176,7 +176,7 @@ fn of_member(
         add(String::from(&*entry.name), Deed::Refused(reason(why)));
         return;
     }
-    if entry.availability == Availability::Editor && !seen.symbols.settings.tool {
+    if entry.availability == Availability::Editor {
         add(String::from(&*entry.name), Deed::Refused(EDITOR));
         return;
     }
