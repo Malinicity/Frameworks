@@ -43,7 +43,7 @@ A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model,
 These are limits of the product and its scope, not a list of known regressions.
 
 - An ability with logic of its own is not a graph. A table row says cost, cooldown, effect, target and cues; anything more is a graph that listens to the component's signals and answers with its methods, or Rust.
-- World and sound cores do not exist, and `States_Core` (state trees and spatial queries, canon 6.8) is designed in [docs/States_Core_Design_ADR.md](docs/States_Core_Design_ADR.md) and not implemented. A dialogue calls another by its identity but a number kept for the session can only be a text typed by the player. Parity with a 3D game is not shown.
+- World and sound cores do not exist. `States_Core` (state trees and spatial queries, canon 6.8) has its engine-free tree runtime, its GAS scopes and its saving in `crates/states_core`; authoring, graph nodes, the Godot adapter and the queries of [docs/States_Core_Design_ADR.md](docs/States_Core_Design_ADR.md) are not implemented. A dialogue calls another by its identity but a number kept for the session can only be a text typed by the player. Parity with a 3D game is not shown.
 - Some commands are shown disabled: Profiler, Build Settings, Project Settings, Insert Reroute, Report Issue, and the export of Rust source or of a graph document. Keyboard shortcuts are listed and cannot be changed.
 - The debugger shows integers, decimals and truth values only; texts, vectors, objects and collections are not shown, and a value cannot be changed. When execution arrives faster than the editor can be told, the panel says how many arrivals were not shown.
 - Every function and graph in error is reported, but inside one function the compiler stops at its first error.
@@ -71,6 +71,7 @@ These are limits of the product and its scope, not a list of known regressions.
 | `crates/gas_godot` | GAS_Core in Godot: the nodes, signals and facade a game links. |
 | `crates/inventory_core`, `crates/quest_core`, `crates/dialogue_core` | Items, quests and dialogues, engine-independent, over GAS_Core. |
 | `crates/snapshot` | The checked byte format the cores save with. |
+| `crates/states_core` | State trees as compiled Rust, engine-independent: selection, time, events, tasks, GAS scopes and saving. |
 | `crates/rpg_godot` | `ItemBag`, `QuestJournal` and `DialogueRunner` in Godot. |
 | `examples/action_sample` | A game library made of the generated content and what a game adds; its scene runs every member of the cores. |
 | `crates/editor` | The native Iced editor. |

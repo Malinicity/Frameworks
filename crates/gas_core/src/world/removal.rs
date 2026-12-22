@@ -47,7 +47,7 @@ impl World {
     }
 
     /// Keep the list of an effect that left for one to come.
-    fn recycle_granted(&mut self, mut granted: Vec<TagId>) {
+    pub(super) fn recycle_granted(&mut self, mut granted: Vec<TagId>) {
         if granted.capacity() > 0 {
             granted.clear();
             self.scratch.granted.push(granted);
@@ -99,6 +99,7 @@ impl World {
             list.extend(
                 held.effects
                     .iter()
+                    .filter(|active| !active.scoped)
                     .filter(|active| {
                         let subject = Subject {
                             spec: &active.spec,
@@ -146,7 +147,7 @@ impl World {
                 held.effects
                     .iter()
                     .rev()
-                    .filter(|active| wanted(active))
+                    .filter(|active| !active.scoped && wanted(active))
                     .filter_map(ActiveEffect::handle),
             );
         }
@@ -190,6 +191,13 @@ impl World {
         self.begin_mutation(entity);
         let mut receipts = self.receipts();
         for active in &removed {
+            if active.scoped
+                && let Some(held) = self.entity_mut(entity)
+            {
+                for &tag in &active.granted_tags {
+                    held.tags.unprotect(tag);
+                }
+            }
             if active.attached {
                 for &tag in &active.granted_tags {
                     self.change_tag(entity, tag, false, &mut receipts);

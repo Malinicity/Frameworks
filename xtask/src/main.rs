@@ -102,6 +102,7 @@ fn check(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
     source_limits(Path::new("crates/quest_core/src"))?;
     source_limits(Path::new("crates/dialogue_core/src"))?;
     source_limits(Path::new("crates/rpg_godot/src"))?;
+    source_limits(Path::new("crates/states_core/src"))?;
     sources::check(runner)?;
     runner.cargo("format", &["fmt", "--all", "--", "--check"])?;
     // Clippy also compiles/checks the selected targets and features.

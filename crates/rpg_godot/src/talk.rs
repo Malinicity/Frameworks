@@ -6,10 +6,11 @@
 //! the two that belong to the quest journal, which the journal itself runs so
 //! that it hears what it should.
 
+use crate::act::perform_with;
 use crate::bag::ItemBag;
 use crate::content::{Content, content, current, fail, whole};
 use crate::journal::QuestJournal;
-use dialogue_core::bridge::{Reads, Stage};
+use dialogue_core::bridge::Reads;
 use dialogue_core::{Action, Flow, Input, Memory, Prompt, Segment, Session};
 use gas_godot::{AbilitySystemComponent, find_for_node, with_world};
 use godot::classes::{INode, Node};
@@ -174,29 +175,13 @@ impl DialogueRunner {
         let mut all = true;
         let mut journal = journal;
         for (at, action) in actions.iter().enumerate() {
-            let done = match (action, journal.as_mut()) {
-                (Action::StartQuest(key), Some(journal)) => {
-                    journal.bind_mut().accept_id(quest_core::QuestId(*key))
-                }
-                (Action::QuestEvent(key), Some(journal)) => {
-                    journal.bind_mut().hear_id(quest_core::EventKey(*key));
-                    true
-                }
-                _ => {
-                    let mut at_bag = bag.as_mut().map(|node| node.bind_mut());
-                    let performed = with_world(|world| {
-                        let mut stage = Stage {
-                            world,
-                            owner,
-                            keys: &content.keys,
-                            inventory: at_bag.as_mut().and_then(|bag| bag.inventory.as_mut()),
-                            quests: None,
-                        };
-                        stage.perform(*action).is_ok()
-                    });
-                    performed.is_ok_and(|done| done)
-                }
-            };
+            let done = perform_with(
+                &content,
+                owner,
+                &mut bag.as_mut(),
+                &mut journal.as_mut(),
+                *action,
+            );
             if !done {
                 all = false;
                 let index = whole(at);

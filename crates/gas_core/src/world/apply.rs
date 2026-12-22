@@ -183,7 +183,7 @@ impl World {
         }
     }
 
-    fn immune(&mut self, target: EntityId, spec: &EffectSpec) -> bool {
+    pub(super) fn immune(&mut self, target: EntityId, spec: &EffectSpec) -> bool {
         if self
             .entity(target)
             .is_none_or(|held| held.immunity_candidates().next().is_none())

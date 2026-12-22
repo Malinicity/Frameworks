@@ -27,10 +27,12 @@ mod values;
 pub use admission::{SymbolError, valid_identifier};
 pub use classes::unqualified;
 pub use content::{
-    ACTS, Act, Answer, Beat, CHECKS, CellError, CellFault, Check, Clock, Content, ContentError,
-    Curve, Dialogue, Field, Held, Key, Lanes, MAX_ASKED, MAX_BEATS, MAX_KEYS, MAX_LANES, MAX_LINE,
-    MAX_OFFERS, MAX_QUEUED_ACTIONS, MAX_ROWS, MAX_TRACKS, Offer, Part, Row, Table, Then, Timeline,
-    Track, TrackSort, is_row_name,
+    ACTS, Act, ActPart, Answer, AskPart, Beat, CHECKS, CellError, CellFault, Check, Clock, Content,
+    ContentError, Curve, Dialogue, Field, Held, Key, Lanes, MAX_ASKED, MAX_BEATS, MAX_KEYS,
+    MAX_LANES, MAX_LINE, MAX_OFFERS, MAX_PATH_TASKS, MAX_QUEUED_ACTIONS, MAX_ROWS, MAX_STATE_RULES,
+    MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES, MAX_TRACKS, MAX_TREE_DEPTH, Offer, PRIORITIES,
+    Part, Row, RulePriority, STATES, StateTree, Table, Then, Timeline, Track, TrackSort, TreeField,
+    TreeRule, TreeState, TreeTask, TreeWhen, WHENS, is_row_name,
 };
 pub use exported::{Accessors, Exported, Hint, Layers, MAX_FLAGS, Range};
 pub use interface::{Origin, Shape, Taken, TakenPort};

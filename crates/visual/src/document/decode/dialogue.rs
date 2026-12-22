@@ -109,7 +109,7 @@ fn then(line: &mut Line<'_>) -> Result<Then, FormatError> {
     }
 }
 
-fn check(line: &mut Line<'_>) -> Result<Check, FormatError> {
+pub(super) fn check(line: &mut Line<'_>) -> Result<Check, FormatError> {
     let word = line.word()?;
     let malformed = line.fail(Problem::Malformed);
     if Check::make(word, 0, 0).ok_or(malformed)? == Check::Always {
@@ -119,7 +119,7 @@ fn check(line: &mut Line<'_>) -> Result<Check, FormatError> {
     Check::make(word, key, value).ok_or(line.fail(Problem::Malformed))
 }
 
-fn act(line: &mut Line<'_>) -> Result<Act, FormatError> {
+pub(super) fn act(line: &mut Line<'_>) -> Result<Act, FormatError> {
     let word = line.word()?;
     let malformed = line.fail(Problem::Malformed);
     let counted = Act::make(word, 0, 0).ok_or(malformed)?.count().is_some();
@@ -133,7 +133,7 @@ fn act(line: &mut Line<'_>) -> Result<Act, FormatError> {
     Ok(made)
 }
 
-fn target(line: &mut Line<'_>) -> Result<Option<SymbolId>, FormatError> {
+pub(super) fn target(line: &mut Line<'_>) -> Result<Option<SymbolId>, FormatError> {
     let word = line.word()?;
     if word == "none" {
         return Ok(None);

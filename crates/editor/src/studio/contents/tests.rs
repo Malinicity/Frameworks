@@ -198,3 +198,129 @@ fn a_dialogue_is_made_in_its_panel_and_each_gesture_is_one_step() -> Result<(), 
     assert_eq!(beats(&studio)?.len(), 3);
     Ok(())
 }
+
+fn tree(studio: &mut Studio, message: super::TreeMsg) {
+    drop(studio.update(Message::Content(Msg::Tree(message))));
+}
+
+fn set(studio: &mut Studio, part: visual::semantic::TreeField, text: &str) {
+    tree(studio, super::TreeMsg::Type(part, String::from(text)));
+    tree(studio, super::TreeMsg::Commit(part));
+}
+
+fn states(studio: &Studio) -> Result<&[visual::semantic::TreeState], GraphError> {
+    let held = studio.content().and_then(|held| held.state_tree());
+    let held = held.map(|held| held.states.as_slice());
+    held.ok_or(GraphError::Unresolved)
+}
+
+fn names(studio: &Studio) -> Result<Vec<&str>, GraphError> {
+    Ok(states(studio)?.iter().map(|state| &*state.name).collect())
+}
+
+fn state(studio: &Studio, at: usize) -> Result<&visual::semantic::TreeState, GraphError> {
+    states(studio)?.get(at).ok_or(GraphError::Unresolved)
+}
+
+#[test]
+fn a_state_tree_is_made_in_its_panel_and_each_gesture_is_one_step() -> Result<(), GraphError> {
+    use super::TreeMsg;
+    use visual::semantic::{TreeField, TreeWhen};
+    let mut studio = Studio::new()?;
+    studio.workspace.create()?;
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::StateTree))));
+    // The panel opens with what is chosen.
+    drop(studio.update(Message::Search(String::new())));
+    assert_eq!(studio.dock, DockTab::StateTree);
+
+    tree(&mut studio, TreeMsg::AddState);
+    assert_eq!(studio.contents.tree.open, 1);
+    set(&mut studio, TreeField::Name, "Idle");
+    tree(&mut studio, TreeMsg::Open(0));
+    tree(&mut studio, TreeMsg::AddState);
+    set(&mut studio, TreeField::Name, "Move");
+    tree(&mut studio, TreeMsg::AddRule);
+    tree(&mut studio, TreeMsg::To(0, 1));
+    set(&mut studio, TreeField::Value(0), "Arrived");
+    tree(&mut studio, TreeMsg::AddTask("game"));
+    set(&mut studio, TreeField::Task(0), "Walk");
+    set(&mut studio, TreeField::Tags, "State.Moving");
+    assert_eq!(names(&studio)?, ["Root", "Idle", "Move"]);
+    let rule = state(&studio, 2)?
+        .rules
+        .first()
+        .ok_or(GraphError::Unresolved)?;
+    assert_eq!(
+        (&rule.when, rule.to),
+        (&TreeWhen::Event("Arrived".into()), 1)
+    );
+
+    // What is refused stays typed, beside the reason.
+    set(&mut studio, TreeField::Tags, "not a tag");
+    assert!(studio.declarations.error.is_some());
+    let typed = Some((TreeField::Tags, String::from("not a tag")));
+    assert_eq!(studio.contents.tree.typed, typed);
+    assert_eq!(state(&studio, 2)?.shown(TreeField::Tags), "State.Moving");
+
+    // The chosen state moves up among its siblings, and rules follow them.
+    tree(&mut studio, TreeMsg::Shift(true));
+    assert_eq!(studio.contents.tree.open, 1);
+    assert_eq!(names(&studio)?, ["Root", "Move", "Idle"]);
+    let to = state(&studio, 1)?.rules.first().map(|rule| rule.to);
+    assert_eq!(to, Some(2));
+    drop(studio.update(Message::Undo));
+    assert_eq!(names(&studio)?, ["Root", "Idle", "Move"]);
+
+    // Deleting a state takes the rules that led to it, and undo brings both.
+    tree(&mut studio, TreeMsg::Open(1));
+    tree(&mut studio, TreeMsg::Remove);
+    assert_eq!(studio.contents.tree.open, 0);
+    assert_eq!(names(&studio)?, ["Root", "Move"]);
+    assert!(state(&studio, 1)?.rules.is_empty());
+    drop(studio.update(Message::Undo));
+    assert_eq!(names(&studio)?.len(), 3);
+    assert_eq!(state(&studio, 2)?.rules.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_state_asks_the_other_systems_and_acts_on_them_from_the_panel() -> Result<(), GraphError> {
+    use super::TreeMsg;
+    use visual::semantic::{Act as Does, ActPart, AskPart, Check, TreeField, TreeTask};
+    let mut studio = Studio::new()?;
+    studio.workspace.create()?;
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Dialogue))));
+    let greeting = studio
+        .declarations
+        .selected()
+        .ok_or(GraphError::Unresolved)?;
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::StateTree))));
+
+    tree(&mut studio, TreeMsg::PickAsks("item"));
+    set(&mut studio, TreeField::Asks(AskPart::Key), "2");
+    set(&mut studio, TreeField::Asks(AskPart::Value), "3");
+    tree(&mut studio, TreeMsg::AddTask("do"));
+    tree(&mut studio, TreeMsg::PickAct(0, "give"));
+    set(&mut studio, TreeField::Act(0, ActPart::Key), "1");
+    set(&mut studio, TreeField::Act(0, ActPart::Count), "4");
+    tree(&mut studio, TreeMsg::AddTask("talk"));
+    tree(&mut studio, TreeMsg::Talk(1, greeting));
+    let root = state(&studio, 0)?;
+    let item = Check::Item {
+        key: 2,
+        at_least: 3,
+    };
+    assert_eq!(root.asks, item);
+    let tasks = [
+        TreeTask::Do(Does::GiveItem { key: 1, count: 4 }),
+        TreeTask::Talk(Some(greeting)),
+    ];
+    assert_eq!(root.tasks, tasks);
+
+    // An act that moves nothing cannot move none.
+    set(&mut studio, TreeField::Act(0, ActPart::Count), "0");
+    assert!(studio.declarations.error.is_some());
+    drop(studio.update(Message::Undo));
+    assert_eq!(state(&studio, 0)?.tasks.len(), 2);
+    Ok(())
+}

@@ -38,6 +38,8 @@ pub struct TagCounts {
     /// In the order the tags were first held.
     exact: Vec<(TagId, u32)>,
     family: Vec<(TagId, u32)>,
+    /// How many of the exact holds only their holder gives up.
+    protected: Vec<(TagId, u32)>,
     capacity: usize,
     revision: u64,
 }
@@ -59,6 +61,7 @@ impl TagCounts {
         Self {
             exact: Vec::with_capacity(capacity),
             family: Vec::with_capacity(capacity.saturating_mul(BRANCHES_PER_TAG)),
+            protected: Vec::with_capacity(capacity),
             capacity,
             revision: 0,
         }
@@ -95,7 +98,63 @@ impl TagCounts {
         change
     }
 
+    /// Holds of the tag that anybody may give up.
+    fn loose(&self, tag: TagId) -> u32 {
+        held(&self.exact, tag).saturating_sub(held(&self.protected, tag))
+    }
+
+    pub(crate) fn protect(&mut self, tag: TagId) {
+        match self.protected.iter_mut().find(|entry| entry.0 == tag) {
+            Some(entry) => entry.1 = entry.1.saturating_add(1),
+            None => self.protected.push((tag, 1)),
+        }
+    }
+
+    pub(crate) fn unprotect(&mut self, tag: TagId) {
+        let Some(index) = position(&self.protected, tag) else {
+            return;
+        };
+        if let Some(entry) = self.protected.get_mut(index) {
+            entry.1 = entry.1.saturating_sub(1);
+            if entry.1 == 0 {
+                self.protected.swap_remove(index);
+            }
+        }
+    }
+
+    /// Whether the holds can move by `changes` without running out of room.
+    pub(crate) fn fits(&self, table: &TagTable, changes: &[(TagId, i64)]) -> bool {
+        let under = |tag: TagId, branch: TagId| table.family(tag).any(|member| member == branch);
+        let count = |places: usize, before: u32, by: i64| match before {
+            0 if by > 0 => places + 1,
+            0 => places,
+            _ if i64::from(before) + by <= 0 => places.saturating_sub(1),
+            _ => places,
+        };
+        let (mut exact, mut family) = (self.exact.len(), self.family.len());
+        for (index, (tag, by)) in changes.iter().enumerate() {
+            exact = count(exact, held(&self.exact, *tag), *by);
+            for branch in table.family(*tag) {
+                // Counted once, by the first tag under it.
+                if changes
+                    .iter()
+                    .take(index)
+                    .any(|entry| under(entry.0, branch))
+                {
+                    continue;
+                }
+                let through = changes.iter().filter(|entry| under(entry.0, branch));
+                let by = through.map(|entry| entry.1).sum();
+                family = count(family, held(&self.family, branch), by);
+            }
+        }
+        exact <= self.capacity && family <= self.capacity.saturating_mul(BRANCHES_PER_TAG)
+    }
+
     fn release(&mut self, table: &TagTable, tag: TagId, wanted: u32) -> TagChange {
+        if wanted == 0 {
+            return TagChange::None;
+        }
         let Some(index) = position(&self.exact, tag) else {
             return TagChange::None;
         };
@@ -129,17 +188,18 @@ impl TagCounts {
     }
 
     pub fn remove(&mut self, table: &TagTable, tag: TagId) -> TagChange {
-        self.release(table, tag, 1)
+        self.release(table, tag, self.loose(tag).min(1))
     }
 
-    /// Drop a tag whatever its count.
+    /// Drop a tag whatever its count, save what a scope holds of it.
     pub fn clear(&mut self, table: &TagTable, tag: TagId) -> TagChange {
-        self.release(table, tag, u32::MAX)
+        self.release(table, tag, self.loose(tag))
     }
 
     pub fn clear_all(&mut self) {
         self.exact.clear();
         self.family.clear();
+        self.protected.clear();
         self.revision += 1;
     }
 
@@ -152,6 +212,9 @@ impl TagCounts {
         wanted: u32,
         mut step: impl FnMut(&Self, TagChange),
     ) -> bool {
+        if wanted < held(&self.protected, tag) {
+            return false;
+        }
         while self.count_exact(tag) != wanted {
             let change = if self.count_exact(tag) < wanted {
                 self.add(table, tag)

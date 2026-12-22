@@ -1,0 +1,88 @@
+//! What an action asks of the game, done through the one call each system
+//! offers. A dialogue and a state tree act by this alone.
+
+use crate::content::{Content, content};
+use crate::{ItemBag, QuestJournal};
+use dialogue_core::Action;
+use dialogue_core::bridge::Stage;
+use gas_core::identity::EntityId;
+use gas_godot::with_world;
+use godot::prelude::*;
+
+/// Do `action` for the entity `owner`, with its bag and journal when it has
+/// them, and tell the bag's listeners when it moved an item. False when it was
+/// refused or no content is installed.
+pub fn perform(
+    owner: EntityId,
+    bag: Option<&mut Gd<ItemBag>>,
+    mut journal: Option<&mut Gd<QuestJournal>>,
+    action: Action,
+) -> bool {
+    let Some(content) = content() else {
+        return false;
+    };
+    let mut bag = bag;
+    let done = perform_with(&content, owner, &mut bag, &mut journal, action);
+    let moved = matches!(
+        action,
+        Action::GiveItem { .. } | Action::TakeItem { .. } | Action::Trade { .. }
+    );
+    if let Some(bag) = bag.filter(|_| done && moved) {
+        bag.signals().items_changed().emit();
+    }
+    done
+}
+
+/// The same with the content already held, telling nobody.
+pub(crate) fn perform_with(
+    content: &Content,
+    owner: EntityId,
+    bag: &mut Option<&mut Gd<ItemBag>>,
+    journal: &mut Option<&mut Gd<QuestJournal>>,
+    action: Action,
+) -> bool {
+    match (action, journal.as_mut()) {
+        (Action::StartQuest(key), Some(journal)) => {
+            journal.bind_mut().accept_id(quest_core::QuestId(key))
+        }
+        (Action::QuestEvent(key), Some(journal)) => {
+            journal.bind_mut().hear_id(quest_core::EventKey(key));
+            true
+        }
+        _ => {
+            let mut at_bag = bag.as_mut().map(|node| node.bind_mut());
+            let performed = with_world(|world| {
+                let mut stage = Stage {
+                    world,
+                    owner,
+                    keys: &content.keys,
+                    inventory: at_bag.as_mut().and_then(|bag| bag.inventory.as_mut()),
+                    quests: None,
+                };
+                stage.perform(action).is_ok()
+            });
+            performed.is_ok_and(|done| done)
+        }
+    }
+}
+
+impl ItemBag {
+    /// How many units of the item at this row of its table the bag holds.
+    pub fn units_of(&self, key: u32) -> u32 {
+        let proto = inventory_core::ItemProtoId(key);
+        let held = self.inventory.as_ref();
+        held.map_or(0, |bag| bag.count_of(proto))
+    }
+}
+
+impl QuestJournal {
+    /// Where the quest at this row of its table stands, numbered as the log
+    /// numbers states.
+    pub fn state_of(&self, key: u32) -> u8 {
+        let Some(log) = self.log() else {
+            return 0;
+        };
+        let state = log.borrow().state(quest_core::QuestId(key));
+        state.map_or(0, |state| state as u8)
+    }
+}

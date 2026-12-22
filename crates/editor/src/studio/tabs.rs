@@ -12,4 +12,5 @@ pub enum DockTab {
     Timeline,
     Table,
     Dialogue,
+    StateTree,
 }

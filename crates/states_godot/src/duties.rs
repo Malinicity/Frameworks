@@ -1,0 +1,172 @@
+//! What a running tree reaches beyond its own node: the game lent to it, what
+//! the actor holds, and the actions and dialogues its states ask for.
+
+use crate::runner::StateTreeRunner;
+use crate::{fail, find};
+use dialogue_core::Action;
+use gas_godot::with_world;
+use godot::prelude::*;
+use rpg_godot::{DialogueRunner, ItemBag, QuestJournal};
+use states_core::{Actor, CompiledTree, Duty, Holdings, StateId};
+
+struct Held<'a> {
+    bag: Option<&'a ItemBag>,
+    journal: Option<&'a QuestJournal>,
+}
+
+impl Holdings for Held<'_> {
+    fn item_count(&self, key: u32) -> i64 {
+        self.bag.map_or(0, |bag| i64::from(bag.units_of(key)))
+    }
+    fn quest_state(&self, key: u32) -> u8 {
+        self.journal.map_or(0, |journal| journal.state_of(key))
+    }
+}
+
+impl StateTreeRunner {
+    fn node<T: GodotClass + Inherits<Node>>(&self, path: &NodePath) -> Option<Gd<T>> {
+        self.base().get_node_or_null(path)?.try_cast::<T>().ok()
+    }
+
+    /// Hear the end of the dialogues this node may start.
+    pub(crate) fn listen(&mut self) {
+        let Some(mut dialogue) = self.node::<DialogueRunner>(&self.dialogue) else {
+            return;
+        };
+        let heard = self.to_gd().callable("hear_dialogue_ended");
+        if dialogue.connect("dialogue_ended", &heard) != godot::global::Error::OK {
+            fail("STATES: the dialogue runner could not be listened to.");
+        }
+    }
+
+    /// Run `work` on the tree with the game lent to it. Nothing when the world
+    /// is busy.
+    pub(crate) fn lend<R>(
+        &mut self,
+        run: &mut CompiledTree,
+        work: impl FnOnce(&mut CompiledTree, &mut Actor<'_>) -> R,
+    ) -> Option<R> {
+        let bag = self.node::<ItemBag>(&self.bag);
+        let journal = self.node::<QuestJournal>(&self.journal);
+        let owner = self.owner;
+        self.lent = true;
+        let done = {
+            let _guard = self.base_mut();
+            let bag = bag.as_ref().map(|node| node.bind());
+            let journal = journal.as_ref().map(|node| node.bind());
+            let held = Held {
+                bag: bag.as_deref(),
+                journal: journal.as_deref(),
+            };
+            with_world(|world| {
+                let holdings: &dyn Holdings = &held;
+                let mut actor = Actor {
+                    gas: world,
+                    owner,
+                    holdings: Some(holdings),
+                };
+                work(run, &mut actor)
+            })
+        };
+        self.lent = false;
+        done.ok()
+    }
+
+    /// Do what the state at `state` asks of another system for its task.
+    pub(crate) fn duty(&mut self, state: StateId, task: u8) {
+        match self.code.and_then(|code| code.duty(state, task)) {
+            Some(Duty::Act(action)) => {
+                let done = self.act(action);
+                self.answer(state, task, done);
+            }
+            Some(Duty::Talk(name)) => self.talk(state, task, name),
+            None => self.answer(state, task, false),
+        }
+    }
+
+    fn answer(&mut self, state: StateId, task: u8, ok: bool) {
+        if let Some(run) = self.run.as_mut() {
+            run.memory_mut().complete_duty(state, task, ok);
+        }
+    }
+
+    fn act(&mut self, action: Action) -> bool {
+        let mut bag = self.node::<ItemBag>(&self.bag);
+        let mut journal = self.node::<QuestJournal>(&self.journal);
+        let Some(owner) = self.owner else {
+            return false;
+        };
+        let _guard = self.base_mut();
+        rpg_godot::perform(owner, bag.as_mut(), journal.as_mut(), action)
+    }
+
+    fn talk(&mut self, state: StateId, task: u8, name: &str) {
+        let Some(mut dialogue) = self.node::<DialogueRunner>(&self.dialogue) else {
+            fail("STATES: a state runs a dialogue and the node has no dialogue runner.");
+            self.answer(state, task, false);
+            return;
+        };
+        if self.talking.is_empty() {
+            self.dialogue_over = false;
+        }
+        self.talking.push((state, task));
+        let started = {
+            let _guard = self.base_mut();
+            dialogue.bind_mut().start_dialogue(StringName::from(name))
+        };
+        if !started {
+            self.talking.retain(|held| *held != (state, task));
+            self.answer(state, task, false);
+        }
+    }
+
+    /// The tasks of the dialogues that ended since the last tick succeed.
+    pub(crate) fn finish_talks(&mut self) {
+        if !std::mem::take(&mut self.dialogue_over) {
+            return;
+        }
+        let Some(run) = self.run.as_mut() else {
+            return;
+        };
+        for (state, task) in self.talking.drain(..) {
+            run.memory_mut().complete_duty(state, task, true);
+        }
+    }
+
+    /// A state that was left takes its dialogue with it.
+    pub(crate) fn cancel_left(&mut self) {
+        let run = self.run.as_ref();
+        let waits = |held: &(StateId, u8)| {
+            run.is_some_and(|run| {
+                let mut owed = run.memory().pending();
+                owed.any(|(state, task, name)| name.is_none() && (state, task) == *held)
+            })
+        };
+        let before = self.talking.len();
+        self.talking.retain(waits);
+        if self.talking.len() == before {
+            return;
+        }
+        if let Some(mut dialogue) = self.node::<DialogueRunner>(&self.dialogue) {
+            let _guard = self.base_mut();
+            if dialogue.bind().is_running() {
+                dialogue.bind_mut().cancel_dialogue();
+            }
+        }
+    }
+
+    /// After a restore: the dialogues still owed are waited for, not restarted.
+    pub(crate) fn wait_for_restored(&mut self, name: &str) {
+        self.talking.clear();
+        self.dialogue_over = false;
+        let (Some(run), Some(code)) = (self.run.as_ref(), find(name)) else {
+            return;
+        };
+        for (state, task, game) in run.memory().pending() {
+            let talk = matches!(code.duty(state, task), Some(Duty::Talk(_)));
+            if game.is_none() && talk {
+                self.talking.push((state, task));
+            }
+        }
+    }
+}

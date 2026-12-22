@@ -32,6 +32,8 @@ pub struct ActiveEffect {
     pub(crate) inhibited: bool,
     /// Whether its tags and contributions are on the target now.
     pub(crate) attached: bool,
+    /// Held by a scope: only its holder takes it away.
+    pub(crate) scoped: bool,
     pub(crate) time_remaining: f64,
     pub(crate) turns_remaining: u32,
     pub(crate) elapsed: f64,
@@ -60,6 +62,7 @@ impl ActiveEffect {
             granted_tags: Vec::new(),
             inhibited: false,
             attached: false,
+            scoped: false,
             time_remaining,
             turns_remaining: spec.turns,
             elapsed: 0.0,

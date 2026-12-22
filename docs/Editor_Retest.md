@@ -5114,3 +5114,48 @@ Specification: `Welcome_Hub_And_Adoption_Implementation_Guide_v4.md` (owner's co
 | `Ctrl+O`, `Ctrl+N`, `Tab` ring, `Escape`; High Contrast from Preferences without status text | PASS |
 | Rust skeletons from the scripts of an adopted project | NOT_RUN |
 | Offline use (needs a system network change) | NOT_RUN |
+
+**Gate (2026-12-22, base `3b99179` with the changes the owner committed as `902cb57`).** `cargo xtask export --templates target/templates` PASS, run once (exit 0, 84 test results ok and none failed, `FRAMEWORKS_NATIVE_PASS`, `RUNTIME_PASS`, `EXPORT_PASS`, `LOCAL_VERIFY_PASS`, GUI `NOT_RUN` by the gate). Stage summary in `artifacts/retest/welcome-hub/gate.log`. Before it, the test that exports a project without documents failed in 2 of 4 full runs: Godot keeps one documentation cache per installation and crashed on leaving while another test's engine rewrote it (inferred from the same error both times). The test now runs its own self-contained engine copy, and an export refusal reports the exit code. Real exports and the other engine tests still share that cache.
+
+**After the gate (same code).** `cargo build --locked -p editor` PASS, the ignored catalog tests PASS (`cargo test --locked -p builder --all-features -- --ignored catalog`, 5 passed), `cargo xtask package` PASS (`FRAMEWORKS_PACKAGE_PASS`); the packaged editor was not launched: `NOT_RUN`.
+
+## States_Core, first delivery: tree runtime (2026-12-22, base `902cb57` with local changes)
+
+Design: `docs/States_Core_Design_ADR.md` §3 and §8 order 1, started by the owner's order. The copy on the owner's desktop is an earlier one (five paragraphs differ); the repository copy was used. Windows x86_64 MSVC, Rust 1.100.1. No engine, editor or compiler work.
+
+**Built.** `crates/states_core` with no dependency: the `Tree` trait a hand-written or compiled tree implements (`start`, `transition` by priority, `immediate`, `tasks`, `enter`, `exit`, `tick`), `Selection` (active path, level age, event, outcomes, seeded weighted draw, highest score), `Level` (required and optional tasks) and `Instance` (start, stop, post, tick). Fixed storage: 8 levels, 16 task slots, 16 events, 8 transitions a tick.
+
+**Choices within the design.** The library asks the three priorities in order; the order between the leaf and its ancestors at one priority is in the tree's code, as the design says the compiler resolves it. A start that chains past the limit leaves the instance stopped. Persistent slots are the tree's own `Memory` type; the limit of 32 belongs to the compiler. `states_core` does not depend on `snapshot` yet: saving is the second delivery.
+
+**Checks.** `cargo test --locked -p states_core` PASS (25 tests, first seen failing against an empty skeleton), including zero allocations over 32 warmed ticks. Three guarantees broken on purpose (tasks after a failure, priority order, chain limit) were each caught by a test. `cargo clippy --locked -p states_core -p xtask --all-targets -- -D warnings` and `cargo fmt --all` PASS. `Cargo.lock` gained the one new package entry. Full export gate: `NOT_RUN` for this delivery. Nothing to try on screen: no observable editor or game behavior exists yet.
+
+**Not in this delivery.** Linked trees and their recursion refusal, and immediate cycles refused at compile time (compiler). Scoped tags and effects, the owner and generation checks, `Grants` reserved storage, saving and restoring (second delivery). Authoring, emission, the Godot adapter (third). Spatial queries (fourth and fifth).
+
+## States_Core, second delivery: scopes and saving (2026-12-22, base `902cb57` with local changes)
+
+Design: `docs/States_Core_Design_ADR.md` §4, §5 and §8 order 2. Same environment as the first delivery. No engine or editor work.
+
+**Reference.** Unreal 5.9 at the canon pin `3eff6772`. `GameplayEffectTypes.h` 1178-1199 (`UpdateTagCount` over a container): every count moves first and the change delegates run afterwards, which is what the receipts of `gas_core::world::publish` already do. `StateTreeExecutionContext.cpp` 4231 and 4449: a state kept by a transition is "Sustained" and its tasks do not enter again unless they ask, as `go` and `again` behave here. Differences, both required by ADR §4 and not found in what was read: a tag that only changes hands is never removed and added again, and a hold a scope made cannot be taken by a loose removal. Decision: extend the existing owner (`gas_core`), no second mechanism.
+
+**Built.** `gas_core::world`: `ScopeSet`, `ScopeHold`, `stage_scope` and `publish_scope` (all or nothing, told afterwards), `holdable`; protected holds in `TagCounts`; a scoped effect refuses removal, restacking, cleansing and removal by query. `states_core`: feature `gas` (`GasScope`, `GasTree`, `GasWorld`), a `Scope` port that does nothing by default, `TickError::Scope`, `stop` returning what it could not give up, `Persist` with `save` and `restore` (`STS1`, version 1). `snapshot::HEADER` is public.
+
+**Decision recorded in the ADR.** The scope receipt is `ScopeHold`, not `Grants`: `Grants` releases one effect at a time and tells each as it goes, so it cannot exchange a path as one change. `states_core` therefore needs neither `inventory_core` nor the reserved capacity of `Grants` that was the listed first step.
+
+**Checks.** `cargo test --locked -p states_core --features gas` PASS (42 tests) and without features PASS (31). `cargo test --locked -p gas_core` PASS, with 12 scope tests and a warmed-allocation test. `inventory_core`, `quest_core`, `dialogue_core` PASS. Zero allocations over warmed scope entry, replacement, refusal and release, and over warmed scoped transitions. Four guarantees of the scope change broken on purpose were each caught. `cargo lint` PASS. Full export gate: see below. Native trial: `NOT_RUN`, nothing observable yet.
+
+**Not in this delivery.** `NotResumable` (no task without a continuation exists yet) and `BusyQuery` (no queries). A kept ancestor's scope is not applied again after its entity is reset under a running tree.
+
+### Phase-8 parity list for States (owner request)
+
+What GAS and the other cores got to be used from the editor, and so what States needs before the owner can call it done. All of it reuses the same machinery.
+
+| # | What GAS and the cores have | For States | Status |
+|---|---|---|---|
+| 1 | A Godot node whose `#[func]` members are one core call each (`gas_godot` facade, `rpg_godot` nodes) | `crates/states_godot`: `StateTreeRunner` with start, stop, post, active path, elapsed | NOT_RUN |
+| 2 | Signals graphs listen to | state changed, finished, task failed, unhandled event | NOT_RUN |
+| 3 | The catalog lists them, the palette places them, a compiled graph calls them | the same, through project catalog sync | NOT_RUN |
+| 4 | Content authored in the document (`Held::Dialogue`, tables), with a panel, undo and diagnostics | `Held::StateTree` beside dialogue, its panel and Explorer entry | NOT_RUN |
+| 5 | The compiler writes Rust for that content (`compiler::content`, `dialogues`, `gas`) | a tree emitter that writes a `Tree` implementation | NOT_RUN |
+| 6 | The generated library links the cores (`compiler::link`, `build.rs` `CORES`, `approved_cores.lock`) | `states_core` and `states_godot` added, lock regenerated | NOT_RUN |
+| 7 | A browser of declarations (`GAS_Core Browser…`) | trees listed where they are authored; a browser only if a task needs it | NOT_RUN |
+| 8 | `examples/action_sample` runs every member; export gate and editor trial on the PC | the four scenarios of ADR §8 | NOT_RUN |

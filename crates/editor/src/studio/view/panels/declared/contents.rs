@@ -32,6 +32,7 @@ impl Studio {
             Held::Table(table) => self.table_form(symbols, content, table),
             Held::Timeline(timeline) => self.timeline_form(symbols, content, timeline),
             Held::Dialogue(_) => self.dialogue_form(content),
+            Held::StateTree(_) => self.tree_form(content),
         })
     }
 
@@ -42,6 +43,22 @@ impl Studio {
             row![action("Open panel", Some(Message::Dock(DockTab::Dialogue)))].spacing(6),
             muted(
                 "Its beats are in the panel below the graph. The compiler writes it as a state machine of the dialogue core."
+            ),
+        ];
+        self.finish(form, content.id)
+    }
+
+    fn tree_form<'a>(&'a self, content: &'a Content) -> Element<'a, Message> {
+        let form = column![
+            section("⌄  State tree"),
+            self.name_field(),
+            row![action(
+                "Open panel",
+                Some(Message::Dock(DockTab::StateTree))
+            )]
+            .spacing(6),
+            muted(
+                "Its states are in the panel below the graph. The compiler writes it as Rust of the state tree runtime; a StateTreeRunner node runs it by this name."
             ),
         ];
         self.finish(form, content.id)

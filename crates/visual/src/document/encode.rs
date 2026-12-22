@@ -6,6 +6,7 @@ mod dialogue;
 mod exports;
 mod interfaces;
 mod remote;
+mod state_tree;
 
 pub(super) use remote::{CALLERS, TRANSFERS};
 

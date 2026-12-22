@@ -3,12 +3,14 @@
 
 #![forbid(unsafe_code)]
 
+mod act;
 mod bag;
 mod content;
 mod gear;
 mod journal;
 mod talk;
 
+pub use act::perform;
 pub use bag::ItemBag;
 pub use content::{Content, InstallError, Talk, forget_game, install_game};
 pub use journal::QuestJournal;

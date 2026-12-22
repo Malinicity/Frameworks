@@ -1,0 +1,175 @@
+//! The game tasks of the active states: what the game was told and said.
+
+use super::{Failed, StateId};
+use crate::MAX_TASKS;
+use crate::level::Status;
+use snapshot::{Reader, SnapshotError, Writer};
+
+/// Bytes one open task takes in a record.
+pub(super) const BYTES: usize = 2 + 1 + 2 + 1;
+/// The name of a task the tree asked another system to do: none.
+const DUTY: u16 = u16::MAX;
+
+#[derive(Clone, Copy, Debug)]
+struct Open {
+    state: StateId,
+    task: u8,
+    name: u16,
+    result: Option<bool>,
+    told: bool,
+}
+
+impl Open {
+    fn said(&self) -> (StateId, u8, Option<u16>) {
+        let name = (self.name != DUTY).then_some(self.name);
+        (self.state, self.task, name)
+    }
+}
+
+/// The pending game tasks of one instance.
+#[derive(Clone, Debug, Default)]
+pub struct Board {
+    open: [Option<Open>; MAX_TASKS],
+}
+
+impl Board {
+    /// A task of a state being entered that the host does; see `TreeCode::duty`.
+    pub fn open_duty(&mut self, state: StateId, task: u8) {
+        self.open(state, task, DUTY);
+    }
+
+    /// How what was asked for this task went. False when it was not waiting.
+    pub fn complete_duty(&mut self, state: StateId, task: u8, ok: bool) -> bool {
+        let mut open = self.open.iter_mut().flatten();
+        let found = open.find(|open| {
+            open.name == DUTY && open.state == state && open.task == task && open.result.is_none()
+        });
+        match found {
+            Some(open) => {
+                open.result = Some(ok);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// A game task of a state being entered, by its place and name.
+    pub fn open(&mut self, state: StateId, task: u8, name: u16) {
+        let free = self.open.iter_mut().find(|slot| slot.is_none());
+        if let Some(slot) = free {
+            *slot = Some(Open {
+                state,
+                task,
+                name,
+                result: None,
+                told: false,
+            });
+        }
+    }
+
+    pub(super) fn close(&mut self, state: StateId) {
+        for slot in &mut self.open {
+            if slot.is_some_and(|open| open.state == state) {
+                *slot = None;
+            }
+        }
+    }
+
+    /// Where the task at this place of a state stands.
+    pub fn status(&self, state: StateId, task: u8) -> Status<Failed> {
+        let mut open = self.open.iter().flatten();
+        match open.find(|open| open.state == state && open.task == task) {
+            Some(Open {
+                result: Some(true), ..
+            }) => Status::Succeeded,
+            Some(Open {
+                result: Some(false),
+                ..
+            }) => Status::Failed(Failed { state, task }),
+            _ => Status::Running,
+        }
+    }
+
+    /// How the game says the tasks of this name went. False when none of them
+    /// was waiting.
+    pub fn complete(&mut self, name: u16, ok: bool) -> bool {
+        let mut waiting = false;
+        for open in self.open.iter_mut().flatten() {
+            if open.name == name && name != DUTY && open.result.is_none() {
+                open.result = Some(ok);
+                waiting = true;
+            }
+        }
+        waiting
+    }
+
+    /// The tasks the game has not been told of yet, told by reading them: the
+    /// state, the place in it, and the name of a game task.
+    pub fn news(&mut self) -> impl Iterator<Item = (StateId, u8, Option<u16>)> + '_ {
+        self.open.iter_mut().flatten().filter_map(|open| {
+            let new = !open.told;
+            open.told = true;
+            new.then(|| open.said())
+        })
+    }
+
+    /// The tasks still waiting for an answer.
+    pub fn pending(&self) -> impl Iterator<Item = (StateId, u8, Option<u16>)> + '_ {
+        let waiting = self
+            .open
+            .iter()
+            .flatten()
+            .filter(|open| open.result.is_none());
+        waiting.map(Open::said)
+    }
+
+    pub(super) fn write(&self, out: &mut Writer) {
+        let open = self.open.iter().flatten();
+        out.u8(open.fold(0, |count: u8, _| count.saturating_add(1)));
+        for open in self.open.iter().flatten() {
+            out.u16(open.state.0);
+            out.u8(open.task);
+            out.u16(open.name);
+            out.u8(match open.result {
+                None => 0,
+                Some(true) => 1,
+                Some(false) => 2,
+            });
+        }
+    }
+
+    /// What was open, already told: a restore repeats nothing.
+    pub(super) fn read(
+        from: &mut Reader<'_>,
+        states: usize,
+        names: usize,
+    ) -> Result<Self, SnapshotError> {
+        let count = usize::from(from.u8()?);
+        if count > MAX_TASKS {
+            return Err(SnapshotError::Invalid);
+        }
+        let mut board = Self::default();
+        for slot in board.open.iter_mut().take(count) {
+            let state = StateId(from.u16()?);
+            let task = from.u8()?;
+            let name = from.u16()?;
+            let result = match from.u8()? {
+                0 => None,
+                1 => Some(true),
+                2 => Some(false),
+                _ => return Err(SnapshotError::Invalid),
+            };
+            if usize::from(state.0) >= states || name != DUTY && usize::from(name) >= names {
+                return Err(SnapshotError::Invalid);
+            }
+            *slot = Some(Open {
+                state,
+                task,
+                name,
+                result,
+                told: true,
+            });
+        }
+        Ok(board)
+    }
+}

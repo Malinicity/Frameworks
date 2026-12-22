@@ -1,0 +1,21 @@
+[package]
+name = "states_core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = []
+gas = ["dep:gas_core", "dep:dialogue_core"]
+
+[dependencies]
+snapshot = { path = "../snapshot" }
+gas_core = { path = "../gas_core", optional = true }
+dialogue_core = { path = "../dialogue_core", optional = true }
+
+[dev-dependencies]
+allocation-counter = "=0.8.1"
+
+[lints]
+workspace = true

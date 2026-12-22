@@ -20,6 +20,7 @@ mod removal;
 mod replicated;
 mod room;
 mod schedule;
+mod scope;
 mod stack_index;
 mod stacking;
 mod targeting;
@@ -40,9 +41,10 @@ pub use entity::{EntitySetup, Limits, SetSetup, SpawnError};
 pub use hooks::EffectHooks;
 pub use notice::{CuePhase, Listener, ListenerId, Notice};
 pub use room::Room;
+pub use scope::{ScopeChange, ScopeHold, ScopeRefusal, ScopeSet, holdable};
 
 use crate::attributes::{AttributeError, Attributes, Mutation};
-use crate::effects::{ActiveEffect, EffectDefinition, EffectQuery, Evaluation, HookId};
+use crate::effects::{ActiveEffect, EffectDefinition, EffectQuery, EffectSpec, Evaluation, HookId};
 use crate::identity::{
     AbilityHandle, ActivationId, DefinitionId, EffectHandle, EntityId, EntitySlots, Sequence,
     TaskId,
@@ -91,6 +93,11 @@ struct Scratch {
     /// The lists of granted tags of effects that left, for effects to come.
     granted: Vec<Vec<TagId>>,
     tags: Vec<Vec<TagId>>,
+    /// The specs of scoped effects that left, for the ones to come.
+    specs: Vec<Rc<EffectSpec>>,
+    spec_lists: Vec<Vec<Rc<EffectSpec>>>,
+    actives: Vec<Vec<ActiveEffect>>,
+    deltas: Vec<Vec<(TagId, i64)>>,
 }
 
 /// What a debugging session turns off. Nothing is cleared: turning a switch back

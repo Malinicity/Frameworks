@@ -4,7 +4,7 @@ use super::super::names::canonical;
 use super::super::values::read_typed;
 use super::super::{Dialect, FormatError, Problem};
 use super::lines::{Line, Lines};
-use super::{admit, classes, contents, dialogue, interfaces, natives, reserve};
+use super::{admit, classes, contents, dialogue, interfaces, natives, reserve, state_tree};
 use crate::document::GraphId;
 use crate::graph::SymbolId;
 use crate::semantic::{
@@ -56,6 +56,7 @@ pub(super) fn declaration(
         "table" if dialect.engine() => contents::table(head, lines, symbols, dialect),
         "timeline" if dialect.engine() => contents::timeline(head, lines, symbols),
         "dialogue" if dialect.engine() => dialogue::dialogue(head, lines, symbols),
+        "statetree" if dialect.states() => state_tree::state_tree(head, lines, symbols),
         "native" if dialect.engine() => natives::native(head, lines, symbols, dialect),
         _ => Err(head.fail(Problem::UnknownRecord)),
     }

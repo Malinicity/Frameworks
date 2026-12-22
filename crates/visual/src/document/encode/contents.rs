@@ -26,6 +26,11 @@ impl Writer {
                 self.word(" ").text(&content.name);
                 self.dialogue(held);
             }
+            Held::StateTree(held) => {
+                self.word("statetree ").number(content.id.number());
+                self.word(" ").text(&content.name);
+                self.state_tree(held);
+            }
         }
     }
 

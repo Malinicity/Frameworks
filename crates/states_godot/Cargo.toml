@@ -1,0 +1,21 @@
+[package]
+name = "states_godot"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# An `rlib` only: the game's own library registers this node beside the ones of
+# `gas_godot`, so a game has one native library and one world.
+
+[dependencies]
+dialogue_core = { path = "../dialogue_core" }
+gas_core = { path = "../gas_core" }
+gas_godot = { path = "../gas_godot" }
+rpg_godot = { path = "../rpg_godot" }
+states_core = { path = "../states_core", features = ["gas"] }
+godot.workspace = true
+
+[lints]
+workspace = true

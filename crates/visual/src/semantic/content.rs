@@ -6,14 +6,20 @@
 mod dialogue;
 mod sheet;
 mod timeline;
+mod tree;
 
 pub use dialogue::{
     ACTS, Act, Answer, Beat, CHECKS, Check, Dialogue, Field, MAX_ASKED, MAX_BEATS, MAX_LINE,
-    MAX_OFFERS, MAX_QUEUED_ACTIONS, Offer, Part, Then,
+    MAX_OFFERS, MAX_QUEUED_ACTIONS, Offer, Part, STATES, Then,
 };
 pub use sheet::{CellError, CellFault};
 pub use timeline::{
     Clock, Curve, Key, Lanes, MAX_KEYS, MAX_LANES, MAX_TRACKS, Timeline, Track, TrackSort,
+};
+pub use tree::{
+    ActPart, AskPart, MAX_PATH_TASKS, MAX_STATE_RULES, MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES,
+    MAX_TREE_DEPTH, PRIORITIES, RulePriority, StateTree, TreeField, TreeRule, TreeState, TreeTask,
+    TreeWhen, WHENS,
 };
 
 use crate::graph::{DataType, Literal, SymbolId};
@@ -34,6 +40,7 @@ pub enum Held {
     Table(Table),
     Timeline(Timeline),
     Dialogue(Dialogue),
+    StateTree(StateTree),
 }
 
 /// Rows of one structure, each found by its name.
@@ -81,6 +88,15 @@ pub enum ContentError {
     ActionLimit,
     /// A trade shares its run with another action, or is not followed by a line or the end.
     TradeAlone,
+    TooManyStates,
+    StateName,
+    RepeatedState,
+    /// A state is not under one of the ones before it.
+    StateOrder,
+    StateDepth,
+    StateTasks,
+    StateRule,
+    StateTag,
 }
 
 impl ContentError {
@@ -110,6 +126,20 @@ impl ContentError {
             Self::ActionLimit => "Actions that follow each other without a stop are at most 64.",
             Self::TradeAlone => {
                 "A trade is the only action of its run, and a line or the end follows it."
+            }
+            Self::TooManyStates => "A state tree holds at most 128 states.",
+            Self::StateName => "A state name has 1–64 characters, without control characters.",
+            Self::RepeatedState => "Another state of the tree already has that name.",
+            Self::StateOrder => "Every state but the first is under one written before it.",
+            Self::StateDepth => "A tree is at most 8 levels deep.",
+            Self::StateTasks => {
+                "A state holds at most 8 tasks, named or of zero or more seconds, and a path 16."
+            }
+            Self::StateRule => {
+                "A state holds at most 16 rules, each to a state, after zero or more seconds or on a named event."
+            }
+            Self::StateTag => {
+                "A tag is words that start with a capital, joined by dots, such as State.Stunned."
             }
         }
     }
@@ -149,21 +179,28 @@ impl Content {
     pub const fn table(&self) -> Option<&Table> {
         match &self.what {
             Held::Table(table) => Some(table),
-            Held::Timeline(_) | Held::Dialogue(_) => None,
+            Held::Timeline(_) | Held::Dialogue(_) | Held::StateTree(_) => None,
         }
     }
 
     pub const fn dialogue(&self) -> Option<&Dialogue> {
         match &self.what {
             Held::Dialogue(dialogue) => Some(dialogue),
-            Held::Table(_) | Held::Timeline(_) => None,
+            Held::Table(_) | Held::Timeline(_) | Held::StateTree(_) => None,
+        }
+    }
+
+    pub const fn state_tree(&self) -> Option<&StateTree> {
+        match &self.what {
+            Held::StateTree(tree) => Some(tree),
+            Held::Table(_) | Held::Timeline(_) | Held::Dialogue(_) => None,
         }
     }
 
     pub const fn timeline(&self) -> Option<&Timeline> {
         match &self.what {
             Held::Timeline(timeline) => Some(timeline),
-            Held::Table(_) | Held::Dialogue(_) => None,
+            Held::Table(_) | Held::Dialogue(_) | Held::StateTree(_) => None,
         }
     }
 
@@ -172,13 +209,16 @@ impl Content {
         match &self.what {
             Held::Table(table) => Some(table.of),
             Held::Timeline(timeline) => Some(timeline.owner),
-            Held::Dialogue(_) => None,
+            Held::Dialogue(_) | Held::StateTree(_) => None,
         }
     }
 
-    /// Whether it names this declaration: its structure or class, or a dialogue it calls.
+    /// Whether it names this declaration: its structure or class, or a dialogue
+    /// it calls or runs.
     pub fn mentions(&self, symbol: SymbolId) -> bool {
-        self.refers() == Some(symbol) || self.dialogue().is_some_and(|held| held.calls(symbol))
+        self.refers() == Some(symbol)
+            || self.dialogue().is_some_and(|held| held.calls(symbol))
+            || self.state_tree().is_some_and(|held| held.talks(symbol))
     }
 
     /// The class it belongs to.
@@ -194,7 +234,7 @@ impl Content {
     pub fn values_mut(&mut self) -> impl Iterator<Item = &mut Literal> {
         let rows = match &mut self.what {
             Held::Table(table) => table.rows.as_mut_slice(),
-            Held::Timeline(_) | Held::Dialogue(_) => &mut [],
+            Held::Timeline(_) | Held::Dialogue(_) | Held::StateTree(_) => &mut [],
         };
         rows.iter_mut().map(|row| &mut row.value)
     }
@@ -222,6 +262,7 @@ impl Content {
             Held::Table(table) => table.of = symbol(table.of),
             Held::Timeline(timeline) => timeline.owner = symbol(timeline.owner),
             Held::Dialogue(dialogue) => dialogue.renamed(symbol),
+            Held::StateTree(tree) => tree.renamed(symbol),
         }
         for value in self.values_mut() {
             *value = value.renamed(symbol);
@@ -233,6 +274,7 @@ impl Content {
             Held::Table(table) => table.admit(),
             Held::Timeline(timeline) => timeline.admit(),
             Held::Dialogue(dialogue) => dialogue.admit(),
+            Held::StateTree(tree) => tree.admit(),
         }
     }
 }

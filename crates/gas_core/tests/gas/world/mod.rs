@@ -7,4 +7,5 @@ pub mod fixture;
 mod hooks;
 mod queries;
 mod requirements;
+mod scope;
 mod stacking;

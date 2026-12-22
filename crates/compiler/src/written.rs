@@ -5,6 +5,7 @@ use crate::gas::gas;
 use crate::host::{Parts, host};
 use crate::items::items;
 use crate::quests::quests;
+use crate::states::{states, tied};
 use visual::graph::SymbolId;
 use visual::semantic::{Held, Symbols};
 
@@ -39,6 +40,9 @@ pub(crate) struct Sections {
     items: Option<String>,
     quests: Option<String>,
     host: Option<String>,
+    states: Option<String>,
+    /// Whether the trees reach the other systems of the game.
+    tied: bool,
     /// Whether there are rows only the rules take in.
     ruled: bool,
     /// Whether there are rows only the whole content of the cores takes in.
@@ -63,8 +67,8 @@ fn declares(symbols: &Symbols, kinds: &[&str]) -> bool {
 /// What the library of a game installs when the engine loads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Install {
-    /// The rules of the game and their one world.
-    Gas,
+    /// The one world, with the rules of the game when it declares them.
+    Gas { rules: bool },
     /// The content of the cores too; `gas` tells whether the document declares rules.
     Rpg { gas: bool },
 }
@@ -81,6 +85,8 @@ pub(crate) fn sections(symbols: &Symbols) -> Result<Sections, Wrong> {
     Ok(Sections {
         dialogues,
         gas: gas(symbols)?,
+        states: states(symbols)?,
+        tied: tied(symbols),
         items,
         quests,
         host,
@@ -98,6 +104,7 @@ impl Sections {
             &self.items,
             &self.quests,
             &self.host,
+            &self.states,
         ]
         .into_iter()
         .flatten()
@@ -114,7 +121,8 @@ impl Sections {
     pub(crate) fn install(&self) -> Result<Option<Install>, &'static str> {
         let gas = self.gas.is_some();
         let host = self.host.is_some();
-        if !host && (self.dialogues.is_some() || self.items.is_some() || self.quests.is_some()) {
+        let content = self.dialogues.is_some() || self.items.is_some() || self.quests.is_some();
+        if !host && (content || self.tied) {
             return Err(
                 "Incomplete game content. This host requires Item, Bag and Quest. Use Write Content for source only.",
             );
@@ -124,8 +132,13 @@ impl Sections {
         }
         Ok(match host {
             true => Some(Install::Rpg { gas }),
-            false => gas.then_some(Install::Gas),
+            false => (gas || self.trees()).then_some(Install::Gas { rules: gas }),
         })
+    }
+
+    /// Whether the game has state trees to install.
+    pub(crate) fn trees(&self) -> bool {
+        self.states.is_some()
     }
 }
 

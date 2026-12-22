@@ -50,6 +50,7 @@ impl Studio {
             (DockTab::Timeline, "Timeline", Icon::Layers),
             (DockTab::Table, "Data Table", Icon::Grid),
             (DockTab::Dialogue, "Dialogue", Icon::Book),
+            (DockTab::StateTree, "State Tree", Icon::Graph),
             (DockTab::Output, "Output", Icon::File),
         ] {
             tabs = tabs.push(icon_action(
@@ -161,6 +162,7 @@ impl Studio {
             DockTab::Timeline => self.timeline_view(),
             DockTab::Table => self.table_view(),
             DockTab::Dialogue => self.dialogue_view(),
+            DockTab::StateTree => self.state_tree_view(),
         };
         container(column![
             container(tabs)
@@ -171,11 +173,13 @@ impl Studio {
             container(content).height(Fill).width(Fill),
         ])
         .width(Fill)
-        .height(if self.dock == DockTab::Dialogue {
-            DIALOGUE_HEIGHT
-        } else {
-            BOTTOM_HEIGHT
-        })
+        .height(
+            if matches!(self.dock, DockTab::Dialogue | DockTab::StateTree) {
+                DIALOGUE_HEIGHT
+            } else {
+                BOTTOM_HEIGHT
+            },
+        )
         .style(|_| theme::surface(theme::colors().dock))
         .into()
     }

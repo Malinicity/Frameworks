@@ -85,7 +85,9 @@ fn choice(part: Part, label: &'static str, value: &str, choices: &'static [&'sta
     }
 }
 
-fn whole<T: std::str::FromStr>(text: &str) -> Result<T, &'static str> {
+pub(in crate::semantic::content) fn whole<T: std::str::FromStr>(
+    text: &str,
+) -> Result<T, &'static str> {
     text.trim().parse().map_err(|_| NUMBER)
 }
 
@@ -411,13 +413,17 @@ fn said(text: &Option<Box<str>>) -> &str {
 }
 
 #[derive(Clone, Copy)]
-enum Slot {
+pub(in crate::semantic::content) enum Slot {
     Word,
     Key,
     Value,
 }
 
-fn change(check: Check, slot: Slot, text: &str) -> Result<Check, &'static str> {
+pub(in crate::semantic::content) fn change(
+    check: Check,
+    slot: Slot,
+    text: &str,
+) -> Result<Check, &'static str> {
     let (key, value) = check.pair();
     let (word, key, value) = match slot {
         Slot::Word => (text, key, value),

@@ -10,6 +10,7 @@ mod lines;
 mod natives;
 mod remote;
 mod settings;
+mod state_tree;
 mod symbols;
 
 pub(in crate::document) use lines::{Line, Lines};
@@ -71,7 +72,7 @@ pub(super) fn parse(text: &str) -> Result<DocumentData, FormatError> {
         match line.word()? {
             word @ ("variable" | "function" | "struct" | "enum" | "signal" | "class" | "start"
             | "implements" | "import" | "macro" | "native" | "table" | "timeline"
-            | "dialogue")
+            | "dialogue" | "statetree")
                 if dialect.semantic() && graphs.is_empty() =>
             {
                 symbols::declaration(word, line, &mut lines, &mut declared, dialect)?;

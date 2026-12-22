@@ -12,6 +12,8 @@ rpg_godot = { path = \"cores/rpg_godot\" }
 dialogue_core = { path = \"cores/dialogue_core\", features = [\"quest\"] }
 inventory_core = { path = \"cores/inventory_core\", features = [\"gas\"] }
 quest_core = { path = \"cores/quest_core\", features = [\"inventory\"] }
+states_core = { path = \"cores/states_core\", features = [\"gas\"] }
+states_godot = { path = \"cores/states_godot\" }
 ";
 
 pub(crate) fn files() -> Vec<SourceFile> {

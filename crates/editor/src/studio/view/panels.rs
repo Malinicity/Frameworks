@@ -13,6 +13,7 @@ mod offer;
 mod output;
 mod palette;
 mod search;
+mod state_tree;
 mod table;
 mod timeline;
 

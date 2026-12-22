@@ -8,11 +8,13 @@ mod strip;
 mod talk;
 #[cfg(test)]
 mod tests;
+mod tree;
 
 pub use rows::{Msg as RowMsg, Part as RowPart};
 pub use sheet::{Sheet, read};
 pub use strip::{Bend, Move, Msg as TimeMsg, Part as TimePart, State as Strip, lane, moved};
 pub use talk::{BEATS_ID, Msg as TalkMsg, State as Talk};
+pub use tree::{Msg as TreeMsg, State as Tree};
 
 use super::{DockTab, Message, Studio};
 use iced::Task;
@@ -27,6 +29,7 @@ pub enum Msg {
     Rows(RowMsg),
     Time(TimeMsg),
     Talk(TalkMsg),
+    Tree(TreeMsg),
 }
 
 #[derive(Default)]
@@ -36,6 +39,7 @@ pub struct State {
     pub rows: rows::State,
     pub strip: Strip,
     pub talk: Talk,
+    pub tree: Tree,
 }
 
 impl State {
@@ -44,6 +48,7 @@ impl State {
         self.rows.typed = None;
         self.strip.forget_typed();
         self.talk.typed = None;
+        self.tree.typed = None;
     }
 }
 
@@ -68,6 +73,7 @@ impl Studio {
             Msg::Rows(message) => self.row_message(message),
             Msg::Time(message) => self.time_message(message),
             Msg::Talk(message) => self.talk_message(message),
+            Msg::Tree(message) => self.tree_message(message),
         }
         Task::none()
     }
@@ -102,8 +108,14 @@ impl Studio {
             Held::Table(_) => DockTab::Table,
             Held::Timeline(_) => DockTab::Timeline,
             Held::Dialogue(_) => DockTab::Dialogue,
+            Held::StateTree(_) => DockTab::StateTree,
         });
         if self.contents.of == of {
+            // Undo can take the chosen state away.
+            let states = content.and_then(Content::state_tree);
+            if states.is_some_and(|tree| self.contents.tree.open >= tree.states.len()) {
+                self.contents.tree.open = 0;
+            }
             return;
         }
         self.contents = State {

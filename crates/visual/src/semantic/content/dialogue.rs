@@ -4,7 +4,8 @@
 mod act;
 mod edit;
 
-pub use edit::{ACTS, Answer, CHECKS, Field, Part};
+pub use edit::{ACTS, Answer, CHECKS, Field, Part, STATES};
+pub(super) use edit::{Slot, change, whole};
 
 use super::ContentError;
 use crate::graph::SymbolId;
@@ -72,12 +73,22 @@ pub struct Offer {
 
 /// What a condition reads. The numbers are the ones the game gives its items,
 /// quests and attributes.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Check {
+    #[default]
     Always,
-    Item { key: u32, at_least: u32 },
-    Quest { key: u32, state: u8 },
-    Attribute { key: u32, at_least: u32 },
+    Item {
+        key: u32,
+        at_least: u32,
+    },
+    Quest {
+        key: u32,
+        state: u8,
+    },
+    Attribute {
+        key: u32,
+        at_least: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -227,7 +238,7 @@ impl Beat {
 }
 
 impl Act {
-    const fn admit(self) -> bool {
+    pub(super) const fn admit(self) -> bool {
         match self {
             Self::GiveItem { count, .. } | Self::TakeItem { count, .. } => count > 0,
             Self::Trade { count, units, .. } => count > 0 && units > 0,

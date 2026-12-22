@@ -7,14 +7,16 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// In the order a manifest may depend on the ones before it.
-const CORES: [&str; 7] = [
+const CORES: [&str; 9] = [
     "gas_core",
     "snapshot",
     "inventory_core",
     "quest_core",
     "dialogue_core",
+    "states_core",
     "gas_godot",
     "rpg_godot",
+    "states_godot",
 ];
 
 type Outcome<T> = Result<T, Box<dyn std::error::Error>>;

@@ -4,6 +4,8 @@
 mod costs;
 #[path = "allocations/nested.rs"]
 mod nested;
+#[path = "allocations/scope.rs"]
+mod scope;
 
 use allocation_counter::measure;
 use gas_core::attributes::{

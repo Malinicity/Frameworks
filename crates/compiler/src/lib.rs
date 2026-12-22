@@ -33,6 +33,7 @@ mod quests;
 mod readable;
 mod refusal;
 mod rows;
+mod states;
 mod structure;
 mod tools;
 // The documents the behaviour tests build, for tests of what is private here.
@@ -93,8 +94,12 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
     match done {
         Ok(mut generated) => {
             generated.warnings.splice(0..0, told.iter().cloned());
-            let mut provider: Option<(visual::document::DocumentId, String, written::Install)> =
-                None;
+            let mut provider: Option<(
+                visual::document::DocumentId,
+                String,
+                written::Install,
+                bool,
+            )> = None;
             for document in input.documents() {
                 let wrote = written::sections(document.symbols())
                     .and_then(|sections| Ok((sections.install()?, sections)));
@@ -126,10 +131,10 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
                     .and([Origin::glue(*first, "other provider")]);
                     return Err(second.into());
                 }
-                provider = Some((document.id(), text, install));
+                provider = Some((document.id(), text, install, sections.trees()));
             }
-            if let Some((_, text, install)) = provider {
-                link::apply(&mut generated, &text, install);
+            if let Some((_, text, install, trees)) = provider {
+                link::apply(&mut generated, &text, install, trees);
             }
             Ok(generated)
         }

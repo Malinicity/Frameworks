@@ -6,7 +6,8 @@
 #![forbid(unsafe_code)]
 
 const MAGIC: [u8; 4] = *b"FWSN";
-const HEADER: usize = 4 + 4 + 2 + 4 + 4;
+/// Bytes before the body of a record.
+pub const HEADER: usize = 4 + 4 + 2 + 4 + 4;
 
 /// Why a snapshot was refused.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -69,7 +69,7 @@ impl Writer {
         }
     }
 
-    fn check(&mut self, check: Check) -> &mut Self {
+    pub(super) fn check(&mut self, check: Check) -> &mut Self {
         self.word(check.word());
         if check != Check::Always {
             let (key, value) = check.pair();
@@ -78,7 +78,7 @@ impl Writer {
         self
     }
 
-    fn act(&mut self, act: Act) -> &mut Self {
+    pub(super) fn act(&mut self, act: Act) -> &mut Self {
         self.word(act.word()).word(" ").number(act.key());
         if let Some(count) = act.count() {
             self.word(" ").number(count);

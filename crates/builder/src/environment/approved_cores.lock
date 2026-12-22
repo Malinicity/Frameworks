@@ -32,6 +32,8 @@ dependencies = [
  "inventory_core",
  "quest_core",
  "rpg_godot",
+ "states_core",
+ "states_godot",
 ]
 
 [[package]]
@@ -246,6 +248,27 @@ dependencies = [
 [[package]]
 name = "snapshot"
 version = "0.1.0"
+
+[[package]]
+name = "states_core"
+version = "0.1.0"
+dependencies = [
+ "dialogue_core",
+ "gas_core",
+ "snapshot",
+]
+
+[[package]]
+name = "states_godot"
+version = "0.1.0"
+dependencies = [
+ "dialogue_core",
+ "gas_core",
+ "gas_godot",
+ "godot",
+ "rpg_godot",
+ "states_core",
+]
 
 [[package]]
 name = "unicode-ident"

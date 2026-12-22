@@ -12,9 +12,11 @@ use crate::semantic::{Act, Beat, ClassSort, Dispatch, Held, Purity, Receiver, Sc
 /// collections, schema 7 addresses the object whose member a node uses, and
 /// schema 8 states floats as `f64`, schema 9 says which nodes only a Debug
 /// build runs, and schema 10 which members are not to be used any more, and
-/// schema 11 the dialogue act that trades two items in one exchange.
+/// schema 11 the dialogue act that trades two items in one exchange, and
+/// schema 12 state trees.
 /// Content is written in the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 11;
+pub const SCHEMA_VERSION: u32 = 12;
+pub(super) const STATES_SCHEMA: u32 = 12;
 pub(super) const TRADE_SCHEMA: u32 = 11;
 const DEPRECATION_SCHEMA: u32 = 10;
 const DEVELOPMENT_SCHEMA: u32 = 9;
@@ -47,6 +49,11 @@ impl Dialect {
     /// Whether documents name the types, classes and members of the engine.
     pub(super) const fn engine(self) -> bool {
         self.0 >= CURRENT_SCHEMA
+    }
+
+    /// Whether content may be a state tree.
+    pub(super) const fn states(self) -> bool {
+        self.0 >= STATES_SCHEMA
     }
 
     /// Whether a node may say that only a Debug build runs it.
@@ -90,7 +97,9 @@ impl Dialect {
 impl DocumentData {
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if self.uses_trade() {
+        if self.uses_states() {
+            STATES_SCHEMA
+        } else if self.uses_trade() {
             TRADE_SCHEMA
         } else if self.marks_deprecated() {
             DEPRECATION_SCHEMA
@@ -194,6 +203,12 @@ impl DocumentData {
                         || values.any(|held| held.has_type(&newer))
                 })
             })
+    }
+
+    /// Whether the document holds a state tree.
+    pub(super) fn uses_states(&self) -> bool {
+        let mut contents = self.symbols.contents.iter();
+        contents.any(|held| matches!(held.what, Held::StateTree(_)))
     }
 
     /// Whether a dialogue trades two items in one act.

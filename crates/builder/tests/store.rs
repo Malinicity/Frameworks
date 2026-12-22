@@ -363,6 +363,78 @@ fn sample_of(kept: Option<&[&str]>) -> Made<Generated> {
     Ok(generated)
 }
 
+/// The sample game with a state tree: its crate links the state runtime.
+fn with_tree() -> Made<Generated> {
+    use visual::semantic::{
+        Act, Check, Content, Held, RulePriority, StateTree, TreeRule, TreeTask, TreeWhen,
+    };
+    let mut data =
+        visual::document::decode(include_str!("../../../examples/action_sample/smith.fwdoc"))
+            .map_err(|_| "the sample document does not decode")?;
+    let smith = data
+        .symbols
+        .contents
+        .iter()
+        .find(|held| held.dialogue().is_some())
+        .map(|held| held.id)
+        .ok_or("the sample has no dialogue")?;
+    let mut tree = StateTree::new();
+    let off = tree.add_child(0).ok_or("no state")?;
+    let on = tree.add_child(0).ok_or("no state")?;
+    if let Some(state) = tree.states.get_mut(off) {
+        state.rules.push(TreeRule {
+            when: TreeWhen::Event("Pull".into()),
+            to: u16::try_from(on)?,
+            priority: RulePriority::High,
+        });
+    }
+    if let Some(state) = tree.states.get_mut(on) {
+        state.requires = "Has.Key".into();
+        state.tags.push("State.Open".into());
+        state.tasks.push(TreeTask::Game("Light".into()));
+        state.asks = Check::Item {
+            key: 0,
+            at_least: 1,
+        };
+        state
+            .tasks
+            .push(TreeTask::Do(Act::TakeItem { key: 0, count: 1 }));
+        state.tasks.push(TreeTask::Talk(Some(smith)));
+        state.rules.push(TreeRule {
+            when: TreeWhen::Succeeded,
+            to: u16::try_from(off)?,
+            priority: RulePriority::Normal,
+        });
+    }
+    data.symbols.contents.push(Content {
+        id: visual::graph::SymbolId::new(data.next_symbol),
+        name: "Lever".into(),
+        what: Held::StateTree(tree),
+    });
+    data.next_symbol += 1;
+    let authoring = visual::authoring::Authoring::restore(&data)
+        .map_err(|_| "the document does not restore")?;
+    Ok(compiler::compile(&compiler::Input::capture(
+        &authoring,
+        |_| None,
+    )?)?)
+}
+
+#[test]
+fn a_game_with_a_state_tree_builds_with_the_state_runtime() -> Outcome {
+    let (_turn, root) = emptied()?;
+    let store = Store::open(&root)?;
+    let game = with_tree()?;
+    let content = game
+        .files
+        .iter()
+        .find(|file| file.path == "src/content.rs")
+        .ok_or("no content")?;
+    assert!(content.text.contains("states_godot::install(TREES);"));
+    build(&store, &game)?;
+    Ok(())
+}
+
 /// A store keeps building whichever a document turns into: a general program, one
 /// with only the rules or one with all the cores, and what was built is not disturbed.
 #[test]

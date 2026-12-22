@@ -68,7 +68,7 @@ impl Studio {
     ) -> bool {
         self.alter(status, |held| match held {
             Held::Dialogue(held) => change(held.beats.get_mut(at).ok_or(NO_BEAT)?),
-            Held::Table(_) | Held::Timeline(_) => Ok(()),
+            Held::Table(_) | Held::Timeline(_) | Held::StateTree(_) => Ok(()),
         })
     }
 
@@ -80,7 +80,7 @@ impl Studio {
                         .add(kind)
                         .map(|_| ())
                         .ok_or("A dialogue holds at most 512 beats"),
-                    Held::Table(_) | Held::Timeline(_) => Ok(()),
+                    Held::Table(_) | Held::Timeline(_) | Held::StateTree(_) => Ok(()),
                 });
                 if added {
                     self.contents.talk.typed = None;

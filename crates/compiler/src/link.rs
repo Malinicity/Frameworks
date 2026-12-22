@@ -9,17 +9,24 @@ use crate::written::Install;
 
 /// The start of what the library does when the engine loads it: the tags and rules the game
 /// declares, and the one world they make.
-fn setup(gas: bool) -> String {
-    let (declared, library) = if gas {
-        ("let mut declared", "let mut library")
+fn setup(gas: bool, trees: bool) -> String {
+    let declared = if gas || trees {
+        "let mut declared"
     } else {
-        ("let declared", "let library")
+        "let declared"
     };
-    let tags = if gas {
-        "\n    if tags(&mut declared).is_none() {\n        return fault(\"the tags of the game could not be declared\");\n    }"
+    let library = if gas {
+        "let mut library"
     } else {
-        ""
+        "let library"
     };
+    let mut tags = String::new();
+    if gas {
+        tags.push_str("\n    if tags(&mut declared).is_none() {\n        return fault(\"the tags of the game could not be declared\");\n    }");
+    }
+    if trees {
+        tags.push_str("\n    if state_tags(&mut declared).is_none() {\n        return fault(\"the tags of the state trees could not be declared\");\n    }");
+    }
     let declare = if gas {
         "\n    if declare(&mut library, world.table()).is_none() {\n        return fault(\"the rules of the game could not be declared\");\n    }"
     } else {
@@ -33,7 +40,7 @@ pub fn install() {
     ",
         declared,
         " = gas_core::tags::TagDeclarations::default();",
-        tags,
+        &tags,
         "
     let Ok(table) = gas_core::tags::TagTable::build(&declared) else {
         return fault(\"the tags of the game could not be built\");
@@ -63,36 +70,42 @@ fn fault(what: &str) {
 
 /// What the library does with the content when the engine loads it, by what the document
 /// holds: the world alone, or the world and the content of the cores that stand on it.
-fn template(install: Install) -> String {
+fn template(install: Install, trees: bool) -> String {
+    let (register, unregister) = if trees {
+        (
+            "    states_godot::install(TREES);\n",
+            "    states_godot::forget();\n",
+        )
+    } else {
+        ("", "")
+    };
     match install {
-        Install::Gas => [
-            &setup(true),
+        Install::Gas { rules } => [
+            &setup(rules, trees),
             "    if gas_godot::install(world, library).is_err() {
         return fault(\"the game was already installed, or its world is at work\");
     }
-}
-
-pub fn forget() {
-    gas_godot::shutdown();
-}
 ",
+            register,
+            "}\n\npub fn forget() {\n",
+            unregister,
+            "    gas_godot::shutdown();\n}\n",
             FAULT,
         ]
         .concat(),
         Install::Rpg { gas } => [
-            &setup(gas),
+            &setup(gas, trees),
             "    let Some(content) = content(&library, world.table()) else {
         return fault(\"the content of the game could not be built from its rules\");
     };
     if rpg_godot::install_game(world, library, content).is_err() {
         return fault(\"the game was already installed, or its world is at work\");
     }
-}
-
-pub fn forget() {
-    rpg_godot::forget_game();
-}
 ",
+            register,
+            "}\n\npub fn forget() {\n",
+            unregister,
+            "    rpg_godot::forget_game();\n}\n",
             FAULT,
         ]
         .concat(),
@@ -106,10 +119,10 @@ fn replaced(generated: &mut Generated, path: &str, edit: impl Fn(&str) -> String
 }
 
 /// Add the content, what installs it and the cores to a compiled game.
-pub(crate) fn apply(generated: &mut Generated, content: &str, install: Install) {
+pub(crate) fn apply(generated: &mut Generated, content: &str, install: Install, trees: bool) {
     generated.files.push(SourceFile {
         path: String::from("src/content.rs"),
-        text: [content, &template(install)].concat(),
+        text: [content, &template(install, trees)].concat(),
     });
     replaced(generated, "Cargo.toml", |text| {
         text.replacen(

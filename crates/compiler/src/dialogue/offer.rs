@@ -51,7 +51,7 @@ impl File {
                 if offer.shown == Check::Always && offer.usable == Check::Always {
                     return None;
                 }
-                let (shown, usable) = (read(offer.shown), read(offer.usable));
+                let (shown, usable) = (read("cx.view", offer.shown), read("cx.view", offer.usable));
                 Some(
                     [
                         "                    set.set(",

@@ -127,25 +127,29 @@ pub(super) fn state(then: Then, beats: usize) -> String {
     }
 }
 
-pub(super) fn read(check: Check) -> String {
+/// The condition as Rust that asks `reader`.
+pub(crate) fn read(reader: &str, check: Check) -> String {
     match check {
         Check::Always => String::from("true"),
         Check::Item { key, at_least } => [
-            "cx.view.item_count(",
+            reader,
+            ".item_count(",
             &key.to_string(),
             ") >= ",
             &at_least.to_string(),
         ]
         .concat(),
         Check::Quest { key, state } => [
-            "cx.view.quest_state(",
+            reader,
+            ".quest_state(",
             &key.to_string(),
             ") == ",
             &state.to_string(),
         ]
         .concat(),
         Check::Attribute { key, at_least } => [
-            "cx.view.attribute(",
+            reader,
+            ".attribute(",
             &key.to_string(),
             ") >= ",
             &at_least.to_string(),
@@ -155,7 +159,7 @@ pub(super) fn read(check: Check) -> String {
     }
 }
 
-pub(super) fn action(act: Act) -> String {
+pub(crate) fn action(act: Act) -> String {
     let (key, count) = (act.key().to_string(), act.count().map(|n| n.to_string()));
     if let (Act::Trade { .. }, Some(count), Some((give, units))) = (act, &count, act.handed()) {
         return [

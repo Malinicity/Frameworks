@@ -5,7 +5,7 @@ use super::{SEVERAL, Tables, count, field, names};
 
 use crate::rows::{Rows, rows};
 use crate::written::Wrong;
-use visual::semantic::{Act, Beat, Check, Held, Symbols};
+use visual::semantic::{Act, Beat, Check, Held, StateTree, Symbols, TreeTask};
 
 /// The key of each event the game names by row alone, made by the one function
 /// that makes it, so that no row meets the key of a tag.
@@ -64,13 +64,16 @@ pub(super) fn admit(symbols: &Symbols, held: &Tables<'_>) -> Result<(), Wrong> {
         attributes: size(&attributes),
     };
     for content in &symbols.contents {
-        let Held::Dialogue(dialogue) = &content.what else {
-            continue;
-        };
-        for (at, beat) in dialogue.beats.iter().enumerate() {
-            sizes
-                .beat(beat)
-                .map_err(|why| Wrong::beat(why, content.id, at))?;
+        match &content.what {
+            Held::Dialogue(dialogue) => {
+                for (at, beat) in dialogue.beats.iter().enumerate() {
+                    sizes
+                        .beat(beat)
+                        .map_err(|why| Wrong::beat(why, content.id, at))?;
+                }
+            }
+            Held::StateTree(tree) => sizes.tree(tree).map_err(|_| STATE_LACKS)?,
+            Held::Table(_) | Held::Timeline(_) => {}
         }
     }
     Ok(())
@@ -88,7 +91,21 @@ fn within(key: u32, of: usize) -> bool {
     usize::try_from(key).is_ok_and(|key| key < of)
 }
 
+const STATE_LACKS: &str = "A state names something that is not in the tables of the game.";
+
 impl Sizes {
+    fn tree(&self, tree: &StateTree) -> Result<(), &'static str> {
+        for state in &tree.states {
+            self.check(state.asks)?;
+            for task in &state.tasks {
+                if let TreeTask::Do(act) = task {
+                    self.act(*act)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn beat(&self, beat: &Beat) -> Result<(), &'static str> {
         match beat {
             Beat::Do { act, .. } => self.act(*act),

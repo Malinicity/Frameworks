@@ -1,0 +1,12 @@
+   Compiling compiler v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\compiler)
+   Compiling builder v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\builder)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.64s
+     Running tests\store.rs (target\debug\build\builder/15f6c93c8fac3b3e\out\store-15f6c93c8fac3b3e.exe)
+
+running 2 tests
+test a_game_with_a_state_tree_builds_with_the_state_runtime ... ok
+test a_store_switches_between_a_game_with_the_cores_and_one_without_them has been running for over 60 seconds
+test a_store_switches_between_a_game_with_the_cores_and_one_without_them ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 88.66s
+

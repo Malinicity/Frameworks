@@ -14,10 +14,11 @@ impl World {
         stacks: Option<u32>,
     ) -> Result<(), EffectRefusal> {
         let entity = handle.entity();
-        let held = self
-            .effect(handle)
-            .ok_or(EffectRefusal::HandleNotFound)?
-            .stack_count;
+        let active = self.effect(handle).ok_or(EffectRefusal::HandleNotFound)?;
+        if active.scoped {
+            return Err(EffectRefusal::InvalidOperation);
+        }
+        let held = active.stack_count;
         match stacks {
             Some(0) => return Err(EffectRefusal::InvalidValue),
             Some(count) if count < held => return self.restacked(handle, held - count),
@@ -68,6 +69,9 @@ impl World {
 
     fn restacked(&mut self, handle: EffectHandle, count: u32) -> Result<(), EffectRefusal> {
         let entity = handle.entity();
+        if self.effect(handle).is_some_and(|active| active.scoped) {
+            return Err(EffectRefusal::InvalidOperation);
+        }
         let active = self.effect(handle).ok_or(EffectRefusal::HandleNotFound)?;
         let (order, leaving) = (active.order, active.contributions.len());
         let spec = Rc::clone(&active.spec);
