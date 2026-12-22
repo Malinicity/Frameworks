@@ -54,8 +54,8 @@ fn a_renamed_property_is_followed_into_the_scenes_or_nothing_changes() -> Outcom
 
     let mut desk = studio()?;
     desk.build.store = Some(root.join("build"));
-    desk.prefs.project = Some(game.clone());
-    desk.allow_project();
+    desk.choose_project(Some(game.clone()));
+    desk.allow_project()?;
     declare(&mut desk, Act::Create(NewSymbol::Class));
     named(&mut desk, "Hero");
     let hero = desk.declarations.selected().ok_or("no class")?;
@@ -188,6 +188,7 @@ fn without_a_window_the_scenes_change_only_when_the_command_says_so() -> Outcome
         engine: engine.clone(),
         profile: builder::Profile::Debug,
         accept_changes,
+        warrant: None,
     };
     let cancel = Arc::new(AtomicBool::new(false));
     save(&desk)?;

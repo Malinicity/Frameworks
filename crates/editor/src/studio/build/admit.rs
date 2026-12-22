@@ -5,7 +5,8 @@ use super::request::{Destination, Request, Settings};
 use super::timing::Timed;
 use super::worker::{self, Native};
 use super::{Finished, Job, Level, Line, Msg, Progress, Stage, Work};
-use crate::studio::run::{self, project};
+use crate::studio::run::project;
+use crate::studio::trust::SAFE_MODE;
 use crate::studio::{DockTab, Message, Studio};
 use builder::CommitGate;
 use iced::Task;
@@ -26,15 +27,11 @@ impl Studio {
             self.status = crate::studio::resource_tools::UNIMPORTED;
             return Task::none();
         }
-        if native && let Some(project) = self.stranger() {
-            let then = if self.run.waiting() {
-                let shown = self.run.previewing().map(str::to_owned);
-                self.run.give_up();
-                Message::Run(shown.map_or(run::Msg::Start, run::Msg::Preview))
-            } else {
-                Message::Build(Msg::Build)
-            };
-            return self.ask_trust(project, then, None);
+        if native && self.stranger().is_some() {
+            // A run that was waiting is given up, not kept for the grant.
+            self.run.give_up();
+            self.status = SAFE_MODE;
+            return Task::none();
         }
         let Some(work) = self.admit(native) else {
             return Task::none();
@@ -57,7 +54,10 @@ impl Studio {
         let engine = project::engine(self.prefs.engine.as_deref()).map_err(String::from)?;
         let engine = std::path::absolute(engine).map_err(|error| error.to_string())?;
         let state = root.parent().ok_or("There is no state folder to run in")?;
-        let chosen = (self.prefs.engine.clone(), self.prefs.project.clone());
+        let chosen = (
+            self.prefs.engine.clone(),
+            self.project_path().map(std::path::Path::to_path_buf),
+        );
         // A preview asks nothing of the project: not even that it can run.
         if self.run.waiting() && self.run.previewing().is_some() {
             let dir = project::preview_dir(state, self.build.token.saturating_add(1))?;
@@ -69,7 +69,8 @@ impl Studio {
                 chosen,
             });
         }
-        let game = project::game(self.prefs.project.as_deref(), state.join("sandbox"))?;
+        let named = chosen.1.as_ref().map(|path| path.as_os_str().to_owned());
+        let game = project::game_of(named, state.join("sandbox"))?;
         let dir = std::path::absolute(game.dir()).map_err(|error| error.to_string())?;
         let destination = match game {
             game if self.run.waiting() => match game.lacks() {
@@ -176,10 +177,13 @@ impl Studio {
             "Compiling…"
         };
         let cancel = Arc::new(AtomicBool::new(false));
+        // A native build of the project in use asks again where it runs.
+        let warrant = native.as_ref().and_then(|_| self.warrant());
         let work = Work {
             token,
             asked,
             native,
+            warrant,
             cancel: Arc::clone(&cancel),
         };
         self.build.job = Some(Job {

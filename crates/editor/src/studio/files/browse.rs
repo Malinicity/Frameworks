@@ -1,7 +1,8 @@
 //! The integrated file chooser: one folder listing and one file name.
 
 use super::{Action, After, Dialog, NAME_ID};
-use crate::storage::{self, EXTENSION, StoreError};
+use crate::storage::manifest::PROJECT_EXTENSION;
+use crate::storage::{self, EXTENSION, StoreError, creatable};
 use crate::studio::{Message, Studio};
 use iced::Task;
 use iced::widget::operation;
@@ -11,29 +12,6 @@ use std::path::{Path, PathBuf};
 const MAX_ENTRIES: usize = 2_000;
 /// What programs of spreadsheets call the text they export.
 const SHEETS: [&str; 3] = ["csv", "tsv", "txt"];
-const RESERVED: &[char] = &['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
-/// Stems that Windows resolves to devices, whatever extension follows them.
-const DEVICES: &[&str] = &[
-    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
-    "com9", "com¹", "com²", "com³", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8",
-    "lpt9", "lpt¹", "lpt²", "lpt³",
-];
-
-/// Whether the filesystem would create a file with exactly this name.
-fn creatable(name: &str) -> bool {
-    let stem = match name.split_once('.') {
-        Some((stem, _)) => stem,
-        None => name,
-    };
-    !name.is_empty()
-        && !name.contains(RESERVED)
-        && !name.contains(char::is_control)
-        && !name.ends_with(['.', ' '])
-        && !name.starts_with(' ')
-        && !DEVICES
-            .iter()
-            .any(|device| stem.trim_end().eq_ignore_ascii_case(device))
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Purpose {
@@ -42,8 +20,16 @@ pub enum Purpose {
     Compare {
         key: u64,
     },
-    /// The folder of a project, or the name of a new one inside it.
-    Project,
+    /// The file of the project to open.
+    Manifest,
+    /// The folder to open as it is.
+    Folder,
+    /// The engine project to bring in.
+    Import,
+    /// Where a new project is made.
+    Parent,
+    /// The project file that stands for one that was not found.
+    Locate,
     /// A spreadsheet with the rows of this table.
     Rows {
         key: u64,
@@ -59,6 +45,24 @@ pub enum Purpose {
     Content {
         key: u64,
     },
+}
+
+impl Purpose {
+    /// The extensions of the files that are listed and taken. A folder is asked
+    /// for with none.
+    const fn extensions(self) -> &'static [&'static str] {
+        match self {
+            Self::Folder | Self::Import | Self::Parent => &[],
+            Self::Manifest | Self::Locate => &[PROJECT_EXTENSION],
+            Self::Rows { .. } => &SHEETS,
+            Self::Content { .. } => &["rs"],
+            Self::Open
+            | Self::Compare { .. }
+            | Self::Save { .. }
+            | Self::SaveTemplate
+            | Self::InsertTemplate => &[EXTENSION],
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -82,11 +86,17 @@ pub struct Browser {
     line: Option<usize>,
     /// What the error is about, when its message cannot say it.
     told: Option<String>,
+    /// The recent project whose row a located project takes.
+    replacing: Option<PathBuf>,
 }
 
 impl Browser {
     pub const fn purpose(&self) -> Purpose {
         self.purpose
+    }
+
+    pub(super) fn replacing(&self) -> Option<&Path> {
+        self.replacing.as_deref()
     }
 
     pub fn location(&self) -> &str {
@@ -171,29 +181,47 @@ impl Browser {
         }
     }
 
-    /// The path named by the form. Saving adds the document extension.
+    /// The path named by the form. Saving adds the document extension. A project
+    /// is only opened from what is already there, named in full.
     pub(super) fn target(&self) -> Result<PathBuf, StoreError> {
         // The name is used exactly as typed; an unusable one is refused.
         let name = self.name.as_str();
-        if self.purpose == Purpose::Project {
-            return match name {
-                "" => Ok(self.folder.clone()),
-                name if creatable(name) => Ok(self.folder.join(name)),
-                _ => Err(StoreError::InvalidPath),
+        let wanted = self.purpose.extensions();
+        if wanted.is_empty() {
+            let folder = match name {
+                "" => self.folder.clone(),
+                name => self.folder.join(name),
+            };
+            return if folder.is_dir() {
+                Ok(folder)
+            } else {
+                Err(StoreError::NotFound)
             };
         }
-        let sources = matches!(self.purpose, Purpose::Content { .. });
-        let saving =
-            sources || matches!(self.purpose, Purpose::Save { .. } | Purpose::SaveTemplate);
-        let extension = if sources { "rs" } else { EXTENSION };
+        let saving = matches!(
+            self.purpose,
+            Purpose::Content { .. } | Purpose::Save { .. } | Purpose::SaveTemplate
+        );
         if name.trim().is_empty() || (saving && !creatable(name)) {
             return Err(StoreError::InvalidPath);
         }
         let path = self.folder.join(name);
-        let has_extension = path
-            .extension()
-            .is_some_and(|value| value.eq_ignore_ascii_case(extension));
-        if saving && !has_extension {
+        let has_extension = path.extension().is_some_and(|value| {
+            let mut wanted = wanted.iter();
+            wanted.any(|known| value.eq_ignore_ascii_case(known))
+        });
+        if matches!(self.purpose, Purpose::Manifest | Purpose::Locate) {
+            if !has_extension {
+                return Err(StoreError::InvalidPath);
+            }
+            if !path.is_file() {
+                return Err(StoreError::NotFound);
+            }
+        }
+        if saving
+            && !has_extension
+            && let Some(extension) = wanted.first()
+        {
             let mut named = std::ffi::OsString::from(name);
             named.push(".");
             named.push(extension);
@@ -219,11 +247,7 @@ fn list(folder: &Path, purpose: Purpose) -> Result<Listing, StoreError> {
         std::io::ErrorKind::PermissionDenied => StoreError::Denied,
         _ => StoreError::Io,
     })?;
-    let wanted: &[&str] = match purpose {
-        Purpose::Rows { .. } => &SHEETS,
-        Purpose::Content { .. } => &["rs"],
-        _ => &[EXTENSION],
-    };
+    let wanted = purpose.extensions();
     let mut listing = Listing::default();
     for item in read {
         let Ok(item) = item else {
@@ -273,8 +297,20 @@ impl Studio {
                 };
                 (folder, name)
             }
-            Purpose::Open | Purpose::Compare { .. } | Purpose::Project | Purpose::Rows { .. } => {
-                (self.files.folder.clone(), String::new())
+            Purpose::Open
+            | Purpose::Compare { .. }
+            | Purpose::Manifest
+            | Purpose::Folder
+            | Purpose::Import
+            | Purpose::Locate
+            | Purpose::Rows { .. } => (self.files.folder.clone(), String::new()),
+            Purpose::Parent => {
+                let chosen = self.hub.new_parent().map(Path::to_path_buf);
+                let folder = match chosen {
+                    Some(chosen) => chosen,
+                    None => self.files.folder.clone(),
+                };
+                (folder, String::new())
             }
             Purpose::Content { .. } => (self.files.folder.clone(), String::from("content.rs")),
             Purpose::Save { key, .. } => {
@@ -313,6 +349,7 @@ impl Studio {
             error: None,
             line: None,
             told: None,
+            replacing: None,
         }));
         Task::batch([
             self.background(
@@ -321,6 +358,19 @@ impl Studio {
             ),
             operation::focus(NAME_ID),
         ])
+    }
+
+    /// Ask for the file of a project that was not found. With `replacing`, what
+    /// is opened takes the row of that recent project.
+    pub(in crate::studio) fn locate_project(
+        &mut self,
+        replacing: Option<PathBuf>,
+    ) -> Task<Message> {
+        let listing = self.browse(Purpose::Locate);
+        if let Some(Dialog::Browse(browser)) = &mut self.files.dialog {
+            browser.replacing = replacing;
+        }
+        listing
     }
 
     pub(super) fn browse_action(&mut self, action: Action) -> Task<Message> {

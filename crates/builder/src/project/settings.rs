@@ -1,6 +1,7 @@
 //! What `project.godot` and `export_presets.cfg` say, read as data.
 
-use super::text::{Text, unquoted};
+use super::adopt::numbered;
+use super::text::{Entry, Text, listed, unquoted};
 use crate::paths;
 use std::io;
 use std::path::Path;
@@ -18,9 +19,12 @@ pub struct Preset {
     pub output: String,
     /// The templates it names itself, the debug one first. Each may be empty.
     pub templates: [String; 2],
+    /// What else it packs and what it leaves out, as patterns separated by commas.
+    pub include_filter: String,
+    pub exclude_filter: String,
 }
 
-fn read(path: &Path) -> io::Result<Option<Text>> {
+pub(super) fn read(path: &Path) -> io::Result<Option<Text>> {
     let Some(bytes) = paths::read(path, LARGEST)? else {
         return Ok(None);
     };
@@ -31,20 +35,41 @@ fn read(path: &Path) -> io::Result<Option<Text>> {
     Ok(Some(text))
 }
 
+/// The name and the engine version that the settings of `root` declare, read
+/// without looking at anything else of the project.
+pub fn summary(root: &Path) -> io::Result<(Option<String>, Option<String>)> {
+    let Some(text) = read(&root.join("project.godot"))? else {
+        return Ok((None, None));
+    };
+    let application = text.section("application");
+    let said = |key| application.and_then(|section| text.value(section, key));
+    let name = said("config/name").and_then(unquoted);
+    let features = said("config/features").and_then(listed);
+    let version = features.into_iter().flatten().find(|held| numbered(held));
+    Ok((name.filter(|name| !name.trim().is_empty()), version))
+}
+
 /// The input actions the project in `root` declares.
 pub fn actions(root: &Path) -> io::Result<Vec<String>> {
     let Some(text) = read(&root.join("project.godot"))? else {
         return Ok(Vec::new());
     };
+    Ok(actions_from(&text))
+}
+
+/// The name an entry of the settings goes by, which Godot quotes when it has to.
+pub(super) fn key_of(text: &Text, entry: &Entry) -> String {
+    let name = text.at(&entry.key);
+    match unquoted(name) {
+        Some(name) => name,
+        None => String::from(name),
+    }
+}
+
+pub(super) fn actions_from(text: &Text) -> Vec<String> {
     let held = text.section("input").into_iter();
-    let names = held.flat_map(|section| &section.entries).map(|entry| {
-        let name = text.at(&entry.key);
-        match unquoted(name) {
-            Some(name) => name,
-            None => String::from(name),
-        }
-    });
-    Ok(names.collect())
+    let entries = held.flat_map(|section| &section.entries);
+    entries.map(|entry| key_of(text, entry)).collect()
 }
 
 /// The presets that export a game for this system, as their author left them.
@@ -72,6 +97,8 @@ pub fn presets(root: &Path) -> io::Result<Vec<Preset>> {
             name: said("name").into_iter().collect(),
             output: said("export_path").into_iter().collect(),
             templates: ["custom_template/debug", "custom_template/release"].map(template),
+            include_filter: said("include_filter").into_iter().collect(),
+            exclude_filter: said("exclude_filter").into_iter().collect(),
         });
     }
     Ok(found)

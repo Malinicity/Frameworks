@@ -1,3 +1,4 @@
+mod app;
 mod assets;
 mod assist;
 mod authoring;
@@ -30,12 +31,14 @@ mod tabs;
 mod trust;
 mod update;
 mod view;
+mod welcome;
 mod wires;
 mod workspace;
 
 pub(crate) use build::{Making, told as exported};
 pub(crate) use trust::may_run;
 
+pub use app::App;
 pub use keys::shortcut;
 pub use menu::{Command, MenuKey};
 use symbols::Group;
@@ -51,9 +54,6 @@ const SIDE_SCROLL_ID: iced::advanced::widget::Id =
 use workspace::Workspace;
 
 use crate::graph::{CameraAction, CameraRequest};
-use crate::theme;
-use iced::Element;
-use iced::widget::{container, text};
 use menu::Submenu;
 use visual::graph::{Edit, GraphError, Kind, NodeId, Position, Revision, Session};
 
@@ -206,87 +206,9 @@ pub enum RightTab {
     Library,
 }
 
-pub enum App {
-    Ready(Box<Studio>),
-    Failed(GraphError),
-}
-
-impl App {
-    pub fn new() -> (Self, iced::Task<Message>) {
-        match Studio::new() {
-            Ok(mut studio) => {
-                let folder = std::env::current_dir().ok();
-                let drafts = crate::storage::draft::directory();
-                studio.preferences = crate::storage::preferences::file();
-                if let Some(file) = &studio.preferences {
-                    studio.prefs = crate::storage::preferences::read(file);
-                    crate::theme::set_contrast(studio.prefs.contrast);
-                }
-                studio.files = files::Files::new(folder, drafts);
-                let recent = studio.load_recent();
-                let scan = studio.scan_drafts(false);
-                let sets = studio.recover_sets();
-                let settle = studio.settle_project();
-                let reference = studio.load_reference();
-                (
-                    Self::Ready(Box::new(studio)),
-                    iced::Task::batch([recent, scan, sets, settle, reference]),
-                )
-            }
-            Err(error) => (Self::Failed(error), iced::Task::none()),
-        }
-    }
-
-    pub fn update(&mut self, message: Message) -> iced::Task<Message> {
-        match self {
-            Self::Ready(studio) => {
-                let walk = match message {
-                    Message::Access(_) => iced::Task::none(),
-                    _ => studio.bridge.refresh(),
-                };
-                let task = studio.update(message);
-                iced::Task::batch([task, studio.settle(), walk])
-            }
-            Self::Failed(_) => match message {
-                Message::Access(crate::access::Signal::Opened(id)) => {
-                    crate::access::open(id, Message::Access)
-                }
-                _ => iced::Task::none(),
-            },
-        }
-    }
-
-    pub fn subscription(&self) -> iced::Subscription<Message> {
-        match self {
-            Self::Ready(_) => iced::Subscription::batch([
-                iced::event::listen_with(keys::unhandled),
-                iced::window::open_events()
-                    .map(|id| Message::Access(crate::access::Signal::Opened(id))),
-                if crate::access::active() {
-                    iced::event::listen_with(crate::access::stirred)
-                } else {
-                    iced::Subscription::none()
-                },
-                iced::window::close_requests()
-                    .map(|_| Message::File(files::Action::Command(files::FileCommand::Exit))),
-            ]),
-            Self::Failed(_) => iced::window::open_events()
-                .map(|id| Message::Access(crate::access::Signal::Opened(id))),
-        }
-    }
-
-    pub fn view(&self) -> Element<'_, Message> {
-        match self {
-            Self::Ready(studio) => studio.view(),
-            Self::Failed(error) => container(text(error.message()).color(theme::colors().red))
-                .padding(24)
-                .into(),
-        }
-    }
-}
-
 pub struct Studio {
     bridge: crate::access::Bridge,
+    hub: welcome::Hub,
     workspace: Workspace,
     files: files::Files,
     collapsed: u8,
@@ -308,8 +230,18 @@ pub struct Studio {
     paste_offset: i32,
     /// Where interface preferences are kept, when there is a state folder.
     preferences: Option<std::path::PathBuf>,
+    /// What that file must still hold to be written, or why it is not written.
+    preferences_expected: Result<crate::storage::Expect, &'static str>,
     /// What the user chose, as stored there.
     prefs: crate::storage::preferences::Preferences,
+    /// Whether that project is the one in use. A remembered root is not until it
+    /// is selected, and this is never stored.
+    project_active: bool,
+    /// Whether this session of the project is in Safe Mode whatever the grants
+    /// say. Its workers hold it too, to set it when a check of theirs fails.
+    withheld: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// The root `FRAMEWORKS_PROJECT` named when the editor started.
+    named_project: Option<std::path::PathBuf>,
     add_position: Option<Position>,
     /// The graph whose Explorer actions are unfolded.
     graph_menu: Option<GraphTab>,
@@ -362,6 +294,7 @@ impl Studio {
         selection.extend(selected.map(visual::graph::Node::id));
         Ok(Self {
             bridge: crate::access::Bridge::default(),
+            hub: welcome::Hub::default(),
             workspace,
             files: files::Files::new(None, None),
             collapsed: 0,
@@ -380,7 +313,11 @@ impl Studio {
             clipboard: None,
             paste_offset: commands::PASTE_STEP,
             preferences: None,
+            preferences_expected: Ok(crate::storage::Expect::Absent),
             prefs: crate::storage::preferences::Preferences::default(),
+            project_active: false,
+            withheld: std::sync::Arc::default(),
+            named_project: None,
             add_position: None,
             graph_menu: None,
             submenu: None,

@@ -93,7 +93,7 @@ fn project(held: &Scratch) -> Result<Studio, Box<dyn Error>> {
     }
     let mut studio = Studio::new().map_err(|error| error.message())?;
     open(&mut studio, &held.file("First.fwdoc"))?;
-    studio.prefs.project = Some(held.path().to_path_buf());
+    studio.choose_project(Some(held.path().to_path_buf()));
     Ok(studio)
 }
 
@@ -170,7 +170,7 @@ fn a_copy_of_a_document_stops_the_build_and_names_both_files() -> Outcome {
 fn a_document_saved_into_the_project_names_its_functions_after_its_file() -> Outcome {
     let held = Scratch::new()?;
     let mut studio = Studio::new().map_err(|error| error.message())?;
-    studio.prefs.project = Some(held.path().to_path_buf());
+    studio.choose_project(Some(held.path().to_path_buf()));
     let path = crate::storage::resolve(&held.file("boss fight 2.fwdoc"));
     let path = path.map_err(|error| error.message())?;
     let outside = held.path().parent().ok_or("no parent")?.join("other.fwdoc");
@@ -206,7 +206,7 @@ fn tools_are_made_beside_the_game_and_never_in_it() -> Outcome {
     open(&mut studio, &held.file("Second.fwdoc"))?;
     assert_eq!(compiled(&mut studio)?, [2]);
     // Alone it makes nothing a game could run.
-    studio.prefs.project = None;
+    studio.choose_project(None);
     assert_eq!(compiled(&mut studio)?, [2]);
     assert!(
         studio

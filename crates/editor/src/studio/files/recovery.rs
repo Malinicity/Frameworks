@@ -328,6 +328,7 @@ impl Studio {
     }
 
     fn offer_drafts(&mut self, asked: bool, result: Result<draft::Scan, StoreError>) {
+        self.hub.scanned();
         match result {
             Ok(scan) => {
                 if scan.unreadable > 0 {

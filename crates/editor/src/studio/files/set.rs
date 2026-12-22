@@ -12,7 +12,31 @@ use std::path::{Path, PathBuf};
 use visual::document::DocumentData;
 use visual::graph::GraphError;
 
+const WAITING: &str = "A save was interrupted · File > Recover Interrupted Saves";
+const UNCHECKED: &str = "Interrupted saves could not be checked";
+
 /// One document taking part, as it was when the set was started.
+/// What is known of the saves an earlier run left unfinished.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Unfinished {
+    /// Not looked at, or there is no state folder to look in.
+    #[default]
+    Unlooked,
+    Nothing,
+    Waiting,
+    /// The folder could not be looked at, so there may be some.
+    Unknown,
+    /// Being finished now.
+    Recovering,
+}
+
+impl Unfinished {
+    /// Whether there is something the user can ask to be finished.
+    pub const fn offered(self) -> bool {
+        matches!(self, Self::Waiting | Self::Unknown)
+    }
+}
+
 #[derive(Clone, Debug)]
 struct Member {
     key: u64,
@@ -203,12 +227,58 @@ impl Studio {
         Task::batch(tasks)
     }
 
-    /// Finish, in the background, any set an earlier run was stopped during.
+    pub(in crate::studio) const fn unfinished_saves(&self) -> Unfinished {
+        self.files.unfinished
+    }
+
+    /// Look, changing nothing, for sets an earlier run was stopped during.
+    pub(in crate::studio) fn look_for_sets(&mut self) -> Task<Message> {
+        let Some(journals) = self.files.journals.clone() else {
+            return Task::none();
+        };
+        let lost = Action::Pending(Err(StoreError::Interrupted));
+        self.background(lost, move || Action::Pending(journal::pending(&journals)))
+    }
+
+    pub(super) fn sets_found(&mut self, found: Result<bool, StoreError>) {
+        self.files.unfinished = match found {
+            Ok(false) => Unfinished::Nothing,
+            Ok(true) => {
+                // Said once: a look after a recovery leaves what it reported.
+                if self.files.unfinished == Unfinished::Unlooked {
+                    self.status = WAITING;
+                }
+                Unfinished::Waiting
+            }
+            Err(error) => {
+                self.status = UNCHECKED;
+                if let Some(journals) = &self.files.journals {
+                    self.files.notices.0.push_back(Dialog::Notice {
+                        title: UNCHECKED,
+                        message: error.message(),
+                        path: storage::display(journals),
+                    });
+                }
+                Unfinished::Unknown
+            }
+        };
+    }
+
+    /// Finish, in the background, the sets the user asked to recover.
     pub(in crate::studio) fn recover_sets(&mut self) -> Task<Message> {
         let Some(journals) = self.files.journals.clone() else {
             return Task::none();
         };
-        self.background(Action::Journals(Vec::new()), move || {
+        if self.files.unfinished == Unfinished::Recovering {
+            return Task::none();
+        }
+        self.files.unfinished = Unfinished::Recovering;
+        // A worker that is lost has looked at nothing.
+        let lost = Action::Journals(Vec::from([Recovered::Unlisted {
+            folder: journals.clone(),
+            error: StoreError::Interrupted,
+        }]));
+        self.background(lost, move || {
             Action::Journals(journal::recover(&Disk, &journals))
         })
     }
@@ -270,14 +340,10 @@ impl Studio {
                     "This editor did not write its record.",
                     path,
                 ),
-                Recovered::Unlisted { folder, error } => (
-                    "Interrupted saves could not be checked",
-                    error.message(),
-                    folder,
-                ),
+                Recovered::Unlisted { folder, error } => (UNCHECKED, error.message(), folder),
                 Recovered::Remaining { folder, .. } => (
                     "There are more interrupted saves to check",
-                    "Only the first 64 were looked at. The others are checked the next time the editor starts.",
+                    "Only the first 64 were looked at. Recover again to look at the others.",
                     folder,
                 ),
             };

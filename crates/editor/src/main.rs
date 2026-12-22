@@ -17,18 +17,48 @@ mod corpus;
 #[path = "../../compiler/tests/cases/support.rs"]
 mod support;
 
-fn main() -> std::process::ExitCode {
-    if let Some(code) = headless::run() {
-        return code;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+/// What the arguments of the program ask for.
+#[derive(Debug, Eq, PartialEq)]
+enum Launch {
+    Hub,
+    /// The window, on the project whose file was named.
+    Project(PathBuf),
+    /// Work without a window.
+    Command(Vec<OsString>),
+}
+
+fn route(args: Vec<OsString>) -> Launch {
+    if args.is_empty() {
+        return Launch::Hub;
     }
-    match window() {
-        Ok(()) => std::process::ExitCode::SUCCESS,
-        Err(_) => std::process::ExitCode::FAILURE,
+    if let [only] = args.as_slice()
+        && Path::new(only).extension().is_some_and(|extension| {
+            extension.eq_ignore_ascii_case(storage::manifest::PROJECT_EXTENSION)
+        })
+    {
+        return Launch::Project(PathBuf::from(only));
+    }
+    Launch::Command(args)
+}
+
+fn main() -> ExitCode {
+    let shown = match route(std::env::args_os().skip(1).collect()) {
+        Launch::Command(words) => return headless::run(words),
+        Launch::Hub => window(studio::App::new),
+        Launch::Project(path) => window(move || studio::App::start(Some(path.clone()))),
+    };
+    match shown {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
     }
 }
 
-fn window() -> iced::Result {
-    iced::application(studio::App::new, studio::App::update, studio::App::view)
+fn window(boot: impl Fn() -> (studio::App, iced::Task<studio::Message>) + 'static) -> iced::Result {
+    iced::application(boot, studio::App::update, studio::App::view)
         .subscription(studio::App::subscription)
         .title("")
         .theme(|_: &studio::App| theme::theme())
@@ -42,4 +72,31 @@ fn window() -> iced::Result {
         })
         .antialiasing(true)
         .run()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Launch, route};
+    use std::ffi::OsString;
+
+    fn words(words: &[&str]) -> Vec<OsString> {
+        words.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn one_project_file_opens_the_window_and_anything_else_is_a_command() {
+        assert_eq!(route(Vec::new()), Launch::Hub);
+        for path in [r"D:\Games\Garden Demo\Garden Demo.fwks", "Game.FWKS"] {
+            assert_eq!(route(words(&[path])), Launch::Project(path.into()));
+        }
+        for args in [
+            &["compile"][..],
+            &["Game.fwdoc"],
+            &[".fwks"],
+            &["Game.fwks", "Other.fwks"],
+            &["compile", "Game.fwks"],
+        ] {
+            assert_eq!(route(words(args)), Launch::Command(words(args)));
+        }
+    }
 }

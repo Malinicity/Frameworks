@@ -309,6 +309,16 @@ pub(crate) fn unquoted(value: &str) -> Option<String> {
     Some(out)
 }
 
+/// The texts of a `PackedStringArray`; nothing when `value` is not one that reads whole.
+pub(crate) fn listed(value: &str) -> Option<Vec<String>> {
+    let inner = called(value, "PackedStringArray").or_else(|| called(value, "PoolStringArray"))?;
+    let items = inner.split(',').map(str::trim);
+    items
+        .filter(|item| !item.is_empty())
+        .map(unquoted)
+        .collect()
+}
+
 /// `text` between quotes, as Godot writes it.
 pub(crate) fn quoted(text: &str) -> String {
     let mut out = String::from("\"");

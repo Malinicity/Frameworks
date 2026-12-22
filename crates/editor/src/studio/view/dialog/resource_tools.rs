@@ -7,6 +7,7 @@ use crate::storage::resource_tools::Aside;
 use crate::studio::Message;
 use crate::studio::files::Action;
 use crate::studio::resource_tools::{Form, History, Msg, Stage};
+use crate::studio::trust::SAFE_MODE;
 use crate::theme;
 use builder::{Proposal, SceneNode};
 use iced::widget::{Column, column, row, scrollable, space, text};
@@ -234,6 +235,8 @@ pub(super) fn resource_tools<'a>(
     blocked: Option<&'static str>,
 ) -> Element<'a, Message> {
     let busy = history.busy();
+    // In Safe Mode the dialog shows; nothing that runs the engine is offered.
+    let safe = blocked == Some(SAFE_MODE);
     let mut body = column![tools(form)].spacing(8);
     body = body.push(scrollable(scenes(form)).height(LIST_HEIGHT).width(Fill));
     if let Some(why) = blocked {
@@ -250,8 +253,11 @@ pub(super) fn resource_tools<'a>(
     if history.needs_import() {
         body = body.push(secondary(
             "Import again",
-            (!busy).then_some(say(Msg::Import)),
+            (!busy && !safe).then_some(say(Msg::Import)),
         ));
+    }
+    if form.interrupted {
+        body = body.push(secondary("Recover", (!busy).then_some(say(Msg::Recover))));
     }
     if let Some(found) = &form.legacy {
         body = body.push(legacy(found, busy));
@@ -269,8 +275,14 @@ pub(super) fn resource_tools<'a>(
         "Resource Tools",
         body.push(
             row![
-                secondary("Undo", history.can_undo().then_some(say(Msg::Undo))),
-                secondary("Redo", history.can_redo().then_some(say(Msg::Redo))),
+                secondary(
+                    "Undo",
+                    (!safe && history.can_undo()).then_some(say(Msg::Undo))
+                ),
+                secondary(
+                    "Redo",
+                    (!safe && history.can_redo()).then_some(say(Msg::Redo))
+                ),
                 space::horizontal(),
                 secondary("Preview", preview),
                 primary("Apply", can_apply.then_some(say(Msg::Apply))),

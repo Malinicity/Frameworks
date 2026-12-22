@@ -4,7 +4,6 @@
 use super::{Level, Line};
 use crate::storage::{self, Base, Disk};
 use crate::studio::Studio;
-use crate::studio::run::project::OWN;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -206,20 +205,21 @@ fn refused(path: &Path, line: Option<usize>) -> Option<String> {
 }
 
 impl Studio {
-    /// Where the project chosen in Settings or named by the environment is.
-    fn project_path(&self) -> Option<PathBuf> {
-        let chosen = self.prefs.project.clone();
-        chosen.or_else(|| std::env::var_os(OWN).map(PathBuf::from))
+    /// The root of the project in use. A remembered one is not in use until it
+    /// is selected.
+    pub(in crate::studio) fn project_path(&self) -> Option<&Path> {
+        let chosen = self.prefs.project.as_deref();
+        chosen.filter(|_| self.project_active)
     }
 
     pub(in crate::studio) fn project_folder(&self) -> Option<Folder> {
-        Folder::of(&self.project_path()?)
+        Folder::of(self.project_path()?)
     }
 
     /// What the project is called: the name of its folder.
     pub(in crate::studio) fn project_name(&self) -> String {
         let path = self.project_path();
-        let name = path.as_ref().and_then(|path| path.file_name());
+        let name = path.and_then(Path::file_name);
         name.map_or_else(
             || String::from("No project"),
             |name| name.to_string_lossy().into_owned(),

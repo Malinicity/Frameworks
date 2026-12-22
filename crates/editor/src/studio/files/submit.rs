@@ -3,10 +3,11 @@
 mod template;
 
 use super::{Action, Dialog, Purpose};
-use crate::storage::{self, Alias, Disk, Expect, Loaded, StoreError};
-use crate::studio::workspace::Binding;
+use crate::storage::{self, Disk, Expect, Loaded, StoreError};
+use crate::studio::welcome::{self, Request};
 use crate::studio::{Message, Studio};
 use iced::Task;
+use std::path::Path;
 
 impl Studio {
     pub(super) fn finish_open(
@@ -32,49 +33,14 @@ impl Studio {
             self.insert_template(&loaded.document);
             return Task::none();
         }
-        let mut existing = None;
-        for document in self.workspace.documents() {
-            let Some(path) = document.path() else {
-                continue;
-            };
-            match storage::compare_files(path, &loaded.path) {
-                Alias::Same => {
-                    existing = Some(document.key());
-                    break;
-                }
-                Alias::Unknown => {
-                    browser.fail(StoreError::Busy.message(), None);
-                    return Task::none();
-                }
-                Alias::Distinct => {}
-            }
-        }
-        if let Some(key) = existing {
-            self.files.dialog = None;
-            self.workspace.activate(key);
-            let noted = self.note_recent(&loaded.path);
-            return Task::batch([noted, self.shown("That file is already open")]);
-        }
-        let name = match loaded.path.file_stem() {
-            Some(stem) => stem.to_string_lossy().into_owned(),
-            None => storage::display(&loaded.path),
-        };
-        let binding = Binding {
-            path: loaded.path.clone(),
-            base: loaded.base,
-        };
-        match self.workspace.adopt(&loaded.document, name, Some(binding)) {
-            Ok(_key) => {
+        match self.integrate(&loaded, None) {
+            Ok(opened) => {
                 self.files.dialog = None;
-                Task::batch([
-                    self.note_recent(&loaded.path),
-                    self.shown("Document opened"),
-                    self.awaited(),
-                ])
+                opened
             }
-            Err(error) => {
+            Err(why) => {
                 if let Some(Dialog::Browse(browser)) = &mut self.files.dialog {
-                    browser.fail(error.message(), None);
+                    browser.fail(why, None);
                 }
                 Task::none()
             }
@@ -104,6 +70,12 @@ impl Studio {
         Task::none()
     }
 
+    /// The chooser is done: the hub takes what was chosen in it.
+    fn ask_hub(&mut self, request: Request) -> Task<Message> {
+        self.files.dialog = None;
+        self.hub_message(welcome::Msg::Ask(request))
+    }
+
     pub(super) fn submit_dialog(&mut self) -> Task<Message> {
         let Some(Dialog::Browse(browser)) = &mut self.files.dialog else {
             return Task::none();
@@ -118,9 +90,6 @@ impl Studio {
                 return Task::none();
             }
         };
-        if browser.purpose() == Purpose::Project {
-            return self.new_project(path);
-        }
         let purpose = browser.purpose();
         if purpose == Purpose::SaveTemplate {
             // A publication is allowed to the resolved path only.
@@ -135,7 +104,18 @@ impl Studio {
             self.files.folder = parent.to_path_buf();
         }
         match purpose {
-            Purpose::Project | Purpose::SaveTemplate => Task::none(),
+            Purpose::SaveTemplate => Task::none(),
+            Purpose::Manifest | Purpose::Locate => {
+                let replacing = browser.replacing().map(Path::to_path_buf);
+                self.ask_hub(Request::OpenManifest { path, replacing })
+            }
+            Purpose::Folder => self.ask_hub(Request::OpenFolder(path)),
+            Purpose::Import => self.ask_hub(Request::ImportFolder(path)),
+            Purpose::Parent => {
+                self.files.dialog = None;
+                self.hub.choose_parent(path);
+                Task::none()
+            }
             Purpose::Content { key } => {
                 self.files.dialog = None;
                 self.write_content(key, &path);

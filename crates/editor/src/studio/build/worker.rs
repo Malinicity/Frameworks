@@ -10,6 +10,7 @@ use super::{Line, Msg, Source, Target, diagnostics};
 use crate::studio::Message;
 use crate::studio::authoring;
 use crate::studio::run::project::Game;
+use crate::studio::trust::{self, Warrant};
 use builder::{
     CommitGate, Finding, Generation, Level, Migration, Profile, Purpose, Store, StoreError,
 };
@@ -58,6 +59,8 @@ pub(in crate::studio) struct Work {
     pub(super) token: u64,
     pub(super) asked: Asked,
     pub(super) native: Option<Native>,
+    /// What a native build of a project asks before it runs anything.
+    pub(super) warrant: Option<Warrant>,
     pub(super) cancel: Arc<AtomicBool>,
 }
 
@@ -212,6 +215,9 @@ impl Work {
 
     /// What the request came to, and the documents its lines lead into.
     fn finished(self) -> (Finished, Vec<Part>) {
+        if let Err(why) = trust::check(self.warrant.as_ref()) {
+            return (Finished::failed(why, None), Vec::new());
+        }
         let started = Instant::now();
         // What the documents themselves get wrong is told first. A program they make
         // is not built unless what is only of the editor could be checked.
@@ -302,6 +308,10 @@ impl Work {
                     None => Kit::Unknown,
                     Some(None) => Kit::None,
                     Some(Some(tools)) => {
+                        // Another Cargo run: not started once the grant is gone.
+                        if let Err(why) = trust::check(self.warrant.as_ref()) {
+                            return (Finished::failed(why, None), parts);
+                        }
                         let tools = Arc::new(tools);
                         match store.build(&tools, native.profile, &self.cancel) {
                             Ok(built) => Kit::Built(Box::new(built.generation), tools),
@@ -351,12 +361,14 @@ pub(in crate::studio) struct Committal {
     pub(super) source: Source,
     /// Where the open documents it was made from are.
     pub(super) open: Vec<PathBuf>,
+    pub(super) warrant: Option<Warrant>,
     pub(super) cancel: Arc<AtomicBool>,
     pub(super) gate: Arc<CommitGate>,
 }
 
 impl Committal {
     pub(super) fn run(&self) -> Result<(), String> {
+        trust::check(self.warrant.as_ref())?;
         if let Some(folder) = self.source.folder() {
             let closed = self.source.closed();
             if !folder.unchanged(&self.open, closed, &self.cancel)? {
@@ -391,12 +403,14 @@ pub(in crate::studio) struct Installation {
     pub(super) state: PathBuf,
     /// What its author allowed to be changed in the scenes.
     pub(super) allowed: Option<Arc<Migration>>,
+    pub(super) warrant: Option<Warrant>,
 }
 
 impl Installation {
     pub(super) fn run(&self) -> Result<Outcome, String> {
         // Nothing is installed in a project whose files are not settled.
         crate::storage::resource_tools::settled(&self.state, self.game.dir())?;
+        trust::check(self.warrant.as_ref())?;
         let publication = Publication {
             game: &self.game,
             generation: &self.generation,

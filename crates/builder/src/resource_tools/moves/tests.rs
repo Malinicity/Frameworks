@@ -318,3 +318,49 @@ fn a_binary_material_is_looked_at_like_any_resource() -> Made<()> {
     assert!(why.contains("res://c/look.material"), "{why}");
     Ok(())
 }
+
+#[test]
+fn a_tool_never_moves_a_manifest_or_a_document() -> Made<()> {
+    const DOCUMENT: &str = include_str!("../../../../../examples/action_sample/smith.fwdoc");
+    let root = project(
+        "builder-unit-moves-authored",
+        &[
+            ("Game.fwks", "frameworks-project 1\n"),
+            ("graphs/main.fwdoc", DOCUMENT),
+            ("art/one.png", "pixels"),
+            ("art/one.png.import", "uid=\"uid://abc\"\n"),
+            ("b/keep.txt", ""),
+        ],
+    )?;
+    let cancel = AtomicBool::new(false);
+    for (from, to) in [
+        ("res://Game.fwks", "res://b/Game.fwks"),
+        ("res://graphs/main.fwdoc", "res://b/main.fwdoc"),
+        ("res://graphs/main.fwdoc", "res://b/main.txt"),
+        ("res://art/one.png", "res://b/one.FWDOC"),
+        ("res://art/one.png", "res://b/one.Fwks"),
+    ] {
+        let refused = expand(&root, &pair(from, to), &cancel);
+        assert!(
+            refused.is_err_and(|why| why.contains("managed in the editor")),
+            "{from} to {to}"
+        );
+    }
+    let held = Row {
+        from: String::from("graphs/main.fwdoc"),
+        to: String::from("b/main.fwdoc"),
+        size: DOCUMENT.len() as u64,
+        sum: sum_of(DOCUMENT.as_bytes()),
+    };
+    assert!(ready(&root, &held).is_err_and(|why| why.contains("managed in the editor")));
+    let rows = expand(
+        &root,
+        &pair("res://art/one.png", "res://b/two.png"),
+        &cancel,
+    )?;
+    assert_eq!(rows.len(), 2);
+    for row in &rows {
+        assert_eq!(ready(&root, row), Ok(()));
+    }
+    Ok(())
+}

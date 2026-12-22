@@ -1,9 +1,10 @@
 //! Applying what was previewed, undoing and redoing it, and importing again. Each write has an
 //! operation and a project of its own, and only its own answer settles it.
 
-use super::{Msg, NEEDS_ENGINE, NEEDS_TRUST, STALE, Stage};
+use super::{Msg, NEEDS_ENGINE, STALE, Stage};
 use crate::storage::resource_tools::{Batch, RECOVERY, Step, apply, settled};
 use crate::studio::build::{Line, spawn};
+use crate::studio::trust::{SAFE_MODE, Warrant};
 use crate::studio::{Message, Studio};
 use builder::{Level, Proposal};
 use iced::Task;
@@ -33,33 +34,38 @@ fn batch_of(proposal: &Proposal) -> Batch {
 
 /// Have the engine import a project again, when its files are settled and its author still allows
 /// it to run.
-pub(super) fn import(state: &Path, engine: &Path, project: &Path) -> Result<(), String> {
+pub(super) fn import(
+    warrant: &Warrant,
+    state: &Path,
+    engine: &Path,
+    project: &Path,
+) -> Result<(), String> {
     settled(state, project)?;
-    if !crate::studio::may_run(project) {
-        return Err(String::from(NEEDS_TRUST));
-    }
+    warrant.check()?;
     let imported = builder::import(engine, project, &AtomicBool::new(false));
     imported.map_err(|error| error.to_string())
 }
 
-/// Publish a batch and, when files moved, have the engine import the project again. `still` is
-/// asked again once the storage is about to write its first row.
+/// Publish a batch and, when files moved, have the engine import the project again. The grant and
+/// `still` are asked before anything and once the storage is about to write its first row.
 fn publish(
+    warrant: &Warrant,
     (state, project, engine): (&Path, &Path, &Path),
     batch: &Batch,
     still: impl Fn() -> Result<(), String>,
 ) -> (Result<(), String>, Result<(), String>) {
-    if let Err(why) = still() {
+    let admitted = || warrant.check().and_then(|()| still());
+    if let Err(why) = admitted() {
         return (Err(why), Ok(()));
     }
     let published = apply(state, project, batch, |step| match step {
-        Step::Before(0) => still().map_err(io::Error::other),
+        Step::Before(0) => admitted().map_err(io::Error::other),
         _ => Ok(()),
     });
     if published.is_err() || batch.moves.is_empty() {
         return (published, Ok(()));
     }
-    (published, import(state, engine, project))
+    (published, import(warrant, state, engine, project))
 }
 
 fn answered(operation: u64, answer: Result<Done, &'static str>) -> Message {
@@ -95,6 +101,7 @@ impl Studio {
         if self.resources.busy {
             return Task::none();
         }
+        let warrant = self.admitted();
         let Some(form) = self.resource_form() else {
             return Task::none();
         };
@@ -112,6 +119,11 @@ impl Studio {
             form.note = Some(NEEDS_ENGINE.to_owned());
             return Task::none();
         };
+        let Some(warrant) = warrant else {
+            form.stage = Stage::Idle;
+            form.note = Some(SAFE_MODE.to_owned());
+            return Task::none();
+        };
         if !current {
             form.stage = Stage::Idle;
             form.note = Some(STALE.to_owned());
@@ -124,7 +136,7 @@ impl Studio {
         spawn(
             move || {
                 let still = || proposal.unchanged(&project);
-                publish((&state, &project, &engine), &batch, still)
+                publish(&warrant, (&state, &project, &engine), &batch, still)
             },
             move |answer| answered(operation, answer),
         )
@@ -134,10 +146,10 @@ impl Studio {
         let (Some(project), Some(state)) = (self.resource_project(), self.state_folder()) else {
             return Task::none();
         };
-        if self.stranger().is_some() {
-            self.status = NEEDS_TRUST;
+        let Some(warrant) = self.admitted() else {
+            self.status = SAFE_MODE;
             return Task::none();
-        }
+        };
         let Ok(engine) = crate::studio::run::project::engine(self.prefs.engine.as_deref()) else {
             self.status = NEEDS_ENGINE;
             return Task::none();
@@ -161,7 +173,7 @@ impl Studio {
         };
         let operation = self.begin_write(project.clone(), Some((batch, direction)));
         spawn(
-            move || publish((&state, &project, &engine), &run, || Ok(())),
+            move || publish(&warrant, (&state, &project, &engine), &run, || Ok(())),
             move |answer| answered(operation, answer),
         )
     }
@@ -171,16 +183,20 @@ impl Studio {
             return Task::none();
         };
         let engine = crate::studio::run::project::engine(self.prefs.engine.as_deref());
-        if self.resources.busy || !self.import_pending() || self.stranger().is_some() {
+        if self.resources.busy || !self.import_pending() {
             return Task::none();
         }
+        let Some(warrant) = self.admitted() else {
+            self.status = SAFE_MODE;
+            return Task::none();
+        };
         let Ok(engine) = engine else {
             self.status = NEEDS_ENGINE;
             return Task::none();
         };
         let operation = self.begin_write(project.clone(), None);
         spawn(
-            move || (Ok(()), import(&state, &engine, &project)),
+            move || (Ok(()), import(&warrant, &state, &engine, &project)),
             move |answer| answered(operation, answer),
         )
     }

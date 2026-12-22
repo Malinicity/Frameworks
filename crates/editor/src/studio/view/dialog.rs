@@ -16,6 +16,9 @@ mod rows;
 mod settings;
 mod spread;
 
+pub(in crate::studio) use authoring::section as environment;
+pub(in crate::studio) use settings::reopen;
+
 use super::{action, line};
 use crate::access::button;
 use crate::storage::{self, Expect, draft};
@@ -121,7 +124,6 @@ impl Studio {
             Dialog::Recovery(recovery) => recover(recovery, buttons),
             Dialog::Upgrade { path, .. } => documents::upgrade(path, buttons),
             Dialog::Unproven { files, .. } => documents::unproven(files, buttons),
-            Dialog::Trust(question) => documents::trust(question, buttons),
             Dialog::Export(form) => export::export(form),
             Dialog::Assets(form) => assets::assets(form),
             Dialog::ResourceTools(form) => {
@@ -136,7 +138,7 @@ impl Studio {
             Dialog::Merge(review) => merge::review(review, buttons),
             Dialog::Connect(list) => graphs::connections(list, buttons),
             Dialog::GraphName(form) => graphs::name_form(form),
-            Dialog::Settings(form) => settings::preferences(form, &self.authoring),
+            Dialog::Settings(form) => settings::preferences(self, form),
             Dialog::DeleteGraph { tab } => self.deletion(*tab, buttons),
             Dialog::Impact { key, plan } => {
                 let document = self.workspace.get(*key);

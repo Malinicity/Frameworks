@@ -8,6 +8,7 @@ use crate::storage;
 use crate::studio::files::Dialog;
 use crate::studio::resource_tools::UNIMPORTED;
 use crate::studio::run::project;
+use crate::studio::trust::{self, SAFE_MODE};
 use crate::studio::{DockTab, Message, Studio};
 use builder::{Preset, Profile};
 use iced::Task;
@@ -36,6 +37,8 @@ pub struct Form {
     pub replaces: bool,
     pub error: Option<&'static str>,
     project: PathBuf,
+    /// The choices the form was asked under.
+    epoch: u64,
 }
 
 const NO_PROJECT: &str = "Choose the folder of your project in File > Preferences first.";
@@ -44,6 +47,7 @@ const UNSAVED: &str =
 const NO_PRESET: &str =
     "The project has no Windows Desktop preset. Make one in Godot, in Project > Export.";
 const NO_PROGRAM: &str = "Write where the game goes: a file that ends in .exe";
+const CHANGED: &str = "The project or the preferences changed. Ask for the export again.";
 
 impl Form {
     /// Where the game goes, from the project when only a part is said.
@@ -139,6 +143,9 @@ impl Studio {
         let Some(folder) = self.project_folder() else {
             return self.refuse_export(NO_PROJECT, Path::new(""));
         };
+        if self.stranger().is_some() {
+            return self.refuse_export(SAFE_MODE, folder.path());
+        }
         let unsaved = |held: &&crate::studio::workspace::Document| {
             held.is_dirty() && held.path().is_some_and(|path| folder.admits(path))
         };
@@ -154,10 +161,6 @@ impl Studio {
                 return Task::none();
             }
         };
-        if let Some(project) = self.stranger() {
-            let then = Message::Build(Msg::Export(Event::Ask(profile)));
-            return self.ask_trust(project, then, None);
-        }
         let mut form = Form {
             profile,
             presets: held,
@@ -166,6 +169,7 @@ impl Studio {
             replaces: false,
             error: None,
             project: folder.path().to_path_buf(),
+            epoch: self.build.epoch,
         };
         form.choose(0);
         self.files.ask(Dialog::Export(Box::new(form)));
@@ -177,9 +181,19 @@ impl Studio {
         let state = self.build.store.as_deref().and_then(Path::parent);
         let state = state.map(Path::to_path_buf);
         let engine = project::engine(self.prefs.engine.as_deref());
+        let warrant = self.admitted();
+        let epoch = self.build.epoch;
         let Some(Dialog::Export(form)) = &mut self.files.dialog else {
             return Task::none();
         };
+        let Some(warrant) = warrant else {
+            form.error = Some(SAFE_MODE);
+            return Task::none();
+        };
+        if form.epoch != epoch || !warrant.is_for(&form.project) {
+            form.error = Some(CHANGED);
+            return Task::none();
+        }
         let output = form.target();
         let program = output.extension();
         if unimported {
@@ -211,6 +225,7 @@ impl Studio {
             profile: form.profile,
             // The dialog of the editor asks; an export never answers for it.
             accept_changes: false,
+            warrant: Some(warrant),
         };
         let replace = form.replaces;
         self.files.dialog = None;
@@ -219,6 +234,7 @@ impl Studio {
         self.build.exporting = Some(Arc::clone(&cancel));
         worker::spawn(
             move || {
+                trust::check(making.warrant.as_ref())?;
                 // Nothing is exported from a project whose files are not settled.
                 crate::storage::resource_tools::settled(&making.state, &making.project)?;
                 let done = making.export((&preset, &output, replace), &cancel)?;

@@ -2,10 +2,11 @@
 
 use super::report::Marks;
 use super::sites::Sites;
-use super::worker::{Command, Handle};
+use super::worker::{Before, Command, Handle};
 use super::{Msg, PREPARING, project, tail};
 use crate::graph::Lit;
 use crate::studio::build::{Destination, End, Library, Line, Timed};
+use crate::studio::trust::SAFE_MODE;
 use crate::studio::{Message, Studio};
 use builder::Level;
 use debugger::Launch;
@@ -77,8 +78,16 @@ impl Studio {
             .parent()
             .map(std::path::Path::to_path_buf)
             .ok_or("The library has no folder")?;
+        // The grant is of the root in use: it admits no other project, and a
+        // session in Safe Mode starts no game.
+        let warrant = self.admitted();
+        let own = matches!(game, project::Game::Own(_));
+        let ours = warrant.as_ref().is_some_and(|held| held.is_for(game.dir()));
+        if self.stranger().is_some() || (own && !ours) {
+            return Err(String::from(SAFE_MODE));
+        }
         // The engine is not started on a project that holds scripts or plugins Frameworks does not run.
-        if matches!(game, project::Game::Own(_)) {
+        if own {
             crate::storage::resource_tools::settled(&state, game.dir())?;
             builder::admit(game.dir(), &AtomicBool::new(false))?;
         }
@@ -123,8 +132,9 @@ impl Studio {
         let (marks, changes) = std::sync::mpsc::channel();
         let given = debug.then(|| Marks::new(marks, points.clone()));
         let changes = debug.then_some(changes);
+        let before = Before { import, warrant };
         let mut worker =
-            Handle::start(launch, points, sites, Some(library), import, heard, changes)
+            Handle::start(launch, points, sites, Some(library), before, heard, changes)
                 .map_err(|error| error.to_string())?;
         worker.marks = given;
         self.run.token += 1;

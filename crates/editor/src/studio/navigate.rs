@@ -88,7 +88,7 @@ pub enum Go {
 }
 
 #[derive(Debug)]
-struct Visit {
+pub(super) struct Visit {
     tab: GraphTab,
     selection: Vec<NodeId>,
 }
@@ -139,18 +139,28 @@ impl Travel {
 impl Studio {
     /// Note the graph in front before another one takes its place.
     pub(super) fn leave(&mut self, towards: GraphTab) {
-        if towards == self.workspace.active {
-            return;
+        if towards != self.workspace.active {
+            let visit = self.visit();
+            self.push_back(visit);
         }
+    }
+
+    /// Put on the trail a graph that was noted before another took its place.
+    pub(super) fn remember(&mut self, visit: Visit) {
+        if visit.tab != self.workspace.active {
+            self.push_back(visit);
+        }
+    }
+
+    fn push_back(&mut self, visit: Visit) {
         if self.travel.back.len() == TRAIL {
             self.travel.back.remove(0);
         }
         self.travel.ahead.clear();
-        let visit = self.visit();
         self.travel.back.push(visit);
     }
 
-    fn visit(&self) -> Visit {
+    pub(super) fn visit(&self) -> Visit {
         Visit {
             tab: self.workspace.active,
             selection: self.selection.clone(),

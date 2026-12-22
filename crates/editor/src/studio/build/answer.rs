@@ -190,6 +190,7 @@ impl Studio {
             generation: candidate.generation.clone(),
             open: self.open_paths(&job.request.source),
             source: job.request.source.clone(),
+            warrant: self.warrant(),
             cancel: Arc::clone(&job.cancel),
             gate: Arc::clone(&job.gate),
         };
@@ -296,6 +297,7 @@ impl Studio {
             generated: Arc::clone(&product.generated),
             state: state.to_path_buf(),
             allowed,
+            warrant: self.warrant(),
         })
     }
 

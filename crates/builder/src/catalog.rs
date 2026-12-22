@@ -11,11 +11,13 @@ pub(crate) mod extensions;
 mod extract;
 mod notes;
 mod project;
+#[cfg(test)]
+mod tests;
 mod types;
 
 pub use project::{ProjectClasses, refresh_classes, stored_classes};
 
-use crate::environment::{Engine, Private, last_words};
+use crate::environment::{Engine, Private, last_words, supported};
 use crate::json;
 use crate::paths;
 use crate::run::{Answer, Failure, capture};
@@ -25,7 +27,7 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use visual::catalog::{Catalog, READER, read, write};
 
@@ -33,6 +35,8 @@ use visual::catalog::{Catalog, READER, read, write};
 const BINDING: &str = "0.5.6";
 const FOLDER: &str = "catalog";
 const EXTENSION: &str = "fwcatalog";
+/// What comes before the version in the name an engine gives itself.
+const PRODUCT: &str = "Godot Engine v";
 /// What the engine calls the file it dumps its interface to.
 const DUMP: &str = "extension_api.json";
 /// How long the engine may take to describe itself.
@@ -48,8 +52,13 @@ pub struct Snapshot {
     pub current: bool,
 }
 
+/// How the name of a snapshot of this build ends, after the digest of its engine.
+fn suffix() -> String {
+    ["-", BINDING, "-", READER, ".", EXTENSION].concat()
+}
+
 fn name(engine: &Engine) -> String {
-    [&engine.text(), "-", BINDING, "-", READER, ".", EXTENSION].concat()
+    [engine.text(), suffix()].concat()
 }
 
 fn text(path: &Path) -> io::Result<String> {
@@ -85,18 +94,56 @@ pub fn stored(root: &Path, engine: Option<&Path>, cancel: &AtomicBool) -> Option
     let folder = root.join(FOLDER);
     let exact = Engine::capture(engine, cancel).ok();
     let exact = exact.map(|engine| folder.join(name(&engine)));
-    let open = |path: &Path| read(&text(path).ok()?).ok();
     if let Some(catalog) = exact.as_deref().and_then(open) {
         return Some(Snapshot {
             catalog,
             current: true,
         });
     }
-    let catalog = snapshots(&folder).iter().find_map(|path| open(path))?;
+    newest(snapshots(&folder), |_| true)
+}
+
+fn open(path: &Path) -> Option<Catalog> {
+    read(&text(path).ok()?).ok()
+}
+
+/// The first of `paths` that reads whole and that `admits` takes. No engine vouches for it.
+fn newest(
+    paths: impl IntoIterator<Item = PathBuf>,
+    admits: impl Fn(&Catalog) -> bool,
+) -> Option<Snapshot> {
+    let mut held = paths.into_iter().filter_map(|path| open(&path));
+    let catalog = held.find(|catalog| admits(catalog))?;
     Some(Snapshot {
         catalog,
         current: false,
     })
+}
+
+/// Whether `engine`, as a catalog says what it was made by, is a stable 4.8.
+fn compatible(engine: &str) -> bool {
+    engine
+        .strip_prefix(PRODUCT)
+        .is_some_and(|version| supported(&version.replacen("-stable", ".stable", 1)))
+}
+
+/// The newest snapshot under `root` that this build reads and that is of a 4.8, found without
+/// starting an engine or writing anything. It is never said to be of the engine in use.
+pub fn last_stored(root: &Path, cancel: &AtomicBool) -> Option<Snapshot> {
+    let going = || !cancel.load(Ordering::Acquire);
+    let suffix = suffix();
+    let ours = |path: &PathBuf| {
+        let name = path.file_name().and_then(|name| name.to_str());
+        let digest = name.and_then(|name| name.strip_suffix(suffix.as_str()));
+        digest.is_some_and(|held| {
+            !held.is_empty() && held.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+    };
+    let paths = snapshots(&root.join(FOLDER)).into_iter().filter(ours);
+    let found = newest(paths.take_while(|_| going()), |held| {
+        compatible(held.engine())
+    });
+    found.filter(|_| going())
 }
 
 /// Run the engine in `dir`, its own folder, and wait for it to end.
@@ -139,7 +186,7 @@ pub fn refresh(
     let dump = text(&path)?;
     let dump = json::parse(&dump).ok_or(DAMAGED)?;
     let catalog = extract::catalog(&dump, &notes).ok_or(DAMAGED)?;
-    if cancel.load(std::sync::atomic::Ordering::Acquire) {
+    if cancel.load(Ordering::Acquire) {
         return Err(Failure::Cancelled.into());
     }
     publish(&folder, dir, &name(&engine), &catalog)?;

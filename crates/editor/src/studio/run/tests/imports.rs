@@ -57,7 +57,10 @@ fn played_to(
         Vec::new(),
         Arc::<Sites>::default(),
         None,
-        import,
+        Before {
+            import,
+            warrant: None,
+        },
         None,
         None,
     )?;
@@ -114,7 +117,10 @@ fn a_project_that_cannot_be_imported_is_reported_and_its_game_does_not_start() -
         Vec::new(),
         Arc::<Sites>::default(),
         None,
-        Some(project.clone()),
+        Before {
+            import: Some(project.clone()),
+            warrant: None,
+        },
         None,
         None,
     )?;
@@ -180,7 +186,7 @@ fn a_broken_picture_stops_every_run_until_it_is_repaired() -> Outcome {
         Vec::new(),
         Arc::<Sites>::default(),
         None,
-        None,
+        Before::default(),
         None,
         None,
     )?;

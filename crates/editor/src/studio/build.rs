@@ -339,7 +339,7 @@ impl Studio {
             self.workspace.matches(&product.source)
                 && product.settings.profile == self.build.profile
                 && *engine == self.prefs.engine
-                && *project == self.prefs.project
+                && project.as_deref() == self.project_path()
         })
     }
 
@@ -351,6 +351,10 @@ impl Studio {
     /// Run after every message: a request that stopped being current stays so
     /// even if what changed is changed back.
     pub(super) fn watch_request(&mut self) {
+        // Nothing is watched while no graph is in front.
+        if self.confined() {
+            return;
+        }
         let outdated = self
             .build
             .job

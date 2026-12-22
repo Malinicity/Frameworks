@@ -95,6 +95,10 @@ impl Command {
                 .document()
                 .and_then(|document| document.path())
                 .map(|_| Message::File(FileAction::Command(command))),
+            Self::File(command @ F::RecoverSaves) => studio
+                .unfinished_saves()
+                .offered()
+                .then_some(Message::File(FileAction::Command(command))),
             Self::File(command) => Some(Message::File(FileAction::Command(command))),
             Self::Graph(command) => Some(Message::File(FileAction::Graph(command))),
             Self::Contrast => Some(Message::Contrast),

@@ -12,6 +12,7 @@ pub(super) use pick::{Pick, Seen, picks};
 pub(super) use scripts::Reading;
 
 use super::build::spawn;
+use super::trust::{self, SAFE_MODE};
 use super::{Message, Studio};
 use crate::storage::preferences::Favorite;
 use iced::Task;
@@ -89,8 +90,6 @@ pub enum Msg {
     /// Take the members the document in front uses as the engine states them
     /// now.
     Update,
-    /// Ask it to describe itself only, without starting the project.
-    Engine,
     Cancel,
     Taken(u64, Result<Option<Shared>, String>),
     /// Keep this entry of the palette at hand, or stop doing so.
@@ -118,12 +117,20 @@ pub(super) struct State {
     pub failed: Option<String>,
     /// The project what is held was read for.
     project: Option<PathBuf>,
+    /// Whether what was kept has been read for that project.
+    loaded: bool,
 }
 
 impl State {
     #[cfg(test)]
     pub fn know(&mut self, held: Shared) {
         self.held = Some(held);
+    }
+
+    /// Whether what was kept of the engine was read for the project in use.
+    #[cfg(test)]
+    pub const fn read_kept(&self) -> bool {
+        self.loaded
     }
 
     pub fn held(&self) -> Option<&Held> {
@@ -146,6 +153,17 @@ impl State {
             before.store(true, Ordering::Release);
         }
         (self.token, cancel)
+    }
+
+    /// Drop what is on its way: it was asked of another engine or project,
+    /// and what is kept is read again.
+    pub(super) fn discard(&mut self) {
+        self.token = self.token.wrapping_add(1);
+        if let Some(flag) = self.cancel.take() {
+            flag.store(true, Ordering::Release);
+        }
+        self.asking = false;
+        self.loaded = false;
     }
 
     /// What the palette says about where its entries come from.
@@ -178,7 +196,8 @@ impl Studio {
     /// Read the catalog kept from before. No engine is asked to describe
     /// itself.
     pub(super) fn load_reference(&mut self) -> Task<Message> {
-        self.reference.project.clone_from(&self.prefs.project);
+        self.reference.project = self.project_path().map(std::path::Path::to_path_buf);
+        self.reference.loaded = true;
         // A failure said of the project before says nothing of this one.
         self.reference.failed = None;
         let project = self.project_folder();
@@ -195,35 +214,46 @@ impl Studio {
         })
     }
 
-    /// Read again what was kept when another project is chosen.
+    /// Read what was kept the first time a document is shown without it, and
+    /// again when another project is chosen.
     pub(super) fn follow_reference(&mut self) -> Task<Message> {
-        if self.reference.project == self.prefs.project || self.reference.busy() {
+        if self.confined() || self.reference.busy() {
+            return Task::none();
+        }
+        let reference = &self.reference;
+        let known = reference.loaded || reference.held.is_some();
+        if known && reference.project.as_deref() == self.project_path() {
             return Task::none();
         }
         self.load_reference()
     }
 
-    fn sync_reference(&mut self, whole: bool) -> Task<Message> {
+    /// Ask the engine what it offers and what the project adds to it, which
+    /// loads the project's extensions: Safe Mode does not sync.
+    fn sync_reference(&mut self) -> Task<Message> {
         if self.reference.busy() {
             self.status = "The engine is already being asked";
             return Task::none();
         }
-        if whole && let Some(project) = self.stranger() {
-            let ask = |message| Message::Reference(message);
-            return self.ask_trust(project, ask(Msg::Sync), Some(ask(Msg::Engine)));
+        if self.stranger().is_some() {
+            self.status = SAFE_MODE;
+            return Task::none();
         }
         self.status = "Asking the engine what it offers…";
         self.reference.failed = None;
         self.reference.asking = true;
         let project = self.project_folder();
+        let warrant = self.warrant();
         let ours = self.ours();
         self.fetch(move |root, engine, cancel| {
             let catalog = builder::refresh(root, engine, cancel);
             let catalog = catalog.map_err(|error| error.to_string())?;
-            let asked = project.as_ref().map(|folder| (folder, ours));
-            let (catalog, reading) = match asked {
-                Some(asked) if whole => scripts::read(root, engine, asked, catalog, cancel),
-                asked => scripts::kept((root, engine), asked, catalog, cancel),
+            let (catalog, reading) = match project.as_ref() {
+                Some(folder) => {
+                    trust::check(warrant.as_ref())?;
+                    scripts::read(root, engine, (folder, ours), catalog, cancel)
+                }
+                None => scripts::kept((root, engine), None, catalog, cancel),
             };
             let held = Shared::new(catalog, true, reading);
             Ok(Some(held.within(project.as_ref())))
@@ -259,8 +289,7 @@ impl Studio {
 
     pub(super) fn reference(&mut self, message: Msg) -> Task<Message> {
         match message {
-            Msg::Sync => return self.sync_reference(true),
-            Msg::Engine => return self.sync_reference(false),
+            Msg::Sync => return self.sync_reference(),
             Msg::Update => return self.update_members(),
             Msg::Cancel => {
                 if let Some(cancel) = &self.reference.cancel {

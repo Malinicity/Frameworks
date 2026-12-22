@@ -4,9 +4,12 @@ mod alias;
 mod disk;
 pub mod draft;
 pub mod journal;
+pub(crate) mod manifest;
 pub mod migration;
+mod names;
 pub mod preferences;
 pub mod recent;
+pub mod recent_projects;
 pub mod resource_tools;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -15,6 +18,7 @@ pub use alias::{Alias, compare as compare_files};
 pub use disk::{
     Disk, Failed, Fs, Published, Warning, admit_format, classify, load, observe, publish,
 };
+pub(crate) use names::creatable;
 
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
@@ -131,6 +135,14 @@ pub struct Loaded {
     pub path: PathBuf,
     pub base: Base,
     pub document: Box<DocumentData>,
+}
+
+/// Publish a file of the user's state folder, which is made first, at where its
+/// name leads.
+fn publish_state(file: &Path, bytes: &[u8], expect: Expect) -> Result<Published, StoreError> {
+    let folder = file.parent().ok_or(StoreError::InvalidPath)?;
+    std::fs::create_dir_all(folder).map_err(|error| classify(&error))?;
+    publish(&Disk, &resolve(file)?, bytes, expect).map_err(|failed| failed.error)
 }
 
 /// Unpredictable value from the standard library's randomly keyed hasher.

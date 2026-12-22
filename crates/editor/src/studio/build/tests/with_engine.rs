@@ -85,8 +85,8 @@ fn a_run_is_activated_installed_and_only_then_launched() -> Outcome {
     std::fs::write(foreign.join("notes.txt"), "mine").map_err(|_| "no project")?;
     let settings = "[application]\nrun/main_scene=\"res://main.tscn\"\n";
     std::fs::write(own.join("project.godot"), settings).map_err(|_| "no project")?;
-    studio.prefs.project = Some(own.clone());
-    studio.allow_project();
+    studio.choose_project(Some(own.clone()));
+    studio.allow_project()?;
     studio.run.start_waiting();
     let work = studio.admit(true).ok_or("no request was taken")?;
     let token = work.token();
@@ -120,8 +120,8 @@ fn a_preview_runs_in_a_project_of_its_own_and_leaves_nothing() -> Outcome {
     std::fs::write(own.join("project.godot"), settings).map_err(|_| "no project")?;
     let mut studio = studio()?;
     studio.build.store = Some(state.join("build"));
-    studio.prefs.project = Some(own.clone());
-    studio.allow_project();
+    studio.choose_project(Some(own.clone()));
+    studio.allow_project()?;
 
     studio.run.preview_waiting("Nothing");
     let work = studio.admit(true).ok_or("no request was taken")?;

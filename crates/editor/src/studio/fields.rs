@@ -102,6 +102,8 @@ pub(super) const fn arrives(message: &Message) -> bool {
         | Message::Run(run::Msg::Event(..) | run::Msg::Printed(..))
         | Message::Build(build::Msg::Done(..) | build::Msg::Committed(..))
         | Message::Build(build::Msg::Installed(..)) => true,
+        // Going to the hub or elsewhere is leaving the field; what answers is not.
+        Message::File(Action::Hub(message)) => message.is_answer(),
         // The answers of the disk come this way too.
         Message::File(action) => !matches!(
             action,
@@ -140,6 +142,10 @@ impl Studio {
         let message = match message {
             Message::Escape if self.written.is_some_and(|field| self.refused(field)) => {
                 Message::Reference(Msg::Leave)
+            }
+            // Escape goes back in the hub, which cancels a decision about a project.
+            Message::Escape if self.escape_goes_back() => {
+                Message::File(Action::Hub(crate::studio::welcome::Msg::Cancel))
             }
             Message::Escape => Message::DismissPopup,
             other => other,

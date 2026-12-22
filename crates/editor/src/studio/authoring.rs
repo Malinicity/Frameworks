@@ -266,7 +266,11 @@ impl Studio {
                     return iced::clipboard::write(diagnostics(report, user.as_deref()));
                 }
             }
-            Msg::SelectEngine => return iced::widget::operation::focus(ENGINE_FIELD),
+            // The hub shows this state without the field, which is in the preferences.
+            Msg::SelectEngine => {
+                let opened = self.open_settings();
+                return opened.chain(iced::widget::operation::focus(ENGINE_FIELD));
+            }
             Msg::Visit(page) => {
                 let opened = std::process::Command::new("explorer.exe")
                     .arg(page.url())

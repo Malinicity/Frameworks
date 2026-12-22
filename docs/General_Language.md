@@ -820,13 +820,21 @@ editor compile --project DIR --godot EXE --profile debug|release
 editor export  --project DIR --godot EXE --profile debug|release --preset NAME --output FILE
 ```
 
-Put it in `crates/editor/src/headless.rs`, over the same functions as the buttons: no second path. It builds the project as §11. Errors name document, graph and node as text. Any refusal or failure ends with a code other than 0 and it never asks. Building runs code of the project's dependencies, so it needs the project's recorded trust or an explicit `--trust`. Without arguments, `editor` starts as today.
+Put it in `crates/editor/src/headless.rs`, over the same functions as the buttons: no second path. It builds the project as §11. Errors name document, graph and node as text. Any refusal or failure ends with a code other than 0 and it never asks. Building runs code of the project's dependencies, so it needs the project's recorded trust or an explicit `--trust`. The flag holds for that invocation and is never written to preferences. Neither command creates or updates a project manifest.
+
+The graphical application takes one argument, the manifest of a project:
+
+```text
+editor "D:\Games\Garden Demo\Garden Demo.fwks"
+```
+
+It opens the welcome hub on that project, resolving a relative path against the directory of the process. A file or a version that cannot be read is shown with its cause, and no other project is opened instead. The argument grants no execution authority (canon §12.6). Without arguments the application opens its welcome hub. Any other argument is a command of the two above, or an error.
 
 ### 20.4 Trust
 
 **Now.** The editor asks for consent only to install tools (`studio/authoring.rs`). Nothing records trust in a project.
 
-Opening, reading, searching and validating execute nothing. Building, loading, importing, running and exporting do: ask once per project, record it with the project's identity, and ask again if it moves. Accepting the installation of tools is not accepting the execution of a project.
+Opening, reading, searching and validating execute nothing. Building, loading, importing, running and exporting do: ask once per project, record it with the project's identity, and ask again if it moves. Accepting the installation of tools is not accepting the execution of a project. Canon §12.6 and §13.2 settle how the desktop application asks: once, in the welcome hub, with Trust and Open or Open in Safe Mode, and in the Safe Mode bar with Trust Project.
 
 ### 20.5 Two defects of the builder
 

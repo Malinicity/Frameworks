@@ -122,6 +122,11 @@ impl Scan<'_> {
     }
 }
 
+/// Whether the file `name` is, by its name, a script of the engine's languages.
+pub(crate) fn is_program(name: &str) -> bool {
+    inspect::kind(name) == Kind::Program
+}
+
 /// Everything in the project at `root` that Frameworks does not run, or cannot tell that it does
 /// not. Nothing of the project runs to answer.
 pub fn scan(root: &Path, cancel: &AtomicBool) -> io::Result<Vec<Leftover>> {

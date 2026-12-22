@@ -1,6 +1,7 @@
-use super::{Event, NO_PRESET, NO_PROGRAM};
+use super::{CHANGED, Event, NO_PRESET, NO_PROGRAM};
 use crate::studio::build::{Msg, project::Folder};
 use crate::studio::files::Dialog;
+use crate::studio::trust::SAFE_MODE;
 use crate::studio::{Message, Studio};
 use builder::Profile;
 use std::fs;
@@ -22,8 +23,8 @@ fn an_export_is_asked_with_the_presets_and_the_place_of_the_project() -> Outcome
         Ok(()) | Err(_) => {}
     }
     let mut desk = Studio::new().map_err(|error| error.message())?;
-    desk.prefs.project = Some(dir.clone());
-    desk.allow_project();
+    desk.choose_project(Some(dir.clone()));
+    desk.allow_project()?;
     say(&mut desk, Event::Ask(Profile::Release));
     assert!(matches!(
         desk.files.dialog,
@@ -58,5 +59,39 @@ fn an_export_is_asked_with_the_presets_and_the_place_of_the_project() -> Outcome
     say(&mut desk, Event::Done(Err("one\ntwo".into())));
     let said: Vec<_> = desk.build.lines.iter().map(|line| &*line.text).collect();
     assert_eq!(said, ["one", "two"]);
+    Ok(())
+}
+
+#[test]
+fn an_export_is_neither_asked_nor_started_in_safe_mode() -> Outcome {
+    let dir = std::env::temp_dir().join("frameworks-export-safe");
+    fs::create_dir_all(&dir)?;
+    fs::write(dir.join("project.godot"), "config_version=5\n")?;
+    fs::write(dir.join("export_presets.cfg"), PRESETS)?;
+    let mut desk = Studio::new().map_err(|error| error.message())?;
+    desk.choose_project(Some(dir.clone()));
+    say(&mut desk, Event::Ask(Profile::Release));
+    assert!(matches!(
+        desk.files.dialog,
+        Some(Dialog::Notice { message, .. }) if message == SAFE_MODE
+    ));
+
+    desk.files.dialog = None;
+    desk.allow_project()?;
+    say(&mut desk, Event::Ask(Profile::Release));
+    let error = |desk: &Studio| match &desk.files.dialog {
+        Some(Dialog::Export(form)) => form.error,
+        _ => None,
+    };
+    // Safe Mode while the form is up.
+    desk.withhold(true);
+    say(&mut desk, Event::Start);
+    assert_eq!(error(&desk), Some(SAFE_MODE));
+    // The form was asked under other choices.
+    desk.withhold(false);
+    desk.choose_project(Some(dir));
+    say(&mut desk, Event::Start);
+    assert_eq!(error(&desk), Some(CHANGED));
+    assert!(!desk.build.building());
     Ok(())
 }

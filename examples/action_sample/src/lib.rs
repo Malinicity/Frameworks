@@ -8,6 +8,8 @@ mod generated {
 mod ask;
 mod audit;
 mod bag;
+mod cues;
+mod exclusion;
 mod extra;
 mod journal;
 mod listen;
@@ -16,16 +18,15 @@ mod nodes;
 mod rules;
 mod speech;
 
+use cues::Impact;
 use gas_core::cues::CueFlags;
 use gas_core::identity::{AbilityHandle, AttributeId, EntityId};
 use gas_core::signals::EventData;
 use gas_core::world::{ActivationContext, ActivationError, GrantOptions};
 use gas_godot::{
-    AbilitySystemComponent, CueArgs, CueHandler, CueNotify, bind_cue, bind_handler, failure_tag,
-    library, pooled_count, with_world,
+    AbilitySystemComponent, bind_handler, failure_tag, library, pooled_count, with_world,
 };
-use godot::classes::{DisplayServer, INode, Node, PackedScene};
-use godot::global::Error;
+use godot::classes::{DisplayServer, INode, Node};
 use godot::prelude::*;
 use network::Part;
 use rules::{COOLDOWN_SECONDS, EVENT, FLASH, HEALTH, IMPACT, MANA};
@@ -63,15 +64,6 @@ fn expect(name: &str, holds: bool) -> bool {
 fn read(entity: EntityId, attribute: AttributeId) -> Option<f64> {
     let read = with_world(|world| world.attributes(entity)?.current(attribute));
     read.ok().flatten()
-}
-
-/// Counts how many times the impact cue played.
-struct Impact(Rc<Cell<u32>>);
-
-impl CueHandler for Impact {
-    fn on_execute(&self, _: &Gd<CueArgs>) {
-        self.0.set(self.0.get() + 1);
-    }
 }
 
 /// What one strike came to: the failure the game was told, or nothing.
@@ -136,20 +128,6 @@ impl ActionSample {
             say("FAIL client_never_converged");
             self.step = 1;
         }
-    }
-
-    /// A cue whose presentation is a scene of the game: here a bare notifier.
-    fn bind_flash(&self) -> bool {
-        let mut notifier = CueNotify::new_alloc();
-        {
-            let mut set = notifier.bind_mut();
-            set.auto_destroy = true;
-            set.destroy_delay = 0.1;
-        }
-        let mut scene = PackedScene::new_gd();
-        let packed = scene.pack(&notifier);
-        notifier.free();
-        packed == Error::OK && bind_cue(FLASH, &scene)
     }
 
     /// With `--soak` the authority goes on changing the foe, ten times a second,
@@ -381,6 +359,9 @@ impl ActionSample {
                     self.note(name, holds);
                 }
                 self.by_nodes();
+                for (name, holds) in exclusion::receipts() {
+                    self.note(name, holds);
+                }
                 say(if self.failed {
                     "FAIL action_sample"
                 } else {
@@ -410,7 +391,7 @@ impl INode for ActionSample {
             "impact_cue_bound",
             bind_handler(IMPACT, flags, Rc::new(Impact(heard))),
         );
-        self.note("flash_scene_bound", self.bind_flash());
+        self.note("flash_scene_bound", cues::bind_flash());
         let part = network::part();
         self.part = Some(part);
         if part != Part::Alone {

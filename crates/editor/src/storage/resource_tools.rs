@@ -15,7 +15,7 @@ pub use aside::{Aside, set_aside, unrecognised};
 pub use legacy::remove_legacy;
 
 use super::journal::{self, Claim};
-use super::{Base, StoreError, classify, nonce};
+use super::{Base, StoreError, classify, manifest, nonce};
 use builder::{Replace, Row};
 use record::{COMMITTED, FileRow, Intent, MoveRow, PENDING, Read, STATE};
 use std::fs::{self, File};
@@ -111,6 +111,37 @@ fn exists(path: &Path) -> Result<bool, StoreError> {
     }
 }
 
+/// What the records of the project that `canonical` named go by.
+fn key_of(named: &str) -> String {
+    Base::of(named.to_lowercase().as_bytes()).hash.to_string()
+}
+
+fn batch_in(folder: &Path, key: &str) -> PathBuf {
+    folder.join([key, ".batch"].concat())
+}
+
+/// Whether admitting the project `named` acts on the record of an earlier version.
+fn earlier_concerns(earlier: &Path, named: &str) -> Result<bool, StoreError> {
+    if !exists(earlier)? {
+        return Ok(false);
+    }
+    // The record of an earlier version names its project in its first lines.
+    let finished = marker(earlier).is_ok_and(|held| held == COMMITTED.as_bytes());
+    Ok(finished || canonical(&record::first_project(earlier)?).is_ok_and(|p| p == named))
+}
+
+/// Whether there is a record that admitting `project` would settle. Unlike
+/// admission it takes no writer, creates nothing and changes nothing.
+pub fn recorded(state: &Path, project: &Path) -> Result<bool, StoreError> {
+    let folder = state.join(FOLDER);
+    if !exists(&folder)? {
+        return Ok(false);
+    }
+    let named = canonical(project)?;
+    Ok(exists(&batch_in(&folder, &key_of(&named)))?
+        || earlier_concerns(&folder.join(EARLIER), &named)?)
+}
+
 /// The marker of the record in `dir`.
 fn marker(dir: &Path) -> Result<Vec<u8>, StoreError> {
     record::bounded(&dir.join(STATE), 64).map_err(|error| match error.kind() {
@@ -150,7 +181,7 @@ impl Guard {
         let folder = state.join(FOLDER);
         fs::create_dir_all(&folder).map_err(|error| classify(&error))?;
         let named = canonical(project)?;
-        let key = Base::of(named.to_lowercase().as_bytes()).hash.to_string();
+        let key = key_of(&named);
         let claim = Claim::of(&folder.join(&key))?.ok_or(StoreError::Busy)?;
         Ok(Self {
             origin: journal::origin(&folder)?,
@@ -177,7 +208,7 @@ impl Guard {
     }
 
     fn batch(&self) -> PathBuf {
-        self.folder.join([&self.key, ".batch"].concat())
+        batch_in(&self.folder, &self.key)
     }
 
     /// Remove what is left of records that never were published or are already settled.
@@ -281,16 +312,10 @@ impl Guard {
         self.sweep();
         let earlier = self.folder.join(EARLIER);
         let mut found = Recovery::Clean;
-        if exists(&earlier)? {
-            // The record of an earlier version names its project in its first lines.
-            let finished = marker(&earlier).is_ok_and(|held| held == COMMITTED.as_bytes());
-            if finished
-                || canonical(&record::first_project(&earlier)?).is_ok_and(|p| p == self.project)
-            {
-                found = self.handle(&earlier)?;
-                if found.blocks().is_some() {
-                    return Ok(found);
-                }
+        if earlier_concerns(&earlier, &self.project)? {
+            found = self.handle(&earlier)?;
+            if found.blocks().is_some() {
+                return Ok(found);
             }
         }
         let dir = self.batch();
@@ -301,8 +326,25 @@ impl Guard {
         }
     }
 
-    /// The rows of `batch`, with which file each is and what it holds now.
+    /// The rows of `batch`, with which file each is and what it holds now. A new
+    /// batch never touches a project manifest; recovery of an old one does not
+    /// pass through here.
     fn prepare(&self, batch: &Batch) -> io::Result<Intent> {
+        let edited = batch.files.iter().map(|held| held.path.as_str());
+        let moved = batch.moves.iter();
+        let moved = moved.flat_map(|row| [row.from.as_str(), row.to.as_str()]);
+        if let Some(path) = edited
+            .chain(moved)
+            .find(|path| manifest::takes_suffix(path.as_bytes()))
+        {
+            return Err(io::Error::other(
+                [
+                    path,
+                    ": project manifests are managed by the editor, not by Resource Tools",
+                ]
+                .concat(),
+            ));
+        }
         let identity = |relative: &str| {
             let path = builder::contained(&self.root, relative)?;
             builder::file_identity(&File::open(path)?)

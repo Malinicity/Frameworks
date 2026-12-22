@@ -8,6 +8,7 @@ use super::worker::{Finished, Installation, Native, Work};
 use super::{Line, summary};
 use crate::studio::reference;
 use crate::studio::run::project::{self, Game};
+use crate::studio::trust::{self, Warrant};
 use builder::{CommitGate, ExportError, Generation, Order, Profile, Project, Receipt, Store};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -24,6 +25,9 @@ pub(crate) struct Making {
     /// Whether the changes the scenes need for a new library are made: the
     /// answer of their author, given before being asked.
     pub accept_changes: bool,
+    /// What the editor asks again before each step that runs the project. The
+    /// command line has none: `--trust` or the stored grant admitted it whole.
+    pub warrant: Option<Warrant>,
 }
 
 /// What became of it.
@@ -70,6 +74,7 @@ impl Making {
                 profile: self.profile,
                 engine: self.engine.clone(),
             }),
+            warrant: self.warrant.clone(),
             cancel: Arc::clone(cancel),
         };
         Ok(work.run())
@@ -78,7 +83,8 @@ impl Making {
     /// Build the project and put the library in it. Nothing is asked: what
     /// needs an answer is refused.
     pub fn run(&self, cancel: &Arc<AtomicBool>) -> Result<Made, String> {
-        let Game::Own(game) = project::game(Some(&self.project), PathBuf::new())? else {
+        let named = Some(self.project.as_os_str().to_owned());
+        let Game::Own(game) = project::game_of(named, PathBuf::new())? else {
             return Err(String::from(NO_PROJECT));
         };
         let folder = Folder::of(game.dir()).ok_or("The folder of the project cannot be read")?;
@@ -118,6 +124,7 @@ impl Making {
             generated,
             state: self.state.clone(),
             allowed: None,
+            warrant: self.warrant.clone(),
         };
         let mut outcome = installation.run()?;
         let mut changed = Vec::new();
@@ -190,6 +197,7 @@ impl Making {
         };
         let still = |placed: bool| made.unchanged(&settings, placed, cancel);
         let generation = made.generation.as_ref();
+        trust::check(self.warrant.as_ref())?;
         let receipt = builder::export_checked(&order, generation, &self.engine, cancel, &still);
         let receipt = receipt.map_err(|error| error.to_string())?;
         // The project is not kept locked past the game it was made into.

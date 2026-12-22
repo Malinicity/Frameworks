@@ -1,4 +1,5 @@
-use super::{Fade, Favorite, Preferences, read, write};
+use super::{Fade, Favorite, Preferences, Unread, load, read, write};
+use crate::storage::{Expect, StoreError, observe};
 use crate::theme::Contrast;
 use std::error::Error;
 use std::path::PathBuf;
@@ -14,12 +15,21 @@ fn folder(name: &str) -> Result<PathBuf, Box<dyn Error>> {
     Ok(dir)
 }
 
+/// Write over whatever is there.
+fn keep(file: &std::path::Path, chosen: &Preferences) -> Result<(), &'static str> {
+    let expect = observe(&crate::storage::Disk, file).map_err(StoreError::message)?;
+    write(file, chosen, expect)
+        .map(drop)
+        .map_err(StoreError::message)
+}
+
 #[test]
 fn everything_the_user_chose_comes_back() -> Outcome {
     let file = folder("round-trip")?.join("preferences.txt");
     let chosen = Preferences {
         contrast: Contrast::High,
         jump_to_errors: true,
+        reopen_last_project: true,
         fade: Fade::Long,
         engine: Some(PathBuf::from(r"C:\Games\Godot 4.8\godot.exe")),
         project: Some(PathBuf::from(r"D:\Mis proyectos\Ñandú")),
@@ -40,9 +50,9 @@ fn everything_the_user_chose_comes_back() -> Outcome {
             })
             .into(),
     };
-    write(&file, &chosen).map_err(|error| error.message())?;
+    keep(&file, &chosen)?;
     assert_eq!(read(&file), chosen);
-    write(&file, &Preferences::default()).map_err(|error| error.message())?;
+    keep(&file, &Preferences::default())?;
     assert_eq!(read(&file), Preferences::default());
     Ok(())
 }
@@ -54,6 +64,38 @@ fn a_file_written_before_paths_existed_still_reads() -> Outcome {
     let held = read(&file);
     assert_eq!(held.contrast, Contrast::High);
     assert_eq!((held.engine, held.project), (None, None));
+    assert!(!held.reopen_last_project);
+    Ok(())
+}
+
+#[test]
+fn a_write_is_over_what_was_read_and_nothing_else() -> Outcome {
+    let dir = folder("expected")?;
+    let file = dir.join("preferences.txt");
+    drop(std::fs::remove_file(&file));
+    let absent = load(&file).map_err(Unread::message)?;
+    assert_eq!(absent, (Preferences::default(), Expect::Absent));
+
+    let first = write(&file, &absent.0, absent.1).map_err(StoreError::message)?;
+    let (held, expect) = load(&file).map_err(Unread::message)?;
+    assert_eq!(expect, Expect::Matches(first.base));
+    assert_eq!(write(&file, &held, Expect::Absent), Err(StoreError::Exists));
+
+    let theirs = "frameworks-preferences 1\ncontrast high\n";
+    std::fs::write(&file, theirs)?;
+    assert_eq!(write(&file, &held, expect), Err(StoreError::Changed));
+    assert_eq!(std::fs::read_to_string(&file)?, theirs);
+
+    std::fs::write(&file, "frameworks-preferences 2\n")?;
+    assert_eq!(load(&file), Err(Unread::Version));
+    std::fs::write(&file, [0xff, 0xfe])?;
+    assert_eq!(load(&file), Err(Unread::Failed(StoreError::NotText)));
+    std::fs::write(&file, "x".repeat(256 * 1024 + 1))?;
+    assert_eq!(load(&file), Err(Unread::Failed(StoreError::TooLarge)));
+    assert_eq!(
+        load(&dir).map_err(|unread| matches!(unread, Unread::Failed(_))),
+        Err(true)
+    );
     Ok(())
 }
 
@@ -83,7 +125,7 @@ fn a_path_that_cannot_be_one_line_is_refused_and_nothing_is_written() -> Outcome
         engine: Some(PathBuf::from("a\nb")),
         ..Preferences::default()
     };
-    assert!(write(&file, &broken).is_err());
+    assert!(write(&file, &broken, Expect::Absent).is_err());
     assert!(!file.exists());
     Ok(())
 }

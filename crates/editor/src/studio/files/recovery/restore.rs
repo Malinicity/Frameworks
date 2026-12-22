@@ -36,6 +36,10 @@ impl Studio {
         }
         recovery.armed = None;
         let found = recovery.found.remove(index);
+        // Recovered work comes before anything a start asked to open.
+        if !matches!(choice, Choice::Discard(_)) {
+            self.hub.navigated();
+        }
         if recovery.found.is_empty() {
             self.files.dialog = None;
         }
@@ -156,6 +160,7 @@ impl Studio {
                         retired: false,
                     });
                 }
+                self.hub.show_workspace();
                 self.shown("Recovered unsaved work")
             }
             Err(error) => {

@@ -10,6 +10,14 @@ use std::process::Stdio;
 const ROOT: &str = "artifacts/local/consumer";
 const SAMPLE_PASS: &str = "ok action_sample_passed";
 const SAMPLE: &str = "examples/action_sample/project";
+/// What the exported sample is given after `--` to look for the files of
+/// authoring, and what it prints once it has found none.
+const EXCLUSION_ASK: &str = "--check-exclusion";
+const EXCLUSION_PASS: &str = "ok exclusion_checked";
+/// The files of authoring the sample is consumed with, as its export check names them.
+const MANIFEST: &str = "Sample.fwks";
+const DOCUMENT: &str = "graphs/smith.fwdoc";
+const REPORT: &str = "FRAMEWORKS_MIGRATION.md";
 
 fn godot_path(path: &Path) -> io::Result<String> {
     let path = std::path::absolute(path)?;
@@ -39,7 +47,8 @@ fn write_preset(project: &Path, templates: &Path) -> io::Result<()> {
     let release = godot_path(&templates.join("windows_release_x86_64.exe"))?;
     let preset = [
         "[preset.0]\nname=\"Windows\"\nplatform=\"Windows Desktop\"\nrunnable=true\n",
-        "export_filter=\"all_resources\"\ninclude_filter=\"\"\nexclude_filter=\"\"\n",
+        "export_filter=\"all_resources\"\ninclude_filter=\"\"\n",
+        "exclude_filter=\"*.fwks,*.fwdoc,FRAMEWORKS_MIGRATION.md\"\n",
         "[preset.0.options]\n",
         "binary_format/architecture=\"x86_64\"\nbinary_format/embed_pck=false\n",
         "application/modify_resources=false\napplication/export_angle=2\napplication/export_d3d12=2\n",
@@ -138,12 +147,12 @@ fn export_project(
         let log = runner.run_input(
             &run_name,
             &program,
-            &["--headless"],
+            &["--headless", "--", EXCLUSION_ASK],
             180,
             Stdio::null(),
             Some(&output),
         )?;
-        validate_output(&run_name, &log, &[marker])?;
+        validate_output(&run_name, &log, &[marker, EXCLUSION_PASS])?;
     }
     Ok(())
 }
@@ -179,12 +188,36 @@ fn copy_files(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Put beside the sample's game what an export must leave out. A file that is
+/// not there would be left out of any export, so each is looked for.
+fn add_authoring(project: &Path) -> io::Result<()> {
+    fs::create_dir_all(project.join("graphs"))?;
+    fs::write(
+        project.join(MANIFEST),
+        "frameworks-project 1\nentry graphs/smith.fwdoc\n",
+    )?;
+    fs::copy("examples/action_sample/smith.fwdoc", project.join(DOCUMENT))?;
+    fs::write(
+        project.join(REPORT),
+        "Written to see that an export leaves this report out.\n",
+    )?;
+    for file in [MANIFEST, DOCUMENT, REPORT] {
+        if !project.join(file).is_file() {
+            return Err(failure(
+                ["the sample lacks a file to leave out: ", file].concat(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// A game that links GAS_Core and nothing of the editor, exported in both
 /// profiles: its one library carries the adapter, and its scenario still
 /// passes when it runs from the export.
 fn verify_sample(runner: &mut Runner, engine: &Path, templates: &Path) -> io::Result<()> {
     let project = Path::new(ROOT).join("sample");
     copy_files(Path::new(SAMPLE), &project)?;
+    add_authoring(&project)?;
     runner.cargo("sample-debug-build", &["build", "-p", "action_sample"])?;
     runner.cargo(
         "sample-release-build",

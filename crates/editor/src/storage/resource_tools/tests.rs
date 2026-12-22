@@ -264,3 +264,69 @@ fn names_with_spaces_survive_a_cut_and_a_restart() -> Made<()> {
     assert!(!game.join("new/Héroe Idle 2.png.uid").exists());
     Ok(())
 }
+
+#[test]
+fn a_new_batch_never_adds_edits_moves_or_deletes_a_manifest() -> Made<()> {
+    let (game, state) = project("editor-unit-intent-manifest")?;
+    fs::write(game.join("Game.fwks"), "before")?;
+    fs::write(game.join("kept/.FWKS"), "before")?;
+    let edit = |path: &str| Replace {
+        path: path.into(),
+        before: b"before".to_vec(),
+        after: b"after".to_vec(),
+    };
+    let row = |from: &str, to: &str| Row {
+        from: from.into(),
+        to: to.into(),
+        size: 6,
+        sum: Base::of(b"before").hash,
+    };
+    let edited = [edit("Game.fwks"), edit("kept/.FWKS")].map(|held| (vec![held], vec![]));
+    // Moving one away deletes it, and moving a file onto the suffix adds one.
+    let moved = [
+        row("Game.fwks", "kept/game.txt"),
+        row("top.txt", "other.FwKs"),
+    ]
+    .map(|row| (vec![], vec![row]));
+    let batch = |(files, moves)| Batch {
+        files,
+        moves,
+        pairs: Vec::new(),
+    };
+    // The plan refuses a move on its own, so the last word is asked directly.
+    let guard = Guard::take(&state, &game).map_err(StoreError::message)?;
+    for held in edited.clone().into_iter().chain(moved) {
+        let refused = guard.prepare(&batch(held)).err().ok_or("admitted")?;
+        assert!(refused.to_string().contains("manifest"), "{refused}");
+    }
+    drop(guard);
+    for held in edited {
+        let said = apply(&state, &game, &batch(held), |_| Ok(()));
+        let said = said.err().ok_or("it was done")?;
+        assert!(said.contains("manifest"), "{said}");
+        assert_eq!(records(&state)?, 0);
+    }
+    assert_eq!(fs::read_to_string(game.join("Game.fwks"))?, "before");
+    Ok(())
+}
+
+#[test]
+fn a_record_is_found_without_taking_the_writer_or_creating_anything() -> Made<()> {
+    let (game, state) = project("editor-unit-intent-recorded")?;
+    assert_eq!(recorded(&state, &game), Ok(false));
+    assert!(!state.join(FOLDER).exists());
+    let batch = made(&game)?;
+    cut(&state, &game, &batch, 2)?;
+    assert_eq!(recorded(&state, &game), Ok(true));
+    // Asking changed nothing: the files and the record are as they were left.
+    assert_eq!(files(&game)[0], "after");
+    assert_eq!(records(&state)?, 1);
+    // Another writer holding the project does not hide the record.
+    let guard = Guard::take(&state, &game).map_err(StoreError::message)?;
+    assert_eq!(recorded(&state, &game), Ok(true));
+    drop(guard);
+    assert_eq!(recover_project(&state, &game), Ok(Recovery::Reversed));
+    assert_eq!(recorded(&state, &game), Ok(false));
+    assert!(recorded(&state, &game.join("absent")).is_err());
+    Ok(())
+}

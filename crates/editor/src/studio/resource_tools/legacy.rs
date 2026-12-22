@@ -3,11 +3,17 @@
 
 use super::apply::Pending;
 use super::{Msg, STALE};
-use crate::storage::resource_tools::{Aside, remove_legacy, set_aside, settled, unrecognised};
+use crate::storage::resource_tools::{
+    Aside, recorded, remove_legacy, set_aside, settled, unrecognised,
+};
 use crate::studio::build::spawn;
 use crate::studio::{Message, Studio};
 use iced::Task;
 use std::path::{Path, PathBuf};
+
+const INTERRUPTED: &str =
+    "Recovery required: an earlier change of resources was cut off. Choose Recover.";
+const RECOVERED: &str = "The earlier change was recovered";
 
 /// What one look at a project found.
 #[derive(Clone, Debug, Default)]
@@ -16,16 +22,24 @@ pub struct Looked {
     pub aside: Vec<Aside>,
     /// Why nothing may write in the project.
     pub blocked: Option<String>,
+    /// Whether that is an earlier change that its author may ask to recover.
+    pub interrupted: bool,
     /// What could not be looked at.
     pub unread: Option<String>,
 }
 
-/// Settle an earlier change of `project` first, when `state` is given, then look at what is there.
-fn look(state: Option<&Path>, project: &Path) -> Looked {
-    let mut looked = Looked {
-        blocked: state.and_then(|state| settled(state, project).err()),
-        ..Looked::default()
-    };
+/// Look at what is there and, when `state` is given, whether an earlier change of `project` was cut
+/// off. Looking writes nothing.
+pub(super) fn look(state: Option<&Path>, project: &Path) -> Looked {
+    let mut looked = Looked::default();
+    match state.map(|state| recorded(state, project)) {
+        Some(Ok(true)) => {
+            looked.interrupted = true;
+            looked.blocked = Some(INTERRUPTED.to_owned());
+        }
+        Some(Err(error)) => looked.blocked = Some(error.message().to_owned()),
+        Some(Ok(false)) | None => {}
+    }
     match builder::find(project) {
         Ok(found) => {
             let (aside, refused) = unrecognised(project, &found);
@@ -59,20 +73,39 @@ impl Studio {
         )
     }
 
-    /// What blocks the project is in the Output whether or not the dialog is still there.
+    /// What was found answers only for the root and the opening it was looked at for.
     pub(super) fn looked(&mut self, open: u64, project: PathBuf, found: Looked) {
         let here = self.resource_project() == Some(project);
-        self.project_settled(found.blocked.clone());
-        if let Some(form) = self.resource_form()
-            && here
-            && form.open == open
-        {
-            form.legacy = found.legacy;
-            form.aside = found.aside;
-            if let Some(said) = found.blocked.or(found.unread) {
-                form.note = Some(said);
-            }
+        let form = self.resource_form();
+        let Some(form) = form.filter(|form| here && form.open == open) else {
+            return;
+        };
+        form.legacy = found.legacy;
+        form.aside = found.aside;
+        form.interrupted = found.interrupted;
+        if let Some(said) = found.blocked.clone().or(found.unread) {
+            form.note = Some(said);
         }
+        self.project_settled(found.blocked);
+    }
+
+    /// Finish or put back the change that was cut off: a write, asked for by its button.
+    pub(super) fn recover_change(&mut self) -> Task<Message> {
+        let (Some(project), Some(state)) = (self.resource_project(), self.state_folder()) else {
+            return Task::none();
+        };
+        if self.resources.busy || !self.resource_form().is_some_and(|form| form.interrupted) {
+            return Task::none();
+        }
+        let operation = self.begin_write(project.clone(), None);
+        spawn(
+            move || settled(&state, &project),
+            move |answer| {
+                let done = answer.map_err(str::to_owned).and_then(|done| done);
+                let done = done.map(|()| Vec::from([String::from(RECOVERED)]));
+                Message::ResourceTools(Msg::Removed(operation, done))
+            },
+        )
     }
 
     /// Remove what is recognised, or set aside the folder at `folder` of those that are not.
@@ -136,6 +169,7 @@ impl Studio {
         // What was shown is gone: nothing is taken again until it was looked at.
         form.legacy = None;
         form.aside = Vec::new();
+        form.interrupted = false;
         let open = form.open;
         self.look_at(open, project)
     }

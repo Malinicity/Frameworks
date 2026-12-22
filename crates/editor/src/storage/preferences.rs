@@ -2,7 +2,7 @@
 //! documents: how the interface looks, and where the engine and the user's
 //! own project are.
 
-use super::{Disk, Expect, Fs as _, StoreError, disk, publish};
+use super::{Base, Disk, Expect, Fs as _, Published, StoreError, disk, publish_state};
 use crate::theme::Contrast;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -80,6 +80,8 @@ pub struct Preferences {
     pub engine: Option<PathBuf>,
     /// The engine project Run starts; none runs the editor's own sandbox.
     pub project: Option<PathBuf>,
+    /// Whether a start opens the project of the last session by itself.
+    pub reopen_last_project: bool,
     /// Where the projects that may run are, the last allowed at the end.
     pub trusted: Vec<PathBuf>,
     /// The bookmarks of this person, each with the document it is in.
@@ -107,24 +109,67 @@ pub fn file() -> Option<PathBuf> {
     Some(drafts.parent()?.join("preferences.txt"))
 }
 
-/// The stored choices. Anything missing or unreadable is the default, and a
-/// line that is not understood is left out rather than trusted.
+/// Why a file that is there was not taken, which also forbids replacing it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Unread {
+    /// Its first line is not the one this version writes.
+    Version,
+    Failed(StoreError),
+}
+
+impl Unread {
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::Version => {
+                "The preferences file is of another version · it is kept until preferences are reloaded"
+            }
+            Self::Failed(StoreError::Busy) => {
+                "Another program is using the preferences file · reload preferences to save them"
+            }
+            Self::Failed(_) => {
+                "The preferences file could not be read · reload preferences to save them"
+            }
+        }
+    }
+}
+
+/// The stored choices and what a write must still find there. No file is the
+/// defaults, to be created.
+pub fn load(file: &Path) -> Result<(Preferences, Expect), Unread> {
+    match Disk.read(file, MAX_BYTES) {
+        Ok(bytes) => Ok((parse(&bytes)?, Expect::Matches(Base::of(&bytes)))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Ok((Preferences::default(), Expect::Absent))
+        }
+        Err(error) => Err(Unread::Failed(disk::classify(&error))),
+    }
+}
+
+/// The stored choices, for who only reads them: the default when there are
+/// none to take.
 pub fn read(file: &Path) -> Preferences {
-    let Ok(bytes) = Disk.read(file, MAX_BYTES) else {
-        return Preferences::default();
-    };
-    let Ok(text) = String::from_utf8(bytes) else {
-        return Preferences::default();
-    };
+    match load(file) {
+        Ok((held, _)) => held,
+        Err(_) => Preferences::default(),
+    }
+}
+
+/// A line that is not understood is left out rather than trusted.
+fn parse(bytes: &[u8]) -> Result<Preferences, Unread> {
+    if bytes.len() > MAX_BYTES {
+        return Err(Unread::Failed(StoreError::TooLarge));
+    }
+    let text = std::str::from_utf8(bytes).map_err(|_| Unread::Failed(StoreError::NotText))?;
     let mut lines = text.lines();
     if lines.next() != Some(HEAD) {
-        return Preferences::default();
+        return Err(Unread::Version);
     }
     let mut held = Preferences::default();
     for line in lines {
         match line.split_once(' ') {
             Some(("contrast", "high")) => held.contrast = Contrast::High,
             Some(("jump-to-errors", "on")) => held.jump_to_errors = true,
+            Some(("reopen-last-project", "on")) => held.reopen_last_project = true,
             Some(("trace-fade", word)) => {
                 let mut known = Fade::ALL.into_iter();
                 if let Some(fade) = known.find(|fade| fade.label() == word) {
@@ -147,7 +192,7 @@ pub fn read(file: &Path) -> Preferences {
             _ => {}
         }
     }
-    held
+    Ok(held)
 }
 
 const HERE: &str = "-";
@@ -188,7 +233,16 @@ fn stored(path: &Path) -> Result<&str, StoreError> {
     }
 }
 
-pub fn write(file: &Path, preferences: &Preferences) -> Result<(), StoreError> {
+/// Publish the choices over what `expect` says is there.
+pub fn write(
+    file: &Path,
+    preferences: &Preferences,
+    expect: Expect,
+) -> Result<Published, StoreError> {
+    publish_state(file, serialize(preferences)?.as_bytes(), expect)
+}
+
+fn serialize(preferences: &Preferences) -> Result<String, StoreError> {
     let mut text = [HEAD, "\ncontrast "].concat();
     text.push_str(match preferences.contrast {
         Contrast::Standard => "standard",
@@ -197,6 +251,9 @@ pub fn write(file: &Path, preferences: &Preferences) -> Result<(), StoreError> {
     text.push('\n');
     if preferences.jump_to_errors {
         text.push_str("jump-to-errors on\n");
+    }
+    if preferences.reopen_last_project {
+        text.push_str("reopen-last-project on\n");
     }
     if preferences.fade != Fade::default() {
         text.push_str("trace-fade ");
@@ -243,9 +300,9 @@ pub fn write(file: &Path, preferences: &Preferences) -> Result<(), StoreError> {
         text.push_str(&words.join("\t"));
         text.push('\n');
     }
-    let folder = file.parent().ok_or(StoreError::InvalidPath)?;
-    std::fs::create_dir_all(folder).map_err(|error| disk::classify(&error))?;
-    publish(&Disk, file, text.as_bytes(), Expect::Owned)
-        .map(|_| ())
-        .map_err(|failed| failed.error)
+    // What could not be read back is not written.
+    if text.len() > MAX_BYTES {
+        return Err(StoreError::TooLarge);
+    }
+    Ok(text)
 }

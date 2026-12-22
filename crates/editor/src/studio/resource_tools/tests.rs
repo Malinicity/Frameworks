@@ -4,6 +4,7 @@ use super::apply::{Direction, Pending, import};
 use super::{Msg, STALE, Stage, Ticket, assets};
 use crate::storage::resource_tools::{Batch, RECOVERY, Step};
 use crate::storage::tests::Scratch;
+use crate::studio::trust::SAFE_MODE;
 use crate::studio::{Message, Studio};
 use std::error::Error;
 use std::fs;
@@ -25,7 +26,7 @@ impl Desk {
         fs::write(scratch.file("project.godot"), "config_version=5\n")?;
         fs::write(scratch.file("top.tscn"), SCENE)?;
         let mut studio = Studio::new().map_err(|error| error.message())?;
-        studio.prefs.project = Some(scratch.path().to_path_buf());
+        studio.choose_project(Some(scratch.path().to_path_buf()));
         Ok(Self { studio, scratch })
     }
 
@@ -149,15 +150,12 @@ fn an_older_answer_neither_frees_a_write_nor_enters_the_history() -> Outcome {
     let other = Scratch::new()?;
     fs::write(other.file("project.godot"), "config_version=5\n")?;
     desk.studio.files.dialog = None;
-    let first = desk
-        .studio
-        .prefs
-        .project
-        .replace(other.path().to_path_buf());
+    let first = desk.studio.project_path().map(std::path::Path::to_path_buf);
+    desk.studio.choose_project(Some(other.path().to_path_buf()));
     desk.open()?;
     assert!(desk.studio.resources.busy);
     desk.studio.files.dialog = None;
-    desk.studio.prefs.project = first;
+    desk.studio.choose_project(first);
     desk.say(Msg::Applied(9, Ok(()), Err(String::from("no engine"))));
     assert_eq!(desk.studio.resources.done.len(), 1);
     assert!(desk.studio.import_pending());
@@ -176,6 +174,7 @@ fn a_preview_answers_only_the_request_on_screen_and_the_current_build() -> Outco
         open,
         revision: 0,
         generation: 1,
+        epoch: desk.studio.build.epoch,
         project: desk.project()?,
     };
     desk.studio.resource_form().ok_or("closed")?.stage = Stage::Running(91);
@@ -193,7 +192,9 @@ fn a_preview_answers_only_the_request_on_screen_and_the_current_build() -> Outco
 
 #[test]
 fn a_project_whose_files_are_not_settled_is_not_imported() -> Outcome {
-    let desk = Desk::new()?;
+    let mut desk = Desk::new()?;
+    desk.studio.allow_project()?;
+    let warrant = desk.studio.admitted().ok_or("not allowed")?;
     let (project, state) = (desk.project()?, desk.scratch.file("state"));
     let held = builder::Replace {
         path: String::from("top.tscn"),
@@ -214,7 +215,8 @@ fn a_project_whose_files_are_not_settled_is_not_imported() -> Outcome {
         Ok(())
     });
     assert!(cut.is_err());
-    let said = import(&state, &desk.scratch.file("engine.cmd"), &project)
+    let engine = desk.scratch.file("engine.cmd");
+    let said = import(&warrant, &state, &engine, &project)
         .err()
         .ok_or("it was imported")?;
     assert!(said.contains(RECOVERY), "{said}");
@@ -222,7 +224,48 @@ fn a_project_whose_files_are_not_settled_is_not_imported() -> Outcome {
 }
 
 #[test]
-fn a_project_that_is_not_trusted_is_not_replayed() -> Outcome {
+fn a_cut_change_is_recovered_only_when_asked() -> Outcome {
+    let mut desk = Desk::new()?;
+    let (project, state) = (desk.project()?, desk.scratch.file("state"));
+    desk.studio.build.store = Some(state.join("builds"));
+    let held = builder::Replace {
+        path: String::from("top.tscn"),
+        before: SCENE.as_bytes().to_vec(),
+        after: b"[gd_scene format=3]\n".to_vec(),
+    };
+    let batch = Batch {
+        files: vec![held],
+        moves: Vec::new(),
+        pairs: Vec::new(),
+    };
+    let cut = crate::storage::resource_tools::apply(&state, &project, &batch, |step| {
+        if step == Step::After(0) {
+            fs::write(project.join("top.tscn"), "theirs")?;
+            return Err(std::io::Error::other("cut"));
+        }
+        Ok(())
+    });
+    assert!(cut.is_err());
+    // What stopped it is gone: the record can now be acted on.
+    fs::write(project.join("top.tscn"), &batch.files[0].after)?;
+
+    let open = desk.open()?;
+    let found = super::legacy::look(Some(&state), &project);
+    assert!(found.interrupted);
+    // Looking told of it and wrote nothing.
+    let recorded = crate::storage::resource_tools::recorded(&state, &project);
+    assert_eq!(recorded, Ok(true));
+    assert_eq!(fs::read(project.join("top.tscn"))?, batch.files[0].after);
+    desk.say(Msg::Looked(open, project.clone(), Box::new(found)));
+    assert!(!desk.studio.resources.busy);
+    // Only its button writes.
+    desk.say(Msg::Recover);
+    assert!(desk.studio.resources.busy);
+    Ok(())
+}
+
+#[test]
+fn a_project_that_is_not_trusted_is_neither_replayed_nor_imported() -> Outcome {
     let mut desk = Desk::new()?;
     desk.open()?;
     desk.studio.resources.done.push(moved());
@@ -230,9 +273,38 @@ fn a_project_that_is_not_trusted_is_not_replayed() -> Outcome {
     let engine = desk.scratch.file("engine.cmd");
     fs::write(&engine, "@exit /b 1\r\n")?;
     desk.studio.prefs.engine = Some(engine);
-    desk.say(Msg::Undo);
-    assert!(!desk.studio.resources.busy && desk.studio.pending_batch.is_none());
-    assert_eq!(desk.studio.status, super::NEEDS_TRUST);
+    let project = desk.project()?;
+    desk.studio.resources.unimported.push(project);
+    for msg in [Msg::Undo, Msg::Import] {
+        desk.studio.status = "";
+        desk.say(msg);
+        assert!(!desk.studio.resources.busy && desk.studio.pending_batch.is_none());
+        assert_eq!(desk.studio.status, SAFE_MODE);
+    }
+    let form = desk.studio.resource_form().ok_or("closed")?;
+    form.tools = Vec::from([(String::from("Tool"), String::from("run"))]);
+    form.tool = Some(0);
+    desk.say(Msg::Preview);
+    let form = desk.studio.resource_form().ok_or("closed")?;
+    assert_eq!(form.note.as_deref(), Some(SAFE_MODE));
+    assert!(matches!(form.stage, Stage::Idle));
+    Ok(())
+}
+
+#[test]
+fn a_grant_that_is_withdrawn_stops_an_import_before_the_engine() -> Outcome {
+    let mut desk = Desk::new()?;
+    desk.studio.allow_project()?;
+    let warrant = desk.studio.admitted().ok_or("not allowed")?;
+    let (project, state) = (desk.project()?, desk.scratch.file("state"));
+    let file = desk.studio.preferences.clone().ok_or("no preferences")?;
+    fs::remove_file(file)?;
+    // The engine would be refused by its name: the grant is asked first.
+    let engine = desk.scratch.file("no-engine.exe");
+    let said = import(&warrant, &state, &engine, &project);
+    assert_eq!(said.err().as_deref(), Some(SAFE_MODE));
+    // The failed check left the session in Safe Mode.
+    assert!(desk.studio.admitted().is_none());
     Ok(())
 }
 

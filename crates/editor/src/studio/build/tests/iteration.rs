@@ -107,8 +107,8 @@ impl Bench {
         studio.build.store = Some(state.join("build"));
         studio.build.timings = Timings(Some(state.join("timings.tsv")));
         studio.prefs.engine = Some(engine.to_path_buf());
-        studio.prefs.project = Some(game);
-        studio.allow_project();
+        studio.choose_project(Some(game));
+        studio.allow_project()?;
         let key = studio
             .workspace
             .adopt(&fixture.data, String::from("iteration"), None)

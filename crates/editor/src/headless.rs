@@ -3,6 +3,7 @@
 
 use crate::studio::{self, Making};
 use builder::Profile;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -12,10 +13,13 @@ use std::sync::atomic::AtomicBool;
 const USAGE: &str = "editor compile --project DIR --godot EXE --profile debug|release [--trust] [--accept-changes]
 editor export  --project DIR --godot EXE --profile debug|release --preset NAME --output FILE [--replace] [--trust] [--accept-changes]
 
-Without arguments the editor opens. Building runs the engine and code of the
-project, so it has to be a project that was allowed to run in the editor, or
---trust has to say so. Scenes that use something a new library calls another
-way are only changed with --accept-changes; what they said before is kept.
+editor [PROJECT.fwks]
+
+Without arguments, or with the file of one project, the editor opens. Building
+runs the engine and code of the project, so it has to be a project that was
+allowed to run in the editor, or --trust has to say so. Scenes that use
+something a new library calls another way are only changed with
+--accept-changes; what they said before is kept.
 ";
 
 const STRANGER: &str = "This project has not been allowed to run. Allow it in the editor, or pass --trust if you know where it comes from.";
@@ -40,22 +44,33 @@ fn wrong(parts: &[&str]) -> String {
     text
 }
 
-/// What the arguments ask for; nothing when there are none.
-fn read(words: Vec<String>) -> Result<Option<Asked>, String> {
+/// The text of an argument that is compared or kept as text. A path is not.
+fn text<'word>(word: &'word OsStr, named: &str) -> Result<&'word str, String> {
+    word.to_str()
+        .ok_or_else(|| wrong(&[named, " is not readable text"]))
+}
+
+/// What the arguments of a command ask for.
+fn read(words: Vec<OsString>) -> Result<Asked, String> {
     let mut words = words.into_iter();
-    let Some(command) = words.next() else {
-        return Ok(None);
-    };
-    let export = match command.as_str() {
+    let command = words
+        .next()
+        .ok_or_else(|| wrong(&["A command is missing"]))?;
+    let export = match text(&command, "The command")? {
         "compile" => false,
         "export" => true,
-        _ => return Err(wrong(&["Unknown command: ", &command])),
+        other => return Err(wrong(&["Unknown command: ", other])),
     };
     let mut asked = Asked {
         export,
         ..Asked::default()
     };
+    let mut given = Vec::new();
     while let Some(word) = words.next() {
+        let word = text(&word, "An argument")?.to_owned();
+        if given.contains(&word) {
+            return Err(wrong(&[&word, " is given twice"]));
+        }
         match word.as_str() {
             "--trust" => asked.trust = true,
             "--accept-changes" => asked.accept_changes = true,
@@ -67,21 +82,25 @@ fn read(words: Vec<String>) -> Result<Option<Asked>, String> {
                 match word.as_str() {
                     "--project" => asked.project = Some(value.into()),
                     "--godot" => asked.godot = Some(value.into()),
-                    "--preset" if export => asked.preset = Some(value),
+                    "--preset" if export => {
+                        let name = text(&value, "The value of --preset")?;
+                        asked.preset = Some(name.to_owned());
+                    }
                     "--output" if export => asked.output = Some(value.into()),
                     "--profile" => {
-                        asked.profile = Some(match value.as_str() {
+                        asked.profile = Some(match text(&value, "The value of --profile")? {
                             "debug" => Profile::Debug,
                             "release" => Profile::Release,
-                            _ => return Err(wrong(&["Unknown profile: ", &value])),
+                            other => return Err(wrong(&["Unknown profile: ", other])),
                         });
                     }
                     _ => return Err(wrong(&["Unknown argument: ", &word])),
                 }
             }
         }
+        given.push(word);
     }
-    Ok(Some(asked))
+    Ok(asked)
 }
 
 fn absolute(path: Option<PathBuf>, name: &str) -> Result<PathBuf, String> {
@@ -109,6 +128,7 @@ fn work(asked: Asked) -> Result<Vec<String>, String> {
         engine,
         profile,
         accept_changes: asked.accept_changes,
+        warrant: None,
     };
     let cancel = Arc::new(AtomicBool::new(false));
     if !asked.export {
@@ -136,38 +156,33 @@ fn say(mut out: impl io::Write, text: &str) -> io::Result<()> {
     out.flush()
 }
 
-/// Do what the arguments of the program ask, if there are any.
-pub fn run() -> Option<ExitCode> {
-    let words = std::env::args_os().skip(1);
-    let words = words.map(|word| word.to_string_lossy().into_owned());
-    let done = match read(words.collect()) {
-        Ok(None) => return None,
-        Ok(Some(asked)) => work(asked),
-        Err(why) => Err(why),
-    };
+/// Do what the command `words` asks, and say how it went.
+pub fn run(words: Vec<OsString>) -> ExitCode {
+    let done = read(words).and_then(work);
     let told = match &done {
         Ok(lines) => say(io::stdout(), &lines.join("\n")),
         Err(why) => say(io::stderr(), why),
     };
-    Some(if done.is_ok() && told.is_ok() {
+    if done.is_ok() && told.is_ok() {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
-    })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{Asked, read};
     use builder::Profile;
+    use std::ffi::OsString;
 
-    fn words(text: &str) -> Vec<String> {
-        text.split(' ').map(str::to_owned).collect()
+    fn words(text: &str) -> Vec<OsString> {
+        text.split(' ').map(OsString::from).collect()
     }
 
     #[test]
     fn arguments_say_what_to_do_or_why_they_do_not() {
-        assert_eq!(read(Vec::new()), Ok(None));
+        assert!(read(Vec::new()).is_err());
         let text = "export --project a --godot g.exe --profile release --preset Win --output o.exe --trust --accept-changes";
         let asked = Asked {
             export: true,
@@ -180,15 +195,40 @@ mod tests {
             trust: true,
             accept_changes: true,
         };
-        assert_eq!(read(words(text)), Ok(Some(asked)));
+        assert_eq!(read(words(text)), Ok(asked));
         for wrong in [
             "open",
             "compile --project",
             "compile --profile fast",
             "compile --output o.exe",
             "export --what is",
+            "compile surplus",
+            "compile --project a extra",
+            "compile --project a --project b",
+            "compile --trust --trust",
         ] {
             assert!(read(words(wrong)).is_err(), "{wrong}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_path_is_kept_whole_and_other_values_must_be_text() {
+        use std::os::windows::ffi::OsStringExt as _;
+        // An unpaired surrogate: a name Windows allows and text cannot hold.
+        let odd = OsString::from_wide(&[0xD800]);
+        let mut project = words("compile --project");
+        project.push(odd.clone());
+        let asked = read(project).map(|asked| asked.project);
+        assert_eq!(asked, Ok(Some(odd.clone().into())));
+        for before in ["compile --profile", "export --preset", "compile"] {
+            let mut line = words(before);
+            line.push(odd.clone());
+            let why = read(line).err();
+            assert!(
+                why.is_some_and(|why| why.contains("not readable text")),
+                "{before}"
+            );
         }
     }
 }

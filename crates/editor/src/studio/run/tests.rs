@@ -1,8 +1,9 @@
 use super::project;
 use super::report::Marks;
 use super::sites::Sites;
-use super::worker::{Command, Event, Handle};
+use super::worker::{Before, Command, Event, Handle};
 use super::{Msg, Standing};
+use crate::studio::trust::SAFE_MODE;
 use crate::studio::{Message, Studio};
 use debugger::{Launch, Stop};
 use iced::futures::channel::oneshot;
@@ -40,7 +41,7 @@ fn a_game_that_ends_is_reported_with_its_exit_code_and_the_session_closes() -> O
         Vec::new(),
         Arc::<Sites>::default(),
         None,
-        None,
+        Before::default(),
         None,
         None,
     )?;
@@ -61,13 +62,48 @@ fn a_game_that_ends_is_reported_with_its_exit_code_and_the_session_closes() -> O
 }
 
 #[test]
+fn a_session_whose_grant_is_gone_starts_no_import_and_no_game() -> Outcome {
+    let project = std::env::temp_dir().join("frameworks-run-grant");
+    std::fs::create_dir_all(&project)?;
+    std::fs::write(project.join("project.godot"), "config_version=5\n")?;
+    let mut studio = Studio::new().map_err(|error| error.message())?;
+    studio.choose_project(Some(project.clone()));
+    for import in [None, Some(project)] {
+        studio.withhold(false);
+        studio.allow_project()?;
+        let warrant = studio.admitted().ok_or("not allowed")?;
+        let file = studio.preferences.take().ok_or("no preferences")?;
+        std::fs::remove_file(file)?;
+        let before = Before {
+            import,
+            warrant: Some(warrant),
+        };
+        let handle = Handle::start(
+            launch("cmd", &["/c", "exit 0"]),
+            Vec::new(),
+            Arc::<Sites>::default(),
+            None,
+            before,
+            None,
+            None,
+        )?;
+        let event = answer(&handle, Command::Resume);
+        assert!(
+            matches!(&event, Some(Event::Failed(why)) if why == SAFE_MODE),
+            "{event:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn a_program_that_cannot_start_is_reported_as_a_failure() -> Outcome {
     let handle = Handle::start(
         launch("no-such-program-for-the-game", &[]),
         Vec::new(),
         Arc::<Sites>::default(),
         None,
-        None,
+        Before::default(),
         None,
         None,
     )?;
@@ -218,7 +254,7 @@ fn a_game_that_goes_on_is_no_longer_reported_as_held() -> Outcome {
             Vec::new(),
             Arc::<Sites>::default(),
             None,
-            None,
+            Before::default(),
             None,
             None,
         )?);
@@ -243,7 +279,7 @@ fn a_breakpoint_toggled_while_the_game_runs_is_sent_to_it() -> Outcome {
         Vec::new(),
         Arc::<Sites>::default(),
         None,
-        None,
+        Before::default(),
         None,
         None,
     )?;

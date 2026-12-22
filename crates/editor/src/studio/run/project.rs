@@ -132,7 +132,7 @@ impl Game {
     pub(in crate::studio) fn lacks(&self) -> Option<&'static str> {
         match self {
             Self::Own(project) if !has_main_scene(project.settings()) => Some(
-                "The project has no main scene to run · build it, make a scene in Godot and set it in Project Settings > Application > Run",
+                "The project has no main scene to run · project.godot sets no run/main_scene in [application]",
             ),
             _ => None,
         }
@@ -148,17 +148,7 @@ impl Game {
     }
 }
 
-/// The project to run: the one chosen in Settings, else the one
-/// `FRAMEWORKS_PROJECT` names, or
-/// the sandbox at `sandbox`.
-pub(in crate::studio) fn game(chosen: Option<&Path>, sandbox: PathBuf) -> Result<Game, String> {
-    let named = match chosen {
-        Some(path) => Some(path.as_os_str().to_owned()),
-        None => std::env::var_os(OWN),
-    };
-    game_of(named, sandbox)
-}
-
+/// The project at `named`, or the sandbox at `sandbox` when none is.
 pub(in crate::studio) fn game_of(
     named: Option<std::ffi::OsString>,
     sandbox: PathBuf,

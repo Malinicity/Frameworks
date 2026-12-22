@@ -57,14 +57,9 @@ impl Dialog {
             Self::Unsaved { .. } | Self::Unproven { .. } => {
                 Vec::from([Control::Discard, Control::Cancel, Control::Confirm])
             }
-            Self::Trust(question) if question.has_other_way() => {
-                Vec::from([Control::Discard, Control::Cancel, Control::Confirm])
-            }
             // What could not be read cannot be migrated over.
             Self::Migrate(made) if made.blocked() => Vec::from([Control::Cancel]),
-            Self::Trust(_) | Self::Migrate(_) | Self::Spread(_) => {
-                Vec::from([Control::Cancel, Control::Confirm])
-            }
+            Self::Migrate(_) | Self::Spread(_) => Vec::from([Control::Cancel, Control::Confirm]),
             Self::Conflict { .. } | Self::Unverified { .. } => {
                 Vec::from([Control::Confirm, Control::Cancel, Control::SaveCopy])
             }

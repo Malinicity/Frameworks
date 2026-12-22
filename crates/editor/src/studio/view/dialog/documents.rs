@@ -3,7 +3,6 @@
 use super::{Buttons, LIST_HEIGHT, card, message_text};
 use crate::storage;
 use crate::studio::files::{Control, Question, RecentChoice, RecentList};
-use crate::studio::trust::Question as Asked;
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{column, container, row, scrollable, space, text};
@@ -121,28 +120,6 @@ pub(super) fn unproven(files: &[PathBuf], buttons: Buttons) -> Element<'_, Messa
                 buttons.primary("Replace these files", Control::Confirm),
             ]
             .spacing(8),
-        ]
-        .spacing(12),
-    )
-}
-
-pub(super) fn trust(question: &Asked, buttons: Buttons) -> Element<'_, Message> {
-    let mut answers = row![].spacing(8);
-    if question.has_other_way() {
-        answers = answers.push(buttons.secondary("Only the engine", Control::Discard));
-    }
-    card(
-        "Allow this project to run?",
-        column![
-            message_text(
-                "Building into a project, running it and reading its classes start the engine on it, and that can run any code the project holds. Allow it only if you know where the project comes from."
-            ),
-            location(&question.project),
-            message_text("You are asked once. If the project moves, you are asked again."),
-            answers
-                .push(space::horizontal())
-                .push(buttons.secondary("Cancel", Control::Cancel))
-                .push(buttons.primary("Allow this project", Control::Confirm)),
         ]
         .spacing(12),
     )

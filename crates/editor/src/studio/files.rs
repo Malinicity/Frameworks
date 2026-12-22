@@ -6,6 +6,7 @@
 
 mod browse;
 mod close;
+mod command;
 mod compare;
 mod connect;
 mod content;
@@ -14,6 +15,7 @@ mod dialog;
 mod diff;
 mod focus;
 mod graphs;
+mod integrate;
 mod merge;
 mod projects;
 mod recent;
@@ -29,18 +31,18 @@ mod verify;
 
 pub use browse::{Browser, Entry, Listing, Purpose};
 pub use close::After;
+pub use command::FileCommand;
 pub use connect::Offers;
 pub use dialog::Dialog;
 pub use diff::{Diff, Msg as DiffMsg};
 pub use focus::Control;
 pub use graphs::{FIELD_ID as GRAPH_FIELD_ID, GraphCommand, NameForm, NameTarget};
 pub use merge::Review;
-use projects::Ready;
 pub use recent::{RecentChoice, RecentList};
 pub use recovery::{Choice, Recovery};
 pub use revert::Question;
 pub use save::Receipt;
-pub use set::SetReceipt;
+pub use set::{SetReceipt, Unfinished};
 
 use super::{Message, Studio};
 use crate::storage::{self, Loaded, StoreError};
@@ -52,32 +54,6 @@ pub(super) const COMMANDS_ID: &str = "frameworks-command-search";
 pub(super) const FORMULA_ID: &str = "frameworks-formula";
 /// An id no widget carries: focusing it releases every text field.
 pub(super) const NO_FIELD_ID: &str = "frameworks-no-field";
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum FileCommand {
-    New,
-    NewSample,
-    NewProject,
-    CloseProject,
-    Open,
-    Save,
-    SaveAs,
-    SaveAll,
-    Close,
-    Recover,
-    Recent,
-    Revert,
-    Merge,
-    /// Show what is different from the saved file, or from another one.
-    Compare,
-    CompareWith,
-    Preferences,
-    Exit,
-    SaveTemplate,
-    /// The dialogues of the document, written as Rust for the game's library.
-    WriteContent,
-    InsertTemplate,
-}
 
 #[derive(Clone, Debug)]
 pub enum Action {
@@ -91,6 +67,7 @@ pub enum Action {
     Setting(super::settings::Field, String),
     /// Return a field of the preferences to its default.
     ClearSetting(super::settings::Field),
+    Preference(super::settings::Change),
     Submit,
     Confirm,
     /// Enter outside a text field. Only non-destructive defaults react to it.
@@ -103,12 +80,15 @@ pub enum Action {
     Loaded(u64, Result<Loaded, StoreError>),
     /// The text of a spreadsheet chosen for a table.
     Rows(u64, Result<String, &'static str>),
-    /// The project that was asked for is ready, or could not be started.
-    Begun(u64, Result<Ready, StoreError>),
     Saved(Receipt),
     SavedSet(SetReceipt),
-    /// Why nothing may write in the project chosen, once its earlier changes were looked at.
-    Settled(Option<String>),
+    /// What the welcome hub is asked, and what answers it.
+    Hub(crate::studio::welcome::Msg),
+    /// The recovery of files of this identity is over: why nothing may write
+    /// there, when that is so.
+    Settled(u64, Result<(), String>),
+    /// Whether an earlier run left sets unfinished.
+    Pending(Result<bool, StoreError>),
     /// What became of sets that an earlier run left unfinished.
     Journals(Vec<crate::storage::journal::Recovered>),
     Verified(verify::Check),
@@ -146,6 +126,8 @@ pub struct Files {
     saving: Vec<save::Flight>,
     /// Where the intent of a multi-document save is recorded.
     journals: Option<PathBuf>,
+    /// What is known of the sets an earlier run left there.
+    unfinished: Unfinished,
     /// Documents whose changes the user chose to drop during a pending exit.
     discarded: Vec<u64>,
     /// The dialog button the keyboard has reached, if any.
@@ -194,6 +176,7 @@ impl Files {
             journals: drafts
                 .as_deref()
                 .map(|folder| folder.with_file_name("journals")),
+            unfinished: Unfinished::default(),
             discarded: Vec::new(),
             focused: None,
             exiting: false,
@@ -210,6 +193,21 @@ impl Files {
 
     pub(super) fn is_saving(&self, key: u64) -> bool {
         self.saving.iter().any(|flight| flight.key() == key)
+    }
+
+    /// Where the intent of a multi-document save is recorded.
+    pub(super) fn journals(&self) -> Option<&std::path::Path> {
+        self.journals.as_deref()
+    }
+
+    /// Whether there is a folder to look for recovery drafts in.
+    pub(super) fn scans_drafts(&self) -> bool {
+        self.drafts.folder.is_some()
+    }
+
+    /// Where the chooser starts from now on.
+    pub(super) fn set_folder(&mut self, folder: PathBuf) {
+        self.folder = folder;
     }
 
     /// An identity no earlier operation had. `None` once they are exhausted.
@@ -249,10 +247,20 @@ impl Studio {
         }
     }
 
+    /// Deliver every pending background result, for tests outside this module.
+    #[cfg(test)]
+    pub(super) fn deliver(&mut self) {
+        while let Some(work) = self.files.pending.pop_front() {
+            drop(self.update(Message::File((work.run)())));
+        }
+    }
+
     pub(super) fn file_action(&mut self, action: Action) -> Task<Message> {
         let before = self.files.dialog.as_ref().map(std::mem::discriminant);
         let task = self.dispatch(action);
         self.files.next_notice();
+        // What a start asked for waits until nothing else is being decided.
+        let task = Task::batch([task, self.start_up()]);
         let opened = self.files.dialog.as_ref().is_some_and(|dialog| {
             !matches!(
                 dialog,
@@ -275,7 +283,10 @@ impl Studio {
             Action::Draft(_)
             | Action::Listed(..)
             | Action::Checked(..)
+            | Action::Pending(_)
+            | Action::Settled(..)
             | Action::Recent(recent::Event::Stored(_)) => None,
+            Action::Hub(ref message) if message.is_answer() => None,
             _ => self.files.focused.take(),
         };
         if let (Action::Default, Some(control)) = (&action, focused) {
@@ -284,10 +295,9 @@ impl Studio {
         match action {
             Action::Command(command) => self.file_command(command),
             Action::Checked(token, engine) => self.settings_checked(token, engine),
-            Action::Settled(why) => {
-                self.project_settled(why);
-                Task::none()
-            }
+            Action::Preference(change) => self.change_preference(change),
+            Action::Settled(id, result) => self.files_recovered(id, result),
+            Action::Hub(message) => self.hub_message(message),
             Action::Cancel => {
                 self.cancel_dialog();
                 Task::none()
@@ -326,6 +336,10 @@ impl Studio {
                     self.cancel_dialog();
                     Task::none()
                 }
+                // The safe choice is the default of the decision about a project.
+                None if self.asks_trust() => {
+                    self.hub_message(crate::studio::welcome::Msg::OpenSafe)
+                }
                 _ => Task::none(),
             },
             Action::SaveCopy => match self.files.dialog {
@@ -340,7 +354,6 @@ impl Studio {
             },
             Action::Discard => match self.files.dialog {
                 Some(Dialog::Unproven { .. }) => self.set_journal_aside(),
-                Some(Dialog::Trust(_)) => self.decline_trust(),
                 _ => self.discard_changes(),
             },
             Action::Recovery(choice) => self.recovery_choice(choice),
@@ -349,12 +362,16 @@ impl Studio {
                 self.finish_rows(generation, read);
                 Task::none()
             }
-            Action::Begun(generation, result) => self.project_begun(generation, result),
             Action::Saved(receipt) => self.finish_save(receipt),
             Action::SavedSet(receipt) => self.finish_set(receipt),
+            Action::Pending(found) => {
+                self.sets_found(found);
+                Task::none()
+            }
             Action::Journals(outcomes) => {
                 self.report_sets(outcomes);
-                Task::none()
+                // What is left is what the folder says, not what was reported.
+                Task::batch([self.look_for_sets(), self.sets_recovered()])
             }
             Action::Verified(check) => self.finish_verification(check),
             Action::Draft(event) => self.draft_event(event),
@@ -386,55 +403,10 @@ impl Studio {
         }
     }
 
-    fn file_command(&mut self, command: FileCommand) -> Task<Message> {
-        if self.files.dialog.is_some() && command != FileCommand::Exit {
-            return Task::none();
-        }
-        let active = self.workspace.active.document();
-        match command {
-            FileCommand::New | FileCommand::NewSample => {
-                let created = if command == FileCommand::New {
-                    self.workspace.create()
-                } else {
-                    self.workspace.create_sample()
-                };
-                match created {
-                    Ok(()) => self.shown("New document"),
-                    Err(error) => {
-                        self.status = error.message();
-                        Task::none()
-                    }
-                }
-            }
-            FileCommand::NewProject => self.browse(Purpose::Project),
-            FileCommand::CloseProject => self.close_project(),
-            FileCommand::Open => self.browse(Purpose::Open),
-            FileCommand::Save => self.save(active, After::Stay),
-            FileCommand::SaveAs => self.browse(Purpose::Save {
-                key: active,
-                after: After::Stay,
-            }),
-            FileCommand::SaveAll => self.save_all(),
-            FileCommand::Close => self.close_document(active),
-            FileCommand::Recover => self.scan_drafts(true),
-            FileCommand::Recent => self.show_recent(),
-            FileCommand::Revert => self.request_revert(),
-            FileCommand::Merge => self.request_merge(),
-            FileCommand::Compare => self.compare_saved(),
-            FileCommand::CompareWith => self.compare_with(),
-            FileCommand::Preferences => self.open_settings(),
-            FileCommand::Exit => self.request_exit(),
-            FileCommand::SaveTemplate => self.browse(Purpose::SaveTemplate),
-            FileCommand::WriteContent => {
-                let key = self.workspace.active.document();
-                self.browse(Purpose::Content { key })
-            }
-            FileCommand::InsertTemplate => self.browse(Purpose::InsertTemplate),
-        }
-    }
-
     /// Reset per-graph interface state after a different graph came forward.
     pub(super) fn shown(&mut self, status: &'static str) -> Task<Message> {
+        // A document in front is what the empty panel was standing for.
+        self.hub.leave_bare();
         self.select(None);
         self.declarations.select(None);
         self.add_position = None;

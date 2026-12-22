@@ -26,7 +26,7 @@ impl Desk {
         fs::write(scratch.file("big foe.tscn"), SCENE)?;
         fs::write(scratch.file("face.png.import"), RECORD)?;
         let mut studio = Studio::new().map_err(|error| error.message())?;
-        studio.prefs.project = Some(scratch.path().to_path_buf());
+        studio.choose_project(Some(scratch.path().to_path_buf()));
         studio
             .reference
             .know(crate::studio::reference::tests::shared()?);

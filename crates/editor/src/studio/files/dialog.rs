@@ -62,8 +62,6 @@ pub enum Dialog {
     Revert(Question),
     Merge(Review),
     Connect(Offers),
-    /// Code of a project is about to run for the first time.
-    Trust(Box<crate::studio::trust::Question>),
     /// What to export the game with, and where to.
     Export(Box<crate::studio::build::Form>),
     /// A scene, a node or a resource of the project is being chosen.

@@ -4,12 +4,19 @@
 use super::{Action, recent, recovery};
 
 impl Action {
-    /// A result that background work delivers on its own schedule. It asks
-    /// nothing, so it must not close a menu the user has opened.
+    /// A result that background work delivers on its own schedule. It is no act
+    /// of the user, so it must not close a menu they have opened, and it is not
+    /// held back by an activation.
     pub(in crate::studio) const fn is_report(&self) -> bool {
+        if let Self::Hub(message) = self {
+            return message.is_answer();
+        }
         matches!(
             self,
             Self::Checked(..)
+                | Self::Settled(..)
+                | Self::Pending(_)
+                | Self::Journals(_)
                 | Self::Draft(
                     recovery::Event::Due(_)
                         | recovery::Event::Written(..)
@@ -35,6 +42,8 @@ mod tests {
             Action::Draft(recovery::Event::Removed(0, Ok(()))),
             Action::Recent(recent::Event::Loaded(Ok(Vec::new()))),
             Action::Recent(recent::Event::Stored(Ok(()))),
+            Action::Pending(Ok(false)),
+            Action::Journals(Vec::new()),
         ]
     }
 

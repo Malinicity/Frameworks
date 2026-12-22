@@ -54,6 +54,9 @@ pub struct Workspace {
     fallback: Session,
     next_key: u64,
     untitled: u32,
+    /// The document nobody asked for, as it was made: the example at the
+    /// start, or what stands for the last one closed.
+    placeholder: Option<(u64, Version)>,
 }
 
 impl Workspace {
@@ -65,10 +68,25 @@ impl Workspace {
             fallback: Session::new(0, 0)?,
             next_key: 0,
             untitled: 0,
+            placeholder: None,
         };
         let key = workspace.allocate()?;
         workspace.insert(Document::sample(key)?);
+        workspace.note_placeholder();
         Ok(workspace)
+    }
+
+    fn note_placeholder(&mut self) {
+        let newest = self.documents.last();
+        self.placeholder = newest.map(|held| (held.key(), held.version()));
+    }
+
+    /// The document nobody asked for, while it was neither edited nor saved.
+    pub fn placeholder(&self) -> Option<u64> {
+        let (key, version) = self.placeholder.as_ref()?;
+        let held = self.get(*key)?;
+        let untouched = held.path().is_none() && held.unverified().is_none();
+        (untouched && held.is_at(version)).then_some(*key)
     }
 
     fn allocate(&mut self) -> Result<u64, GraphError> {
@@ -168,6 +186,7 @@ impl Workspace {
             .ok_or(GraphError::StaleRevision)?;
         if self.documents.len() == 1 {
             self.create()?;
+            self.note_placeholder();
         }
         self.documents.remove(index);
         self.tabs.retain(|tab| tab.document != key);

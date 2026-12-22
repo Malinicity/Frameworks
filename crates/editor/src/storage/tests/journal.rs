@@ -335,3 +335,28 @@ fn a_folder_that_was_never_used_has_nothing_to_recover() -> Outcome {
     assert!(journal::recover(&Disk, &scratch.file("absent")).is_empty());
     Ok(())
 }
+
+#[test]
+fn pending_sets_are_seen_without_being_claimed_or_changed() -> Outcome {
+    let scratch = Scratch::new()?;
+    assert_eq!(journal::pending(&scratch.file("absent")), Ok(false));
+    assert_eq!(journal::pending(scratch.path()), Ok(false));
+    let set = interrupted()?;
+    let names = || -> io::Result<Vec<_>> {
+        let listing = fs::read_dir(set.journals.path())?;
+        let mut names = listing
+            .map(|entry| entry.map(|entry| entry.file_name()))
+            .collect::<io::Result<Vec<_>>>()?;
+        names.sort();
+        Ok(names)
+    };
+    let before = names()?;
+    assert_eq!(journal::pending(set.journals.path()), Ok(true));
+    assert_eq!(names()?, before);
+    assert!(set.holds(["PlayerNext", "Enemy"])?);
+    // A folder that cannot be listed is not one with nothing in it.
+    let file = scratch.file("journals");
+    fs::write(&file, "")?;
+    assert!(journal::pending(&file).is_err());
+    Ok(())
+}

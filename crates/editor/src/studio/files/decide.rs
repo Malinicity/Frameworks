@@ -1,6 +1,6 @@
 //! What the buttons of a modal decision do.
 
-use super::{Action, Dialog};
+use super::{Action, Dialog, Unfinished};
 use crate::storage::journal::{self, Recovered};
 use crate::storage::{Base, Disk, StoreError};
 use crate::studio::{Message, Studio};
@@ -45,7 +45,6 @@ impl Studio {
                 }
                 Task::none()
             }
-            Some(Dialog::Trust(question)) => self.trust(*question),
             Some(Dialog::Spread(spread)) => self.spread(*spread),
             Some(held @ Dialog::Migrate(_)) => {
                 self.files.dialog = Some(held);
@@ -61,7 +60,7 @@ impl Studio {
 
     pub(super) fn cancel_dialog(&mut self) {
         // A record whose origin is not shown stays where it is, and is asked
-        // about again at the next start.
+        // about again when the interrupted saves are recovered.
         match self.files.dialog.take() {
             Some(Dialog::Merge(_)) => self.status = "Merge cancelled",
             Some(held @ Dialog::Migrate(_)) => {
@@ -71,9 +70,11 @@ impl Studio {
             }
             _ => {}
         }
-        // Cancelling any step of an exit cancels the exit as a whole.
+        // Cancelling any step of an exit cancels the exit as a whole, and so
+        // does a project that waited for another to be closed.
         self.files.discarded.clear();
         self.files.exiting = false;
+        self.hub.abandon_switch();
     }
 
     /// The user allowed the set of an unproven journal to be finished.
@@ -83,6 +84,7 @@ impl Studio {
         };
         let lost = lost(&journal);
         self.status = "Finishing an interrupted save…";
+        self.files.unfinished = Unfinished::Recovering;
         self.background(lost, move || {
             let outcome = journal::adopt(&Disk, &journals, &journal, seal);
             Action::Journals(Vec::from([outcome]))
@@ -98,6 +100,7 @@ impl Studio {
         };
         let lost = lost(&journal);
         self.status = "The record was set aside";
+        self.files.unfinished = Unfinished::Recovering;
         self.background(lost.clone(), move || {
             let result = journal::decline(&journals, &journal);
             Action::Journals(result.err().map_or_else(Vec::new, |error| {

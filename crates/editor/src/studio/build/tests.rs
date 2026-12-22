@@ -7,6 +7,7 @@ use crate::studio::authoring::Blocked;
 use crate::studio::declare::{Act, NewSymbol, full_name};
 use crate::studio::reference::tests::{class, entry, method, plain};
 use crate::studio::reference::{self, Reading, Shared};
+use crate::studio::trust::SAFE_MODE;
 use crate::studio::{DockTab, Message, Studio};
 use builder::{Component, Finding, FindingKind, StoreError};
 use std::path::Path;
@@ -239,6 +240,28 @@ fn a_build_asked_before_the_profile_or_the_engine_changed_is_superseded() -> Out
     };
     drop(studio.conclude(token, stopped));
     assert_eq!(studio.build.progress, Progress::Superseded);
+    Ok(())
+}
+
+#[test]
+fn a_native_build_asks_the_grant_again_where_it_runs() -> Outcome {
+    let dir = std::env::temp_dir().join("frameworks-build-grant");
+    std::fs::create_dir_all(&dir).map_err(|_| "no folder")?;
+    std::fs::write(dir.join("project.godot"), "config_version=5\n").map_err(|_| "no project")?;
+    let mut studio = studio()?;
+    pretend_engine(&mut studio, "grant")?;
+    studio.choose_project(Some(dir));
+    studio.allow_project()?;
+    let work = studio.admit(true).ok_or("no request was taken")?;
+    let token = work.token();
+    // The grant is withdrawn between the request and its worker.
+    let file = studio.preferences.clone().ok_or("no preferences")?;
+    std::fs::remove_file(file).map_err(|_| "not removed")?;
+    let finished = work.run();
+    drop(studio.conclude(token, finished));
+    assert_eq!(studio.build.progress, Progress::Failed);
+    let said = studio.build.lines.iter().any(|line| line.text == SAFE_MODE);
+    assert!(said && studio.admitted().is_none());
     Ok(())
 }
 

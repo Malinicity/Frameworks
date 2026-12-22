@@ -209,7 +209,7 @@ fn the_settings_of_a_project_say_its_actions_and_its_windows_presets() -> Outcom
     let root = folder("settings")?;
     let project = "config_version=5\n\n[input]\n\njump={\n\"deadzone\": 0.5,\n\"events\": []\n}\nmove_left={}\n";
     fs::write(root.join("project.godot"), project)?;
-    let presets = "[preset.0]\nname=\"Game\"\nplatform=\"Windows Desktop\"\nexport_path=\"out/game.exe\"\n[preset.0.options]\ncustom_template/debug=\"C:/t.exe\"\n[preset.1]\nname=\"Web\"\nplatform=\"Web\"\n";
+    let presets = "[preset.0]\nname=\"Game\"\nplatform=\"Windows Desktop\"\nexport_path=\"out/game.exe\"\nexclude_filter=\"*.fwdoc\"\n[preset.0.options]\ncustom_template/debug=\"C:/t.exe\"\n[preset.1]\nname=\"Web\"\nplatform=\"Web\"\n";
     fs::write(root.join("export_presets.cfg"), presets)?;
     assert_eq!(super::actions(&root)?, ["jump", "move_left"]);
     let held = super::presets(&root)?;
@@ -219,6 +219,8 @@ fn the_settings_of_a_project_say_its_actions_and_its_windows_presets() -> Outcom
     assert_eq!(game.name, "Game");
     assert_eq!(game.output, "out/game.exe");
     assert_eq!(game.templates, ["C:/t.exe", ""]);
+    assert_eq!(game.include_filter, "");
+    assert_eq!(game.exclude_filter, "*.fwdoc");
     Ok(())
 }
 

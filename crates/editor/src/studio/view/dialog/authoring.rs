@@ -125,7 +125,7 @@ fn rows(report: &CheckReport, verified: bool, details: bool, asking: bool) -> Co
     rows
 }
 
-pub(super) fn section(held: &State) -> Element<'_, Message> {
+pub(in crate::studio) fn section(held: &State) -> Element<'_, Message> {
     let colors = theme::colors();
     let (title, tint) = match &held.phase {
         Phase::Idle => ("Not checked", colors.muted),

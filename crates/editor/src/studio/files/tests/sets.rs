@@ -2,6 +2,9 @@
 
 use super::*;
 use crate::storage::journal::Recovered;
+use crate::studio::Command;
+use crate::studio::files::Unfinished;
+use crate::studio::welcome::{Msg, Request};
 use std::path::PathBuf;
 
 /// Two saved documents, both with unsaved changes, and their files as saved.
@@ -351,7 +354,7 @@ fn the_keyboard_reaches_every_choice_and_starts_on_none() -> Outcome {
 }
 
 #[test]
-fn a_project_with_an_unsettled_change_of_files_is_told_when_it_is_admitted()
+fn a_change_of_files_that_cannot_be_settled_is_told_when_its_recovery_is_asked()
 -> Result<(), Box<dyn Error>> {
     let mut editor = Editor::new()?;
     let game = editor.scratch.file("game");
@@ -378,8 +381,9 @@ fn a_project_with_an_unsettled_change_of_files_is_told_when_it_is_admitted()
     });
     assert!(cut.is_err());
     editor.studio.build.store = Some(state.join("builds"));
-    editor.studio.prefs.project = Some(game);
-    drop(editor.studio.settle_project());
+    editor.act(Action::Hub(Msg::Ask(Request::OpenFolder(game))));
+    editor.settle();
+    editor.act(Action::Hub(Msg::Recover));
     editor.settle();
     let told = editor
         .studio
@@ -389,5 +393,63 @@ fn a_project_with_an_unsettled_change_of_files_is_told_when_it_is_admitted()
         .map(|line| line.text.clone());
     assert!(told.is_some_and(|text| text.contains("top.txt")));
     assert_eq!(editor.studio.status, "Recovery required · see Output");
+    Ok(())
+}
+
+#[test]
+fn an_interrupted_save_is_offered_and_finished_only_when_asked() -> Outcome {
+    let strange = strange()?;
+    let Strange {
+        mut editor,
+        player,
+        journal,
+        before,
+        ..
+    } = strange;
+    editor.act(Action::Cancel);
+    // As a start sees it.
+    let mut editor = Editor::over(editor.scratch)?;
+    drop(editor.studio.look_for_sets());
+    editor.settle();
+    assert_eq!(editor.studio.unfinished_saves(), Unfinished::Waiting);
+    assert!(editor.dialog().is_none());
+    assert!(journal.exists());
+    assert_eq!(fs::read_to_string(&player)?, before);
+    assert!(
+        Command::File(F::RecoverSaves)
+            .message(&editor.studio)
+            .is_some()
+    );
+    editor.command(F::RecoverSaves);
+    assert_eq!(editor.studio.unfinished_saves(), Unfinished::Recovering);
+    editor.settle();
+    assert!(matches!(editor.dialog(), Some(Dialog::Unproven { .. })));
+    assert_eq!(editor.studio.unfinished_saves(), Unfinished::Waiting);
+    editor.act(Action::Confirm);
+    editor.settle();
+    assert_eq!(editor.studio.unfinished_saves(), Unfinished::Nothing);
+    assert!(
+        Command::File(F::RecoverSaves)
+            .message(&editor.studio)
+            .is_none()
+    );
+    Ok(())
+}
+
+#[test]
+fn a_lost_look_or_recovery_is_said_and_never_means_nothing_is_waiting() -> Outcome {
+    let mut editor = Editor::new()?;
+    drop(editor.studio.look_for_sets());
+    editor.lose();
+    assert_eq!(editor.studio.unfinished_saves(), Unfinished::Unknown);
+    assert!(matches!(editor.dialog(), Some(Dialog::Notice { .. })));
+    editor.act(Action::Cancel);
+
+    editor.command(F::RecoverSaves);
+    editor.lose();
+    let Some(Dialog::Notice { title, .. }) = editor.dialog() else {
+        return Err(Box::new(Failure("the loss was not said")));
+    };
+    assert_eq!(*title, "Interrupted saves could not be checked");
     Ok(())
 }

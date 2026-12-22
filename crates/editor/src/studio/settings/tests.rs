@@ -2,6 +2,7 @@ use super::{Field, Hint};
 use crate::storage::preferences;
 use crate::studio::files::{Action, Dialog, FileCommand};
 use crate::studio::run::project;
+use crate::studio::welcome::Request;
 use crate::studio::{Message, Studio};
 use std::path::{Path, PathBuf};
 
@@ -59,7 +60,7 @@ fn save(studio: &mut Studio) {
 }
 
 #[test]
-fn an_engine_and_a_project_that_are_valid_are_kept_used_and_stored() -> Outcome {
+fn a_valid_engine_is_kept_and_a_valid_project_is_asked_of_the_hub() -> Outcome {
     let (mut studio, dir) = opened("valid")?;
     let (program, game) = (engine(&dir, "4.8.stable.test")?, project_folder(&dir)?);
     type_in(&mut studio, Field::Engine, &program);
@@ -69,11 +70,13 @@ fn an_engine_and_a_project_that_are_valid_are_kept_used_and_stored() -> Outcome 
     save(&mut studio);
     assert!(studio.files.dialog.is_none(), "{:?}", studio.status);
     assert_eq!(studio.prefs.engine.as_deref(), Some(program.as_path()));
-    assert_eq!(studio.prefs.project.as_deref(), Some(game.as_path()));
+    // The project is opened like any folder, which the hub does.
+    let asked = Request::OpenFolder(game.clone());
+    assert_eq!(studio.hub.asked(), Some(&asked));
     // What Build and Run read is what was chosen, over the environment.
     assert_eq!(project::engine(studio.prefs.engine.as_deref()), Ok(program));
     assert_eq!(
-        project::game(studio.prefs.project.as_deref(), dir.join("sandbox"))?,
+        project::game_of(Some(game.clone().into_os_string()), dir.join("sandbox"))?,
         project::Game::Own(builder::Project::capture(&game)?)
     );
     // And it is there at the next start.
@@ -189,23 +192,82 @@ fn an_answer_for_a_form_that_was_edited_or_closed_is_not_taken() -> Outcome {
     Ok(())
 }
 
+fn choose(studio: &mut Studio, change: super::Change) {
+    drop(studio.update(Message::File(Action::Preference(change))));
+}
+
 #[test]
-fn an_empty_field_says_what_the_environment_puts_there() -> Outcome {
-    let dir = scratch("environment")?;
-    let (program, game) = (engine(&dir, "4.8.stable.test")?, project_folder(&dir)?);
-    assert_eq!(
-        super::default_project(Some(game.into())),
-        Hint::Default("Using FRAMEWORKS_PROJECT from the environment")
-    );
-    assert_eq!(
-        super::default_project(None),
-        Hint::Default("Run starts the editor's own sandbox project")
-    );
-    let gone = super::default_project(Some(dir.join("nowhere").into()));
+fn reopening_is_saved_as_it_is_chosen_and_only_where_there_is_a_file() -> Outcome {
+    let (mut studio, _) = opened("reopen")?;
+    let file = studio.preferences.clone().ok_or("no preferences file")?;
+    for on in [true, false, true] {
+        choose(&mut studio, super::Change::ReopenLast(on));
+        assert_eq!(preferences::read(&file).reopen_last_project, on);
+        assert!(studio.files.dialog.is_some());
+    }
+    studio.preferences = None;
+    choose(&mut studio, super::Change::ReopenLast(false));
+    assert!(studio.prefs.reopen_last_project);
+    Ok(())
+}
+
+#[test]
+fn a_file_changed_by_another_editor_is_kept_until_the_preferences_are_reloaded() -> Outcome {
+    let (mut studio, dir) = opened("conflict")?;
+    let file = studio.preferences.clone().ok_or("no preferences file")?;
+    let ours = project_folder(&dir)?;
+    studio.choose_project(Some(ours.clone()));
+    choose(&mut studio, super::Change::ReopenLast(true));
+    let theirs = "frameworks-preferences 1\njump-to-errors on\nproject D:\\theirs\n";
+    std::fs::write(&file, theirs)?;
+
+    choose(&mut studio, super::Change::ReopenLast(false));
     assert!(
-        matches!(&gone, Hint::Problem(why) if why.starts_with("FRAMEWORKS_PROJECT")),
-        "{gone:?}"
+        studio.prefs.reopen_last_project,
+        "the toggle was not reverted"
     );
+    assert!(studio.status.contains("reload"), "{}", studio.status);
+    assert_eq!(form(&studio)?.error(), None, "it is said beside Reload");
+    studio.store_preferences();
+    assert_eq!(std::fs::read_to_string(&file)?, theirs);
+
+    choose(&mut studio, super::Change::Reload);
+    assert!(studio.prefs.jump_to_errors && !studio.prefs.reopen_last_project);
+    assert_eq!(studio.prefs.project.as_ref(), Some(&ours));
+    assert_eq!(
+        form(&studio)?.text(Field::Project),
+        ours.display().to_string()
+    );
+    choose(&mut studio, super::Change::ReopenLast(true));
+    assert_eq!(preferences::read(&file), studio.prefs);
+    Ok(())
+}
+
+#[test]
+fn a_file_of_another_version_is_never_written() -> Outcome {
+    let (mut studio, _) = opened("version")?;
+    let file = studio.preferences.clone().ok_or("no preferences file")?;
+    let newer = "frameworks-preferences 2\n";
+    std::fs::create_dir_all(file.parent().ok_or("no state folder")?)?;
+    std::fs::write(&file, newer)?;
+    studio.load_preferences();
+    choose(&mut studio, super::Change::ReopenLast(true));
+    choose(&mut studio, super::Change::Reload);
+    assert!(!studio.prefs.reopen_last_project);
+    assert!(
+        studio.status.contains("another version"),
+        "{}",
+        studio.status
+    );
+    assert_eq!(std::fs::read_to_string(&file)?, newer);
+    Ok(())
+}
+
+#[test]
+fn an_empty_field_says_what_stands_in_its_place() -> Outcome {
+    let dir = scratch("environment")?;
+    let program = engine(&dir, "4.8.stable.test")?;
+    assert_eq!(super::hint(Field::Project, ""), super::NO_PROJECT);
 
     assert_eq!(
         super::default_engine(Some(program.into())),
@@ -220,5 +282,41 @@ fn an_empty_field_says_what_the_environment_puts_there() -> Outcome {
         matches!(&gone, Hint::Problem(why) if why.starts_with("GDRUST_GODOT_BIN")),
         "{gone:?}"
     );
+    Ok(())
+}
+
+#[test]
+fn saving_another_setting_neither_opens_nor_forgets_a_remembered_project() -> Outcome {
+    let (mut studio, dir) = opened("remembered")?;
+    let remembered = project_folder(&dir)?;
+    studio.prefs.project = Some(remembered.clone());
+    let program = engine(&dir, "4.8.stable.test")?;
+    type_in(&mut studio, Field::Engine, &program);
+    save(&mut studio);
+    assert!(studio.files.dialog.is_none(), "{:?}", studio.status);
+    assert_eq!(studio.project_path(), None);
+    let file = studio.preferences.clone().ok_or("no preferences file")?;
+    let stored = preferences::read(&file);
+    assert_eq!(stored.project, Some(remembered));
+    assert_eq!(stored.engine, Some(program));
+    Ok(())
+}
+
+#[test]
+fn the_contrast_button_of_the_preferences_works_while_they_are_open() -> Outcome {
+    let (mut studio, _) = opened("contrast")?;
+    let file = studio.preferences.clone().ok_or("no preferences file")?;
+    // The theme is one for the process and other tests load theirs into it, so
+    // what is checked is that the message was carried out and kept.
+    drop(studio.update(Message::Contrast));
+    assert!(
+        studio.status.starts_with("Dark High Contrast"),
+        "{}",
+        studio.status
+    );
+    assert!(file.exists());
+    assert_eq!(preferences::read(&file).contrast, studio.prefs.contrast);
+    assert!(matches!(studio.files.dialog, Some(Dialog::Settings(_))));
+    crate::theme::set_contrast(crate::theme::Contrast::Standard);
     Ok(())
 }

@@ -248,6 +248,21 @@ fn journals_in(
     (found, refused)
 }
 
+/// Whether `journals` holds a set that an earlier run left unfinished. Nothing
+/// is claimed, read or changed. "None" is only said when every entry was seen.
+pub fn pending(journals: &Path) -> Result<bool, StoreError> {
+    let listing = match fs::read_dir(journals) {
+        Ok(listing) => listing,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(classify(&error)),
+    };
+    let (found, refused) = journals_in(listing.map(|entry| entry.map(|entry| entry.path())));
+    match refused {
+        Some(error) if found.is_empty() => Err(error),
+        Some(_) | None => Ok(!found.is_empty()),
+    }
+}
+
 /// Finish, or report, every set that an earlier run left unfinished in
 /// `journals`. A folder that does not exist has none; a folder, or an entry of
 /// it, that cannot be read is reported, because it may hold one.

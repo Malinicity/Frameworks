@@ -8,6 +8,7 @@ use super::report::Marks;
 use super::sites::{Group, Sites};
 use super::values::Call;
 use crate::studio::build::Library;
+use crate::studio::trust::{self, Warrant};
 use debugger::Passage;
 use debugger::{Launch, Session, Stop};
 use iced::futures::channel::mpsc as stream;
@@ -72,7 +73,7 @@ impl Handle {
         points: Vec<Group>,
         sites: Arc<Sites>,
         installed: Option<Arc<Library>>,
-        import: Option<PathBuf>,
+        before: Before,
         heard: Option<stream::Sender<Passage>>,
         changes: Option<mpsc::Receiver<Vec<Group>>>,
     ) -> io::Result<Self> {
@@ -89,7 +90,7 @@ impl Handle {
                 work(Work {
                     launch,
                     installed,
-                    import,
+                    before,
                     heard,
                     changes,
                     points,
@@ -130,6 +131,16 @@ impl Handle {
     }
 }
 
+/// What is asked and done before the game starts.
+#[derive(Default)]
+pub(super) struct Before {
+    /// The project whose files Godot has to import first.
+    pub(super) import: Option<PathBuf>,
+    /// Asked again before the import and before the game, when they are of a
+    /// project.
+    pub(super) warrant: Option<Warrant>,
+}
+
 /// What the thread of a session is given when it starts.
 struct Work {
     /// Where what the game passes through is told, when it records it.
@@ -137,8 +148,7 @@ struct Work {
     /// Where later breakpoints come from.
     changes: Option<mpsc::Receiver<Vec<Group>>>,
     installed: Option<Arc<Library>>,
-    /// The project whose files Godot has to import before the game starts.
-    import: Option<PathBuf>,
+    before: Before,
     launch: Launch,
     points: Vec<Group>,
     /// The generated lines of the game that is running.
@@ -166,9 +176,14 @@ fn work(mut job: Work) {
         (None, None) => Ok(()),
         _ => Err(io::Error::other("missing project lease")),
     };
+    let warrant = job.before.warrant.as_ref();
+    let admitted = || trust::check(warrant).map_err(io::Error::other);
     // Stop ends an import as it ends the game that would follow it.
-    let ready = validated.and_then(|()| match &job.import {
-        Some(project) => builder::import(&job.launch.program, project, &job.ending),
+    let ready = validated.and_then(|()| match &job.before.import {
+        Some(project) => {
+            admitted()?;
+            builder::import(&job.launch.program, project, &job.ending)
+        }
         None => Ok(()),
     });
     if job.ending.load(Ordering::Acquire) {
@@ -180,7 +195,11 @@ fn work(mut job: Work) {
         }
         return;
     }
-    let started = Session::launch(&job.launch).and_then(|mut session| {
+    // An import takes long enough for a grant to be withdrawn meanwhile.
+    let launched = admitted()
+        .map_err(debugger::Error::from)
+        .and_then(|()| Session::launch(&job.launch));
+    let started = launched.and_then(|mut session| {
         for group in &job.points {
             session.add_group(group.clone())?;
         }

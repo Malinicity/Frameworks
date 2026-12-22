@@ -53,6 +53,9 @@ impl Studio {
     }
 
     fn handle(&mut self, message: Message) -> Task<Message> {
+        if self.held_off(&message) {
+            return Task::none();
+        }
         // Assistive technology is served beside the interaction: its own traffic
         // dismisses nothing and is not held back by a pending decision.
         let message = match message {
@@ -140,6 +143,8 @@ impl Studio {
             match &message {
                 Message::DismissPopup => return self.file_action(Action::Cancel),
                 Message::File(_) | Message::FocusStep(_) | Message::DockScroll(..) => {}
+                // The preferences have this button.
+                Message::Contrast => {}
                 // A pending file decision owns the interaction.
                 _ => return Task::none(),
             }
@@ -157,7 +162,7 @@ impl Studio {
                 }
             }
             Message::Shortcut(command) => {
-                if let Some(message) = command.message(self) {
+                if let Some(message) = self.hub_chord(command).message(self) {
                     return self.update(message);
                 }
             }

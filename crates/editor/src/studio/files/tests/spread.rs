@@ -44,7 +44,9 @@ fn pair() -> Result<Pair, Box<dyn Error>> {
     editor.command(F::Close);
     editor.settle();
     editor.studio.workspace.activate(key);
-    editor.studio.prefs.project = Some(editor.scratch.path().to_path_buf());
+    editor
+        .studio
+        .choose_project(Some(editor.scratch.path().to_path_buf()));
     act(&mut editor, Act::Select(health));
     let files = ["Stats.fwdoc", "Hero.fwdoc"].map(|name| editor.scratch.file(name));
     Ok(Pair {

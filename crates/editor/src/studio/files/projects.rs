@@ -1,125 +1,49 @@
-//! Starting a game project and leaving it.
+//! Leaving a game project, and what was cut in one.
 
-use super::{Action, After, Dialog, Purpose};
-use crate::storage::{self, StoreError, resource_tools};
+use super::{After, Dialog, Unfinished};
 use crate::studio::build::Line;
 use crate::studio::build::project::Folder;
-use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::settings::HELD;
+use crate::studio::welcome::Interrupted;
 use crate::studio::workspace::Document;
 use crate::studio::{Message, Studio};
 use builder::Level;
 use iced::Task;
-use std::fs;
-use std::io::{ErrorKind, Write as _};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
-
-const SETTINGS: &str = "project.godot";
-
-/// A project that is ready to be worked on.
-#[derive(Clone, Debug)]
-pub struct Ready {
-    dir: PathBuf,
-    /// Whether it has documents already.
-    written: bool,
-}
-
-/// Use the engine project at `dir` as it is, or start one there. Nothing that
-/// exists is written over.
-fn begin(dir: &Path) -> Result<Ready, StoreError> {
-    let failed = |error: std::io::Error| storage::classify(&error);
-    match fs::create_dir(dir) {
-        Err(error) if error.kind() != ErrorKind::AlreadyExists => return Err(failed(error)),
-        _ => {}
-    }
-    let mut file = fs::OpenOptions::new();
-    match file.write(true).create_new(true).open(dir.join(SETTINGS)) {
-        Ok(mut file) => {
-            let name = dir.file_name().map(|name| name.to_string_lossy());
-            let name = name.as_deref().map_or("Game", |name| name);
-            let text = [
-                "config_version=5\n\n[application]\n\nconfig/name=\"",
-                name,
-                "\"\nconfig/features=PackedStringArray(\"4.8\")\n",
-            ];
-            file.write_all(text.concat().as_bytes()).map_err(failed)?;
-        }
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
-        Err(error) => return Err(failed(error)),
-    }
-    let folder = Folder::of(dir).ok_or(StoreError::NotFound)?;
-    let files = folder.files(&AtomicBool::new(false));
-    Ok(Ready {
-        dir: dir.to_path_buf(),
-        written: !files.map_err(|_| StoreError::Io)?.is_empty(),
-    })
-}
+use std::path::Path;
 
 impl Studio {
-    pub(super) fn new_project(&mut self, dir: PathBuf) -> Task<Message> {
-        let Some(Dialog::Browse(browser)) = &mut self.files.dialog else {
-            return Task::none();
-        };
-        let generation = browser.wait();
-        let lost = Action::Begun(generation, Err(StoreError::Interrupted));
-        self.background(lost, move || Action::Begun(generation, begin(&dir)))
-    }
-
-    pub(super) fn project_begun(
-        &mut self,
-        generation: u64,
-        result: Result<Ready, StoreError>,
-    ) -> Task<Message> {
-        let Some(Dialog::Browse(browser)) = &mut self.files.dialog else {
-            return Task::none();
-        };
-        if !browser.awaits(generation) {
-            return Task::none();
-        }
-        let ready = match result {
-            Ok(ready) => ready,
-            Err(error) => {
-                browser.fail(error.message(), None);
-                return Task::none();
+    /// Why the interrupted work of the project at `root` is not recovered now:
+    /// what it writes over is open or being written.
+    pub(in crate::studio) fn unrecoverable(
+        &self,
+        root: &Path,
+        left: Interrupted,
+    ) -> Option<&'static str> {
+        const SAVING: &str = "Wait for the save to finish before recovering";
+        match left {
+            // Which files the saves hold is not known without reading them.
+            Interrupted::Saves => (!self.files.saving.is_empty()).then_some(SAVING),
+            Interrupted::Files => {
+                let folder = Folder::of(root)?;
+                let mut writes = self.files.saving.iter();
+                let mut open = self.workspace.documents().iter();
+                let active = self.project_folder();
+                let running = active.is_some_and(|held| folder.is_at(held.path()))
+                    && (self.build.building() || self.run.active());
+                if writes.any(|flight| folder.holds(flight.path())) {
+                    Some(SAVING)
+                } else if open.any(|held| held.path().is_some_and(|path| folder.holds(path))) {
+                    Some("Close the documents of this project before recovering it")
+                } else if running {
+                    Some("Stop the game and the build before recovering the project")
+                } else {
+                    self.resources.busy().then_some(HELD)
+                }
             }
-        };
-        if self.resources.busy() {
-            browser.fail(HELD, None);
-            return Task::none();
         }
-        self.files.folder.clone_from(&ready.dir);
-        let settle = self.choose_project(Some(ready.dir));
-        if ready.written {
-            let open = self.browse(Purpose::Open);
-            self.status = "Project chosen · open one of its documents";
-            return Task::batch([settle, open]);
-        }
-        self.files.dialog = None;
-        if let Err(error) = self.workspace.create() {
-            self.status = error.message();
-            return Task::none();
-        }
-        let shown = self.shown("Project ready");
-        let class = self.declare(Act::Create(NewSymbol::Class));
-        self.status = "Project ready · name its first class in the Inspector and save the document";
-        Task::batch([settle, shown, class])
     }
 
-    /// Settle, off the thread of the interface, a change of files that was cut in the project
-    /// now chosen.
-    pub(in crate::studio) fn settle_project(&mut self) -> Task<Message> {
-        let store = self.build.store.as_deref().and_then(Path::parent);
-        let (Some(folder), Some(state)) = (self.project_folder(), store) else {
-            return Task::none();
-        };
-        let (state, project) = (state.to_path_buf(), folder.path().to_path_buf());
-        let lost = String::from("The files of the project were not looked at");
-        self.background(Action::Settled(Some(lost)), move || {
-            Action::Settled(resource_tools::settled(&state, &project).err())
-        })
-    }
-
+    /// Say why nothing may write in a project, when that is so.
     pub(in crate::studio) fn project_settled(&mut self, why: Option<String>) {
         let Some(text) = why else {
             return;
@@ -132,6 +56,26 @@ impl Studio {
         });
     }
 
+    /// Why the project stays open: work that reads or writes it is not over.
+    fn held_open(&self, folder: &Folder) -> Option<&'static str> {
+        let mut writes = self.files.saving.iter();
+        if writes.any(|flight| folder.holds(flight.path())) {
+            Some("Wait for the save to finish before closing")
+        } else if self.build.building() {
+            Some("Wait for the build to finish before closing the project")
+        } else if self.run.active() {
+            Some("Stop the game before closing the project")
+        } else if self.resources.busy() {
+            Some(HELD)
+        } else if self.authoring.holds_builds() {
+            Some("Wait for the environment to be set up before closing the project")
+        } else if self.unfinished_saves() == Unfinished::Recovering {
+            Some("Wait for the recovery to finish before closing the project")
+        } else {
+            None
+        }
+    }
+
     /// Close the documents of the project, asking about the unsaved ones, and
     /// then stop building and running in it.
     pub(in crate::studio) fn close_project(&mut self) -> Task<Message> {
@@ -139,8 +83,8 @@ impl Studio {
             self.status = "No project is open";
             return Task::none();
         };
-        if self.resources.busy() {
-            self.status = HELD;
+        if let Some(why) = self.held_open(&folder) {
+            self.status = why;
             return Task::none();
         }
         let mut closing = Vec::new();
@@ -152,7 +96,7 @@ impl Studio {
             };
             if self.files.is_saving(key) {
                 self.status = "Wait for the save to finish before closing";
-                break;
+                return Task::batch(closing);
             }
             if dirty {
                 closing.push(self.bring_forward(key, "Unsaved changes"));
@@ -165,12 +109,12 @@ impl Studio {
                 return Task::batch(closing);
             }
         }
-        if self.prefs.project.is_none() {
-            self.status = "The project is named by FRAMEWORKS_PROJECT · its documents were closed";
-        } else {
-            closing.push(self.choose_project(None));
-            self.status = "Project closed";
+        let unkept = self.choose_project(None);
+        self.status = "Project closed";
+        if let Some(why) = unkept {
+            self.status = why;
         }
+        closing.push(self.project_closed());
         Task::batch(closing)
     }
 }

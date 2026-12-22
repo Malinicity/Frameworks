@@ -5,6 +5,7 @@
 //! word is not enough: what it wrote is looked at before it takes the place of
 //! the game that was there.
 
+mod authoring;
 mod declared;
 mod place;
 #[cfg(test)]
@@ -15,6 +16,7 @@ use crate::paths;
 use crate::project::{Preset, presets, project_files};
 use crate::run::{Failure, capture};
 use crate::store::{Generation, Profile};
+use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -179,6 +181,7 @@ fn chosen(order: &Order) -> Result<Preset, ExportError> {
             &order.preset,
         ]));
     }
+    authoring::admit(&order.project, &found)?;
     Ok(found)
 }
 
@@ -198,7 +201,8 @@ fn listed(folder: &Path, inside: &Path, found: &mut Vec<PathBuf>) -> io::Result<
 }
 
 /// Whether the game in `folder` holds the library of `generation`, when there
-/// is one, no other of Frameworks, nothing of the editor and each of `own`.
+/// is one, no other of Frameworks, nothing of the editor or of authoring and
+/// each of `own`.
 fn check(
     folder: &Path,
     files: &[PathBuf],
@@ -219,6 +223,9 @@ fn check(
         let lower = name.to_ascii_lowercase();
         if lower.starts_with(TOOLS) || lower.starts_with(DEVELOPMENT) {
             return Err(refused(&["The game holds a library of the editor: ", name]));
+        }
+        if authoring::authored(&lower) {
+            return Err(refused(&["The game holds an authoring file: ", name]));
         }
         if !(lower.ends_with(".dll") && lower.starts_with(LIBRARY)) {
             continue;
@@ -247,6 +254,26 @@ fn check(
             "The game does not hold the library that was built",
         ]))
     }
+}
+
+/// Put what was staged in the place of the game, only when it holds; it is
+/// looked at again once it is there.
+fn deliver(
+    staged: &mut Staged,
+    target: &Path,
+    to: (&OsStr, bool),
+    files: &[PathBuf],
+    (generation, own): (Option<&Generation>, &[declared::Declared]),
+    still: &dyn Fn(bool) -> Result<(), ExportError>,
+) -> Result<(), ExportError> {
+    check(&staged.path, files, generation, own)?;
+    let confirm = |placed: bool| {
+        if placed {
+            check(target, files, generation, own)?;
+        }
+        still(placed)
+    };
+    place::publish(staged, target, to, files, &confirm, &|_| Ok(()))
 }
 
 /// Export the project of `order` with the library of `generation`, which must
@@ -319,17 +346,15 @@ pub fn export_checked(
         ]));
     }
     complete(&said)?;
-    check(&staged.path, &files, generation, &own)?;
-    let confirm = |placed: bool| {
-        if placed {
-            check(target, &files, generation, &own)?;
-        } else if cancel.load(Ordering::Acquire) {
+    let asked = |placed: bool| {
+        if !placed && cancel.load(Ordering::Acquire) {
             return Err(ExportError::Cancelled);
         }
         still(placed)
     };
     let to = (name, order.replace);
-    place::publish(&mut staged, target, to, &files, &confirm, &|_| Ok(()))?;
+    let proof = (generation, own.as_slice());
+    deliver(&mut staged, target, to, &files, proof, &asked)?;
     Ok(Receipt {
         profile,
         preset: preset.name,

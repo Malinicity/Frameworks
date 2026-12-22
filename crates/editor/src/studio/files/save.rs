@@ -35,6 +35,11 @@ impl Flight {
     pub(super) const fn key(&self) -> u64 {
         self.key
     }
+
+    /// The file being written.
+    pub(super) fn path(&self) -> &Path {
+        &self.path
+    }
 }
 
 #[derive(Clone, Debug)]

@@ -6,6 +6,7 @@
 use super::assets::{self, Found, NO_PROJECT};
 use super::build::spawn;
 use super::files::Dialog;
+use super::trust::{self, SAFE_MODE};
 use super::{Message, Studio};
 use crate::storage::resource_tools::{Aside, Batch};
 use builder::{Chosen, Proposal, Request, ToolError, preview};
@@ -26,7 +27,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 const NEEDS_BUILD: &str =
     "Build the project first: Resource Tools runs the tools of the last build";
 const NEEDS_ENGINE: &str = "Godot is needed to run a tool · open File > Preferences and choose it";
-const NEEDS_TRUST: &str = "Trust the project first: a tool loads the native code of its extensions";
 const NO_TOOLS: &str = "The last build of this project has no tools";
 const STALE: &str = "The build or the project changed since the preview. Preview again";
 const BUSY: &str = "Another change of resources is in progress";
@@ -41,6 +41,8 @@ pub struct Ticket {
     open: u64,
     revision: u64,
     generation: u64,
+    /// The choices of project and engine it was asked under.
+    epoch: u64,
     project: PathBuf,
 }
 
@@ -68,6 +70,8 @@ pub struct Form {
     pub legacy: Option<builder::Legacy>,
     /// Those of its folders that are not recognised, with everything in them.
     pub aside: Vec<Aside>,
+    /// Whether an earlier change was cut off and waits to be recovered.
+    pub interrupted: bool,
     /// Which opening of the dialog this is, and which choice in it.
     open: u64,
     revision: u64,
@@ -130,6 +134,8 @@ pub enum Msg {
     Redo,
     /// Import a project again after an import that failed.
     Import,
+    /// Recover the change that was cut off.
+    Recover,
     /// Take away what earlier versions left in the project.
     RemoveLegacy,
     /// Move an unrecognised folder of theirs, by its place in the list, to a copy.
@@ -158,7 +164,7 @@ impl Studio {
         }
     }
 
-    fn state_folder(&self) -> Option<PathBuf> {
+    pub(in crate::studio) fn state_folder(&self) -> Option<PathBuf> {
         let store = self.build.store.as_deref()?;
         Some(store.parent()?.to_path_buf())
     }
@@ -181,12 +187,15 @@ impl Studio {
 
     /// Why a tool cannot be run now, or nothing.
     pub(super) fn tools_blocked(&self, form: &Form) -> Option<&'static str> {
-        self.project_folder()?;
+        if self.project_folder().is_none() {
+            return Some(NO_PROJECT);
+        }
         if self.resources.busy {
             return Some(BUSY);
         }
+        // The dialog stays an inspection; the bar of the editor allows the rest.
         if self.stranger().is_some() {
-            return Some(NEEDS_TRUST);
+            return Some(SAFE_MODE);
         }
         if super::run::project::engine(self.prefs.engine.as_deref()).is_err() {
             return Some(NEEDS_ENGINE);
@@ -238,6 +247,7 @@ impl Studio {
                 return self.applied(operation, (published, imported));
             }
             Msg::Import => return self.import_again(),
+            Msg::Recover => return self.recover_change(),
             Msg::RemoveLegacy => return self.take_legacy(None),
             Msg::SetAside(at) => return self.take_legacy(Some(at)),
             Msg::Looked(open, project, found) => self.looked(open, project, *found),
@@ -291,13 +301,14 @@ impl Studio {
             note: None,
             legacy: None,
             aside: Vec::new(),
+            interrupted: false,
             open,
             revision: 0,
             cancel: Arc::new(AtomicBool::new(false)),
         };
         form.tool = (form.tools.len() == 1).then_some(0);
         self.files.ask(Dialog::ResourceTools(Box::new(form)));
-        // A change that was cut off is settled before a new one is allowed.
+        // A change that was cut off is shown; recovering it is asked for.
         Task::batch([
             Self::read_scenes(open, root.clone()),
             self.look_at(open, root),
@@ -322,6 +333,8 @@ impl Studio {
             None => Vec::new(),
         };
         let operation = self.operation();
+        let warrant = self.warrant();
+        let epoch = self.build.epoch;
         let Some(form) = self.resource_form() else {
             return Task::none();
         };
@@ -343,11 +356,13 @@ impl Studio {
             open: form.open,
             revision: form.revision,
             generation: generation.number(),
+            epoch,
             project: project.clone(),
         };
         let cancel = Arc::clone(&form.cancel);
         spawn(
             move || {
+                trust::check(warrant.as_ref()).map_err(ToolError::Failed)?;
                 let request = Request {
                     root: &state,
                     engine: Some(&engine),
@@ -376,6 +391,7 @@ impl Studio {
         let kit = self.admitted_kit().map(builder::Generation::number);
         self.resource_project().as_ref() == Some(&ticket.project)
             && self.stranger().is_none()
+            && self.build.epoch == ticket.epoch
             && kit == Some(ticket.generation)
     }
 

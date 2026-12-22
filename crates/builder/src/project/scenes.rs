@@ -6,7 +6,7 @@ use crate::paths;
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The largest scene or resource that is read.
 const LARGEST: u64 = 32 << 20;
@@ -187,6 +187,9 @@ impl Scenes {
     pub fn read(root: &Path, cancel: &AtomicBool) -> io::Result<Self> {
         let mut scenes = Self::default();
         for path in project_files(root, &["tscn", "tres"], cancel)? {
+            if cancel.load(Ordering::Acquire) {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
             let name = place(root, &path);
             let read = match paths::read(&path, LARGEST) {
                 Ok(Some(bytes)) => String::from_utf8(bytes).map_err(|_| String::from("not text")),

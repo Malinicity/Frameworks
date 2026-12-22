@@ -70,6 +70,12 @@ impl Studio {
             }
             After::Project => {
                 let removed = self.remove_document(key);
+                // One that did not leave is still to be decided about: the
+                // chain stops with what was said of it.
+                if self.workspace.get(key).is_some() {
+                    self.hub.abandon_switch();
+                    return removed;
+                }
                 Task::batch([removed, self.close_project()])
             }
             After::Close | After::Stay | After::SaveAll => self.remove_document(key),

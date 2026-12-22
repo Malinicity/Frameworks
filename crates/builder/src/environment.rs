@@ -87,7 +87,7 @@ pub(crate) fn engine_path(chosen: Option<&Path>) -> io::Result<PathBuf> {
 
 /// Whether `version` is a stable engine 4.8, compared part by part: `4.8.stable`
 /// or a patch of it such as `4.8.1.stable`.
-fn supported(version: &str) -> bool {
+pub(crate) fn supported(version: &str) -> bool {
     let mut parts = version.trim().split('.');
     if parts.next() != Some("4") || parts.next() != Some("8") {
         return false;

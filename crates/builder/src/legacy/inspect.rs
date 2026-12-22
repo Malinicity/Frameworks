@@ -1,7 +1,7 @@
 //! What one text of a project says of code of the engine's own languages. It is read as the data
 //! Godot keeps it in: a comment or a text that only looks like a reference says nothing.
 
-use crate::project::{Section, Span, Text, called, unquoted};
+use crate::project::{Section, Span, Text, listed, unquoted};
 
 /// Files of code of the engine's own languages.
 const PROGRAMS: [&str; 3] = ["gd", "gdc", "cs"];
@@ -99,17 +99,7 @@ fn plugins(text: &Text, section: &Section, read: &mut Read) {
         if text.at(&entry.key) != "enabled" {
             continue;
         }
-        let value = text.at(&entry.value);
-        let listed =
-            called(value, "PackedStringArray").or_else(|| called(value, "PoolStringArray"));
-        let names = listed.map(|listed| {
-            let items = listed
-                .split(',')
-                .map(str::trim)
-                .filter(|item| !item.is_empty());
-            items.map(unquoted).collect::<Option<Vec<_>>>()
-        });
-        match names.flatten() {
+        match listed(text.at(&entry.value)) {
             Some(names) => {
                 for name in names {
                     read.tell(0, name, PLUGIN);

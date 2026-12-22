@@ -8,15 +8,17 @@ use crate::theme;
 use iced::widget::{column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 
+const FOLDER_NAME: &str = "Folder inside, or empty for this one";
+
 pub(super) fn browse(browser: &Browser) -> Element<'_, Message> {
     let (title, accept, label) = match browser.purpose() {
         Purpose::Open => ("Open document", "Open", "File name"),
         Purpose::Compare { .. } => ("Compare with a file", "Compare", "File name"),
-        Purpose::Project => (
-            "New project",
-            "Use folder",
-            "New folder, or empty for this one",
-        ),
+        Purpose::Manifest => ("Open project", "Open", "Project file"),
+        Purpose::Folder => ("Open folder", "Open folder", FOLDER_NAME),
+        Purpose::Import => ("Import Godot project", "Import", FOLDER_NAME),
+        Purpose::Parent => ("Location of the new project", "Use folder", FOLDER_NAME),
+        Purpose::Locate => ("Locate project", "Open", "Project file"),
         Purpose::Rows { .. } => ("Import rows", "Read", "File name"),
         Purpose::Save { .. } => ("Save document as", "Save", "File name"),
         Purpose::SaveTemplate => ("Save selection as template", "Save", "Template name"),
@@ -53,12 +55,7 @@ pub(super) fn browse(browser: &Browser) -> Element<'_, Message> {
             }))
         }));
     let mut rows = column![up].spacing(1);
-    let folders = browser.purpose() == Purpose::Project;
-    for entry in browser
-        .entries()
-        .iter()
-        .filter(|held| held.folder || !folders)
-    {
+    for entry in browser.entries() {
         rows = rows.push(choose(entry, &entry.name));
     }
     let mut body = column![

@@ -16,6 +16,8 @@ use std::sync::atomic::AtomicBool;
 const BESIDE: [&str; 3] = ["", ".import", ".uid"];
 /// Folders that are Frameworks' own.
 const OWN: [&str; 2] = ["frameworks_generated", "frameworks_tools"];
+/// The manifests and documents, which are managed in the editor.
+const AUTHORED: [&str; 2] = ["fwks", "fwdoc"];
 /// The most of a file that is read to look for what names a moved one.
 const LARGEST: u64 = 64 << 20;
 /// What a tool may move: resources and the files assets are made of. Code, the files of the
@@ -169,6 +171,21 @@ fn key(relative: &str) -> String {
     relative.to_ascii_lowercase()
 }
 
+/// Whether a tool may give a file the name `from` had the name `to`: neither is one the editor
+/// manages. A new plan is asked this; putting an earlier change back is not.
+fn unmanaged(from: &str, to: &str) -> Result<(), String> {
+    for name in [from, to] {
+        if AUTHORED.contains(&refs::extension_of(name).as_str()) {
+            return Err([
+                "Manifests and documents are managed in the editor: res://",
+                name,
+            ]
+            .concat());
+        }
+    }
+    Ok(())
+}
+
 /// Every file `pairs` move, the sidecars beside each included, with what each holds now. The plan
 /// is refused whole when one of its files cannot move, when two would meet, or when another file
 /// of the project names one of them.
@@ -191,6 +208,7 @@ pub(in super::super) fn expand_known(
     let mut primaries = Vec::new();
     for (from, to) in pairs {
         let (from, to) = (inside(from)?, inside(to)?);
+        unmanaged(&from, &to)?;
         for name in [&from, &to] {
             let lower = key(name);
             if lower.ends_with(".uid") || lower.ends_with(".import") {
@@ -257,6 +275,7 @@ pub(in super::super) fn expand_known(
 
 /// Whether `row` may be done now: the file is the one that was seen and the destination is free.
 pub fn ready(root: &Path, row: &Row) -> Result<(), String> {
+    unmanaged(&row.from, &row.to)?;
     let (from, to) = (full(root, &row.from), full(root, &row.to));
     let said = || {
         [
