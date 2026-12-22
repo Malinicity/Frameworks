@@ -3,11 +3,18 @@
 
 use visual::graph::{Float, SymbolId};
 use visual::semantic::{
-    Act, Check, Content, Held, RulePriority, StateTree, Symbols, TreeRule, TreeState, TreeTask,
-    TreeWhen,
+    Act, Beat, Check, Content, Dialogue, Held, RulePriority, StateTree, Symbols, Then, TreeRule,
+    TreeState, TreeTask, TreeWhen,
 };
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
+
+/// What the check library of `states_godot` includes: a dialogue and the tree
+/// that runs it, as the compiler writes them.
+const STALL: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../states_godot/examples/states_check/stall.rs"
+);
 
 const GOLDEN: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -70,6 +77,35 @@ fn guard() -> Result<StateTree, &'static str> {
     Ok(tree)
 }
 
+/// A stall: the smith talks, then pays in keys and sends on an errand.
+fn stall(smith: SymbolId) -> StateTree {
+    use RulePriority::Normal;
+    let mut tree = StateTree {
+        states: vec![
+            state("Stall", None),
+            state("Greet", Some(0)),
+            state("Pay", Some(0)),
+            state("Shut", Some(0)),
+        ],
+    };
+    if let Some(greet) = tree.states.get_mut(1) {
+        greet.tasks.push(TreeTask::Talk(Some(smith)));
+        greet.rules.push(rule(TreeWhen::Succeeded, 2, Normal));
+        greet.rules.push(rule(TreeWhen::Failed, 3, Normal));
+    }
+    if let Some(pay) = tree.states.get_mut(2) {
+        let give = Act::GiveItem { key: 0, count: 2 };
+        pay.tasks.push(TreeTask::Do(give));
+        pay.tasks.push(TreeTask::Do(Act::StartQuest(0)));
+        pay.rules.push(rule(TreeWhen::Succeeded, 3, Normal));
+    }
+    if let Some(shut) = tree.states.get_mut(3) {
+        let again = TreeWhen::Event("Again".into());
+        shut.rules.push(rule(again, 1, Normal));
+    }
+    tree
+}
+
 /// A chest: it opens to whoever holds its key, takes it and starts a quest.
 fn chest() -> StateTree {
     let mut tree = StateTree {
@@ -108,6 +144,27 @@ fn symbols(trees: Vec<(&str, StateTree)>) -> Symbols {
     symbols
 }
 
+fn stalled() -> Symbols {
+    let smith = SymbolId::new(1);
+    let line = Beat::Say {
+        speaker: 1,
+        text: "Two keys for an errand.".into(),
+        then: Then::End,
+    };
+    let mut symbols = Symbols::default();
+    symbols.contents.push(Content {
+        id: smith,
+        name: "Smith".into(),
+        what: Held::Dialogue(Dialogue { beats: vec![line] }),
+    });
+    symbols.contents.push(Content {
+        id: SymbolId::new(2),
+        name: "Stall".into(),
+        what: Held::StateTree(stall(smith)),
+    });
+    symbols
+}
+
 fn written(symbols: &Symbols) -> Result<String, &'static str> {
     compiler::content(symbols)?.ok_or("nothing was written")
 }
@@ -121,6 +178,7 @@ fn a_document_without_trees_writes_nothing() {
 fn what_is_written_for_a_tree_is_what_states_core_runs() -> Outcome {
     let text = written(&symbols(vec![("Guard", guard()?), ("Chest", chest())]))?;
     assert_eq!(text, std::fs::read_to_string(GOLDEN)?);
+    assert_eq!(written(&stalled())?, std::fs::read_to_string(STALL)?);
     Ok(())
 }
 
@@ -129,6 +187,7 @@ fn what_is_written_for_a_tree_is_what_states_core_runs() -> Outcome {
 fn rewrite_what_states_core_runs() -> Outcome {
     let text = written(&symbols(vec![("Guard", guard()?), ("Chest", chest())]))?;
     std::fs::write(GOLDEN, text)?;
+    std::fs::write(STALL, written(&stalled())?)?;
     Ok(())
 }
 

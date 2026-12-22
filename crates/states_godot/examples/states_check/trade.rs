@@ -1,0 +1,132 @@
+//! The second run: the other cores installed, a tree that talks through the
+//! dialogue runner, pays into the bag and starts a quest.
+
+mod written {
+    #![allow(dead_code)]
+    include!("stall.rs");
+}
+
+use crate::{active, check};
+use dialogue_core::StateId;
+use dialogue_core::bridge::Keys;
+use gas_core::library::Library;
+use gas_core::world::World;
+use godot::prelude::*;
+use inventory_core::equipment::Kits;
+use inventory_core::{
+    CatalogBuilder, ItemProtoId, ItemPrototype, Mass, Rules, SlotSet, StateSchema,
+};
+use quest_core::reward::Rewards;
+use quest_core::{Abandon, BookBuilder, EventKey, Goal, Mode, ObjectiveDef, QuestDef, QuestId};
+use rpg_godot::{Content, DialogueRunner, ItemBag, QuestJournal, Talk};
+use states_godot::StateTreeRunner;
+use std::rc::Rc;
+
+fn content() -> Option<Content> {
+    let mut items = CatalogBuilder::new();
+    let key = ItemPrototype {
+        size: (1, 1),
+        mass: Mass(1),
+        max_stack: 10,
+        slots: SlotSet::default(),
+        fills: 1,
+        state: StateSchema::new(&[])?,
+    };
+    items.add(key).ok()?;
+    let mut quests = BookBuilder::default();
+    let errand = QuestDef {
+        requires: Vec::new(),
+        objectives: vec![ObjectiveDef {
+            goal: Goal::Event(EventKey(0)),
+            target: 1,
+            optional: false,
+            hidden: false,
+        }],
+        mode: Mode::All,
+        fail_when: Vec::new(),
+        time_limit: None,
+        abandon: Abandon::Forbidden,
+        repeat_after: None,
+        reward: None,
+    };
+    quests.add(errand).ok()?;
+    Some(Content {
+        catalog: Rc::new(items.build()),
+        rules: Rules {
+            grid: None,
+            capacity: None,
+            max_items: 8,
+        },
+        items: vec![("Key", ItemProtoId(0))],
+        slots: Vec::new(),
+        kits: Kits::default(),
+        book: Rc::new(quests.build().ok()?),
+        quests: vec![("Errand", QuestId(0))],
+        events: Vec::new(),
+        levels: Vec::new(),
+        rewards: Rewards::default(),
+        item_levels: Vec::new(),
+        attribute_levels: Vec::new(),
+        tag_levels: Vec::new(),
+        scripts: Box::new(written::Dialogues),
+        talks: vec![Talk {
+            name: "Smith",
+            id: written::SMITH,
+            entry: StateId(0),
+        }],
+        memory_vars: 0,
+        memory_shape: vec![(written::SMITH, written::SMITH_STATES)],
+        memory_schema: 0,
+        keys: Keys::default(),
+    })
+}
+
+/// The world, the content of the cores and the tree.
+pub(crate) fn install(world: World) -> Option<()> {
+    rpg_godot::install_game(world, Library::default(), content()?).ok()?;
+    states_godot::install(written::TREES);
+    Some(())
+}
+
+fn tick(runner: &mut Gd<StateTreeRunner>, times: u8) {
+    for _ in 0..times {
+        runner.bind_mut().tick_tree(0.1);
+    }
+}
+
+pub(crate) fn drive(check_node: &Gd<Node>) -> bool {
+    let mut runner = check_node.get_node_as::<StateTreeRunner>("Hero/Runner");
+    let mut dialogue = check_node.get_node_as::<DialogueRunner>("Hero/Dialogue");
+    let bag = check_node.get_node_as::<ItemBag>("Hero/Bag");
+    let journal = check_node.get_node_as::<QuestJournal>("Hero/Journal");
+    let started = runner.bind_mut().start();
+    let talking = dialogue.bind().is_running();
+    let mut held = check("a_state_starts_its_dialogue", started && talking);
+    tick(&mut runner, 2);
+    held &= check(
+        "the_tree_waits_for_the_dialogue",
+        active(&runner) == "Greet",
+    );
+    dialogue.bind_mut().continue_dialogue();
+    tick(&mut runner, 2);
+    held &= check("the_end_of_the_talk_moves_on", active(&runner) == "Pay");
+    let paid = bag.bind().units_of(0) == 2;
+    held &= check("a_state_pays_into_the_bag", paid);
+    let accepted = journal.bind().quest_state(StringName::from("Errand")) == 2;
+    held &= check("a_state_starts_a_quest", accepted);
+    tick(&mut runner, 2);
+    held &= check("what_was_done_counts_as_success", active(&runner) == "Shut");
+    runner.bind_mut().post_event("Again".into());
+    tick(&mut runner, 1);
+    let again = active(&runner) == "Greet" && dialogue.bind().is_running();
+    held &= check("the_state_talks_again", again);
+    let saved = runner.bind().save_state();
+    runner.bind_mut().stop();
+    let silent = !dialogue.bind().is_running();
+    held &= check("leaving_a_state_ends_its_dialogue", silent);
+    // Restored without its dialogue, the task cannot be waited for.
+    let restored = runner.bind_mut().restore_state(saved);
+    tick(&mut runner, 3);
+    let gave_up = restored && active(&runner) == "Shut";
+    held & check("a_lost_dialogue_fails_the_task", gave_up)
+}

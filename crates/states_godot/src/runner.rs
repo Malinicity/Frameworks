@@ -358,11 +358,18 @@ impl StateTreeRunner {
                 self.signals().task_started().emit(&GString::from(*name));
             }
         }
-        let Some(report) = report else {
-            return;
-        };
+        if let Some(report) = report {
+            self.said(report);
+        }
+        self.hand_over();
+    }
+
+    /// What a tick found: an event nobody took, or the end of the tree.
+    fn said(&mut self, report: Report<EventId, states_core::Failed>) {
         if let Some(event) = report.unhandled {
-            let name = code.and_then(|code| code.event_names().get(usize::from(event.0)));
+            let name = self
+                .code
+                .and_then(|code| code.event_names().get(usize::from(event.0)));
             if let Some(name) = name {
                 self.signals().event_unhandled().emit(&GString::from(*name));
             }
@@ -371,7 +378,6 @@ impl StateTreeRunner {
             let succeeded = finished == Finished::Succeeded;
             self.signals().finished().emit(succeeded);
         }
-        self.hand_over();
     }
 }
 

@@ -2474,6 +2474,8 @@ dependencies = [
  "gas_core",
  "gas_godot",
  "godot",
+ "inventory_core",
+ "quest_core",
  "rpg_godot",
  "states_core",
 ]

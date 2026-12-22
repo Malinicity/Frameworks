@@ -9,6 +9,10 @@ license.workspace = true
 # An `rlib` only: the game's own library registers this node beside the ones of
 # `gas_godot`, so a game has one native library and one world.
 
+[[example]]
+name = "states_check"
+crate-type = ["cdylib"]
+
 [dependencies]
 dialogue_core = { path = "../dialogue_core" }
 gas_core = { path = "../gas_core" }
@@ -16,6 +20,10 @@ gas_godot = { path = "../gas_godot" }
 rpg_godot = { path = "../rpg_godot" }
 states_core = { path = "../states_core", features = ["gas"] }
 godot.workspace = true
+
+[dev-dependencies]
+inventory_core = { path = "../inventory_core" }
+quest_core = { path = "../quest_core" }
 
 [lints]
 workspace = true

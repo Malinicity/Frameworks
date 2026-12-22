@@ -26,17 +26,13 @@ impl Studio {
             line = line.push(self.state_input(state, "Row number", key));
             line = line.push(match state.asks {
                 Check::Quest { state: at, .. } => {
-                    let now = STATES.get(usize::from(at)).copied();
+                    let held = STATES.iter().zip(0u8..).find(|(_, n)| *n == at);
+                    let now = held.map_or("locked", |(word, _)| *word);
                     let pick = |word: &'static str| {
                         let part = TreeField::Asks(AskPart::Value);
                         say(TreeMsg::Set(part, word))
                     };
-                    words(
-                        "Quest state",
-                        STATES.to_vec(),
-                        now.unwrap_or("locked"),
-                        pick,
-                    )
+                    words("Quest state", STATES.to_vec(), now, pick)
                 }
                 _ => {
                     let value = TreeField::Asks(AskPart::Value);

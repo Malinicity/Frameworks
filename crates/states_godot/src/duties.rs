@@ -120,16 +120,25 @@ impl StateTreeRunner {
         }
     }
 
-    /// The tasks of the dialogues that ended since the last tick succeed.
+    /// The tasks of the dialogues that ended since the last tick succeed. A
+    /// dialogue that is gone without having ended, such as one a restore did not
+    /// bring back, fails its task.
     pub(crate) fn finish_talks(&mut self) {
-        if !std::mem::take(&mut self.dialogue_over) {
+        if self.talking.is_empty() {
             return;
+        }
+        let ended = std::mem::take(&mut self.dialogue_over);
+        if !ended {
+            let dialogue = self.node::<DialogueRunner>(&self.dialogue);
+            if dialogue.is_some_and(|dialogue| dialogue.bind().is_running()) {
+                return;
+            }
         }
         let Some(run) = self.run.as_mut() else {
             return;
         };
         for (state, task) in self.talking.drain(..) {
-            run.memory_mut().complete_duty(state, task, true);
+            run.memory_mut().complete_duty(state, task, ended);
         }
     }
 
