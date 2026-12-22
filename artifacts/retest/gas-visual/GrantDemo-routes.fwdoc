@@ -81,14 +81,14 @@ end native
 native 8 script counted "GasGrant" "" "" "RefCounted"
 ancestor "RefCounted"
 ancestor "Object"
-function 50 revision=8615802816644341841 pure "number"
+function 50 revision=8615802816644341841 "number"
 output 51 51 "result" i64 0
 end function
 end native
 native 31 script counted "GasNotice" "" "" "RefCounted"
 ancestor "RefCounted"
 ancestor "Object"
-function 52 revision=13056549768516881242 pure "grant_ref"
+function 52 revision=13056549768516881242 "grant_ref"
 output 53 53 "result" object=8 none
 end function
 end native
@@ -105,11 +105,11 @@ input 62 62 "name" name ""
 input 63 63 "count" i64 0
 output 64 64 "result" bool false
 end function
-function 65 revision=14137503450952330474 pure "count_of"
+function 65 revision=14137503450952330474 "count_of"
 input 66 66 "name" name ""
 output 67 67 "result" i64 0
 end function
-function 68 revision=4968753988910223255 pure "find_item"
+function 68 revision=4968753988910223255 "find_item"
 input 69 69 "name" name ""
 output 70 70 "result" i64 0
 end function
@@ -128,11 +128,11 @@ function 81 revision=16703896950032131918 "accept_quest"
 input 82 82 "name" name ""
 output 83 83 "result" bool false
 end function
-function 84 revision=10106441178597038541 pure "get_level"
+function 84 revision=10106441178597038541 "get_level"
 input 85 85 "name" name ""
 output 86 86 "result" i64 0
 end function
-function 87 revision=10497140574656022471 pure "quest_progress"
+function 87 revision=10497140574656022471 "quest_progress"
 input 88 88 "name" name ""
 input 89 89 "objective" i64 0
 output 91 91 "result" i64 0
@@ -143,7 +143,7 @@ counters nodes=0 edges=0 frames=0
 layout
 end graph
 graph 1 "GrantDemo._ready"
-counters nodes=100 edges=200 frames=0
+counters nodes=100 edges=218 frames=0
 node 0 entry=3 character
 node 1 call=6 character with p4  path "Hero/AbilitySystemComponent"
 node 2 call=11 character with p9  name "Mend"
@@ -269,11 +269,9 @@ edge 61 30.next -> 4.enter
 edge 62 3.result -> 28.target
 edge 63 3.result -> 29.target
 edge 64 3.result -> 30.target
-edge 65 16.next -> 32.enter
 edge 66 2.p10 -> 31.target
 edge 67 31.p51 -> 33.value
 edge 68 33.result -> 32.message
-edge 69 32.next -> 35.enter
 edge 70 16.p10 -> 34.target
 edge 71 34.p51 -> 36.value
 edge 72 36.result -> 35.message
@@ -317,11 +315,9 @@ edge 109 54.next -> 55.enter
 edge 110 53.result -> 55.target
 edge 111 55.next -> 56.enter
 edge 112 49.result -> 56.target
-edge 113 56.next -> 59.enter
 edge 114 53.result -> 57.target
 edge 115 57.p86 -> 58.value
 edge 116 58.result -> 59.message
-edge 117 59.next -> 61.enter
 edge 118 49.result -> 60.target
 edge 119 49.result -> 61.target
 edge 120 60.p70 -> 61.p72
@@ -329,17 +325,14 @@ edge 121 51.result -> 61.p73
 edge 122 61.next -> 63.enter
 edge 123 61.p74 -> 62.value
 edge 124 62.result -> 63.message
-edge 125 63.next -> 66.enter
 edge 126 53.result -> 64.target
 edge 127 64.p86 -> 65.value
 edge 128 65.result -> 66.message
-edge 129 66.next -> 69.enter
 edge 130 53.result -> 67.target
 edge 131 67.p91 -> 68.value
 edge 132 68.result -> 69.message
 edge 133 69.next -> 70.enter
 edge 134 49.result -> 70.target
-edge 135 70.next -> 72.enter
 edge 136 49.result -> 71.target
 edge 137 49.result -> 72.target
 edge 138 71.p70 -> 72.p72
@@ -347,15 +340,31 @@ edge 139 49.result -> 72.p73
 edge 140 72.next -> 74.enter
 edge 141 72.p74 -> 73.value
 edge 142 73.result -> 74.message
-edge 143 74.next -> 77.enter
 edge 144 49.result -> 75.target
 edge 145 75.p67 -> 76.value
 edge 146 76.result -> 77.message
-edge 147 77.next -> 80.enter
 edge 148 53.result -> 78.target
 edge 149 78.p86 -> 79.value
 edge 150 79.result -> 80.message
 edge 151 80.next -> 11.enter
+edge 201 16.next -> 31.enter
+edge 202 31.next -> 32.enter
+edge 203 32.next -> 34.enter
+edge 204 34.next -> 35.enter
+edge 205 56.next -> 57.enter
+edge 206 57.next -> 59.enter
+edge 207 59.next -> 60.enter
+edge 208 60.next -> 61.enter
+edge 209 63.next -> 64.enter
+edge 210 64.next -> 66.enter
+edge 211 66.next -> 67.enter
+edge 212 67.next -> 69.enter
+edge 213 70.next -> 71.enter
+edge 214 71.next -> 72.enter
+edge 215 74.next -> 75.enter
+edge 216 75.next -> 77.enter
+edge 217 77.next -> 78.enter
+edge 218 78.next -> 80.enter
 layout
 place 0 -3700 260
 place 1 -3700 361
@@ -469,7 +478,7 @@ place 0 80 120
 place 1 380 120
 end graph
 graph 5 "GrantDemo.on_activated"
-counters nodes=8 edges=10 frames=0
+counters nodes=8 edges=13 frames=0
 node 0 entry=56 character
 node 1 call=52 character
 node 2 call=50 character
@@ -482,11 +491,13 @@ edge 1 0.p57 -> 1.target
 edge 2 1.p53 -> 2.target
 edge 3 2.p51 -> 3.value
 edge 4 3.result -> 4.message
-edge 5 0.next -> 4.enter
 edge 6 4.next -> 6.enter
 edge 7 5.p5 -> 6.value
 edge 8 6.next -> 7.enter
 edge 9 6.result -> 7.target
+edge 11 0.next -> 1.enter
+edge 12 1.next -> 2.enter
+edge 13 2.next -> 4.enter
 layout
 place 0 80 120
 place 1 300 240
@@ -498,7 +509,7 @@ place 6 1100 120
 place 7 1300 120
 end graph
 graph 6 "GrantDemo.on_items"
-counters nodes=8 edges=7 frames=0
+counters nodes=8 edges=9 frames=0
 node 0 entry=90 character
 node 1 call=6 character with p4  path "Hero/Bag"
 node 2 cast:1:60 character
@@ -510,7 +521,8 @@ edge 2 1.p5 -> 2.value
 edge 3 2.result -> 3.target
 edge 4 3.p67 -> 4.value
 edge 5 4.result -> 5.message
-edge 6 2.next -> 5.enter
+edge 8 2.next -> 3.enter
+edge 9 3.next -> 5.enter
 layout
 place 0 80 120
 place 1 300 240

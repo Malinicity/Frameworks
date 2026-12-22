@@ -17,7 +17,8 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 use support::{Made, Outcome};
 use visual::authoring::Authoring;
-use visual::catalog::Catalog;
+use visual::catalog::{Catalog, Form};
+use visual::semantic::{Purity, Route, Shape};
 
 const DOCUMENT: &str = include_str!("../../../artifacts/retest/gas-visual/GrantDemo-routes.fwdoc");
 const EXTENSION: &str =
@@ -259,6 +260,35 @@ fn the_graph_walks_the_audit_routes_run_from_the_project() -> Outcome {
     Ok(())
 }
 
+/// The functions declared pure when `catalog` offers them as impure, or the other way.
+fn purity_drift(authoring: &Authoring, catalog: &Catalog) -> Made<Vec<String>> {
+    let mut drifted = Vec::new();
+    for native in &authoring.symbols().natives {
+        let taken = native.members.iter();
+        for member in taken.filter(|held| held.route != Route::Stated) {
+            let Shape::Function {
+                purity, outputs, ..
+            } = &member.shape
+            else {
+                continue;
+            };
+            let name = [&*native.name, ".", &member.name].concat();
+            let owner = catalog.owner(&native.name).ok_or_else(|| name.clone())?;
+            let reads = owner
+                .named(&member.name)
+                .find_map(|entry| match &entry.form {
+                    Form::Method { reads, .. } => Some(*reads),
+                    _ => None,
+                });
+            let pure = reads.ok_or_else(|| name.clone())? && !outputs.is_empty();
+            if (*purity == Purity::Pure) != pure {
+                drifted.push(name);
+            }
+        }
+    }
+    Ok(drifted)
+}
+
 /// A declaration the engine states otherwise is one the editor flags and a build refuses.
 #[test]
 fn the_document_declares_the_members_the_engine_has() -> Outcome {
@@ -269,5 +299,8 @@ fn the_document_declares_the_members_the_engine_has() -> Outcome {
     let members = authoring.drifted(&catalog);
     assert!(members.is_empty(), "members to sync: {members:?}");
     Input::capture(&authoring, |_| None)?.agreeing(&catalog, true)?;
+    // Neither of those compares what a revision does not cover, such as purity.
+    let pure = purity_drift(&authoring, &catalog)?;
+    assert!(pure.is_empty(), "purity differs from the catalog: {pure:?}");
     Ok(())
 }

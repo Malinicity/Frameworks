@@ -45,33 +45,24 @@ impl World {
         list
     }
 
-    /// The effects whose requirements name `changed`, nearest name first, or else one of the
+    /// The effects a change of `changed` is judged on, nearest name first, or else those of the
     /// collected changes, in the order of application.
     fn dependents(&mut self, entity: EntityId, changed: Option<TagId>) -> Vec<EffectHandle> {
         let mut list = self.handle_list();
         let mut positions = lend(&mut self.scratch.positions);
         if let Some(held) = self.entity(entity) {
-            let tags = match &changed {
-                Some(tag) => std::slice::from_ref(tag),
-                None => &held.reevaluation.tags,
-            };
             match changed {
                 Some(tag) => held.requirement_candidates_of(tag, &self.table, &mut positions),
-                None => held.requirement_candidates(tags, &self.table, &mut positions),
+                None => held.requirement_candidates(
+                    &held.reevaluation.tags,
+                    &self.table,
+                    &mut positions,
+                ),
             }
-            let mentions = |active: &&ActiveEffect| {
-                tags.iter().any(|tag| {
-                    active
-                        .spec()
-                        .definition
-                        .requirement_mentions_any(*tag, &self.table)
-                })
-            };
             list.extend(
                 positions
                     .iter()
                     .filter_map(|at| held.effects.get(usize::from(*at)))
-                    .filter(mentions)
                     .filter_map(ActiveEffect::handle),
             );
         }
@@ -291,7 +282,7 @@ impl World {
         if attached {
             let refused = held.attributes.add_contributions(&active.contributions);
             if refused.is_err() {
-                active.contributions.clear();
+                held.replace_contributions(index, &[]);
             }
         } else {
             held.attributes.remove_contributions_of(active.order);

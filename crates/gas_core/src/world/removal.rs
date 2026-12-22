@@ -33,7 +33,7 @@ impl World {
             return false;
         };
         let active = held.effects.remove(index);
-        held.index_removed(index);
+        held.index_removed(index, &active);
         if active.attached {
             self.detach_removed(entity, &active);
         }
@@ -246,7 +246,7 @@ impl World {
                 continue;
             };
             let active = held.effects.remove(at);
-            held.index_removed(at);
+            held.index_removed(at, &active);
             if active.attached {
                 for &tag in &active.granted_tags {
                     self.change_tag(entity, tag, false, &mut receipts);

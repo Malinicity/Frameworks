@@ -1,6 +1,6 @@
-//! What the two walks of the whole effect list cost on their own, beside a whole application and
-//! removal among the same effects. Run in release with nothing else running:
-//! `cargo test --release -p gas_core --lib scans -- --ignored`.
+//! What finding the last handle and counting the modifiers held cost, neither of which walks the
+//! effect list, beside a whole application and removal among the same effects. Run in release with
+//! nothing else running: `cargo test --release -p gas_core --lib scans -- --ignored`.
 
 use super::super::{EntitySetup, Limits, World, WorldConfig};
 use crate::effects::{DurationPolicy, EffectDefinition};
@@ -12,7 +12,7 @@ use std::time::Instant;
 
 const DENSITIES: [u16; 3] = [16, 128, 1_000];
 const OBSERVATIONS: usize = 300;
-/// A walk is too short for one reading of the clock.
+/// One lookup is too short for one reading of the clock.
 const PER_SAMPLE: u32 = 1_000;
 
 struct Still;

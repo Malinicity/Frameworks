@@ -15,6 +15,14 @@ use crate::semantic::{
 /// The name of the output that carries what a function gives.
 const RESULT: &str = "result";
 
+/// Whether the two agree on what changes nothing, which the revision does not say.
+pub(super) fn same_effects(form: &Form, shape: &Shape) -> bool {
+    let (Form::Method { reads, output, .. }, Shape::Function { purity, .. }) = (form, shape) else {
+        return true;
+    };
+    (*purity == Purity::Pure) == (*reads && output.is_some())
+}
+
 pub(super) const fn same_form(form: &Form, shape: &Shape) -> bool {
     matches!(
         (form, shape),
@@ -288,6 +296,7 @@ impl Draft {
         });
         if let Some(known) = &known
             && known.revision == *revision
+            && same_effects(form, &known.shape)
         {
             return Ok(known.id);
         }

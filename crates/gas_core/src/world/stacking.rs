@@ -185,14 +185,16 @@ impl World {
         }
         active.spec = Rc::clone(spec);
         active.stack_count = count;
-        active.contributions.clone_from(&evaluation.contributions);
         active.granted_tags.clear();
         active.granted_tags.extend(spec.definition.granted_tags());
-        !active.attached
-            || held
-                .attributes
-                .add_contributions(&active.contributions)
-                .is_ok()
+        held.replace_contributions(index, &evaluation.contributions);
+        held.effects.get(index).is_some_and(|active| {
+            !active.attached
+                || held
+                    .attributes
+                    .add_contributions(&active.contributions)
+                    .is_ok()
+        })
     }
 
     fn refresh_clocks(&mut self, handle: EffectHandle) {

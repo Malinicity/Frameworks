@@ -21,10 +21,16 @@ impl Spawned {
         }
     }
 
-    /// Hand the nodes over to the world beside the cue, to go after `seconds`.
-    pub(super) fn release(&mut self, cue: &Gd<Node>, seconds: f64) {
+    pub(super) fn held(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Hand the nodes held from `first` on over to the world beside the cue, to
+    /// go after `seconds`.
+    pub(super) fn release(&mut self, first: usize, cue: &Gd<Node>, seconds: f64) {
         let tree = cue.is_inside_tree().then(|| cue.get_tree());
-        for mut node in self.0.drain(..) {
+        let first = first.min(self.0.len());
+        for mut node in self.0.drain(first..) {
             if !node.is_instance_valid() {
                 continue;
             }

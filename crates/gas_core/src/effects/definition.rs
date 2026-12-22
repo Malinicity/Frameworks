@@ -5,7 +5,7 @@ use super::{Component, ExecutionCalculation};
 use crate::attributes::{AttributeRef, ModifierOp};
 use crate::identity::DefinitionId;
 use crate::magnitudes::Magnitude;
-use crate::tags::{TagId, TagQuery, TagTable};
+use crate::tags::{TagId, TagQuery};
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -160,18 +160,11 @@ impl EffectDefinition {
     }
 
     /// Whether the tag requirements of this effect name `tag`.
-    fn requirement_mentions(&self, tag: TagId) -> bool {
+    pub(crate) fn requirement_mentions(&self, tag: TagId) -> bool {
         self.ongoing_query()
             .is_some_and(|query| query.mentions(tag))
             || self
                 .removal_query()
                 .is_some_and(|query| query.mentions(tag))
-    }
-
-    /// Whether a change of `tag` can change what the requirements answer.
-    pub fn requirement_mentions_any(&self, tag: TagId, table: &TagTable) -> bool {
-        table
-            .family(tag)
-            .any(|member| self.requirement_mentions(member))
     }
 }

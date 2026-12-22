@@ -1,0 +1,9 @@
+position_of_the_last crowd=16 observations=300 operations_per_sample=1000 p50=4.5ns p95=4.6ns
+modifiers_held crowd=16 observations=300 operations_per_sample=1000 p50=0.3ns p95=0.3ns
+apply_and_remove crowd=16 observations=300 operations_per_sample=1 p50=500ns p95=500ns
+position_of_the_last crowd=128 observations=300 operations_per_sample=1000 p50=7.2ns p95=7.2ns
+modifiers_held crowd=128 observations=300 operations_per_sample=1000 p50=0.3ns p95=0.3ns
+apply_and_remove crowd=128 observations=300 operations_per_sample=1 p50=600ns p95=700ns
+position_of_the_last crowd=1000 observations=300 operations_per_sample=1000 p50=10.9ns p95=10.9ns
+modifiers_held crowd=1000 observations=300 operations_per_sample=1000 p50=0.3ns p95=0.3ns
+apply_and_remove crowd=1000 observations=300 operations_per_sample=1 p50=1000ns p95=1100ns

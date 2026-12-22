@@ -369,3 +369,9 @@ Limits: a count includes calls made from Rust as well as from the engine, so `ej
 
 == Later (2026-12-22): the cue hooks are no longer virtual
 A graph replaces them through a child named CueHooks (docs/GAS_Core_API.md). The five entries above stay as the record of that run. Evidence now: crates/builder/tests/cue_hooks.rs, a compiled graph in Godot, one mark per hook, transient and persistent.
+
+== Calls from a graph (2026-12-22, HEAD c943f8f with local changes, debug, Godot 4.8 headless)
+Test: crates/builder/tests/graph_members.rs (cargo test --locked -p builder --test graph_members). It takes the func rows of coverage-matrix.tsv, asks the catalog the editor uses (engine plus examples/action_sample) for each, writes a graph that calls them, compiles it, runs it and reads a mark printed before and after each call. Output: target/graph-members/{report.tsv,coverage-matrix.tsv,engine.log}, not versioned.
+Totals: 124 #[func] in the current tree; 124 offered, 124 called and returned, 0 not callable. The 119 with a row are marked in the graph column. 5 have no row, added after c14f72f: CueNotify::default_executed, default_play_cue, default_on_active, default_while_active, default_on_removed, all called and returned.
+Instances: nodes of the scene; GasGrant from grant_ability_ref; GasNotice in a graph function joined to ability_granted; CueArgs from ClassDB.instantiate, since a document cannot create a class of an extension itself.
+Limits: most names and numbers are empty or default, and 42 calls were refused aloud by the adapter ("no tag is named" and the like). A row says that the call crossed from the graph to the function and returned, not that it did its job; return values are not checked. Of the signals only ability_granted is received. The accessors the binding makes for #[var] are not #[func] and were left out. Release build not run.

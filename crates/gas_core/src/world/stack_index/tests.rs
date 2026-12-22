@@ -20,6 +20,8 @@ impl RandomSource for Still {
     }
 }
 
+mod order;
+
 #[derive(Debug)]
 struct Unbuilt;
 
@@ -117,6 +119,13 @@ fn agrees(world: &World, actor: EntityId, tags: Tags) -> Result<(), Unbuilt> {
     assert_eq!(held.stacks, stacks);
     let immune = at(&|active| active.spec().definition.immunity().is_some());
     assert_eq!(held.immunes, immune);
+    assert_eq!(held.places.len(), held.effects.len());
+    for (position, active) in held.effects.iter().enumerate() {
+        let handle = active.handle().ok_or(Unbuilt)?;
+        assert_eq!(held.position(handle), Some(position));
+    }
+    let modifiers = held.effects.iter().map(|one| one.contributions().len());
+    assert_eq!(held.modifiers_held(), modifiers.sum::<usize>());
     let mut found = Vec::new();
     for tag in [
         tags.parent,
@@ -127,10 +136,11 @@ fn agrees(world: &World, actor: EntityId, tags: Tags) -> Result<(), Unbuilt> {
     ] {
         held.requirement_candidates(&[tag], &world.table, &mut found);
         let walked = at(&|active| {
-            active
-                .spec()
-                .definition
-                .requirement_mentions_any(tag, &world.table)
+            let definition = &active.spec().definition;
+            world
+                .table
+                .family(tag)
+                .any(|member| definition.requirement_mentions(member))
         });
         assert_eq!(found, walked, "{tag:?}");
     }

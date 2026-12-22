@@ -6,7 +6,7 @@ use gas_core::effects::{
     ApplicationStatus, Component, EffectLink, OnReapplication, RemovalReason, StackExpiration,
     StackingType,
 };
-use gas_core::world::Notice;
+use gas_core::world::{Limits, Notice};
 use std::rc::Rc;
 
 #[test]
@@ -202,5 +202,38 @@ fn a_long_sequence_of_stacking_does_not_drift() -> Outcome {
     assert!(close(rig.current(HEALTH)?, 99.9));
     assert_eq!(rig.world.remove_effect(handle, None), Ok(()));
     assert_eq!(rig.current(HEALTH)?, 100.0);
+    Ok(())
+}
+
+/// The places left under the modifier limit are those a walk of the effects would count, as a
+/// stack changes how many it holds and as effects leave.
+#[test]
+fn the_modifier_room_follows_a_stack_a_removal_and_a_reset() -> Outcome {
+    let mut rig = rig()?;
+    let limit = usize::from(Limits::default().modifiers);
+    let held = |rig: &Rig| -> usize {
+        let effects = rig.world.effects(rig.actor).iter();
+        effects.map(|one| one.contributions().len()).sum()
+    };
+    let taken = |rig: &Rig| -> Option<usize> {
+        let room = rig.world.room(rig.actor)?;
+        Some(limit - room.modifiers)
+    };
+    let mut guarded = add(DEFENSE, 1.0);
+    guarded.target_requirements = any_of(rig.tags.marked);
+    let boost = Rc::new(stacked(infinite(vec![add(ATTACK, 5.0), guarded]), 3));
+    let stack = rig.share(&boost).handle.ok_or(Fail::Missing)?;
+    let plain = rig.hold(infinite(vec![add(ATTACK, 1.0)]))?;
+    assert_eq!((taken(&rig), held(&rig)), (Some(2), 2));
+    rig.world.add_tag(rig.actor, rig.tags.marked);
+    rig.share(&boost);
+    assert_eq!((taken(&rig), held(&rig)), (Some(3), 3));
+    assert_eq!(rig.world.remove_effect(plain, None), Ok(()));
+    assert_eq!((taken(&rig), held(&rig)), (Some(2), 2));
+    assert_eq!(rig.world.remove_effect(stack, None), Ok(()));
+    assert_eq!(taken(&rig), Some(0));
+    rig.share(&boost);
+    assert!(rig.world.reset(rig.actor).is_ok());
+    assert_eq!(taken(&rig), Some(0));
     Ok(())
 }

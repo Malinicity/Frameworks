@@ -2,7 +2,7 @@
 //! the members a document holds up to date with a catalog.
 
 use super::plan::Draft;
-use super::taken::same_form;
+use super::taken::{same_effects, same_form};
 use super::{Authoring, StructureError};
 use crate::catalog::{Availability, Catalog, Entry, Offer};
 use crate::document::GraphId;
@@ -175,7 +175,12 @@ impl Authoring {
                     !matches!(entry.availability, Availability::Unavailable(_))
                 });
                 let drift = match usable {
-                    Some((_, entry)) if entry.revision == member.revision => continue,
+                    Some((_, entry))
+                        if entry.revision == member.revision
+                            && same_effects(&entry.form, &member.shape) =>
+                    {
+                        continue;
+                    }
                     Some((owner, entry)) => match catalog.offer(owner, entry) {
                         Some(offer) => Drift::Changed(Box::new(offer)),
                         None => Drift::Gone,

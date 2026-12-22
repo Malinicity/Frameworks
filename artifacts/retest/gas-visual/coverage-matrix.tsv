@@ -4,7 +4,8 @@
 # Run: the instrumented run of 2026-12-21 described at the end of members-by-declaration.txt (169 ok lines, ok action_sample_passed). One binary, one run. Raw data: target/cov/{all2.profdata,members.tsv,export.json}, not versioned; the run's console log was not kept.
 # Counter: functions are entry counts per body (coverage-run.tsv, any caller); signals are `llvm-cov show` counts of the emitting line, re-read from all2.profdata; hooks are body line counts.
 # Case: the probe in examples/action_sample/src that calls the member by name through the engine, or receives the signal and checks a receipt. audit.rs was saved 37 s after the profile was exported; its case names are those of the current file.
-# Not measured for any line: release build, a compiled graph node, the visual editor.
+# Not measured for any line: release build, the visual editor.
+# graph column (2026-12-22, HEAD c943f8f with local changes, debug): filled by crates/builder/tests/graph_members.rs. A compiled graph called the function on the engine and the call returned; of the signals only ability_granted is heard by that graph.
 # Historical figures, kept with their scope: coverage-members.txt at commit 80df89d (git show 80df89d:artifacts/retest/gas-visual/coverage-members.txt) reports 98 executed functions and 49 signals. Those are distinct names per adapter, not declarations: that revision declared 104 #[func] and 50 #[signal]. At c14f72f: 119 #[func] (113 distinct names per adapter: 47 + 66) and 51 #[signal] (37 + 13).
 # Columns follow.
 kind	class	signature	source	rust_direct	engine	graph	counter	case
@@ -25,7 +26,7 @@ signal	AbilitySystemComponent	active_effect_removed(notice: Gd<GasNotice>)	gas_g
 signal	AbilitySystemComponent	active_effect_refreshed(notice: Gd<GasNotice>)	gas_godot/src/component.rs:91	pendiente	ejecutado	sin evidencia	relay.rs:115=1	extra.rs::conditions
 signal	AbilitySystemComponent	ability_activation_failed(notice: Gd<GasNotice>)	gas_godot/src/component.rs:93	pendiente	ejecutado	sin evidencia	relay.rs:117=3	nodes.rs::component
 signal	AbilitySystemComponent	ability_activation_failed_with_tag(notice: Gd<GasNotice>, failure_tag: StringName)	gas_godot/src/component.rs:95	pendiente	ejecutado	sin evidencia	relay.rs:118=3	nodes.rs::component
-signal	AbilitySystemComponent	ability_granted(notice: Gd<GasNotice>)	gas_godot/src/component.rs:97	pendiente	ejecutado	sin evidencia	relay.rs:120=5	listen.rs (heard_ability_granted), audit.rs::notices
+signal	AbilitySystemComponent	ability_granted(notice: Gd<GasNotice>)	gas_godot/src/component.rs:97	pendiente	ejecutado	ejecutado	relay.rs:120=5	listen.rs (heard_ability_granted), audit.rs::notices
 signal	AbilitySystemComponent	ability_committed(notice: Gd<GasNotice>)	gas_godot/src/component.rs:99	pendiente	ejecutado	sin evidencia	relay.rs:121=7	listen.rs (heard_ability_committed_twice), audit.rs::notices
 signal	AbilitySystemComponent	cue_executed(cue_tag: StringName)	gas_godot/src/component.rs:101	pendiente	ejecutado	sin evidencia	relay.rs:129=5	nodes.rs::component
 signal	AbilitySystemComponent	generic_confirmed()	gas_godot/src/component.rs:103	pendiente	ejecutado	sin evidencia	relay.rs:130=2	extra.rs::conditions
@@ -41,113 +42,113 @@ signal	AbilitySystemComponent	ability_spec_changed(notice: Gd<GasNotice>)	gas_go
 signal	AbilitySystemComponent	active_effect_stack_changed(notice: Gd<GasNotice>, old_count: i64, new_count: i64)	gas_godot/src/component.rs:123	pendiente	ejecutado	sin evidencia	relay.rs:140=1	extra.rs::conditions
 signal	AbilitySystemComponent	active_effect_stack_overflowed(notice: Gd<GasNotice>)	gas_godot/src/component.rs:125	pendiente	ejecutado	sin evidencia	relay.rs:141=1	extra.rs::conditions
 signal	AbilitySystemComponent	gameplay_effect_removal_finished(notice: Gd<GasNotice>)	gas_godot/src/component.rs:127	pendiente	ejecutado	sin evidencia	relay.rs:113=13	nodes.rs::component
-func	AbilitySystemComponent	has_tag(tag: StringName) -> bool	gas_godot/src/facade.rs:76	pendiente	ejecutado	sin evidencia	2	lib.rs::by_name
-func	AbilitySystemComponent	tag_count(tag: StringName) -> i64	gas_godot/src/facade.rs:82	pendiente	ejecutado	sin evidencia	4	nodes.rs::component
-func	AbilitySystemComponent	add_loose_tag(tag: StringName) -> bool	gas_godot/src/facade.rs:94	pendiente	ejecutado	sin evidencia	2	lib.rs::by_name, extra.rs::conditions
-func	AbilitySystemComponent	remove_loose_tag(tag: StringName) -> bool	gas_godot/src/facade.rs:101	pendiente	ejecutado	sin evidencia	2	lib.rs::by_name, extra.rs::conditions
-func	AbilitySystemComponent	get_attribute(name: StringName) -> f64	gas_godot/src/facade.rs:109	pendiente	ejecutado	sin evidencia	2	lib.rs::by_name
-func	AbilitySystemComponent	get_base_attribute(name: StringName) -> f64	gas_godot/src/facade.rs:115	pendiente	ejecutado	sin evidencia	3	nodes.rs::component
-func	AbilitySystemComponent	set_base_attribute(name: StringName, value: f64) -> bool	gas_godot/src/facade.rs:120	pendiente	ejecutado	sin evidencia	13	nodes.rs::component, extra.rs::conditions, audit.rs, journal.rs::journal
-func	AbilitySystemComponent	apply_effect(name: StringName, level: f64) -> bool	gas_godot/src/facade.rs:132	pendiente	ejecutado	sin evidencia	9	lib.rs::by_name, extra.rs::conditions
-func	AbilitySystemComponent	apply_effect_to(target: Gd<AbilitySystemComponent>, name: StringName, level: f64) -> boolgas_godot/src/facade.rs:140	pendiente	ejecutado	sin evidencia	4	nodes.rs::component, lib.rs::poison_hero, journal.rs::journal
-func	AbilitySystemComponent	remove_effect(name: StringName) -> i64	gas_godot/src/facade.rs:163	pendiente	ejecutado	sin evidencia	9	nodes.rs::component, extra.rs::conditions
-func	AbilitySystemComponent	has_effect(name: StringName) -> bool	gas_godot/src/facade.rs:190	pendiente	ejecutado	sin evidencia	2	nodes.rs::component
-func	AbilitySystemComponent	grant_ability(name: StringName) -> bool	gas_godot/src/facade.rs:206	pendiente	ejecutado	sin evidencia	1	nodes.rs::component
-func	AbilitySystemComponent	remove_ability(name: StringName) -> bool	gas_godot/src/facade.rs:211	pendiente	ejecutado	sin evidencia	1	nodes.rs::component
-func	AbilitySystemComponent	has_ability(name: StringName) -> bool	gas_godot/src/facade.rs:220	pendiente	ejecutado	sin evidencia	2	lib.rs::by_name
-func	AbilitySystemComponent	try_activate_ability(name: StringName) -> bool	gas_godot/src/facade.rs:226	pendiente	ejecutado	sin evidencia	3	nodes.rs::component
-func	AbilitySystemComponent	cancel_all_abilities() -> bool	gas_godot/src/facade.rs:235	pendiente	ejecutado	sin evidencia	1	nodes.rs::component
-func	AbilitySystemComponent	send_gameplay_event(tag: StringName, magnitude: f64) -> bool	gas_godot/src/facade.rs:244	pendiente	ejecutado	sin evidencia	1	lib.rs::by_name
-func	AbilitySystemComponent	execute_gameplay_cue(tag: StringName) -> bool	gas_godot/src/facade.rs:258	pendiente	ejecutado	sin evidencia	1	nodes.rs::component
-func	AbilitySystemComponent	grant_ability_ref(name: StringName) -> Option<Gd<GasGrant>>	gas_godot/src/facade/grants.rs:66	pendiente	ejecutado	sin evidencia	3	audit.rs::grants, audit.rs::notices
-func	AbilitySystemComponent	ability_grants(name: StringName) -> Array<Gd<GasGrant>>	gas_godot/src/facade/grants.rs:72	pendiente	ejecutado	sin evidencia	3	audit.rs::grants
-func	AbilitySystemComponent	bind_grant_input(grant: Gd<GasGrant>, input: i64, exclusive: bool) -> bool	gas_godot/src/facade/grants.rs:94	pendiente	ejecutado	sin evidencia	2	audit.rs::grants
-func	AbilitySystemComponent	try_activate_grant(grant: Gd<GasGrant>) -> bool	gas_godot/src/facade/grants.rs:105	pendiente	ejecutado	sin evidencia	3	audit.rs::grants, audit.rs::notices
-func	AbilitySystemComponent	activate_grant_on(grant: Gd<GasGrant>, event: StringName, target: Gd<AbilitySystemComponent>) -> boolgas_godot/src/facade/grants.rs:115	pendiente	ejecutado	sin evidencia	1	audit.rs::grants
-func	AbilitySystemComponent	remove_grant(grant: Gd<GasGrant>) -> bool	gas_godot/src/facade/grants.rs:150	pendiente	ejecutado	sin evidencia	5	audit.rs::grants, audit.rs::notices
-func	AbilitySystemComponent	confirm_input() -> bool	gas_godot/src/facade/grants.rs:160	pendiente	ejecutado	sin evidencia	1	audit.rs::grants
-func	AbilitySystemComponent	cancel_input() -> bool	gas_godot/src/facade/grants.rs:169	pendiente	ejecutado	sin evidencia	1	audit.rs::grants
-func	GasNotice	notice_kind() -> GString	gas_godot/src/values.rs:47	pendiente	ejecutado	sin evidencia	6	audit.rs::notices
-func	GasNotice	grant_ref() -> Option<Gd<GasGrant>>	gas_godot/src/values.rs:62	pendiente	ejecutado	sin evidencia	6	audit.rs::notices
-func	GasNotice	activation_number() -> i64	gas_godot/src/values.rs:76	pendiente	ejecutado	sin evidencia	6	audit.rs::notices
-func	GasNotice	commit_succeeded() -> i64	gas_godot/src/values.rs:90	pendiente	ejecutado	sin evidencia	6	audit.rs::notices
-func	GasNotice	was_cancelled() -> i64	gas_godot/src/values.rs:101	pendiente	ejecutado	sin evidencia	6	audit.rs::notices
-func	GasNotice	application_succeeded() -> i64	gas_godot/src/values.rs:110	pendiente	ejecutado	sin evidencia	6	audit.rs::notices
-func	GasGrant	number() -> i64	gas_godot/src/values.rs:140	pendiente	ejecutado	sin evidencia	4	audit.rs::notices
+func	AbilitySystemComponent	has_tag(tag: StringName) -> bool	gas_godot/src/facade.rs:76	pendiente	ejecutado	ejecutado	2	lib.rs::by_name
+func	AbilitySystemComponent	tag_count(tag: StringName) -> i64	gas_godot/src/facade.rs:82	pendiente	ejecutado	ejecutado	4	nodes.rs::component
+func	AbilitySystemComponent	add_loose_tag(tag: StringName) -> bool	gas_godot/src/facade.rs:94	pendiente	ejecutado	ejecutado	2	lib.rs::by_name, extra.rs::conditions
+func	AbilitySystemComponent	remove_loose_tag(tag: StringName) -> bool	gas_godot/src/facade.rs:101	pendiente	ejecutado	ejecutado	2	lib.rs::by_name, extra.rs::conditions
+func	AbilitySystemComponent	get_attribute(name: StringName) -> f64	gas_godot/src/facade.rs:109	pendiente	ejecutado	ejecutado	2	lib.rs::by_name
+func	AbilitySystemComponent	get_base_attribute(name: StringName) -> f64	gas_godot/src/facade.rs:115	pendiente	ejecutado	ejecutado	3	nodes.rs::component
+func	AbilitySystemComponent	set_base_attribute(name: StringName, value: f64) -> bool	gas_godot/src/facade.rs:120	pendiente	ejecutado	ejecutado	13	nodes.rs::component, extra.rs::conditions, audit.rs, journal.rs::journal
+func	AbilitySystemComponent	apply_effect(name: StringName, level: f64) -> bool	gas_godot/src/facade.rs:132	pendiente	ejecutado	ejecutado	9	lib.rs::by_name, extra.rs::conditions
+func	AbilitySystemComponent	apply_effect_to(target: Gd<AbilitySystemComponent>, name: StringName, level: f64) -> boolgas_godot/src/facade.rs:140	pendiente	ejecutado	sin evidencia	ejecutado	nodes.rs::component, lib.rs::poison_hero, journal.rs::journal
+func	AbilitySystemComponent	remove_effect(name: StringName) -> i64	gas_godot/src/facade.rs:163	pendiente	ejecutado	ejecutado	9	nodes.rs::component, extra.rs::conditions
+func	AbilitySystemComponent	has_effect(name: StringName) -> bool	gas_godot/src/facade.rs:190	pendiente	ejecutado	ejecutado	2	nodes.rs::component
+func	AbilitySystemComponent	grant_ability(name: StringName) -> bool	gas_godot/src/facade.rs:206	pendiente	ejecutado	ejecutado	1	nodes.rs::component
+func	AbilitySystemComponent	remove_ability(name: StringName) -> bool	gas_godot/src/facade.rs:211	pendiente	ejecutado	ejecutado	1	nodes.rs::component
+func	AbilitySystemComponent	has_ability(name: StringName) -> bool	gas_godot/src/facade.rs:220	pendiente	ejecutado	ejecutado	2	lib.rs::by_name
+func	AbilitySystemComponent	try_activate_ability(name: StringName) -> bool	gas_godot/src/facade.rs:226	pendiente	ejecutado	ejecutado	3	nodes.rs::component
+func	AbilitySystemComponent	cancel_all_abilities() -> bool	gas_godot/src/facade.rs:235	pendiente	ejecutado	ejecutado	1	nodes.rs::component
+func	AbilitySystemComponent	send_gameplay_event(tag: StringName, magnitude: f64) -> bool	gas_godot/src/facade.rs:244	pendiente	ejecutado	ejecutado	1	lib.rs::by_name
+func	AbilitySystemComponent	execute_gameplay_cue(tag: StringName) -> bool	gas_godot/src/facade.rs:258	pendiente	ejecutado	ejecutado	1	nodes.rs::component
+func	AbilitySystemComponent	grant_ability_ref(name: StringName) -> Option<Gd<GasGrant>>	gas_godot/src/facade/grants.rs:66	pendiente	ejecutado	ejecutado	3	audit.rs::grants, audit.rs::notices
+func	AbilitySystemComponent	ability_grants(name: StringName) -> Array<Gd<GasGrant>>	gas_godot/src/facade/grants.rs:72	pendiente	ejecutado	ejecutado	3	audit.rs::grants
+func	AbilitySystemComponent	bind_grant_input(grant: Gd<GasGrant>, input: i64, exclusive: bool) -> bool	gas_godot/src/facade/grants.rs:94	pendiente	ejecutado	ejecutado	2	audit.rs::grants
+func	AbilitySystemComponent	try_activate_grant(grant: Gd<GasGrant>) -> bool	gas_godot/src/facade/grants.rs:105	pendiente	ejecutado	ejecutado	3	audit.rs::grants, audit.rs::notices
+func	AbilitySystemComponent	activate_grant_on(grant: Gd<GasGrant>, event: StringName, target: Gd<AbilitySystemComponent>) -> boolgas_godot/src/facade/grants.rs:115	pendiente	ejecutado	sin evidencia	ejecutado	audit.rs::grants
+func	AbilitySystemComponent	remove_grant(grant: Gd<GasGrant>) -> bool	gas_godot/src/facade/grants.rs:150	pendiente	ejecutado	ejecutado	5	audit.rs::grants, audit.rs::notices
+func	AbilitySystemComponent	confirm_input() -> bool	gas_godot/src/facade/grants.rs:160	pendiente	ejecutado	ejecutado	1	audit.rs::grants
+func	AbilitySystemComponent	cancel_input() -> bool	gas_godot/src/facade/grants.rs:169	pendiente	ejecutado	ejecutado	1	audit.rs::grants
+func	GasNotice	notice_kind() -> GString	gas_godot/src/values.rs:47	pendiente	ejecutado	ejecutado	6	audit.rs::notices
+func	GasNotice	grant_ref() -> Option<Gd<GasGrant>>	gas_godot/src/values.rs:62	pendiente	ejecutado	ejecutado	6	audit.rs::notices
+func	GasNotice	activation_number() -> i64	gas_godot/src/values.rs:76	pendiente	ejecutado	ejecutado	6	audit.rs::notices
+func	GasNotice	commit_succeeded() -> i64	gas_godot/src/values.rs:90	pendiente	ejecutado	ejecutado	6	audit.rs::notices
+func	GasNotice	was_cancelled() -> i64	gas_godot/src/values.rs:101	pendiente	ejecutado	ejecutado	6	audit.rs::notices
+func	GasNotice	application_succeeded() -> i64	gas_godot/src/values.rs:110	pendiente	ejecutado	ejecutado	6	audit.rs::notices
+func	GasGrant	number() -> i64	gas_godot/src/values.rs:140	pendiente	ejecutado	ejecutado	4	audit.rs::notices
 signal	CueNotify	cue_finished(cue_node: Gd<CueNotify>, tag: StringName)	gas_godot/src/cues/notify.rs:59	pendiente	ejecutado	sin evidencia	notify.rs:102=5	nodes.rs::presentation
 signal	CueNotify	camera_shake_requested(shake: StringName, params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:61	pendiente	ejecutado	sin evidencia	spawn.rs:93=3	nodes.rs::presentation
 signal	CueNotify	haptics_requested(haptics: StringName, params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:63	pendiente	ejecutado	sin evidencia	spawn.rs:97=3	nodes.rs::presentation
-func	CueNotify	execute_cue(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:66	pendiente	ejecutado	sin evidencia	3	nodes.rs::presentation
-func	CueNotify	auto_destroy_elapsed(scheduled: i64)	gas_godot/src/cues/notify.rs:90	pendiente	ejecutado	sin evidencia	11	nodes.rs::presentation
-func	CueNotify	finish_cue()	gas_godot/src/cues/notify.rs:97	pendiente	ejecutado	sin evidencia	5	nodes.rs::presentation
-func	CueNotify	begin_persistent(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:106	pendiente	ejecutado	sin evidencia	1	nodes.rs::presentation
-func	CueNotify	end_persistent(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:113	pendiente	ejecutado	sin evidencia	1	nodes.rs::presentation
-func(virtual)	CueNotify	executed(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:119	solo Rust	sin evidencia	sin evidencia	notify.rs:119=4	no real override; called by execute_cue
-func(virtual)	CueNotify	play_cue(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:125	solo Rust	sin evidencia	sin evidencia	notify.rs:125=5	no real override; called by executed
-func(virtual)	CueNotify	on_active(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:131	solo Rust	sin evidencia	sin evidencia	notify.rs:131=2	no real override; called by begin_persistent
-func(virtual)	CueNotify	while_active(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:141	solo Rust	sin evidencia	sin evidencia	notify.rs:141=2	no real override; called by begin_persistent
-func(virtual)	CueNotify	on_removed(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:144	solo Rust	sin evidencia	sin evidencia	notify.rs:144=2	no real override; called by end_persistent
-func	GasOverlay	run_command(line: GString) -> GString	gas_godot/src/debug/overlay.rs:68	pendiente	ejecutado	sin evidencia	1	nodes.rs::presentation
+func	CueNotify	execute_cue(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:66	pendiente	ejecutado	ejecutado	3	nodes.rs::presentation
+func	CueNotify	auto_destroy_elapsed(scheduled: i64)	gas_godot/src/cues/notify.rs:90	pendiente	ejecutado	ejecutado	11	nodes.rs::presentation
+func	CueNotify	finish_cue()	gas_godot/src/cues/notify.rs:97	pendiente	ejecutado	ejecutado	5	nodes.rs::presentation
+func	CueNotify	begin_persistent(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:106	pendiente	ejecutado	ejecutado	1	nodes.rs::presentation
+func	CueNotify	end_persistent(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:113	pendiente	ejecutado	ejecutado	1	nodes.rs::presentation
+func(virtual)	CueNotify	executed(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:119	solo Rust	sin evidencia	ejecutado	notify.rs:119=4	no real override; called by execute_cue
+func(virtual)	CueNotify	play_cue(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:125	solo Rust	sin evidencia	ejecutado	notify.rs:125=5	no real override; called by executed
+func(virtual)	CueNotify	on_active(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:131	solo Rust	sin evidencia	ejecutado	notify.rs:131=2	no real override; called by begin_persistent
+func(virtual)	CueNotify	while_active(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:141	solo Rust	sin evidencia	ejecutado	notify.rs:141=2	no real override; called by begin_persistent
+func(virtual)	CueNotify	on_removed(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:144	solo Rust	sin evidencia	ejecutado	notify.rs:144=2	no real override; called by end_persistent
+func	GasOverlay	run_command(line: GString) -> GString	gas_godot/src/debug/overlay.rs:68	pendiente	ejecutado	ejecutado	1	nodes.rs::presentation
 signal	TargetReticle3D	redrawn()	gas_godot/src/targeting/reticle.rs:24	pendiente	ejecutado	sin evidencia	reticle.rs:29,35,41=1,1,1 (57=0)	nodes.rs::presentation (drawn_solid)
-func	TargetReticle3D	set_valid(value: bool)	gas_godot/src/targeting/reticle.rs:27	pendiente	ejecutado	sin evidencia	1	nodes.rs::presentation
-func	TargetReticle3D	face_source(value: bool)	gas_godot/src/targeting/reticle.rs:33	pendiente	ejecutado	sin evidencia	1	nodes.rs::presentation
-func	TargetReticle3D	set_radius(value: f32)	gas_godot/src/targeting/reticle.rs:39	pendiente	ejecutado	sin evidencia	1	nodes.rs::presentation
+func	TargetReticle3D	set_valid(value: bool)	gas_godot/src/targeting/reticle.rs:27	pendiente	ejecutado	ejecutado	1	nodes.rs::presentation
+func	TargetReticle3D	face_source(value: bool)	gas_godot/src/targeting/reticle.rs:33	pendiente	ejecutado	ejecutado	1	nodes.rs::presentation
+func	TargetReticle3D	set_radius(value: f32)	gas_godot/src/targeting/reticle.rs:39	pendiente	ejecutado	ejecutado	1	nodes.rs::presentation
 signal	TargetReticle2D	redrawn()	gas_godot/src/targeting/reticle.rs:80	pendiente	ejecutado	sin evidencia	reticle.rs:85,91,97=1,1,1 (111=0)	nodes.rs::presentation (drawn_flat)
-func	TargetReticle2D	set_valid(value: bool)	gas_godot/src/targeting/reticle.rs:83	pendiente	ejecutado	sin evidencia	1	nodes.rs::presentation
-func	TargetReticle2D	face_source(value: bool)	gas_godot/src/targeting/reticle.rs:89	pendiente	ejecutado	sin evidencia	1	nodes.rs::presentation
-func	TargetReticle2D	set_radius(value: f32)	gas_godot/src/targeting/reticle.rs:95	pendiente	ejecutado	sin evidencia	1	nodes.rs::presentation
+func	TargetReticle2D	set_valid(value: bool)	gas_godot/src/targeting/reticle.rs:83	pendiente	ejecutado	ejecutado	1	nodes.rs::presentation
+func	TargetReticle2D	face_source(value: bool)	gas_godot/src/targeting/reticle.rs:89	pendiente	ejecutado	ejecutado	1	nodes.rs::presentation
+func	TargetReticle2D	set_radius(value: f32)	gas_godot/src/targeting/reticle.rs:95	pendiente	ejecutado	ejecutado	1	nodes.rs::presentation
 signal	ItemBag	items_changed()	rpg_godot/src/bag.rs:31	pendiente	ejecutado	sin evidencia	bag.rs:62=20, :86=6, :347=2, :348=2; talk.rs:225=26; journal.rs:192=1	listen.rs (heard_items_changed), audit.rs::transfers, audit.rs::wearing
-func	ItemBag	add_item(name: StringName, count: i64) -> bool	rpg_godot/src/bag.rs:96	pendiente	ejecutado	sin evidencia	6	bag.rs::bag, audit.rs::transfers, audit.rs::wearing
-func	ItemBag	add_item_at(name: StringName, count: i64, x: i64, y: i64) -> bool	rpg_godot/src/bag.rs:109	pendiente	ejecutado	sin evidencia	3	bag.rs::layout
-func	ItemBag	can_add_item(name: StringName, count: i64) -> bool	rpg_godot/src/bag.rs:131	pendiente	ejecutado	sin evidencia	1	bag.rs::bag
-func	ItemBag	take_items(name: StringName, count: i64) -> bool	rpg_godot/src/bag.rs:148	pendiente	ejecutado	sin evidencia	3	bag.rs::bag
-func	ItemBag	remove_item(index: i64) -> bool	rpg_godot/src/bag.rs:159	pendiente	ejecutado	sin evidencia	4	bag.rs::layout, audit.rs::transfers, audit.rs::wearing
-func	ItemBag	take_from(index: i64, count: i64) -> bool	rpg_godot/src/bag.rs:168	pendiente	ejecutado	sin evidencia	1	bag.rs::layout
-func	ItemBag	exchange(take: StringName, take_count: i64, give: StringName, give_count: i64) -> bool	rpg_godot/src/bag.rs:178	pendiente	ejecutado	sin evidencia	1	bag.rs::bag
-func	ItemBag	can_exchange(take: StringName, take_count: i64, give: StringName, give_count: i64) -> bool	rpg_godot/src/bag.rs:213	pendiente	ejecutado	sin evidencia	1	bag.rs::bag
-func	ItemBag	move_item(index: i64, x: i64, y: i64) -> bool	rpg_godot/src/bag.rs:246	pendiente	ejecutado	sin evidencia	2	bag.rs::layout
-func	ItemBag	rotate_item(index: i64) -> bool	rpg_godot/src/bag.rs:265	pendiente	ejecutado	sin evidencia	1	bag.rs::layout
-func	ItemBag	split_item(index: i64, count: i64) -> i64	rpg_godot/src/bag.rs:274	pendiente	ejecutado	sin evidencia	1	bag.rs::bag
-func	ItemBag	merge_items(from: i64, into: i64) -> bool	rpg_godot/src/bag.rs:290	pendiente	ejecutado	sin evidencia	1	bag.rs::bag
-func	ItemBag	sort_items() -> bool	rpg_godot/src/bag.rs:298	pendiente	ejecutado	sin evidencia	1	bag.rs::bag
-func	ItemBag	set_item_state(index: i64, slot: i64, value: i64) -> bool	rpg_godot/src/bag.rs:303	pendiente	ejecutado	sin evidencia	1	bag.rs::bag
-func	ItemBag	item_state(index: i64, slot: i64) -> i64	rpg_godot/src/bag.rs:314	pendiente	ejecutado	sin evidencia	1	bag.rs::bag
-func	ItemBag	transfer_item(index: i64, other: Gd<ItemBag>) -> bool	rpg_godot/src/bag.rs:325	pendiente	ejecutado	sin evidencia	5	audit.rs::transfers, bag.rs::layout
-func	ItemBag	count_of(name: StringName) -> i64	rpg_godot/src/bag/reads.rs:10	pendiente	ejecutado	sin evidencia	24	bag.rs::bag, audit.rs::transfers
-func	ItemBag	has_item(name: StringName) -> bool	rpg_godot/src/bag/reads.rs:20	pendiente	ejecutado	sin evidencia	2	bag.rs::bag, bag.rs::layout
-func	ItemBag	item_total() -> i64	rpg_godot/src/bag/reads.rs:26	pendiente	ejecutado	sin evidencia	1	nodes.rs::memory
-func	ItemBag	item_index_at(n: i64) -> i64	rpg_godot/src/bag/reads.rs:32	pendiente	ejecutado	sin evidencia	2	bag.rs::layout
-func	ItemBag	find_item(name: StringName) -> i64	rpg_godot/src/bag/reads.rs:42	pendiente	ejecutado	sin evidencia	19	bag.rs::bag, bag.rs::layout, audit.rs
-func	ItemBag	item_name(index: i64) -> StringName	rpg_godot/src/bag/reads.rs:54	pendiente	ejecutado	sin evidencia	1	bag.rs::layout
-func	ItemBag	item_units(index: i64) -> i64	rpg_godot/src/bag/reads.rs:65	pendiente	ejecutado	sin evidencia	1	bag.rs::layout
-func	ItemBag	carried_mass() -> f64	rpg_godot/src/bag/reads.rs:74	pendiente	ejecutado	sin evidencia	1	bag.rs::bag
-func	ItemBag	occupied_cells() -> i64	rpg_godot/src/bag/reads.rs:81	pendiente	ejecutado	sin evidencia	2	bag.rs::layout
-func	ItemBag	revision() -> i64	rpg_godot/src/bag/reads.rs:89	pendiente	ejecutado	sin evidencia	2	bag.rs::layout
-func	ItemBag	equip_item(index: i64, slots: PackedStringArray) -> bool	rpg_godot/src/gear.rs:12	pendiente	ejecutado	sin evidencia	2	bag.rs::bag, audit.rs::wearing
-func	ItemBag	unequip_slot(slot: StringName) -> bool	rpg_godot/src/gear.rs:27	pendiente	ejecutado	sin evidencia	2	bag.rs::bag, audit.rs::wearing
-func	ItemBag	is_slot_worn(slot: StringName) -> bool	rpg_godot/src/gear.rs:36	pendiente	ejecutado	sin evidencia	4	bag.rs::bag, audit.rs::wearing
-func	ItemBag	consume_item(index: i64) -> bool	rpg_godot/src/gear.rs:47	pendiente	ejecutado	sin evidencia	1	bag.rs::bag
-func	ItemBag	save_bytes() -> PackedByteArray	rpg_godot/src/gear.rs:56	pendiente	ejecutado	sin evidencia	1	bag.rs::bag (bag_keeps_a_record)
-func	ItemBag	load_bytes(bytes: PackedByteArray) -> bool	rpg_godot/src/gear.rs:67	pendiente	ejecutado	sin evidencia	2	bag.rs::bag (bag_restores_the_record, bag_refuses_a_foreign_record)
+func	ItemBag	add_item(name: StringName, count: i64) -> bool	rpg_godot/src/bag.rs:96	pendiente	ejecutado	ejecutado	6	bag.rs::bag, audit.rs::transfers, audit.rs::wearing
+func	ItemBag	add_item_at(name: StringName, count: i64, x: i64, y: i64) -> bool	rpg_godot/src/bag.rs:109	pendiente	ejecutado	ejecutado	3	bag.rs::layout
+func	ItemBag	can_add_item(name: StringName, count: i64) -> bool	rpg_godot/src/bag.rs:131	pendiente	ejecutado	ejecutado	1	bag.rs::bag
+func	ItemBag	take_items(name: StringName, count: i64) -> bool	rpg_godot/src/bag.rs:148	pendiente	ejecutado	ejecutado	3	bag.rs::bag
+func	ItemBag	remove_item(index: i64) -> bool	rpg_godot/src/bag.rs:159	pendiente	ejecutado	ejecutado	4	bag.rs::layout, audit.rs::transfers, audit.rs::wearing
+func	ItemBag	take_from(index: i64, count: i64) -> bool	rpg_godot/src/bag.rs:168	pendiente	ejecutado	ejecutado	1	bag.rs::layout
+func	ItemBag	exchange(take: StringName, take_count: i64, give: StringName, give_count: i64) -> bool	rpg_godot/src/bag.rs:178	pendiente	ejecutado	ejecutado	1	bag.rs::bag
+func	ItemBag	can_exchange(take: StringName, take_count: i64, give: StringName, give_count: i64) -> bool	rpg_godot/src/bag.rs:213	pendiente	ejecutado	ejecutado	1	bag.rs::bag
+func	ItemBag	move_item(index: i64, x: i64, y: i64) -> bool	rpg_godot/src/bag.rs:246	pendiente	ejecutado	ejecutado	2	bag.rs::layout
+func	ItemBag	rotate_item(index: i64) -> bool	rpg_godot/src/bag.rs:265	pendiente	ejecutado	ejecutado	1	bag.rs::layout
+func	ItemBag	split_item(index: i64, count: i64) -> i64	rpg_godot/src/bag.rs:274	pendiente	ejecutado	ejecutado	1	bag.rs::bag
+func	ItemBag	merge_items(from: i64, into: i64) -> bool	rpg_godot/src/bag.rs:290	pendiente	ejecutado	ejecutado	1	bag.rs::bag
+func	ItemBag	sort_items() -> bool	rpg_godot/src/bag.rs:298	pendiente	ejecutado	ejecutado	1	bag.rs::bag
+func	ItemBag	set_item_state(index: i64, slot: i64, value: i64) -> bool	rpg_godot/src/bag.rs:303	pendiente	ejecutado	ejecutado	1	bag.rs::bag
+func	ItemBag	item_state(index: i64, slot: i64) -> i64	rpg_godot/src/bag.rs:314	pendiente	ejecutado	ejecutado	1	bag.rs::bag
+func	ItemBag	transfer_item(index: i64, other: Gd<ItemBag>) -> bool	rpg_godot/src/bag.rs:325	pendiente	ejecutado	ejecutado	5	audit.rs::transfers, bag.rs::layout
+func	ItemBag	count_of(name: StringName) -> i64	rpg_godot/src/bag/reads.rs:10	pendiente	ejecutado	ejecutado	24	bag.rs::bag, audit.rs::transfers
+func	ItemBag	has_item(name: StringName) -> bool	rpg_godot/src/bag/reads.rs:20	pendiente	ejecutado	ejecutado	2	bag.rs::bag, bag.rs::layout
+func	ItemBag	item_total() -> i64	rpg_godot/src/bag/reads.rs:26	pendiente	ejecutado	ejecutado	1	nodes.rs::memory
+func	ItemBag	item_index_at(n: i64) -> i64	rpg_godot/src/bag/reads.rs:32	pendiente	ejecutado	ejecutado	2	bag.rs::layout
+func	ItemBag	find_item(name: StringName) -> i64	rpg_godot/src/bag/reads.rs:42	pendiente	ejecutado	ejecutado	19	bag.rs::bag, bag.rs::layout, audit.rs
+func	ItemBag	item_name(index: i64) -> StringName	rpg_godot/src/bag/reads.rs:54	pendiente	ejecutado	ejecutado	1	bag.rs::layout
+func	ItemBag	item_units(index: i64) -> i64	rpg_godot/src/bag/reads.rs:65	pendiente	ejecutado	ejecutado	1	bag.rs::layout
+func	ItemBag	carried_mass() -> f64	rpg_godot/src/bag/reads.rs:74	pendiente	ejecutado	ejecutado	1	bag.rs::bag
+func	ItemBag	occupied_cells() -> i64	rpg_godot/src/bag/reads.rs:81	pendiente	ejecutado	ejecutado	2	bag.rs::layout
+func	ItemBag	revision() -> i64	rpg_godot/src/bag/reads.rs:89	pendiente	ejecutado	ejecutado	2	bag.rs::layout
+func	ItemBag	equip_item(index: i64, slots: PackedStringArray) -> bool	rpg_godot/src/gear.rs:12	pendiente	ejecutado	ejecutado	2	bag.rs::bag, audit.rs::wearing
+func	ItemBag	unequip_slot(slot: StringName) -> bool	rpg_godot/src/gear.rs:27	pendiente	ejecutado	ejecutado	2	bag.rs::bag, audit.rs::wearing
+func	ItemBag	is_slot_worn(slot: StringName) -> bool	rpg_godot/src/gear.rs:36	pendiente	ejecutado	ejecutado	4	bag.rs::bag, audit.rs::wearing
+func	ItemBag	consume_item(index: i64) -> bool	rpg_godot/src/gear.rs:47	pendiente	ejecutado	ejecutado	1	bag.rs::bag
+func	ItemBag	save_bytes() -> PackedByteArray	rpg_godot/src/gear.rs:56	pendiente	ejecutado	ejecutado	1	bag.rs::bag (bag_keeps_a_record)
+func	ItemBag	load_bytes(bytes: PackedByteArray) -> bool	rpg_godot/src/gear.rs:67	pendiente	ejecutado	ejecutado	2	bag.rs::bag (bag_restores_the_record, bag_refuses_a_foreign_record)
 signal	QuestJournal	quest_state_changed(quest: StringName, state: i64)	rpg_godot/src/journal.rs:43	pendiente	ejecutado	sin evidencia	journal.rs:92=8	listen.rs, audit.rs::journals
 signal	QuestJournal	objective_progressed(quest: StringName, objective: i64, count: i64)	rpg_godot/src/journal.rs:45	pendiente	ejecutado	sin evidencia	journal.rs:96=3	listen.rs (heard_objective_progress)
 signal	QuestJournal	objective_completed(quest: StringName, objective: i64)	rpg_godot/src/journal.rs:47	pendiente	ejecutado	sin evidencia	journal.rs:106=2	listen.rs (heard_objective_completed)
 signal	QuestJournal	quest_ready(quest: StringName)	rpg_godot/src/journal.rs:50	pendiente	ejecutado	sin evidencia	journal.rs:110=2	listen.rs (heard_quest_ready)
 signal	QuestJournal	reward_events_lost(quest: StringName, count: i64)	rpg_godot/src/journal.rs:53	sin evidencia	sin evidencia	sin evidencia	journal.rs:194=0	none: never emitted, no receiver
-func	QuestJournal	accept_quest(name: StringName) -> bool	rpg_godot/src/journal.rs:134	pendiente	ejecutado	sin evidencia	6	journal.rs::journal, audit.rs::journals
-func	QuestJournal	abandon_quest(name: StringName) -> bool	rpg_godot/src/journal.rs:144	pendiente	ejecutado	sin evidencia	2	journal.rs::journal
-func	QuestJournal	turn_in_quest(name: StringName) -> bool	rpg_godot/src/journal.rs:155	pendiente	ejecutado	sin evidencia	1	journal.rs::journal
-func	QuestJournal	quest_state(name: StringName) -> i64	rpg_godot/src/journal.rs:202	pendiente	ejecutado	sin evidencia	7	journal.rs::journal, audit.rs::journals
-func	QuestJournal	count_in_state(state: i64) -> i64	rpg_godot/src/journal.rs:214	pendiente	ejecutado	sin evidencia	12	journal.rs::journal
-func	QuestJournal	quest_progress(name: StringName, objective: i64) -> i64	rpg_godot/src/journal.rs:232	pendiente	ejecutado	sin evidencia	1	journal.rs::journal
-func	QuestJournal	objective_done(name: StringName, objective: i64) -> bool	rpg_godot/src/journal.rs:248	pendiente	ejecutado	sin evidencia	2	journal.rs::journal
-func	QuestJournal	is_quest_ready(name: StringName) -> bool	rpg_godot/src/journal.rs:263	pendiente	ejecutado	sin evidencia	2	journal.rs::journal
-func	QuestJournal	hear_event(name: StringName, amount: i64) -> bool	rpg_godot/src/journal.rs:274	pendiente	ejecutado	sin evidencia	1	journal.rs::journal (journal_fails_on_an_event)
-func	QuestJournal	set_level(name: StringName, value: i64) -> bool	rpg_godot/src/journal.rs:289	pendiente	ejecutado	sin evidencia	2	journal.rs::journal
-func	QuestJournal	get_level(name: StringName) -> i64	rpg_godot/src/journal.rs:302	pendiente	ejecutado	sin evidencia	5	journal.rs::journal, audit.rs::journals
-func	QuestJournal	sync_items() -> bool	rpg_godot/src/journal.rs:313	pendiente	ejecutado	sin evidencia	2	journal.rs::journal
-func	QuestJournal	save_bytes() -> PackedByteArray	rpg_godot/src/journal.rs:328	pendiente	ejecutado	sin evidencia	1	journal.rs::journal
-func	QuestJournal	load_bytes(bytes: PackedByteArray) -> bool	rpg_godot/src/journal.rs:337	pendiente	ejecutado	sin evidencia	2	journal.rs::journal (journal_restores_its_record, journal_refuses_a_foreign_record)
+func	QuestJournal	accept_quest(name: StringName) -> bool	rpg_godot/src/journal.rs:134	pendiente	ejecutado	ejecutado	6	journal.rs::journal, audit.rs::journals
+func	QuestJournal	abandon_quest(name: StringName) -> bool	rpg_godot/src/journal.rs:144	pendiente	ejecutado	ejecutado	2	journal.rs::journal
+func	QuestJournal	turn_in_quest(name: StringName) -> bool	rpg_godot/src/journal.rs:155	pendiente	ejecutado	ejecutado	1	journal.rs::journal
+func	QuestJournal	quest_state(name: StringName) -> i64	rpg_godot/src/journal.rs:202	pendiente	ejecutado	ejecutado	7	journal.rs::journal, audit.rs::journals
+func	QuestJournal	count_in_state(state: i64) -> i64	rpg_godot/src/journal.rs:214	pendiente	ejecutado	ejecutado	12	journal.rs::journal
+func	QuestJournal	quest_progress(name: StringName, objective: i64) -> i64	rpg_godot/src/journal.rs:232	pendiente	ejecutado	ejecutado	1	journal.rs::journal
+func	QuestJournal	objective_done(name: StringName, objective: i64) -> bool	rpg_godot/src/journal.rs:248	pendiente	ejecutado	ejecutado	2	journal.rs::journal
+func	QuestJournal	is_quest_ready(name: StringName) -> bool	rpg_godot/src/journal.rs:263	pendiente	ejecutado	ejecutado	2	journal.rs::journal
+func	QuestJournal	hear_event(name: StringName, amount: i64) -> bool	rpg_godot/src/journal.rs:274	pendiente	ejecutado	ejecutado	1	journal.rs::journal (journal_fails_on_an_event)
+func	QuestJournal	set_level(name: StringName, value: i64) -> bool	rpg_godot/src/journal.rs:289	pendiente	ejecutado	ejecutado	2	journal.rs::journal
+func	QuestJournal	get_level(name: StringName) -> i64	rpg_godot/src/journal.rs:302	pendiente	ejecutado	ejecutado	5	journal.rs::journal, audit.rs::journals
+func	QuestJournal	sync_items() -> bool	rpg_godot/src/journal.rs:313	pendiente	ejecutado	ejecutado	2	journal.rs::journal
+func	QuestJournal	save_bytes() -> PackedByteArray	rpg_godot/src/journal.rs:328	pendiente	ejecutado	ejecutado	1	journal.rs::journal
+func	QuestJournal	load_bytes(bytes: PackedByteArray) -> bool	rpg_godot/src/journal.rs:337	pendiente	ejecutado	ejecutado	2	journal.rs::journal (journal_restores_its_record, journal_refuses_a_foreign_record)
 signal	DialogueRunner	line_shown(speaker: i64, text: GString)	rpg_godot/src/talk.rs:41	pendiente	ejecutado	sin evidencia	talk.rs:240=13	listen.rs (heard_line_with_its_speaker)
 signal	DialogueRunner	choices_shown(count: i64)	rpg_godot/src/talk.rs:44	pendiente	ejecutado	sin evidencia	talk.rs:244=2	nodes.rs::refusal
 signal	DialogueRunner	wait_started(seconds: f64)	rpg_godot/src/talk.rs:46	pendiente	ejecutado	sin evidencia	talk.rs:246=2	listen.rs (heard_wait_started)
@@ -155,26 +156,26 @@ signal	DialogueRunner	event_awaited(key: i64)	rpg_godot/src/talk.rs:49	pendiente
 signal	DialogueRunner	input_requested()	rpg_godot/src/talk.rs:51	pendiente	ejecutado	sin evidencia	talk.rs:248=2	listen.rs (heard_input_requested)
 signal	DialogueRunner	dialogue_ended()	rpg_godot/src/talk.rs:53	pendiente	ejecutado	sin evidencia	talk.rs:233=7 (158=0, 169=0)	listen.rs (heard_dialogue_ended)
 signal	DialogueRunner	action_refused(index: i64)	rpg_godot/src/talk.rs:56	pendiente	ejecutado	sin evidencia	talk.rs:218=1	nodes.rs::refusal
-func	DialogueRunner	start_dialogue(name: StringName) -> bool	rpg_godot/src/talk.rs:277	pendiente	ejecutado	sin evidencia	10	speech.rs::smith, speech.rs::greeter, nodes.rs::memory
-func	DialogueRunner	hear_event(key: i64) -> bool	rpg_godot/src/talk.rs:303	pendiente	ejecutado	sin evidencia	2	speech.rs::greeter (greeter_hears_the_event)
-func	DialogueRunner	continue_dialogue() -> bool	rpg_godot/src/talk.rs:314	pendiente	ejecutado	sin evidencia	10	speech.rs::smith, speech.rs::greeter, nodes.rs::refusal
-func	DialogueRunner	choose(n: i64) -> bool	rpg_godot/src/talk.rs:323	pendiente	ejecutado	sin evidencia	3	speech.rs::smith, nodes.rs::refusal
-func	DialogueRunner	submit_text(text: GString) -> bool	rpg_godot/src/talk.rs:335	pendiente	ejecutado	sin evidencia	2	speech.rs::greeter
-func	DialogueRunner	cancel_dialogue() -> bool	rpg_godot/src/talk.rs:340	pendiente	ejecutado	sin evidencia	5	speech.rs::smith, speech.rs::greeter, nodes.rs::memory
-func	DialogueRunner	is_running() -> bool	rpg_godot/src/talk.rs:345	pendiente	ejecutado	sin evidencia	4	speech.rs::smith, speech.rs::greeter
-func	DialogueRunner	current_speaker() -> i64	rpg_godot/src/talk.rs:352	pendiente	ejecutado	sin evidencia	2	nodes.rs::memory
-func	DialogueRunner	current_line() -> GString	rpg_godot/src/talk.rs:360	pendiente	ejecutado	sin evidencia	7	speech.rs::smith, speech.rs::greeter
-func	DialogueRunner	line_cues() -> Array<VarDictionary>	rpg_godot/src/talk.rs:371	pendiente	ejecutado	sin evidencia	1	speech.rs::greeter
-func	DialogueRunner	choice_count() -> i64	rpg_godot/src/talk.rs:395	pendiente	ejecutado	sin evidencia	2	speech.rs::smith
-func	DialogueRunner	choice_text(n: i64) -> GString	rpg_godot/src/talk.rs:403	pendiente	ejecutado	sin evidencia	1	speech.rs::smith
-func	DialogueRunner	choice_enabled(n: i64) -> bool	rpg_godot/src/talk.rs:414	pendiente	ejecutado	sin evidencia	3	speech.rs::smith, nodes.rs::refusal
-func	DialogueRunner	get_session_int(slot: i64) -> i64	rpg_godot/src/talk/memory.rs:11	pendiente	ejecutado	sin evidencia	2	nodes.rs::memory
-func	DialogueRunner	set_session_int(slot: i64, value: i64) -> bool	rpg_godot/src/talk/memory.rs:28	pendiente	ejecutado	sin evidencia	2	nodes.rs::memory
-func	DialogueRunner	get_saved_int(var: i64) -> i64	rpg_godot/src/talk/memory.rs:44	pendiente	ejecutado	sin evidencia	2	nodes.rs::memory
-func	DialogueRunner	set_saved_int(var: i64, value: i64) -> bool	rpg_godot/src/talk/memory.rs:55	pendiente	ejecutado	sin evidencia	2	nodes.rs::memory
-func	DialogueRunner	has_visited(dialogue: StringName, state: i64) -> bool	rpg_godot/src/talk/memory.rs:64	pendiente	ejecutado	sin evidencia	4	nodes.rs::memory
-func	DialogueRunner	history_count() -> i64	rpg_godot/src/talk/memory.rs:79	pendiente	ejecutado	sin evidencia	1	nodes.rs::memory
-func	DialogueRunner	save_memory() -> PackedByteArray	rpg_godot/src/talk/memory.rs:86	pendiente	ejecutado	sin evidencia	1	nodes.rs::memory
-func	DialogueRunner	load_memory(bytes: PackedByteArray) -> bool	rpg_godot/src/talk/memory.rs:95	pendiente	ejecutado	sin evidencia	1	nodes.rs::memory
-func	DialogueRunner	save_session() -> PackedByteArray	rpg_godot/src/talk/memory.rs:103	pendiente	ejecutado	sin evidencia	1	nodes.rs::memory
-func	DialogueRunner	load_session(bytes: PackedByteArray) -> bool	rpg_godot/src/talk/memory.rs:115	pendiente	ejecutado	sin evidencia	1	nodes.rs::memory
+func	DialogueRunner	start_dialogue(name: StringName) -> bool	rpg_godot/src/talk.rs:277	pendiente	ejecutado	ejecutado	10	speech.rs::smith, speech.rs::greeter, nodes.rs::memory
+func	DialogueRunner	hear_event(key: i64) -> bool	rpg_godot/src/talk.rs:303	pendiente	ejecutado	ejecutado	2	speech.rs::greeter (greeter_hears_the_event)
+func	DialogueRunner	continue_dialogue() -> bool	rpg_godot/src/talk.rs:314	pendiente	ejecutado	ejecutado	10	speech.rs::smith, speech.rs::greeter, nodes.rs::refusal
+func	DialogueRunner	choose(n: i64) -> bool	rpg_godot/src/talk.rs:323	pendiente	ejecutado	ejecutado	3	speech.rs::smith, nodes.rs::refusal
+func	DialogueRunner	submit_text(text: GString) -> bool	rpg_godot/src/talk.rs:335	pendiente	ejecutado	ejecutado	2	speech.rs::greeter
+func	DialogueRunner	cancel_dialogue() -> bool	rpg_godot/src/talk.rs:340	pendiente	ejecutado	ejecutado	5	speech.rs::smith, speech.rs::greeter, nodes.rs::memory
+func	DialogueRunner	is_running() -> bool	rpg_godot/src/talk.rs:345	pendiente	ejecutado	ejecutado	4	speech.rs::smith, speech.rs::greeter
+func	DialogueRunner	current_speaker() -> i64	rpg_godot/src/talk.rs:352	pendiente	ejecutado	ejecutado	2	nodes.rs::memory
+func	DialogueRunner	current_line() -> GString	rpg_godot/src/talk.rs:360	pendiente	ejecutado	ejecutado	7	speech.rs::smith, speech.rs::greeter
+func	DialogueRunner	line_cues() -> Array<VarDictionary>	rpg_godot/src/talk.rs:371	pendiente	ejecutado	ejecutado	1	speech.rs::greeter
+func	DialogueRunner	choice_count() -> i64	rpg_godot/src/talk.rs:395	pendiente	ejecutado	ejecutado	2	speech.rs::smith
+func	DialogueRunner	choice_text(n: i64) -> GString	rpg_godot/src/talk.rs:403	pendiente	ejecutado	ejecutado	1	speech.rs::smith
+func	DialogueRunner	choice_enabled(n: i64) -> bool	rpg_godot/src/talk.rs:414	pendiente	ejecutado	ejecutado	3	speech.rs::smith, nodes.rs::refusal
+func	DialogueRunner	get_session_int(slot: i64) -> i64	rpg_godot/src/talk/memory.rs:11	pendiente	ejecutado	ejecutado	2	nodes.rs::memory
+func	DialogueRunner	set_session_int(slot: i64, value: i64) -> bool	rpg_godot/src/talk/memory.rs:28	pendiente	ejecutado	ejecutado	2	nodes.rs::memory
+func	DialogueRunner	get_saved_int(var: i64) -> i64	rpg_godot/src/talk/memory.rs:44	pendiente	ejecutado	ejecutado	2	nodes.rs::memory
+func	DialogueRunner	set_saved_int(var: i64, value: i64) -> bool	rpg_godot/src/talk/memory.rs:55	pendiente	ejecutado	ejecutado	2	nodes.rs::memory
+func	DialogueRunner	has_visited(dialogue: StringName, state: i64) -> bool	rpg_godot/src/talk/memory.rs:64	pendiente	ejecutado	ejecutado	4	nodes.rs::memory
+func	DialogueRunner	history_count() -> i64	rpg_godot/src/talk/memory.rs:79	pendiente	ejecutado	ejecutado	1	nodes.rs::memory
+func	DialogueRunner	save_memory() -> PackedByteArray	rpg_godot/src/talk/memory.rs:86	pendiente	ejecutado	ejecutado	1	nodes.rs::memory
+func	DialogueRunner	load_memory(bytes: PackedByteArray) -> bool	rpg_godot/src/talk/memory.rs:95	pendiente	ejecutado	ejecutado	1	nodes.rs::memory
+func	DialogueRunner	save_session() -> PackedByteArray	rpg_godot/src/talk/memory.rs:103	pendiente	ejecutado	ejecutado	1	nodes.rs::memory
+func	DialogueRunner	load_session(bytes: PackedByteArray) -> bool	rpg_godot/src/talk/memory.rs:115	pendiente	ejecutado	ejecutado	1	nodes.rs::memory

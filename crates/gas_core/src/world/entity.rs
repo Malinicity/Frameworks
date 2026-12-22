@@ -131,8 +131,13 @@ pub(super) struct Entity {
     pub stacks: Vec<(super::stack_index::StackKey, u16)>,
     /// The positions, in order, of the effects that make their holder immune to others.
     pub immunes: Vec<u16>,
-    /// The positions of the effects whose requirements name a tag, by the tag named.
+    /// The positions of the effects whose requirements name a tag, by the tag named, and within
+    /// one in the order they were filed.
     pub needy: Vec<(TagId, u16)>,
+    /// Where each effect stands, by the number of its handle.
+    pub places: Vec<(u64, u16)>,
+    /// How many modifiers the effects hold together.
+    pub held_modifiers: usize,
     pub handles: Handles,
     /// Moves on every cleanup, so that work begun before one stops.
     pub epoch: u64,
@@ -170,6 +175,8 @@ impl Entity {
             stacks: Vec::with_capacity(effects),
             immunes: Vec::with_capacity(effects),
             needy: Vec::with_capacity(effects),
+            places: Vec::with_capacity(effects),
+            held_modifiers: 0,
             handles: Handles::new(id),
             epoch: 0,
             orders: 0,
@@ -192,19 +199,21 @@ impl Entity {
     }
 
     pub fn position(&self, handle: EffectHandle) -> Option<usize> {
-        self.effects
-            .iter()
-            .position(|active| active.handle() == Some(handle))
+        let found = self
+            .places
+            .binary_search_by_key(&handle.number(), |place| place.0)
+            .ok()?;
+        let at = usize::from(self.places.get(found)?.1);
+        // The number alone does not tell the effects of two entities apart.
+        (self.effects.get(at)?.handle() == Some(handle)).then_some(at)
     }
 
-    /// The same, looking first from `from` on and then before it.
-    pub fn position_from(&self, handle: EffectHandle, from: usize) -> Option<usize> {
-        let later = self.effects.iter().enumerate().skip(from);
-        let earlier = self.effects.iter().enumerate().take(from);
-        later
-            .chain(earlier)
-            .find(|(_, active)| active.handle() == Some(handle))
-            .map(|(at, _)| at)
+    /// The same, trying `at` first, so that a pass in list order does not search.
+    pub fn position_from(&self, handle: EffectHandle, at: usize) -> Option<usize> {
+        match self.effects.get(at) {
+            Some(active) if active.handle() == Some(handle) => Some(at),
+            _ => self.position(handle),
+        }
     }
 
     pub fn effect(&self, handle: EffectHandle) -> Option<&ActiveEffect> {
@@ -219,9 +228,6 @@ impl Entity {
     /// Modifiers of every active effect, attached or not, so that
     /// reattaching one never runs out of room.
     pub fn modifiers_held(&self) -> usize {
-        self.effects
-            .iter()
-            .map(|active| active.contributions().len())
-            .sum()
+        self.held_modifiers
     }
 }

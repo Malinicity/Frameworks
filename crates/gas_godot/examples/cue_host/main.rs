@@ -1,8 +1,11 @@
-//! A game's library for the hooks of a cue: it declares three cue tags, binds a
-//! cue scene to each and plays it once and as a lasting one through GAS. The
-//! child of each scene that takes the place of hooks is a class of another
-//! library, named here only. `crates/builder/tests/cue_hooks.rs` runs it in
-//! Godot and reads what is printed.
+//! A game's library for the hooks of a cue: it declares a tag for each case,
+//! binds a cue scene to it and plays it once and as a lasting one through GAS,
+//! or places the node by hand. The child of each scene that takes the place of
+//! hooks is a class of another library, named here only.
+//! `crates/builder/tests/cue_hooks.rs` runs it in Godot and reads what is
+//! printed.
+
+mod allocations;
 
 use gas_core::identity::{CueHandle, EntityId};
 use gas_core::library::Library;
@@ -10,8 +13,8 @@ use gas_core::signals::CueParams;
 use gas_core::tags::{TagDeclarations, TagTable};
 use gas_core::world::{Limits, World, WorldConfig};
 use gas_godot::{
-    AbilitySystemComponent, CueEffectSet, CueNotify, GodotRandom, HOOKS_NODE, bind_cue, unbind_cue,
-    with_world,
+    AbilitySystemComponent, CueArgs, CueEffectSet, CueNotify, GodotRandom, HOOKS_NODE, bind_cue,
+    unbind_cue, with_world,
 };
 use godot::classes::{ClassDb, INode, Node, PackedScene};
 use godot::global::Error;
@@ -19,11 +22,14 @@ use godot::prelude::*;
 use std::cell::Cell;
 use std::rc::Rc;
 
-/// Each cue and the class of the child that stands for its hooks.
-const CASES: [(&str, Option<&str>); 3] = [
-    ("Cue.Bare", None),
-    ("Cue.Asked", Some("CueAsks")),
-    ("Cue.Hooked", Some("CueMarks")),
+/// Each cue, the class of the child that stands for its hooks and whether its
+/// node is placed by hand, which keeps it in the tree when the cue is over.
+const CASES: [(&str, Option<&str>, bool); 5] = [
+    ("Cue.Bare", None, false),
+    ("Cue.Asked", Some("CueAsks"), false),
+    ("Cue.Hooked", Some("CueMarks"), false),
+    ("Cue.Late", Some("CueLate"), false),
+    ("Cue.Placed", Some("CueLate"), true),
 ];
 const LOOP_GROUP: &str = "loop";
 /// Long enough for the timers of a cue to run out.
@@ -50,7 +56,7 @@ unsafe impl ExtensionLibrary for CueHostLibrary {
 
 fn world() -> Option<World> {
     let mut tags = TagDeclarations::default();
-    for (tag, _) in CASES {
+    for (tag, ..) in CASES {
         tags.add(tag).ok()?;
     }
     World::new(WorldConfig {
@@ -86,13 +92,20 @@ fn packed(node: Gd<Node>) -> Option<Gd<PackedScene>> {
     (held == Error::OK).then_some(scene)
 }
 
-fn cue_scene(hooks: Option<&str>) -> Option<Gd<PackedScene>> {
+/// A set that also spawns a node that stays until something takes it away.
+fn leaving(haptics: &str) -> Option<Gd<CueEffectSet>> {
     let mut lasting = Node::new_alloc();
     lasting.add_to_group_ex(LOOP_GROUP).persistent(true).done();
     let lasting = packed(lasting)?;
-    let mut looping = set("looping");
+    let mut set = set(haptics);
     let particles: Array<Gd<PackedScene>> = [lasting].into_iter().collect();
-    looping.set("particles", &particles.to_variant());
+    set.set("particles", &particles.to_variant());
+    Some(set)
+}
+
+fn cue_scene(hooks: Option<&str>) -> Option<Gd<PackedScene>> {
+    let looping = leaving("looping")?;
+    let removal = leaving("removal")?;
     let mut notify = CueNotify::new_alloc();
     {
         let mut held = notify.bind_mut();
@@ -102,7 +115,7 @@ fn cue_scene(hooks: Option<&str>) -> Option<Gd<PackedScene>> {
         held.on_application = Some(set("applied"));
         held.looping = Some(looping);
         held.recurring = Some(set("again"));
-        held.on_removal = Some(set("removal"));
+        held.on_removal = Some(removal);
     }
     if let Some(class) = hooks {
         let made = ClassDb::singleton().instantiate(class);
@@ -114,12 +127,19 @@ fn cue_scene(hooks: Option<&str>) -> Option<Gd<PackedScene>> {
     packed(notify.upcast())
 }
 
-#[derive(Default)]
+/// How the lasting cue of a case is held.
+#[derive(Clone)]
+enum Playback {
+    Gas(EntityId, CueHandle),
+    Placed(Gd<CueNotify>),
+}
+
+#[derive(Clone, Default)]
 enum Step {
     #[default]
     Begin,
-    Playing(EntityId, CueHandle),
-    Removed,
+    Playing(Playback),
+    Removed(Option<Gd<CueNotify>>),
 }
 
 #[derive(GodotClass)]
@@ -189,6 +209,32 @@ impl CueHost {
         Some((entity, handle.ok().flatten()?))
     }
 
+    fn place(&mut self, tag: &str, hooks: Option<&str>) -> Option<Gd<CueNotify>> {
+        say(&["CASE ", tag].concat());
+        let made = cue_scene(hooks)?.instantiate()?;
+        let mut cue = made.try_cast::<CueNotify>().ok()?;
+        self.base_mut().add_child(&cue);
+        cue.bind_mut().begin_persistent(CueArgs::new_gd());
+        Some(cue)
+    }
+
+    /// Take the lasting cue of a case away, and give the node to free later.
+    fn remove(playback: Playback) -> Option<Gd<CueNotify>> {
+        match playback {
+            Playback::Gas(entity, handle) => {
+                let removed = with_world(|world| world.remove_cue(entity, handle));
+                if removed != Ok(true) {
+                    say("FAIL the_cue_was_not_removed");
+                }
+                None
+            }
+            Playback::Placed(mut cue) => {
+                cue.bind_mut().end_persistent(CueArgs::new_gd());
+                Some(cue)
+            }
+        }
+    }
+
     fn stop(&mut self) {
         self.base_mut().set_process(false);
         self.base().get_tree().quit();
@@ -202,40 +248,46 @@ impl INode for CueHost {
     }
 
     fn process(&mut self, delta: f64) {
-        let Some((tag, hooks)) = CASES.get(self.case).copied() else {
+        let Some((tag, hooks, placed)) = CASES.get(self.case).copied() else {
+            allocations::report(&mut self.base_mut(), say);
             say("CUE_HOST_DONE");
             self.stop();
             return;
         };
         self.waited += delta;
-        match self.step {
-            Step::Begin => match self.begin(tag, hooks) {
-                Some((entity, handle)) => {
-                    self.step = Step::Playing(entity, handle);
-                    self.waited = 0.0;
-                }
-                None => {
+        match self.step.clone() {
+            Step::Begin => {
+                let playback = if placed {
+                    self.place(tag, hooks).map(Playback::Placed)
+                } else {
+                    let begun = self.begin(tag, hooks);
+                    begun.map(|(entity, handle)| Playback::Gas(entity, handle))
+                };
+                let Some(playback) = playback else {
                     say("FAIL the_cue_did_not_begin");
                     self.stop();
-                }
-            },
-            Step::Playing(entity, handle) if self.waited >= PAUSE => {
+                    return;
+                };
+                self.step = Step::Playing(playback);
+                self.waited = 0.0;
+            }
+            Step::Playing(playback) if self.waited >= PAUSE => {
                 let recurred = self.again.replace(0) > 0;
                 let held = self.held_loops();
                 say(&["RECURRED ", bit(recurred), " HELD ", &held.to_string()].concat());
-                let removed = with_world(|world| world.remove_cue(entity, handle));
-                if removed != Ok(true) {
-                    say("FAIL the_cue_was_not_removed");
-                }
+                let node = Self::remove(playback);
                 self.again.set(0);
-                self.step = Step::Removed;
+                self.step = Step::Removed(node);
                 self.waited = 0.0;
             }
             // What the removal left, once its timers have run out.
-            Step::Removed if self.waited >= PAUSE => {
+            Step::Removed(node) if self.waited >= PAUSE => {
                 let (held, again) = (self.held_loops(), self.again.replace(0));
                 say(&["LEFT ", &held.to_string(), " ", &again.to_string()].concat());
                 unbind_cue(tag);
+                if let Some(mut node) = node {
+                    node.queue_free();
+                }
                 self.case += 1;
                 self.step = Step::Begin;
             }

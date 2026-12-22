@@ -1,6 +1,7 @@
 //! The root of a cue's scene. It plays what it is given for as long as the cue
 //! lasts and says when it is over. By default its hooks play the effect sets;
-//! a child of the node may take the place of each, see [`super::HOOKS_NODE`].
+//! a child of the node may take the place of each, see [`super::HOOKS_NODE`],
+//! and ask for what the hook does by default with its `default_` method.
 
 use super::args::CueArgs;
 use super::effects::CueEffectSet;
@@ -120,28 +121,40 @@ impl CueNotify {
     #[func]
     pub fn executed(&mut self, params: Gd<CueArgs>) {
         if !self.delegated(Hook::Executed, &params) {
-            self.play_cue(params);
+            self.default_executed(params);
         }
+    }
+
+    #[func]
+    pub fn default_executed(&mut self, params: Gd<CueArgs>) {
+        self.play_cue(params);
     }
 
     /// What a one-shot cue does: play its burst.
     #[func]
     pub fn play_cue(&mut self, params: Gd<CueArgs>) {
-        if self.delegated(Hook::PlayCue, &params) {
-            return;
+        if !self.delegated(Hook::PlayCue, &params) {
+            self.default_play_cue(params);
         }
+    }
+
+    #[func]
+    pub fn default_play_cue(&mut self, params: Gd<CueArgs>) {
         let burst = self.burst.clone();
-        self.play_set(burst, &params);
+        self.play_default([burst], &params);
     }
 
     #[func]
     pub fn on_active(&mut self, params: Gd<CueArgs>) {
-        if self.delegated(Hook::OnActive, &params) {
-            return;
+        if !self.delegated(Hook::OnActive, &params) {
+            self.default_on_active(params);
         }
-        let (applied, looping) = (self.on_application.clone(), self.looping.clone());
-        self.play_set(applied, &params);
-        self.play_set(looping, &params);
+    }
+
+    #[func]
+    pub fn default_on_active(&mut self, params: Gd<CueArgs>) {
+        let sets = [self.on_application.clone(), self.looping.clone()];
+        self.play_default(sets, &params);
         self.since_recurred = 0.0;
         let recurs = self.recurring.is_some() && self.recurring_interval > 0.0;
         self.base_mut().set_process(recurs);
@@ -149,8 +162,14 @@ impl CueNotify {
 
     #[func]
     pub fn while_active(&mut self, params: Gd<CueArgs>) {
-        self.delegated(Hook::WhileActive, &params);
+        if !self.delegated(Hook::WhileActive, &params) {
+            self.default_while_active(params);
+        }
     }
+
+    /// It does nothing; it is here so that every hook has its default.
+    #[func]
+    pub fn default_while_active(&mut self, _params: Gd<CueArgs>) {}
 
     /// What it plays can be replaced; what it takes away cannot.
     #[func]
@@ -158,27 +177,48 @@ impl CueNotify {
         // Asked for from the method that replaces it: the call around that one
         // takes away what the cue keeps.
         if self.hooks.is_running(Hook::Removed) {
-            self.play_removal(&params);
+            self.default_on_removed(params);
             return;
         }
         self.base_mut().set_process(false);
         self.spawned.clear();
         if !self.delegated(Hook::Removed, &params) {
-            self.play_removal(&params);
+            self.default_on_removed(params);
         }
         let node = self.to_gd().upcast::<Node>();
-        self.spawned.release(&node, self.destroy_delay);
+        self.spawned.release(0, &node, self.destroy_delay);
     }
 
-    fn play_removal(&mut self, params: &Gd<CueArgs>) {
+    /// The removal set only: taking away is `on_removed`'s alone.
+    #[func]
+    pub fn default_on_removed(&mut self, params: Gd<CueArgs>) {
         let removal = self.on_removal.clone();
-        self.play_set(removal, params);
+        self.play_default([removal], &params);
     }
 
     /// Whether a playback of this node is still the one that began last.
     pub(super) fn begin_playback(&mut self, params: &Gd<CueArgs>) {
         self.current = Some(params.clone());
         self.playback += 1;
+    }
+}
+
+impl CueNotify {
+    /// Play what a default plays. Once the playback is over nothing is left to
+    /// take it away, so it is let go after the destroy delay.
+    fn play_default<const N: usize>(
+        &mut self,
+        sets: [Option<Gd<CueEffectSet>>; N],
+        params: &Gd<CueArgs>,
+    ) {
+        let first = self.spawned.held();
+        for set in sets {
+            self.play_set(set, params);
+        }
+        if self.playback > 0 && self.current.is_none() {
+            let node = self.to_gd().upcast::<Node>();
+            self.spawned.release(first, &node, self.destroy_delay);
+        }
     }
 }
 

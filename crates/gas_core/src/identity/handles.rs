@@ -94,6 +94,11 @@ impl EffectHandle {
     pub fn entity(self) -> EntityId {
         self.entity
     }
+
+    /// Its number within its entity, which never comes back.
+    pub(crate) fn number(self) -> u64 {
+        self.id
+    }
 }
 
 /// The issuer of one entity. Closed, it issues nothing and owns nothing.

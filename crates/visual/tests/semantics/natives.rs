@@ -3,7 +3,7 @@
 use crate::engine::{self, VECTOR, catalog, entry, method, offered, pin, plain};
 use crate::support::{Fixture, Made, Outcome};
 use visual::authoring::{Authoring, Code, Drift, Refactor, Usage, Use};
-use visual::catalog::{Catalog, Dragged, Found, Index, Type, Wanted, read, write};
+use visual::catalog::{Catalog, Dragged, Form, Found, Index, Type, Wanted, read, write};
 use visual::document::{DocumentData, DocumentId, MergeError, Proposal};
 use visual::graph::{
     Builtin, DataType, Float, Kind, Literal, NodeId, Pin, Position, Session, SymbolId,
@@ -186,6 +186,30 @@ fn a_member_that_changed_is_reported_and_updated_by_identity() -> Outcome {
         ["Exec", "speed", "Target", "Exec", "result"]
     );
     assert!(fixture.authoring.drifted(&later(true)?).is_empty());
+    Ok(())
+}
+
+/// Whether a function changes nothing is not in its revision; a difference there is told too.
+#[test]
+fn a_function_that_stops_changing_nothing_is_reported_and_updated() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let slide = fixture.use_native("CharacterBody2D", "move_and_slide", Usage::Call)?;
+    let mut owners = engine::owners();
+    for owner in owners.iter_mut().filter(|o| &*o.name == "CharacterBody2D") {
+        for member in &mut owner.members {
+            if let Form::Method { reads, .. } = &mut member.form {
+                *reads = !*reads;
+            }
+        }
+    }
+    let other = Catalog::new("Engine 4.8", owners, engine::domains()).ok_or("not well formed")?;
+    let told = fixture.authoring.drifted(&other);
+    let [(id, Drift::Changed(offer))] = told.as_slice() else {
+        return Err("the difference was not reported".into());
+    };
+    assert_eq!(*id, slide.member);
+    fixture.plan_commit(&Refactor::UpdateNatives(Vec::from([(**offer).clone()])))?;
+    assert!(fixture.authoring.drifted(&other).is_empty());
     Ok(())
 }
 

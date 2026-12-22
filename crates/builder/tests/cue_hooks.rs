@@ -1,6 +1,7 @@
-//! The hooks of a cue replaced by a graph: two classes built by the compiler,
+//! The hooks of a cue replaced by a graph: three classes built by the compiler,
 //! each the `CueHooks` child of cue scenes that the host of `gas_godot` plays
-//! through GAS, once and as lasting ones, in the engine.
+//! through GAS, once and as lasting ones, or on a node placed by hand, in the
+//! engine. The host also prints what the dispatch of a hook allocates.
 
 #[path = "engine/launch.rs"]
 mod launch;
@@ -18,7 +19,7 @@ use std::time::{Duration, Instant};
 use support::{Fixture, Function, Made, Outcome, port};
 use visual::authoring::{PortDraft, Refactor};
 use visual::catalog::{Catalog, Form};
-use visual::graph::{Kind, Literal, NodeId, Pin, Refer, SymbolId, ValueType};
+use visual::graph::{Float, Kind, Literal, NodeId, Pin, Refer, SymbolId, ValueType};
 
 const HOST: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = \"4.8\"\nreloadable = false\n\n[libraries]\nwindows.debug.x86_64 = \"res://bin/cue_host.dll\"\n";
 const SETTINGS: &str = "config_version=5\n\n[application]\nconfig/name=\"cue_hooks\"\nrun/main_scene=\"res://main.tscn\"\n";
@@ -27,20 +28,40 @@ const SCENE: &str = "[gd_scene format=3]\n\n\
 [node name=\"Hero\" type=\"Node\" parent=\".\"]\n\n\
 [node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n";
 
-/// Each hook of a class, what it prints and whether it then asks the cue for
-/// the hook of the same name.
-type Hooks = &'static [(&'static str, &'static str, bool)];
+/// What a hook asks the cue for after it has printed its mark.
+#[derive(Clone, Copy, PartialEq)]
+enum Asks {
+    Nothing,
+    /// The hook of the same name, at once.
+    Same,
+    /// The `default_` method of the hook, after a wait: a signal of the class is
+    /// emitted and its handler waits, prints and asks.
+    Later,
+}
+
+/// Each hook of a class, what it prints and what it then asks for.
+type Hooks = &'static [(&'static str, &'static str, Asks)];
 
 /// Every hook: two ask for the default, the others replace it.
 const MARKS: Hooks = &[
-    ("executed", "EXECUTED", true),
-    ("play_cue", "PLAY_CUE", false),
-    ("on_active", "ON_ACTIVE", true),
-    ("while_active", "WHILE_ACTIVE", false),
-    ("on_removed", "ON_REMOVED", false),
+    ("executed", "EXECUTED", Asks::Same),
+    ("play_cue", "PLAY_CUE", Asks::Nothing),
+    ("on_active", "ON_ACTIVE", Asks::Same),
+    ("while_active", "WHILE_ACTIVE", Asks::Nothing),
+    ("on_removed", "ON_REMOVED", Asks::Nothing),
 ];
 /// One hook only, so the others do their default.
-const ASKS: Hooks = &[("on_removed", "ON_REMOVED_ASKING", true)];
+const ASKS: Hooks = &[("on_removed", "ON_REMOVED_ASKING", Asks::Same)];
+/// Every hook waits before it asks for its default.
+const LATE: Hooks = &[
+    ("executed", "LATE_EXECUTED", Asks::Later),
+    ("play_cue", "LATE_PLAY_CUE", Asks::Later),
+    ("on_active", "LATE_ON_ACTIVE", Asks::Later),
+    ("while_active", "LATE_WHILE_ACTIVE", Asks::Later),
+    ("on_removed", "LATE_ON_REMOVED", Asks::Later),
+];
+/// Seconds a late hook waits: less than the destroy delay of the cue.
+const WAIT: f64 = 0.01;
 
 const SAID: &[&str] = &[
     // No child.
@@ -76,6 +97,42 @@ const SAID: &[&str] = &[
     "RECURRED true HELD 1",
     "ON_REMOVED",
     "LEFT 0 0",
+    // Every hook waits and asks for its `default_` method, which plays once and
+    // runs no method of the hook again. The pooled node of a cue that is over
+    // leaves the tree, so what its removal waits for never comes.
+    "CASE Cue.Late",
+    "PLAYED true",
+    "LATE_EXECUTED",
+    "LATE_ON_ACTIVE",
+    "HAPTICS applied",
+    "HAPTICS looping",
+    "LATE_WHILE_ACTIVE",
+    "LATE_PLAY_CUE",
+    "HAPTICS burst",
+    "RECURRED true HELD 1",
+    "LEFT 0 0",
+    // The same class on a node placed by hand, which stays in the tree: the
+    // removal is played after the cue is over, and what it spawns is let go.
+    "CASE Cue.Placed",
+    "LATE_ON_ACTIVE",
+    "HAPTICS applied",
+    "HAPTICS looping",
+    "LATE_WHILE_ACTIVE",
+    "RECURRED true HELD 1",
+    "LATE_ON_REMOVED",
+    "HAPTICS removal",
+    "LEFT 0 0",
+    // A warmed hook asks the Rust allocator for nothing, with a delegate or without.
+    "ALLOC BARE executed 0",
+    "ALLOC BARE play_cue 0",
+    "ALLOC BARE on_active 0",
+    "ALLOC BARE while_active 0",
+    "ALLOC BARE on_removed 0",
+    "ALLOC DELEGATED executed 0",
+    "ALLOC DELEGATED play_cue 0",
+    "ALLOC DELEGATED on_active 0",
+    "ALLOC DELEGATED while_active 0",
+    "ALLOC DELEGATED on_removed 0",
     "CUE_HOST_DONE",
 ];
 
@@ -125,7 +182,7 @@ fn catalog(library: &Path) -> Made<Catalog> {
     let project = repository().join("target/game-project-cue-hooks-catalog");
     launch::clear(&project)?;
     place_host(&project, library)?;
-    let ours = [String::from("CueMarks"), String::from("CueAsks")];
+    let ours = ["CueMarks", "CueAsks", "CueLate"].map(String::from);
     let found = builder::refresh_classes(&store, None, (&project, &ours), &engine, &idle)?;
     Ok(engine.joined(&found.catalog))
 }
@@ -211,20 +268,28 @@ impl<'c> Author<'c> {
 
     fn class(&mut self, name: &str, hooks: Hooks) -> Outcome {
         let class = self.fixture.class(name)?;
-        for (hook, mark, asks) in hooks {
+        for &(hook, mark, asks) in hooks {
             let params = vec![port("params", Literal::Null(self.args))];
             let body = self.hook(class, &[name, ".", hook].concat(), params)?;
             let graph = body.graph;
-            let text = Literal::Text(Box::from(*mark));
+            let given = self.fixture.port_of(body.id, true, 0)?;
+            // Where the mark is printed from, and where `params` comes from.
+            let (from, params) = if asks == Asks::Later {
+                self.later(class, &body, hook)?
+            } else {
+                ((body.entry, Pin::Next), (body.entry, given))
+            };
+            let text = Literal::Text(Box::from(mark));
             let text = self.fixture.literal_in(graph, text)?;
             let print = self.fixture.place_in(graph, Kind::Print)?;
             self.fixture
                 .connect_in(graph, (text, Pin::Value), (print, Pin::Message))?;
-            self.fixture
-                .connect_in(graph, (body.entry, Pin::Next), (print, Pin::Enter))?;
-            if !asks {
-                continue;
-            }
+            self.fixture.connect_in(graph, from, (print, Pin::Enter))?;
+            let asked = match asks {
+                Asks::Nothing => continue,
+                Asks::Same => hook.to_owned(),
+                Asks::Later => ["default_", hook].concat(),
+            };
             let this = Kind::Refer(Refer::Itself(class));
             let this = self.fixture.place_in(graph, this)?;
             let parent = self.fixture.place_in(graph, Kind::Call(self.parent))?;
@@ -237,18 +302,49 @@ impl<'c> Author<'c> {
                 .connect_in(graph, (parent, found), (cast, Pin::Value))?;
             self.fixture
                 .connect_in(graph, (print, Pin::Next), (cast, Pin::Enter))?;
-            let member = method(&mut self.fixture, self.catalog, ("CueNotify", hook))?;
+            let member = method(&mut self.fixture, self.catalog, ("CueNotify", &asked))?;
             let call = self.fixture.place_in(graph, Kind::Call(member))?;
             self.fixture
                 .connect_in(graph, (cast, Pin::Result), (call, Pin::Target))?;
-            let given = self.fixture.port_of(body.id, true, 0)?;
             let taken = self.value(graph, call, false)?;
-            self.fixture
-                .connect_in(graph, (body.entry, given), (call, taken))?;
+            self.fixture.connect_in(graph, params, (call, taken))?;
             self.fixture
                 .connect_in(graph, (cast, Pin::Next), (call, Pin::Enter))?;
         }
         Ok(())
+    }
+
+    /// Make the method of `hook` emit a signal of its class with its `params`,
+    /// and wait in the handler of that signal. Give the pin the wait goes on by
+    /// and the one that holds `params` after it.
+    fn later(
+        &mut self,
+        class: SymbolId,
+        body: &Function,
+        hook: &str,
+    ) -> Made<((NodeId, Pin), (NodeId, Pin))> {
+        let graph = body.graph;
+        let params = vec![port("params", Literal::Null(self.args))];
+        let late = self
+            .fixture
+            .signal(class, &["late_", hook].concat(), params)?;
+        let emit = self.fixture.place_in(graph, Kind::Emit(late))?;
+        let given = self.fixture.port_of(body.id, true, 0)?;
+        let taken = self.value(graph, emit, false)?;
+        self.fixture
+            .connect_in(graph, (body.entry, given), (emit, taken))?;
+        self.fixture
+            .connect_in(graph, (body.entry, Pin::Next), (emit, Pin::Enter))?;
+        let handler = self.fixture.place_in(graph, Kind::Handler(late))?;
+        let delay = self.fixture.place_in(graph, Kind::Delay)?;
+        let seconds = Literal::Float(Float::new(WAIT).ok_or("not finite")?);
+        let seconds = self.fixture.literal_in(graph, seconds)?;
+        self.fixture
+            .connect_in(graph, (seconds, Pin::Value), (delay, Pin::Seconds))?;
+        self.fixture
+            .connect_in(graph, (handler, Pin::Next), (delay, Pin::Enter))?;
+        let held = self.value(graph, handler, true)?;
+        Ok(((delay, Pin::Completed), (handler, held)))
     }
 }
 
@@ -259,6 +355,7 @@ fn project() -> Made<PathBuf> {
     let mut author = Author::new(&catalog)?;
     author.class("CueMarks", MARKS)?;
     author.class("CueAsks", ASKS)?;
+    author.class("CueLate", LATE)?;
     let input = Input::capture(&author.fixture.authoring, |_| None)?;
     let input = input.agreeing(&catalog, true)?;
     let generated = compile(&input)?;

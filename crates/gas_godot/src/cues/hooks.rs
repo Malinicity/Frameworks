@@ -4,7 +4,6 @@
 
 use super::args::CueArgs;
 use super::notify::CueNotify;
-use crate::report::report;
 use godot::prelude::*;
 
 /// The child of a cue's node whose methods replace the hooks of the same name.
@@ -33,6 +32,8 @@ pub(super) struct Hooks {
     on_active: StringName,
     while_active: StringName,
     on_removed: StringName,
+    /// The argument list of each hook's call, kept: a call through it asks Rust for nothing.
+    args: [VarArray; 5],
     /// The hooks whose method is running now, one bit each.
     running: u8,
 }
@@ -46,6 +47,11 @@ impl Default for Hooks {
             on_active: StringName::from("on_active"),
             while_active: StringName::from("while_active"),
             on_removed: StringName::from("on_removed"),
+            args: std::array::from_fn(|_| {
+                let mut one = VarArray::new();
+                one.push(&Variant::nil());
+                one
+            }),
             running: 0,
         }
     }
@@ -71,7 +77,8 @@ impl CueNotify {
     /// Call the method of `hook` on the child that has it, in place of the
     /// default, and say whether it was called. Nothing of this node is borrowed
     /// meanwhile, so the method may call back; the same hook asked for while it
-    /// runs does the default.
+    /// runs does the default. A method that has waited is no longer running, so
+    /// it asks for the `default_` method of the hook instead.
     pub(super) fn delegated(&mut self, hook: Hook, params: &Gd<CueArgs>) -> bool {
         if self.hooks.is_running(hook) {
             return false;
@@ -82,16 +89,22 @@ impl CueNotify {
         if !child.has_method(self.hooks.name(hook)) {
             return false;
         }
-        let name = self.hooks.name(hook).clone();
-        self.hooks.running |= hook.bit();
-        let called = {
-            let _released = self.base_mut();
-            child.try_call(&name, &[params.to_variant()])
+        // A second handle to the kept list: the hooks that can run inside this one have
+        // their own, so nothing changes what the method is reading.
+        let Some(mut list) = self.hooks.args.get(hook as usize).cloned() else {
+            return false;
         };
-        self.hooks.running &= !hook.bit();
-        if let Err(error) = called {
-            report(&["GAS_Core: ", &error.to_string()]);
+        let name = self.hooks.name(hook).clone();
+        list.set(0, &params.to_variant());
+        self.hooks.running |= hook.bit();
+        {
+            let _released = self.base_mut();
+            // The engine says what is wrong with a method it cannot call.
+            child.callv(&name, &list);
         }
+        self.hooks.running &= !hook.bit();
+        // Nothing of the cue is kept alive between calls.
+        list.set(0, &Variant::nil());
         true
     }
 }
