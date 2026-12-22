@@ -4,6 +4,7 @@
 use super::{SEVERAL, Tables, count, field, names};
 
 use crate::rows::{Rows, rows};
+use crate::written::Wrong;
 use visual::semantic::{Act, Beat, Check, Held, Symbols};
 
 /// The key of each event the game names by row alone, made by the one function
@@ -53,7 +54,7 @@ fn size(held: &Option<Rows<'_>>) -> usize {
 
 /// Every number a dialogue uses stands for a row of the table it names: a tag, an ability, an
 /// item, a quest or an attribute. Attributes count from one, the rest from zero.
-pub(super) fn admit(symbols: &Symbols, held: &Tables<'_>) -> Result<(), &'static str> {
+pub(super) fn admit(symbols: &Symbols, held: &Tables<'_>) -> Result<(), Wrong> {
     let attributes = rows(symbols, "Attribute", SEVERAL)?;
     let sizes = Sizes {
         tags: size(&held.tags),
@@ -62,21 +63,14 @@ pub(super) fn admit(symbols: &Symbols, held: &Tables<'_>) -> Result<(), &'static
         quests: size(&rows(symbols, "Quest", SEVERAL)?),
         attributes: size(&attributes),
     };
-    for what in symbols.contents.iter().map(|content| &content.what) {
-        let Held::Dialogue(dialogue) = what else {
+    for content in &symbols.contents {
+        let Held::Dialogue(dialogue) = &content.what else {
             continue;
         };
-        for beat in &dialogue.beats {
-            match beat {
-                Beat::Do { act, .. } => sizes.act(*act)?,
-                Beat::Offer { options } => {
-                    for offer in options {
-                        sizes.check(offer.shown)?;
-                        sizes.check(offer.usable)?;
-                    }
-                }
-                _ => {}
-            }
+        for (at, beat) in dialogue.beats.iter().enumerate() {
+            sizes
+                .beat(beat)
+                .map_err(|why| Wrong::beat(why, content.id, at))?;
         }
     }
     Ok(())
@@ -95,6 +89,17 @@ fn within(key: u32, of: usize) -> bool {
 }
 
 impl Sizes {
+    fn beat(&self, beat: &Beat) -> Result<(), &'static str> {
+        match beat {
+            Beat::Do { act, .. } => self.act(*act),
+            Beat::Offer { options } => options
+                .iter()
+                .flat_map(|offer| [offer.shown, offer.usable])
+                .try_for_each(|check| self.check(check)),
+            _ => Ok(()),
+        }
+    }
+
     fn act(&self, act: Act) -> Result<(), &'static str> {
         let (ok, lacks) = match act {
             Act::SendEvent(key) | Act::AddTag(key) | Act::RemoveTag(key) | Act::PlayCue(key) => (

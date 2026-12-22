@@ -2,23 +2,43 @@
 //! come from the world and cannot be written by hand, and the bag it reads items from.
 
 use super::QuestJournal;
-use crate::content::{Content, fail};
+use crate::bag::ItemBag;
+use crate::content::{Content, current, fail};
 use gas_core::world::ListenerId;
-use gas_godot::{with_world, with_world_or_later};
-use quest_core::LevelKey;
+use gas_godot::{AbilitySystemComponent, find_for_node, with_world, with_world_or_later};
+use godot::classes::Node;
+use godot::prelude::*;
+use godot::signal::ConnectHandle;
 use quest_core::gas::{Bridge, QuestListener};
-use std::cell::Cell;
+use quest_core::{LevelKey, QuestLog};
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// What the journal keeps of its link to the world.
 #[derive(Default)]
 pub(super) struct Link {
-    pub(super) listener: Option<ListenerId>,
+    /// Shared with the attachment, which waits when the world is at work.
+    listener: Rc<Cell<Option<ListenerId>>>,
+    /// Moves with every attach and detach: an attachment that waited and was overtaken does
+    /// nothing.
+    turn: Rc<Cell<u64>>,
     /// The bag told the journal its items changed, and the levels have not read them yet.
     /// Shared with the connection, which must not borrow the journal: the bag also changes while
     /// the journal itself is paying or loading.
     pub(super) items_dirty: Rc<Cell<bool>>,
-    pub(super) bag_wired: bool,
+    /// The connection to the bag, cut when the journal leaves the tree.
+    bag: Option<ConnectHandle>,
+}
+
+/// Reads how many of each item the bag holds into the levels that follow items; false while the
+/// bag is not ready or the log is busy.
+fn read_items(bag: &Gd<ItemBag>, log: &RefCell<QuestLog>, content: &Content) -> bool {
+    let at_bag = bag.bind();
+    let (Some(inventory), Ok(mut log)) = (at_bag.inventory.as_ref(), log.try_borrow_mut()) else {
+        return false;
+    };
+    Bridge::sync_items(&mut log, inventory, &content.item_levels);
+    true
 }
 
 impl QuestJournal {
@@ -32,37 +52,51 @@ impl QuestJournal {
                 .any(|(_, held)| *held == key)
     }
 
-    /// Starts hearing the owner: the levels are read from it, then its notices come to the log.
-    /// One listener at a time; nothing is published when the world refuses it.
-    pub(super) fn attach(&mut self) -> bool {
-        if self.link.listener.is_some() {
-            return true;
+    /// The entity the journal stands on, where it is now.
+    pub(super) fn locate(&mut self) {
+        let node = self.base().clone().upcast::<Node>();
+        let component: Option<Gd<AbilitySystemComponent>> = find_for_node(&node);
+        self.owner = component.and_then(|node| node.bind().entity());
+        if self.owner.is_none() {
+            fail(&["RPG: the journal found no AbilitySystemComponent to listen to."]);
         }
+    }
+
+    /// Starts hearing the owner: the levels are read from it, then its notices come to the log.
+    /// One listener at a time. When the world is at work it starts when the work is done, after
+    /// any removal asked before it.
+    pub(super) fn attach(&mut self) {
         let (Some(owner), Some(log), Some(bridge)) =
             (self.owner, self.log.clone(), self.bridge.clone())
         else {
-            return false;
+            return;
         };
-        let attached = with_world(|world| {
-            if !world.contains(owner) {
-                return None;
+        let turn = self.link.turn.get().wrapping_add(1);
+        self.link.turn.set(turn);
+        let (now, listener) = (Rc::clone(&self.link.turn), Rc::clone(&self.link.listener));
+        with_world_or_later(move |world| {
+            if now.get() != turn || listener.get().is_some() {
+                return;
             }
-            bridge.sync(&mut log.borrow_mut(), world, owner);
-            world.listen(
-                owner,
-                Rc::new(QuestListener::new(Rc::clone(&log), bridge.clone())),
-            )
+            if let Ok(mut held) = log.try_borrow_mut() {
+                bridge.sync(&mut held, world, owner);
+            }
+            let heard = Rc::new(QuestListener::new(Rc::clone(&log), bridge.clone()));
+            listener.set(world.listen(owner, heard));
+            if listener.get().is_none() {
+                fail(&["RPG: the journal could not attach its listener."]);
+            }
         });
-        let Ok(Some(id)) = attached else {
-            fail(&["RPG: the journal could not attach its listener."]);
-            return false;
-        };
-        self.link.listener = Some(id);
-        true
     }
 
-    /// Stops hearing the owner now, or as soon as the world is free.
+    /// Stops hearing the owner and the bag, now or as soon as the world is free.
     pub(super) fn detach(&mut self) {
+        self.link.turn.set(self.link.turn.get().wrapping_add(1));
+        if let Some(bag) = self.link.bag.take()
+            && bag.is_connected()
+        {
+            bag.disconnect();
+        }
         let (Some(owner), Some(id)) = (self.owner, self.link.listener.take()) else {
             return;
         };
@@ -71,57 +105,67 @@ impl QuestJournal {
         });
     }
 
-    /// The levels that follow the world, read from it: tags and attributes of the owner.
+    /// The levels that follow the world, read from it: tags and attributes of the owner. False
+    /// when the owner cannot be read.
     pub(super) fn read_world(
         bridge: &Bridge,
-        log: &mut quest_core::QuestLog,
+        log: &mut QuestLog,
         owner: gas_core::identity::EntityId,
     ) -> bool {
-        with_world(|world| bridge.sync(log, world, owner)).is_ok()
+        with_world(|world| {
+            let alive = world.contains(owner);
+            if alive {
+                bridge.sync(log, world, owner);
+            }
+            alive
+        })
+        .is_ok_and(|alive| alive)
     }
 
-    /// Listens once to the bag, so that the levels that follow items are read when it changes.
+    /// Listens to the bag while in the tree, so that the levels that follow items are read as it
+    /// changes, and reads what it holds now.
     pub(super) fn wire_bag(&mut self) {
-        if self.link.bag_wired {
+        if self.link.bag.is_some() {
             return;
         }
-        let Some(bag) = self.bag_node() else {
+        let (Some(bag), Some(log), Some(content)) =
+            (self.bag_node(), self.log.clone(), self.content.clone())
+        else {
             return;
         };
-        let dirty = Rc::clone(&self.link.items_dirty);
-        bag.signals()
+        let (dirty, source) = (Rc::clone(&self.link.items_dirty), bag.clone());
+        // The bag announces with no borrow of its own held, so it is read at once.
+        let connected = bag
+            .signals()
             .items_changed()
-            .connect(move || dirty.set(true));
-        self.link.bag_wired = true;
+            .connect(move || dirty.set(!read_items(&source, &log, &content)));
+        self.link.bag = Some(connected);
+        self.link.items_dirty.set(true);
+        self.read_items_if_dirty();
     }
 
-    /// Reads the items into their levels when the bag changed since; never scans a quiet bag.
+    /// Reads the items left unread, before anything that looks at them; never scans a quiet bag.
     pub(super) fn read_items_if_dirty(&mut self) {
-        if self.link.items_dirty.take() {
-            self.sync_items();
+        if !self.link.items_dirty.get() {
+            return;
+        }
+        if let (Some(bag), Some(log), Some(content)) =
+            (self.bag_node(), self.log.as_ref(), current(&self.content))
+        {
+            self.link.items_dirty.set(!read_items(&bag, log, &content));
         }
     }
-}
 
-impl QuestJournal {
     /// Reads the owner and the bag into their levels again, as a payment leaves them: what the
-    /// reward changed counts at once, and not at the next frame.
+    /// reward changed counts before anyone is told of the payment.
     pub(super) fn resync(&mut self) {
-        let (Some(owner), Some(log), Some(bridge), Some(content)) = (
-            self.owner,
-            self.log.clone(),
-            self.bridge.clone(),
-            crate::content::current(&self.content),
-        ) else {
+        let (Some(owner), Some(log), Some(bridge)) =
+            (self.owner, self.log.clone(), self.bridge.clone())
+        else {
             return;
         };
-        if let Some(bag) = self.bag_node()
-            && let Some(inventory) = bag.bind().inventory.as_ref()
-        {
-            Bridge::sync_items(&mut log.borrow_mut(), inventory, &content.item_levels);
-        }
+        self.link.items_dirty.set(true);
+        self.read_items_if_dirty();
         Self::read_world(&bridge, &mut log.borrow_mut(), owner);
-        self.link.items_dirty.set(false);
-        self.announce();
     }
 }

@@ -189,10 +189,7 @@ fn statement(program: &Program, sources: &Sources<'_>, stmt: &Stmt) -> Found {
                 written.is_some_and(|held| held.engine.iter().any(|name| name == RESOURCE));
             held(!shared || sources.is_own(Some(*receiver)), site)
         }
-        Stmt::Call { callee, site, .. } => {
-            let called = program.called(*callee);
-            held(called.is_some_and(|called| !called.scripted), site)
-        }
+        Stmt::Call { callee, site, .. } => held(program.called(*callee).is_some(), site),
         Stmt::Native {
             what,
             receiver,

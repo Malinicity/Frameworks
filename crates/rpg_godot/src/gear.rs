@@ -1,9 +1,10 @@
 //! What an item bag does with equipment, and saving.
 
 use crate::bag::ItemBag;
-use crate::content::current;
+use crate::content::{current, warn};
 use godot::prelude::*;
-use inventory_core::SlotSet;
+use inventory_core::equipment::EquipError;
+use inventory_core::{InventoryError, SlotSet};
 
 #[godot_api(secondary)]
 impl ItemBag {
@@ -67,7 +68,17 @@ impl ItemBag {
     pub fn load_bytes(mut this: Gd<Self>, bytes: PackedByteArray) -> bool {
         let bytes = bytes.to_vec();
         Self::wear(&mut this, |gear, world, bag, content| {
-            gear.restore_bag(world, bag, &content.kits, &bytes).is_ok()
+            match gear.restore_bag(world, bag, &content.kits, &bytes) {
+                Ok(()) => true,
+                Err(EquipError::Inventory(InventoryError::BadRecord)) => {
+                    warn(&[
+                        "RPG: the record is not one of a bag with what it wears, of this content; ",
+                        "it was not loaded.",
+                    ]);
+                    false
+                }
+                Err(_) => false,
+            }
         })
     }
 }

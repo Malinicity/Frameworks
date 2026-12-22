@@ -333,9 +333,26 @@ fn a_cancelled_build_publishes_nothing() -> Outcome {
 
 /// The sample game: it has rules, so its crate links the cores.
 fn with_cores() -> Made<Generated> {
-    let data =
+    sample_of(None)
+}
+
+/// The sample game with only the tables of `kept`, when some are named.
+fn sample_of(kept: Option<&[&str]>) -> Made<Generated> {
+    let mut data =
         visual::document::decode(include_str!("../../../examples/action_sample/smith.fwdoc"))
             .map_err(|_| "the sample document does not decode")?;
+    if let Some(kept) = kept {
+        let of: Vec<_> = data
+            .symbols
+            .structures
+            .iter()
+            .filter(|held| kept.contains(&&*held.name))
+            .map(|held| held.id)
+            .collect();
+        data.symbols.contents.retain(|held| {
+            matches!(&held.what, visual::semantic::Held::Table(table) if of.contains(&table.of))
+        });
+    }
     let authoring = visual::authoring::Authoring::restore(&data)
         .map_err(|_| "the sample document does not restore")?;
     let generated = compiler::compile(&compiler::Input::capture(&authoring, |_| None)?)?;
@@ -346,22 +363,32 @@ fn with_cores() -> Made<Generated> {
     Ok(generated)
 }
 
-/// A store keeps building whichever of the two a document turns into, each
-/// with its own approved lock, and the one built before is not disturbed.
+/// A store keeps building whichever a document turns into: a general program, one
+/// with only the rules or one with all the cores, and what was built is not disturbed.
 #[test]
 fn a_store_switches_between_a_game_with_the_cores_and_one_without_them() -> Outcome {
     let (_turn, root) = emptied()?;
     let store = Store::open(&root)?;
     let plain = generated()?;
     let linked = with_cores()?;
+    let rules = sample_of(Some(&["Attribute", "Tag", "Effect", "Change", "Ability"]))?;
     let first = build(&store, &plain)?.generation;
     let second = build(&store, &linked)?.generation;
     let third = build(&store, &plain)?.generation;
+    let alone = build(&store, &rules)?.generation;
     let fourth = build(&store, &linked)?.generation;
     // A generation is what its sources and cores are: the same program is the same generation.
     assert_ne!(first.number(), second.number());
     assert_eq!(third.number(), first.number());
     assert_eq!(fourth.number(), second.number());
+    assert!(alone.number() != first.number() && alone.number() != second.number());
+    // A build that fails leaves the generation that was active.
+    store.activate(&alone)?;
+    assert!(build(&store, &broken(&plain)?).is_err());
+    assert_eq!(
+        store.active()?.map(|held| held.number()),
+        Some(alone.number())
+    );
     store.activate(&fourth)?;
     assert_eq!(
         store.active()?.map(|held| held.number()),

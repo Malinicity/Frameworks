@@ -1,6 +1,6 @@
-//! What the scripts and the extensions of a project offer, asked of the engine
-//! itself. Loading a project can run code of it, so this is done only when the
-//! author asks for it.
+//! The classes the extensions of a project add, asked of the engine itself.
+//! Loading a library runs code of it, so this is done only when the author asks
+//! for it.
 
 use super::extensions;
 use super::extract::{Found, project};
@@ -19,12 +19,12 @@ use visual::catalog::{Catalog, read, write};
 const EXTENSION: &str = "fwproject";
 const SETTINGS: &str = "project.godot";
 /// The way what a project says is read. Another one asks it again.
-const PROJECT_READER: &str = "6";
+const PROJECT_READER: &str = "8";
 const INPUTS: &str = "inputs";
 
-/// The classes a project adds, with the scripts that could not be read.
+/// The classes a project adds, with what of them could not be read.
 #[derive(Clone, Debug)]
-pub struct Scripts {
+pub struct ProjectClasses {
     pub catalog: Catalog,
     pub broken: Vec<String>,
 }
@@ -49,7 +49,7 @@ fn place(root: &Path, project: &Path) -> PathBuf {
 }
 
 /// What was known of `project` the last time it was asked.
-pub fn stored_scripts(root: &Path, project: &Path) -> Option<Catalog> {
+pub fn stored_classes(root: &Path, project: &Path) -> Option<Catalog> {
     let kept = place(root, project);
     let inputs = extensions::gather(project, &AtomicBool::new(false), &[]).ok()?;
     let told = text(&kept.with_extension(INPUTS)).ok()?;
@@ -74,15 +74,15 @@ fn names(catalog: &Catalog, ours: &[String]) -> String {
     out
 }
 
-/// Load the scripts of `project` in the engine and keep what they declare.
-/// `known` is what the engine offers without the project.
-pub fn refresh_scripts(
+/// Load the extensions of `project` in the engine and keep the classes they
+/// add. `known` is what the engine offers without the project.
+pub fn refresh_classes(
     root: &Path,
     engine: Option<&Path>,
     (path, ours): (&Path, &[String]),
     known: &Catalog,
     cancel: &AtomicBool,
-) -> Result<Scripts, StoreError> {
+) -> Result<ProjectClasses, StoreError> {
     if !path.join(SETTINGS).is_file() {
         return Err(StoreError::Refused(
             "the folder is not a project of the engine",
@@ -132,5 +132,5 @@ pub fn refresh_scripts(
     fs::write(&told, inputs.digest().to_string())?;
     paths::rename(&fresh, &kept)?;
     paths::rename(&told, &kept.with_extension(INPUTS))?;
-    Ok(Scripts { catalog, broken })
+    Ok(ProjectClasses { catalog, broken })
 }

@@ -92,18 +92,11 @@ impl Names {
     fn of_class(&self, name: &str) -> VarDictionary {
         let db = ClassDb::singleton();
         let class = StringName::from(name);
+        let parent = |of: &str| db.get_parent_class(&StringName::from(of)).to_string();
+        let (between, base) = lineage(name, &self.known, parent);
         let mut above = VarArray::new();
-        let mut base = db.get_parent_class(&class).to_string();
-        let inherits = base.clone();
-        let mut chain = base.clone();
-        while !chain.is_empty() && !self.known.contains(&chain) {
-            above.push(&chain.to_variant());
-            chain = db
-                .get_parent_class(&StringName::from(chain.as_str()))
-                .to_string();
-        }
-        if !base.is_empty() && self.known.contains(&base) {
-            base = inherits;
+        for held in between {
+            above.push(&held.to_variant());
         }
         let mut methods = VarArray::new();
         for item in db
@@ -272,3 +265,22 @@ fn constant(name: &str, value: i64) -> VarDictionary {
     said.set("value", &(value).to_variant());
     said
 }
+
+/// The classes between `name` and the nearest one above it that is `known`
+/// without the project, nearest first, and that one.
+fn lineage(
+    name: &str,
+    known: &HashSet<String>,
+    parent: impl Fn(&str) -> String,
+) -> (Vec<String>, String) {
+    let mut above = Vec::new();
+    let mut base = parent(name);
+    while !base.is_empty() && !known.contains(&base) {
+        let next = parent(&base);
+        above.push(std::mem::replace(&mut base, next));
+    }
+    (above, base)
+}
+
+#[cfg(test)]
+mod tests;

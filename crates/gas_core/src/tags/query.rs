@@ -39,6 +39,13 @@ impl TagQueryExpression {
         self.tags.contains(&tag) || self.expressions.iter().any(|child| child.mentions(tag))
     }
 
+    fn visit(&self, named: &mut dyn FnMut(TagId)) {
+        self.tags.iter().for_each(|tag| named(*tag));
+        for child in &self.expressions {
+            child.visit(named);
+        }
+    }
+
     fn first_malformed(&self, table: &TagTable) -> Option<TagId> {
         self.tags
             .iter()
@@ -69,6 +76,13 @@ impl TagQuery {
     /// Whether any condition names `tag` or a tag above it.
     pub fn mentions(&self, tag: TagId) -> bool {
         self.root.as_ref().is_some_and(|root| root.mentions(tag))
+    }
+
+    /// Hear every tag the conditions name.
+    pub(crate) fn mentioned_tags(&self, named: &mut dyn FnMut(TagId)) {
+        if let Some(root) = &self.root {
+            root.visit(named);
+        }
     }
 
     /// An empty query matches anything.

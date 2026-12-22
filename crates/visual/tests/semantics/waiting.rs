@@ -5,7 +5,7 @@ use crate::support::{Fixture, Made, Outcome};
 use visual::authoring::{Code, Refactor};
 use visual::document::GraphId;
 use visual::graph::{GraphError, Kind, Pin, SymbolId};
-use visual::semantic::{Dispatch, Purity, Receiver};
+use visual::semantic::{Purity, Receiver};
 
 /// A class, a function of it that waits and another that does not.
 fn class() -> Made<(Fixture, SymbolId, [SymbolId; 2])> {
@@ -77,10 +77,6 @@ fn what_only_an_instance_can_do_is_given_up_with_it() -> Outcome {
     };
     let receiver = Receiver::Static;
     fixture.plan_commit(&Refactor::SetReceiver { id, receiver })?;
-    assert_eq!(purity(&fixture), Some(Purity::Impure));
-    fixture.undo()?;
-    let dispatch = Dispatch::Scripts;
-    fixture.plan_commit(&Refactor::SetDispatch { id, dispatch })?;
     assert_eq!(purity(&fixture), Some(Purity::Impure));
     fixture.undo()?;
     fixture.plan_commit(&Refactor::SetOwner { id, owner: None })?;

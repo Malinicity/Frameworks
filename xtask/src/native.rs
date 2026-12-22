@@ -203,15 +203,16 @@ fn place_development(built: &Path) -> io::Result<()> {
 
 /// What a scene of the runtime project names and a library made for games does not have: the
 /// engine refuses to make each, and nothing else is wrong.
-const ABSENT: [&str; 4] = [
+const ABSENT: [&str; 5] = [
     "FrameworksEditor",
     "FrameworksRun",
     "FrameworksSandbox",
     "FrameworksPreview",
+    "FrameworksBridge",
 ];
 
-/// A library made for games has neither the editor's class nor the tools' nodes: a scene that
-/// names them gets the engine's refusal to make them, and nothing else is wrong. That the
+/// A library made for games has neither the editor's class nor the tools' classes: a scene
+/// that names them gets the engine's refusal to make them, and nothing else is wrong. That the
 /// library was loaded at all is told by the line its Rust runtime prints when it starts.
 fn check_runtime(runner: &mut Runner, engine: &Path) -> io::Result<()> {
     let output = runner.run(

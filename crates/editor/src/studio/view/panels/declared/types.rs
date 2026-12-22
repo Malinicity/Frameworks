@@ -30,7 +30,8 @@ pub(super) fn options(symbols: &Symbols, current: DataType) -> Vec<TypeOption> {
     let enumerations = symbols.enumerations.iter().map(|e| DataType::Enum(e.id));
     let classes = symbols.classes.iter().map(|c| DataType::Object(c.id));
     let imports = symbols.imports.iter().map(|i| DataType::Object(i.id));
-    let natives = symbols.natives.iter().filter_map(Native::instance);
+    let natives = symbols.natives.iter().filter(|held| !held.is_scripting());
+    let natives = natives.filter_map(Native::instance);
     let natives = natives.filter(|ty| matches!(ty, DataType::Object(_)));
     let single: Vec<DataType> = DataType::PRIMITIVE
         .into_iter()
@@ -101,7 +102,9 @@ mod tests {
     use super::{DataType, Element, Key, Literal, options};
     use std::error::Error;
     use visual::graph::SymbolId;
-    use visual::semantic::{Access, Scope, Symbols, Variable, Visibility};
+    use visual::semantic::{
+        Access, Holding, Native, NativeSort, Scope, Symbols, Variable, Visibility,
+    };
 
     type Outcome = Result<(), Box<dyn Error>>;
 
@@ -138,6 +141,27 @@ mod tests {
         assert_eq!(types.iter().filter(|ty| **ty == deepest).count(), 1);
         assert_eq!(types.iter().filter(|ty| ty.nests()).count(), 1);
         Ok(())
+    }
+
+    /// A document taken before the engine's scripting classes were withdrawn keeps them;
+    /// nothing new is made of one.
+    #[test]
+    fn a_class_of_a_scripting_language_is_not_offered() {
+        let mut symbols = Symbols::default();
+        for (id, name) in [(1, "Script"), (2, "Curve")] {
+            symbols.natives.push(Native {
+                id: SymbolId::new(id),
+                name: name.into(),
+                sort: NativeSort::Class,
+                holding: Holding::Counted,
+                lineage: Vec::from([Box::from("Resource")]),
+                required: Vec::new(),
+                members: Vec::new(),
+            });
+        }
+        let types = offered(&symbols, DataType::Integer);
+        assert!(types.contains(&DataType::Object(SymbolId::new(2))));
+        assert!(!types.contains(&DataType::Object(SymbolId::new(1))));
     }
 
     #[test]

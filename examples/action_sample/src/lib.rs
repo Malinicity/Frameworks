@@ -278,14 +278,7 @@ impl ActionSample {
             self.note("audit_nodes_found", false);
             return;
         };
-        let probes = [
-            audit::wearing(bag.clone()),
-            audit::transfers(bag, chest),
-            audit::notices(foe.clone()),
-            audit::grants(foe, hero.clone()),
-            audit::journals(hero, owner),
-        ];
-        for (name, holds) in probes.into_iter().flatten() {
+        for (name, holds) in audit::all(bag, chest, foe, hero, owner) {
             self.note(name, holds);
         }
     }

@@ -1,5 +1,5 @@
-//! The Inspector for a class of the engine or a script of the game, and for
-//! what the document uses of one.
+//! The Inspector for a class of the engine or of an extension, and for what the
+//! document uses of one.
 
 use super::signature::Rows;
 use super::{act, flat_owned, labelled, muted, section};
@@ -15,6 +15,32 @@ const COUNTED: &str = "A reference keeps it alive, and it ends with the last one
 const IDENTITY: &str = "A reference does not keep it alive. Using one whose object was freed is a fault of the node; Is valid asks before.";
 const DYNAMIC: &str = "Called by its name. Nothing checks it before the game runs: there, a missing function or a value of another type is a fault of the node.";
 
+/// What the Inspector calls a class taken from outside the documents.
+const fn heading(sort: &NativeSort) -> &'static str {
+    match sort {
+        NativeSort::Script { path, .. } if path.is_empty() => "⌄  Class of an extension",
+        NativeSort::Script { .. } => "⌄  Script (no longer supported)",
+        _ => "⌄  Class of the engine",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NativeSort, heading};
+
+    #[test]
+    fn a_class_of_an_extension_is_not_called_a_script() {
+        let class = |path: &str| NativeSort::Script {
+            uid: "".into(),
+            path: path.into(),
+            engine: "Node".into(),
+        };
+        assert_eq!(heading(&class("")), "⌄  Class of an extension");
+        assert_eq!(heading(&class("res://a.gd")), "⌄  Script (no longer supported)");
+        assert_eq!(heading(&NativeSort::Class), "⌄  Class of the engine");
+    }
+}
+
 impl Studio {
     pub(super) fn native_form<'a>(
         &'a self,
@@ -26,10 +52,7 @@ impl Studio {
         }
         let native = symbols.native(id)?;
         let mut form = column![
-            section(match native.sort {
-                NativeSort::Script { .. } => "⌄  Script of the game",
-                _ => "⌄  Class of the engine",
-            }),
+            section(heading(&native.sort)),
             text(&*native.name).size(13),
         ];
         if let NativeSort::Script { path, engine, .. } = &native.sort {
@@ -48,7 +71,8 @@ impl Studio {
             let label = String::from(&*member.name);
             form = form.push(flat_owned(label, act(Act::Select(member.id)), false, None));
         }
-        if matches!(native.sort, NativeSort::Class | NativeSort::Script { .. }) {
+        let callable = matches!(native.sort, NativeSort::Class | NativeSort::Script { .. });
+        if callable && !native.is_scripting() {
             form = form
                 .push(action(
                     "+  Function by name",

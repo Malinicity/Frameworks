@@ -142,6 +142,29 @@ impl Grants {
         Ok(())
     }
 
+    /// Whether every effect and ability it brought is still on the entity.
+    pub(super) fn standing(&self, world: &World) -> bool {
+        self.effects
+            .iter()
+            .all(|handle| world.effect(*handle).is_some())
+            && self
+                .abilities
+                .iter()
+                .all(|handle| world.ability(*handle).is_some())
+    }
+
+    /// The tags it holds on the entity now, once per hold: those it added and those its effects
+    /// grant.
+    pub(super) fn held_tags<'a>(&'a self, world: &'a World) -> impl Iterator<Item = TagId> + 'a {
+        let granted = self
+            .effects
+            .iter()
+            .filter_map(|handle| world.effect(*handle))
+            .filter(|effect| !effect.inhibited())
+            .flat_map(|effect| effect.granted_tags());
+        self.tags.iter().chain(granted).copied()
+    }
+
     /// Takes away exactly what was added, last first. What is already gone is
     /// as good; what is still there and stays is an error that holds its receipt.
     pub fn undo(mut self, world: &mut World) -> Result<(), UndoError> {

@@ -57,6 +57,7 @@ const fn reason(of: Unavailable) -> &'static str {
         Unavailable::Absent => "The Rust binding does not have it",
         Unavailable::Address => "It works with raw memory, which graphs do not",
         Unavailable::Replaced => "A node of the language does this",
+        Unavailable::Scripting => "It runs code of a scripting language",
         Unavailable::Threads => "It belongs to another thread",
         Unavailable::Untyped => "Nobody states its type",
     }

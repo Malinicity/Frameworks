@@ -17,7 +17,8 @@ use visual::semantic::Symbols;
 pub(super) fn classes(symbols: &Symbols) -> Vec<SymbolId> {
     let own = symbols.classes.iter().map(|held| held.id);
     let imports = symbols.imports.iter().filter(|held| held.symbol.is_some());
-    let natives = symbols.natives.iter().filter(|held| is_object(held));
+    let natives = symbols.natives.iter();
+    let natives = natives.filter(|held| is_object(held) && !held.is_scripting());
     let every = own.chain(imports.map(|held| held.id));
     every.chain(natives.map(|held| held.id)).collect()
 }

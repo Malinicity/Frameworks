@@ -26,7 +26,9 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-pub use catalog::{Scripts, Snapshot, libraries, refresh, refresh_scripts, stored, stored_scripts};
+pub use catalog::{
+    ProjectClasses, Snapshot, libraries, refresh, refresh_classes, stored, stored_classes,
+};
 pub use development::add_development;
 pub use environment::{
     CheckReport, Component, Finding, FindingKind, Purpose, Step, check, ignored_variables, prove,

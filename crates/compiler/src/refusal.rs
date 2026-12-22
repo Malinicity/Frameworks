@@ -30,8 +30,8 @@ pub enum Unsupported {
     DocumentSignal,
     /// A signal parameter that has no form the engine can carry.
     SignalParameter,
-    /// A function scripts may replace, with values they cannot give or take.
-    ScriptedValue,
+    /// A function still marked as one that scripts may replace.
+    ScriptDispatch,
     /// A class that is written in a script of the project: only native classes are compiled.
     Script,
     /// Nodes in a graph that is not the body of a function or macro.
@@ -88,6 +88,11 @@ pub enum Reason {
     TooLarge,
     /// The tables of the rules of the game cannot become its content: what is wrong with them.
     GameContent(&'static str),
+    /// The same, of one beat of a dialogue, counted as the dialogue counts them.
+    BeatContent {
+        why: &'static str,
+        beat: u32,
+    },
     /// The compiler's own invariants failed. This is a defect of the
     /// compiler, never of the document.
     Internal(&'static str),
@@ -108,7 +113,7 @@ impl Reason {
             Self::Unsupported(Unsupported::DocumentState) => "FC0011",
             Self::Unsupported(Unsupported::DocumentSignal) => "FC0012",
             Self::Unsupported(Unsupported::SignalParameter) => "FC0013",
-            Self::Unsupported(Unsupported::ScriptedValue) => "FC0024",
+            Self::Unsupported(Unsupported::ScriptDispatch) => "FC0024",
             Self::Unsupported(Unsupported::FreeGraph) => "FC0014",
             Self::Unsupported(Unsupported::EngineName) => "FC0015",
             Self::Unsupported(Unsupported::NativeUse) => "FC0017",
@@ -130,7 +135,7 @@ impl Reason {
             Self::Irreducible => "FC0008",
             Self::AlwaysFaults => "FC0016",
             Self::TooLarge => "FC0009",
-            Self::GameContent(_) => "FC0033",
+            Self::GameContent(_) | Self::BeatContent { .. } => "FC0033",
             Self::Internal(_) => "FC0099",
         }
     }
@@ -184,8 +189,8 @@ impl Reason {
             Self::Unsupported(Unsupported::SignalParameter) => {
                 "The engine cannot carry a structure in a signal. Give the signal the fields as parameters of their own."
             }
-            Self::Unsupported(Unsupported::ScriptedValue) => {
-                "A script cannot replace this function: it takes or gives a structure, or gives several results."
+            Self::Unsupported(Unsupported::ScriptDispatch) => {
+                "Scripts no longer replace functions. Turn off \"Overridable by scripts\" on this one."
             }
             Self::Unsupported(Unsupported::FreeGraph) => {
                 "Nodes that are not part of a function or macro never run. Move them into a function."
@@ -212,7 +217,7 @@ impl Reason {
                 "An editor tool cannot import a document with classes: the library of the game already has them in the editor. Move what it needs to a document of functions and types."
             }
             Self::Unsupported(Unsupported::Script) => {
-                "This uses a class written in a script of the project. Frameworks compiles native Rust classes only: replace it with a class of a native library."
+                "This uses a class written in a script, or one of the engine that loads or runs scripts. Frameworks compiles native Rust only: replace it with a native class."
             }
             Self::Unsupported(Unsupported::TurnedOff) => {
                 "This node is turned off, or runs in a Debug build only, and cannot be passed over: execution does not go through it by one way only, it waits, or its values are used. Turn it on for every build, or remove it."
@@ -227,7 +232,7 @@ impl Reason {
                 "A loop here can be entered at more than one node, and structured code cannot express that."
             }
             Self::TooLarge => "The program exceeds a limit of the compiler.",
-            Self::GameContent(_) => {
+            Self::GameContent(_) | Self::BeatContent { .. } => {
                 "The tables of the rules of the game cannot become its content."
             }
             Self::Internal(_) => {
@@ -291,10 +296,17 @@ impl std::fmt::Display for Refusal {
         formatter.write_str(id)?;
         formatter.write_str(": ")?;
         formatter.write_str(self.reason.message())?;
-        if let Reason::Internal(what) | Reason::GameContent(what) = self.reason {
+        if let Reason::Internal(what)
+        | Reason::GameContent(what)
+        | Reason::BeatContent { why: what, .. } = self.reason
+        {
             formatter.write_str(" (")?;
             formatter.write_str(what)?;
             formatter.write_str(")")?;
+        }
+        if let Reason::BeatContent { beat, .. } = self.reason {
+            formatter.write_str(" at beat ")?;
+            std::fmt::Display::fmt(&beat, formatter)?;
         }
         Ok(())
     }

@@ -82,6 +82,10 @@ struct Scratch {
     demand: Vec<Vec<(usize, usize)>>,
     journals: Vec<crate::attributes::WriteJournal>,
     totals: Vec<Vec<(crate::identity::AttributeId, f64)>>,
+    positions: Vec<Vec<u16>>,
+    /// Room to price costs for a caller that keeps nothing of the price.
+    entries: Vec<Vec<CostEntry>>,
+    probes: Vec<Rc<EffectDefinition>>,
 }
 
 /// What a debugging session turns off. Nothing is cleared: turning a switch back

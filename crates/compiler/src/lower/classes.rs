@@ -43,20 +43,21 @@ pub(super) fn taken(
         .filter_map(|held| Some((held.id, unqualified(doc.authoring.name(held.graph)?))));
     let mut all = shown.chain(signals).chain(functions);
     let found = all.find(|(_, name)| input.is_of_base(base, name));
-    // A script replaces a function under a name that may be one of the engine.
-    let open = symbols
-        .functions
-        .iter()
-        .filter(|held| held.owner == Some(declared.id) && held.dispatch == Dispatch::Scripts);
-    let mut open = open.filter_map(|held| {
-        let name = unqualified(doc.authoring.name(held.graph)?);
-        Some((held.id, ["_", name].concat()))
-    });
-    let found = found.map(|(id, _)| id);
-    found.or_else(|| {
-        open.find(|(_, name)| input.is_of_base(base, name))
-            .map(|(id, _)| id)
-    })
+    found.map(|(id, _)| id)
+}
+
+/// Refuse every function of `declared` still left open to scripts, which
+/// nothing runs: the mark has to be turned off.
+fn admit_dispatch(doc: &Doc<'_>, declared: &Declared) -> Result<(), Refusal> {
+    let functions = doc.symbols().functions.iter();
+    let own = functions.filter(|held| held.owner == Some(declared.id));
+    let marked = own.filter(|held| held.dispatch == Dispatch::Scripts);
+    let mut at = marked.map(|held| Origin::declaration(doc.authoring.id(), held.id));
+    let Some(first) = at.next() else {
+        return Ok(());
+    };
+    let why = Reason::Unsupported(Unsupported::ScriptDispatch);
+    Err(Refusal::at(why, first).and(at))
 }
 
 /// `declared` whole: what it inherits first, then what it declares.
@@ -65,6 +66,7 @@ pub(super) fn lower(
     (doc, declared): (&Doc<'_>, &Declared),
     sites: &mut Sites,
 ) -> Result<Class, Refusal> {
+    admit_dispatch(doc, declared)?;
     let id = doc.qual(declared.id);
     let origin = Origin::declaration(doc.authoring.id(), declared.id);
     let mut lineage = family.lineage(id);

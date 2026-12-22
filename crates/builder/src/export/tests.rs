@@ -5,7 +5,9 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod declared;
 mod lock;
+mod product;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -224,9 +226,9 @@ fn a_game_holds_the_library_it_was_built_with_and_nothing_of_the_editor() -> Out
     }
     let files = |names: &[&str]| names.iter().map(PathBuf::from).collect::<Vec<_>>();
     // A library of another plugin is its own affair.
-    check(&target, &files(&["plugin.dll"]), None)?;
-    assert!(check(&target, &files(&["frameworks_game_1.dll"]), None).is_err());
-    assert!(check(&target, &files(&["frameworks_tools_1.dll"]), None).is_err());
+    check(&target, &files(&["plugin.dll"]), None, &[])?;
+    assert!(check(&target, &files(&["frameworks_game_1.dll"]), None, &[]).is_err());
+    assert!(check(&target, &files(&["frameworks_tools_1.dll"]), None, &[]).is_err());
     Ok(())
 }
 

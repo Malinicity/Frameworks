@@ -100,11 +100,18 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
                     .and_then(|sections| Ok((sections.install()?, sections)));
                 let (installs, sections) = match wrote {
                     Ok(done) => done,
-                    Err(why) => {
-                        let refused = Refusal::at(
-                            Reason::GameContent(why),
-                            Origin::glue(document.id(), "game content"),
-                        );
+                    Err(wrong) => {
+                        let why = wrong.why;
+                        let refused = match wrong.at {
+                            Some((dialogue, beat)) => Refusal::at(
+                                Reason::BeatContent { why, beat },
+                                Origin::declaration(document.id(), dialogue),
+                            ),
+                            None => Refusal::at(
+                                Reason::GameContent(why),
+                                Origin::glue(document.id(), "game content"),
+                            ),
+                        };
                         return Err(refused.into());
                     }
                 };

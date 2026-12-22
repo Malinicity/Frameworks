@@ -18,6 +18,31 @@ const STORAGE: i64 = 2;
 /// A row as written: six columns, the empty ones kept.
 const COLUMNS: usize = 6;
 
+/// Whether reading `text` would make an object or load a resource: one of those words outside
+/// every quoted string of it.
+fn builds(text: &str) -> bool {
+    let (mut quoted, mut escaped) = (false, false);
+    for (at, held) in text.char_indices() {
+        match held {
+            _ if escaped => escaped = false,
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            _ if !quoted => {
+                let rest = text.get(at..);
+                let made = ["Object(", "Resource("];
+                if rest.is_some_and(|rest| made.iter().any(|word| rest.starts_with(word))) {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests;
+
 fn method_ok(row: &[&str]) -> bool {
     let (Some(kind), Some(class), Some(name), Some(types), Some(result), Some(fixed)) = (
         row.first(),
@@ -132,6 +157,14 @@ pub(super) fn run() -> Result<String, String> {
         let row: Vec<&str> = line.split('\t').collect();
         if row.len() != COLUMNS {
             return Err(String::from("contract: a row is not of six columns"));
+        }
+        // A default is read as data: the text that would build an object is not parsed.
+        if row.last().is_some_and(|held| builds(held)) {
+            return Err([
+                "contract: a default may not make an object: ",
+                &row.join(" "),
+            ]
+            .concat());
         }
         if !row_ok(&row) {
             return Err(["contract row refused: ", &row.join(" ")].concat());

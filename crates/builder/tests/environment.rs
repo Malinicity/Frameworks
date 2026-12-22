@@ -12,6 +12,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use support::{Made, Outcome};
+use visual::graph::{Literal, Pin};
 
 fn scratch(name: &str) -> Made<PathBuf> {
     let root = engine::repository().join("target").join(name);
@@ -50,6 +51,57 @@ fn this_machine_is_validated_by_a_real_link_and_offline_dependencies() -> Outcom
         let left = name.to_string_lossy().starts_with("environment-");
         assert!(!left, "{name:?} was left behind");
     }
+    Ok(())
+}
+
+/// The generated game of one document: `answer()` returns 42 and `echo` needs a value.
+fn proven() -> Made<compiler::Generated> {
+    let mut fixture = support::Fixture::new(0x9f0)?;
+    for (name, inputs) in [
+        ("answer", Vec::new()),
+        ("echo", vec![support::port("given", Literal::Integer(0))]),
+    ] {
+        let value = vec![support::port("value", Literal::Integer(0))];
+        let mut body = fixture.function(name, inputs, value)?;
+        let ret = fixture.returns(&mut body)?;
+        let out = fixture.port_of(body.id, false, 0)?;
+        let literal = fixture.literal_in(body.graph, Literal::Integer(42))?;
+        fixture.connect_in(body.graph, (literal, Pin::Value), (ret, out))?;
+        fixture.connect_in(body.graph, (body.entry, Pin::Next), (ret, Pin::Enter))?;
+    }
+    let input = compiler::Input::capture(&fixture.authoring, |_| None)?;
+    Ok(compiler::compile(&input)?)
+}
+
+/// The environment is verified only by the result of the call in the engine that was asked.
+#[test]
+fn only_the_expected_answer_of_the_installed_generation_verifies_the_environment() -> Outcome {
+    let root = scratch("builder-environment-proof")?;
+    let generated = proven()?;
+    let engine = std::env::var_os("GDRUST_GODOT_BIN").ok_or("GDRUST_GODOT_BIN is not set")?;
+    let engine = PathBuf::from(engine);
+    let idle = AtomicBool::new(false);
+    let prove = |method: &str, expected: &str, cancel: &AtomicBool| {
+        builder::prove(&root, &engine, &generated, method, expected, cancel)
+    };
+    let identity = prove("answer", "42", &idle)?;
+    assert!(identity.contains("engine "), "{identity}");
+    // Again, with everything already there.
+    assert_eq!(prove("answer", "42", &idle)?, identity);
+    // Another answer, a method that is not there and one that needs a value prove nothing.
+    for (method, expected, why) in [
+        ("answer", "41", "PROOF 42"),
+        ("nothing", "<null>", "no static method of no parameter"),
+        ("echo", "<null>", "no static method of no parameter"),
+    ] {
+        let outcome = prove(method, expected, &idle);
+        let told = match &outcome {
+            Err(error) => error.to_string(),
+            Ok(_) => String::new(),
+        };
+        assert!(told.contains(why), "{method}: {outcome:?}");
+    }
+    assert!(prove("answer", "42", &AtomicBool::new(true)).is_err());
     Ok(())
 }
 

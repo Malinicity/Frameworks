@@ -5,13 +5,14 @@
 //! word is not enough: what it wrote is looked at before it takes the place of
 //! the game that was there.
 
+mod declared;
 mod place;
 #[cfg(test)]
 mod tests;
 
 use crate::environment::{Engine, Finding, Refusal, last_words, missing_template};
 use crate::paths;
-use crate::project::{Preset, presets};
+use crate::project::{Preset, presets, project_files};
 use crate::run::{Failure, capture};
 use crate::store::{Generation, Profile};
 use std::fs;
@@ -27,6 +28,10 @@ use place::Staged;
 const LIMIT: Duration = Duration::from_secs(30 * 60);
 /// The library of what runs in Godot's editor, which no game carries.
 const TOOLS: &str = "frameworks_tools";
+/// The library of the engine runs of the application, which no game carries.
+const DEVELOPMENT: &str = "frameworks_development";
+/// Where an earlier editor bridge lived in a project.
+const BRIDGE: &str = "addons/frameworks_bridge";
 /// Every library Frameworks builds for a game starts with this.
 const LIBRARY: &str = "frameworks_game";
 /// What the engine says of a library it has no file for.
@@ -119,6 +124,41 @@ fn refused(parts: &[&str]) -> ExportError {
     ExportError::Refused(parts.concat())
 }
 
+/// Refuse a project that holds what only development runs, which the exporter
+/// would pack. The files stay where they are, for their author to remove.
+fn product_only(project: &Path, cancel: &AtomicBool) -> Result<(), ExportError> {
+    let mut held = Vec::new();
+    if paths::present(&project.join(BRIDGE))? {
+        held.push(["res://", BRIDGE].concat());
+    }
+    for path in project_files(project, &["gdextension"], cancel)? {
+        let name = path.file_name().and_then(|name| name.to_str());
+        if name.is_some_and(|name| name.to_ascii_lowercase().starts_with(DEVELOPMENT)) {
+            let inside = path.strip_prefix(project).map_err(io::Error::other)?;
+            held.push(["res://", &inside.to_string_lossy().replace('\\', "/")].concat());
+        }
+    }
+    if held.is_empty() {
+        return Ok(());
+    }
+    Err(refused(&[
+        "The project holds what only development runs. Remove it before exporting: ",
+        &held.join(", "),
+    ]))
+}
+
+/// The engine ends well although a declared library is missing from the game,
+/// whether that library was generated or written by hand.
+fn complete(said: &str) -> Result<(), ExportError> {
+    if said.contains(LACKING) {
+        return Err(refused(&[
+            "Godot found no library for this game:\n",
+            last_words(said),
+        ]));
+    }
+    Ok(())
+}
+
 /// The preset of that name, which must be the only one.
 fn chosen(order: &Order) -> Result<Preset, ExportError> {
     let mut named = presets(&order.project)?
@@ -158,12 +198,14 @@ fn listed(folder: &Path, inside: &Path, found: &mut Vec<PathBuf>) -> io::Result<
 }
 
 /// Whether the game in `folder` holds the library of `generation`, when there
-/// is one, no other of Frameworks and nothing of the editor.
+/// is one, no other of Frameworks, nothing of the editor and each of `own`.
 fn check(
     folder: &Path,
     files: &[PathBuf],
     generation: Option<&Generation>,
+    own: &[declared::Declared],
 ) -> Result<(), ExportError> {
+    declared::held(folder, files, own)?;
     let wanted = match generation {
         Some(held) => Some((held.library(), fs::read(held.library())?)),
         None => None,
@@ -175,11 +217,8 @@ fn check(
         let name = file.file_name().and_then(|name| name.to_str());
         let name = name.ok_or_else(|| refused(&["The game has a file without a readable name"]))?;
         let lower = name.to_ascii_lowercase();
-        if lower.starts_with(TOOLS) {
-            return Err(refused(&[
-                "The game holds the library of the editor: ",
-                name,
-            ]));
+        if lower.starts_with(TOOLS) || lower.starts_with(DEVELOPMENT) {
+            return Err(refused(&["The game holds a library of the editor: ", name]));
         }
         if !(lower.ends_with(".dll") && lower.starts_with(LIBRARY)) {
             continue;
@@ -227,6 +266,7 @@ pub fn export_checked(
 ) -> Result<Receipt, ExportError> {
     let preset = chosen(order)?;
     crate::legacy::admit(&order.project, cancel).map_err(ExportError::Refused)?;
+    product_only(&order.project, cancel)?;
     if order
         .output
         .extension()
@@ -254,6 +294,11 @@ pub fn export_checked(
     if let Some(lack) = missing_template(&engine, profile, template) {
         return Err(ExportError::Lacks(vec![lack]));
     }
+    // A game without documents is proven by the libraries the project declares.
+    let own = match generation {
+        Some(_) => Vec::new(),
+        None => declared::libraries(&order.project, profile, cancel)?,
+    };
     still(false)?;
     let mut staged = Staged::beside(target)?;
     let mut command = Command::new(&engine.path);
@@ -273,16 +318,11 @@ pub fn export_checked(
             last_words(&said),
         ]));
     }
-    if generation.is_some() && said.contains(LACKING) {
-        return Err(refused(&[
-            "Godot found no library for this game:\n",
-            last_words(&said),
-        ]));
-    }
-    check(&staged.path, &files, generation)?;
+    complete(&said)?;
+    check(&staged.path, &files, generation, &own)?;
     let confirm = |placed: bool| {
         if placed {
-            check(target, &files, generation)?;
+            check(target, &files, generation, &own)?;
         } else if cancel.load(Ordering::Acquire) {
             return Err(ExportError::Cancelled);
         }

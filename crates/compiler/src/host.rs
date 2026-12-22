@@ -7,6 +7,7 @@
 use crate::dialogue::words::upper;
 use crate::emit::quoted;
 use crate::rows::{Rows, rows, text, whole, yes};
+use crate::written::Wrong;
 mod kits;
 mod refs;
 mod sign;
@@ -307,7 +308,7 @@ fn talks(symbols: &Symbols) -> Vec<&str> {
         .collect()
 }
 
-pub fn host(symbols: &Symbols, parts: &Parts<'_>) -> Result<Option<String>, &'static str> {
+pub(crate) fn host(symbols: &Symbols, parts: &Parts<'_>) -> Result<Option<String>, Wrong> {
     let Some(held) = tables(symbols)? else {
         return Ok(None);
     };

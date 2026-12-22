@@ -197,7 +197,8 @@ impl World {
         self.still(transaction)?;
         checked?;
         self.start_cooldowns(transaction, result)?;
-        let again = self.check_cost(handle);
+        // The first price was never published: the second is written over it.
+        let again = self.check_cost_into(handle, result.cost.take());
         result.cost = again.resolved;
         self.still(transaction)?;
         again
@@ -209,6 +210,10 @@ impl World {
 
     /// Whether the owner can pay what the ability asks, taking nothing.
     pub fn check_cost(&mut self, handle: AbilityHandle) -> CostCheck {
+        self.check_cost_into(handle, None)
+    }
+
+    fn check_cost_into(&mut self, handle: AbilityHandle, reuse: Option<ResolvedCost>) -> CostCheck {
         let mut check = CostCheck {
             status: Err(CommitStatus::InvalidCostDefinition),
             resolved: None,
@@ -223,7 +228,7 @@ impl World {
             check.status = Ok(());
             return check;
         }
-        let resolved = self.resolve_costs(handle.entity(), &definition.costs, level);
+        let resolved = self.resolve_costs(handle.entity(), &definition.costs, level, reuse);
         let status = resolved.status;
         let reversible = resolved
             .charge

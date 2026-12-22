@@ -12,7 +12,7 @@ use crate::origin::Origin;
 use crate::refusal::{Reason, Refusal, Unsupported};
 use std::collections::BTreeMap;
 use visual::graph::SymbolId;
-use visual::semantic::{Class, ClassSort, Dispatch, Function, Remote, unqualified};
+use visual::semantic::{Class, ClassSort, Function, Remote, unqualified};
 
 /// A class with the document that declares it.
 pub(super) struct Kin<'a> {
@@ -211,13 +211,6 @@ impl<'a> Family<'a> {
     /// it replaces says so.
     pub fn implements(&self, method: Qual) -> Option<(Doc<'a>, SymbolId)> {
         self.hook(self.slot(method).0)
-    }
-
-    /// Whether a script may run its own function in the place of `method`, as
-    /// the one it replaces first says.
-    pub fn is_scripted(&self, method: Qual) -> bool {
-        let first = self.methods.get(&self.slot(method).0);
-        first.is_some_and(|held| held.declared.dispatch == Dispatch::Scripts)
     }
 
     /// How others may ask an instance of `class` for `method`, as the one it

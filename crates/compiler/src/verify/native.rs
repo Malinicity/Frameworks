@@ -1,12 +1,11 @@
 //! A use of a member of the engine: what it is given and what it gives.
 
 use super::{assigned, atom_ty, bad, expect, instance};
-use crate::input::is_written_in_script;
 use crate::ir::{Atom, Function, LocalId, Program, Ty};
 use crate::native::{Act, Native, NativeClass};
 use crate::refusal::Refusal;
 use visual::graph::Builtin;
-use visual::semantic::{NativeSort, Receiver};
+use visual::semantic::{NativeSort, Receiver, is_scripting};
 
 /// Whether `ty` is the type of the values the engine calls `owner`.
 fn is_value(ty: &Ty, owner: &NativeClass) -> bool {
@@ -35,8 +34,10 @@ pub(super) fn check(
             receiver: Receiver::Static,
         }
     );
+    if is_scripting(&owner.sort, &owner.name, &owner.lineage) {
+        return Err(bad("a member of a script"));
+    }
     match (&owner.sort, receiver) {
-        (sort, _) if is_written_in_script(sort) => return Err(bad("a member of a script")),
         (NativeSort::Singleton | NativeSort::Utility, None) => {}
         (_, None) if free => {}
         (NativeSort::Class | NativeSort::Script { .. }, Some(atom)) if !free => {

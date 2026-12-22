@@ -1,6 +1,6 @@
 //! Prepare the project before running it when its first import has not finished.
 
-use super::imported::invalid_import;
+use super::imported::{invalid_import, retry_invalid};
 use crate::paths;
 use crate::run::{Failure, capture, tail};
 use std::io;
@@ -57,19 +57,28 @@ pub fn import(engine: &Path, root: &Path, cancel: &AtomicBool) -> io::Result<()>
         }
         paths::replace(&ready, &cache, Some(&before), None)?;
     }
-    // Godot can crash as it quits, with the import done: it is asked once more,
-    // never after a Stop nor when it could not be started or supervised.
+    let retried = retry_invalid(root, &cache, cancel)?;
+    let asked = asked_twice(engine, root, cancel);
+    let restored = retried.restore(&cache);
+    asked?;
+    restored?;
+    broken(root, cancel)?;
+    stopped(cancel)?;
+    paths::ordinary(&cache.join("imported"), true)
+        .map_err(|error| refused(&[": ", &error.to_string()].concat()))?;
+    paths::replace(&ready, &cache, None, Some(PROOF))
+}
+
+/// Godot can crash as it quits, with the import done: it is asked once more,
+/// never after a Stop nor when it could not be started or supervised.
+fn asked_twice(engine: &Path, root: &Path, cancel: &AtomicBool) -> io::Result<()> {
     if let Some(first) = ask(engine, root, cancel)? {
         broken(root, cancel)?;
         if let Some(second) = ask(engine, root, cancel)? {
             return Err(refused(&[":\n", &first, "\nAgain:\n", &second].concat()));
         }
     }
-    broken(root, cancel)?;
-    stopped(cancel)?;
-    paths::ordinary(&cache.join("imported"), true)
-        .map_err(|error| refused(&[": ", &error.to_string()].concat()))?;
-    paths::replace(&ready, &cache, None, Some(PROOF))
+    Ok(())
 }
 
 /// Refuses when Godot left a file it could not import: it ends well all the same.

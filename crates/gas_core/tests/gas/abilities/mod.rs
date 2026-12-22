@@ -6,6 +6,7 @@ mod effects;
 mod fixture;
 mod granting;
 mod input;
+mod pricing;
 mod sets;
 mod tags;
 pub mod tasks;

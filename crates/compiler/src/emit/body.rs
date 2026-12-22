@@ -51,7 +51,6 @@ pub(super) fn leaf(function: &Function) -> bool {
         _ => false,
     };
     function.variant == Variant::Plain
-        && !function.scripted
         && function
             .blocks
             .iter()
@@ -64,7 +63,7 @@ pub(super) fn param_name(cx: &Cx<'_>, plan: &Plan, id: LocalId) -> String {
     let name = cx.local(id);
     // The receiver keeps its name for the debugger.
     let first = function.owner.is_some() && function.params.first() == Some(&id);
-    if first || plan.mutable.contains(&id) || plan.read.contains(&id) || function.scripted {
+    if first || plan.mutable.contains(&id) || plan.read.contains(&id) {
         name
     } else {
         ["_", &name].concat()
@@ -145,9 +144,6 @@ pub(super) fn function(
         if let Some(first) = function.block(function.entry) {
             w.alias_previous(first.site)?;
         }
-    }
-    if function.scripted {
-        super::facade::give_way(w, names, function);
     }
     for (number, local) in function.locals.iter().enumerate() {
         let id = crate::ir::LocalId(crate::origin::number(number));

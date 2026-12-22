@@ -1,9 +1,10 @@
 //! What a function may be to those who call it from elsewhere.
 
-use super::support::{Fixture, Outcome, port};
-use compiler::{Input, compile};
-use visual::authoring::Refactor;
-use visual::graph::{Kind, Literal, Pin};
+use super::support::{Fixture, Outcome};
+use compiler::{Input, Origin, compile};
+use visual::authoring::{Authoring, Refactor};
+use visual::document::{decode, encode};
+use visual::graph::{GraphError, Kind, Pin, SymbolId};
 use visual::semantic::{Dispatch, Purity};
 
 fn refused(fixture: &Fixture) -> Option<String> {
@@ -12,20 +13,45 @@ fn refused(fixture: &Fixture) -> Option<String> {
     Some(String::from(refusal.all().first()?.reason.id()))
 }
 
+/// Read the document back as one saved while scripts could replace `id`.
+fn marked(fixture: &mut Fixture, id: SymbolId) -> Outcome {
+    let mut data = fixture.authoring.snapshot().map_err(GraphError::message)?;
+    for function in &mut data.symbols.functions {
+        if function.id == id {
+            function.dispatch = Dispatch::Scripts;
+        }
+    }
+    let text = encode(&data).map_err(|error| error.problem.message())?;
+    let data = decode(&text).map_err(|error| error.problem.message())?;
+    fixture.authoring = Authoring::restore(&data).map_err(|_| "it did not open")?;
+    Ok(())
+}
+
 #[test]
-fn a_structure_cannot_reach_the_function_of_a_script() -> Outcome {
+fn a_function_left_open_to_scripts_is_refused_where_it_is_declared() -> Outcome {
     let mut fixture = Fixture::new(3)?;
     let class = fixture.class("Open")?;
-    let fields = Box::new([]);
-    let of = fixture.declare(&Refactor::CreateStructure)?;
-    let given = vec![port("whole", Literal::Record { of, fields })];
-    let hear = fixture.method(class, "hear", given, vec![])?;
-    assert_eq!(refused(&fixture), None);
-    fixture.commit(&Refactor::SetDispatch {
-        id: hear.id,
-        dispatch: Dispatch::Scripts,
-    })?;
-    assert_eq!(refused(&fixture).as_deref(), Some("FC0024"));
+    let hear = fixture.method(class, "hear", vec![], vec![])?;
+    let told = fixture.method(class, "told", vec![], vec![])?;
+    marked(&mut fixture, hear.id)?;
+    marked(&mut fixture, told.id)?;
+    let input = Input::capture(&fixture.authoring, |_| None)?;
+    let refusal = compile(&input).err().ok_or("it compiled")?;
+    let first = refusal.all().first().ok_or("nothing was said")?;
+    assert_eq!(first.reason.id(), "FC0024");
+    let at = |id| Origin::declaration(fixture.authoring.id(), id);
+    assert_eq!(first.origin, Some(at(hear.id)));
+    assert_eq!(first.others, [at(told.id)]);
+    for id in [hear.id, told.id] {
+        let dispatch = Dispatch::Project;
+        fixture.commit(&Refactor::SetDispatch { id, dispatch })?;
+    }
+    let input = Input::capture(&fixture.authoring, |_| None)?;
+    let files = compile(&input)?.files;
+    let text: String = files.into_iter().map(|file| file.text).collect();
+    assert!(text.contains("fn hear"));
+    assert!(!text.contains("_hear"));
+    assert!(!text.contains("fn scripted"));
     Ok(())
 }
 

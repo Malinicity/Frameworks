@@ -34,6 +34,9 @@ struct Named {
     needed: bool,
 }
 
+#[cfg(test)]
+mod tests;
+
 /// The libraries the descriptor at `path` names that this system may load: its own, those named
 /// for no system, and what they need beside them.
 pub fn libraries(root: &Path, path: &Path, text: &str) -> Vec<PathBuf> {
@@ -136,7 +139,8 @@ pub fn gather(root: &Path, cancel: &AtomicBool, skip: &[&str]) -> Result<Inputs,
             wanted = wanted || !held.needed;
             match fs::symlink_metadata(&held.path) {
                 Ok(meta) if meta.is_file() => {
-                    present = true;
+                    // What a library needs beside it does not stand in for it.
+                    present = present || !held.needed;
                     files.insert(held.path);
                 }
                 Ok(_) => {

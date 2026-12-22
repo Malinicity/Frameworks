@@ -479,6 +479,15 @@ fn a_returned_integer_is_the_literal_of_its_node_and_is_generated_the_same_every
         assert!(functions(&first)?.contains(spelled), "{spelled}");
         assert_eq!(functions(&first)?, functions(&again)?);
         assert_eq!(first.map, again.map);
+        // A constant is folded into what uses it: where it is written leads to
+        // the node that returns it.
+        let text = functions(&first)?;
+        let offset = u32::try_from(text.find(spelled).ok_or("not written")?)?;
+        let origin = first.origin_at("src/functions.rs", offset);
+        assert!(
+            matches!(origin, Some(Origin::Node { node, .. }) if *node == body.ret),
+            "{spelled} {origin:?}\n{text}"
+        );
     }
     Ok(())
 }

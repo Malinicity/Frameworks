@@ -16,8 +16,9 @@ pub(in crate::studio) const OWN: &str = "FRAMEWORKS_PROJECT";
 
 const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"Frameworks game\"\nrun/main_scene=\"res://run.tscn\"\n";
 
-/// Adds one instance of every node class the compiled library registers, then starts the
-/// function called `start` when the document has one: the node is of the development library.
+/// Adds one instance of every node class the contract of the installed generation names, then
+/// starts the function called `start` when the document has one: the node is of the
+/// development library.
 const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Run\" type=\"FrameworksSandbox\"]\n";
 
 /// The scene of a preview: the node that shows what a class makes.

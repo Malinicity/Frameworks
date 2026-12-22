@@ -43,7 +43,6 @@ fn function(blocks: Vec<Block>) -> Function {
     Function {
         from: None,
         replaced: false,
-        scripted: false,
         remote: None,
         variant: Variant::Plain,
         id: qual(),

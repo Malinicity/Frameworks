@@ -165,7 +165,6 @@ pub(super) fn lower(
         owner: None,
         from: None,
         replaced: false,
-        scripted: false,
         remote: None,
         hook: None,
         name: shape.name,

@@ -29,6 +29,34 @@ fn engine() -> Option<Catalog> {
     Catalog::new("4.8", vec![node], Vec::new())
 }
 
+/// A class of an extension that extends a scripting class is one too.
+#[test]
+fn a_class_of_a_scripting_language_is_not_taken_from_an_extension() -> Result<(), &'static str> {
+    let mut owners = Vec::new();
+    for held in engine().ok_or("no engine catalog")?.owners() {
+        owners.push(held.clone());
+    }
+    let mut language = owners.first().ok_or("no node")?.clone();
+    language.name = "ScriptExtension".into();
+    language.availability = Availability::Unavailable(Unavailable::Scripting);
+    owners.push(language);
+    let engine = Catalog::new("4.8", owners, Vec::new()).ok_or("no catalog")?;
+    let dump = r#"{"frameworks": 2, "broken": [], "classes": [
+        {"name": "Mine", "path": "", "inherits": "ScriptExtension", "methods": [{"name": "run"}]},
+        {"name": "Plain", "path": "", "inherits": "Node", "methods": []}
+    ]}"#;
+    let dump = parse(dump).ok_or("not json")?;
+    let found = project(&dump, &engine).ok_or("not read")?.catalog;
+    assert!(found.owner("Mine").is_none());
+    // A class without methods is still a class that exists.
+    assert!(
+        found
+            .owner("Plain")
+            .is_some_and(|held| held.members.is_empty())
+    );
+    Ok(())
+}
+
 #[test]
 fn a_function_of_a_project_is_offered_only_as_it_can_be_called() -> Result<(), &'static str> {
     let engine = engine().ok_or("no engine catalog")?;

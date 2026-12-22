@@ -89,15 +89,18 @@ pub enum Unavailable {
     Untyped,
     /// The language has a node of its own that does the same safely.
     Replaced,
+    /// It runs or loads code of a scripting language.
+    Scripting,
 }
 
 impl Unavailable {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Absent,
         Self::Address,
         Self::Threads,
         Self::Untyped,
         Self::Replaced,
+        Self::Scripting,
     ];
 
     pub const fn word(self) -> &'static str {
@@ -107,6 +110,7 @@ impl Unavailable {
             Self::Threads => "threads",
             Self::Untyped => "untyped",
             Self::Replaced => "replaced",
+            Self::Scripting => "scripting",
         }
     }
 
@@ -117,6 +121,7 @@ impl Unavailable {
             Self::Threads => "It is only for work on other threads.",
             Self::Untyped => "Its signature uses a type that a document cannot state.",
             Self::Replaced => "Use the node of the language that does the same.",
+            Self::Scripting => "It runs or loads code of a scripting language.",
         }
     }
 }

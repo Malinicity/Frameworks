@@ -5,6 +5,7 @@
 use godot::classes::file_access::ModeFlags;
 use godot::classes::{ClassDb, FileAccess};
 use godot::prelude::*;
+use godot::register::info::MethodFlags;
 
 const CLASS: &str = "Functions";
 
@@ -24,6 +25,20 @@ pub(super) fn run() -> Result<String, String> {
     let class = StringName::from(CLASS);
     if !ClassDb::singleton().class_exists(&class) {
         return Err(String::from("proof: the game registers no Functions"));
+    }
+    // A call the engine cannot make would stop this node before it could quit.
+    let callable = ClassDb::singleton()
+        .class_get_method_list_ex(&class)
+        .no_inheritance(true)
+        .done()
+        .iter_shared()
+        .any(|method| {
+            super::dict::text(&method, "name") == named
+                && super::dict::number(&method, "flags") & MethodFlags::STATIC.ord() as i64 != 0
+                && super::dict::list(&method, "args").is_empty()
+        });
+    if !callable {
+        return Err(["proof: no static method of no parameter called ", named].concat());
     }
     let method = StringName::from(named);
     let given = ClassDb::singleton().class_call_static(&class, &method, &[]);

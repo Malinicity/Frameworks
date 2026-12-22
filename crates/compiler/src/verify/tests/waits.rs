@@ -90,7 +90,6 @@ fn part(variant: Variant, params: &[u32], blocks: Vec<Block>) -> Function {
     Function {
         from: None,
         replaced: false,
-        scripted: false,
         remote: None,
         variant,
         id: qual(),

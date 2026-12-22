@@ -177,6 +177,7 @@ impl World {
         // Appending leaves the entity its storage.
         let mut removed = Vec::with_capacity(held.effects.len());
         removed.append(&mut held.effects);
+        held.index_cleared();
         self.begin_mutation(entity);
         let mut receipts = self.receipts();
         for active in &removed {

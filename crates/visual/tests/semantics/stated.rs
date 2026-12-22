@@ -1,12 +1,12 @@
-//! What an author says of objects whose members nobody else states, and which
-//! functions of their own a script may replace.
+//! What an author says of objects whose members nobody else states, and what
+//! is kept of the marks that left functions open to scripts.
 
 use crate::engine::{self, catalog, entry, method, offered, pin, plain};
 use crate::support::{Fixture, Made, Outcome, port};
-use visual::authoring::{Refactor, StructureError, Usage, Use};
+use visual::authoring::{Authoring, Refactor, StructureError, Usage, Use};
 use visual::catalog::{Catalog, Owner};
 use visual::graph::{DataType, Kind, Literal, Position, SymbolId};
-use visual::semantic::{Dispatch, NativeSort, Receiver, Route};
+use visual::semantic::{Dispatch, NativeSort, Route};
 
 /// The engine and one script of the game.
 fn known() -> Made<Catalog> {
@@ -143,28 +143,31 @@ fn a_value_the_engine_leaves_open_takes_the_type_its_author_says() -> Outcome {
 }
 
 #[test]
-fn only_a_function_of_an_instance_is_open_to_scripts() -> Outcome {
+fn a_mark_left_by_scripts_is_kept_and_can_only_be_turned_off() -> Outcome {
     let mut fixture = Fixture::new()?;
-    let free = fixture.declare(&Refactor::CreateFunction)?;
-    let open = |id| Refactor::SetDispatch {
-        id,
-        dispatch: Dispatch::Scripts,
-    };
-    assert!(refused(&fixture, &open(free)).is_some());
+    let id = fixture.declare(&Refactor::CreateFunction)?;
     let class = fixture.declare(&Refactor::CreateClass)?;
     let owner = Some(class);
-    fixture.plan_commit(&Refactor::SetOwner { id: free, owner })?;
-    fixture.plan_commit(&open(free))?;
-    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
+    fixture.plan_commit(&Refactor::SetOwner { id, owner })?;
+    let set = |dispatch| Refactor::SetDispatch { id, dispatch };
+    let open = refused(&fixture, &set(Dispatch::Scripts));
+    assert_eq!(open, Some(StructureError::ScriptsRetired));
+    // As a document saved while scripts could replace it.
+    let mut data = fixture.snapshot()?;
+    for function in &mut data.symbols.functions {
+        function.dispatch = Dispatch::Scripts;
+    }
+    fixture.authoring = Authoring::restore(&data).map_err(|_| "it did not open")?;
+    assert_eq!(fixture.reopened()?, data);
     let dispatch = |fixture: &Fixture| {
-        let held = fixture.authoring.symbols().function(free);
+        let held = fixture.authoring.symbols().function(id);
         held.map(|held| held.dispatch)
     };
     assert_eq!(dispatch(&fixture), Some(Dispatch::Scripts));
-    // Without an instance there is no script to ask.
-    let receiver = Receiver::Static;
-    fixture.plan_commit(&Refactor::SetReceiver { id: free, receiver })?;
+    fixture.plan_commit(&set(Dispatch::Project))?;
     assert_eq!(dispatch(&fixture), Some(Dispatch::Project));
+    fixture.undo()?;
+    assert_eq!(dispatch(&fixture), Some(Dispatch::Scripts));
     Ok(())
 }
 

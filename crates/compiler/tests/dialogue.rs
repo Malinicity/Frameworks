@@ -354,6 +354,80 @@ fn what_is_written_bounds_its_turn_and_can_rebuild_its_prompt() -> Outcome {
     Ok(())
 }
 
+fn does(act: Act, then: u32) -> Beat {
+    Beat::Do {
+        act,
+        then: Then::Beat(then),
+    }
+}
+
+fn calls_then(target: u32, then: u32) -> Beat {
+    Beat::Call {
+        dialogue: Some(SymbolId::new(target)),
+        then: Then::Beat(then),
+    }
+}
+
+/// Every kind of prompt, with actions, a counter and calls two deep.
+fn turns() -> Symbols {
+    let carried = |key| Check::Item { key, at_least: 1 };
+    let hidden = Offer {
+        shown: carried(0),
+        ..offer("Show the map.", None, Check::Always, Then::End)
+    };
+    let gray = offer("Pay.", Some("No coin."), carried(1), Then::End);
+    let outer = vec![
+        say(1, "Start.", Then::Beat(1)),
+        does(Act::AddTag(3), 2),
+        say(1, "After.", Then::Beat(3)),
+        Beat::Ask {
+            into: 0,
+            then: Then::Beat(4),
+        },
+        Beat::Wait {
+            millis: 1500,
+            then: Then::Beat(5),
+        },
+        Beat::Event {
+            key: 7,
+            then: Then::Beat(6),
+        },
+        Beat::Offer {
+            options: vec![
+                hidden,
+                gray,
+                offer("Go in.", None, Check::Always, Then::Beat(7)),
+            ],
+        },
+        does(Act::PlayCue(1), 8),
+        calls_then(2, 9),
+        say(1, "Back, {0}. Visit {#0}.", Then::End),
+    ];
+    let inner = vec![
+        does(Act::Count(0), 1),
+        does(Act::SendEvent(2), 2),
+        calls_then(3, 3),
+        say(2, "Inside.", Then::End),
+    ];
+    let deep = vec![Beat::Do {
+        act: Act::SendEvent(5),
+        then: Then::End,
+    }];
+    let named = |beats| Dialogue { beats };
+    symbols(vec![
+        ("Turns", named(outer)),
+        ("Inner", named(inner)),
+        ("Deep", named(deep)),
+    ])
+}
+
+/// The runtime tests of `dialogue_core` compile this file and run it.
+#[test]
+fn what_the_runtime_tests_run_is_what_is_written() {
+    let kept = include_str!("golden/turns.rs");
+    assert_eq!(written(&turns()).as_deref(), Some(kept));
+}
+
 /// The hash that a save is checked against takes in what is said: a line or an option that
 /// changes alone, with the same states, changes it.
 #[test]

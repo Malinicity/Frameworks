@@ -36,7 +36,7 @@ pub use exported::{Accessors, Exported, Hint, Layers, MAX_FLAGS, Range};
 pub use interface::{Origin, Shape, Taken, TakenPort};
 pub use native::{
     Dispatch, Holding, Index, MAX_DOMAIN, MAX_NATIVE_NAME, Native, NativeMember, NativeSort,
-    Passing, Receiver, Requirement, Route, Width,
+    Passing, Receiver, Requirement, Route, Width, is_scripting, is_scripting_class,
 };
 pub use promises::ClassSort;
 pub use remote::{Caller, PEER, Remote, SENT, Transfer};

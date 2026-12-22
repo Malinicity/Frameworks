@@ -5,9 +5,9 @@
 //! through the bridge of `quest_core::gas`, as levels the game named.
 
 use crate::bag::ItemBag;
-use crate::content::{Content, content, current, fail, whole};
+use crate::content::{Content, content, current, fail, warn, whole};
 use gas_core::signals::Origin;
-use gas_godot::{AbilitySystemComponent, find_for_node, with_world};
+use gas_godot::with_world;
 use godot::classes::notify::NodeNotification;
 use godot::classes::{INode, Node};
 use godot::prelude::*;
@@ -71,6 +71,7 @@ impl QuestJournal {
             fail(&["RPG: the journal is not ready, or no content is installed."]);
             return None;
         };
+        self.read_items_if_dirty();
         let result = work(&mut log.borrow_mut(), &content);
         self.announce();
         Some(result)
@@ -162,33 +163,39 @@ impl QuestJournal {
         let Some(id) = content.quest(&name.to_string()) else {
             return false;
         };
+        let Some(log) = self.log.clone() else {
+            return false;
+        };
+        self.read_items_if_dirty();
         let mut lost = 0;
-        let done = self
-            .edit(|log, content| {
-                let mut at_bag = bag.bind_mut();
-                let Some(inventory) = at_bag.inventory.as_mut() else {
-                    return false;
+        let done = {
+            let mut at_bag = bag.bind_mut();
+            let Some(inventory) = at_bag.inventory.as_mut() else {
+                return false;
+            };
+            let paid = log.borrow_mut().turn_in(id, |reward| {
+                let Some(reward) = reward else {
+                    return Ok(());
                 };
-                let paid = log.turn_in(id, |reward| {
-                    let Some(reward) = reward else {
-                        return Ok(());
-                    };
-                    let paying = with_world(|world| {
-                        content.rewards.pay(reward, ORIGIN, world, owner, inventory)
-                    });
-                    match paying {
-                        Ok(Ok(paid)) => {
-                            lost = paid.events_lost;
-                            Ok(())
-                        }
-                        _ => Err(()),
-                    }
+                let paying = with_world(|world| {
+                    content.rewards.pay(reward, ORIGIN, world, owner, inventory)
                 });
-                paid.is_ok()
-            })
-            .is_some_and(|done| done);
+                match paying {
+                    Ok(Ok(paid)) => {
+                        lost = paid.events_lost;
+                        Ok(())
+                    }
+                    _ => Err(()),
+                }
+            });
+            paid.is_ok()
+        };
         if done {
+            // What was paid is read before anyone is told of the payment.
             self.resync();
+        }
+        self.announce();
+        if done {
             bag.signals().items_changed().emit();
             if lost > 0 {
                 self.signals().reward_events_lost().emit(&name, whole(lost));
@@ -347,7 +354,7 @@ impl QuestJournal {
             return false;
         };
         if log.borrow().would_repay(&loaded) {
-            fail(&[
+            warn(&[
                 "RPG: the saved journal is from before a reward was paid; load the whole game.",
             ]);
             return false;
@@ -360,7 +367,7 @@ impl QuestJournal {
             return false;
         };
         if !Self::read_world(bridge, &mut loaded, owner) {
-            fail(&["RPG: the saved journal could not be checked against its owner."]);
+            warn(&["RPG: the saved journal could not be checked against its owner."]);
             return false;
         }
         let read = {
@@ -386,28 +393,22 @@ impl INode for QuestJournal {
             return;
         };
         let log = Rc::new(RefCell::new(QuestLog::new(Rc::clone(&content.book))));
-        let node = self.base().clone().upcast::<Node>();
-        let component: Option<Gd<AbilitySystemComponent>> = find_for_node(&node);
-        self.owner = component.and_then(|node| node.bind().entity());
-        if self.owner.is_some() {
-            let mut bridge = Bridge::new(ORIGIN);
-            let watching = with_world(|world| {
-                for (attribute, key) in &content.attribute_levels {
-                    bridge.watch_attribute(*attribute, *key);
-                }
-                for (name, key) in &content.tag_levels {
-                    if let Some(tag) = world.table().find(name) {
-                        bridge.watch_tag(tag, *key);
-                    }
-                }
-            });
-            if watching.is_err() {
-                fail(&["RPG: the world is not installed, so the journal hears nothing of it."]);
+        self.locate();
+        let mut bridge = Bridge::new(ORIGIN);
+        let watching = with_world(|world| {
+            for (attribute, key) in &content.attribute_levels {
+                bridge.watch_attribute(*attribute, *key);
             }
-            self.bridge = Some(bridge);
-        } else {
-            fail(&["RPG: the journal found no AbilitySystemComponent to listen to."]);
+            for (name, key) in &content.tag_levels {
+                if let Some(tag) = world.table().find(name) {
+                    bridge.watch_tag(tag, *key);
+                }
+            }
+        });
+        if watching.is_err() {
+            fail(&["RPG: the world is not installed, so the journal hears nothing of it."]);
         }
+        self.bridge = Some(bridge);
         self.log = Some(log);
         self.content = Some(content);
         self.attach();
@@ -416,9 +417,11 @@ impl INode for QuestJournal {
     }
 
     fn enter_tree(&mut self) {
-        // Back in the tree after leaving it: the listener is made again, the log stays.
+        // Back in the tree after leaving it, maybe under another actor: the log stays.
         if self.log.is_some() {
+            self.locate();
             self.attach();
+            self.wire_bag();
         }
     }
 

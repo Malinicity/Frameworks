@@ -270,6 +270,50 @@ fn a_listener_may_apply_again_while_hearing_a_notice() -> Outcome {
     Ok(())
 }
 
+/// The original files effects under the tags their requirements name and, for one tag that
+/// moved, reads the tag's own file before the files of the tags above it
+/// (`test_overlapping_requirement_buckets_keep_first_encounter_order`). What a mutation deferred
+/// is walked in the order of application instead.
+#[test]
+fn one_tag_that_moves_is_judged_nearest_name_first_and_deferred_ones_as_applied() -> Outcome {
+    let mut rig = rig()?;
+    let marked = rig.tags.marked;
+    let above = rig.world.table().find("State").ok_or(Fail::Missing)?;
+    let older = rig.hold(requiring(
+        infinite(Vec::new()),
+        any_of(above),
+        TagQuery::default(),
+    ))?;
+    let newer = rig.hold(requiring(
+        infinite(Vec::new()),
+        any_of(marked),
+        TagQuery::default(),
+    ))?;
+    let told = |rig: &Rig| -> Vec<EffectHandle> {
+        rig.heard
+            .0
+            .borrow()
+            .iter()
+            .filter_map(|notice| match notice {
+                Notice::InhibitionChanged { handle, .. } => Some(*handle),
+                _ => None,
+            })
+            .collect()
+    };
+    rig.heard.0.borrow_mut().clear();
+    rig.world.add_tag(rig.actor, marked);
+    assert_eq!(told(&rig), [newer, older]);
+    // The same tag granted by an effect is judged once the grant is complete.
+    rig.world.remove_tag(rig.actor, marked);
+    rig.heard.0.borrow_mut().clear();
+    let mut grant = infinite(Vec::new());
+    grant.components.push(Component::TargetTags(vec![marked]));
+    let grant = rig.hold(grant)?;
+    assert_eq!(told(&rig), [older, newer]);
+    assert!(rig.world.effect(grant).is_some());
+    Ok(())
+}
+
 #[test]
 fn cleanup_takes_everything_off() -> Outcome {
     let mut rig = rig()?;

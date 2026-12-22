@@ -1,4 +1,12 @@
-validate allocations=3 bytes=1304
-activate_accepted allocations=3 bytes=1304
-commit_with_receipt_kept allocations=8 bytes=3032
-activate_refused_for_balance allocations=3 bytes=1304
+validate_cold allocations=5 bytes=816
+can_activate_cold allocations=5 bytes=784
+activate_accepted_cold allocations=4 bytes=352
+commit_with_receipt_kept_cold allocations=8 bytes=4472
+activate_refused_for_balance_cold allocations=0 bytes=0
+commit_refused_for_balance_cold allocations=4 bytes=752
+validate_warm allocations=3 bytes=656
+can_activate_warm allocations=0 bytes=0
+activate_accepted_warm allocations=0 bytes=0
+commit_with_receipt_kept_warm allocations=5 bytes=1080
+activate_refused_for_balance_warm allocations=0 bytes=0
+commit_refused_for_balance_warm allocations=4 bytes=752

@@ -1,5 +1,5 @@
-//! What a project adds to the engine: the classes of its scripts and of its
-//! extensions, read by the engine when the author asks for it.
+//! What a project adds to the engine: the classes of its extensions, read by
+//! the engine when the author asks for it.
 
 use crate::studio::Studio;
 use crate::studio::build::project::Folder;
@@ -27,10 +27,10 @@ impl Reading {
     pub(super) const fn told(&self) -> &'static str {
         match self {
             Self::Alone => "Engine members",
-            Self::Never => "Engine members · sync to read the scripts of the project",
-            Self::Kept => "Engine members · scripts as they were last read",
-            Self::Fresh { .. } => "Engine members and scripts of the project",
-            Self::Failed(_) => "Engine members · the scripts could not be read",
+            Self::Never => "Engine members · sync to read the classes of the project",
+            Self::Kept => "Engine members · project classes as they were last read",
+            Self::Fresh { .. } => "Engine members and classes of the project",
+            Self::Failed(_) => "Engine members · the project classes could not be read",
         }
     }
 
@@ -75,7 +75,7 @@ pub(super) fn kept(root: &Path, project: Option<&Folder>, engine: Catalog) -> (C
     let Some(folder) = project else {
         return (engine, Reading::Alone);
     };
-    match builder::stored_scripts(root, folder.path()) {
+    match builder::stored_classes(root, folder.path()) {
         Some(own) => (engine.joined(&own), Reading::Kept),
         None => (engine, Reading::Never),
     }
@@ -96,7 +96,7 @@ pub(super) fn read(
         ours.names
             .extend(closed.flat_map(|(_, held)| classes(&held.symbols)));
         let place = (folder.path(), &*ours.names);
-        let found = builder::refresh_scripts(root, program, place, &engine, cancel);
+        let found = builder::refresh_classes(root, program, place, &engine, cancel);
         found.map_err(|error| error.to_string())
     });
     match found {
@@ -108,8 +108,8 @@ pub(super) fn read(
     }
 }
 
-/// `engine` with what the project in `folder` says its scripts declare now, or
-/// why it could not be asked. Nothing known from before stands in for it.
+/// `engine` with the classes the project in `folder` adds now, or why it could
+/// not be asked. Nothing known from before stands in for it.
 pub(in crate::studio) fn exact_project(
     root: &Path,
     program: &Path,
@@ -122,7 +122,7 @@ pub(in crate::studio) fn exact_project(
         None => builder::refresh(root, Some(program), cancel).map_err(|error| error.to_string())?,
     };
     let place = (folder.path(), ours);
-    let found = builder::refresh_scripts(root, Some(program), place, &known, cancel);
+    let found = builder::refresh_classes(root, Some(program), place, &known, cancel);
     let found = found.map_err(|error| error.to_string())?;
     Ok(known.joined(&found.catalog))
 }

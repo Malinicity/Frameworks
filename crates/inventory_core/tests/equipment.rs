@@ -9,7 +9,10 @@ use gas_core::identity::{AttributeId, EntityId};
 use gas_core::magnitudes::{Magnitude, Scalable, SetByCaller};
 use gas_core::tags::{Operator, TagDeclarations, TagId, TagQuery, TagQueryExpression, TagTable};
 use gas_core::values::RandomSource;
-use gas_core::world::{EntitySetup, Limits, World, WorldConfig};
+use gas_core::world::{
+    Ability, AbilityCx, AbilityDefinition, EntitySetup, Flow, GrantSource, Limits, World,
+    WorldConfig,
+};
 use inventory_core::equipment::{Consume, EquipError, Equipment, Kit, Kits};
 use inventory_core::{
     Catalog, CatalogBuilder, Grid, Inventory, ItemId, ItemProtoId, ItemPrototype, Mass, Rules,
@@ -29,6 +32,14 @@ struct Still;
 impl RandomSource for Still {
     fn randf(&mut self) -> f32 {
         0.0
+    }
+}
+
+struct Idle;
+
+impl Ability for Idle {
+    fn activate(&self, _: &mut AbilityCx<'_>) -> Flow {
+        Flow::Returned
     }
 }
 
@@ -565,6 +576,213 @@ fn a_record_that_does_not_fit_changes_nothing() {
         assert!(gear.restore_bag(world, inventory, kits, cut).is_err());
         let bag_only = inventory.to_bytes().ok()?;
         assert!(gear.restore_bag(world, inventory, kits, &bag_only).is_err());
+        Some(())
+    });
+}
+
+/// A record taken with the item still in the bag, loaded over the owner that wears it now, gives
+/// the item back to the bag and takes it off: there is never one in each place.
+#[test]
+fn a_record_from_before_it_was_worn_takes_it_off() {
+    check(|| {
+        let mut scene = scene(512)?;
+        let sword = give(&mut scene, SWORD)?;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        let saved = gear.save_bag(inventory).ok()?;
+        gear.equip(world, inventory, sword, SlotSet::of(&[hand(0)?]), kits)
+            .ok()?;
+        for _ in 0..2 {
+            gear.restore_bag(world, inventory, kits, &saved).ok()?;
+        }
+        assert_eq!(scene.inventory.count_of(SWORD), 1);
+        assert!(scene.gear.worn_in(hand(0)?).is_none());
+        assert_eq!(strength(&scene)?, 10.0);
+        assert_eq!(scene.world.tags(scene.owner)?.count(scene.shiny), 0);
+        assert!(scene.world.effects(scene.owner).is_empty());
+        Some(())
+    });
+}
+
+/// What is worn, by its slots and state, and what it brought: abilities by definition and source.
+#[derive(Debug, PartialEq)]
+struct Look {
+    worn: Vec<(u64, u32, i64)>,
+    bag: Vec<u8>,
+    strength: f64,
+    shiny: u32,
+    abilities: Vec<(usize, String)>,
+    effects: usize,
+}
+
+fn look(scene: &Scene) -> Option<Look> {
+    let mut worn = Vec::new();
+    for slot in 0..3 {
+        if let Some(held) = scene.gear.worn_in(hand(slot)?) {
+            let state = held.item.state.first().copied()?;
+            worn.push((held.slots.bits(), held.item.proto.0, state));
+        }
+    }
+    let abilities = scene
+        .world
+        .abilities(scene.owner)
+        .filter_map(|handle| scene.world.ability(handle))
+        .map(|held| {
+            let source = match held.source {
+                Some(GrantSource::Named(name)) => name.to_string(),
+                _ => String::new(),
+            };
+            (Rc::as_ptr(held.definition) as usize, source)
+        })
+        .collect();
+    Some(Look {
+        worn,
+        bag: scene.inventory.to_bytes().ok()?,
+        strength: strength(scene)?,
+        shiny: scene.world.tags(scene.owner)?.count(scene.shiny),
+        abilities,
+        effects: scene.world.effects(scene.owner).len(),
+    })
+}
+
+/// A two-handed item, an ability it brings and a bag with no room left survive the round trip,
+/// on the owner they came from and on a new one, as many times as the record is loaded.
+#[test]
+fn a_two_handed_item_and_its_ability_survive_a_full_bag() {
+    check(|| {
+        let ability = Rc::new(AbilityDefinition::new(Rc::new(|| {
+            Some(Box::new(Idle) as Box<dyn Ability>)
+        })));
+        let dress = |scene: &mut Scene| -> Option<()> {
+            let mut kit = scene.kits.get(GREATAXE)?.clone();
+            kit.abilities = vec![Rc::clone(&ability)];
+            scene.kits.set(GREATAXE, kit);
+            Some(())
+        };
+        let mut scene = scene(512)?;
+        dress(&mut scene)?;
+        let axe = give(&mut scene, GREATAXE)?;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        gear.equip(world, inventory, axe, both_hands()?, kits)
+            .ok()?;
+        // Potions until nothing more fits, so there is no cell for anything.
+        while let Some(offer) = scene.inventory.offer(POTION, 1) {
+            if scene.inventory.add_units(offer).is_err() {
+                break;
+            }
+        }
+        let saved = scene.gear.save_bag(&scene.inventory).ok()?;
+        let before = look(&scene)?;
+        assert_eq!(before.abilities.len(), 1);
+        for _ in 0..2 {
+            let Scene {
+                world,
+                inventory,
+                kits,
+                gear,
+                ..
+            } = &mut scene;
+            gear.restore_bag(world, inventory, kits, &saved).ok()?;
+            assert_eq!(look(&scene)?, before);
+        }
+        let mut fresh = self::scene(512)?;
+        dress(&mut fresh)?;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut fresh;
+        gear.restore_bag(world, inventory, kits, &saved).ok()?;
+        assert_eq!(look(&fresh)?, before);
+        assert!(fresh.gear.worn_in(hand(1)?).is_some());
+        Some(())
+    });
+}
+
+/// A record that needs the tag of an item it takes off is refused: the requirement is checked
+/// over what would be worn at the end, not over what is worn while it is put on.
+#[test]
+fn a_record_that_needs_what_it_takes_away_is_refused() {
+    check(|| {
+        let mut donor = scene(512)?;
+        let axe = give(&mut donor, GREATAXE)?;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut donor;
+        gear.equip(world, inventory, axe, both_hands()?, kits)
+            .ok()?;
+        let saved = gear.save_bag(inventory).ok()?;
+
+        // The only training this owner has comes from the amulet it wears.
+        let mut scene = scene(512)?;
+        let trained = scene.trained;
+        scene.world.remove_tag(scene.owner, trained);
+        let mut kit = scene.kits.get(AMULET)?.clone();
+        kit.tags = vec![trained];
+        scene.kits.set(AMULET, kit);
+        let amulet = give(&mut scene, AMULET)?;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        gear.equip(world, inventory, amulet, SlotSet::of(&[hand(2)?]), kits)
+            .ok()?;
+        let before = look(&scene)?;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        assert_eq!(
+            gear.restore_bag(world, inventory, kits, &saved),
+            Err(EquipError::RestoreConflict)
+        );
+        assert_eq!(look(&scene)?, before);
+        assert_eq!(scene.world.tags(scene.owner)?.count(trained), 1);
+        Some(())
+    });
+}
+
+/// An item kept as it was whose contribution is gone meanwhile is brought again, once.
+#[test]
+fn a_contribution_lost_meanwhile_is_brought_again_by_the_load() {
+    check(|| {
+        let mut scene = scene(512)?;
+        let saved = dressed(&mut scene)?;
+        let before = look(&scene)?;
+        let handle = scene.world.effects(scene.owner).last()?.handle()?;
+        scene.world.remove_effect(handle, None).ok()?;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        gear.restore_bag(world, inventory, kits, &saved).ok()?;
+        assert_eq!(look(&scene)?, before);
         Some(())
     });
 }

@@ -123,8 +123,8 @@ pub(super) struct Entity {
     pub stacks: Vec<(super::stack_index::StackKey, u16)>,
     /// The positions, in order, of the effects that make their holder immune to others.
     pub immunes: Vec<u16>,
-    /// The positions, in order, of the effects whose requirements name a tag.
-    pub needy: Vec<u16>,
+    /// The positions of the effects whose requirements name a tag, by the tag named.
+    pub needy: Vec<(TagId, u16)>,
     pub handles: Handles,
     /// Moves on every cleanup, so that work begun before one stops.
     pub epoch: u64,
@@ -187,6 +187,16 @@ impl Entity {
         self.effects
             .iter()
             .position(|active| active.handle() == Some(handle))
+    }
+
+    /// The same, looking first from `from` on and then before it.
+    pub fn position_from(&self, handle: EffectHandle, from: usize) -> Option<usize> {
+        let later = self.effects.iter().enumerate().skip(from);
+        let earlier = self.effects.iter().enumerate().take(from);
+        later
+            .chain(earlier)
+            .find(|(_, active)| active.handle() == Some(handle))
+            .map(|(at, _)| at)
     }
 
     pub fn effect(&self, handle: EffectHandle) -> Option<&ActiveEffect> {

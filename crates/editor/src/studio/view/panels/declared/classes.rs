@@ -16,7 +16,7 @@ use visual::graph::SymbolId;
 use visual::semantic::{CONSTRUCTION, Class, ClassSort, NativeSort, Scope, Symbols, unqualified};
 
 /// What inheriting from a class of the project is to the engine.
-const SEEN: &str = "Godot sees this class directly under the engine class both extend: `is` in GDScript and the Inspector do not relate it to its base. Visual code does.";
+const SEEN: &str = "Godot sees this class directly under the engine class both extend: the engine and its Inspector do not relate it to its base. Visual code does.";
 
 const STATED: &str = "Declares functions without a body. A class that has the interface gets one of each to write, and its objects go wherever the interface is asked for. A function joins it from its own Owner field.";
 
@@ -84,7 +84,8 @@ impl Studio {
             label: String::from(&*import.name),
         }));
         let natives = symbols.natives.iter();
-        let natives = natives.filter(|native| native.sort == NativeSort::Class);
+        let natives =
+            natives.filter(|held| held.sort == NativeSort::Class && !held.is_scripting());
         bases.extend(natives.map(|native| Choice {
             id: Some(native.id),
             label: String::from(&*native.name),

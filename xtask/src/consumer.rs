@@ -1,5 +1,6 @@
 use crate::native::{engine_check, prefer_console, target_dir, validate_output};
 use crate::process::{Runner, failure};
+use crate::sources;
 use std::env;
 use std::fs;
 use std::io;
@@ -53,18 +54,45 @@ fn write_preset(project: &Path, templates: &Path) -> io::Result<()> {
     fs::write(project.join("export_presets.cfg"), preset)
 }
 
-fn contains_library(path: &Path) -> io::Result<bool> {
-    for entry in fs::read_dir(path)? {
+fn libraries(folder: &Path, found: &mut Vec<PathBuf>) -> io::Result<()> {
+    for entry in fs::read_dir(folder)? {
         let entry = entry?;
         if entry.file_type()?.is_dir() {
-            if contains_library(&entry.path())? {
-                return Ok(true);
-            }
-        } else if entry.path().extension().is_some_and(|ext| ext == "dll") {
-            return Ok(true);
+            libraries(&entry.path(), found)?;
+        } else if entry
+            .path()
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("dll"))
+        {
+            found.push(entry.path());
         }
     }
-    Ok(false)
+    Ok(())
+}
+
+/// The export holds one library, the game's own that was built for its profile:
+/// no other one, and no adapter of the tools, is taken as proof.
+fn holds_only(export: &Path, built: &Path) -> io::Result<()> {
+    let mut found = Vec::new();
+    libraries(export, &mut found)?;
+    let same = match found.as_slice() {
+        [held] => held.file_name() == built.file_name() && fs::read(held)? == fs::read(built)?,
+        _ => false,
+    };
+    if same {
+        return Ok(());
+    }
+    let listed: Vec<_> = found.iter().map(|held| held.to_string_lossy()).collect();
+    Err(failure(
+        [
+            &export.to_string_lossy(),
+            ": the export must hold only ",
+            &built.to_string_lossy(),
+            ", it holds: ",
+            &listed.join(", "),
+        ]
+        .concat(),
+    ))
 }
 
 fn export_project(
@@ -74,7 +102,6 @@ fn export_project(
     templates: &Path,
     kind: &str,
     marker: &str,
-    native: bool,
 ) -> io::Result<()> {
     write_preset(project, templates)?;
     let project_path = godot_path(project)?;
@@ -104,11 +131,8 @@ fn export_project(
             ],
             &[],
         )?;
-        if contains_library(&output)? != native {
-            return Err(failure(
-                [&name, ": unexpected native library content"].concat(),
-            ));
-        }
+        let built = ["action_sample_", profile, ".dll"].concat();
+        holds_only(&output, &project.join("bin").join(built))?;
         let program = prefer_console(std::path::absolute(exe)?);
         let run_name = [&name, "-run"].concat();
         let log = runner.run_input(
@@ -180,13 +204,39 @@ fn verify_sample(runner: &mut Runner, engine: &Path, templates: &Path) -> io::Re
         project.join(".godot/extension_list.cfg"),
         "res://action_sample.gdextension\n",
     )?;
-    export_project(
-        runner,
-        engine,
-        &project,
-        templates,
-        "sample",
-        SAMPLE_PASS,
-        true,
-    )
+    export_project(runner, engine, &project, templates, "sample", SAMPLE_PASS)?;
+    // What was made from the sources: the project that was consumed and the games.
+    sources::check_folder(Path::new(ROOT))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::holds_only;
+    use std::fs;
+    use std::path::Path;
+
+    #[test]
+    fn only_the_library_that_was_built_is_proof_of_an_export() -> std::io::Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/xtask-export");
+        match fs::remove_dir_all(&root) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        let out = root.join("out");
+        fs::create_dir_all(&out)?;
+        let built = root.join("game_debug.dll");
+        fs::write(&built, "built")?;
+        assert!(holds_only(&out, &built).is_err(), "no library");
+        fs::write(out.join("other.dll"), "built")?;
+        assert!(holds_only(&out, &built).is_err(), "another name");
+        fs::remove_file(out.join("other.dll"))?;
+        fs::write(out.join("game_debug.dll"), "stale")?;
+        assert!(holds_only(&out, &built).is_err(), "other contents");
+        fs::write(out.join("game_debug.dll"), "built")?;
+        holds_only(&out, &built)?;
+        fs::write(out.join("frameworks_development.dll"), "tools")?;
+        assert!(holds_only(&out, &built).is_err(), "a library besides");
+        Ok(())
+    }
 }

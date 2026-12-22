@@ -150,18 +150,22 @@ fn with_abilities(effect: &str) -> Symbols {
             ("CooldownTag", text("")),
             ("Cue", text("")),
         ],
-        &[(
-            "Strike",
-            vec![
-                ("Effect", text(effect)),
-                ("Target", Literal::Integer(1)),
-                ("Cost", text("Mana")),
-                ("CostAmount", seconds(20.0)),
-                ("Cooldown", seconds(2.0)),
-                ("CooldownTag", text("Event.Strike")),
-                ("Cue", text("Event.Strike, State.Poisoned")),
-            ],
-        )],
+        &[
+            (
+                "Strike",
+                vec![
+                    ("Effect", text(effect)),
+                    ("Target", Literal::Integer(1)),
+                    ("Cost", text("Mana")),
+                    ("CostAmount", seconds(20.0)),
+                    ("Cooldown", seconds(2.0)),
+                    ("CooldownTag", text("Event.Strike")),
+                    ("Cue", text("Event.Strike, State.Poisoned")),
+                ],
+            ),
+            // On its owner, free: what an ability is when its row says nothing else.
+            ("Mend", vec![("Effect", text("Damage"))]),
+        ],
     );
     symbols
 }
@@ -191,4 +195,14 @@ fn an_ability_that_applies_nothing_known_is_refused() {
         compiler::content(&with_abilities("Nowhere")),
         Err(why) if why.contains("effect")
     ));
+}
+
+/// The `gas_core` tests compile and run this file: it is what the compiler writes, to the byte.
+#[test]
+fn what_the_runtime_tests_run_is_what_is_written() -> Result<(), Box<dyn std::error::Error>> {
+    assert_eq!(
+        written(&with_abilities("Damage"))?,
+        include_str!("golden/strike.rs")
+    );
+    Ok(())
 }

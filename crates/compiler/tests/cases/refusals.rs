@@ -681,6 +681,53 @@ fn a_class_written_in_a_script_is_refused_at_the_node_that_uses_it() -> Outcome 
     Ok(())
 }
 
+/// A document taken before the engine's scripting classes were withdrawn, with nothing but a
+/// variable typed `name`, whose engine classes above are `lineage`.
+fn typed(name: &str, lineage: &[&str]) -> Made<(Fixture, visual::graph::SymbolId)> {
+    use visual::catalog::{Availability, Catalog, Owner};
+    use visual::semantic::{Holding, NativeSort};
+    let owner = Owner {
+        name: name.into(),
+        sort: NativeSort::Class,
+        holding: Holding::Counted,
+        lineage: lineage.iter().map(|held| Box::from(*held)).collect(),
+        required: Vec::new(),
+        creatable: true,
+        availability: Availability::Available,
+        help: "".into(),
+        members: Vec::new(),
+    };
+    let catalog = Catalog::new("4.8", Vec::from([owner]), Vec::new());
+    let catalog = catalog.ok_or("the catalog is not well formed")?;
+    let mut fixture = Fixture::new(78)?;
+    let offer = catalog.offer_class(name).ok_or("it cannot be used")?;
+    let class = fixture.declare(&Refactor::Take(Box::new(offer)))?;
+    let work = fixture.function("work", Vec::new(), Vec::new())?;
+    fixture.variable(work.id, "held", DataType::Object(class))?;
+    Ok((fixture, class))
+}
+
+#[test]
+fn a_document_that_only_takes_a_scripting_class_is_refused_at_its_declaration() -> Outcome {
+    let resource = ["Resource", "RefCounted", "Object"];
+    for (name, lineage) in [
+        ("Script", &resource[..]),
+        ("GDScript", &["Script", "Resource", "RefCounted", "Object"][..]),
+        ("Expression", &["RefCounted", "Object"][..]),
+    ] {
+        let (fixture, class) = typed(name, lineage)?;
+        let (id, origin) = refused(&fixture)?;
+        assert_eq!(id, "FC0034", "{name}");
+        let at = Origin::declaration(fixture.authoring.id(), class);
+        assert_eq!(origin, Some(at), "{name}");
+    }
+    // Another class of the engine is taken as before.
+    let (fixture, _) = typed("Curve", &resource)?;
+    let input = Input::capture(&fixture.authoring, |_| None)?;
+    assert!(compile(&input).is_ok());
+    Ok(())
+}
+
 /// A class of a native library of the project is described like a script, with no file.
 #[test]
 fn a_class_of_an_extension_of_the_project_is_not_taken_for_a_script() -> Outcome {

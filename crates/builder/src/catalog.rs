@@ -14,7 +14,7 @@ mod project;
 mod types;
 
 pub use extensions::libraries;
-pub use project::{Scripts, refresh_scripts, stored_scripts};
+pub use project::{ProjectClasses, refresh_classes, stored_classes};
 
 use crate::environment::{Engine, Private, last_words};
 use crate::json;

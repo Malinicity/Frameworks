@@ -2,7 +2,7 @@
 //! target's tags remove.
 
 use super::publish::Receipts;
-use super::{CuePhase, Notice, World};
+use super::{CuePhase, Notice, World, lend};
 use crate::effects::{ActiveEffect, CueKind, PeriodInhibition, RemovalReason, WriteMode};
 use crate::identity::{EffectHandle, EntityId};
 use crate::tags::{TagChange, TagId};
@@ -32,32 +32,50 @@ impl World {
 
     /// The effects the collected changes are about.
     fn waiting_for_judgement(&mut self, entity: EntityId) -> Vec<EffectHandle> {
-        let mut list = self.handle_list();
         let Some(held) = self.entity(entity) else {
-            return list;
+            return self.handle_list();
         };
-        let state = &held.reevaluation;
-        let mentions = |active: &ActiveEffect| {
-            state.tags.iter().any(|tag| {
-                active
-                    .spec()
-                    .definition
-                    .requirement_mentions_any(*tag, &self.table)
-            })
-        };
-        if state.all {
+        if !held.reevaluation.all {
+            return self.dependents(entity, None);
+        }
+        let mut list = self.handle_list();
+        if let Some(held) = self.entity(entity) {
             list.extend(held.effects.iter().filter_map(ActiveEffect::handle));
-        } else {
-            let needy = held
-                .needy
-                .iter()
-                .filter_map(|at| held.effects.get(usize::from(*at)));
+        }
+        list
+    }
+
+    /// The effects whose requirements name `changed`, nearest name first, or else one of the
+    /// collected changes, in the order of application.
+    fn dependents(&mut self, entity: EntityId, changed: Option<TagId>) -> Vec<EffectHandle> {
+        let mut list = self.handle_list();
+        let mut positions = lend(&mut self.scratch.positions);
+        if let Some(held) = self.entity(entity) {
+            let tags = match &changed {
+                Some(tag) => std::slice::from_ref(tag),
+                None => &held.reevaluation.tags,
+            };
+            match changed {
+                Some(tag) => held.requirement_candidates_of(tag, &self.table, &mut positions),
+                None => held.requirement_candidates(tags, &self.table, &mut positions),
+            }
+            let mentions = |active: &&ActiveEffect| {
+                tags.iter().any(|tag| {
+                    active
+                        .spec()
+                        .definition
+                        .requirement_mentions_any(*tag, &self.table)
+                })
+            };
             list.extend(
-                needy
-                    .filter(|active| mentions(active))
+                positions
+                    .iter()
+                    .filter_map(|at| held.effects.get(usize::from(*at)))
+                    .filter(mentions)
                     .filter_map(ActiveEffect::handle),
             );
         }
+        self.scratch.positions.push(positions);
         list
     }
 
@@ -70,23 +88,7 @@ impl World {
             held.reevaluation.tags.push(tag);
             return;
         }
-        let mut list = self.handle_list();
-        if let Some(held) = self.entity(entity) {
-            let needy = held
-                .needy
-                .iter()
-                .filter_map(|at| held.effects.get(usize::from(*at)));
-            list.extend(
-                needy
-                    .filter(|active| {
-                        active
-                            .spec()
-                            .definition
-                            .requirement_mentions_any(tag, &self.table)
-                    })
-                    .filter_map(ActiveEffect::handle),
-            );
-        }
+        let list = self.dependents(entity, Some(tag));
         self.reevaluate(entity, list);
     }
 
@@ -115,11 +117,22 @@ impl World {
         for _ in 0..MAX_REEVALUATION_PASSES {
             self.forget_what_moved(entity);
             changed.clear();
+            // The handles come in list order, so each is looked for from where the last one was:
+            // a pass reads the list once instead of once per effect.
+            let mut near = 0;
             for index in 0..over.len() {
                 let Some(handle) = over.get(index).copied() else {
                     break;
                 };
-                if self.remove_if_due(entity, handle) || self.apply_ongoing(entity, handle) {
+                let found = self
+                    .entity(entity)
+                    .and_then(|held| held.position_from(handle, near));
+                let Some(at) = found else {
+                    continue;
+                };
+                let removed = self.remove_if_due(entity, handle, at);
+                near = if removed { at } else { at + 1 };
+                if removed || self.apply_ongoing(entity, handle, at) {
                     changed.push(handle);
                 }
             }
@@ -130,6 +143,7 @@ impl World {
                 converged = true;
                 break;
             }
+            // Only the first pass is narrowed: one that follows a transition walks everything.
             over.clear();
             if let Some(held) = self.entity(entity) {
                 over.extend(held.effects.iter().filter_map(ActiveEffect::handle));
@@ -156,9 +170,10 @@ impl World {
         self.end_mutation(entity);
     }
 
-    fn remove_if_due(&mut self, entity: EntityId, handle: EffectHandle) -> bool {
+    /// `at` is where the effect of `handle` stands now.
+    fn remove_if_due(&mut self, entity: EntityId, handle: EffectHandle, at: usize) -> bool {
         let due = self.entity(entity).is_some_and(|held| {
-            held.effect(handle).is_some_and(|active| {
+            held.effects.get(at).is_some_and(|active| {
                 active
                     .spec()
                     .definition
@@ -182,8 +197,9 @@ impl World {
         }
     }
 
-    fn apply_ongoing(&mut self, entity: EntityId, handle: EffectHandle) -> bool {
-        let Some(active) = self.effect(handle) else {
+    fn apply_ongoing(&mut self, entity: EntityId, handle: EffectHandle, at: usize) -> bool {
+        let found = self.entity(entity).and_then(|held| held.effects.get(at));
+        let Some(active) = found else {
             return false;
         };
         let holds = self.ongoing_holds(entity, active);

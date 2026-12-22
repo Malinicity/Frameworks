@@ -234,14 +234,3 @@ pub fn gstring(text: &'static str) -> GString {
 pub fn forget_words() {
     WORDS.with_borrow_mut(|held| *held = Words::default());
 }
-
-/// The instance, where a script of it has a function of its own by this name.
-/// The engine counts one a class only offers to scripts as absent.
-pub fn scripted(this: &impl Reference, name: &str, site: u32) -> Outcome<Option<Gd<Object>>> {
-    let object = resolve::<Object>(this, site)?;
-    Ok(if object.has_method(name) {
-        Some(object)
-    } else {
-        None
-    })
-}

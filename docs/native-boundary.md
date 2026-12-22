@@ -1,6 +1,6 @@
 # Native boundary
 
-This is the record of the experiments that established the boundary with Godot. The GDScript emission, the generated-only exports and the GDScript breakpoint described below (retired code, kept as history) are evidence about that boundary only. They are not a compiler backend or a compilation target: the AOT compiler emits Rust and nothing else (canon 1.1).
+This is the record of the experiments that established the boundary with Godot. The GDScript emission, the generated-only exports, the GDScript breakpoint, the dispatch to script callbacks and the editor plugin class described below (retired code, kept as history) are evidence about that boundary only. None of them describes current behavior or an allowed authoring route. They are not a compiler backend or a compilation target: the AOT compiler emits Rust and nothing else (canon 1.1).
 
 The source oracle is [GAS_Engine 89d829527a036e6b4610966087f993c6e98172b6](https://github.com/Malinicity/Godot_GAS_Engine/tree/89d829527a036e6b4610966087f993c6e98172b6), addon tree e66601a3dd13114a1e38df31a0b09a1f830f66b8. Its [successful CI](https://github.com/Malinicity/Godot_GAS_Engine/actions/runs/49245399652) reports 114,844 assertions. Current source main has the identical addon tree but its latest full verification rejects legitimate repository URLs as old identity names; do not change the oracle or treat this failure as success.
 

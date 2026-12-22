@@ -6,7 +6,7 @@ use super::scenes::{Asset, Held, SceneNode};
 use super::text::{Text, unquoted};
 use crate::paths;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The largest record that is read.
@@ -44,6 +44,86 @@ pub fn imported(root: &Path, cancel: &AtomicBool) -> io::Result<Vec<Asset>> {
         }
     }
     Ok(found)
+}
+
+/// A record whose invalid mark was taken off for one import.
+struct Unmarked {
+    record: PathBuf,
+    marked: Vec<u8>,
+    without: Vec<u8>,
+}
+
+/// The records Godot is asked to try again.
+pub(super) struct Retried(Vec<Unmarked>);
+
+impl Retried {
+    /// Put the mark back in each record Godot did not write again, so that a
+    /// file it never tried is not taken for imported.
+    pub(super) fn restore(self, scratch: &Path) -> io::Result<()> {
+        for held in self.0 {
+            if paths::read(&held.record, LARGEST)?.as_deref() == Some(held.without.as_slice()) {
+                paths::replace(
+                    &held.record,
+                    scratch,
+                    Some(&held.without),
+                    Some(&held.marked),
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `record` without the line that marks it invalid, when it has one.
+fn without_mark(record: &str) -> Option<String> {
+    let mut in_remap = false;
+    let mut marked = false;
+    let mut kept = String::with_capacity(record.len());
+    for line in record.split_inclusive('\n') {
+        let said = line.trim();
+        if said.starts_with('[') {
+            in_remap = said == "[remap]";
+        }
+        if in_remap && said == "valid=false" {
+            marked = true;
+        } else {
+            kept.push_str(line);
+        }
+    }
+    marked.then_some(kept)
+}
+
+/// Godot never tries again a file it recorded as invalid, even once the file is
+/// repaired: without the mark it does, and writes it anew when it still fails.
+/// A record that cannot be read is left for [`invalid_import`] to report.
+pub(super) fn retry_invalid(
+    root: &Path,
+    scratch: &Path,
+    cancel: &AtomicBool,
+) -> io::Result<Retried> {
+    let mut retried = Retried(Vec::new());
+    for record in project_files(root, &["import"], cancel)? {
+        if cancel.load(Ordering::Acquire) {
+            break;
+        }
+        if !record.with_extension("").try_exists()? {
+            continue;
+        }
+        let Some(marked) = paths::read(&record, LARGEST)? else {
+            continue;
+        };
+        let Some(without) = std::str::from_utf8(&marked).ok().and_then(without_mark) else {
+            continue;
+        };
+        let without = without.into_bytes();
+        paths::replace(&record, scratch, Some(&marked), Some(&without))?;
+        retried.0.push(Unmarked {
+            record,
+            marked,
+            without,
+        });
+    }
+    Ok(retried)
 }
 
 /// The first file whose import Godot recorded as invalid, if any: Godot ends

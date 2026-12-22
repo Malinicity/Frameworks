@@ -276,7 +276,7 @@ impl Studio {
             kinds.push((labelled("On ", &signal.name), Kind::Handler(signal.id)));
             listening(signal.id, &signal.name, &mut kinds);
         }
-        for native in &symbols.natives {
+        for native in symbols.natives.iter().filter(|held| !held.is_scripting()) {
             for member in &native.members {
                 let mut path = labelled(&native.name, ".");
                 path.push_str(&member.name);

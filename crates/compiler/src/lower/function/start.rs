@@ -155,27 +155,14 @@ impl Builder<'_, '_> {
             }
             begin = built(&mut blocks, (begin, Atom::Local(*this)), site)?;
         }
-        let scripted = plain && self.family.is_scripted(id);
         let remote = owner.filter(|_| plain);
         let remote = remote.and_then(|class| self.family.remote(class, id));
-        let carried = params.iter().skip(1);
-        let mut carried = carried.filter_map(|held: &crate::ir::LocalId| {
-            let at = usize::try_from(held.0).ok()?;
-            self.locals.get(at).map(|local| &local.ty)
-        });
-        let carries = carried.all(crate::emit::crosses) && results.iter().all(crate::emit::crosses);
-        if scripted && (!carries || results.len() > 1) {
-            let origin = Origin::declaration(self.doc.authoring.id(), self.declared.id);
-            let why = Reason::Unsupported(Unsupported::ScriptedValue);
-            return Err(Refusal::at(why, origin));
-        }
         let function = Function {
             id,
             variant,
             owner,
             from: self.declared.owner.map(|class| self.doc.qual(class)),
             replaced,
-            scripted,
             remote,
             hook,
             name: String::from(name),

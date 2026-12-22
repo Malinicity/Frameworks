@@ -286,7 +286,7 @@ impl AbilitySystemComponent {
         value
     }
 
-    /// Runs `work` on the first grant made from the named ability.
+    /// Runs `work` on the grant of the named ability, when there is exactly one.
     fn with_ability(
         &self,
         name: &StringName,

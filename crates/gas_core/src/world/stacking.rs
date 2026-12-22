@@ -33,7 +33,7 @@ impl World {
             spec.period > 0.0,
             source,
         );
-        held.effects.get(held.stack_at(key)?)?.handle
+        held.effects.get(held.stack_candidates(key).next()?)?.handle
     }
 
     pub(super) fn reapply(

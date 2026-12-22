@@ -185,9 +185,7 @@ impl World {
             granted: &granted,
             ..subject
         };
-        held.immunes
-            .iter()
-            .filter_map(|at| held.effects.get(usize::from(*at)))
+        held.immunity_candidates()
             .filter(|active| !active.inhibited())
             .any(|active| {
                 active

@@ -245,7 +245,7 @@ pub enum Refactor {
         id: SymbolId,
         receiver: crate::semantic::Receiver,
     },
-    /// Declare whether a script may put its own function in its place.
+    /// Turn off the mark that left a function open to scripts.
     SetDispatch {
         id: SymbolId,
         dispatch: crate::semantic::Dispatch,

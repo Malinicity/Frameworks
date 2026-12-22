@@ -41,10 +41,11 @@ pub struct Offer {
 }
 
 impl Catalog {
-    /// The class `name` alone.
+    /// The class `name` alone, when documents may name it.
     pub fn offer_class(&self, name: &str) -> Option<Offer> {
         let owner = self.owner(name)?;
-        self.is_class(name).then(|| Offer {
+        let listed = !matches!(owner.availability, Availability::Unavailable(_));
+        (listed && self.is_class(name)).then(|| Offer {
             owner: Card::of(owner),
             member: None,
             classes: Vec::new(),

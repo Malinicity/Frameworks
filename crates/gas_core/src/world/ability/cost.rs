@@ -122,11 +122,18 @@ fn price(authored: f64, reference: f64, fractional: bool) -> Result<f64, CostSta
     Ok(amount.max(0.0))
 }
 
-/// One instant modifier per attribute that has something to pay.
-fn charge(
+/// An instant effect with nothing to take yet.
+fn empty_charge() -> Rc<EffectDefinition> {
+    Rc::new(EffectDefinition::new(DurationPolicy::Instant))
+}
+
+/// Write into `charge` one instant modifier per attribute that has something to pay, keeping the
+/// room it had; `totals` is only room to add up in. False when there is nothing to take.
+fn fill_charge(
     entries: &[CostEntry],
     totals: &mut Vec<(AttributeId, f64)>,
-) -> Option<Rc<EffectDefinition>> {
+    charge: &mut Rc<EffectDefinition>,
+) -> bool {
     totals.clear();
     for entry in entries {
         match totals.iter_mut().find(|total| total.0 == entry.target) {
@@ -134,28 +141,32 @@ fn charge(
             None => totals.push((entry.target, entry.amount)),
         }
     }
-    let modifiers: Vec<Modifier> = totals
-        .iter()
-        .copied()
-        .filter(|total| total.1 > 0.0)
-        .map(|(attribute, total)| Modifier {
-            attribute: AttributeRef {
-                set: None,
-                attribute,
-            },
-            operation: ModifierOp::Add,
-            magnitude: Magnitude::Scalable(Scalable::flat(-total)),
-            channel: 0,
-            source_requirements: TagQuery::default(),
-            target_requirements: TagQuery::default(),
-        })
-        .collect();
-    if modifiers.is_empty() {
-        return None;
-    }
-    let mut effect = EffectDefinition::new(DurationPolicy::Instant);
-    effect.modifiers = modifiers;
-    Some(Rc::new(effect))
+    // One who still holds this effect keeps what it said; the writing goes to a new one.
+    let effect = Rc::make_mut(charge);
+    effect.modifiers.clear();
+    // Exactly as much room as there are terms, so that a receipt kept is no larger than that.
+    let paying = totals.iter().filter(|total| total.1 > 0.0).count();
+    effect.modifiers.reserve_exact(paying);
+    effect
+        .modifiers
+        .extend(
+            totals
+                .iter()
+                .copied()
+                .filter(|total| total.1 > 0.0)
+                .map(|(attribute, total)| Modifier {
+                    attribute: AttributeRef {
+                        set: None,
+                        attribute,
+                    },
+                    operation: ModifierOp::Add,
+                    magnitude: Magnitude::Scalable(Scalable::flat(-total)),
+                    channel: 0,
+                    source_requirements: TagQuery::default(),
+                    target_requirements: TagQuery::default(),
+                }),
+        );
+    !effect.modifiers.is_empty()
 }
 
 /// Nothing an observer would see.
@@ -199,12 +210,14 @@ pub(crate) fn is_legal_cooldown(effect: &EffectDefinition) -> bool {
 }
 
 impl World {
-    /// Price `costs` for `entity`, taking nothing.
+    /// Price `costs` for `entity`, taking nothing. `reuse` is the room of a resolution nobody
+    /// has seen, which this one replaces.
     pub(crate) fn resolve_costs(
         &mut self,
         entity: EntityId,
         costs: &[Cost],
         level: f64,
+        reuse: Option<ResolvedCost>,
     ) -> ResolvedCost {
         if !level.is_finite() || self.entity(entity).is_none() {
             return ResolvedCost::refused(CostStatus::InvalidDefinition);
@@ -212,27 +225,87 @@ impl World {
         if self.debug.ignore_costs {
             return ResolvedCost::free();
         }
-        let mut entries = Vec::with_capacity(costs.len());
-        for cost in costs {
-            match self.resolve_one(entity, cost, level) {
-                Ok(entry) => entries.push(entry),
-                Err(status) => return ResolvedCost::refused(status),
-            }
-        }
-        let mut totals = crate::world::lend(&mut self.scratch.totals);
-        let charge = charge(&entries, &mut totals);
-        self.scratch.totals.push(totals);
-        let mut resolved = ResolvedCost {
-            status: CostStatus::Ok,
-            entries,
-            charge,
+        let (mut entries, spare) = match reuse {
+            Some(held) => (held.entries, held.charge),
+            None => (Vec::new(), None),
         };
-        if let Some(charge) = &resolved.charge
-            && !self.can_afford(entity, charge)
-        {
-            resolved.status = CostStatus::Insufficient;
+        if let Err(status) = self.price_costs(entity, costs, level, &mut entries) {
+            return ResolvedCost::refused(status);
         }
-        resolved
+        let mut charge = match spare {
+            Some(spare) => spare,
+            None => empty_charge(),
+        };
+        let (status, takes) = self.weigh(entity, &entries, &mut charge);
+        ResolvedCost {
+            status,
+            entries,
+            charge: takes.then_some(charge),
+        }
+    }
+
+    /// Whether `costs` can be paid now, for a caller that keeps nothing of the price: the same
+    /// pricing and the same judgement, in storage the world lends.
+    pub(crate) fn cost_status(
+        &mut self,
+        entity: EntityId,
+        costs: &[Cost],
+        level: f64,
+    ) -> CostStatus {
+        if !level.is_finite() || self.entity(entity).is_none() {
+            return CostStatus::InvalidDefinition;
+        }
+        if self.debug.ignore_costs {
+            return CostStatus::Ok;
+        }
+        let mut entries = crate::world::lend(&mut self.scratch.entries);
+        let status = match self.price_costs(entity, costs, level, &mut entries) {
+            Err(status) => status,
+            Ok(()) => {
+                let mut charge = match self.scratch.probes.pop() {
+                    Some(spare) => spare,
+                    None => empty_charge(),
+                };
+                let (status, _) = self.weigh(entity, &entries, &mut charge);
+                self.scratch.probes.push(charge);
+                status
+            }
+        };
+        self.scratch.entries.push(entries);
+        status
+    }
+
+    /// Every term priced, into `entries`, in the order the costs are authored.
+    fn price_costs(
+        &self,
+        entity: EntityId,
+        costs: &[Cost],
+        level: f64,
+        entries: &mut Vec<CostEntry>,
+    ) -> Result<(), CostStatus> {
+        entries.clear();
+        entries.reserve_exact(costs.len());
+        for cost in costs {
+            entries.push(self.resolve_one(entity, cost, level)?);
+        }
+        Ok(())
+    }
+
+    /// Put what the entries add up to into `charge` and judge whether it fits. The flag says
+    /// whether there is anything to take.
+    fn weigh(
+        &mut self,
+        entity: EntityId,
+        entries: &[CostEntry],
+        charge: &mut Rc<EffectDefinition>,
+    ) -> (CostStatus, bool) {
+        let mut totals = crate::world::lend(&mut self.scratch.totals);
+        let takes = fill_charge(entries, &mut totals, charge);
+        self.scratch.totals.push(totals);
+        if takes && !self.can_afford(entity, charge) {
+            return (CostStatus::Insufficient, takes);
+        }
+        (CostStatus::Ok, takes)
     }
 
     fn resolve_one(

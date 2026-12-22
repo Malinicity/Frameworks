@@ -44,6 +44,35 @@ pub enum NativeSort {
     },
 }
 
+/// Whether `name` is a class of the engine that loads, edits or runs code of a
+/// scripting language.
+pub fn is_scripting_class(name: &str) -> bool {
+    matches!(
+        name,
+        "Script"
+            | "ScriptExtension"
+            | "ScriptLanguage"
+            | "ScriptLanguageExtension"
+            | "ScriptCreateDialog"
+            | "ScriptEditor"
+            | "ScriptEditorBase"
+            | "EditorScript"
+            | "EditorScriptPicker"
+            | "CSharpScript"
+            | "Expression"
+    ) || name.starts_with("GDScript")
+}
+
+/// The one criterion of what is of a scripting language: a class written in a
+/// script (one with a file), or an engine class that is one of the above or
+/// inherits from one. Nothing new offers it and what relies on it is not
+/// compiled; a document that holds it keeps it.
+pub fn is_scripting<S: AsRef<str>>(sort: &NativeSort, name: &str, lineage: &[S]) -> bool {
+    matches!(sort, NativeSort::Script { path, .. } if !path.is_empty())
+        || is_scripting_class(name)
+        || lineage.iter().any(|held| is_scripting_class(held.as_ref()))
+}
+
 /// A function the engine does not supply: a class that extends the one that
 /// states it must have its own.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -102,8 +131,8 @@ pub enum Dispatch {
     /// The classes of the project that extend its own.
     #[default]
     Project,
-    /// Those, and a script attached to the instance, under the name with `_`
-    /// before it.
+    /// Retired: those and a script of the instance. Only read from a document
+    /// saved with it, and refused when compiled.
     Scripts,
 }
 
@@ -236,6 +265,11 @@ impl Passing {
 impl Native {
     pub fn member(&self, id: SymbolId) -> Option<&NativeMember> {
         self.members.iter().find(|member| member.id == id)
+    }
+
+    /// Whether it is of a scripting language (see [`is_scripting`]).
+    pub fn is_scripting(&self) -> bool {
+        is_scripting(&self.sort, &self.name, &self.lineage)
     }
 
     /// Its own name and those of the classes it inherits from, nearest first.

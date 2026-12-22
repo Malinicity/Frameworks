@@ -9,3 +9,5 @@
 [node name="Sandbox" type="FrameworksSandbox" parent="."]
 
 [node name="Preview" type="FrameworksPreview" parent="."]
+
+[node name="Bridge" type="FrameworksBridge" parent="."]

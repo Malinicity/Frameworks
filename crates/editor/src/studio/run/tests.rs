@@ -68,12 +68,48 @@ fn emptied(name: &str) -> std::io::Result<PathBuf> {
     Ok(dir)
 }
 
+const DOT: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"><rect width=\"4\" height=\"4\"/></svg>\n";
+
+/// A project whose main scene shows `dot.svg`.
+const PICTURED: [(&str, &str); 3] = [
+    (
+        "project.godot",
+        "[application]\nrun/main_scene=\"res://main.tscn\"\n",
+    ),
+    (
+        "main.tscn",
+        "[gd_scene format=3]\n\n[ext_resource type=\"Texture2D\" path=\"res://dot.svg\" id=\"1\"]\n\n[node name=\"Main\" type=\"Sprite2D\"]\ntexture = ExtResource(\"1\")\n",
+    ),
+    ("dot.svg", DOT),
+];
+
+fn logged(program: &str, arguments: &[&str], log: &Path) -> Launch {
+    Launch {
+        log: log.to_path_buf(),
+        ..launch(program, arguments)
+    }
+}
+
 /// Run the project as Run does: imported first when the builder says so.
 fn played(engine: &str, project: &Path) -> Result<Option<Event>, Box<dyn std::error::Error>> {
+    let log = std::env::temp_dir().join("frameworks-run-played.log");
+    played_to(engine, project, &log)
+}
+
+/// As [`played`], with what the game says written to `log`.
+fn played_to(
+    engine: &str,
+    project: &Path,
+    log: &Path,
+) -> Result<Option<Event>, Box<dyn std::error::Error>> {
     let path = project.to_str().ok_or("the folder has no name")?;
     let import = builder::never_imported(project).then(|| project.to_path_buf());
     let handle = Handle::start(
-        launch(engine, &["--headless", "--path", path, "--quit-after", "3"]),
+        logged(
+            engine,
+            &["--headless", "--path", path, "--quit-after", "3"],
+            log,
+        ),
         Vec::new(),
         Arc::<Sites>::default(),
         None,
@@ -89,20 +125,6 @@ fn played(engine: &str, project: &Path) -> Result<Option<Event>, Box<dyn std::er
 #[test]
 fn a_project_never_imported_is_imported_before_its_game_starts() -> Outcome {
     let engine = std::env::var("GDRUST_GODOT_BIN")?;
-    let files = [
-        (
-            "project.godot",
-            "[application]\nrun/main_scene=\"res://main.tscn\"\n",
-        ),
-        (
-            "main.tscn",
-            "[gd_scene format=3]\n\n[ext_resource type=\"Texture2D\" path=\"res://dot.svg\" id=\"1\"]\n\n[node name=\"Main\" type=\"Sprite2D\"]\ntexture = ExtResource(\"1\")\n",
-        ),
-        (
-            "dot.svg",
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"><rect width=\"4\" height=\"4\"/></svg>\n",
-        ),
-    ];
     for partial in [false, true] {
         let name = if partial {
             "frameworks-run-partial"
@@ -110,7 +132,7 @@ fn a_project_never_imported_is_imported_before_its_game_starts() -> Outcome {
             "frameworks-run-unimported"
         };
         let project = emptied(name)?;
-        for (name, text) in files {
+        for (name, text) in PICTURED {
             std::fs::write(project.join(name), text)?;
         }
         if partial {
@@ -159,6 +181,107 @@ fn a_project_that_cannot_be_imported_is_reported_and_its_game_does_not_start() -
     );
     assert!(builder::never_imported(&project));
     std::fs::remove_dir_all(&project)?;
+    Ok(())
+}
+
+/// Godot ends well after losing a file: the game waits until the file is good.
+#[test]
+fn a_broken_picture_stops_every_run_until_it_is_repaired() -> Outcome {
+    let engine = std::env::var("GDRUST_GODOT_BIN")?;
+    let project = emptied("frameworks-run-broken-svg")?;
+    for (name, text) in PICTURED {
+        std::fs::write(project.join(name), text)?;
+    }
+    std::fs::write(project.join("dot.svg"), "not an svg")?;
+    let log = project.join("game.log");
+    // The first run and a second one with nothing changed.
+    for turn in 0..2 {
+        let event = played_to(&engine, &project, &log)?;
+        assert!(
+            matches!(&event, Some(Event::Failed(why)) if why.starts_with("Godot could not import")),
+            "turn {turn}: {event:?}"
+        );
+        assert!(builder::never_imported(&project), "turn {turn}");
+        assert!(!log.exists(), "turn {turn}: the game was started");
+    }
+    std::fs::write(project.join("dot.svg"), DOT)?;
+    let event = played_to(&engine, &project, &log)?;
+    assert!(
+        matches!(
+            event,
+            Some(Event::Stopped {
+                stop: Stop::Exited(0),
+                ..
+            })
+        ),
+        "{event:?}"
+    );
+    assert!(!builder::never_imported(&project));
+    let said = std::fs::read_to_string(&log)?;
+    assert!(!said.contains("ERROR:"), "{said}");
+    // The control: with the imported picture gone the same game says it did not load.
+    std::fs::remove_dir_all(project.join(".godot/imported"))?;
+    let handle = Handle::start(
+        logged(
+            &engine,
+            &[
+                "--headless",
+                "--path",
+                project.to_str().ok_or("the folder has no name")?,
+                "--quit-after",
+                "3",
+            ],
+            &log,
+        ),
+        Vec::new(),
+        Arc::<Sites>::default(),
+        None,
+        None,
+        None,
+        None,
+    )?;
+    answer(&handle, Command::Resume);
+    let said = std::fs::read_to_string(&log)?;
+    assert!(said.contains("ERROR:"), "{said}");
+    std::fs::remove_dir_all(&project)?;
+    Ok(())
+}
+
+/// Each negative costs the processes of the import and never one of the game.
+#[cfg(windows)]
+#[test]
+fn a_refused_import_asks_the_engine_and_never_starts_the_game() -> Outcome {
+    let cases = [
+        (
+            "lost",
+            "echo ERROR: Failed to import dot.svg 1>&2\r\nexit /b 0\r\n",
+            1,
+        ),
+        ("crashed", "exit /b 1\r\n", 2),
+    ];
+    for (name, end, processes) in cases {
+        let project = emptied(&["frameworks-run-counted-", name].concat())?;
+        let engine = project.join("engine.cmd");
+        std::fs::write(
+            &engine,
+            ["@echo off\r\n>> \"%~3\\tries\" echo %4\r\n", end].concat(),
+        )?;
+        let engine = engine.to_str().ok_or("the folder has no name")?;
+        let log = project.join("game.log");
+        let event = played_to(engine, &project, &log)?;
+        assert!(
+            matches!(&event, Some(Event::Failed(why)) if why.starts_with("Godot could not import")),
+            "{name}: {event:?}"
+        );
+        let asked = std::fs::read_to_string(project.join("tries"))?;
+        assert_eq!(asked.lines().count(), processes, "{name}: {asked}");
+        assert!(
+            asked.lines().all(|line| line.trim() == "--import"),
+            "{asked}"
+        );
+        assert!(!log.exists(), "{name}: the game was started");
+        std::fs::remove_dir_all(&project)?;
+    }
     Ok(())
 }
 

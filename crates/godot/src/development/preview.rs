@@ -254,6 +254,12 @@ impl FrameworksPreview {
         }
         let held = db.instantiate(&named);
         let Ok(mut node) = held.try_to::<Gd<Node>>() else {
+            // What counts its references goes with the value; anything else is freed here.
+            if !db.is_parent_class(&named, "RefCounted")
+                && let Ok(object) = held.try_to::<Gd<Object>>()
+            {
+                object.free();
+            }
             return Err([class, " has no Construction"].concat());
         };
         if !node.has_method("Construction") {

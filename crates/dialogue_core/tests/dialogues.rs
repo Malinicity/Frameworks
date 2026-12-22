@@ -546,8 +546,8 @@ impl Script for Flood {
     }
 
     fn advance(&self, cx: &mut Cx<'_>, _: Input) -> Step {
-        for _ in 0..self.0 {
-            if !cx.act(Action::AddTag(1)) {
+        for tag in (0..).take(self.0) {
+            if !cx.act(Action::AddTag(tag)) {
                 return Step::Failed(DialogueError::ActionLimit);
             }
         }
@@ -610,6 +610,8 @@ fn a_full_queue_arrives_and_one_more_fails_whole() {
     let (session, result) = turn(&Flood(64), &mut memory, &mut actions);
     assert_eq!(result, Ok(Flow::Ended));
     assert_eq!((actions.len(), session.is_over()), (64, true));
+    let in_order: Vec<_> = (0..64).map(Action::AddTag).collect();
+    assert_eq!(actions, in_order, "each arrives once, as it was asked");
     let mut actions = vec![Action::PlayCue(3)];
     let (session, result) = turn(&Flood(65), &mut memory, &mut actions);
     assert_eq!(result, Err(DialogueError::ActionLimit));
@@ -689,6 +691,41 @@ fn reply(
     input: Input,
 ) -> Result<Flow, DialogueError> {
     session.advance(&library(), memory, view, &mut Vec::new(), input)
+}
+
+/// An earlier form of record does not say which line was on screen, and a
+/// record that names a text it does not hold or waits at no prompt is damaged.
+#[test]
+fn a_record_that_cannot_say_what_was_on_screen_is_refused() {
+    use dialogue_core::persist::RestoreError;
+    use snapshot::SnapshotError;
+    check(|| {
+        let mut memory = memory();
+        let view = Stub {
+            gold: 0,
+            secret: false,
+        };
+        let mut shown = Session::new(CHATTER, StateId(0));
+        run(&mut shown, &mut memory, &view, Input::Continue)?;
+        let mut old = shown.to_bytes(&library(), MEANING).ok()?;
+        // The version of the header: its checksum covers the body only.
+        *old.get_mut(8)? = 1;
+        assert_eq!(
+            Session::from_bytes(&library(), MEANING, &old).err(),
+            Some(RestoreError::Snapshot(SnapshotError::Version))
+        );
+        let mut lost = shown.clone();
+        lost.declare(0, Value::Text(3)).ok()?;
+        let adrift = Session::new(CHATTER, StateId(5));
+        for session in [lost, adrift] {
+            let bytes = session.to_bytes(&library(), MEANING).ok()?;
+            assert_eq!(
+                Session::from_bytes(&library(), MEANING, &bytes).err(),
+                Some(RestoreError::Snapshot(SnapshotError::Invalid))
+            );
+        }
+        Some(())
+    });
 }
 
 /// Trades, then shows the line that says it happened.

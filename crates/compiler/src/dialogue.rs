@@ -5,6 +5,7 @@
 //! waits for the player; the state after the last beat is where it has ended.
 
 use crate::fnv::Fnv;
+use crate::written::Wrong;
 use std::collections::BTreeSet;
 
 mod offer;
@@ -26,7 +27,7 @@ const UNKNOWN_EVENT: &str =
 const UNKNOWN_CALL: &str = "A dialogue calls one that is not in the document";
 
 /// The source of every dialogue the symbols hold, or `None` when it holds none.
-pub(crate) fn dialogues(symbols: &Symbols) -> Result<Option<String>, &'static str> {
+pub(crate) fn dialogues(symbols: &Symbols) -> Result<Option<String>, Wrong> {
     let found: Vec<_> = symbols
         .contents
         .iter()
@@ -78,7 +79,7 @@ impl File {
         }
     }
 
-    fn dialogue(&mut self, index: usize, name: &str, held: &Dialogue) -> Result<(), &'static str> {
+    fn dialogue(&mut self, index: usize, name: &str, held: &Dialogue) -> Result<(), Wrong> {
         let beats = held.beats.len();
         let body_start = self.body.len();
         let (id, tag) = (upper(name), ["T", &index.to_string()].concat());
@@ -188,7 +189,11 @@ impl File {
                     self.uses.extend(["Value", "ValueError", "Step"]);
                 }
                 Beat::Do { act, then } => {
-                    let said = self.said(*act)?;
+                    let id = self.ids.get(index).copied();
+                    let said = self.said(*act).map_err(|why| Wrong {
+                        why,
+                        at: id.zip(u32::try_from(at).ok()),
+                    })?;
                     put(
                         &mut arms,
                         &[
@@ -205,7 +210,10 @@ impl File {
                     let back = state(*then, beats);
                     let place =
                         dialogue.and_then(|id| self.ids.iter().position(|held| *held == id));
-                    let target = place.ok_or(UNKNOWN_CALL)?;
+                    let target = place.ok_or(Wrong {
+                        why: UNKNOWN_CALL,
+                        at: self.ids.get(index).copied().zip(u32::try_from(at).ok()),
+                    })?;
                     put(
                         &mut arms,
                         &[

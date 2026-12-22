@@ -174,7 +174,6 @@ fn extract(
         owner: whole.owner,
         from: whole.from,
         replaced: whole.replaced,
-        scripted: whole.scripted && variant == Variant::Plain,
         remote: whole.remote.filter(|_| variant == Variant::Plain),
         hook: whole.hook.clone(),
         name: whole.name.clone(),

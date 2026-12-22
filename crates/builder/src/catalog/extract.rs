@@ -202,7 +202,9 @@ impl<'j> Reader<'j> {
             None => Availability::Available,
         };
         for member in &mut members {
-            if member.availability == Availability::Available {
+            if binding::scripting(name, &member.name) {
+                member.availability = Availability::Unavailable(Unavailable::Scripting);
+            } else if member.availability == Availability::Available {
                 member.availability = availability;
             }
         }
@@ -220,7 +222,11 @@ impl<'j> Reader<'j> {
             },
             lineage: self.lineage(name).into_iter().map(Box::from).collect(),
             required,
-            creatable: is(of, "is_instantiable") && !shared && !binding::is_abstract(name) && whole,
+            creatable: is(of, "is_instantiable")
+                && !shared
+                && !binding::is_abstract(name)
+                && binding::class(name).is_none()
+                && whole,
             availability,
             help: self.described(name, of),
             members,

@@ -22,6 +22,9 @@ use visual::document::GraphId;
 use visual::graph::{DataType, Endpoint, Kind, Literal, NodeId, Pin, Position, SymbolId};
 use visual::semantic::{Receiver, Shape};
 
+#[path = "offered.rs"]
+mod offered;
+
 pub fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/catalog-check")
 }
@@ -93,6 +96,7 @@ fn two_snapshots_of_one_engine_are_the_same() -> Outcome {
         gone.1.availability,
         Availability::Unavailable(Unavailable::Replaced)
     );
+    offered::offers_no_scripting(&first)?;
     let property = |form: &Form| matches!(form, Form::Property { index: Some(_), .. });
     assert!(first.member("Control", "offset_left", property).is_some());
     Ok(())

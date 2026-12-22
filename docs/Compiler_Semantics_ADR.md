@@ -15,7 +15,7 @@ References were read on December 17, 2026. Godot statements were checked against
 
 ## Terms shared by all decisions
 
-- **Language.** Games built with Frameworks are programmed in Rust, by hand and with graphs compiled to Rust, and run in Godot as a GDExtension. GDScript is neither an authoring language nor a compilation target. Where this record mentions it, it is a reference for Godot's behavior or foreign code that a Godot project may also contain and that can call in.
+- **Language.** Games built with Frameworks are programmed in Rust, by hand and with graphs compiled to Rust, and run in Godot as a GDExtension. GDScript is neither an authoring language nor a compilation target. Where this record mentions it, it is a reference for Godot's behavior. No script of a project takes part: Frameworks refuses a project that holds scripts before it starts the engine on it (canon 1.1 and 5.2), and the cases below that name a GDScript caller or listener are exercised by handwritten Rust.
 - **Activation.** One run of compiled code started from outside it: an engine callback, one handler receiving one signal, a call from handwritten Rust (or from any other code in the project), or the resumption of one wait. It ends when it completes, when it reaches a wait, or when it faults.
 - **Fault.** A defined failure of one operation: overflow, a zero divisor, a non-finite result, a conversion that does not fit, a null or freed reference, or an exhausted call depth. A fault is a value in generated code (`Result`), never a Rust panic and never undefined behavior.
 - **Effect of a fault.** The activation stops at the faulting node. Nothing after that node runs, in that activation or in the compiled calls that lead to it. Effects already performed stay performed; there is no rollback. The fault is reported once, through Godot's error output and to an attached debugger, with the class, document, graph, node and pin. The instance stays usable for later activations.
@@ -501,8 +501,9 @@ Taken with [General_Language.md](General_Language.md). Each is exercised by a te
 
 **Objects of the engine.**
 - Each member keeps the signature it was taken with and a revision of it. A member that changes or goes keeps its nodes and its wires, and stops the build with the name of both.
-- A call through the binding is the only way, except for what has no type: a member of a script or of another extension, `Object.call` and the like. Those are called by name, are checked when they run, fault with `MissingMethod` or `WrongType` and say `Dynamic` in their title.
-- A class of a script or of another extension is held as its nearest class of the engine and told apart by its script or its name.
+- A call through the binding is the only way, except for what has no type: a member of another extension, `Object.call` and the like. Those are called by name, are checked when they run, fault with `MissingMethod` or `WrongType` and say `Dynamic` in their title.
+- A class of another extension is held as its nearest class of the engine and told apart by its name.
+- Scripts are not a provider of members or classes (canon 1.1): a class written in a script is refused at admission (`FC0034`).
 
 **Inheritance.**
 - A class is generated whole, with everything it inherits, under the class of the engine at the end of its lineage. Godot sees sisters: `Derived is Base` is false in GDScript. This is a difference with Blueprint that the owner accepted.
@@ -511,7 +512,7 @@ Taken with [General_Language.md](General_Language.md). Each is exercised by a te
 - An interface only states functions. A class keeps it by having them, its own or inherited. Its objects extend one class of the engine.
 - A static function has no object and cannot be replaced. Godot sees it only on the class that declares it.
 
-**Scripts in the place of a function.** A function can be left open to scripts. A script that extends its class replaces it under the same name with `_` before it. Every call asks the object first, also the calls from compiled code. The replacement cannot call the original.
+**Scripts in the place of a function (withdrawn).** An earlier decision let a function be left open to a script that extends its class. The Rust-only ruling (canon 1.1) withdraws it: no script is authored, admitted or run. A document saved with a function marked that way opens and keeps the mark, and the function's form can only turn it off. The compiler refuses such a function at its declaration (`FC0024`) before generating anything, and no generated class registers a virtual for scripts.
 
 **Waits.** They extend decision 7.
 - A wait for a signal of another object makes one connection for each wait, which the engine ends after one emission, with the object or with the receiver. It can have a limit of time. What it carries on `Timed out` and `Source lost` is the default of its type.

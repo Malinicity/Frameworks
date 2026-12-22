@@ -128,7 +128,7 @@ Native base class, merged lifecycle, calls, properties, singletons, `Vector2`, i
 
 §9 complete, §12.2–12.4, §13, §14.1–14.3: value types, collections, flow, stateful nodes, constants, imports of functions, macros, structures, enumerations and interfaces, inheritance, interfaces, signals of other objects.
 
-**Exit:** scenario E and the class part of F (inheritance, interface, resource class, GDScript in both directions); every language case compared with independently written, checked Rust in both profiles.
+**Exit:** scenario E and the class part of F (inheritance, interface, resource class, handwritten Rust in both directions); every language case compared with independently written, checked Rust in both profiles.
 
 ### Block 4. Game objects, properties and export
 
@@ -175,7 +175,7 @@ Both `emit` output and its identity change: raise `SCHEMA` in `crates/compiler/s
 
 **ADR.** Rewrite decision 3 and every mention of `f32` in decisions 1–8 and in the implementation notes. New acceptance values: `f64::MAX * 2.0` faults at the multiplication; `ToFloat` of `9_007_199_254_740_993` yields `9_007_199_254_740_992.0`; `9.3e18` to integer still faults; `-0.0` converts to `0`; the largest admitted value below `2^63` is `9_223_372_036_854_774_784`; `1.0e39` assigned to a vector component faults `NotFinite`. Keep the rest: finite only, explicit conversions, no floats as keys, no fast-math.
 
-**Proof.** The numeric cases of `crates/compiler/tests/cases/{numbers,numeric}.rs` with the new values, in both profiles; a GDScript round trip of `0.1` that returns exactly `0.1`; a `Delay` accumulated over many steps compared with handwritten Rust.
+**Proof.** The numeric cases of `crates/compiler/tests/cases/{numbers,numeric}.rs` with the new values, in both profiles; a round trip of `0.1` through the engine from handwritten Rust that returns exactly `0.1`; a `Delay` accumulated over many steps compared with handwritten Rust.
 
 ---
 
@@ -309,7 +309,7 @@ The statement "the catalog is exact" needs one proof: generate a crate that ment
 
 | Field | Content |
 |---|---|
-| Identity | provider (engine, extension, script), owner, member sort, canonical name; signature revision apart |
+| Identity | provider (engine, extension), owner, member sort, canonical name; signature revision apart |
 | Signature | receiver, ordered ports with type, nullability, default, width, enumeration or flag domain |
 | Behavior | reads state, has effects, can run other code, may wait; evaluation per arrival. `is_const` in Godot means "does not modify the object", not "pure": such a method is a state read and is never cached between arrivals |
 | Availability | engine version, editor-only, physics step only, reason if unavailable, replacement if deprecated |
@@ -318,17 +318,17 @@ The statement "the catalog is exact" needs one proof: generate a crate that ment
 
 A method whose effects are unknown has effects. A member is not offered as available until it has analysis, lowering, emission and an executed case of its family.
 
-### 8.7 Scripts and extensions
+### 8.7 Extensions
 
-Extensions are read from the project's `.gdextension` files and the classes the engine registers for them. GDScript signatures are obtained from `Script.get_script_method_list`, `get_script_property_list` and `get_script_signal_list`, by the engine, in an action the user authorizes for that project, because loading a project can execute code. A refusal keeps the known signatures and marks them unrefreshed. Do not write a GDScript parser.
+Extensions are read from the project's `.gdextension` files and the classes the engine registers for them, by the engine, in a scratch project, in an action the user authorizes for that project, because loading an extension executes code. A refusal keeps the known signatures and marks them unrefreshed. Scripts are not read: Rust is the only authoring language (canon 1.1), and a project that holds scripts or enabled editor plugins is refused before the engine starts on it.
 
-A member without static types, an engine vararg such as `Node.rpc` or `Object.call`, and any script member are called through a **checked dynamic call** (`Gd::try_call`, *verified*): arguments converted from known types, result converted to the declared type, distinct faults for a missing method, a wrong result type and a freed object. The author declares the signature if the script does not. The descriptor states that the call is dynamic and the node shows it.
+A member without static types and an engine vararg such as `Node.rpc` or `Object.call` are called through a **checked dynamic call** (`Gd::try_call`, *verified*): arguments converted from known types, result converted to the declared type, distinct faults for a missing method, a wrong result type and a freed object. The author declares the signature if the script does not. The descriptor states that the call is dynamic and the node shows it.
 
 ### 8.8 Search
 
 One index per published snapshot, built off the interface thread, with normalized titles, canonical names and search words. Rank by fit with the dragged pin, receiver and context, then by text. First result within 100 ms at the 95th percentile with the complete catalog. Do not iterate the catalog per key press as `wires.rs:172` and `view/panels.rs:112` do today over `Kind::ALL` and `Kind::GENERAL`.
 
-**Proof.** Two extractions give identical snapshots; a truncated or altered dump is refused and the previous snapshot stays; inherited and indexed properties; a script whose signature changes; one real extension updated with an incompatible change; search times with raw samples.
+**Proof.** Two extractions give identical snapshots; a truncated or altered dump is refused and the previous snapshot stays; inherited and indexed properties; an extension class whose signature changes; one real extension updated with an incompatible change; search times with raw samples.
 
 `cargo xtask visual` runs without the engine. Give it a small fixture of descriptors written as Rust values in the tests, not a second JSON.
 
@@ -473,8 +473,8 @@ In the code, "interface" today means the taken members of an import. A **languag
 
 ### 12.5 Names and access
 
-- With real bases, check every exposed name against the methods, properties and signals of the engine base and its ancestors. The ADR notes that this is not done. A collision is `FC0015` at the declaration. Class names are checked against the engine, other extensions, script `class_name`s and the rest of the project.
-- Private and protected are rules of the visual compiler, not protection against GDScript. Say so in the help.
+- With real bases, check every exposed name against the methods, properties and signals of the engine base and its ancestors. The ADR notes that this is not done. A collision is `FC0015` at the declaration. Class names are checked against the engine, other extensions and the rest of the project.
+- Private and protected are rules of the visual compiler, not protection against code that reaches a registered class by name. Say so in the help.
 - **Scopes:** local, parameter, instance, class constant, document constant. Add `constant` declarations, of any value type, evaluated when compiling. Variables of a document without class stay refused (`FC0011`, `FC0012`), because there is no instance to own them: the message offers "Move to a class", and new documents do not offer to create them. State shared by the game belongs to a class registered as autoload.
 - Shadowing is reported and the outer name is reachable by qualifying it.
 
@@ -482,12 +482,13 @@ In the code, "interface" today means the taken members of an import. A **languag
 
 | Direction | How |
 |---|---|
-| GDScript or C# to visual | registered classes, methods, properties, signals; library classes |
-| Visual to GDScript | §8.7 |
-| GDScript extends a generated class | `extends Player`. A visual function marked "overridable by scripts" is registered as a virtual and called through it. A plain `extends` does not prove this: test the override being reached from compiled code |
-| Handwritten Rust in the same game | its own extension, seen through the engine; and the typed `Result` API of the generated crate for a Rust consumer, as `xtask/fixtures/consumer` does. Manual files are never written |
+| Handwritten Rust to visual | registered classes, methods, properties, signals; library classes |
+| Visual to other extensions | §8.7 |
+| Handwritten Rust in the same game | its own extension, seen through the engine; and the typed `Result` API of the generated crate for a Rust consumer, as `examples/action_sample` does. Manual files are never written |
 
-**Proof.** Base and derived with overridden and inherited members in one and in two documents; call through Base; `Call parent`; default changed in the derived class; two implementers of an interface, a wrong object, a missing function; author's `_process` together with `Delay` in one instance; a class whose base is `Resource`, saved and loaded as `.tres`; collision with a name of the base; GDScript caller in each direction.
+Scripts are not an interoperation route (canon 1.1): nothing in another language is generated, read or admitted.
+
+**Proof.** Base and derived with overridden and inherited members in one and in two documents; call through Base; `Call parent`; default changed in the derived class; two implementers of an interface, a wrong object, a missing function; author's `_process` together with `Delay` in one instance; a class whose base is `Resource`, saved and loaded as `.tres`; collision with a name of the base; a handwritten Rust caller in each direction.
 
 ---
 
@@ -621,7 +622,7 @@ Types: boolean, integer, float, text, name, path, vectors, color, enumerations, 
 
 Setting a property from Godot goes through the same checks as a call: a float must be finite, an enumeration must have a case, an object must be of the class. A refused value leaves the old one and reports the property.
 
-Add `Export::Property { class, name, type, hint, hint_text, usage, default }` to `emit/contract.rs`, a row `P` to `expected.tsv` in `crates/builder/src/probe.rs`, and its comparison in the script of `probe/load.rs` with `ClassDB.class_get_property_list` and `class_get_property_default_value`. Emitted text is not evidence.
+Add `Export::Property { class, name, type, hint, hint_text, usage, default }` to `emit/contract.rs`, a row `P` to `expected.tsv` in `crates/builder/src/probe.rs`, and its comparison in the `contract` operation of the development library with `ClassDB.class_get_property_list` and `class_get_property_default_value`. Emitted text is not evidence.
 
 ### 15.3 Defaults and instances
 
@@ -635,7 +636,7 @@ This applies to properties and also to classes and whole documents: a scene name
 
 Compare the published contract with the new one by symbol identity before replacing the library.
 
-1. Find users: text scenes and resources (`.tscn`, `.tres`) by reading them as data, including inherited scenes and `project.godot` autoloads; scripts by name, only as a warning. Binary files (`.scn`, `.res`) are listed as not inspected.
+1. Find users: text scenes and resources (`.tscn`, `.tres`) by reading them as data, including inherited scenes and `project.godot` autoloads. Binary files (`.scn`, `.res`) are listed as not inspected.
 2. Show file, node, stored value, proposed value and what cannot be read. For a rename, propose the new name; for a retype, the value through the language's explicit conversion if it exists; for a removal, the loss.
 3. The user chooses: migrate, or keep the old library and stop. Without a decision nothing is published.
 4. Migrate only text files, only the affected property lines, with the rest byte-identical. Record preimages and digests; check again before writing that nobody changed them; back up.
@@ -739,9 +740,9 @@ They cannot be in the game library. Today there is one descriptor with game prof
 
 - A document or class marked **editor** compiles to a second library with its own crate, `frameworks_tools`, with the binding's editor classes. Runtime code that reaches an editor-only member, directly or through functions, macros, interfaces or imports, is refused with the whole chain. The check belongs to `compiler/src/verify`.
 - Install it in a directory of the project with `.gdignore`, so Godot neither scans nor exports it, and load it from the process the application starts for each operation. *Verified*: a library in such a directory is not listed by the engine on its own and loads when asked. An entry in the game descriptor instead would make every export warn about a missing library and the game try to load it.
-- Operations: read the selection, validate, change properties, rename assets. Every change goes through `EditorUndoRedoManager` as one action. Nothing runs when a document, scene or project opens: only when the user starts it. A selection that changed since it was read is refused.
+- Operations: read the selection, validate, change properties, rename assets. Tools run from the application in a scratch copy of the project, show what they would change, and publish exactly that with recovery and one Undo (canon 5.15; nothing is loaded into an open Godot editor). Nothing runs when a document, scene or project opens: only when the user starts it. A selection that changed since it was read is refused.
 
-**Proof.** Select, preview, apply, undo and redo in the real Godot editor; a runtime graph that reaches an editor member through a macro is refused; the exported game contains neither the library nor its classes.
+**Proof.** Select, preview, apply, undo and redo from the application; a runtime graph that reaches an editor member through a macro is refused; the exported game contains neither the library nor its classes.
 
 ---
 
@@ -855,7 +856,7 @@ In a clean project and with the real editor; afterwards, what applies, in the Op
 | C Health | a bar that follows a signal, a menu by keyboard and controller, resize, freed control |
 | D Save | save, change, load; missing, damaged, other version, forbidden path, interrupted write |
 | E Language | flow, loops, recursion, state, collections, macros, functions, copies, against handwritten Rust in both profiles |
-| F Classes and scenes | inheritance, interface, resource class, GDScript in both directions, construction, changed default, rename with saved scenes |
+| F Classes and scenes | inheritance, interface, resource class, handwritten Rust in both directions, construction, changed default, rename with saved scenes |
 | G Time | waits, races, cancellation, timeline, animation, audio, navigation |
 | H Network and tools | two processes of the game; an editor action with undo; export without tools |
 | I Maintenance | catalog changed, orphan nodes, merge, interrupted save, search in closed documents, bookmarks, differences |

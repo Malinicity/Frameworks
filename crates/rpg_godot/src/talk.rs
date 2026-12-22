@@ -10,13 +10,24 @@ use crate::bag::ItemBag;
 use crate::content::{Content, content, current, fail, whole};
 use crate::journal::QuestJournal;
 use dialogue_core::bridge::{Reads, Stage};
-use dialogue_core::{Action, Flow, Input, Memory, Prompt, Segment, Session, Value, VarId};
+use dialogue_core::{Action, Flow, Input, Memory, Prompt, Segment, Session};
 use gas_godot::{AbilitySystemComponent, find_for_node, with_world};
 use godot::classes::{INode, Node};
 use godot::prelude::*;
 use std::rc::Rc;
 
+mod actions;
 mod memory;
+mod text;
+
+/// What an input came to once the actions it asked for had run.
+enum Fed {
+    /// The dialogue did not take the input; true when that ended it.
+    Refused(bool),
+    /// An action it asked for was refused and the dialogue stopped.
+    Stopped,
+    Went(Flow),
+}
 
 #[derive(GodotClass)]
 #[class(init, base=Node)]
@@ -30,8 +41,8 @@ pub struct DialogueRunner {
     memory: Option<Memory>,
     content: Option<Rc<Content>>,
     owner: Option<gas_core::identity::EntityId>,
-    /// The actions of the call in progress; kept between calls only for its room.
-    actions: Vec<Action>,
+    /// The room for the actions of a call, lent while they run.
+    actions: actions::Actions,
 }
 
 #[godot_api]
@@ -57,45 +68,6 @@ impl DialogueRunner {
 }
 
 impl DialogueRunner {
-    /// The text of a line or an option, with the variables it names filled in.
-    fn text_of(&self, segments: &[Segment]) -> GString {
-        self.walk(segments, |_, _| {})
-    }
-
-    /// The text of the segments; `cue` hears each mark with the number of characters before it.
-    fn walk(&self, segments: &[Segment], mut cue: impl FnMut(usize, &Segment)) -> GString {
-        let mut out = String::new();
-        let mut at = 0;
-        for segment in segments {
-            let text = match segment {
-                Segment::Plain(text) => (*text).to_owned(),
-                Segment::Variable(var) => self.variable_text(*var),
-                mark => {
-                    cue(at, mark);
-                    continue;
-                }
-            };
-            at += text.chars().count();
-            out.push_str(&text);
-        }
-        GString::from(&out)
-    }
-
-    fn variable_text(&self, var: VarId) -> String {
-        let (Some(session), Some(memory)) = (self.session.as_ref(), self.memory.as_ref()) else {
-            return String::new();
-        };
-        match (var, session.get(memory, var)) {
-            (VarId::Session(number), Ok(Value::Text(_))) => {
-                session.text(number).map_or_else(String::new, str::to_owned)
-            }
-            (_, Ok(Value::Int(number))) => number.to_string(),
-            (_, Ok(Value::Bool(flag))) => flag.to_string(),
-            (_, Ok(Value::Float(number))) => number.to_string(),
-            _ => String::new(),
-        }
-    }
-
     fn bag_node(&self) -> Option<Gd<ItemBag>> {
         self.base()
             .get_node_or_null(&self.bag)?
@@ -111,29 +83,48 @@ impl DialogueRunner {
     }
 
     /// Gives the session an input, runs the actions it asked for and shows what comes next.
-    /// The list of actions is the runner's own and is lent for the length of the call; a call
-    /// that comes back in while it is lent gets an empty list of its own.
+    /// A call that comes back in from a notification of those actions is refused: the session
+    /// waits for them. What is announced after them may call the runner again.
     fn feed(&mut self, input: Input) -> bool {
-        let mut actions = std::mem::take(&mut self.actions);
-        actions.clear();
-        if actions.capacity() == 0 {
-            actions.reserve_exact(dialogue_core::MAX_ACTIONS);
-        }
-        let done = self.feed_with(input, &mut actions);
-        // Nothing is kept of a dialogue that ended or was refused.
-        actions.clear();
-        self.actions = actions;
-        done
-    }
-
-    fn feed_with(&mut self, input: Input, actions: &mut Vec<Action>) -> bool {
-        let (Some(content), Some(owner)) = (current(&self.content), self.owner) else {
+        if current(&self.content).is_none() || self.owner.is_none() {
             fail(&["RPG: the runner is not ready, or no content is installed."]);
             return false;
+        }
+        // A conversation that ended takes nothing more, and its end was already told.
+        if self.memory.is_none() || self.session.as_ref().is_none_or(Session::is_over) {
+            return false;
+        }
+        let Some(mut actions) = self.actions.lend() else {
+            return false;
+        };
+        let fed = self.advance(input, &mut actions);
+        self.actions.give_back(actions);
+        match fed {
+            Fed::Refused(over) => {
+                fail(&["RPG: the dialogue was refused the input."]);
+                if over {
+                    self.signals().dialogue_ended().emit();
+                }
+                false
+            }
+            Fed::Stopped => {
+                self.signals().dialogue_ended().emit();
+                false
+            }
+            Fed::Went(flow) => {
+                self.show(flow);
+                true
+            }
+        }
+    }
+
+    fn advance(&mut self, input: Input, actions: &mut Vec<Action>) -> Fed {
+        let (Some(content), Some(owner)) = (current(&self.content), self.owner) else {
+            return Fed::Refused(false);
         };
         let (mut bag, journal) = (self.bag_node(), self.journal_node());
         let (Some(session), Some(memory)) = (self.session.as_mut(), self.memory.as_mut()) else {
-            return false;
+            return Fed::Refused(false);
         };
         let log = journal.as_ref().and_then(|node| node.bind().log());
         let flow = {
@@ -153,11 +144,7 @@ impl DialogueRunner {
         };
         let session_over = session.is_over();
         let Some(flow) = flow else {
-            fail(&["RPG: the dialogue was refused the input."]);
-            if session_over {
-                self.signals().dialogue_ended().emit();
-            }
-            return false;
+            return Fed::Refused(session_over);
         };
         let done = self.run_actions(actions, &mut bag, journal);
         // A trade is all or nothing, and the line that shows its result waits for it.
@@ -166,12 +153,10 @@ impl DialogueRunner {
                 session.settle(memory);
             } else {
                 session.refuse();
-                self.signals().dialogue_ended().emit();
-                return false;
+                return Fed::Stopped;
             }
         }
-        self.show(flow);
-        true
+        Fed::Went(flow)
     }
 
     fn run_actions(
@@ -272,18 +257,15 @@ impl DialogueRunner {
 
 #[godot_api(secondary)]
 impl DialogueRunner {
-    /// Starts a dialogue of the game by name; false if one is running or none has that name.
+    /// Starts a dialogue of the game by name; false if one is running or none has that name,
+    /// or while the actions of a call are running.
     #[func]
     pub fn start_dialogue(&mut self, name: StringName) -> bool {
         let Some(content) = current(&self.content) else {
             fail(&["RPG: the runner is not ready, or no content is installed."]);
             return false;
         };
-        if self
-            .session
-            .as_ref()
-            .is_some_and(|session| !session.is_over())
-        {
+        if self.actions.is_lent() || self.is_running() {
             return false;
         }
         let text = name.to_string();
@@ -309,10 +291,14 @@ impl DialogueRunner {
         }
     }
 
-    /// Goes on after a line was read or a wait is over.
+    /// Goes on after a line was read or a wait is over; false, with nothing changed, while the
+    /// dialogue asks for something else.
     #[func]
     pub fn continue_dialogue(&mut self) -> bool {
-        if matches!(self.current_prompt(), Some(Prompt::WaitEvent(_))) {
+        if matches!(
+            self.current_prompt(),
+            Some(Prompt::WaitEvent(_) | Prompt::Choices(_) | Prompt::Input(_))
+        ) {
             return false;
         }
         self.feed(Input::Continue)
@@ -331,8 +317,12 @@ impl DialogueRunner {
         self.feed(Input::Choose(index))
     }
 
+    /// Answers the question on screen; false while none is.
     #[func]
     pub fn submit_text(&mut self, text: GString) -> bool {
+        if !matches!(self.current_prompt(), Some(Prompt::Input(_))) {
+            return false;
+        }
         self.feed(Input::Text(text.to_string()))
     }
 

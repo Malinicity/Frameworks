@@ -125,6 +125,12 @@ pub(crate) fn fail(parts: &[&str]) {
     godot::global::push_error(&[GString::from(&text).to_variant()]);
 }
 
+/// A refusal the game can meet in a correct run, such as a saved record that no longer applies.
+pub(crate) fn warn(parts: &[&str]) {
+    let text = parts.concat();
+    godot::global::push_warning(&[GString::from(&text).to_variant()]);
+}
+
 fn by_name<T: Copy>(table: &[(&'static str, T)], name: &str) -> Option<T> {
     table
         .iter()
@@ -180,5 +186,135 @@ impl Content {
             .iter()
             .find(|(_, held)| *held == id)
             .map_or("", |(name, _)| name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gas_core::library::Library as Definitions;
+    use gas_core::tags::{TagDeclarations, TagTable};
+    use gas_core::values::RandomSource;
+    use gas_core::world::{Limits, WorldConfig};
+    use inventory_core::CatalogBuilder;
+    use quest_core::BookBuilder;
+
+    struct Still;
+
+    impl RandomSource for Still {
+        fn randf(&mut self) -> f32 {
+            0.0
+        }
+    }
+
+    struct Silent;
+
+    impl Library for Silent {
+        fn script(&self, _: DialogueId) -> Option<&dyn dialogue_core::Script> {
+            None
+        }
+    }
+
+    /// Every test starts and ends with nothing installed, even when it fails.
+    struct Scope;
+
+    impl Drop for Scope {
+        fn drop(&mut self) {
+            forget_game();
+        }
+    }
+
+    fn world() -> Option<World> {
+        let table = TagTable::build(&TagDeclarations::default()).ok()?;
+        World::new(WorldConfig {
+            limits: Limits {
+                entities: 1,
+                ..Limits::default()
+            },
+            table,
+            random: Box::new(Still),
+        })
+        .ok()
+    }
+
+    fn content_of(memory_schema: u64) -> Option<Content> {
+        Some(Content {
+            catalog: Rc::new(CatalogBuilder::new().build()),
+            rules: Rules {
+                grid: None,
+                capacity: None,
+                max_items: 1,
+            },
+            items: Vec::new(),
+            slots: Vec::new(),
+            kits: Kits::new(),
+            book: Rc::new(BookBuilder::new().build().ok()?),
+            quests: Vec::new(),
+            events: Vec::new(),
+            levels: Vec::new(),
+            rewards: Rewards::new(),
+            item_levels: Vec::new(),
+            attribute_levels: Vec::new(),
+            tag_levels: Vec::new(),
+            scripts: Box::new(Silent),
+            talks: Vec::new(),
+            memory_vars: 0,
+            memory_shape: Vec::new(),
+            memory_schema,
+            keys: Keys {
+                tags: Vec::new(),
+                abilities: Vec::new(),
+            },
+        })
+    }
+
+    fn put(memory_schema: u64) -> Result<(), InstallError> {
+        let (Some(world), Some(content)) = (world(), content_of(memory_schema)) else {
+            return Err(InstallError::Busy);
+        };
+        install_game(world, Definitions::default(), content)
+    }
+
+    fn live() -> Option<u64> {
+        content().map(|held| held.memory_schema)
+    }
+
+    /// What is seen is the first content, the second or none, never one beside the world of the
+    /// other.
+    #[test]
+    fn the_content_is_seen_only_beside_the_library_it_was_installed_with() {
+        let _scope = Scope;
+        assert_eq!(put(1), Ok(()));
+        let kept = content();
+        assert_eq!(put(2), Err(InstallError::AlreadyInstalled));
+        let inside = gas_godot::with_world(|_| (put(2), live()));
+        assert_eq!(inside, Ok((Err(InstallError::AlreadyInstalled), Some(1))));
+        assert!(current(&kept).is_some());
+
+        forget_game();
+        assert_eq!((live(), current(&kept).is_some()), (None, false));
+        assert_eq!(put(2), Ok(()));
+        // A node that kept the first content cannot work with the second world.
+        assert_eq!((live(), current(&kept).is_some()), (Some(2), false));
+
+        // The world replaced on its own leaves no content rather than the old one.
+        gas_godot::shutdown();
+        let Some(other) = world() else { return };
+        assert_eq!(gas_godot::install(other, Definitions::default()), Ok(()));
+        assert_eq!(live(), None);
+    }
+
+    #[test]
+    fn a_shutdown_under_the_work_leaves_no_content_until_a_clean_install() {
+        let _scope = Scope;
+        assert_eq!(put(1), Ok(()));
+        let inside = gas_godot::with_world(|_| {
+            forget_game();
+            (put(2), live())
+        });
+        assert_eq!(inside, Ok((Err(InstallError::Busy), None)));
+        assert_eq!(live(), None);
+        assert_eq!(put(2), Ok(()));
+        assert_eq!(live(), Some(2));
     }
 }

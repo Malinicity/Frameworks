@@ -380,6 +380,17 @@ fn a_run_of_actions_cannot_lead_back_to_itself_but_a_line_may_close_a_loop() -> 
         id,
         vec![say_then(Then::Beat(1)), act(Then::Beat(0))]
     ));
+    // So does an answer: the action it leads to goes back to it.
+    let menu = Beat::Offer {
+        options: vec![Offer {
+            text: "Again.".into(),
+            disabled: None,
+            shown: Check::Always,
+            usable: Check::Always,
+            then: Then::Beat(1),
+        }],
+    };
+    assert!(admitted(&mut fixture, id, vec![menu, act(Then::Beat(0))]));
     Ok(())
 }
 

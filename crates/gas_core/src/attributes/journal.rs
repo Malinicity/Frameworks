@@ -234,10 +234,7 @@ impl WriteJournal {
 
     /// Start another transaction in the same storage.
     pub fn reset(&mut self) {
-        self.entries.clear();
-        self.closed = false;
-        self.failed = false;
-        self.refused_dependency = false;
+        self.reset_for_reuse();
     }
 }
 

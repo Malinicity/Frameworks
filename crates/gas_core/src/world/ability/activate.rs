@@ -49,7 +49,9 @@ impl World {
         if grant.definition.costs.is_empty() {
             return Ok(());
         }
-        match self.preview_cost(handle).status {
+        let level = grant.level;
+        let definition = Rc::clone(&grant.definition);
+        match self.cost_status(handle.entity(), &definition.costs, level) {
             CostStatus::Ok => Ok(()),
             CostStatus::Insufficient => Err(ActivationError::InsufficientResources),
             _ => Err(ActivationError::InternalError),
@@ -66,7 +68,7 @@ impl World {
         };
         let level = grant.level;
         let definition = Rc::clone(&grant.definition);
-        self.resolve_costs(handle.entity(), &definition.costs, level)
+        self.resolve_costs(handle.entity(), &definition.costs, level, None)
     }
 
     /// Judge the tags of whoever sent the event that would start it.

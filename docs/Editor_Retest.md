@@ -4802,7 +4802,7 @@ SHA-256 of the legacy detection is now the `sha2` crate (`=0.11.3`, owner author
 | Case | State | What was done, and what was not |
 |---|---|---|
 | A | partial PASS | With no engine configured, a graph was created, saved, reopened in a new process; Run asked for Godot and kept the document. `NOT_RUN`: a clean Windows without a checkout. |
-| B | `NOT_RUN` | No disconnected-network run from a copied package and no removal of the development library. |
+| B | partial PASS | The package of `cargo xtask package`, copied outside the repository to a path with spaces, with no override: catalog sync, Build and tool Preview work; with `frameworks_development.dll` moved away, Preview says it must sit beside `editor.exe`. `NOT_RUN`: the network disconnected, Run and the construction preview from the package. |
 | C | partial PASS | `project.godot` and `extension_list.cfg` byte-identical after Sync Project Catalog; `project.godot` unchanged by tool preview, apply, undo and redo; no Godot process left. `NOT_RUN`: the autoload that writes a witness. |
 | D | partial PASS | Build, Run, Stop (only the own child ended), change of the graph, Run again. `NOT_RUN` here: a failed import with exit code zero. |
 | E | PASS | A tool made in the editor (`Selected Nodes`, `For Each`, `Set Node2D.position`), nodes One and Two chosen: Preview wrote nothing, Apply set both, Undo restored the bytes, Redo gave the applied bytes again; every run is a new engine process. |
@@ -4828,3 +4828,5 @@ Defects found by this review and fixed at their source:
 8. Running a selection tool with no scene said only "stopped (Null)"; it now says that no scene was chosen (`godot/development/tool.rs`; assertion in `builder/tests/engine/tools.rs`).
 
 Observed, not fixed: the error on opening a document with a bad wire does not name the wire; one click near the right edge of the canvas did not select a node and was not reproduced.
+
+Closing gates on `916738a` (Godot 4.8.stable.steam, 2026-12-21): `cargo fmt --all -- --check` PASS, `cargo lint` PASS, `cargo xtask export --godot … --templates target/templates` PASS (`FRAMEWORKS_EXPORT_PASS`, `FRAMEWORKS_LOCAL_VERIFY_PASS (GUI NOT_RUN)`, 684 s; logs under `artifacts/local/`), `cargo xtask package` PASS (`FRAMEWORKS_PACKAGE_PASS`, verified by hand as case B above).

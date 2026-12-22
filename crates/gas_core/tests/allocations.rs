@@ -197,23 +197,74 @@ impl gas_core::world::Ability for Waits {
     }
 }
 
-/// Keeps the receipt of every commit it hears, as a game that shows costs would.
-#[derive(Default)]
-struct Receipts(std::cell::RefCell<Vec<Rc<gas_core::world::CommitResult>>>);
+/// Keeps the receipt of every commit it hears, as a game that shows costs would, and the order of
+/// what it hears, in room it already has.
+struct Receipts {
+    kept: std::cell::RefCell<Vec<Rc<gas_core::world::CommitResult>>>,
+    heard: std::cell::RefCell<Vec<&'static str>>,
+}
+
+impl Default for Receipts {
+    fn default() -> Self {
+        Self {
+            kept: std::cell::RefCell::new(Vec::with_capacity(1)),
+            heard: std::cell::RefCell::new(Vec::with_capacity(64)),
+        }
+    }
+}
+
+impl Receipts {
+    /// What was heard since the last call.
+    fn take(&self) -> Vec<&'static str> {
+        let mut heard = self.heard.borrow_mut();
+        let taken = heard.to_vec();
+        heard.clear();
+        taken
+    }
+}
 
 impl Listener for Receipts {
     fn notify(&self, _: &mut World, _: EntityId, notice: &Notice) {
+        let kind = match notice {
+            Notice::AttributeChanged { .. } => "attribute",
+            Notice::EffectExecuted { .. } => "executed",
+            Notice::ApplicationFinished(_) => "application",
+            Notice::Received { .. } => "received",
+            Notice::AbilityCommitted { .. } => "committed",
+            Notice::AbilityActivated { .. } => "activated",
+            Notice::AbilityEnded { .. } => "ended",
+            Notice::ActivationFailed { .. } => "activation_failed",
+            _ => "other",
+        };
+        self.heard.borrow_mut().push(kind);
         if let Notice::AbilityCommitted { result, .. } = notice {
-            let mut kept = self.0.borrow_mut();
+            let mut kept = self.kept.borrow_mut();
             kept.clear();
             kept.push(Rc::clone(result));
         }
     }
 }
 
-/// What a paid activation allocates, by operation, after one warm round. The numbers are
-/// written to `artifacts/retest/gas-perf/allocations.txt`; each operation also has to do what
-/// it is for, so that a path which quietly stops paying cannot look cheap.
+/// The receipt a game kept says what was charged, and stays saying it.
+fn is_the_charge_of_ten(receipt: &gas_core::world::CommitResult) -> bool {
+    receipt.status == gas_core::world::CommitStatus::Success
+        && receipt.cooldowns.is_empty()
+        && receipt.cost.as_ref().is_some_and(|cost| {
+            cost.entries.len() == 1
+                && cost.entries.iter().all(|entry| entry.amount == 10.0)
+                && cost.charge.as_ref().is_some_and(|charge| {
+                    charge.modifiers.len() == 1
+                        && charge.modifiers.iter().all(|modifier| {
+                            matches!(&modifier.magnitude, Magnitude::Scalable(by) if by.evaluate(1.0) == -10.0)
+                        })
+                })
+        })
+}
+
+/// What a paid activation allocates, by operation, before the storage is warm and after. The
+/// numbers are written to `artifacts/retest/gas-perf/allocations.txt`; each operation also has
+/// to do what it is for, so that a path which quietly stops paying cannot look cheap: balance,
+/// receipt, the order of what is heard, and a receipt kept from one commit untouched by the next.
 #[test]
 fn what_an_ability_with_a_cost_allocates_is_recorded() -> Result<(), Unbuilt> {
     use gas_core::world::{Cost, CostMode, GrantOptions};
@@ -247,47 +298,66 @@ fn what_an_ability_with_a_cost_allocates_is_recorded() -> Result<(), Unbuilt> {
             .concat(),
         );
     };
-    // One full round warms the storage; the numbers are of the second.
-    for round in 0..2 {
+    let mut first_receipt = None;
+    // The first round is before the storage is warm, the second after.
+    for warmth in ["cold", "warm"] {
         let at = balance(&world);
+        receipts.take();
         let mut checked = None;
         let used = measure(|| checked = Some(world.check_cost(handle).status.is_ok()));
         assert_eq!(checked, Some(true));
-        if round == 1 {
-            note("validate", used);
-        }
+        note(&["validate_", warmth].concat(), used);
+        let mut may = None;
+        let used = measure(|| may = Some(world.can_activate(handle).is_ok()));
+        assert_eq!(may, Some(true));
+        note(&["can_activate_", warmth].concat(), used);
+        assert_eq!(balance(&world), at);
+        assert!(receipts.take().is_empty());
         let mut started = None;
         let used = measure(|| started = Some(world.try_activate(handle, Default::default())));
         assert!(started.is_some_and(|result| result.is_ok()));
-        if round == 1 {
-            note("activate_accepted", used);
-        }
+        note(&["activate_accepted_", warmth].concat(), used);
+        assert_eq!(receipts.take(), ["activated"]);
         let mut committed = None;
         let used = measure(|| committed = Some(world.commit_ability(handle)));
-        assert!(
-            committed.is_some_and(|result| result.status == gas_core::world::CommitStatus::Success)
-        );
+        assert!(committed.as_deref().is_some_and(is_the_charge_of_ten));
         assert_eq!(balance(&world), at.map(|value| value - 10.0));
-        assert_eq!(receipts.0.borrow().len(), 1);
-        if round == 1 {
-            note("commit_with_receipt_kept", used);
-        }
+        assert_eq!(receipts.kept.borrow().len(), 1);
+        assert_eq!(
+            receipts.take(),
+            ["attribute", "received", "application", "committed"]
+        );
+        note(&["commit_with_receipt_kept_", warmth].concat(), used);
+        first_receipt = first_receipt.or(committed);
         world.end_ability(handle, true);
-        // Money goes back outside the measured stretch, and one more round shows a refusal.
-        let left = match balance(&world) {
-            Some(value) => value,
-            None => return Err(Unbuilt::World),
+        // The balance goes to zero outside the measured stretches, and the next two are refused.
+        let Some(left) = balance(&world) else {
+            return Err(Unbuilt::World);
         };
-        let low = world.apply(actor, None, &Rc::new(sink(-left)), 1.0);
-        assert!(low.is_ok());
+        assert!(world.apply(actor, None, &Rc::new(sink(-left)), 1.0).is_ok());
+        receipts.take();
         let mut refused = None;
         let used = measure(|| refused = Some(world.try_activate(handle, Default::default())));
         assert!(refused.is_some_and(|result| result.is_err()));
-        if round == 1 {
-            note("activate_refused_for_balance", used);
-        }
+        note(&["activate_refused_for_balance_", warmth].concat(), used);
+        assert_eq!(receipts.take(), ["activation_failed"]);
+        // A run that started with money and lost it before paying.
+        world.apply(actor, None, &Rc::new(sink(1_000.0)), 1.0);
+        assert!(world.try_activate(handle, Default::default()).is_ok());
+        world.apply(actor, None, &Rc::new(sink(-1_000.0)), 1.0);
+        receipts.take();
+        let mut denied = None;
+        let used = measure(|| denied = Some(world.commit_ability(handle)));
+        assert!(denied.is_some_and(|receipt| {
+            receipt.status == gas_core::world::CommitStatus::InsufficientResources
+        }));
+        assert_eq!(balance(&world), Some(0.0));
+        assert_eq!(receipts.take(), ["committed"]);
+        note(&["commit_refused_for_balance_", warmth].concat(), used);
+        world.end_ability(handle, true);
         world.apply(actor, None, &Rc::new(sink(1_000.0)), 1.0);
     }
+    assert!(first_receipt.as_deref().is_some_and(is_the_charge_of_ten));
     let root = std::path::Path::new("../../artifacts/retest/gas-perf");
     std::fs::create_dir_all(root).map_err(|_| Unbuilt::World)?;
     std::fs::write(root.join("allocations.txt"), lines.join("\n") + "\n")

@@ -68,8 +68,6 @@ pub(super) enum Auxiliary<'p> {
     /// The methods that read and write the property at this place.
     Read(usize, &'p Member),
     Write(usize, &'p Member),
-    /// The method a script writes to run in the place of this function.
-    Asked(&'p Function),
     /// The method that runs the continuations that are due.
     Resume,
     /// The Rust method that drops every pending continuation.
@@ -83,7 +81,6 @@ impl Auxiliary<'_> {
             Self::Wake(at, _) => ["wake_", &at.to_string()].concat(),
             Self::Read(at, _) => ["read_", &at.to_string()].concat(),
             Self::Write(at, _) => ["write_", &at.to_string()].concat(),
-            Self::Asked(function) => ["_", &ident(&function.name)].concat(),
             Self::Resume => String::from("resume_due"),
             Self::Cancel => String::from("cancel_waits"),
         }
@@ -107,8 +104,6 @@ pub(super) fn auxiliaries<'p>(program: &'p Program, class: &'p Class) -> Vec<Aux
     for (at, member, _) in shown(class) {
         out.extend([Auxiliary::Read(at, member), Auxiliary::Write(at, member)]);
     }
-    let open = callable(program, class).into_iter();
-    out.extend(open.filter(|held| held.scripted).map(Auxiliary::Asked));
     if !waiting.is_empty() {
         out.push(Auxiliary::Resume);
     }
@@ -245,8 +240,6 @@ fn of_class(out: &mut Vec<Export>, program: &Program, names: &Names<'_>, class: 
                 out.push(silent(&name, auxiliary.name(), args));
             }
             Auxiliary::Resume => out.push(silent(&name, auxiliary.name(), Vec::new())),
-            // The engine shows one it would call itself only to scripts.
-            Auxiliary::Asked(_) => {}
             // Only Rust calls it.
             Auxiliary::Cancel => {}
         }

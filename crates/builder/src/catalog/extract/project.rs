@@ -61,6 +61,10 @@ impl Reader<'_> {
     fn scripted(&self, of: &Json, engine: &Catalog) -> Option<Owner> {
         let name = named(of, "name");
         let base = engine.owner(named(of, "inherits"))?;
+        // One that extends a scripting class is one.
+        if base.availability == Availability::Unavailable(Unavailable::Scripting) {
+            return None;
+        }
         let above = items(of, "above").iter().filter_map(Json::text);
         let lineage = above.chain([&*base.name]);
         let lineage = lineage.chain(base.lineage.iter().map(|held| &**held));

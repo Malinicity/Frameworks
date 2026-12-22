@@ -89,7 +89,7 @@ fn membership<'a>(
             ),
         ));
         rows = rows.push(muted(
-            "Private and protected are rules of these documents. A script of the game still sees every function and signal.",
+            "Private and protected are rules of these documents. Other code of the game still sees every function and signal.",
         ));
     }
     rows.into()
@@ -129,15 +129,11 @@ fn waiting<'a>(id: SymbolId, purity: Purity) -> Element<'a, Message> {
     })
 }
 
-/// Whether a script may put its own function in the place of one.
-fn opened<'a>(id: SymbolId, dispatch: Dispatch) -> Element<'a, Message> {
-    let label = "Overridable by scripts: one that extends this class replaces it as _name";
-    turned(dispatch == Dispatch::Scripts, label, move |open| {
-        let dispatch = if open {
-            Dispatch::Scripts
-        } else {
-            Dispatch::Project
-        };
+/// The mark of a function once left open to scripts, shown only to turn it off.
+fn retired<'a>(id: SymbolId) -> Element<'a, Message> {
+    let label = "Overridable by scripts (retired): turn it off to compile";
+    turned(true, label, move |_| {
+        let dispatch = Dispatch::Project;
         Refactor::SetDispatch { id, dispatch }
     })
 }
@@ -297,10 +293,7 @@ impl Studio {
                 .runs_for()
                 .filter(|_| function.overrides.is_none())
                 .map(|_| waiting(id, function.purity)),
-            function
-                .runs_for()
-                .filter(|_| function.overrides.is_none())
-                .map(|_| opened(id, function.dispatch)),
+            (function.dispatch == Dispatch::Scripts).then(|| retired(id)),
             super::remote::form(authoring, function),
             row![
                 action("Open body", Some(act(Act::OpenBody(id)))),

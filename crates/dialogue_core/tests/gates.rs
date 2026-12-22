@@ -238,6 +238,21 @@ fn an_ability_key_activates_the_grant_of_its_own_actor_only() {
     // The other actor holds no grant of it: refused, and the first is not touched.
     assert_eq!(act(&mut rig.world, other), Err(Refusal::Refused));
     assert!(rig.world.ability(handle).is_some());
+    // With a grant of its own each activates, and taking one away refuses that actor alone.
+    let Ok(theirs) = rig
+        .world
+        .grant(other, &definition, gas_core::world::GrantOptions::default())
+    else {
+        panic!("a grant for the other actor");
+    };
+    assert_eq!(act(&mut rig.world, other), Ok(()));
+    assert_eq!(act(&mut rig.world, owner), Ok(()));
+    let taken = rig
+        .world
+        .remove_ability(theirs, gas_core::world::RemovalPolicy::CancelImmediately);
+    assert!(taken.is_ok());
+    assert_eq!(act(&mut rig.world, other), Err(Refusal::Refused));
+    assert_eq!(act(&mut rig.world, owner), Ok(()));
     // Two grants are ambiguous: nothing is guessed.
     let Ok(_) = rig
         .world

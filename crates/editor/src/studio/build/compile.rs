@@ -41,7 +41,7 @@ pub(super) struct Asked {
     pub(super) inspect_project: bool,
 }
 
-const NO_PROJECT: &str = "These documents use scripts of a project. Choose its folder in File > Preferences to build them.";
+const NO_PROJECT: &str = "These documents use classes of a project. Choose its folder in File > Preferences to build them.";
 
 /// What the project said of its scripts when it was asked, and from what.
 struct Inspected {

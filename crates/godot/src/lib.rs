@@ -1,5 +1,6 @@
 use godot::prelude::*;
 
+#[cfg(feature = "development")]
 mod bridge;
 #[cfg(feature = "development")]
 mod development;

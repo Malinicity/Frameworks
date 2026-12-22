@@ -206,9 +206,6 @@ fn one(w: &mut Writer, held: Given<'_>, class: &Class) -> Result<(), Refusal> {
             Auxiliary::Wake(_, part) => {
                 lifecycle::wake(w, held, part, &auxiliary.name());
             }
-            Auxiliary::Asked(function) => {
-                super::facade::asked(w, held, function, &auxiliary.name());
-            }
             // Written around these.
             Auxiliary::Read(..) | Auxiliary::Write(..) => {}
             Auxiliary::Resume | Auxiliary::Cancel => {}

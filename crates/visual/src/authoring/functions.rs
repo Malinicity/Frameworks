@@ -113,24 +113,24 @@ impl Authoring {
         Ok(draft)
     }
 
-    /// Say whether a script may put its own function in the place of one.
+    /// Turn off the mark that left a function open to scripts. A document
+    /// saved with it still opens; nothing sets it again.
     pub(super) fn set_dispatch(
         &self,
         id: SymbolId,
         dispatch: Dispatch,
     ) -> Result<Draft, StructureError> {
+        if dispatch == Dispatch::Scripts {
+            return Err(StructureError::ScriptsRetired);
+        }
         let mut draft = self.draft();
         let mut functions = draft.symbols.functions.iter_mut();
         let function = functions
             .find(|function| function.id == id)
             .ok_or(StructureError::MissingSymbol)?;
-        if function.dispatch == dispatch || function.runs_for().is_none() {
+        if function.dispatch == dispatch {
             return Err(GraphError::NoChange.into());
         }
-        if function.overrides.is_some() {
-            return Err(StructureError::IncompatibleOverride);
-        }
-        function.settle();
         function.dispatch = dispatch;
         draft.outcome.symbol = Some(id);
         Ok(draft)

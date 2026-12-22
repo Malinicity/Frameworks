@@ -60,11 +60,11 @@ fn told(kind: &str) -> &'static str {
         }
         "InvalidEnum" => "The value is no case of this enumeration.",
         "WrongType" => {
-            "The value is not of the type this needs. Check what the script or the file gives."
+            "The value is not of the type this needs. Check what the class or the file gives."
         }
         "Failed" => "The graph stopped here as its author asked.",
         "MissingMethod" => {
-            "The object has nothing with this name. Check the script or the class it has."
+            "The object has nothing with this name. Check the class it has."
         }
         "Duplicate" => "The list has an item twice, and a set holds each once.",
         "OutsidePhysics" => {

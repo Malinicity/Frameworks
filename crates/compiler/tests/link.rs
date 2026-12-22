@@ -148,6 +148,77 @@ fn two_games_in_one_project_are_refused_naming_both() -> Outcome {
     Ok(())
 }
 
+/// What is wrong in a later document is told and not left out, and names that document.
+#[test]
+fn content_that_cannot_be_built_in_the_second_document_is_refused() -> Outcome {
+    let mut wrong = document(2)?;
+    let (dialogue, at_beat, act) = wrong
+        .symbols
+        .contents
+        .iter_mut()
+        .filter_map(|held| match &mut held.what {
+            visual::semantic::Held::Dialogue(dialogue) => Some((held.id, &mut dialogue.beats)),
+            _ => None,
+        })
+        .flat_map(|(id, beats)| (0..).zip(beats).map(move |(at, beat)| (id, at, beat)))
+        .find_map(|(id, at, beat)| match beat {
+            visual::semantic::Beat::Do { act, .. } => Some((id, at, act)),
+            _ => None,
+        })
+        .ok_or("the sample has no action")?;
+    *act = visual::semantic::Act::AddTag(999);
+    let (first, second) = (plain(1)?, restore(&wrong)?);
+    let Err(refused) = linked(&[&first, &second]) else {
+        return Err("content that names no tag was accepted".into());
+    };
+    let found = refused.all().first().ok_or("no refusal")?;
+    assert!(matches!(
+        found.reason,
+        compiler::Reason::BeatContent { why, beat } if why.contains("tag") && beat == at_beat
+    ));
+    // The dialogue at fault is named, and which of its beats.
+    assert!(matches!(
+        found.origin,
+        Some(compiler::Origin::Declaration { document: 2, symbol }) if symbol == dialogue
+    ));
+    assert!(found.to_string().contains("beat "), "{found}");
+    Ok(())
+}
+
+/// Text a player reads is only text: it changes neither the cores nor what installs them.
+#[test]
+fn a_line_that_looks_like_code_changes_nothing_of_the_game() -> Outcome {
+    let plain_line = linked(&[&restored(1)?])?;
+    let mut data = document(1)?;
+    for held in &mut data.symbols.contents {
+        if let visual::semantic::Held::Dialogue(dialogue) = &mut held.what {
+            for beat in &mut dialogue.beats {
+                if let visual::semantic::Beat::Say { text, .. } = beat {
+                    *text = "pub fn content( pub fn tags( pub fn declare(".into();
+                }
+            }
+        }
+    }
+    let code_line = linked(&[&restore(&data)?])?;
+    let cores = |generated: &compiler::Generated| -> Vec<String> {
+        let paths = generated.cores.iter().map(|file| file.path.clone());
+        paths.collect()
+    };
+    assert_eq!(cores(&plain_line), cores(&code_line));
+    for generated in [&plain_line, &code_line] {
+        let text = content_of(generated).ok_or("no content")?;
+        for once in [
+            "\npub fn install() {",
+            "rpg_godot::install_game(world, library, content)",
+            "\npub fn forget() {",
+            "rpg_godot::forget_game();",
+        ] {
+            assert_eq!(text.matches(once).count(), 1, "{once}");
+        }
+    }
+    Ok(())
+}
+
 /// Only the rules of a game: its world is built and installed, with no content to go with it.
 #[test]
 fn rules_without_content_install_the_world_alone() -> Outcome {
@@ -170,6 +241,44 @@ fn rules_without_content_install_the_world_alone() -> Outcome {
     assert!(!text.contains("rpg_godot::install_game"));
     assert!(!text.contains("pub fn content("));
     assert!(text.contains("pub fn forget()"));
+    Ok(())
+}
+
+/// Rows that declare something of the game are never left out of it in silence: without
+/// the tables they stand on, the build refuses them.
+#[test]
+fn a_table_that_nothing_takes_in_is_refused() -> Outcome {
+    for name in [
+        "Ability",
+        "Change",
+        "Objective",
+        "Bag",
+        "Kit",
+        "Reward",
+        "Event",
+        "Level",
+    ] {
+        let mut data = document(1)?;
+        let of = data
+            .symbols
+            .structures
+            .iter()
+            .find(|held| &*held.name == name)
+            .map(|held| held.id);
+        data.symbols.contents.retain(|held| {
+            matches!(&held.what, visual::semantic::Held::Table(table) if Some(table.of) == of)
+        });
+        assert_eq!(data.symbols.contents.len(), 1, "the sample has {name} rows");
+        let authoring = restore(&data)?;
+        let refused = compile(&Input::capture(&authoring, |_| None)?);
+        assert!(
+            refused.is_err_and(|why| matches!(
+                why.all().first().map(|found| &found.reason),
+                Some(compiler::Reason::GameContent(_))
+            )),
+            "{name} was dropped"
+        );
+    }
     Ok(())
 }
 

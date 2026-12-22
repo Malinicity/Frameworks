@@ -353,6 +353,59 @@ fn an_import_that_lost_a_file_is_not_taken_for_done() -> Outcome {
     Ok(())
 }
 
+/// A warning says nothing of a lost file: one run is enough to take it for done.
+#[test]
+fn a_warning_of_the_engine_does_not_refuse_the_import() -> Outcome {
+    let root = folder("import-warned")?;
+    let warned = "echo WARNING: a texture was rescaled 1>&2\r\nexit /b 0\r\n";
+    let engine = engine(&root, &[COUNTED, PREPARED, warned].concat())?;
+    super::import(&engine, &root, &AtomicBool::new(false))?;
+    assert_eq!(tries(&root)?, 1);
+    assert!(!super::never_imported(&root));
+    Ok(())
+}
+
+/// Words that did not fit cannot say that nothing was lost, on either stream.
+#[test]
+fn an_answer_too_long_to_keep_is_not_read_as_done() -> Outcome {
+    for (name, redirect) in [("import-long-out", ""), ("import-long-err", " 1>&2")] {
+        let root = folder(name)?;
+        fs::write(
+            root.join("said.txt"),
+            "a line of no matter\r\n".repeat(1 << 16),
+        )?;
+        let said = ["type \"%~3\\said.txt\"", redirect, "\r\nexit /b 0\r\n"].concat();
+        let engine = engine(&root, &[COUNTED, PREPARED, &said].concat())?;
+        let refused = super::import(&engine, &root, &AtomicBool::new(false));
+        assert!(
+            matches!(&refused, Err(error) if error.to_string().contains("truncated")),
+            "{name}: {refused:?}"
+        );
+        assert_eq!(tries(&root)?, 1);
+        assert!(super::never_imported(&root));
+    }
+    Ok(())
+}
+
+/// Godot does not try an invalid file again by itself: the mark is taken off
+/// for it, and put back when Godot did not write the record anew.
+#[test]
+fn a_file_marked_invalid_is_offered_again_and_stays_marked_when_not_tried() -> Outcome {
+    let root = folder("import-retried")?;
+    let record = root.join("dot.svg.import");
+    let marked = "[remap]\n\nimporter=\"texture\"\nuid=\"uid://dot\"\nvalid=false\n";
+    fs::write(root.join("dot.svg"), "repaired")?;
+    fs::write(&record, marked)?;
+    let looking = "findstr valid \"%~3\\dot.svg.import\" >nul && exit /b 0\r\n\
+                   >> \"%~3\\offered\" echo once\r\nexit /b 0\r\n";
+    let engine = engine(&root, &[COUNTED, PREPARED, looking].concat())?;
+    assert!(super::import(&engine, &root, &AtomicBool::new(false)).is_err());
+    assert!(root.join("offered").exists(), "the mark was still there");
+    assert_eq!(fs::read_to_string(&record)?, marked);
+    assert!(super::never_imported(&root));
+    Ok(())
+}
+
 /// The record of the version that trusted an exit code is not trusted any more.
 #[test]
 fn the_record_of_the_earlier_proof_is_dropped_and_the_import_redone() -> Outcome {

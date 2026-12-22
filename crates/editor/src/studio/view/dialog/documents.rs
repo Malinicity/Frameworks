@@ -135,7 +135,7 @@ pub(super) fn trust(question: &Asked, buttons: Buttons) -> Element<'_, Message> 
         "Allow this project to run?",
         column![
             message_text(
-                "Building into a project, running it and reading its scripts start the engine on it, and that can run any code the project holds. Allow it only if you know where the project comes from."
+                "Building into a project, running it and reading its classes start the engine on it, and that can run any code the project holds. Allow it only if you know where the project comes from."
             ),
             location(&question.project),
             message_text("You are asked once. If the project moves, you are asked again."),

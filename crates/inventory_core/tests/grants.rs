@@ -9,7 +9,9 @@ use gas_core::identity::{AttributeId, EntityId};
 use gas_core::magnitudes::{Magnitude, Scalable};
 use gas_core::tags::{Operator, TagDeclarations, TagId, TagQuery, TagQueryExpression, TagTable};
 use gas_core::values::RandomSource;
-use gas_core::world::{EntitySetup, Limits, World, WorldConfig};
+use gas_core::world::{
+    Ability, AbilityCx, AbilityDefinition, EntitySetup, Flow, Limits, World, WorldConfig,
+};
 use inventory_core::equipment::{Bundle, GrantRefusal, Grants, Kind};
 use std::rc::Rc;
 
@@ -20,6 +22,14 @@ struct Still;
 impl RandomSource for Still {
     fn randf(&mut self) -> f32 {
         0.0
+    }
+}
+
+struct Idle;
+
+impl Ability for Idle {
+    fn activate(&self, _: &mut AbilityCx<'_>) -> Flow {
+        Flow::Returned
     }
 }
 
@@ -155,6 +165,34 @@ fn a_late_refusal_undoes_the_tag_and_the_effects_before_it() {
             scene.world.tags(scene.owner)?.count(scene.shiny),
         );
         assert_eq!(before, after);
+        Some(())
+    });
+}
+
+#[test]
+fn a_late_refusal_takes_back_the_ability_granted_before_it() {
+    check(|| {
+        let mut scene = scene()?;
+        let source: Rc<str> = Rc::from("reward");
+        let abilities = [Rc::new(AbilityDefinition::new(Rc::new(|| {
+            Some(Box::new(Idle) as Box<dyn Ability>)
+        })))];
+        let effects = [Rc::new(refused(&scene))];
+        let brought = Bundle {
+            abilities: &abilities,
+            ..bundle(Kind::Reward, &source, &[], &effects)
+        };
+        // Alone, the ability is brought and taken away: the refusal below comes after it.
+        let alone = Bundle {
+            effects: &[],
+            ..brought
+        };
+        let receipt = Grants::bring(&mut scene.world, scene.owner, &alone).ok()?;
+        assert_eq!(scene.world.abilities(scene.owner).count(), 1);
+        receipt.undo(&mut scene.world).ok()?;
+        let failed = Grants::bring(&mut scene.world, scene.owner, &brought);
+        assert_eq!(failed.err(), Some(GrantRefusal::Refused));
+        assert_eq!(scene.world.abilities(scene.owner).count(), 0);
         Some(())
     });
 }

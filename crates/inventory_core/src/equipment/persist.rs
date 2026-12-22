@@ -8,6 +8,7 @@ use crate::catalog::MAX_STATE;
 use crate::error::InventoryError;
 use crate::ids::{ItemProtoId, SlotId, SlotSet};
 use crate::inventory::{Inventory, Item};
+use gas_core::tags::TagId;
 use gas_core::world::World;
 use snapshot::{Reader, SnapshotError, Writer};
 
@@ -59,7 +60,8 @@ impl Equipment {
     ) -> Result<(), EquipError> {
         world.room(self.owner).ok_or(EquipError::NoOwner)?;
         let (bag, entries) = self.decode(inventory, bytes)?;
-        // What is worn again is found among what is worn now, once each.
+        // What is worn again is found among what is worn now, once each. What lost part of what
+        // it brought is not the same any more: it is brought again.
         let mut matched: Vec<Option<usize>> = Vec::with_capacity(entries.len());
         for (slots, item) in &entries {
             let found = self.worn.iter().enumerate().position(|(at, worn)| {
@@ -67,6 +69,7 @@ impl Equipment {
                     && worn.item.proto == item.proto
                     && worn.item.state == item.state
                     && !matched.contains(&Some(at))
+                    && worn.receipt.standing(world)
             });
             matched.push(found);
         }
@@ -79,21 +82,11 @@ impl Equipment {
             }
             match self.prepare(world, kits, item) {
                 Ok(receipt) => made.push(Err(receipt)),
-                Err(error) => {
-                    let mut stuck = false;
-                    for receipt in made.into_iter().rev().filter_map(Result::err) {
-                        if let Err(left) = receipt.undo(world) {
-                            self.orphans.push(left.into_remaining());
-                            stuck = true;
-                        }
-                    }
-                    return Err(match (stuck, error) {
-                        (true, _) | (_, EquipError::RollbackFailed) => EquipError::RollbackFailed,
-                        (_, EquipError::NoOwner) => EquipError::NoOwner,
-                        _ => EquipError::RestoreConflict,
-                    });
-                }
+                Err(error) => return Err(self.give_up(world, made, error)),
             }
+        }
+        if let Err(error) = self.confirm(world, kits, &entries, &made) {
+            return Err(self.give_up(world, made, error));
         }
         // Everything stands: what is worn again keeps its receipt, the rest of the old goes.
         let mut old: Vec<Option<Worn>> = std::mem::take(&mut self.worn)
@@ -122,6 +115,83 @@ impl Equipment {
         *inventory = bag;
         if stuck {
             return Err(EquipError::RollbackFailed);
+        }
+        Ok(())
+    }
+
+    /// Takes away what a load that cannot be done had brought, and says why it was refused.
+    fn give_up(
+        &mut self,
+        world: &mut World,
+        made: Vec<Result<usize, Grants>>,
+        error: EquipError,
+    ) -> EquipError {
+        let mut stuck = false;
+        for receipt in made.into_iter().rev().filter_map(Result::err) {
+            if let Err(left) = receipt.undo(world) {
+                self.orphans.push(left.into_remaining());
+                stuck = true;
+            }
+        }
+        match (stuck, error) {
+            (true, _) | (_, EquipError::RollbackFailed) => EquipError::RollbackFailed,
+            (_, EquipError::NoOwner) => EquipError::NoOwner,
+            _ => EquipError::RestoreConflict,
+        }
+    }
+
+    /// Before anything is taken off: the owner is still there, and no item of the record would
+    /// lose what it asks for with what the load takes off. Each item is looked at as it was put
+    /// on, after the ones before it in the record.
+    fn confirm(
+        &self,
+        world: &World,
+        kits: &Kits,
+        entries: &[(SlotSet, Item)],
+        made: &[Result<usize, Grants>],
+    ) -> Result<(), EquipError> {
+        let counts = world.tags(self.owner).ok_or(EquipError::NoOwner)?;
+        let table = world.table();
+        let outgoing: Vec<TagId> = self
+            .worn
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| {
+                !made
+                    .iter()
+                    .any(|plan| matches!(plan, Ok(kept) if kept == at))
+            })
+            .flat_map(|(_, worn)| worn.receipt.held_tags(world))
+            .collect();
+        let mut later: Vec<TagId> = Vec::new();
+        for ((_, item), plan) in entries.iter().zip(made).rev() {
+            let receipt = match plan {
+                Ok(at) => {
+                    &self
+                        .worn
+                        .get(*at)
+                        .ok_or(EquipError::RestoreConflict)?
+                        .receipt
+                }
+                Err(receipt) => receipt,
+            };
+            later.extend(receipt.held_tags(world));
+            let Some(kit) = kits.get(item.proto) else {
+                continue;
+            };
+            let holds = |taken_off: &[TagId]| {
+                kit.requirement.holds_with(|wanted| {
+                    let gone = later
+                        .iter()
+                        .chain(taken_off)
+                        .filter(|held| table.is_a(**held, wanted))
+                        .count();
+                    usize::try_from(counts.count(wanted)).is_ok_and(|held| held > gone)
+                })
+            };
+            if holds(&[]) && !holds(&outgoing) {
+                return Err(EquipError::RestoreConflict);
+            }
         }
         Ok(())
     }

@@ -218,6 +218,58 @@ fn without_a_bag_there_is_no_content_to_install() -> Result<(), Box<dyn std::err
     Ok(())
 }
 
+/// The keys a dialogue acts with are written from the tables, with no code of the game's own.
+#[test]
+fn the_keys_of_tags_and_abilities_come_from_their_tables() -> Result<(), Box<dyn std::error::Error>>
+{
+    let source = written(&smith_sample())?;
+    for line in [
+        "tags: vec![table.find(\"Cooldown.Strike\")?, table.find(\"Event.Strike\")?",
+        "abilities: vec![std::rc::Rc::clone(library.find_ability(\"Mend\")?), std::rc::Rc::clone(library.find_ability(\"Strike\")?)],",
+    ] {
+        assert!(source.contains(line), "{line}\n{source}");
+    }
+    Ok(())
+}
+
+/// The game with one dialogue that makes event `number` happen.
+fn happening(number: u32) -> Symbols {
+    use visual::semantic::{Act, Beat, Content, Dialogue, Held, Then};
+    let mut symbols = sample();
+    symbols.contents.push(Content {
+        id: visual::graph::SymbolId::new(900),
+        name: "Scout".into(),
+        what: Held::Dialogue(Dialogue {
+            beats: vec![Beat::Do {
+                act: Act::QuestEvent(number),
+                then: Then::End,
+            }],
+        }),
+    });
+    symbols
+}
+
+/// `do happen` names an event without a tag by 100 and its row, and is heard under the key of
+/// that row. Any other number names no event of the game.
+#[test]
+fn a_dialogue_happens_the_local_event_of_its_row() -> Result<(), Box<dyn std::error::Error>> {
+    let source = written(&happening(100))?;
+    for line in [
+        "Action::QuestEvent(match LOCAL_EVENT_0 {",
+        "None => return Step::Failed(DialogueError::UnmappedEvent),",
+    ] {
+        assert!(source.contains(line), "{line}\n{source}");
+    }
+    // Row 1 has a tag, row 2 is not there, and a number under 100 is no row.
+    for number in [101, 102, 1] {
+        assert!(
+            matches!(compiler::content(&happening(number)), Err(why) if why.contains("event")),
+            "{number}"
+        );
+    }
+    Ok(())
+}
+
 /// Changes the first action of the first dialogue that has one.
 fn with_act(symbols: &mut Symbols, act: visual::semantic::Act) {
     for held in &mut symbols.contents {
@@ -246,6 +298,24 @@ fn a_dialogue_that_names_what_the_game_lacks_is_refused() {
         (Act::ActivateAbility(999), "ability"),
         (Act::GiveItem { key: 999, count: 1 }, "item"),
         (Act::StartQuest(999), "quest"),
+        (
+            Act::Trade {
+                key: 999,
+                count: 1,
+                give: 0,
+                units: 1,
+            },
+            "item",
+        ),
+        (
+            Act::Trade {
+                key: 0,
+                count: 1,
+                give: 999,
+                units: 1,
+            },
+            "item",
+        ),
     ];
     for (act, word) in wrong {
         let mut bad = smith_sample();
@@ -259,4 +329,94 @@ fn a_dialogue_that_names_what_the_game_lacks_is_refused() {
     let mut good = smith_sample();
     with_act(&mut good, Act::ActivateAbility(1));
     assert!(compiler::content(&good).is_ok());
+}
+
+/// Where a node sits means nothing to a save: the content and its signatures stay as they were.
+#[test]
+fn moving_a_node_keeps_the_signatures() -> Result<(), Box<dyn std::error::Error>> {
+    let text = include_str!("../../../examples/action_sample/smith.fwdoc");
+    let moved = text.replace("place 0 34 115", "place 0 340 511");
+    assert_ne!(text, moved);
+    let decoded = |text: &str| {
+        visual::document::decode(text).map_err(|_| "the sample document does not decode")
+    };
+    assert_eq!(
+        written(&decoded(text)?.symbols)?,
+        written(&decoded(&moved)?.symbols)?
+    );
+    Ok(())
+}
+
+/// The signatures a save of the bag and of the quest log are checked against.
+fn signatures(symbols: &Symbols) -> Result<[String; 2], Box<dyn std::error::Error>> {
+    let source = written(symbols)?;
+    let after = |marker: &str| -> Option<String> {
+        let (_, rest) = source.split_once(marker)?;
+        rest.get(..18).map(str::to_owned)
+    };
+    let items = after("catalog()?.with_schema(").ok_or("the items are not signed")?;
+    let quests = after("})?\n    .with_schema(").ok_or("the quests are not signed")?;
+    Ok([items, quests])
+}
+
+/// Runs `change` on the rows of the table called `name`.
+fn rows_of(
+    symbols: &mut Symbols,
+    name: &str,
+    change: impl FnOnce(&mut Vec<visual::semantic::Row>),
+) {
+    let held = symbols.contents.iter_mut().find(|held| &*held.name == name);
+    if let Some(visual::semantic::Held::Table(table)) = held.map(|held| &mut held.what) {
+        change(&mut table.rows);
+    }
+}
+
+/// The sample with a second quest of one objective, like the first.
+fn two_quests() -> Symbols {
+    let mut symbols = sample();
+    rows_of(&mut symbols, "Quest", |rows| {
+        if let Some(mut second) = rows.first().cloned() {
+            second.name = "hunt".into();
+            rows.push(second);
+        }
+    });
+    rows_of(&mut symbols, "Objective", |rows| {
+        let Some(mut second) = rows.first().cloned() else {
+            return;
+        };
+        second.name = "b".into();
+        if let Literal::Record { fields, .. } = &mut second.value {
+            let mut held = fields.to_vec();
+            for (id, value) in &mut held {
+                if id.number() == 301 {
+                    *value = text("hunt");
+                }
+            }
+            *fields = held.into();
+        }
+        rows.push(second);
+    });
+    symbols
+}
+
+/// A save of one build is refused by another whose numbers mean something else: rows of the same
+/// shape that changed places are another content.
+#[test]
+fn rows_that_change_places_change_the_signature() -> Result<(), Box<dyn std::error::Error>> {
+    let symbols = two_quests();
+    let [items, quests] = signatures(&symbols)?;
+    assert_eq!(signatures(&symbols)?, [items.clone(), quests.clone()]);
+
+    let mut swapped = two_quests();
+    rows_of(&mut swapped, "Item", |rows| rows.swap(1, 2));
+    let [moved, _] = signatures(&swapped)?;
+    assert_ne!(moved, items);
+
+    let mut swapped = two_quests();
+    rows_of(&mut swapped, "Quest", |rows| rows.swap(0, 1));
+    let [same, moved] = signatures(&swapped)?;
+    assert_ne!(moved, quests);
+    // What the bag holds did not change, so its saves still load.
+    assert_eq!(same, items);
+    Ok(())
 }

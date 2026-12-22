@@ -365,6 +365,29 @@ mod tests {
     }
 
     #[test]
+    fn a_clean_install_knows_nothing_of_the_one_before() -> Result<(), InstallError> {
+        let _scope = Scope::new();
+        put()?;
+        let spawned = with_world(|world| world.spawn(&EntitySetup::default()));
+        let Ok(Ok(old)) = spawned else {
+            return Err(InstallError::Busy);
+        };
+        let ran = Rc::new(RefCell::new(0));
+        let count = Rc::clone(&ran);
+        let held = with_world(|_| {
+            with_world_or_later(move |_| *count.borrow_mut() += 1);
+            retire(old);
+            shutdown();
+        });
+        assert_eq!(held, Ok(()));
+        put()?;
+        // The cleanup asked of the first world is gone with it, and so are its handles.
+        assert_eq!(with_world(|world| world.contains(old)), Ok(false));
+        assert_eq!(*ran.borrow(), 0);
+        Ok(())
+    }
+
+    #[test]
     fn a_lent_world_comes_back_to_the_same_library_and_a_shutdown_while_lent_leaves_none()
     -> Result<(), InstallError> {
         let _scope = Scope::new();

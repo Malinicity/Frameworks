@@ -406,8 +406,6 @@ pub struct Function {
     /// Whether `owner` has another in its place, so that only a call that
     /// names it enters it.
     pub replaced: bool,
-    /// Whether a script of the instance may run in its place.
-    pub scripted: bool,
     /// How others may ask for it, and what lets them.
     pub remote: Option<(Remote, Option<Qual>)>,
     /// The method of the engine it implements: the engine calls it.

@@ -5,15 +5,29 @@
 //! member that is left, so a fact that stops being true is noticed there.
 
 use visual::catalog::Unavailable;
+use visual::semantic::is_scripting_class;
 
-/// Classes the binding leaves out on Windows, or whose use belongs to threads.
+/// Classes the binding leaves out on Windows, whose use belongs to threads, or
+/// that run or load code of a scripting language.
 pub(super) fn class(name: &str) -> Option<Unavailable> {
     match name {
         "JavaClass" | "JavaClassWrapper" | "JavaObject" | "JavaScriptBridge"
         | "JavaScriptObject" | "JNISingleton" => Some(Unavailable::Absent),
         "Thread" | "Mutex" | "Semaphore" => Some(Unavailable::Threads),
+        _ if is_scripting_class(name) => Some(Unavailable::Scripting),
         _ => None,
     }
+}
+
+/// Members of other classes that assign an expression the engine then runs.
+pub(super) fn scripting(class: &str, name: &str) -> bool {
+    matches!(
+        (class, name),
+        (
+            "AnimationNodeStateMachineTransition",
+            "advance_expression" | "set_advance_expression"
+        )
+    )
 }
 
 /// Methods that cannot be called, and why.

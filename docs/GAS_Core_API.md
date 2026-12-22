@@ -63,7 +63,7 @@ Every function is one call of the world on the grant it is given. A grant of ano
 
 | Class | Signature | Operation | Actor | Success | Refusal | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| `AbilitySystemComponent` | `grant_ability_ref(name) -> GasGrant?` | grant once | owner | the exact grant | `null` (unknown name, world full or suppressed) | `gas_godot` unit tests; Rust control in `examples/action_sample/src/extra.rs`; graph case pending |
+| `AbilitySystemComponent` | `grant_ability_ref(name) -> GasGrant?` | grant once | owner | the exact grant | `null` (unknown name, world full or suppressed) | Engine cases in `examples/action_sample/src/audit.rs`; editor graph recorded in `docs/Editor_Retest.md` under "8.12 graph in the real editor" (input binding not in the graph) |
 | `AbilitySystemComponent` | `ability_grants(name) -> Array[GasGrant]` | query | owner | grants in order, none leaving | empty | as above |
 | `AbilitySystemComponent` | `bind_grant_input(grant, input, exclusive) -> bool` | bind | owner | bound | not this actor's grant, input out of range | as above |
 | `AbilitySystemComponent` | `try_activate_grant(grant) -> bool` | activate | owner | admitted | the core's activation error | as above |
@@ -72,4 +72,4 @@ Every function is one call of the world on the grant it is given. A grant of ano
 | `AbilitySystemComponent` | `confirm_input()` / `cancel_input()` | decide | owner | delivered to the owner; the signals say what the core decided | no entity | as above |
 | `GasNotice` | `notice_kind`, `grant_ref`, `activation_number`, `commit_succeeded`, `was_cancelled`, `application_succeeded` | read | none | value of the notice | `-1` or `null` when the notice has no such field | as above |
 
-Pending: a hook overridden from a graph and a network operation are proved from Rust only; the graph cases of this table wait for the editor run.
+Pending: a hook overridden from a graph, a network operation and binding a grant to input are proved from Rust only.

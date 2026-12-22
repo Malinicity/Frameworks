@@ -5,7 +5,32 @@ use crate::gas::gas;
 use crate::host::{Parts, host};
 use crate::items::items;
 use crate::quests::quests;
-use visual::semantic::Symbols;
+use visual::graph::SymbolId;
+use visual::semantic::{Held, Symbols};
+
+/// Why a document cannot become content.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Wrong {
+    pub(crate) why: &'static str,
+    /// The dialogue and the beat at fault, when a beat is.
+    pub(crate) at: Option<(SymbolId, u32)>,
+}
+
+impl Wrong {
+    /// The same, at beat `at` of the dialogue `dialogue`.
+    pub(crate) fn beat(why: &'static str, dialogue: SymbolId, at: usize) -> Self {
+        Self {
+            why,
+            at: u32::try_from(at).ok().map(|at| (dialogue, at)),
+        }
+    }
+}
+
+impl From<&'static str> for Wrong {
+    fn from(why: &'static str) -> Self {
+        Self { why, at: None }
+    }
+}
 
 /// What a document holds for the cores, section by section, each written once.
 pub(crate) struct Sections {
@@ -14,6 +39,25 @@ pub(crate) struct Sections {
     items: Option<String>,
     quests: Option<String>,
     host: Option<String>,
+    /// Whether there are rows only the rules take in.
+    ruled: bool,
+    /// Whether there are rows only the whole content of the cores takes in.
+    hosted: bool,
+}
+
+/// The tables whose rows declare something of the game, by what takes them in.
+const RULED: [&str; 2] = ["Ability", "Change"];
+const HOSTED: [&str; 6] = ["Objective", "Bag", "Kit", "Reward", "Event", "Level"];
+
+/// Rows that a build would leave out without a word.
+const DROPPED: &str = "Incomplete game content. Ability and Change rows need the attributes, tags or effects of the rules; Objective, Bag, Kit, Reward, Event and Level rows need the tables Item, Bag and Quest with rows. Use Write Content for source only.";
+
+/// Whether a table of one of these kinds holds rows.
+fn declares(symbols: &Symbols, kinds: &[&str]) -> bool {
+    symbols.contents.iter().any(|held| {
+        matches!(&held.what, Held::Table(table) if !table.rows.is_empty()
+            && symbols.structure(table.of).is_some_and(|of| kinds.contains(&&*of.name)))
+    })
 }
 
 /// What the library of a game installs when the engine loads it.
@@ -26,7 +70,7 @@ pub(crate) enum Install {
 }
 
 /// The sections of `symbols`. A table that cannot be held is refused with what is wrong.
-pub(crate) fn sections(symbols: &Symbols) -> Result<Sections, &'static str> {
+pub(crate) fn sections(symbols: &Symbols) -> Result<Sections, Wrong> {
     let (dialogues, items, quests) = (dialogues(symbols)?, items(symbols)?, quests(symbols)?);
     let parts = Parts {
         items: items.as_deref(),
@@ -40,6 +84,8 @@ pub(crate) fn sections(symbols: &Symbols) -> Result<Sections, &'static str> {
         items,
         quests,
         host,
+        ruled: declares(symbols, &RULED),
+        hosted: declares(symbols, &HOSTED),
     })
 }
 
@@ -67,15 +113,19 @@ impl Sections {
     /// cores but not the tables that install it is refused: it is source, not a game.
     pub(crate) fn install(&self) -> Result<Option<Install>, &'static str> {
         let gas = self.gas.is_some();
-        if self.host.is_some() {
-            return Ok(Some(Install::Rpg { gas }));
-        }
-        if self.dialogues.is_some() || self.items.is_some() || self.quests.is_some() {
+        let host = self.host.is_some();
+        if !host && (self.dialogues.is_some() || self.items.is_some() || self.quests.is_some()) {
             return Err(
                 "Incomplete game content. This host requires Item, Bag and Quest. Use Write Content for source only.",
             );
         }
-        Ok(gas.then_some(Install::Gas))
+        if (self.ruled && !gas) || (self.hosted && !host) {
+            return Err(DROPPED);
+        }
+        Ok(match host {
+            true => Some(Install::Rpg { gas }),
+            false => gas.then_some(Install::Gas),
+        })
     }
 }
 
@@ -83,7 +133,7 @@ impl Sections {
 /// library includes, or `None` when there is nothing to write. A table of items
 /// that cannot be held is refused with what is wrong.
 pub fn content(symbols: &Symbols) -> Result<Option<String>, &'static str> {
-    Ok(sections(symbols)?.render())
+    Ok(sections(symbols).map_err(|wrong| wrong.why)?.render())
 }
 
 #[cfg(test)]
@@ -103,15 +153,15 @@ mod tests {
             assert!(sample().is_some(), "the sample decodes");
             return;
         };
-        let whole = sections(&symbols).and_then(|held| held.install());
-        assert_eq!(whole, Ok(Some(Install::Rpg { gas: true })));
+        let whole = sections(&symbols).map(|held| held.install());
+        assert_eq!(whole, Ok(Ok(Some(Install::Rpg { gas: true }))));
         // The bag is what lets the game install: without it the rest is only source.
         symbols
             .contents
             .retain(|held| !held.name.eq_ignore_ascii_case("bag"));
         symbols.structures.retain(|held| &*held.name != "Bag");
-        let partial = sections(&symbols).and_then(|held| held.install());
-        assert!(matches!(partial, Err(why) if why.contains("Incomplete")));
+        let partial = sections(&symbols).map(|held| held.install());
+        assert!(matches!(partial, Ok(Err(why)) if why.contains("Incomplete")));
         assert!(
             sections(&symbols).is_ok_and(|held| held.render().is_some()),
             "the source can still be written"

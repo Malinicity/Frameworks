@@ -2,6 +2,7 @@ mod consumer;
 mod native;
 mod package;
 mod process;
+mod sources;
 
 use process::{Runner, failure, write_line};
 use std::env;
@@ -101,6 +102,7 @@ fn check(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
     source_limits(Path::new("crates/quest_core/src"))?;
     source_limits(Path::new("crates/dialogue_core/src"))?;
     source_limits(Path::new("crates/rpg_godot/src"))?;
+    sources::check(runner)?;
     runner.cargo("format", &["fmt", "--all", "--", "--check"])?;
     // Clippy also compiles/checks the selected targets and features.
     lint(runner, visual_only)
@@ -189,6 +191,7 @@ fn run(runner: &mut Runner) -> io::Result<()> {
         }
         Some("package") if !open => {
             native::prepare(runner, godot)?;
+            sources::check(runner)?;
             package::package(runner)?;
             runner.note("FRAMEWORKS_PACKAGE_PASS (verification NOT_RUN)")
         }

@@ -59,6 +59,89 @@ fn an_engine_that_exits_without_a_receipt_proves_nothing() -> Outcome {
     );
     Ok(())
 }
+/// What the engine says of `rows`: its exit code and everything it printed.
+fn asked(root: &std::path::Path, rows: &str) -> Result<(Option<i32>, String), std::io::Error> {
+    fs::write(root.join("expected.tsv"), rows)?;
+    let godot = crate::environment::engine_path(None).map_err(std::io::Error::other)?;
+    let mut command = std::process::Command::new(godot);
+    command.args(crate::development::arguments(
+        root,
+        crate::development::Operation::Contract,
+    ));
+    let answer = command.output()?;
+    let said = [answer.stdout.as_slice(), &answer.stderr].concat();
+    Ok((
+        answer.status.code(),
+        String::from_utf8_lossy(&said).into_owned(),
+    ))
+}
+
+/// A missing symbol, another signature, a short or unknown row and a partial answer are all
+/// refused; no receipt is left by any of them.
+#[test]
+fn a_library_that_does_not_register_the_contract_is_refused() -> Outcome {
+    let root = fresh("contract")?;
+    crate::development::lay_out(&root, &[])?;
+    let good = "C\tFrameworksControl\tRefCounted\t\t\t\n\
+                M\tFrameworksControl\tvoid_result\t\t0\t0\n\
+                M\tFrameworksBridge\tset_value\t2\t0\t0\n\
+                M\tFrameworksBridge\tget_value\t\t2\t0\n";
+    let (code, said) = asked(&root, good)?;
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(
+        fs::read_to_string(root.join("receipt.txt"))?.trim_end(),
+        "4"
+    );
+    let refused = [
+        "C\tMissingClass\tRefCounted\t\t\t\n",
+        "C\tNode\tObject\t\t\t\n",
+        "C\tFrameworksControl\tNode\t\t\t\n",
+        "M\tFrameworksControl\tabsent\t\t0\t0\n",
+        "M\tFrameworksBridge\tset_value\t4\t0\t0\n",
+        "M\tFrameworksBridge\tget_value\t\t4\t0\n",
+        "M\tFrameworksBridge\tget_value\t\t2\t1\n",
+        "S\tFrameworksControl\tabsent\t\t\t\n",
+        "X\tFrameworksControl\tvoid_result\t\t0\t0\n",
+        "C\tFrameworksControl\tRefCounted\t\t\n",
+        "C\tFrameworksControl\tRefCounted\t\t\t\nM\tFrameworksControl\tabsent\t\t0\t0\n",
+    ];
+    for row in refused {
+        fs::remove_file(root.join("receipt.txt")).or_else(|error| {
+            (error.kind() == std::io::ErrorKind::NotFound)
+                .then_some(())
+                .ok_or(error)
+        })?;
+        let (code, said) = asked(&root, row)?;
+        assert_eq!(code, Some(1), "{row:?} {said}");
+        assert!(!root.join("receipt.txt").exists(), "{row:?}");
+    }
+    // A default is data: one that would make an object is not read.
+    let made = "P\tFrameworksControl\tabsent\t24\t\tObject(Node)\n";
+    let (code, said) = asked(&root, made)?;
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("may not make an object"), "{said}");
+    Ok(())
+}
+
+/// A file that is not a library of this contract proves nothing with the real engine either.
+#[test]
+fn a_wrong_library_is_refused_by_the_engine() -> Outcome {
+    let root = fresh("wrong")?;
+    let library = root.join("frameworks_game_1.dll");
+    fs::write(&library, b"not a library")?;
+    let mut hash = compiler::Fnv::new();
+    hash.feed(b"not a library");
+    let idle = AtomicBool::new(false);
+    let engine = crate::environment::Engine::capture(None, &idle);
+    let engine = engine.map_err(StoreError::from)?;
+    let outcome = verify(&root, &library, (13, hash.finish()), &engine, ROWS, &idle);
+    assert!(
+        matches!(outcome, Err(StoreError::Rejected(_))),
+        "{outcome:?}"
+    );
+    Ok(())
+}
+
 #[test]
 fn a_variant_result_does_not_satisfy_a_void_contract() -> Outcome {
     let root = fresh("signature")?;

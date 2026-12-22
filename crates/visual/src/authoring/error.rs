@@ -92,6 +92,8 @@ pub enum StructureError {
     MacroGraph,
     OwnsCollapsed,
     IncompatibleOverride,
+    /// A function was to be left open to scripts, which nothing runs.
+    ScriptsRetired,
     UnsuitedClass,
     InvalidImport,
     DeclaredElsewhere,
@@ -125,6 +127,9 @@ impl StructureError {
             Self::OwnsCollapsed => "This graph holds collapsed graphs. Expand them first.",
             Self::IncompatibleOverride => {
                 "A function overrides an inherited, non-private function with the same name, parameter types and result types."
+            }
+            Self::ScriptsRetired => {
+                "Scripts no longer replace functions. The mark can only be turned off."
             }
             Self::UnsuitedClass => {
                 "The objects of this interface extend an engine class that this class does not."

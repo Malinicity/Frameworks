@@ -149,9 +149,14 @@ impl EffectDefinition {
         }
     }
 
-    /// Whether a change of a tag can matter to this effect at all.
-    pub fn has_requirements(&self) -> bool {
-        self.ongoing_query().is_some() || self.removal_query().is_some()
+    /// Every tag the ongoing and removal requirements name, as often as they name it.
+    pub(crate) fn requirement_tags(&self, named: &mut dyn FnMut(TagId)) {
+        for query in [self.ongoing_query(), self.removal_query()]
+            .into_iter()
+            .flatten()
+        {
+            query.mentioned_tags(named);
+        }
     }
 
     /// Whether the tag requirements of this effect name `tag`.

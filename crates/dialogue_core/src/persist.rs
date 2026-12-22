@@ -211,6 +211,10 @@ impl Session {
         bytes: &[u8],
     ) -> Result<Self, RestoreError> {
         let mut reader = Reader::open(bytes, SESSION, SESSION_VERSION, SESSION_LIMIT)?;
+        // An earlier record does not say which line was on screen: going on would be blind.
+        if reader.version() != SESSION_VERSION {
+            return Err(SnapshotError::Version.into());
+        }
         if meaning == 0 || reader.u64()? != meaning {
             return Err(RestoreError::Meaning);
         }
@@ -246,6 +250,13 @@ impl Session {
             let text = std::str::from_utf8(reader.bytes(MAX_TEXT_BYTES)?)
                 .map_err(|_| SnapshotError::Invalid)?;
             session.texts.push(text.to_owned());
+        }
+        let held = |value: &Option<Value>| match value {
+            Some(Value::Text(place)) => usize::from(*place) < texts,
+            _ => true,
+        };
+        if !session.locals.iter().all(held) {
+            return Err(SnapshotError::Invalid.into());
         }
         for role in 0..MAX_ACTORS {
             let present = reader.bool()?;
@@ -292,7 +303,9 @@ impl Session {
             session.pending = Some((origin, prompt));
         } else if origin.0 != 0
             || masks != (0, 0)
-            || (!session.ended && (session.depth != 0 || session.recorded != 0))
+            // Without a prompt an open conversation is one that has not begun.
+            || (!session.ended
+                && (session.state.0 != 0 || session.depth != 0 || session.recorded != 0))
         {
             return Err(SnapshotError::Invalid.into());
         }
