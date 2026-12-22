@@ -405,6 +405,8 @@ pub enum ActivationError { AlreadyActive, OnCooldown, BlockedTag, MissingTag, In
 
 **Interfaces:** `AbilityCx::commit() -> CommitResult`, `World::preview_cost(handle) -> CostPreview`, `World::cooldown(handle) -> CooldownState`; `trait CustomCost { fn check(..) -> CostCheck; fn prepare(..) -> Option<Box<dyn PreparedCost>>; fn prediction_kind(..); }`, prepared costs allocated at grant.
 
+As built (2026-12-21): costs are prepared at commit, not at grant. `World::check_cost` and `preview_cost` return an `Rc` in room bounded by `Limits::receipts` (64), reserved when abilities are granted; full room answers `CapacityExceeded` before anything is paid. `CustomCost::prepare_in` is offered a settled prepared cost again (`PreparedCost: Any`, `settle`), so warmed custom costs allocate nothing; boxing a new one allocates once.
+
 **Tests** (`commit::`, about 30): `insufficient_refuses_without_change`, `payment_happens_once`, `commit_statuses_match_table`, `custom_cost_failure_compensates_in_reverse`, `later_write_survives_compensation`, `no_refund_after_accepted_payment`, `cooldown_boundaries_in_seconds_and_turns`, `shared_cooldown_tags_across_sources`, `preview_has_no_effects`.
 
 ### Task 12: Ability tasks

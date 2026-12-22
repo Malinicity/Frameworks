@@ -13,7 +13,7 @@ Confirm root, revision and local changes. Read the brief, relevant canon section
 | Workspace and build | `README.md`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/config.toml` and affected manifests |
 | Editor and UX | `docs/editor-design.md`, `docs/Frameworks_Mockup.html`, `docs/Editor_Audit.md` and relevant retest evidence |
 | Language and native boundary | `docs/General_Language.md`, `docs/Compiler_Semantics_ADR.md`, `docs/native-boundary.md` and actual compiler, builder and adapter code |
-| Gameplay | `docs/GAS_Port_Map.md`, `docs/GAS_Core_API.md`, `docs/RPG_Cores_Plan.md` and the supplied States ADR where applicable. Its intended repository path is `docs/States_Core_Design.md`. |
+| Gameplay | `docs/GAS_Port_Map.md`, `docs/GAS_Core_API.md`, `docs/RPG_Cores_Plan.md` and the supplied States ADR where applicable. Its intended repository path is `docs/States_Core_Design_ADR.md`. |
 
 ## 2. Role
 

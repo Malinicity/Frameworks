@@ -1,8 +1,10 @@
 # Inventory_Core, Quest_Core and Dialogue_Core: audited model
 
-Status: model for owner approval. Nothing here is implemented, and nothing is implemented before the
-GAS port (canon phase 7) closes: the three cores stand on `gas_core` and some of what they need
-from it is not there yet (section 9).
+Status: model approved by the owner (section 12). `snapshot`, the three cores, their `rpg_godot`
+adapter and the compiled content tables are now in the workspace. Sections 1 to 11 keep the plan as
+written before implementation, so "nothing here builds a Godot adapter" and similar statements
+describe that first scope. World, Sound and AI cores remain future work. Run results live in
+`docs/Editor_Retest.md`; this plan certifies none.
 
 Input: the owner's ADR set `Frameworks_RPG_Core_Subsystems_ADRs` (ADR-005 to ADR-008, "the ADR"),
 audited against the canon, `gas_core` as it is now, the Frameworks code, and the three upstream
@@ -319,8 +321,9 @@ Approved by the owner: decisions 1 to 4 of section 10 as written.
   happens in phase 8 together with the GAS port. (Owner correction.)
 - Dependencies (2026-12-20, owner "Sí, autorizo"): the library the editor generates may link the
   cores by path (`gas_core`, `gas_godot`, `rpg_godot` and what they bring) so that one library is
-  the game's library with one world. Not yet executed: it waits for quests and for abilities and
-  effects to be authorable, because a generated-only game cannot install content it cannot author.
+  the game's library with one world. Not executed when approved (done since, see "Status after the
+  owner's authorization"): it waited for quests and for abilities and effects to be authorable,
+  because a generated-only game cannot install content it cannot author.
   Items are authorable now (table of the structure `Item`, written by `Build > Write Game Content…`).
 
 ## 12. Phase 8 sequence for the three cores (finding of 2026-12-20)
@@ -350,7 +353,7 @@ Each step is verified by driving the editor and an exported game, as the canon a
 - Step 2 done: item and quest tables compile to `catalog()` and `book()` (`compiler::items`, `compiler::quests`); the sample drops its hand copy.
 - Step 3 done: the Smith and the Greeter are authored in the editor; persistent variables, waits, event waits, Call/Return and rich-text marks are implemented (later sections).
 - Step 4, declarations: attributes, tags, effects and changes are tables (`compiler::gas`), written with the rest by `compiler::content`; `Tools > GAS_Core Browser…` lists them (`compiler::browse`). Abilities stay code: a compiled-graph ability would need its own design, without a declarative VM.
-- Step 1 (linking the cores into the editor-generated library) is **not done and blocked on a design decision**, not on code: the store (`crates/builder/src/store*`) hashes every input into the generation identity and allows only `Cargo.toml` and `src/*.rs`, and `approved.lock` is sealed. Path dependencies on `gas_core`, `gas_godot`, `rpg_godot` and the three cores (they have no registry dependency besides `godot`, so the registry part of the lock stays as is) need three answers from the owner: where the core sources live for an installed editor (a `cores/` folder shipped beside it, or embedded in the binary), how their bytes enter the generation identity, and how the lock lists path packages. Until then the sample (a workspace member) is the game library that links them, and the export gate proves it.
+- Step 1 (linking the cores into the editor-generated library) was, at that point, **not done and blocked on a design decision** (done since, see below), not on code: the store (`crates/builder/src/store*`) hashes every input into the generation identity and allows only `Cargo.toml` and `src/*.rs`, and `approved.lock` is sealed. Path dependencies on `gas_core`, `gas_godot`, `rpg_godot` and the three cores (they have no registry dependency besides `godot`, so the registry part of the lock stays as is) need three answers from the owner: where the core sources live for an installed editor (a `cores/` folder shipped beside it, or embedded in the binary), how their bytes enter the generation identity, and how the lock lists path packages. Until then the sample (a workspace member) is the game library that links them, and the export gate proves it.
 
 #### Linking the cores into the generated library: what was found (2026-12-20)
 

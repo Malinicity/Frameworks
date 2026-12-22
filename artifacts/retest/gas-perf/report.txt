@@ -1,15 +1,15 @@
-apply_instant n=10 p50=270ns p95=280ns p99=980ns limit=20000 ok
-apply_and_remove_duration_effect n=10 p50=500ns p95=630ns p99=930ns limit=40000 ok
-tag_add_read_remove n=10 p50=220ns p95=270ns p99=400ns limit=6000 ok
-advance_periodic n=10 p50=200ns p95=210ns p99=350ns limit=5000 ok
-grant_and_retire n=10 p50=150ns p95=250ns p99=1100ns limit=40000 ok
-apply_instant n=100 p50=261ns p95=305ns p99=405ns limit=20000 ok
-apply_and_remove_duration_effect n=100 p50=509ns p95=571ns p99=733ns limit=40000 ok
-tag_add_read_remove n=100 p50=214ns p95=220ns p99=266ns limit=6000 ok
-advance_periodic n=100 p50=197ns p95=202ns p99=234ns limit=5000 ok
-grant_and_retire n=100 p50=158ns p95=165ns p99=241ns limit=40000 ok
-apply_instant n=1000 p50=263ns p95=293ns p99=330ns limit=20000 ok
-apply_and_remove_duration_effect n=1000 p50=542ns p95=629ns p99=924ns limit=40000 ok
-tag_add_read_remove n=1000 p50=225ns p95=327ns p99=409ns limit=6000 ok
-advance_periodic n=1000 p50=205ns p95=223ns p99=253ns limit=5000 ok
-grant_and_retire n=1000 p50=161ns p95=167ns p99=216ns limit=40000 ok
+apply_instant crowd=10 observations=60 operations_per_sample=10 p50=370ns p95=410ns p99=1430ns limit=20000ns ok
+apply_and_remove_duration_effect crowd=10 observations=60 operations_per_sample=10 p50=710ns p95=730ns p99=1350ns limit=40000ns ok
+tag_add_read_remove crowd=10 observations=60 operations_per_sample=10 p50=370ns p95=380ns p99=560ns limit=6000ns ok
+advance_periodic crowd=10 observations=60 operations_per_sample=10 p50=300ns p95=320ns p99=730ns limit=5000ns ok
+grant_and_retire crowd=10 observations=60 operations_per_sample=10 p50=390ns p95=410ns p99=10630ns limit=40000ns OVER
+apply_instant crowd=100 observations=60 operations_per_sample=100 p50=260ns p95=429ns p99=1506ns limit=20000ns ok
+apply_and_remove_duration_effect crowd=100 observations=60 operations_per_sample=100 p50=488ns p95=516ns p99=720ns limit=40000ns ok
+tag_add_read_remove crowd=100 observations=60 operations_per_sample=100 p50=204ns p95=241ns p99=301ns limit=6000ns ok
+advance_periodic crowd=100 observations=60 operations_per_sample=100 p50=46ns p95=201ns p99=210ns limit=5000ns ok
+grant_and_retire crowd=100 observations=60 operations_per_sample=100 p50=271ns p95=333ns p99=971ns limit=40000ns ok
+apply_instant crowd=1000 observations=60 operations_per_sample=1000 p50=262ns p95=379ns p99=430ns limit=20000ns ok
+apply_and_remove_duration_effect crowd=1000 observations=60 operations_per_sample=1000 p50=536ns p95=567ns p99=881ns limit=40000ns ok
+tag_add_read_remove crowd=1000 observations=60 operations_per_sample=1000 p50=216ns p95=225ns p99=305ns limit=6000ns ok
+advance_periodic crowd=1000 observations=60 operations_per_sample=1000 p50=161ns p95=225ns p99=273ns limit=5000ns ok
+grant_and_retire crowd=1000 observations=60 operations_per_sample=1000 p50=169ns p95=297ns p99=419ns limit=40000ns ok

@@ -2,6 +2,8 @@
 
 Date: 2026-12-15. Frameworks baseline: [b305479](https://github.com/Malinicity/Frameworks/commit/b305479e7533fb3409f4ce1efcb06334cf5be923); [CI 49597883949](https://github.com/Malinicity/Frameworks/actions/runs/49597883949) passed on Windows x86_64, Godot 4.8 API/runtime and Rust 1.100.1, including breakpoint and four independent exports. GUI NOT_RUN. This is a source-based forensic investigation and proposed design, not interactive UX certification, an implementation of the editor, a benchmark result, or a claim of parity. Canon chapters 8–14 and 20 remain normative. No upstream code, icons, stylesheets or assets are incorporated.
 
+**Current status (note added 2026-12-21):** historical source audit and design proposal; the findings and dated statements are kept as written. The editor and compiler have been implemented since, and hosted CI is now suspended, so the CI run cited above is historical. Games are Rust only and the editor is a standalone program that never connects to an open Godot editor. Current limits are in the [README](../README.md) and dated evidence in [Editor_Retest.md](Editor_Retest.md). No parity is claimed.
+
 **Owner update (2026-12-15):** Iced 0.14.0 selected; Rust-first game authoring and dark-only premium workspace. Prior GraphEdit recommendation superseded. Source findings and issue-derived cases remain unchanged. See [editor design](editor-design.md).
 
 **Owner update (2026-12-17):** the AOT compiler emits native Rust only (canon 1.1). The GDScript emission, exports and breakpoint cited as evidence here belong to the native boundary experiments; the statements below that prescribe compiler work have been brought to that decision.

@@ -79,3 +79,48 @@ custom_stateless_commit_rolled_back_warm allocations=5 bytes=424
 custom_boxed_anew_commit_with_receipt_kept_warm allocations=6 bytes=440
 custom_boxed_anew_commit_refused_by_check_warm allocations=0 bytes=0
 custom_boxed_anew_commit_rolled_back_warm allocations=6 bytes=440
+
+## density.txt replaced at 1797914235
+stack_miss crowd=16 n=1 p50=400ns p95=500ns p99=500ns limit=100000 ok
+stack_hit_at_end crowd=16 n=1 p50=400ns p95=400ns p99=400ns limit=100000 ok
+apply_without_stacking crowd=16 n=1 p50=400ns p95=500ns p99=500ns limit=100000 ok
+remove_stacking crowd=16 n=1 p50=100ns p95=200ns p99=200ns limit=100000 ok
+stack_miss crowd=128 n=1 p50=1300ns p95=1400ns p99=1400ns limit=100000 ok
+stack_hit_at_end crowd=128 n=1 p50=900ns p95=1000ns p99=1100ns limit=100000 ok
+apply_without_stacking crowd=128 n=1 p50=1300ns p95=1400ns p99=1500ns limit=100000 ok
+remove_stacking crowd=128 n=1 p50=200ns p95=300ns p99=300ns limit=100000 ok
+stack_miss crowd=1000 n=1 p50=6800ns p95=6900ns p99=7000ns limit=100000 ok
+stack_hit_at_end crowd=1000 n=1 p50=4600ns p95=4700ns p99=4700ns limit=100000 ok
+apply_without_stacking crowd=1000 n=1 p50=6800ns p95=6900ns p99=6900ns limit=100000 ok
+remove_stacking crowd=1000 n=1 p50=900ns p95=900ns p99=900ns limit=100000 ok
+
+## requirements.txt replaced at 1797914235
+tag_flips_one_dependent crowd=16 n=1 p50=500ns p95=500ns p99=600ns limit=100000 ok
+tag_nobody_names crowd=16 n=1 p50=200ns p95=200ns p99=200ns limit=100000 ok
+apply_requiring crowd=16 n=1 p50=400ns p95=500ns p99=500ns limit=100000 ok
+remove_requiring crowd=16 n=1 p50=100ns p95=100ns p99=200ns limit=100000 ok
+tag_flips_one_dependent crowd=128 n=1 p50=2200ns p95=2300ns p99=2300ns limit=100000 ok
+tag_nobody_names crowd=128 n=1 p50=200ns p95=200ns p99=200ns limit=100000 ok
+apply_requiring crowd=128 n=1 p50=1100ns p95=1100ns p99=1200ns limit=100000 ok
+remove_requiring crowd=128 n=1 p50=200ns p95=300ns p99=300ns limit=100000 ok
+tag_flips_one_dependent crowd=1000 n=1 p50=15700ns p95=15800ns p99=19500ns limit=100000 ok
+tag_nobody_names crowd=1000 n=1 p50=200ns p95=200ns p99=300ns limit=100000 ok
+apply_requiring crowd=1000 n=1 p50=6500ns p95=6500ns p99=9000ns limit=100000 ok
+remove_requiring crowd=1000 n=1 p50=1200ns p95=1200ns p99=1200ns limit=100000 ok
+
+## report.txt replaced at 1797914235
+apply_instant n=10 p50=270ns p95=280ns p99=980ns limit=20000 ok
+apply_and_remove_duration_effect n=10 p50=500ns p95=630ns p99=930ns limit=40000 ok
+tag_add_read_remove n=10 p50=220ns p95=270ns p99=400ns limit=6000 ok
+advance_periodic n=10 p50=200ns p95=210ns p99=350ns limit=5000 ok
+grant_and_retire n=10 p50=150ns p95=250ns p99=1100ns limit=40000 ok
+apply_instant n=100 p50=261ns p95=305ns p99=405ns limit=20000 ok
+apply_and_remove_duration_effect n=100 p50=509ns p95=571ns p99=733ns limit=40000 ok
+tag_add_read_remove n=100 p50=214ns p95=220ns p99=266ns limit=6000 ok
+advance_periodic n=100 p50=197ns p95=202ns p99=234ns limit=5000 ok
+grant_and_retire n=100 p50=158ns p95=165ns p99=241ns limit=40000 ok
+apply_instant n=1000 p50=263ns p95=293ns p99=330ns limit=20000 ok
+apply_and_remove_duration_effect n=1000 p50=542ns p95=629ns p99=924ns limit=40000 ok
+tag_add_read_remove n=1000 p50=225ns p95=327ns p99=409ns limit=6000 ok
+advance_periodic n=1000 p50=205ns p95=223ns p99=253ns limit=5000 ok
+grant_and_retire n=1000 p50=161ns p95=167ns p99=216ns limit=40000 ok

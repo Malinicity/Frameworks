@@ -2,6 +2,17 @@
 
 Owner decision, 2026-12-15. Iced 0.14.0 selected. Rust-first visual, code-first and hybrid game development in Godot 4.8. This is a design and executable acceptance specification, not a claim of working menus or implemented UI.
 
+## Current status (2026-12-21)
+
+The dated sections below are kept as written. Changes on top of them, read from the code; what was and was not checked is recorded in [Editor_Retest.md](Editor_Retest.md).
+
+- Rust only: the engine's scripting and expression classes are not offered, and a document that takes one is refused (FC0034). "Overridable by scripts" is retired (FC0024); only the toggle that turns it off remains. Old documents still open.
+- The project catalog is read only on an explicit refresh. A build checks extension members against the stored catalog and does not start Godot for that.
+- Resource Tools keep a private intent record and a per-project write lock, and recover when the project is admitted. A pending or conflicting batch blocks Apply, Undo, Redo, migration, install, import, Run and Export, and is shown in Output. An unrecognised addon folder can be set aside to a backup after its inventory is shown.
+- A preview is bound to the bytes it read. Results are reopened and checked.
+- Moves rewrite no reference. A move is refused when another file names the file, or when a file that could name it cannot be checked (binary `.res`/`.scn`, and containers as described in the [README](../README.md)).
+- There is no spatial or 2D scene editor; scenes are authored in Godot.
+
 ## Integration and Rust workflows
 
 One pure Rust graph/application authority. Iced is an editor-only native desktop workspace. A standalone executable that owns its event loop and starts Godot headless for each operation; there is no EditorPlugin. Godot remains engine, scene/assets, physics and runtime authority. Iced owns graph session/history; narrow project-scoped Godot services for scene/resource inspection, import, navigation and run/debug. Validate startup, session identity, restart, disconnect, stale requests and clean exit. Godot object access stays on its main thread; no foreign-window embedding, serialized engine pointers, generic RPC platform or second graph authority. Transport chosen after minimal local authenticated integration experiment. Use Iced's wgpu 27 renderer; no independently forced wgpu 31. Iced dependency isolated from exported game. No extra dependency until actual GUI implementation.
@@ -388,7 +399,7 @@ For example, in `Get score -> Add` followed by `Set score` and a second consumer
 
 What a compiled program does when it runs — overflow, division by zero, non-finite values and conversions, short circuit and evaluation order, signal delivery, references and recursion, waiting and cancellation, copies and map order — is decided in [Compiler_Semantics_ADR.md](Compiler_Semantics_ADR.md), with the alternatives weighed and the acceptance tests the compiler delivery must pass. The document model takes no position on these and does not restate them.
 
-Not verified, for reasons recorded in [Editor_Retest.md](Editor_Retest.md): moving the window between two physical displays with different scales (one display is connected; live scale changes on that display are verified), and a full evaluation with Narrator or NVDA (waived by the product owner; the UI Automation tree itself is verified). Pending in later deliveries: Godot integration and export, and every obligation of the canon that belongs to the compiler or GAS_Core. No parity with Unreal Blueprint is claimed.
+Not verified, for reasons recorded in [Editor_Retest.md](Editor_Retest.md): moving the window between two physical displays with different scales (one display is connected; live scale changes on that display are verified), and a full evaluation with Narrator or NVDA (waived by the product owner; the UI Automation tree itself is verified). Godot integration, export, the compiler and GAS_Core were pending when this section was written and have been delivered since; their current limits are in the [README](../README.md) and their evidence in [Editor_Retest.md](Editor_Retest.md). No parity with Unreal Blueprint is claimed.
 
 ## Working with documents
 

@@ -495,7 +495,7 @@ Apply the following rules to these cores and to States_Core where applicable.
 
 ### 6.8 States_Core
 
-States_Core provides hierarchical state trees for actors, game flow, enemies and world objects, plus spatial queries that generate, filter and score candidate points. Follow §6.7. Keep `states_core` free of Godot and independently testable. The optional dependency chain extends to `dialogue_core ← states_core`. The feature-free core works without GAS, RPG systems or Godot. Use `snapshot` for records and the thin `states_godot` adapter inside the same game library. State trees work independently of queries. A binding requires only the capability it actually consumes. Keep detailed implementation decisions in the single ADR at `docs/States_Core_Design.md` when published. The reference revision for Unreal StateTree and EnvironmentQuery is pinned in §2.1.
+States_Core provides hierarchical state trees for actors, game flow, enemies and world objects, plus spatial queries that generate, filter and score candidate points. Follow §6.7. Keep `states_core` free of Godot and independently testable. The optional dependency chain extends to `dialogue_core ← states_core`. The feature-free core works without GAS, RPG systems or Godot. Use `snapshot` for records and the thin `states_godot` adapter inside the same game library. State trees work independently of queries. A binding requires only the capability it actually consumes. Keep detailed implementation decisions in the single ADR at [States_Core_Design_ADR.md](States_Core_Design_ADR.md) when published. The reference revision for Unreal StateTree and EnvironmentQuery is pinned in §2.1.
 
 **State ownership and transitions**
 

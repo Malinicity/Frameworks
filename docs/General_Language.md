@@ -253,7 +253,7 @@ Extend `crates/visual/src/document/merge/` and `crates/editor/src/studio/files/m
 5. `authoring/interfaces.rs` already computes and applies the update of taken members as a plan. Add natives to it: same identities for members that keep their name, preserved orphan ports for what disappeared, nothing rewired silently.
 6. Choosing a native member in the palette adds or extends the `Native` record and creates the node in **one** undoable transaction (`authoring/plan.rs`).
 
-The compiler reads only the document. It never needs the catalog, so a compilation is a function of its input. That a record still matches the installed engine is checked by the build (§20.1).
+The compiler reads only the document. It never needs the catalog, so a compilation is a function of its input. That a record still matches the installed engine is checked by the build (§20.1); what was taken from another extension is compared with the catalog stored for the project, without starting Godot. A `Script` sort in an older document is read and refused (`FC0034`).
 
 **Proof.** Create, undo, redo, copy and paste between documents, merge and round trip of nodes over natives; a record whose member changed in the catalog is reported, keeps its wires and recovers when the member returns.
 
@@ -301,6 +301,8 @@ Not every dumped method exists in Rust. Keep the exclusions as data in `crates/b
 
 An excluded member stays searchable, disabled, with its reason.
 
+The engine's scripting classes (`Script`, `GDScript`, `Expression` and the others) are excluded by the Rust-only ruling (canon 1.1). A document that takes one still opens and is refused with `FC0034`.
+
 ### 8.5 Conformance build
 
 The statement "the catalog is exact" needs one proof: generate a crate that mentions every available member once with the spelling the emitter would use, and `cargo check` it against the pinned binding. It is a native test of `crates/builder/tests`, run when the engine, the binding or the spelling rules change and at the end of blocks 1 and 6; it is not part of each edit's tests. A member that fails is an error in the exclusions or the spelling, not something to skip.
@@ -320,9 +322,9 @@ A method whose effects are unknown has effects. A member is not offered as avail
 
 ### 8.7 Extensions
 
-Extensions are read from the project's `.gdextension` files and the classes the engine registers for them, by the engine, in a scratch project, in an action the user authorizes for that project, because loading an extension executes code. A refusal keeps the known signatures and marks them unrefreshed. Scripts are not read: Rust is the only authoring language (canon 1.1), and a project that holds scripts or enabled editor plugins is refused before the engine starts on it.
+Extensions are read from the project's `.gdextension` files and the classes the engine registers for them, by the engine, in a scratch project, in an action the user authorizes for that project, because loading an extension executes code. A refusal keeps the known signatures and marks them unrefreshed. Scripts are not read: Rust is the only authoring language (canon 1.1), and a project that holds scripts, enabled editor plugins or binary `.scn`/`.res` files, which cannot be verified, is refused before the engine starts on it. The project's classes are asked of Godot only on an explicit refresh and kept; builds use what was kept.
 
-A member without static types and an engine vararg such as `Node.rpc` or `Object.call` are called through a **checked dynamic call** (`Gd::try_call`, *verified*): arguments converted from known types, result converted to the declared type, distinct faults for a missing method, a wrong result type and a freed object. The author declares the signature if the script does not. The descriptor states that the call is dynamic and the node shows it.
+A member without static types and an engine vararg such as `Node.rpc` or `Object.call` are called through a **checked dynamic call** (`Gd::try_call`, *verified*): arguments converted from known types, result converted to the declared type, distinct faults for a missing method, a wrong result type and a freed object. The author declares the signature where the member has none. The descriptor states that the call is dynamic and the node shows it.
 
 ### 8.8 Search
 
@@ -418,7 +420,7 @@ Extend ADR 6 and replace the implementation note that calls every reference an i
 5. **Imports between documents.** Today only classes can be imported. Admit functions of a library, macros, structures, enumerations, constants, interfaces and signals' types. `Import` gains its sort; structures and enumerations are taken with their fields and cases as classes are taken with their members. Then the members withheld today because their types are private to their document can be taken by importing the type too, as one plan.
 6. **Cycles.** Two classes may refer to each other across documents. Cycles of inheritance, of structures by value and of macro expansion are refused with the whole chain. So is a cycle of constants or defaults that need each other to be computed; a reference between classes is not such a cycle.
 7. **Failure.** One invalid document stops the build of the project and names it, the graph and the node. Nothing is published, and the previous library stays active and labelled as old.
-8. **Removing.** When a class or document disappears, find its uses in scenes, resources and scripts first (§15.4) and stop for a decision if there are any.
+8. **Removing.** When a class or document disappears, find its uses in scenes and resources first (§15.4; a project with scripts is not admitted) and stop for a decision if there are any.
 
 Keep one crate and one generation per project. Do not add a cache: Cargo's incremental build and the existing store are the cache. Measure warm builds with 1, 10 and 50 documents against the 5 s and 15 s targets; split files per document in the emitter only if those measures ask for it.
 
@@ -804,6 +806,8 @@ Keep the stages and the gate of `studio/build`. Add:
 3. Run `--headless --export-debug` or `--export-release` into a staging directory beside the target, with time limit and cancellation.
 4. Code 0 is not enough. Fail on a missing-library warning; check that the exported library is byte for byte the admitted one and that `frameworks_tools` is absent.
 5. Replace the previous export only after that, after asking if it exists, without touching unrelated files. Give a receipt: profile, preset, generation, path, checks.
+
+**Since.** `crates/builder/src/export.rs` exists. It refuses a project that is not admitted (§8.7) or that holds a development library, and a game that carries an editor or development library. A game written by hand, without documents, must hold the libraries its `.gdextension` files declare for the profile, byte for byte.
 
 Godot can be started by hand to export without these checks: say so in the README. The existing tests in `crates/builder/tests/export.rs` cover both orders of installation; extend them.
 

@@ -2,6 +2,8 @@
 
 16 December 2026 · Windows x64 · Local engineering assessment · **HOLD**
 
+> **Current status (note added 2026-12-21):** historical audit of revision b4ae739 with local changes. The verdict, counts and findings below describe that tree and are not rewritten. Later work on the findings is recorded in [Editor_Retest.md](Editor_Retest.md), "Closing stabilization session (2026-12-16)" and "The ten original findings on the corrected tree", and in later dated entries. This note reruns nothing and changes no result.
+
 ## 1. Executive Summary
 
 Do not accept this build for unsaved work. Seven of thirteen native launches ended in a wgpu validation abort during deliberate testing. A single View → Project Explorer click from a fresh session was enough. A second short path involves resetting zoom and pressing +. The seven exits are observations under targeted probes, not a population failure rate.

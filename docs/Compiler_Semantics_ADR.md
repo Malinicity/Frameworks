@@ -500,10 +500,10 @@ Taken with [General_Language.md](General_Language.md). Each is exercised by a te
 - Nothing here frees an `Object` that is not a `Node`; its author does.
 
 **Objects of the engine.**
-- Each member keeps the signature it was taken with and a revision of it. A member that changes or goes keeps its nodes and its wires, and stops the build with the name of both.
+- Each member keeps the signature it was taken with and a revision of it. A member that changes or goes keeps its nodes and its wires, and stops the build with the name of both. A build compares what a document took from another extension with the catalog stored for the project (`FC0030` changed, `FC0031` gone) and never starts Godot to ask; that catalog is read again only on an explicit refresh.
 - A call through the binding is the only way, except for what has no type: a member of another extension, `Object.call` and the like. Those are called by name, are checked when they run, fault with `MissingMethod` or `WrongType` and say `Dynamic` in their title.
 - A class of another extension is held as its nearest class of the engine and told apart by its name.
-- Scripts are not a provider of members or classes (canon 1.1): a class written in a script is refused at admission (`FC0034`).
+- Scripts are not a provider of members or classes (canon 1.1): a class written in a script is refused at admission (`FC0034`). The engine's scripting classes (`Script`, `GDScript`, `Expression` and the others) are not offered either, and a document that already takes one still opens and is refused with the same code.
 
 **Inheritance.**
 - A class is generated whole, with everything it inherits, under the class of the engine at the end of its lineage. Godot sees sisters: `Derived is Base` is false in GDScript. This is a difference with Blueprint that the owner accepted.

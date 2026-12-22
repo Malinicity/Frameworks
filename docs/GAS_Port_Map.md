@@ -177,7 +177,7 @@ Constraints found:
 | `application/effects/gameplay_effect_chain_use_case.gd` | 8 | gas_core effects | ported: `gas_core` world |
 | `application/effects/gameplay_effect_membership.gd` | 8 | gas_core effects | ported: `gas_core` world |
 | `application/effects/gameplay_effect_membership_index.gd` | 8 | gas_core effects | partial: effects stay in application order; the stack to join, immunities and effects waiting for a tag are found through derived position lists (`world/stack_index.rs`, kept by `commit.rs` and `removal.rs`); lookups by handle and the capacity count still scan; the cleanup empties them; Rust: `world/stack_index/tests.rs` (each list against a walk through removal inside a notice, a purge put back, a negative requirement and cleanup; 1 candidate against a walk of 1,003) and `one_tag_that_moves_is_judged_nearest_name_first_and_deferred_ones_as_applied`; Godot: the original was read at the pin and not run (NOT_RUN); differences: lists of positions in place of filed rows, no lookup of an effect by identity, a requirement that names no tag is not judged again on a tag change (its answer cannot move), and within one tag a row put back keeps its place where the original files it last; no comparable original timing, port latency in `artifacts/retest/gas-perf/{density,requirements}.txt` |
-| `application/effects/gameplay_effect_requirement_dependencies.gd` | 7 | gas_core effects | ported: `gas_core` world |
+| `application/effects/gameplay_effect_requirement_dependencies.gd` | 7 | gas_core effects | ported: `gas_core` world; requirement lists are filed by tag (`world/stack_index.rs`) and judged in the original's order |
 | `application/effects/gameplay_effect_timing_queries.gd` | 7 | gas_core effects | ported: `gas_core` world |
 | `application/events/gameplay_event_dispatcher.gd` | 9 | gas_core entity | ported: `gas_core` world |
 | `application/networking/gameplay_replication_use_case.gd` | 15 | gas_core net | ported: in the session |
@@ -797,7 +797,7 @@ Constraints found:
 | `performance_and_determinism` | 8 | 23 | partial: `crates/gas_core/tests/perf.rs` (release timings, `artifacts/retest/gas-perf`) and `tests/allocations.rs` |
 | `s6_hot_path_profiles` | 8 | 23 | partial: `crates/gas_core/tests/perf.rs` (release timings, `artifacts/retest/gas-perf`) and `tests/allocations.rs` |
 | `gf_runtime_optimization` | 20 | 23 | partial: `crates/gas_core/tests/perf.rs` (release timings, `artifacts/retest/gas-perf`) and `tests/allocations.rs` |
-| `indexed_search_performance_certification` | 4 | 23 | partial: `crates/gas_core/tests/perf.rs` (release timings), `tests/allocations.rs` and the candidate counts of `world/stack_index/tests.rs`, all in `artifacts/retest/gas-perf`; warmed, asking and activating a paid ability allocate nothing, a price that is returned allocates 3 and a commit 5 (its receipt and what it announces); the original was not run (NOT_RUN) |
+| `indexed_search_performance_certification` | 4 | 23 | partial: `crates/gas_core/tests/perf.rs` (release timings), `tests/allocations.rs` and the candidate counts of `world/stack_index/tests.rs`, all in `artifacts/retest/gas-perf`; warmed, activation, check, commit with its receipt kept, refusals, cooldown commits and custom costs allocate nothing (a game that boxes a new prepared cost allocates once; the `World::cooldown` diagnostic snapshot returns a `Vec`); the original was not run (NOT_RUN) |
 | `dependency_inversion` | 17 | - | not applicable |
 | `final_hexagonal_contracts` | 4 | - | not applicable |
 | `editor_separation` | 2 | - | not applicable |

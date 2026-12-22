@@ -34,8 +34,12 @@ code, never in a resource file or a script.
   holds it, and counts against the capacity until it is dropped. With all of them held the answer is
   `CommitStatus::CapacityExceeded` or `CostStatus::CapacityExceeded`: nothing is paid, no cooldown
   starts and the run can commit once one is let go. A game that keeps a history copies the values it
-  needs, or declares more receipts. Cooldown effects and costs of the game's own still allocate
-  when they are applied.
+  needs, or declares more receipts.
+- Warmed activation, check, commit with its receipt kept, refusals, cooldown commits and custom
+  costs allocate nothing (`artifacts/retest/gas-perf/allocations.txt`). A `CustomCost` of the game's
+  own gets this by preparing in the `spare` offered to `CustomCost::prepare_in`, found by its type
+  (`PreparedCost: Any`), and by answering `true` from `PreparedCost::settle`. One that boxes a new
+  prepared cost each time allocates once per commit.
 - Targeting (`targeting::`), cues (`cues::`), signals and events (`signals::`), magnitudes
   (`magnitudes::`), identities (`identity::`) are separate modules with their own tests.
 
@@ -43,6 +47,8 @@ code, never in a resource file or a script.
 
 `World::observe(entity)` returns attributes, tags with family counts, abilities with cooldown state and
 effects as one detached value; `observe::AttributeHistory` keeps the last changes of an entity.
+`World::cooldown(handle)` is a diagnostic snapshot: its `CooldownState` returns the tags in a `Vec`,
+which allocates.
 
 ## Network
 
@@ -77,7 +83,7 @@ Every function is one call of the world on the grant it is given. A grant of ano
 | `AbilitySystemComponent` | `try_activate_grant(grant) -> bool` | activate | owner | admitted | the core's activation error | as above |
 | `AbilitySystemComponent` | `activate_grant_on(grant, event, target) -> bool` | activate with event | owner to target | admitted, one call, no second event | foreign grant, absent target, unknown tag | as above |
 | `AbilitySystemComponent` | `remove_grant(grant) -> bool` | remove | owner | that grant only, cancelled at once | foreign or stale grant | as above |
-| `AbilitySystemComponent` | `confirm_input()` / `cancel_input()` | decide | owner | delivered to the owner; the signals say what the core decided | no entity | as above |
+| `AbilitySystemComponent` | `confirm_input()` / `cancel_input()` | decide | owner | delivered to the owner, also when called from a signal handler (`&self`); the signals say what the core decided | no entity | as above |
 | `GasNotice` | `notice_kind`, `grant_ref`, `activation_number`, `commit_succeeded`, `was_cancelled`, `application_succeeded` | read | none | value of the notice | `-1` or `null` when the notice has no such field | as above |
 
 Pending: a hook overridden from a graph, a network operation and binding a grant to input are proved from Rust only.

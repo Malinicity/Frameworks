@@ -53,3 +53,8 @@ The ability returns `Flow::Waiting`; when the wait ends the world calls `Ability
 3. Replace `await` by waits as above.
 4. Keep scenes: `AbilitySystemComponent`, `CueNotify` and `GasOverlay` are registered classes.
 5. Run `Library::validate` and the debug commands to compare the readings with those of the original.
+
+Frameworks' inspection of a project reports the original's leftovers: script files and references to
+them, enabled editor plugins, and binary `.res`/`.scn` files it cannot verify (save those as
+`.tscn`/`.tres`). An export refuses the Frameworks development library, and a handwritten game must
+export the library its `.gdextension` declares.
