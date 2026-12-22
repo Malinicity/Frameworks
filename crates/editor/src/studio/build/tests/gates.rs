@@ -117,7 +117,11 @@ fn said(desk: &mut Studio) -> Result<Vec<String>, &'static str> {
 
 fn compiled(desk: &mut Studio) -> Result<(Arc<Generated>, Source), &'static str> {
     let work = desk.admit(false).ok_or("no request was taken")?;
-    let generated = work.run().generated.ok_or("not compiled")?;
+    let token = work.token();
+    let finished = work.run();
+    let generated = finished.generated.clone().ok_or("not compiled")?;
+    // Taken up, so that another request is taken after it.
+    drop(desk.conclude(token, finished));
     let source = desk.workspace.source(None).ok_or("no source")?;
     Ok((generated, source))
 }
