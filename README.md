@@ -4,8 +4,7 @@ A flappy-style arcade game made in **Godot 4.8** with [**Frameworks**](https://g
 entirely with **visual programming**. No GDScript and no hand-written Rust: the game logic lives in
 Frameworks graphs, which are compiled ahead of time into a native Godot extension.
 
-> **GAS_Core is not included.** Frameworks' Gameplay Ability System has not been implemented yet, so
-> this game does not use it.
+> **GAS_Core is not included.** This game does not use Frameworks' Gameplay Ability System yet.
 
 | ![Main menu](docs/screenshots/menu.jpg) | ![Collecting a star](docs/screenshots/star.jpg) |
 |---|---|
@@ -54,8 +53,8 @@ This branch holds only the game. Frameworks itself is on the
 
 ## Build it from source
 
-You need Windows x86_64, [Godot 4.8](https://godotengine.org/) and, to export, its export templates.
-Frameworks installs and checks the Rust tools it needs.
+You need Windows x86_64, [Rust](https://rustup.rs/), [Godot 4.8](https://godotengine.org/) and, to
+export, its export templates. Frameworks installs and checks the Rust tools it needs.
 
 Get the framework and the game side by side:
 
@@ -65,27 +64,33 @@ git clone -b Flappy-Birds --single-branch https://github.com/Malinicity/Framewor
 cd Frameworks
 ```
 
-The first time, open the editor, go to **Edit > Preferences**, choose your Godot executable and let it
-set up the authoring environment:
+Tell the build where your Godot executable is. The commands below use this variable, so run them all
+in the same terminal:
 
 ```powershell
-cargo run --locked -p editor
+$env:GDRUST_GODOT_BIN = "C:\path\to\Godot.exe"
+```
+
+Build the development library, which the editor needs in order to compile:
+
+```powershell
+cargo build --locked -p godot_adapter --no-default-features --features development --target-dir target/development
 ```
 
 Then import the assets, and compile the graphs into the game:
 
 ```powershell
-& "C:\path\to\Godot.exe" --headless --path ..\Aleteo\game --import
+& $env:GDRUST_GODOT_BIN --headless --path ..\Aleteo\game --import | Out-Host
 ```
 
 ```powershell
-cargo run --locked -p editor -- compile --project ..\Aleteo\game --godot "C:\path\to\Godot.exe" --profile debug --trust
+cargo run --locked -p editor -- compile --project ..\Aleteo\game --godot $env:GDRUST_GODOT_BIN --profile debug --trust
 ```
 
 To export your own executable:
 
 ```powershell
-cargo run --locked -p editor -- export --project ..\Aleteo\game --godot "C:\path\to\Godot.exe" --profile release --preset "Windows Desktop" --output C:\path\to\build\Aleteo.exe --trust
+cargo run --locked -p editor -- export --project ..\Aleteo\game --godot $env:GDRUST_GODOT_BIN --profile release --preset "Windows Desktop" --output C:\path\to\build\Aleteo.exe --trust
 ```
 
 `--trust` allows Frameworks to run the engine and the code of the project, so use it only with

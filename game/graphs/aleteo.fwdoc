@@ -135,6 +135,7 @@ variable 392 class=3 mutable "biome" i64 0
 variable 393 class=3 mutable "flash_alpha" f64 0
 variable 394 class=3 mutable "dead_time" f64 0
 variable 395 class=3 mutable "language" i64 0
+variable 396 class=3 mutable "quit_time" f64 0
 function 600 graph=1 owner=1
 end function
 function 601 graph=2 owner=1
@@ -964,7 +965,7 @@ place 65 3340 960
 place 66 3600 960
 end graph
 graph 11 "Game._physics_process"
-counters nodes=33 edges=40 frames=0
+counters nodes=45 edges=53 frames=0
 node 0 entry=611 character
 node 1 call=637 character
 node 2 get=380 character
@@ -998,7 +999,19 @@ node 29 relate:greater:f64 character with right f64 0.9
 node 30 branch character
 node 31 call=621 character
 node 32 sequence:2 character
-edge 1 0.next -> 1.enter
+node 33 sequence:2 character
+node 34 get=396 character
+node 35 relate:greater:f64 character with right f64 0
+node 36 branch character
+node 37 get=396 character
+node 38 add character
+node 39 set=396 character
+node 40 get=396 character
+node 41 relate:greater:f64 character with right f64 0.1
+node 42 branch character
+node 43 call=105 character
+node 44 call=190 character
+edge 1 0.next -> 33.enter
 edge 2 0.p750 -> 1.p761
 edge 3 1.next -> 3.enter
 edge 4 2.value -> 3.value
@@ -1037,6 +1050,19 @@ edge 36 32.#1 -> 30.enter
 edge 37 28.value -> 29.left
 edge 38 29.result -> 30.condition
 edge 39 30.true -> 31.enter
+edge 41 33.#0 -> 36.enter
+edge 42 34.value -> 35.left
+edge 43 35.result -> 36.condition
+edge 44 36.true -> 39.enter
+edge 45 37.value -> 38.left
+edge 46 0.p750 -> 38.right
+edge 47 38.result -> 39.value
+edge 48 39.next -> 42.enter
+edge 49 40.value -> 41.left
+edge 50 41.result -> 42.condition
+edge 51 42.true -> 44.enter
+edge 52 43.p106 -> 44.target
+edge 53 33.#1 -> 1.enter
 layout
 place 0 0 0
 place 1 260 0
@@ -1071,6 +1097,18 @@ place 29 1960 920
 place 30 2180 900
 place 31 2420 900
 place 32 1300 520
+place 33 140 -600
+place 34 140 -440
+place 35 380 -440
+place 36 600 -600
+place 37 600 -440
+place 38 840 -440
+place 39 1080 -600
+place 40 1080 -440
+place 41 1320 -440
+place 42 1560 -600
+place 43 1560 -440
+place 44 1800 -600
 end graph
 graph 12 "Game._unhandled_input"
 counters nodes=16 edges=20 frames=0
@@ -2184,19 +2222,28 @@ place 9 2340 0
 place 10 2600 0
 end graph
 graph 34 "Game.exit"
-counters nodes=4 edges=3 frames=0
+counters nodes=7 edges=6 frames=0
 node 0 entry=634 character
 node 1 call=632 character
-node 2 call=105 character
-node 3 call=190 character
+node 2 get=361 character
+node 3 call=152 character
+node 4 get=362 character
+node 5 call=152 character
+node 6 set=396 character with value f64 0.001
 edge 1 0.next -> 1.enter
 edge 2 1.next -> 3.enter
-edge 3 2.p106 -> 3.target
+edge 3 2.value -> 3.target
+edge 4 3.next -> 5.enter
+edge 5 4.value -> 5.target
+edge 6 5.next -> 6.enter
 layout
 place 0 0 0
 place 1 260 0
-place 2 280 180
+place 2 300 180
 place 3 520 0
+place 4 560 180
+place 5 780 0
+place 6 1040 0
 end graph
 graph 35 "Game.play"
 counters nodes=4 edges=3 frames=0
