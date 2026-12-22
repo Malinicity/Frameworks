@@ -43,6 +43,7 @@ The gamepad bindings are set up but have not been tried on real hardware.
 
 | Path | Contents |
 |---|---|
+| `game/Aleteo.fwks` | The Frameworks project file. Open it to see the game in the editor |
 | `game/graphs/aleteo.fwdoc` | All the game logic, as Frameworks visual graphs |
 | `game/*.tscn`, `game/theme.tres` | Godot scenes and UI theme |
 | `game/assets/` | Art, audio, fonts and the translation table |
@@ -85,6 +86,13 @@ Then import the assets, and compile the graphs into the game:
 
 ```powershell
 cargo run --locked -p editor -- compile --project ..\Aleteo\game --godot $env:GDRUST_GODOT_BIN --profile debug --trust
+```
+
+To browse or edit the graphs, open the project in the editor. The first time, it asks whether you
+trust the project; **Open in Safe Mode** lets you look without running anything.
+
+```powershell
+cargo run --locked -p editor -- ..\Aleteo\game\Aleteo.fwks
 ```
 
 To export your own executable:
