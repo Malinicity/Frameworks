@@ -1,6 +1,6 @@
 # Frameworks · Engineering instructions
 
-**Aligned with Frameworks Canon 5.16.** Communicate with the owner in Spanish. Write code, tests, diagnostics and project documentation in English.
+**Aligned with Frameworks Canon 5.18.** Communicate with the owner in Spanish. Write code, tests, diagnostics and project documentation in English.
 
 ## 1. Authority and starting point.
 
@@ -75,7 +75,9 @@ Do not disable GPU validation or suppress diagnostics to pass a gate. Preserve b
 
 ## 10. UI and UX
 
-Preserve the approved dark design, layout, icons and behavior. Verify affected input, keyboard, focus, DPI, undo and recovery paths in the native editor. Screenshots cannot certify gestures. Record outstanding human review.
+Preserve the approved dark design, layout, icons and behavior. Verify affected input, keyboard, focus, undo and recovery paths in the native editor. Screenshots cannot certify gestures. Record outstanding human review.
+
+**Try it on the owner's PC, never with probes.** Every change that can be observed is tried in the real application on the owner's PC, with computer control: launch it on a disposable project, act on it and read what the screen and the files show. Write no probe to observe behavior instead, meaning a throwaway program, instrumented build, harness or temporary test. Tests that stay as regression or contract checks are not probes and do not replace the trial. Without computer control, report the trial as `NOT_RUN`.
 
 ## 11. Select checks by impact
 

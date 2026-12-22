@@ -317,6 +317,10 @@ impl Studio {
             super::run::project::engine(self.prefs.engine.as_deref()),
         );
         let generation = self.admitted_kit().cloned();
+        let loads = match &self.build.product {
+            Some(held) => held.tools.loads(),
+            None => Vec::new(),
+        };
         let operation = self.operation();
         let Some(form) = self.resource_form() else {
             return Task::none();
@@ -349,6 +353,7 @@ impl Studio {
                     engine: Some(&engine),
                     project: &project,
                     generation: &generation,
+                    loads: &loads,
                     class: &class,
                     function: &function,
                     scene: scene.as_deref().map(|scene| (scene, chosen.as_slice())),

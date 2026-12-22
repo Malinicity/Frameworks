@@ -99,14 +99,17 @@ pub(super) fn constant(names: &Names<'_>, value: &Const) -> String {
         }
         Const::Null(_, Holding::Counted) => String::from("crate::support::Held::null()"),
         Const::Null(..) | Const::Released(_) => String::from("crate::support::Ref::null()"),
-        Const::Stored { uid, path, .. } => [
-            "crate::support::Stored { uid: ",
-            &text(uid),
-            ", path: ",
-            &text(path),
-            " }",
-        ]
-        .concat(),
+        Const::Stored { uid, path, .. } => {
+            names.names_file(path);
+            [
+                "crate::support::Stored { uid: ",
+                &text(uid),
+                ", path: ",
+                &text(path),
+                " }",
+            ]
+            .concat()
+        }
         Const::Builtin(of, parts) => super::engine::constant(*of, parts),
         Const::Record(of, fields) => {
             let mut out = names.structure_path(*of);

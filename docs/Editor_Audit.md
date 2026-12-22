@@ -394,7 +394,7 @@ Evidence L numbers refer to studio/menu.rs. An enabled menu PASS concerns its vi
 | T298 | Camera | Cursor anchoring subpixel error | NOT_RUN | N | §16 |
 | T299 | Camera | Culling draw-call counters | NOT_RUN | N | §16 |
 | T300 | Camera | Hit accuracy across all scales | NOT_RUN | N | §16 |
-| T301 | Window | Multiple DPI settings | NOT_RUN | N | §16 |
+| T301 | Window | Multiple DPI settings (requirement removed by the owner, 2026-12-22) | REMOVED | N | §16 |
 | T302 | Window | Screen reader and contrast certification | NOT_RUN | N | §16 |
 | T303 | Window | Maximize control interaction | NOT_RUN | N | §16 |
 | T304 | Window | Pixel diff against browser | NOT_RUN | N | §16 |

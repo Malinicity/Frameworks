@@ -1,6 +1,8 @@
+use super::files::Dialog;
 use super::{Command, DOCK_SCROLL_ID, GraphTab, Message, RightTab, SIDE_SCROLL_ID, Studio, keys};
 use crate::graph::node_bounds;
-use iced::advanced::widget::{operate, operation::focusable::count};
+use iced::advanced::widget::operation::{focusable, focusable::count, scope};
+use iced::advanced::widget::{Id, operate};
 use iced::widget::{operation, scrollable::AbsoluteOffset};
 use iced::{Rectangle, Task};
 use visual::graph::{FrameId, Graph, GraphError, Node, NodeId, Revision, SymbolId};
@@ -244,3 +246,46 @@ fn linked(graph: &Graph, seeds: &[NodeId], upstream: bool) -> Vec<NodeId> {
 
 #[cfg(test)]
 mod tests;
+
+/// Step the fields and buttons of the open dialog, around its ends and never past them
+/// to those behind it.
+pub(super) fn within_modal(reverse: bool) -> Task<Message> {
+    let modal = || Id::new(keys::MODAL_ID);
+    operate(scope(modal(), count())).then(move |found| {
+        let step = if reverse {
+            operate(scope(modal(), focusable::focus_previous()))
+        } else {
+            operate(scope(modal(), focusable::focus_next()))
+        };
+        let end = if reverse {
+            Some(0)
+        } else {
+            found.total.checked_sub(1)
+        };
+        // Past an end Iced leaves nothing focused: letting go first brings it round.
+        if found.focused.is_some() && found.focused == end {
+            operate(scope(modal(), focusable::unfocus())).chain(step)
+        } else {
+            step
+        }
+    })
+}
+
+/// What lies over the workspace: the open dialog, if any, and whether a menu is.
+pub(super) type Layer = (Option<std::mem::Discriminant<Dialog>>, bool);
+
+/// Lets go of the keyboard before `task` when something new opens over what
+/// held it: a button keeps no ring, nor Enter, underneath.
+pub(super) fn beneath(before: Layer, now: Layer, task: Task<Message>) -> Task<Message> {
+    if before == now || now == (None, false) {
+        return task;
+    }
+    operate(focusable::unfocus()).chain(task)
+}
+
+impl Studio {
+    pub(super) fn layer(&self) -> Layer {
+        let dialog = self.files.dialog.as_ref().map(std::mem::discriminant);
+        (dialog, self.menu.is_some())
+    }
+}

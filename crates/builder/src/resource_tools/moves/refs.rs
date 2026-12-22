@@ -12,7 +12,15 @@ use visual::document::{decode, encode};
 use visual::graph::{Given, Kind, Literal, Service};
 
 /// Files that can name another by its path or its unique id.
-const NAMING: [&str; 18] = [
+const NAMING: [&str; 26] = [
+    "anim",
+    "lmbake",
+    "material",
+    "mesh",
+    "meshlib",
+    "multimesh",
+    "stylebox",
+    "theme",
     "blend",
     "cfg",
     "fbx",
@@ -33,7 +41,18 @@ const NAMING: [&str; 18] = [
     "import",
 ];
 /// Binary resources, which name what they use by its path.
-const BINARY: [&str; 2] = ["res", "scn"];
+const BINARY: [&str; 10] = [
+    "res",
+    "scn",
+    "anim",
+    "lmbake",
+    "material",
+    "mesh",
+    "meshlib",
+    "multimesh",
+    "stylebox",
+    "theme",
+];
 /// Containers that can name files beside and below them, and are not text.
 const CONTAINERS: [&str; 3] = ["blend", "fbx", "glb"];
 

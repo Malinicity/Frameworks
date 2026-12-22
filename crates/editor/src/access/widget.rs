@@ -265,7 +265,7 @@ impl<'a> Button<'a> {
 impl<'a> From<Button<'a>> for Element<'a, Message> {
     fn from(button: Button<'a>) -> Self {
         Element::new(Marked {
-            inner: button.inner.into(),
+            inner: super::reach::wrap(button.inner.into(), button.press.clone()),
             meaning: Meaning::Button(button.name, button.press),
             grab: button.grab,
         })

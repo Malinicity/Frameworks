@@ -6,7 +6,7 @@
 
 - Audited revision: `c14f72f`. Delivered state: `f8dfb55` plus the work tree.
 - Latest result: [Standalone retest audit of `c14f72f`](#standalone-retest-audit-of-c14f72f-2026-12-21) and [debt closed after it](#debt-closed-after-the-standalone-audit-2026-12-22).
-- Open: the manual cases of E02 (the clean-machine cases were removed on 2026-12-22), and the product limits listed in [README](../README.md), which are new capabilities and not regressions shown by evidence.
+- Open: the product limits listed in [README](../README.md), which are new capabilities and not regressions shown by evidence.
 - Evidence kinds are kept apart below: automated test, native integration in Godot, GUI walkthrough, CLI run and measurement. Logs under `artifacts/local/` are ignored by git and are not published evidence.
 
 **Status: stabilization closed on the local tree (2026-12-16).** See [Closing stabilization session](#closing-stabilization-session-2026-12-16) for the current results, gates and open items. Sections above it are the historical ledger and describe earlier trees.
@@ -4922,7 +4922,7 @@ Audit: `Frameworks_Editor_Retest_Auditoria_c14f72f.md`, supplied by the owner. W
 - **A descendant that keeps stdout open:** reproduced. `capture`, `run` and `follow` waited for it, also past their time limit. The wait is now bounded to 5 s and told as a failure; a stop or an expired limit returns at once. `builder/src/run/tests.rs`.
 - **Same size and timestamp:** by inspection, what is current is decided by content; the only timestamp read orders stored catalog snapshots. Cargo's own modification-time check for hand-written crates is outside the editor.
 - **Type change that drops data:** the count of values that lose a part is shown before confirming and is tested (`visual/tests/semantics/{contents,nominal}.rs`); not repeated in the GUI in this pass.
-- **NOT_RUN:** Preview with 2D and 3D children, illegible migration, cancelling an export while staging, save and restore during a game, watches, a file dragged from outside, another DPI and keyboard focus.
+- **NOT_RUN:** Preview with 2D and 3D children, illegible migration, cancelling an export while staging, save and restore during a game, watches, a file dragged from outside, another DPI and keyboard focus. (Canon 5.18 later removed the file-drag and DPI cases; focus is covered in the last section.)
 
 ### P01, the `mix` budget
 
@@ -5021,9 +5021,32 @@ Defects found and fixed:
 1. With nothing kept of the engine (never synced), a build did not know what is only of the editor: a game calling it built and ran. The build now asks the engine first (`editor studio::build::tests::with_engine::a_call_to_the_editor_is_refused_before_any_sync`, which fails without the fix).
 2. A canceled catalog sync was reported as "The engine could not describe itself", and that failure stayed after choosing another project (`studio::reference::tests::only_the_answer_to_the_last_question_is_kept`).
 
-Left for the owner: `Load Resource` is refused in an editor tool as an immediate change, because a tool is allowed only what is known to do nothing but look and loading can run code of the resource.
+Left for the owner: `Load Resource` is refused in an editor tool as an immediate change, because a tool is allowed only what is known to do nothing but look and loading can run code of the resource. Decided by the owner the same day: admitted, see the last section.
 
-E02 manual cases: `NOT_RUN`, the request for access to the editor was not answered.
+## Manual cases of E02 walked (2026-12-22)
+
+Driven by computer control of the debug editor on the owner's PC, on disposable projects under `artifacts/local/walk/e02/` (ignored by git).
+
+| Case | State | Observed |
+|---|---|---|
+| Preview with 2D and 3D children | PASS after a fix | Under a `Node2D` root only the 2D label showed: the camera was chosen by the root alone. After the fix the cube and the label show under `Node2D` and `Node3D` roots. |
+| Illegible migration | PASS | With `blob.res` the library was not installed and the message named it; the 13 files kept their SHA-256. |
+| Cancel an export | PASS | Canceled during the compile: "Export canceled", no cargo or rustc left, no new temporary folder, nothing published and an earlier export kept. Cancel during Godot's packaging was not tried. |
+| Save and restore while the game runs | PASS | A value changed, saved, undone and saved again returned to the same SHA-256; game and editor stayed up. |
+| Watches | PASS | `Subtract · Result` read 99, 98, 97 at successive stops. |
+| File dragged from outside | removed (canon 5.18) | File Explorer is granted to computer control for clicks only. |
+| Keyboard focus | partial; fixed afterwards, see the last section | Tab and Shift+Tab now stay in the open dialog and go round (Open document, Export). Iced buttons take no focus: the toolbar, and the buttons of dialogs with fields, show none. Enter and Escape reach the primary and cancel actions, and `Ctrl+M` the menu bar. |
+| Another DPI | removed (canon 5.18) | Windows settings were not changed. |
+
+Defects found and fixed, each tried again in the app:
+
+1. Preview: a 3D node under a 2D root had no camera (`crates/godot/src/development/preview.rs`). Unreal's Blueprint viewport has one 3D scene and no 2D mix to compare; Godot's own editor shows each kind with its camera.
+2. "Extend a class of the engine…" opened an empty list: the members of the class being written outranked every class and filled the cap before the verb filtered them. An "Extend" search now asks only for classes, and a class typed in full comes first (`visual` test `natives::a_class_typed_in_full_comes_before_the_members_of_what_is_written`, which fails without the ranking). Unreal's parent class picker (`SClassViewer`, at the pin) lists classes only.
+3. Tab left a dialog for the fields behind it, against canon §9.6 (`editor/src/studio/selection.rs`). Slate disables every other window while one is modal (`FSlateApplication::AddModalWindow`, at the pin).
+
+Orchestrator at `92d7275`: its parent class picker (`editor_property_extends.cpp`, `select_class_dialog.cpp`) is a dialog over the class hierarchy that lists classes only, and its dialogs are Godot windows opened as popups (`dialogs_helper.cpp`, `search_dialog.cpp`). No construction preview was found in its tree; it leaves 2D and 3D views to the Godot editor.
+
+**Rule added (canon 5.17, `claude.md` §10).** Observable behavior is tried in the real application on the owner's PC, never with probes.
 
 **P04 small and medium Debug, measured again (2026-12-22).** Release editor as shipped, 10 samples of each change, p50 of the whole edit to play: small 2.74 s for a logic change, 2.81 s structural and 1.40 s with nothing to build; medium (63 graphs, 2361 nodes) 3.08 s, 3.16 s and 1.55 s. The first build of a state folder, about 40 s, includes about 2 s asking the engine what it offers. Raw data: `artifacts/retest/iteration/small-medium-debug-release-editor.{txt,tsv}`. A first run showed the editor-only fix costing 1.8 s on every build of a project never synced, because it asked the engine each time; it now reads what the first asking kept.
 
@@ -5032,3 +5055,19 @@ E02 manual cases: `NOT_RUN`, the request for access to the editor was not answer
 **Final verification (2026-12-22, base `728210f` with local changes).** `cargo xtask export --templates target/templates` PASS (exit 0, 406 s, 82 test results ok, `FRAMEWORKS_NATIVE_PASS`, `RUNTIME_PASS`, `EXPORT_PASS`, `LOCAL_VERIFY_PASS`, GUI `NOT_RUN`), then `cargo xtask package` PASS with its checksums verified; the exports and the package hold no script file. A first run of the gate failed one editor test: with an engine that cannot answer, the new editor-only question hid the refusal of the document, which is now reported first.
 
 **7.2, reading order (2026-12-22).** Requirements are tag queries only. One that names no tag has the same answer at every change, so judging it again, as the original does, changes no state and sends no notice: observable order and results are the original's.
+
+## Owner items closed (2026-12-22, base `8d22ccb` with local changes)
+
+Windows x86_64 MSVC, Rust 1.100.1, Godot 4.8 stable (Steam), debug editor and adapter. GUI trials by computer control on the owner's PC, on disposable projects in the session scratch folder.
+
+**Removed requirements (canon 5.18).** Dragging a file in from outside the window and verification at another DPI are no longer asked by any part of the canon.
+
+**Visible keyboard focus.** Every button of the toolbar and of the dialogs takes focus and draws the 2 px ring (`editor/src/access/reach.rs`); Enter and Space press it, Escape releases it, a pointer press clears it, and opening a menu or dialog releases what was focused behind it. Tried: Tab rings the toolbar, Enter opens Open, the ring cycles Cancel and Open, Space cancels, `Ctrl+M` releases it, and the confirmation dialog shows one ring. A focused row of the browse list is not scrolled into view: not tried. Reference: `SButton` supports keyboard focus and presses on the Accept action (Unreal at the pin, `Slate/Private/Widgets/Input/SButton.cpp`).
+
+**`Load Resource` in an editor tool.** Admitted (`compiler::tools`): the files a tool names are copied to its scratch project with what they depend on, and what is set on them is planned, applied and undone like any other change. A resource with code of its own runs it in that scratch copy. Tried: preview showed `res://polish.tres · resource_name "" -> "polished"`, Apply wrote it and Undo restored the file. Reference: Unreal editor scripting loads assets as a plain operation (`UEditorAssetLibrary::LoadAsset`); Orchestrator `92d7275` loads through `ResourceLoader` in its `preload` node and runs tool scripts.
+
+**The move tool and resources it cannot rewrite (audit 6.1).** A move is refused when a file that may hold references is of a type the tool does not rewrite, against an admitted list of the types that hold none. Reference: Unreal reports the renames it could not complete (`AssetRenameManager.cpp`); no resource mover was found in the Orchestrator tree.
+
+**A network operation from a graph (audit 8.12).** `AbilitySystemComponent` gained `host_network`, `join_network`, `close_network`, `share_on_network`, `request_activation` and the signals `network_peer_joined`, `activation_requested`, `activation_answered`; each is one call of the session a Rust game uses, and the answer notice of the core now names its entity. `builder/tests/network_graph.rs` PASS: a compiled authority and a compiled replica on two engines, accepted and replicated, refused for an ability only the authority starts and for an entity of another owner, served again after the replica returns. The sample has two abilities that can be asked for, `Rally` and `Decree`. In the editor, after syncing the project catalog, the palette offered the calls and signals and `request_activation` was placed with its `grant`, `Target` and `result` pins; a game authored by hand in the editor was not run. Reference: `TryActivateAbility` with `bAllowRemoteActivation` asks through `ServerTryActivateAbility`, which answers `ClientActivateAbilityFailed` on refusal (`AbilitySystemComponent_Abilities.cpp`); no ability networking was found in the Orchestrator tree. The function matrix has a row for all 129 functions.
+
+**Comparison with the original (audit 7.2).** The original's own tests at `89d8295` ran on this PC: 21 of 21 (`artifacts/retest/gas-perf/original-89d8295.md`). Candidates: at most 2 for a stack search at 100 to 10,000 effects in the original, 1 at 16 to 1,000 in the port. Latency: the original, debug GDScript, 3.5 µs a stack search with no crowd and 91 µs a tag change with one dependent; the port, release, 0.4 to 0.5 µs a stacking apply and 0.5 µs that tag change at a crowd of 16. The loads differ, so no ratio is claimed. `docs/GAS_Port_Map.md` rows updated.

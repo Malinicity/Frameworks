@@ -93,11 +93,24 @@ fn snake(name: &str) -> String {
 
 pub(super) struct Names<'p> {
     program: &'p Program,
+    /// The files the stored values written out name.
+    stored: std::cell::RefCell<std::collections::BTreeSet<String>>,
 }
 
 impl<'p> Names<'p> {
     pub const fn new(program: &'p Program) -> Self {
-        Self { program }
+        let stored = std::cell::RefCell::new(std::collections::BTreeSet::new());
+        Self { program, stored }
+    }
+
+    pub(super) fn names_file(&self, path: &str) {
+        if !path.is_empty() {
+            self.stored.borrow_mut().insert(path.to_owned());
+        }
+    }
+
+    pub(super) fn files_named(&self) -> Vec<String> {
+        self.stored.borrow().iter().cloned().collect()
     }
 
     fn document(&self, id: Qual) -> usize {

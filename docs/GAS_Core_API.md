@@ -90,4 +90,20 @@ Every function is one call of the world on the grant it is given. A grant of ano
 | `AbilitySystemComponent` | `confirm_input()` / `cancel_input()` | decide | owner | delivered to the owner, also when called from a signal handler (`&self`); the signals say what the core decided | no entity | as above |
 | `GasNotice` | `notice_kind`, `grant_ref`, `activation_number`, `commit_succeeded`, `was_cancelled`, `application_succeeded` | read | none | value of the notice | `-1` or `null` when the notice has no such field | as above |
 
-Pending: a network operation is proved from Rust only. A graph replaces the hooks of a cue in `crates/builder/tests/cue_hooks.rs`.
+A graph replaces the hooks of a cue in `crates/builder/tests/cue_hooks.rs`.
+
+### The network from a graph
+
+The same session a Rust game opens with `open_net` and `bind_net`, one call each. Both ends share an entity under the same number; the authority lets a peer ask for it by sharing it again with that peer as owner.
+
+| Member of `AbilitySystemComponent` | What it does | Refusal |
+| --- | --- | --- |
+| `host_network(port) -> bool`, `join_network(address, port) -> bool` | serve as the authority, or join as a replica | `false`: a network is open, the port is taken or no world is installed |
+| `close_network()` | close it | none |
+| `share_on_network(id, owner) -> bool` | name the entity `id`; `owner` is the peer that may ask for it, `0` for none | `false`: no entity, `id` not positive or already another entity's |
+| `request_activation(grant) -> String` | `run`: activate here. `predict`: activate here, the authority decides. `wait`: only the authority runs it. `refused`: nothing asked | a grant that is not this component's is `refused` |
+| `network_peer_joined(peer)` | the node that opened the wire hears each peer it can speak to | none |
+| `activation_requested(grant)` | the authority agreed to a replica's request: run it here | not emitted when the entity holds no grant of the ability |
+| `activation_answered(accepted)` | the replica hears the decision, on the component it asked about | a time-out is `false` |
+
+Evidence: `crates/builder/tests/network_graph.rs`, a compiled graph on two engines: accepted and replicated; refused for an ability only the authority starts and for an entity of another owner; served again after the replica comes back. The Rust side of the same session calls is `crates/gas_core/tests/gas/net/session.rs`. State a replica predicted from a graph is not journaled: it is corrected when the authority next sends that state. The frame takes what the session noted, so a Rust game reads it with `take_net_notices`, which keeps the last 256, and not from the session.

@@ -19,6 +19,7 @@ use visual::semantic::{Carries, Settings};
 const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Top\" type=\"Node2D\"]\n\n[node name=\"One\" type=\"Node2D\" parent=\".\"]\nposition = Vector2(1, 1)\n\n[node name=\"Two\" type=\"Node2D\" parent=\".\"]\nposition = Vector2(2, 2)\n\n[node name=\"Rest\" type=\"Node\" parent=\".\"]\n";
 const THING: &str =
     "[gd_resource type=\"Resource\" format=3 uid=\"uid://btools1thing\"]\n\n[resource]\n";
+const POLISH: &str = "[gd_resource type=\"Resource\" format=3]\n\n[resource]\n";
 
 fn node_of(origin: &Origin) -> Option<(GraphId, NodeId)> {
     match origin {
@@ -71,6 +72,22 @@ fn document() -> Made<Desk> {
         desk.fixed(body.graph, Literal::Text((*path).into()), rename, at)?;
     }
     desk.chain(body.graph, &[body.entry, rename])?;
+    // What is loaded is looked at, and what is set on it is planned like the rest.
+    let body = desk.fixture.function("polish", Vec::new(), Vec::new())?;
+    let graph = body.graph;
+    let resource = desk.taken("Resource")?;
+    let load = desk.put(graph, Kind::Service(Service::Load, Some(resource)))?;
+    let thing = Literal::Stored {
+        of: resource,
+        uid: "".into(),
+        path: "res://polish.tres".into(),
+    };
+    desk.fixed(graph, thing, load, 0)?;
+    let set = desk.uses(graph, ("Resource", "resource_name"), Usage::Set)?;
+    let held = desk.pin(graph, load, true, 0)?;
+    desk.wire(graph, held, (set, Pin::Target))?;
+    desk.fixed(graph, Literal::Text("polished".into()), set, 0)?;
+    desk.chain(graph, &[body.entry, load, set])?;
     Ok(desk)
 }
 
@@ -105,6 +122,7 @@ fn the_application_proposes_what_a_tool_would_change_without_changing_it() -> Ou
         ("own.fwdoc", &text),
         ("top.tscn", SCENE),
         ("thing.tres", THING),
+        ("polish.tres", POLISH),
         ("kept/keep.txt", ""),
     ] {
         fs::write(project.join(name), text)?;
@@ -121,6 +139,7 @@ fn the_application_proposes_what_a_tool_would_change_without_changing_it() -> Ou
             class: "Tidy",
             function,
             scene: chosen.map(|chosen| ("res://top.tscn", chosen)),
+            loads: &made.loads,
         };
         preview(&request, &cancel)
     };
@@ -199,6 +218,20 @@ fn the_application_proposes_what_a_tool_would_change_without_changing_it() -> Ou
     assert_eq!(rows, [("thing.tres", "kept/thing.tres")]);
     assert!(moved.files.is_empty());
     assert!(project.join("thing.tres").is_file() && !project.join("kept/thing.tres").exists());
+    // Loading changes nothing by itself.
+    let polished = run("polish", None)?;
+    let rows: Vec<(&str, &str)> = polished
+        .sets
+        .iter()
+        .map(|row| (row.property.as_str(), row.after.as_str()))
+        .collect();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(polished.files.len(), 1);
+    let thing = polished.files.first().ok_or("no file")?;
+    assert_eq!(thing.path, "polish.tres");
+    let after = String::from_utf8(thing.after.clone())?;
+    assert!(after.contains("resource_name = \"polished\""), "{after}");
+    assert_eq!(fs::read(project.join("polish.tres"))?, POLISH.as_bytes());
     // The game of a project that only has tools has nothing in it.
     let game = compile(&Input::project(documents)?.against(Some(&catalog)))?;
     assert!(game.api.is_empty() && !game.tools);

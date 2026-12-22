@@ -253,7 +253,8 @@ fn is_inert(program: &Program, class: Option<Qual>) -> bool {
     })
 }
 
-/// Whether what the support code does leaves everything as it was.
+/// Whether what the support code does leaves everything as it was. Loading changes
+/// nothing, though a resource may run what it carries as it is loaded.
 const fn leaves(what: Aid) -> bool {
     matches!(
         what,
@@ -266,5 +267,6 @@ const fn leaves(what: Aid) -> bool {
             | Aid::Row
             | Aid::Rows
             | Aid::Restore
+            | Aid::Load
     )
 }

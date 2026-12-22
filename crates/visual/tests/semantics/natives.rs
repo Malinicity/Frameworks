@@ -413,3 +413,29 @@ fn a_search_puts_first_what_fits_the_pin() -> Outcome {
     assert!(open.1.form.slots().any(|slot| slot.ty == Type::Any));
     Ok(())
 }
+
+#[test]
+fn a_class_typed_in_full_comes_before_the_members_of_what_is_written() -> Outcome {
+    let catalog = known()?;
+    let index = Index::of(&catalog);
+    let lineage = ["Node2D", "CanvasItem", "Node"];
+    let written = Wanted {
+        text: "node",
+        context: &lineage,
+        ..Wanted::default()
+    };
+    let found = index.search(&catalog, &written);
+    let first = found.first().ok_or("nothing")?;
+    assert!(first.entry.is_none(), "the class, not a member of it");
+    assert_eq!(&*first.owner.name, "Node");
+    let classes = index.search(
+        &catalog,
+        &Wanted {
+            classes: true,
+            ..written
+        },
+    );
+    assert!(!classes.is_empty());
+    assert!(classes.iter().all(|held| held.entry.is_none()));
+    Ok(())
+}

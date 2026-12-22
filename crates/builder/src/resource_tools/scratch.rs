@@ -202,7 +202,36 @@ fn imported(text: &str) -> Vec<String> {
 /// Copy the scene and what it names, however deep, with the sidecars of each.
 pub(super) fn scene(project: &Path, scratch: &Path, scene: &str) -> Result<Inventory, StoreError> {
     let mut read = Inventory::default();
-    let mut waiting = vec![relative(scene)?];
+    follow(project, scratch, &mut read, vec![relative(scene)?])?;
+    Ok(read)
+}
+
+/// Copy the files a tool names and what they name. One that is not there is left
+/// for the tool to find missing.
+pub(super) fn loads(
+    project: &Path,
+    scratch: &Path,
+    read: &mut Inventory,
+    named: &[String],
+) -> Result<(), StoreError> {
+    let mut waiting = Vec::new();
+    for name in named.iter().filter(|name| name.starts_with("res://")) {
+        let name = relative(name)?;
+        if paths::present(&project.join(&name))? {
+            waiting.push(name);
+        } else {
+            read.files.entry(name).or_insert(Held::Absent);
+        }
+    }
+    follow(project, scratch, read, waiting)
+}
+
+fn follow(
+    project: &Path,
+    scratch: &Path,
+    read: &mut Inventory,
+    mut waiting: Vec<String>,
+) -> Result<(), StoreError> {
     while let Some(next) = waiting.pop() {
         let Some(bytes) = read.copy(project, scratch, &next)? else {
             continue;
@@ -217,7 +246,7 @@ pub(super) fn scene(project: &Path, scratch: &Path, scene: &str) -> Result<Inven
         }
         read.optional(project, scratch, &[&next, ".uid"].concat())?;
     }
-    Ok(read)
+    Ok(())
 }
 
 /// The library of the tools, verified against what was published, and the extensions of the

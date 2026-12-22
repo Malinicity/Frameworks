@@ -111,6 +111,7 @@ fn a_resource_inside_a_file_is_saved_with_the_whole_that_owns_it() -> Outcome {
             class: "Paint",
             function,
             scene: Some(("res://top.tscn", &chosen)),
+            loads: &made.loads,
         };
         preview(&request, &AtomicBool::new(false))
     };
@@ -221,6 +222,7 @@ fn a_model_keeps_only_what_the_engine_says_it_names() -> Outcome {
             class: "Paint",
             function,
             scene: None,
+            loads: &made.loads,
         };
         preview(&request, &AtomicBool::new(false))
     };

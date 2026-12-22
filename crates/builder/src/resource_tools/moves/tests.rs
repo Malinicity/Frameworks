@@ -273,3 +273,48 @@ fn what_cannot_be_looked_into_stops_the_move() -> Made<()> {
     }
     Ok(())
 }
+
+#[test]
+fn code_and_the_files_of_the_engine_are_not_moved() -> Made<()> {
+    let root = project(
+        "builder-unit-moves-kinds",
+        &[
+            ("project.godot", "config_version=5\n"),
+            ("a/one.png", "pixels"),
+            ("a/lib.dll", "code"),
+            ("a/Game.RS", "code"),
+            ("a/tool.GdExtension", "code"),
+            ("a/notes", "text"),
+            ("b/keep.txt", ""),
+        ],
+    )?;
+    for (from, to) in [
+        ("res://project.godot", "res://b/project.godot"),
+        ("res://a/lib.dll", "res://b/lib.dll"),
+        ("res://a/Game.RS", "res://b/Game.RS"),
+        ("res://a/tool.GdExtension", "res://b/tool.GdExtension"),
+        ("res://a/notes", "res://b/notes"),
+        ("res://a/one.png", "res://b/one.GD"),
+        ("res://a/one.png", "res://b/one.jpg"),
+    ] {
+        assert!(moved(&root, from, to).is_err(), "{from} → {to}");
+    }
+    moved(&root, "res://a/one.png", "res://b/one.PNG")?;
+    Ok(())
+}
+
+#[test]
+fn a_binary_material_is_looked_at_like_any_resource() -> Made<()> {
+    let root = project(
+        "builder-unit-moves-material",
+        &[
+            ("a/one.png", "pixels"),
+            ("b/keep.txt", ""),
+            ("c/look.material", "RSRC res://a/one.png"),
+        ],
+    )?;
+    let refused = moved(&root, "res://a/one.png", "res://b/one.png");
+    let why = refused.err().ok_or("it was moved")?;
+    assert!(why.contains("res://c/look.material"), "{why}");
+    Ok(())
+}

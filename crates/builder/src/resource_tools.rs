@@ -48,6 +48,8 @@ pub struct Request<'a> {
     pub function: &'a str,
     /// The scene the tool looks at, as `res://…`, and the nodes chosen in it.
     pub scene: Option<(&'a str, &'a [Chosen])>,
+    /// The files the tool names, which it may read.
+    pub loads: &'a [String],
 }
 
 /// A property the tool would set, as it is shown.
@@ -196,6 +198,7 @@ fn run(request: &Request<'_>, cancel: &AtomicBool) -> Result<Proposal, StoreErro
         Some((scene, _)) => scratch::scene(request.project, &scratch, scene)?,
         None => scratch::Inventory::default(),
     };
+    scratch::loads(request.project, &scratch, &mut inputs, request.loads)?;
     // A copy of the scene may not be laid over what the library or the engine put there.
     scratch::lay(
         request.project,

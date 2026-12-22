@@ -13,17 +13,55 @@ use gas_core::identity::AttributeId;
 use gas_core::library::Library;
 use gas_core::magnitudes::{AttributeBased, Calculation, Magnitude, Scalable, Shape};
 use gas_core::tags::{Operator, TagDeclarations, TagId, TagQuery, TagQueryExpression, TagTable};
-use gas_core::world::ActorInfo;
+use gas_core::world::{
+    Ability, AbilityCx, AbilityDefinition, ActorInfo, CommitStatus, Cost, CostMode, Flow,
+    NetExecutionPolicy, NetSecurityPolicy,
+};
 use gas_godot::{AbilitySystemComponent, with_world};
 use godot::classes::Node;
 use godot::prelude::*;
+use std::rc::Rc;
 
 /// The tag Gated waits on, and the one Flicker holds while it is not there.
 pub const SHINY: &str = "Gear.Shiny";
 const FLICKER: &str = "Mark.Flicker";
+/// The tag a Rally leaves, which a replica sees arrive.
+const RALLIED: &str = "State.Rallied";
+
+/// Pays and applies one effect to whoever activated it.
+struct Inspires(Rc<EffectDefinition>);
+
+impl Ability for Inspires {
+    fn activate(&self, cx: &mut AbilityCx<'_>) -> Flow {
+        if cx.commit().status == CommitStatus::Success {
+            let (entity, level) = (cx.entity(), cx.level());
+            // A refused effect leaves the cost paid, as any ability does.
+            let _applied = cx.world.apply(entity, Some(entity), &self.0, level);
+        }
+        Flow::Returned
+    }
+}
+
+/// An ability a replica asks the authority to run.
+fn asked(effect: &Rc<EffectDefinition>, security: NetSecurityPolicy) -> AbilityDefinition {
+    let applied = Rc::clone(effect);
+    let factory =
+        Rc::new(move || Some(Box::new(Inspires(Rc::clone(&applied))) as Box<dyn Ability>));
+    let mut made = AbilityDefinition::new(factory);
+    made.net_execution_policy = NetExecutionPolicy::ServerInitiated;
+    made.net_security_policy = security;
+    made.costs = vec![Cost {
+        mode: CostMode::Absolute,
+        target: MANA,
+        reference: None,
+        amount: Scalable::flat(5.0),
+    }];
+    made
+}
 
 pub fn tags(declarations: &mut TagDeclarations) -> Option<()> {
-    declarations.add(FLICKER).ok().map(|_| ())
+    declarations.add(FLICKER).ok()?;
+    declarations.add(RALLIED).ok().map(|_| ())
 }
 
 fn without(tag: TagId) -> TagQuery {
@@ -105,6 +143,16 @@ pub fn declare(library: &mut Library, table: &TagTable) -> Option<()> {
     let mut itself = EffectDefinition::new(DurationPolicy::Infinite);
     itself.modifiers.push(following(HEALTH, HEALTH));
     library.effect("Itself", itself).ok()?;
+    let mut rallied = EffectDefinition::new(DurationPolicy::Infinite);
+    rallied
+        .components
+        .push(Component::TargetTags(vec![table.find(RALLIED)?]));
+    let rallied = Rc::new(rallied);
+    let open = NetSecurityPolicy::ClientOrServer;
+    library.ability("Rally", asked(&rallied, open)).ok()?;
+    // The same, but only the authority may start it.
+    let closed = NetSecurityPolicy::ServerOnly;
+    library.ability("Decree", asked(&rallied, closed)).ok()?;
     Some(())
 }
 

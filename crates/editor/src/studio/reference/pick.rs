@@ -237,10 +237,11 @@ pub(in crate::studio) fn picks(held: &Held, seen: &Seen<'_>, text: &str) -> Vec<
     if let Some((verb, name)) = said.filter(|(_, name)| !name.trim().is_empty())
         && let Some(verb) = VERBS.iter().find(|held| held.eq_ignore_ascii_case(verb))
     {
-        out = named(held, seen, name);
+        // Only a class extends, so members must not take the places of what is shown.
+        out = named(held, seen, name, *verb == "Extend");
         out.retain(|pick| pick.label.split(' ').next() == Some(*verb));
     }
-    for pick in named(held, seen, text) {
+    for pick in named(held, seen, text, false) {
         let same = |held: &Pick| held.label == pick.label && held.owner == pick.owner;
         if !out.iter().any(same) {
             out.push(pick);
@@ -251,7 +252,7 @@ pub(in crate::studio) fn picks(held: &Held, seen: &Seen<'_>, text: &str) -> Vec<
 }
 
 /// What `held` offers for the members and classes `text` names.
-fn named(held: &Held, seen: &Seen<'_>, text: &str) -> Vec<Pick> {
+fn named(held: &Held, seen: &Seen<'_>, text: &str, classes: bool) -> Vec<Pick> {
     let lineage = |class: SymbolId| seen.symbols.engine_lineage(class);
     let context = seen.writing.into_iter().flat_map(lineage);
     let context: Vec<&str> = context.collect();
@@ -276,6 +277,7 @@ fn named(held: &Held, seen: &Seen<'_>, text: &str) -> Vec<Pick> {
             other => Dragged::Value(other),
         }),
         gives: seen.wire.is_some_and(|(_, output)| !output),
+        classes,
     };
     let mut out = Vec::new();
     for found in held.index.search(&held.catalog, &wanted) {

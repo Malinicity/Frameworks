@@ -6,27 +6,21 @@
 mod author;
 #[path = "engine/launch.rs"]
 mod launch;
+#[path = "graph_members/project.rs"]
+mod project;
 #[path = "../../compiler/tests/cases/support.rs"]
 #[allow(dead_code, reason = "the helpers this test has no use for")]
 mod support;
 
 use author::Author;
-use builder::{Profile, Store, install};
-use compiler::{Input, compile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::atomic::AtomicBool;
-use std::time::{Duration, Instant};
-use support::{Made, Outcome};
+use support::Outcome;
 use visual::catalog::{Availability, Catalog, Form, Owner};
 
 /// The declarations to answer for, one `func` row each.
 const MATRIX: &str = include_str!("../../../artifacts/retest/gas-visual/coverage-matrix.tsv");
-const EXTENSION: &str =
-    include_str!("../../../examples/action_sample/project/action_sample.gdextension");
-const SETTINGS: &str = "config_version=5\n\n[application]\nconfig/name=\"graph_members\"\nrun/main_scene=\"res://main.tscn\"\n";
+const NAME: &str = "graph-members";
 const SCENE: &str = "[gd_scene format=3]\n\n\
 [node name=\"Probe\" type=\"Probe\"]\n\n\
 [node name=\"Hero\" type=\"Node\" parent=\".\"]\n\n\
@@ -49,10 +43,6 @@ auto_destroy = false\n";
 /// A declared function: its class and its name.
 type Declared = (String, String);
 
-fn repository() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
 fn declared() -> Vec<Declared> {
     let rows = MATRIX.lines().filter_map(|line| {
         let mut held = line.split('\t');
@@ -65,44 +55,6 @@ fn declared() -> Vec<Declared> {
 }
 
 /// The sample's library, which holds both adapters.
-fn sample() -> Made<PathBuf> {
-    let status = Command::new(env!("CARGO"))
-        .args(["build", "--locked", "-p", "action_sample"])
-        .current_dir(repository())
-        .status()?;
-    if !status.success() {
-        return Err("the sample library did not build".into());
-    }
-    let target = std::env::var_os("CARGO_TARGET_DIR")
-        .map_or_else(|| repository().join("target"), PathBuf::from);
-    Ok(target.join("debug/action_sample.dll"))
-}
-
-fn place_sample(project: &Path, library: &Path) -> Outcome {
-    fs::create_dir_all(project.join("bin"))?;
-    fs::write(project.join("project.godot"), SETTINGS)?;
-    fs::write(project.join("action_sample.gdextension"), EXTENSION)?;
-    fs::copy(library, project.join("bin/action_sample_debug.dll"))?;
-    Ok(())
-}
-
-/// What the engine offers with the classes of the sample's library, asked as
-/// the editor's Sync Project Catalog asks.
-fn catalog(library: &Path) -> Made<Catalog> {
-    let store = repository().join("target/game-catalog-graph-members");
-    let idle = AtomicBool::new(false);
-    let engine = match builder::stored(&store, None, &idle).filter(|held| held.current) {
-        Some(held) => held.catalog,
-        None => builder::refresh(&store, None, &idle)?,
-    };
-    let project = repository().join("target/game-project-graph-members-catalog");
-    launch::clear(&project)?;
-    place_sample(&project, library)?;
-    let ours = [String::from("Probe")];
-    let found = builder::refresh_classes(&store, None, (&project, &ours), &engine, &idle)?;
-    Ok(engine.joined(&found.catalog))
-}
-
 /// Why the catalog does not give `name` to a graph, if it does not.
 fn withheld(catalog: &Catalog, (class, name): &Declared) -> Option<String> {
     let method = |form: &Form| matches!(form, Form::Method { .. });
@@ -150,61 +102,6 @@ fn unlisted(catalog: &Catalog, rows: &[Declared]) -> Vec<Declared> {
 }
 
 /// The project with the graph built beside the sample's library.
-fn project(author: &Author<'_>, catalog: &Catalog, library: &Path) -> Made<PathBuf> {
-    let input = Input::capture(&author.fixture.authoring, |_| None)?;
-    let input = input.agreeing(catalog, true)?;
-    let generated = compile(&input)?;
-    let store = Store::open(&repository().join("target/game-store-debug"))?;
-    let built = store.build(&generated, Profile::Debug, &AtomicBool::new(false))?;
-    let project = repository().join("target/game-project-graph-members");
-    launch::clear(&project)?;
-    install(&built.generation, &project)?;
-    place_sample(&project, library)?;
-    fs::write(project.join("main.tscn"), SCENE)?;
-    let cache = project.join(".godot");
-    fs::create_dir_all(&cache)?;
-    let list = cache.join("extension_list.cfg");
-    let mut listed = match fs::read_to_string(&list) {
-        Ok(text) => text.trim_end().to_owned(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(error.into()),
-    };
-    listed.push_str("\nres://action_sample.gdextension\n");
-    fs::write(list, listed.trim_start())?;
-    Ok(project)
-}
-
-/// Run the project to its end and return what was printed, errors included:
-/// an adapter may refuse a call aloud.
-fn run(project: &Path) -> Made<String> {
-    let log = project.join("engine.log");
-    let sink = fs::File::create(&log)?;
-    let mut child = Command::new(launch::godot()?)
-        .args(["--headless", "--quit-after", "10", "--path"])
-        .arg(project)
-        .stdin(Stdio::null())
-        .stdout(sink.try_clone()?)
-        .stderr(sink)
-        .spawn()?;
-    let started = Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        if started.elapsed() > Duration::from_secs(120) {
-            child.kill()?;
-            child.wait()?;
-            return Err("the engine did not finish".into());
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    };
-    let said = fs::read_to_string(&log)?.replace("\r\n", "\n");
-    if !status.success() {
-        return Err(said.into());
-    }
-    Ok(said)
-}
-
 /// The calls that returned, and what the engine complained of during each.
 fn returned(said: &str) -> BTreeMap<String, Option<String>> {
     let mut open: Vec<(&str, Option<String>)> = Vec::new();
@@ -257,8 +154,9 @@ fn filled(states: &BTreeMap<String, String>, heard: bool) -> String {
 
 #[test]
 fn every_declared_function_is_called_from_a_graph_or_says_why_not() -> Outcome {
-    let library = sample()?;
-    let catalog = catalog(&library)?;
+    let library = project::sample()?;
+    let ours = [String::from("Probe")];
+    let catalog = project::catalog(&library, NAME, &ours)?;
     let mut rows = declared();
     let extra = unlisted(&catalog, &rows);
     rows.extend(extra.iter().cloned());
@@ -275,7 +173,11 @@ fn every_declared_function_is_called_from_a_graph_or_says_why_not() -> Outcome {
         }
     }
     let author = Author::written(&catalog, &offered)?;
-    let said = run(&project(&author, &catalog, &library)?)?;
+    let scenes = [("main.tscn", SCENE)];
+    let fixture = &author.fixture;
+    let project = project::assemble(fixture, &catalog, &library, NAME, &scenes)?;
+    let run = project::Running::start(&project, "engine.log", &["--quit-after", "10"])?;
+    let said = run.finished()?;
     let done = returned(&said);
 
     let mut states: BTreeMap<String, String> = BTreeMap::new();
@@ -300,7 +202,7 @@ fn every_declared_function_is_called_from_a_graph_or_says_why_not() -> Outcome {
         report.push_str(&[call.as_str(), "\t", state, "\t", &note, "\n"].concat());
         states.insert(call, state.into());
     }
-    let out = repository().join("target/graph-members");
+    let out = project::repository().join("target/graph-members");
     fs::create_dir_all(&out)?;
     let totals = [
         "declared ",

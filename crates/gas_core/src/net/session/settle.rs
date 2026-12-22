@@ -127,7 +127,7 @@ impl Session {
         } else {
             self.reject(world, key);
         }
-        self.answered(world, key, message.run, accepted);
+        self.answered(world, (message.entity, key), message.run, accepted);
         Ok(())
     }
 
@@ -140,7 +140,7 @@ impl Session {
     fn answered(
         &mut self,
         world: &mut World,
-        key: PredictionKey,
+        (entity, key): (NetEntityId, PredictionKey),
         run: Option<NonZeroI64>,
         accepted: bool,
     ) {
@@ -149,10 +149,15 @@ impl Session {
             .ids()
             .filter_map(|id| self.registry.entity(id))
             .collect();
-        for entity in attached {
-            world.sync_answered(entity, key, accepted);
+        for held in attached {
+            world.sync_answered(held, key, accepted);
         }
-        self.note(NetNotice::ActivationAnswered { key, run, accepted });
+        self.note(NetNotice::ActivationAnswered {
+            entity,
+            key,
+            run,
+            accepted,
+        });
     }
 
     /// Answer a request a strict client is keeping.
@@ -179,7 +184,7 @@ impl Session {
                 self.expire(world, &intent);
             } else {
                 self.reject(world, key);
-                self.answered(world, key, Some(run), false);
+                self.answered(world, (message.entity, key), Some(run), false);
             }
             return Ok(());
         }
@@ -195,7 +200,7 @@ impl Session {
             if intent.prediction_reversed {
                 self.request_reconciliation(intent.entity);
             }
-            self.answered(world, key, Some(run), true);
+            self.answered(world, (message.entity, key), Some(run), true);
         }
         if terminal {
             self.note(NetNotice::ActivationTerminal {
@@ -235,7 +240,7 @@ impl Session {
             entity: intent.entity,
         });
         if unanswered {
-            self.answered(world, intent.key, None, false);
+            self.answered(world, (intent.entity, intent.key), None, false);
         }
     }
 }

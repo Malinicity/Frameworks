@@ -18,6 +18,7 @@ use godot::prelude::*;
 use std::rc::Rc;
 
 mod grants;
+mod net;
 
 fn tag_of(world: &World, name: &StringName) -> Option<TagId> {
     let text = name.to_string();

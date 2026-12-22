@@ -513,6 +513,7 @@ fn a_search_of_the_whole_engine_keeps_up_with_typing() -> Outcome {
                     context: &lineage,
                     pin,
                     gives: false,
+                    classes: false,
                 };
                 let started = Instant::now();
                 let found = index.search(&catalog, &wanted).len();

@@ -2,19 +2,25 @@
 //! `SceneMultiplayer`. The game opens it; a component binds to a net id; the
 //! component's frame pumps it.
 
+mod said;
 mod trace;
 mod transport;
 
 pub use trace::{Span, Way};
 
 use crate::report::report;
-use crate::{AbilitySystemComponent, with_world};
+use crate::{AbilitySystemComponent, library, with_world};
+use gas_core::identity::{AbilityHandle, EntityId};
 use gas_core::net::Transport;
-use gas_core::net::{NetEntityId, NetNotice, PeerId, Session};
+use gas_core::net::{NetEntityId, NetNotice, PeerId, Role, Session, Start};
 use gas_core::world::World;
-use godot::classes::SceneMultiplayer;
+use godot::classes::multiplayer_peer::ConnectionStatus;
+use godot::classes::{ENetMultiplayerPeer, SceneMultiplayer};
+use godot::global::Error;
 use godot::prelude::*;
+use said::Said;
 use std::cell::RefCell;
+use std::collections::{BTreeMap, VecDeque};
 use transport::{Carrier, Event};
 
 struct Net {
@@ -23,10 +29,20 @@ struct Net {
     pumped: u64,
     /// When the authority next tells its peers what changed.
     next_publish: u64,
+    /// What the game has not taken yet, the oldest first.
+    heard: VecDeque<NetNotice>,
+    /// The node of each net entity, and the answers its signals have to say.
+    nodes: BTreeMap<NetEntityId, InstanceId>,
+    said: Vec<Said>,
+    /// The node that opened the wire, told of the peers that join.
+    opener: Option<InstanceId>,
 }
 
 /// How often the authority tells each ready peer what changed, in milliseconds.
 const PUBLISH_MSEC: u64 = 50;
+/// The most notices kept for a game that does not take them.
+const HEARD: usize = 256;
+const AUTHORITY_PEER: PeerId = 1;
 
 thread_local! {
     /// Taken out while it works: a call from inside a call finds nothing.
@@ -47,6 +63,10 @@ pub fn open(session: Session, api: Gd<SceneMultiplayer>, sessions: bool) -> bool
             carrier,
             pumped: 0,
             next_publish: 0,
+            heard: VecDeque::new(),
+            nodes: BTreeMap::new(),
+            said: Vec::new(),
+            opener: None,
         });
         true
     })
@@ -82,18 +102,146 @@ pub fn recent_traffic() -> Vec<Span> {
 
 /// What the game has to hear of the network since the last call.
 pub fn take_notices() -> Vec<NetNotice> {
-    with_net(|session, _| session.take_notices())
-        .into_iter()
-        .flatten()
-        .collect()
+    NET.with_borrow_mut(|held| {
+        held.as_mut().map_or_else(Vec::new, |net| {
+            keep(net);
+            net.heard.drain(..).collect()
+        })
+    })
+}
+
+/// Take what the session noted: kept for the game, and the answers for the
+/// signals of the nodes that asked.
+fn keep(net: &mut Net) {
+    for notice in net.session.take_notices() {
+        match &notice {
+            NetNotice::ActivationAnswered {
+                entity, accepted, ..
+            } => net.tell(*entity, |node| Said::Answered(node, *accepted)),
+            NetNotice::ActivationTimedOut { entity, .. } => {
+                net.tell(*entity, |node| Said::Answered(node, false));
+            }
+            NetNotice::ActivationRequested {
+                entity, definition, ..
+            } => net.tell(*entity, |node| Said::Requested(node, *entity, *definition)),
+            _ => {}
+        }
+        if net.heard.len() >= HEARD {
+            net.heard.pop_front();
+        }
+        net.heard.push_back(notice);
+    }
+}
+
+/// Carry a session over an ENet `peer` of the tree of `node`.
+fn carry(node: &Gd<Node>, peer: &Gd<ENetMultiplayerPeer>, role: Role, me: PeerId) -> bool {
+    let Some(catalog) = library().map(|held| held.catalog().clone()) else {
+        report(&["GAS_Core: no world is installed to carry over a network."]);
+        return false;
+    };
+    let mut api = SceneMultiplayer::new_gd();
+    api.set_multiplayer_peer(peer);
+    node.get_tree().set_multiplayer(&api);
+    if !open(Session::new(role, me, catalog), api, true) {
+        return false;
+    }
+    let opener = node.instance_id();
+    NET.with_borrow_mut(|held| {
+        if let Some(net) = held {
+            net.opener = Some(opener);
+        }
+    });
+    true
+}
+
+/// Whether a network is open, or at work.
+fn carrying() -> bool {
+    NET.with(|held| held.try_borrow().map_or(true, |held| held.is_some()))
+}
+
+/// Serve on `port` and be the authority.
+pub fn host(node: &Gd<Node>, port: i64) -> bool {
+    let Ok(port) = i32::try_from(port) else {
+        return false;
+    };
+    if carrying() {
+        return false;
+    }
+    let mut peer = ENetMultiplayerPeer::new_gd();
+    peer.create_server(port) == Error::OK && carry(node, &peer, Role::Authority, AUTHORITY_PEER)
+}
+
+/// Join the authority at `address` and `port` as a replica.
+pub fn join(node: &Gd<Node>, address: &str, port: i64) -> bool {
+    let Ok(port) = i32::try_from(port) else {
+        return false;
+    };
+    if carrying() {
+        return false;
+    }
+    let mut peer = ENetMultiplayerPeer::new_gd();
+    if peer.create_client(address, port) != Error::OK
+        || peer.get_connection_status() == ConnectionStatus::DISCONNECTED
+    {
+        return false;
+    }
+    let me = i64::from(peer.get_unique_id());
+    carry(node, &peer, Role::Client, me)
+}
+
+/// What activating `handle` does from this end: run here, asked of the
+/// authority, or refused.
+pub(crate) fn start(entity: EntityId, handle: AbilityHandle) -> Start {
+    if !carrying() {
+        return Start::RunNow;
+    }
+    let decided = with_net(|session, world| {
+        let Some(id) = session.registry().id_of(entity) else {
+            return Start::RunNow;
+        };
+        let definition = world.ability(handle).and_then(|held| held.definition.id);
+        match definition {
+            Some(definition) => session.start(world, id, definition),
+            None => Start::Refused,
+        }
+    });
+    match decided {
+        Some(decided) => decided,
+        None => Start::Refused,
+    }
 }
 
 /// Make a component the node of net entity `id`.
 pub fn bind(component: &Gd<AbilitySystemComponent>, id: i64, owner: Option<PeerId>) -> bool {
-    let (Some(entity), Some(id)) = (component.bind().entity(), NetEntityId::new(id)) else {
+    let entity = component.bind().entity();
+    attach(entity, component.instance_id(), id, owner)
+}
+
+pub(crate) fn attach(
+    entity: Option<EntityId>,
+    node: InstanceId,
+    id: i64,
+    owner: Option<PeerId>,
+) -> bool {
+    let (Some(entity), Some(id)) = (entity, NetEntityId::new(id)) else {
         return false;
     };
-    with_net(|session, world| session.attach(world, id, entity, owner)).is_some_and(|bound| bound)
+    let bound = with_net(|session, world| {
+        if session.registry().id_of(entity) == Some(id) {
+            session.set_owner(id, owner)
+        } else {
+            session.attach(world, id, entity, owner)
+        }
+    });
+    if bound != Some(true) {
+        return false;
+    }
+    NET.with_borrow_mut(|held| {
+        if let Some(net) = held {
+            net.nodes.insert(id, node);
+        }
+    });
+    true
 }
 
 pub fn unbind(component: &Gd<AbilitySystemComponent>) {
@@ -107,6 +255,14 @@ pub fn unbind(component: &Gd<AbilitySystemComponent>) {
     });
 }
 
+impl Net {
+    fn tell(&mut self, entity: NetEntityId, said: impl FnOnce(InstanceId) -> Said) {
+        if let Some(node) = self.nodes.get(&entity) {
+            self.said.push(said(*node));
+        }
+    }
+}
+
 /// Once a frame: hear what arrived, say what is due, send what is queued.
 pub(crate) fn pump(frame: u64) {
     let Some(mut net) = NET.with_borrow_mut(Option::take) else {
@@ -116,7 +272,13 @@ pub(crate) fn pump(frame: u64) {
         net.pumped = frame;
         run(&mut net);
     }
+    keep(&mut net);
+    let said = std::mem::take(&mut net.said);
     NET.with_borrow_mut(|held| *held = Some(net));
+    // Said with the network free: a handler may ask it again.
+    for one in said {
+        one.emit();
+    }
 }
 
 fn run(net: &mut Net) {
@@ -126,6 +288,8 @@ fn run(net: &mut Net) {
         session,
         carrier,
         next_publish,
+        said,
+        opener,
         ..
     } = net;
     let publishing = session.is_authority() && now >= *next_publish;
@@ -139,7 +303,11 @@ fn run(net: &mut Net) {
     };
     let worked = with_world(|world| {
         for event in events {
-            hear(session, carrier, world, event, now);
+            if let Some(peer) = hear(session, carrier, world, event, now)
+                && let Some(node) = *opener
+            {
+                said.push(Said::Joined(node, peer));
+            }
         }
         forget_gone(session, world);
         session.poll(world, now);
@@ -153,7 +321,15 @@ fn run(net: &mut Net) {
     session.flush(carrier);
 }
 
-fn hear(session: &mut Session, carrier: &mut Carrier, world: &mut World, event: Event, now: u64) {
+/// Take one event of the wire. Answers the peer whose handshake it closed.
+fn hear(
+    session: &mut Session,
+    carrier: &mut Carrier,
+    world: &mut World,
+    event: Event,
+    now: u64,
+) -> Option<PeerId> {
+    let mut joined = None;
     match event {
         Event::Joined => carrier.hello(),
         Event::Departed(peer) => {
@@ -165,12 +341,12 @@ fn hear(session: &mut Session, carrier: &mut Carrier, world: &mut World, event: 
         Event::Packet(from, bytes) => {
             let local = carrier.local();
             if local != 1 && from != 1 {
-                return;
+                return None;
             }
             let Some(mut envelope) = carrier.envelope.take() else {
                 let said = session.receive(world, from, &bytes);
                 carrier.record_received(from, bytes.len(), said.err());
-                return;
+                return None;
             };
             let mut fresh = carrier.fresh();
             let reading = envelope.read(from, local == 1, &bytes, now, &mut || fresh.take());
@@ -181,8 +357,11 @@ fn hear(session: &mut Session, carrier: &mut Carrier, world: &mut World, event: 
             if let Some(reply) = &reading.reply {
                 carrier.reply(reply, from);
             }
-            if reading.established && local != 1 {
-                session.reconnected();
+            if reading.established {
+                joined = Some(from);
+                if local != 1 {
+                    session.reconnected();
+                }
             }
             if let Some(range) = reading.payload {
                 let said = session.receive(world, from, &bytes[range.clone()]);
@@ -190,6 +369,7 @@ fn hear(session: &mut Session, carrier: &mut Carrier, world: &mut World, event: 
             }
         }
     }
+    joined
 }
 
 /// An entity that went with its node is no longer a net entity.

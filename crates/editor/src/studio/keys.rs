@@ -12,6 +12,8 @@ pub(super) const PALETTE_ID: &str = "frameworks-node-search";
 pub(super) const OFFER_ID: &str = "frameworks-offer-search";
 pub(super) const NAME_ID: &str = "frameworks-node-name";
 pub(super) const GIVEN_ID: &str = "frameworks-given-value";
+/// What an open dialog is laid in, which is as far as Tab goes while it is up.
+pub(super) const MODAL_ID: &str = "frameworks-modal";
 
 pub fn shortcut(event: &keyboard::Event) -> Option<Command> {
     let keyboard::Event::KeyPressed {

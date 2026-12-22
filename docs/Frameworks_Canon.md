@@ -1,8 +1,12 @@
 # Frameworks
 
 **Technical canon, engineering constitution, product specification, and execution roadmap**  
-Canon version: 5.16 · December 22, 2026\
+Canon version: 5.18 · December 22, 2026\
 **Status.** Normative product design. Implementation authorization remains separate.
+
+**Revision 5.18.** The product owner removed two acceptance requirements from every part of this canon: dragging a file into the editor from outside its window, and verification at another display scale (DPI). No case, gate or review asks for either; the handling of display scale already in the product stays as it is.
+
+**Revision 5.17.** Observable behavior is tried in the real application on the product owner's computer, driven with computer control, and no probe is written to observe it in place of that trial (§20.1). Automated tests keep their place as regression and contract evidence.
 
 **Revision 5.16.** No case of this canon needs a second or clean machine: installation, package and launch are observed on the development machine. Guided setup and binaries that need no Rust stay as product requirements. The product owner removed the remaining clean-installation wording of §4, §20 and §21, and with it the clean-machine cases that later audits listed (A and B).
 
@@ -55,7 +59,7 @@ Frameworks is a modular game development platform for Godot. Its two primary cap
 - **Editor.** Use Iced 0.14.0 with its compatible wgpu renderer for the production workspace. Integrate the desktop process with a thin Rust Godot adapter. Prove lifecycle and transport. Do not build a second production workspace with GraphEdit, GraphNode, Godot Control or raw GPU rendering. See [editor design](editor-design.md).
 - **Single backend.** The only visual compilation pipeline is `Visual Graph → Semantic Analysis → Typed IR and CFG → Rust Source → Cargo and rustc → Native GDExtension`. Link handwritten and generated game logic into one native game library with one registration authority and one gameplay world per simulation context. Preserve source mapping, isolation and functional parity. Prohibit bytecode, a graph interpreter, a second compiler backend and dynamic evaluation of visual instructions. Historical alternative emitters and exports without the game library confer no compatibility obligation.
 - **Authoring without toolchain administration:** compiling a graph needs the pinned Rust toolchain, the MSVC build tools, the Windows SDK and the Godot 4.8 editor on the authoring machine, and the user must not have to administer them by hand. The product detects and validates them, guides their installation and reports their failures in visual-programming terms (5.3.2). Running the published editor, an already built game or published native libraries needs no Rust or MSVC toolchain. No remote build service is required.
-- **Visual identity:** dark-only premium graphite/carbon workspace with restrained warm accents, no corporate blue chrome or light theme. Keep semantic pin colors separate from brand accents. High-contrast dark, DPI, keyboard and accessibility remain mandatory. Menus have executable action contracts; unavailable actions state why, never fake success.
+- **Visual identity:** dark-only premium graphite/carbon workspace with restrained warm accents, no corporate blue chrome or light theme. Keep semantic pin colors separate from brand accents. High-contrast dark, keyboard and accessibility remain mandatory. Menus have executable action contracts; unavailable actions state why, never fake success.
 - **GAS_Core is ported from GAS_Engine**, not redesigned as though the original never existed. Directly preserve algorithms, solutions, invariants, order, contracts, and the guarantees their tests hold; replace only language constructs, representation, integration, and ownership where Rust/Godot require it. Improvements are not automatically part of the port; equivalence first, then demonstrated and authorized optimization. Do not reopen the design of systems that already work. The port is the only module expressly authorized to reuse and transfer our own GAS_Engine code; this authorization does not extend to third-party upstream code.
 - **GAS consumers.** Expose Rust traits, typed native methods, signals, callbacks and graph operations compiled to those same contracts. Preserve the semantics of original abilities, effects and extensions through native equivalents. Keep the original reference outside the Frameworks implementation and verification dependency graph. Record Godot 4.8 differences as they are observed under §6.4.
 - **The game must adapt to Frameworks and GAS_Core; Frameworks and GAS_Core must never be modified to adapt to a game.** The installed addon is a read-only dependency. Consumers place logic, graphs, scenes, adapters, tests, and configuration outside it. Reproduce a genuine defect independently and handle it through authorized product maintenance; never patch it inside a consumer.
@@ -173,7 +177,7 @@ These policies cover all production crates, adapters, integration, editor, CLI, 
 | NO-RUNTIME-VM | Ahead-of-time compilation to native Rust code; no graph interpreter, OScript, bytecode, or additional VM. IR is a compilation representation, not a program evaluated during gameplay. Static constant evaluation is not a VM. Do not add a runtime backend without expressly changing the canon. |
 | NO-SILENT-FAILURE | Typed diagnostics, context and identity, propagated errors, refusal receipts. No `let _ = result` to ignore failed mutations, misleading defaults, or logs replacing control flow. An event does not equal success. |
 | NO-REGRESSION | Never remove guarantees, tests, coverage, valid behavior, restrictions, or criteria to turn CI green. GAS equivalence against oracle; intentional contract changes require independent justification and approval. Do not substitute stubs for real tests or certify using evidence from another SHA. |
-| UI-PREMIUM | Professional editor, faithful interaction, accessibility, density, fluidity, DPI, feedback, recovery, and real comparison against Blueprint. Mockups or isolated screenshots do not establish approval. |
+| UI-PREMIUM | Professional editor, faithful interaction, accessibility, density, fluidity, feedback, recovery, and real comparison against Blueprint. Mockups or isolated screenshots do not establish approval. |
 | PARITY | Demonstrable parity of all reference Blueprint capabilities and equivalence of GAS_Core with GAS_Engine. Complete matrices, positive/negative tests and consumers; gaps block a completeness claim. |
 
 ### 3.1 Inherited and strengthened rules
@@ -561,7 +565,7 @@ Do not redistribute reference graphics with product. Record version, scale, devi
 3. Professional density: hours-long working tool, not giant presentation cards. Readable labels, useful spacing, frequent operations one or two gestures away.
 4. Consistency: same command from mouse, keyboard, menu, semantic API. No duplicate business rules in editor.
 5. Discoverability: names, icons, contextual help, visible shortcuts, actionable suggestions, explained search results.
-6. Accessibility: contrast, state patterns, keyboard navigation, visible focus, DPI scaling, remapping, reduced motion, color blindness support. Color reinforces semantics, not replaces it.
+6. Accessibility: contrast, state patterns, keyboard navigation, visible focus, remapping, reduced motion, color blindness support. Color reinforces semantics, not replaces it.
 7. Recovery: save, external-change detection, session recovery, undo, conflict resolution without work destruction.
 8. Trust: visually distinguish save, compile, validate, run, pause, warnings, errors, outdated source. Never display fictitious PASS.
 
@@ -767,7 +771,7 @@ Prior gesture specifications govern; table adds composition cases. Equivalent ke
 
 | Case | Acceptance contract |
 |---|---|
-| Drag during tab/document/selection/zoom/DPI change | Translate coordinates with current transform; abort if identity/revision invalid; no accidental cross-document gesture. |
+| Drag during tab/document/selection/zoom change | Translate coordinates with current transform; abort if identity/revision invalid; no accidental cross-document gesture. |
 | Lost capture, Esc, focus loss, close, disconnect | Release capture/ghost/highlights; revert preview; no lost node/link or double command from late mouse-up. |
 | Search during catalog update | Current catalog revision/filter/selection; discard stale response; revalidate symbol/pin on confirmation. |
 | Ambiguous modifiers/remap | Modal restricts scope to its controls; within valid scope focused text/IME first, active canvas next, workspace last. Outside modal never receives shortcuts despite prior focus. Show keymap conflicts; no graph shortcuts during IME composition. |
@@ -777,7 +781,7 @@ Prior gesture specifications govern; table adds composition cases. Equivalent ke
 | Crossed/overlapping/LOD-hidden wires | Stable picking/menu exact edge, keyboard cycle, endpoint highlight; hidden not deleted. |
 | Reroute/comments/nested groups | Frame movement layout only, visual reroute no evaluation; nesting/multiple detach/collapse preserve identity/membership/edges. |
 | Signature change during editing | Semantic pin identity, visible orphan pins; migration proposal without deleting links; compile blocked until resolved. |
-| Multimonitor/high-contrast dark theme/contrast/high DPI | Popups confined to useful screen, per-monitor scale, visible focus, keyboard navigation, distinguishable glyphs/contrast without color. |
+| Multimonitor/high-contrast dark theme/contrast | Popups confined to useful screen, visible focus, keyboard navigation, distinguishable glyphs/contrast without color. |
 | Undo/redo after save/paste/refactor/external edit/crash | Monotonic revisions, consistent local history, no overwrite others' work; save does not clear history by default. Recovery preserves source, discloses history limitations. |
 | Late validation or IO error cancels | Memory transaction distinct disk save. Failed memory commit unchanged; failed subsequent save retains dirty accepted document and retry, no simulated rollback. |
 
@@ -793,7 +797,7 @@ Mandatory tests: group move undo then value edit, alternating inspector/graph un
 
 ### 10.1 Before implementing the language
 
-With future authorization, observe UE 5.9 on Windows and retain representative evidence per UX family: resolution/DPI/theme when relevant, input sequence, outcome, exceptions. Complete gesture catalog using docs/observation; one session can demonstrate multiple rows. Reproducible small/large graph project, functions, macros, variables, reroutes, conversions, animation, debugging. No single screenshot acceptance.
+With future authorization, observe UE 5.9 on Windows and retain representative evidence per UX family: resolution/theme when relevant, input sequence, outcome, exceptions. Complete gesture catalog using docs/observation; one session can demonstrate multiple rows. Reproducible small/large graph project, functions, macros, variables, reroutes, conversions, animation, debugging. No single screenshot acceptance.
 
 Define wireframes/states, test canvas primitives. Disposable prototype only if it resolves uncertainty impossible to resolve in small product vertical; no second demo UI. Synthetic nonexecutable data labeled. No fictional “Compile successful”. Production UI not coupled to temporary implementation.
 
@@ -804,7 +808,7 @@ Paired UE/candidate tasks with equivalent outcome: event and five nodes; connect
 ### 10.3 Visual exit criteria
 
 - All applicable UX-C/N/W/E/R and 9.6–9.7 cases implemented/tested at final visual closure; documented states/exceptions, no critical-path placeholders. Intermediate fundamental editing/semantic authoring certify only explicit sets; revalidate refactor execution equivalence and debug on real backend.
-- Screenshots/layout representative resolution/theme/DPI, video when needed, keyboard accessibility/contrast. No fixtures for combinations adding no coverage.
+- Screenshots/layout representative resolution/theme, video when needed, keyboard accessibility/contrast. No fixtures for combinations adding no coverage.
 - Responsive 100/1,000 nodes and navigable 10,000; LOD/culling/virtualization if measurements require; CPU/GPU/memory profile with hardware recorded.
 - Exact undo/redo, save, recovery, repeated closure evidence, no keyboard/focus regression.
 - Product owner visual review. Image approval is not functional certification; revalidate when executable nodes/debugger connected.
@@ -858,7 +862,7 @@ Package location follows workspace/composition. Pure Rust visual core, Iced work
 
 Iced 0.14.0 is selected. Its upstream Cargo manifest specifies wgpu 27; use the compatible renderer, not standalone wgpu 31. Verify dependency graph, licensing, Windows build and MSRV. Use Iced widgets and Canvas or a targeted custom widget. GraphEdit/GraphNode remain research references only. Recommended separate desktop process with its own Iced event loop; Godot adapter uses public APIs on the engine main thread and minimal authenticated local communication for necessary project actions. Prove launch/focus/close/reopen/disconnect and session identity. No unsafe embedding, generic RPC platform, duplicate graph authority or runtime Iced dependency.
 
-Evaluate 100/1,000/10,000 nodes, actual gestures, focus, input latency, culling, cached geometry, LOD, DPI, dark high contrast and accessibility. Optimize Iced rendering paths only for measured bottlenecks; one production canvas. Godot EditorUndoRedoManager must not duplicate authoritative history. Native Rust debugging requires actual PDB/source mapping and debugger verification. A prior breakpoint in another language cannot establish native coverage. See [editor design](editor-design.md).
+Evaluate 100/1,000/10,000 nodes, actual gestures, focus, input latency, culling, cached geometry, LOD, dark high contrast and accessibility. Optimize Iced rendering paths only for measured bottlenecks; one production canvas. Godot EditorUndoRedoManager must not duplicate authoritative history. Native Rust debugging requires actual PDB/source mapping and debugger verification. A prior breakpoint in another language cannot establish native coverage. See [editor design](editor-design.md).
 
 ## 12. Graph Core, language, and persistence
 
@@ -1266,10 +1270,12 @@ Node extensions declare provenance, version, compatibility, dependencies, types,
 
 Chapter 4 governs verification. Preserve each original GAS guarantee using §6.4 evidence and Rust tests. Demonstrate new visual capabilities in positive, negative and combined cases. Use native Rust integration tests, Godot headless runs and interactive editor sessions. Use existing Rust property or fuzzing tools where justified. Assess coverage by observed behavior and risk. Additional infrastructure or test counts confer no coverage.
 
+**Real application, no probes.** Behavior that a person can observe is tried in the running application on the product owner's computer, driven with computer control on a disposable project, and recorded with what the screen and the files showed. Do not write a probe to observe it instead: no throwaway program, instrumented build, harness or temporary test. A test that stays as a regression or contract check is not a probe, and it does not replace the trial. A trial that could not be made is `NOT_RUN`. The spatial probes of trees and queries are product behavior and are not what this rule names.
+
 | Area | Evidence necessary to close capability |
 |---|---|
 | Domain and editing | ID/type/scope/connection invariants, transactions, clipboard, undo/redo, recovery; reproducible sequences and adverse cases. |
-| Visual editor | Real creation, wiring, selection, focus, DPI, navigation and refactor tasks; Blueprint comparison, human review and visual evidence. Automate repetitive gestures when practical with existing tools; no universal UI robot. |
+| Visual editor | Real creation, wiring, selection, focus, navigation and refactor tasks; Blueprint comparison, human review and visual evidence. Automate repetitive gestures when practical with existing tools; no universal UI robot. |
 | Compiler and language | Positive/negative graph corpus, deterministic generated code, mapped diagnostics, strict compilation and loading in Godot, execution equivalent to manual code and async cases. |
 | GAS and networking | Imported guarantees via §6.4 evidence, Rust regressions, transactional changes, lifecycle, isolation, real ENet peers, prediction and reconciliation. |
 | RPG and state ownership | Verify release once, refused changes without partial publication, interrupted tasks, read-only saves, recovery with a fresh owner, compatibility and visual equivalence. |
@@ -1298,7 +1304,6 @@ Sections 20.2 and 20.5 are catalogs of critical behaviors, not a list of program
 | `split_pin` | Split struct, reconnect, recombine | Fields/defaults/IDs retain meaning; diagnostic if impossible. |
 | `remove_case` | Delete connected Switch case | Impact preview, confirmation and exact undo. |
 | `text_focus` | Type text and use Ctrl+C/Z/F2 | Correct focus, no accidental graph edit. |
-| `dpi_navigation` | Zoom, pan, drag, tabs, minimap at 200% DPI | Coherent hit targets/coordinates; no view jump. |
 | `large_graph` | 10,000 nodes, navigate/select/search | Usable UX and bounded memory; no unnecessary invisible controls. |
 | `close_documents` | Open/close 100 documents/sessions | No sustained instance/signal connection growth; recovery saved. |
 | `save_failure` | Save failure/disk full/external change | Original intact, dirty flag/recovery, actionable message. |
@@ -1602,4 +1607,4 @@ Visual research sources retained from previous plan. Section 2 includes Orchestr
 
 ---
 
-**Scope of this revision.** Canon 5.16 defines the product contract. Its publication certifies no build, port, benchmark or interactive review. Historical observations apply to the cited revisions. Performance targets require the evidence in chapter 20. All unresolved obligations in chapters 21–24 remain in force.
+**Scope of this revision.** Canon 5.18 defines the product contract. Its publication certifies no build, port, benchmark or interactive review. Historical observations apply to the cited revisions. Performance targets require the evidence in chapter 20. All unresolved obligations in chapters 21–24 remain in force.

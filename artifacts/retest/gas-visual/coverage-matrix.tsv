@@ -179,3 +179,16 @@ func	DialogueRunner	save_memory() -> PackedByteArray	rpg_godot/src/talk/memory.r
 func	DialogueRunner	load_memory(bytes: PackedByteArray) -> bool	rpg_godot/src/talk/memory.rs:95	pendiente	ejecutado	ejecutado	1	nodes.rs::memory
 func	DialogueRunner	save_session() -> PackedByteArray	rpg_godot/src/talk/memory.rs:103	pendiente	ejecutado	ejecutado	1	nodes.rs::memory
 func	DialogueRunner	load_session(bytes: PackedByteArray) -> bool	rpg_godot/src/talk/memory.rs:115	pendiente	ejecutado	ejecutado	1	nodes.rs::memory
+func	AbilitySystemComponent	host_network(port: i64) -> bool	gas_godot/src/facade/net.rs:14	sin evidencia	ejecutado	ejecutado	-	network_graph.rs
+func	AbilitySystemComponent	join_network(address: GString, port: i64) -> bool	gas_godot/src/facade/net.rs:21	sin evidencia	ejecutado	ejecutado	-	network_graph.rs
+func	AbilitySystemComponent	close_network()	gas_godot/src/facade/net.rs:27	sin evidencia	ejecutado	ejecutado	-	network_graph.rs
+func	AbilitySystemComponent	share_on_network(id: i64, owner: i64) -> bool	gas_godot/src/facade/net.rs:35	sin evidencia	ejecutado	ejecutado	-	network_graph.rs
+func	AbilitySystemComponent	request_activation(grant: Gd<GasGrant>) -> GString	gas_godot/src/facade/net.rs:45	sin evidencia	ejecutado	ejecutado	-	network_graph.rs
+signal	AbilitySystemComponent	activation_answered(accepted: bool)	gas_godot/src/component.rs:130	sin evidencia	ejecutado	ejecutado	-	network_graph.rs
+signal	AbilitySystemComponent	activation_requested(grant: Gd<GasGrant>)	gas_godot/src/component.rs:133	sin evidencia	ejecutado	ejecutado	-	network_graph.rs
+signal	AbilitySystemComponent	network_peer_joined(peer: i64)	gas_godot/src/component.rs:136	sin evidencia	ejecutado	ejecutado	-	network_graph.rs
+func	CueNotify	default_executed(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:129	sin evidencia	ejecutado	ejecutado	-	cue_hooks.rs
+func	CueNotify	default_play_cue(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:142	sin evidencia	ejecutado	ejecutado	-	cue_hooks.rs
+func	CueNotify	default_on_active(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:155	sin evidencia	ejecutado	ejecutado	-	cue_hooks.rs
+func	CueNotify	default_while_active(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:172	sin evidencia	ejecutado	ejecutado	-	cue_hooks.rs
+func	CueNotify	default_on_removed(params: Gd<CueArgs>)	gas_godot/src/cues/notify.rs:194	sin evidencia	ejecutado	ejecutado	-	cue_hooks.rs

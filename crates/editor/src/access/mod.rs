@@ -10,11 +10,13 @@ mod collect;
 mod mark;
 #[cfg(windows)]
 mod platform;
+mod reach;
 mod widget;
 
 pub use bridge::{Bridge, Join, Signal, open, stirred};
 pub use collect::{Behavior, Collect, Snapshot};
 pub use mark::{Info, Mark};
+pub use reach::reachable;
 pub use widget::{Button, button, check, choice, dialog, field, status};
 
 use std::sync::atomic::{AtomicBool, Ordering};

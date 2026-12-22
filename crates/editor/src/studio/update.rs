@@ -17,7 +17,9 @@ impl Studio {
         let asked = self.files.dialog.is_some();
         let deciding = matches!(self.files.dialog, Some(Dialog::Impact { .. }));
         let about = self.palette_about();
+        let layer = self.layer();
         let task = self.handle(message);
+        let task = super::selection::beneath(layer, self.layer(), task);
         self.follow_declarations();
         if about != self.palette_about() {
             self.seek_palette();
@@ -165,7 +167,9 @@ impl Studio {
                 if self.files.step_focus(reverse) {
                     return Task::none();
                 }
-                return if reverse {
+                return if self.files.dialog.is_some() {
+                    super::selection::within_modal(reverse)
+                } else if reverse {
                     operation::focus_previous()
                 } else {
                     operation::focus_next()

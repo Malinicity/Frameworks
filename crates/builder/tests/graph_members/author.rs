@@ -12,6 +12,10 @@ use visual::graph::{
 use visual::semantic::Shape;
 
 /// Where the node of each class is, from the root.
+#[path = "author/network.rs"]
+#[allow(dead_code, reason = "only the network test writes this game")]
+pub mod network;
+
 const NODES: [(&str, &str); 8] = [
     ("AbilitySystemComponent", "Hero/AbilitySystemComponent"),
     ("CueNotify", "Cue"),
@@ -59,25 +63,7 @@ fn text(ty: DataType, words: &str) -> Literal {
 
 impl<'c> Author<'c> {
     pub fn written(catalog: &'c Catalog, offered: &BTreeMap<&str, Vec<&str>>) -> Made<Self> {
-        let mut fixture = Fixture::new(0x0814)?;
-        let probe = fixture.class("Probe")?;
-        // Any body to start with: each one that is written takes its place.
-        let body = fixture.method(probe, "idle", Vec::new(), Vec::new())?;
-        let mut author = Self {
-            fixture,
-            catalog,
-            probe,
-            members: BTreeMap::new(),
-            graph: body.graph,
-            last: body.entry,
-            bodies: 0,
-            runs: Vec::new(),
-        };
-        let node = author.class("Node")?;
-        let base = Some(node);
-        author
-            .fixture
-            .commit(&Refactor::Reparent { class: probe, base })?;
+        let mut author = Self::started(catalog, "Probe")?;
         for (class, names) in offered {
             author.class(class)?;
             if *class != GRANT && *class != NOTICE {
@@ -90,6 +76,34 @@ impl<'c> Author<'c> {
         };
         author.starts(heard)?;
         Ok(author)
+    }
+
+    /// A document with one node class named `name` and nothing written yet.
+    fn started(catalog: &'c Catalog, name: &str) -> Made<Self> {
+        let mut fixture = Fixture::new(0x0814)?;
+        let probe = fixture.class(name)?;
+        // Any body to start with: each one that is written takes its place.
+        let body = fixture.method(probe, "idle", Vec::new(), Vec::new())?;
+        let mut author = Self {
+            fixture,
+            catalog,
+            probe,
+            members: BTreeMap::new(),
+            graph: body.graph,
+            last: body.entry,
+            bodies: 0,
+            runs: Vec::new(),
+        };
+        author.reparented()?;
+        Ok(author)
+    }
+
+    /// Make the class being written a node class.
+    fn reparented(&mut self) -> Outcome {
+        let node = self.class("Node")?;
+        let (class, base) = (self.probe, Some(node));
+        self.fixture.commit(&Refactor::Reparent { class, base })?;
+        Ok(())
     }
 
     /// The class in the document: a member that mentions one takes it too.

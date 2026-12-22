@@ -105,6 +105,8 @@ pub struct Generated {
     pub map: Map,
     /// Whether it works in the Godot editor and not in the game.
     pub tools: bool,
+    /// The files a tool names, to be read where it runs.
+    pub loads: Vec<String>,
     /// What the author should look at in a program that was accepted.
     pub warnings: Vec<crate::refusal::Warning>,
     /// What the built library registers with the engine.
@@ -261,6 +263,7 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
         files,
         map,
         tools: program.tools,
+        loads: names.files_named(),
         warnings,
         api: contract::exports(program, &names),
         contract: relied::contract(program, &names),

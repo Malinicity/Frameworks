@@ -26,6 +26,14 @@ impl Kit {
         if still { self } else { Self::Unknown }
     }
 
+    /// The files the tools name, which the run of one reads.
+    pub fn loads(&self) -> Vec<String> {
+        match self {
+            Self::Built(_, generated) => generated.loads.clone(),
+            Self::Unknown | Self::None => Vec::new(),
+        }
+    }
+
     /// The tools a build offers, as class and function, in a stable order.
     pub fn offered(&self) -> Vec<(String, String)> {
         match self {

@@ -10,6 +10,11 @@ use crate::semantic::NativeSort;
 /// Most results one search gives.
 pub const MAX_FOUND: usize = 200;
 
+/// What a word that is a whole name scores.
+const EXACT: usize = 40;
+/// How a class typed in full fits, above anything its members can.
+const NAMED: usize = 100;
+
 /// Where a member is: the position of its owner and its own there.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct Place {
@@ -47,6 +52,8 @@ pub struct Wanted<'a> {
     pub pin: Option<Dragged<'a>>,
     /// Whether that pin takes a value, so that what is wanted must give one.
     pub gives: bool,
+    /// Only the classes themselves, for what nothing but a class answers.
+    pub classes: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -114,7 +121,10 @@ impl Index {
             let text = matched(self.text.get(range.clone())?, &words)?;
             let (owner, entry) = resolved(*place)?;
             let fit = match entry {
+                Some(_) if wanted.classes => return None,
                 Some(entry) => fit(catalog, (owner, entry), wanted)?,
+                // A class typed in full comes before any member.
+                None if wanted.pin.is_none() && words.len() == 1 && text == EXACT => NAMED,
                 None if wanted.pin.is_none() && !words.is_empty() => 20,
                 None => return None,
             };
@@ -137,7 +147,7 @@ fn matched(line: &str, words: &[String]) -> Option<usize> {
     let mut score = 0;
     for word in words {
         score += if member == word {
-            40
+            EXACT
         } else if member.starts_with(word.as_str()) {
             25
         } else if member.contains(word.as_str()) {

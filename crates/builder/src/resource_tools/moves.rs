@@ -18,6 +18,57 @@ const BESIDE: [&str; 3] = ["", ".import", ".uid"];
 const OWN: [&str; 2] = ["frameworks_generated", "frameworks_tools"];
 /// The most of a file that is read to look for what names a moved one.
 const LARGEST: u64 = 64 << 20;
+/// What a tool may move: resources and the files assets are made of. Code, the files of the
+/// engine and everything else stay, whatever the case they are written in.
+const ADMITTED: [&str; 47] = [
+    "anim",
+    "bin",
+    "blend",
+    "bmp",
+    "csv",
+    "dae",
+    "dds",
+    "exr",
+    "fbx",
+    "fnt",
+    "font",
+    "gdshader",
+    "gdshaderinc",
+    "glb",
+    "gltf",
+    "hdr",
+    "jpeg",
+    "jpg",
+    "json",
+    "ktx",
+    "ktx2",
+    "lmbake",
+    "material",
+    "mesh",
+    "meshlib",
+    "mp3",
+    "mtl",
+    "multimesh",
+    "obj",
+    "ogg",
+    "ogv",
+    "otf",
+    "png",
+    "res",
+    "scn",
+    "stylebox",
+    "svg",
+    "tga",
+    "theme",
+    "tres",
+    "tscn",
+    "ttf",
+    "txt",
+    "wav",
+    "webp",
+    "woff",
+    "woff2",
+];
 
 /// The dependencies the engine listed for a binary container, by its name inside the project. One
 /// that is not here could not be determined.
@@ -160,6 +211,13 @@ pub(in super::super) fn expand_known(
             && (!full(root, folder).is_dir() || !ordinary(root, folder, Some(true)))
         {
             return Err(["The project has no folder ", folder].concat());
+        }
+        let kind = refs::extension_of(&from);
+        if !ADMITTED.contains(&kind.as_str()) {
+            return Err(["Not a resource a tool moves: res://", &from].concat());
+        }
+        if refs::extension_of(&to) != kind {
+            return Err(["A moved file keeps its type: res://", &to].concat());
         }
         relocation(root, &from, &to)?;
         for end in BESIDE {

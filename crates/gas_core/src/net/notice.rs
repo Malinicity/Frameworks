@@ -51,6 +51,7 @@ pub enum NetNotice {
         run: NonZeroI64,
     },
     ActivationAnswered {
+        entity: NetEntityId,
         key: PredictionKey,
         run: Option<NonZeroI64>,
         accepted: bool,

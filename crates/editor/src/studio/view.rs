@@ -8,8 +8,8 @@ use super::files::FileCommand;
 use super::menu::Command;
 use super::navigate::Go;
 use super::workspace::Document;
-use super::{Menu, Message, Studio};
-use crate::access::button;
+use super::{Menu, Message, Studio, keys};
+use crate::access::{button, reachable};
 use crate::graph::{CameraAction, GraphView};
 use crate::{icons::Icon, theme};
 use iced::widget::{column, container, mouse_area, row, space, text};
@@ -368,7 +368,7 @@ impl Studio {
             space::horizontal().width(0).into()
         };
         let workspace = row![container(left), self.central(), container(right)].height(Fill);
-        let main = column![self.toolbar(), line(), workspace].height(Fill);
+        let main = column![reachable(|| self.toolbar()), line(), workspace].height(Fill);
         let overlay: Element<'_, Message> = match self.menu {
             Some(menu) => self.menu_panel(menu),
             None => match self.context {
@@ -439,8 +439,8 @@ impl Studio {
         .width(Fill)
         .height(Fill);
         // The second slot is stable so opening a dialog keeps the canvas state.
-        let dialog = match self.dialog() {
-            Some(dialog) => dialog,
+        let dialog = match reachable(|| self.dialog()) {
+            Some(dialog) => Element::from(container(dialog).id(keys::MODAL_ID)),
             None => space::horizontal().height(0).into(),
         };
         iced::widget::stack![window, dialog].into()

@@ -4,7 +4,7 @@
 use crate::host::{enter, retire};
 use crate::relay::Relay;
 use crate::report::report;
-use crate::{GasNotice, actor, library, with_world};
+use crate::{GasGrant, GasNotice, actor, library, with_world};
 use gas_core::attributes::Profile;
 use gas_core::identity::EntityId;
 use gas_core::library::Library;
@@ -125,6 +125,15 @@ impl AbilitySystemComponent {
     pub fn active_effect_stack_overflowed(notice: Gd<GasNotice>);
     #[signal]
     pub fn gameplay_effect_removal_finished(notice: Gd<GasNotice>);
+    /// What the authority decided of an activation this end asked for.
+    #[signal]
+    pub fn activation_answered(accepted: bool);
+    /// A replica asked for this grant and the authority agreed: run it here.
+    #[signal]
+    pub fn activation_requested(grant: Gd<GasGrant>);
+    /// The network this node opened has a peer that can be spoken to.
+    #[signal]
+    pub fn network_peer_joined(peer: i64);
 }
 
 impl AbilitySystemComponent {
@@ -201,8 +210,9 @@ impl AbilitySystemComponent {
         };
         let frame = Engine::singleton().get_process_frames();
         crate::cues::tick(frame);
-        crate::net::pump(frame);
+        // Handlers reached from here may call this node back.
         let _guard = self.base_mut();
+        crate::net::pump(frame);
         // A refused step is an update from inside another one.
         if let Err(error) = with_world(|world| world.advance(entity, delta, Some(frame))) {
             report(&["GAS_Core: ", error.reason()]);
