@@ -131,7 +131,7 @@ fn statement(program: &Program, function: &Function, stmt: &Stmt) -> Result<(), 
             let ty = match value {
                 Rvalue::Const(held) => held.ty(),
                 Rvalue::Use(atom) => atom_ty(function, *atom)?,
-                Rvalue::Int(_, left, right) => {
+                Rvalue::Int(_, left, right) | Rvalue::Within(_, left, right) => {
                     expect(function, *left, &Ty::Int)?;
                     expect(function, *right, &Ty::Int)?;
                     Ty::Int

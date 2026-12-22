@@ -28,6 +28,13 @@ pub(super) fn number(
     Some(match value {
         Rvalue::Int(op, _, _) => integer(uses, (*op, atoms), (&read(0), &read(1)), &site),
         Rvalue::Float(op, _, _) => float(uses, (*op, atoms), (&read(0), &read(1)), &site),
+        Rvalue::Within(op, _, _) => {
+            let verb = match op {
+                Arithmetic::Subtract => ".wrapping_sub(",
+                _ => ".wrapping_add(",
+            };
+            [&read(0), verb, &read(1), ")"].concat()
+        }
         Rvalue::DivideOr(_, _, _) => {
             let verb = if is_float(cx, atoms.first()) {
                 "divide_or_float"

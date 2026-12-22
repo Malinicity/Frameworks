@@ -122,9 +122,13 @@ pub(super) fn function(
         "> {",
     ]
     .concat();
-    if needs.of(names, function)? > LARGE {
-        w.line("#[inline(never)]");
-    }
+    // A body joins the method that calls it: what the optimizer learns filling a
+    // list is then still known where the list is read.
+    w.line(if needs.of(names, function)? > LARGE {
+        "#[inline(never)]"
+    } else {
+        "#[inline]"
+    });
     let place = w.open_at(function.site, &head);
     w.enter_body(receiver_role(&cx));
     // What works on the instance takes it as `own`.

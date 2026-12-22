@@ -60,6 +60,7 @@ pub(super) fn assign(
         ]
         .concat(),
         Rvalue::Int(..)
+        | Rvalue::Within(..)
         | Rvalue::Float(..)
         | Rvalue::DivideOr(..)
         | Rvalue::ToFloat(_)

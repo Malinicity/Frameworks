@@ -40,6 +40,9 @@ const STDERR: usize = 1 << 20;
 const LINE: usize = 1 << 20;
 /// The longest a build may run.
 pub const BUILD: Duration = Duration::from_secs(30 * 60);
+/// The longest the output of an ended process is waited for. A process it
+/// started inherits the pipes and keeps them open for as long as it lives.
+const DRAIN: Duration = Duration::from_secs(5);
 
 /// Read `reader` to its end, keeping at most `limit` bytes, and say whether
 /// any were left out.
@@ -129,7 +132,19 @@ fn supervise(child: &mut Child, cancel: &AtomicBool, limit: Duration) -> Result<
     }
 }
 
+/// What `reader` read, once its stream closed. One still open after [`DRAIN`]
+/// is told as a failure; its thread ends with whatever holds the stream.
 fn joined<T>(reader: thread::JoinHandle<io::Result<T>>) -> io::Result<T> {
+    let started = Instant::now();
+    while !reader.is_finished() {
+        if started.elapsed() > DRAIN {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "a process ended and another it started still holds its output",
+            ));
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
     reader
         .join()
         .map_err(|_| io::Error::other("stream reader failed"))?
@@ -157,11 +172,13 @@ pub fn run(mut command: Command, cancel: &AtomicBool) -> Result<Output, Failure>
         .ok_or_else(|| io::Error::other("no stderr"))?;
     let report = thread::spawn(move || messages(stdout));
     let errors = thread::spawn(move || drain(stderr, STDERR));
-    let outcome = supervise(&mut child, cancel, BUILD);
+    // A stopped or overdue process is told at once: its streams are not waited
+    // for, because what it started may still hold them.
+    let exited = supervise(&mut child, cancel, BUILD)?;
     let report = joined(report);
     let stderr = joined(errors);
     Ok(Output {
-        exited: outcome?,
+        exited,
         report: report?,
         stderr: stderr?,
     })
@@ -200,10 +217,9 @@ pub fn capture(
         .ok_or_else(|| io::Error::other("no stderr"))?;
     let answer = thread::spawn(move || drain(stdout, STDERR));
     let errors = thread::spawn(move || drain(stderr, STDERR));
-    let outcome = supervise(&mut child, cancel, limit);
+    let success = supervise(&mut child, cancel, limit)?;
     let answer = joined(answer);
     let errors = joined(errors);
-    let success = outcome?;
     Ok(Answer {
         success,
         stdout: answer?,
@@ -229,10 +245,9 @@ pub fn capture_raw(
         .ok_or_else(|| io::Error::other("no stderr"))?;
     let answer = thread::spawn(move || keep(stdout, STDERR));
     let errors = thread::spawn(move || drain(stderr, STDERR));
-    let outcome = supervise(&mut child, cancel, limit);
+    let success = supervise(&mut child, cancel, limit)?;
     let answer = joined(answer);
     joined(errors)?;
-    let success = outcome?;
     Ok((success, answer?.0))
 }
 
@@ -295,10 +310,15 @@ pub fn follow(
             break status.success();
         }
     };
-    joined(answer)?;
-    joined(errors)?;
+    let answer = joined(answer);
+    let errors = joined(errors);
     for line in receive.try_iter() {
         said(&line);
     }
+    answer?;
+    errors?;
     Ok(exited)
 }
+
+#[cfg(test)]
+mod tests;

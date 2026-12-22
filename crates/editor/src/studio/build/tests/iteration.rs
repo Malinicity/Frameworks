@@ -2,7 +2,9 @@
 //! on a disposable game whose main node calls the generated function, checks
 //! its result and says so. It is a measurement and runs on request:
 //!
-//! `cargo test --locked -p editor iteration -- --ignored --nocapture`
+//! `cargo test --release --locked -p editor edit_compile_play -- --ignored --nocapture`
+//!
+//! Release is how the application is shipped. The game's profile is by item.
 //!
 //! `FRAMEWORKS_ITERATION` holds `size:profile:samples` items separated by
 //! commas; without it, the exploratory baseline is taken. What differs from the
@@ -32,7 +34,7 @@ const PLAN: &str = "small:debug:5,medium:debug:5,large:debug:5,medium:release:5"
 const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"Frameworks iteration\"\nrun/main_scene=\"res://main.tscn\"\n\n[display]\nwindow/size/mode=1\nwindow/size/no_focus=true\n";
 
 /// Added for a run that must not show a window: the game draws nothing, opens no
-/// audio device and still runs its script. The protocol keeps the window.
+/// audio device and still runs its code. The protocol keeps the window.
 const HIDDEN: &str =
     "display_server/driver.windows=\"headless\"\n\n[audio]\ndriver/driver=\"Dummy\"\n";
 
@@ -53,9 +55,16 @@ enum Change {
     None,
     /// A node moved.
     Layout,
+    /// A value of the placed node changed in its scene, as an inspector does.
+    Inspector,
 }
 
 impl Change {
+    /// Whether a run after this change takes the build as it stands.
+    const fn reuses(self) -> bool {
+        matches!(self, Self::None | Self::Layout | Self::Inspector)
+    }
+
     const fn name(self) -> &'static str {
         match self {
             Self::Cold => "cold",
@@ -63,6 +72,7 @@ impl Change {
             Self::Structural => "structural",
             Self::None => "none",
             Self::Layout => "layout",
+            Self::Inspector => "inspector",
         }
     }
 }
@@ -132,6 +142,10 @@ impl Bench {
             Change::Layout => {
                 let to = Position::new(40, 40 + i32::try_from(self.sample)?);
                 self.on_probe(Edit::Move(self.fixture.literal, to))?;
+            }
+            Change::Inspector => {
+                let value = ["process_priority = ", &self.sample.to_string(), "\n"].concat();
+                fs::write(self.state.join("game/main.tscn"), [SCENE, &value].concat())?;
             }
             Change::Structural => self.redeclare()?,
         }
@@ -328,6 +342,12 @@ fn measure(plan: &str, root: &Path, engine: &Path, extra: &str) -> Made<()> {
     let mut rows = fs::File::create(root.join("results.tsv"))?;
     let mut report = fs::File::create(root.join("summary.txt"))?;
     rows.write_all(b"size\tprofile\tchange\tsample\tstage\tmicroseconds\n")?;
+    // The editor's own stages depend on how it was built.
+    report.write_all(if cfg!(debug_assertions) {
+        b"editor: unoptimized, not the application as shipped\n"
+    } else {
+        b"editor: release, as shipped\n"
+    })?;
     if !extra.is_empty() {
         report.write_all(b"headless game, outside the protocol: a reference\n")?;
     }
@@ -358,6 +378,7 @@ fn measure(plan: &str, root: &Path, engine: &Path, extra: &str) -> Made<()> {
             (Change::Structural, samples),
             (Change::None, 1),
             (Change::Layout, 1),
+            (Change::Inspector, 1),
         ];
         for (change, times) in changes {
             let mut attempts = Vec::new();
@@ -375,6 +396,10 @@ fn measure(plan: &str, root: &Path, engine: &Path, extra: &str) -> Made<()> {
                     ]
                     .join("\t");
                     rows.write_all([&row, "\n"].concat().as_bytes())?;
+                }
+                let cargo = held.get(Timed::Cargo.name()).copied().flatten();
+                if change.reuses() && cargo.is_some() {
+                    return Err("a change that reuses the build ran Cargo".into());
                 }
                 attempts.push(held);
             }

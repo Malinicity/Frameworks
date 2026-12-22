@@ -254,6 +254,16 @@ fn hot_paths_hold_their_thresholds() -> Result<(), String> {
         note("advance_periodic", &taken, TICK_P50_NS)?;
 
         let mut grants = Vec::with_capacity(size);
+        // The first grant of a world makes the room for its answers: an admission cost,
+        // paid once, that the warmed rounds must not carry.
+        for entity in entities {
+            let first = world.grant(*entity, &idle, GrantOptions::default()).ok();
+            let removed =
+                first.map(|held| world.remove_ability(held, RemovalPolicy::CancelImmediately));
+            if !removed.is_some_and(|gone| gone.is_ok()) {
+                return Err("an ability was not granted and retired".to_owned());
+            }
+        }
         let taken = time(|| {
             grants.clear();
             removed.clear();

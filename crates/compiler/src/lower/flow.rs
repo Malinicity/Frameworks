@@ -236,13 +236,14 @@ impl Builder<'_, '_> {
             let more = self.assign(Ty::Bool, more, site)?;
             return self.turn_while(at, more);
         }
-        let fewer = Rvalue::Int(Arithmetic::Subtract, Atom::Local(left), Atom::Int(1));
+        // There was a turn left to come from, and another is ahead of the index.
+        let fewer = Rvalue::Within(Arithmetic::Subtract, Atom::Local(left), Atom::Int(1));
         self.store(left, fewer, site)?;
         let more = self.assign(Ty::Bool, more, site)?;
         let done = self.follow(frame, id, Pin::Completed)?;
         self.only_if(more, done, site)?;
         let step = self.owned(at, STEP)?;
-        let next = Rvalue::Int(Arithmetic::Add, Atom::Local(index), step);
+        let next = Rvalue::Within(Arithmetic::Add, Atom::Local(index), step);
         self.store(index, next, site)?;
         Ok(Term::Goto(self.held(at, Pin::Body, Pin::Continue)?))
     }
@@ -284,7 +285,8 @@ impl Builder<'_, '_> {
             }
             self.store(place, Rvalue::Const(Const::Int(0)), site)?;
         } else {
-            let next = Rvalue::Int(Arithmetic::Add, Atom::Local(place), Atom::Int(1));
+            // The place was below the length of a list.
+            let next = Rvalue::Within(Arithmetic::Add, Atom::Local(place), Atom::Int(1));
             self.store(place, next, site)?;
         }
         let length = self.temp(Ty::Int)?;

@@ -13,4 +13,13 @@ godot = { version = "=0.5.6", features = ["api-custom", "experimental-godot-api"
 [lints.rust]
 warnings = "deny"
 
+# A Debug library is linked again at every change: the symbols of what a game
+# did not write are most of that work.
+[profile.dev.package."*"]
+debug = false
+
+# A Release library is built once and run: it is optimized as a whole.
+[profile.release]
+codegen-units = 1
+
 [workspace]

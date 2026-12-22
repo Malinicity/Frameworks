@@ -2,6 +2,13 @@
 
 **Evidence removed (2026-12-18).** At the owner's request, everything under `artifacts/` except `artifacts/retest/aot-fixes-03/` was deleted. The paths that earlier sections name are still in git history at revision `54a7051`.
 
+## Current summary (2026-12-21)
+
+- Audited revision: `c14f72f`. Delivered state: `f8dfb55` plus the work tree.
+- Latest result: [Standalone retest audit of `c14f72f`](#standalone-retest-audit-of-c14f72f-2026-12-21).
+- Open: the `mix` cost budget (P01), the large-document logic iteration time (P04), the clean-machine and manual cases of E01 and E02, and the product limits listed in [README](../README.md), which are new capabilities and not regressions shown by evidence.
+- Evidence kinds are kept apart below: automated test, native integration in Godot, GUI walkthrough, CLI run and measurement. Logs under `artifacts/local/` are ignored by git and are not published evidence.
+
 **Status: stabilization closed on the local tree (2026-12-16).** See [Closing stabilization session](#closing-stabilization-session-2026-12-16) for the current results, gates and open items. Sections above it are the historical ledger and describe earlier trees.
 
 ## Baseline and environment
@@ -4739,6 +4746,8 @@ Defects found and fixed while doing this: a second game-content provider was sil
 
 Open and not done: Rust-only retirement (6.1; `.gd` files under `crates/builder`, `crates/editor/src/studio/run`, `project/tests`, `xtask/fixtures`; `xtask/src/{native,consumer}.rs`; the catalog/preview/probe scripts; `FrameworksRun` and `development.rs`); stack, immunity and requirement indexes (7.2); allocation of cost temporaries (7.3); `Origin::declaration` for invalid beats and the session key map in the dialogue hash (8.3, 8.9); graph cases and Godot runs for 8.10–8.12; the builder engine test for alternating stores.
 
+_Later: see the [second pass](#forensic-audit-phases-68-second-pass-2026-12-21) and the [retest audit](#standalone-retest-audit-of-c14f72f-2026-12-21)._
+
 ### Rust-only retirement, first slice, and a defect found by the first Godot run (2026-12-21)
 
 - **Defect found by `builder/tests/store.rs::a_store_switches_between_a_game_with_the_cores_and_one_without_them` under the real engine:** the game with the cores aborted at load with `memory allocation of 103079215200 bytes failed`. Cause: the keys of the game's own quest events (`Bridge::local_event`, bit 31 set) were used as indexes of dense lists in `quest_core::Book` (`by_event`, `fail_by_event`), so one key sized a list at 2^31 entries. Fix at the owner: `Book` keeps the keys of tags and the keys of the game's own events in separate lists (`ByEvent`), `EventKey::{is_local, row}`. Tests: `quest_core/tests/quests.rs::an_event_of_the_game_counts_apart_from_the_tags_and_costs_no_room` (fails with the old index), `action_sample::rules::tests::the_content_of_the_sample_builds_from_its_rules` (the content of the sample builds without the engine). The store test passes after the fix (138 s).
@@ -4753,12 +4762,13 @@ Open and not done: Rust-only retirement (6.1; `.gd` files under `crates/builder`
 - **Checked in the engine (Godot 4.8 stable):** `probe::load::tests` (both, including the control that a method returning Variant does not satisfy a void contract, now against `FrameworksControl`), `native::scripts::a_graph_and_a_script_use_each_other` (reads the scripts of a project through the native catalog: members, inheritance and broken script as before), `editor … with_engine` (7 tests, the preview project now has `preview.tscn` and the refusal "has no instances to preview" comes from the node), `builder/tests/store.rs`.
 - **Finding while doing it:** `--main-loop <native class>` does not run a class of an extension in Godot 4.8 (the engine idles; the class is not used), so the catalog runs as a scene of the library and the autoloads of the project do start during that run. The old script ran as a main loop and they did not. Recorded, not hidden.
 - **Still GDScript (`NOT_RUN`, open):** the editor plugin that ships into the project of the author (`crates/builder/src/bridge/{plugin,tools,used}.gd`: open a scene in the open editor, run the tools with preview, undo/redo and file moves). Its port to a Rust `EditorPlugin` needs its suite (`builder/tests/engine/tools.rs` and `bridge.rs`, which drive it with scripts of their own) first rewritten as a Rust harness, because deleting the script without that suite would weaken the gate. Also open: the test fixtures that write GDScript (`launch::prepare(..., "extends SceneTree")`, `builder/tests/{native,export,debug,safety}`, `engine/*`, `editor/src/studio/**/tests`, `editor/tests/delivery.rs`, `builder/tests/engine/costs.gd`, `export/export-consumer-main.gd`). Some of those use a script as the *subject* (the catalog must read the scripts of an author's project); whether such data may stay is the owner's decision.
+  _Later: see the [second pass](#forensic-audit-phases-68-second-pass-2026-12-21) and the [retest audit](#standalone-retest-audit-of-c14f72f-2026-12-21)._
 - **Two defects of the port found by `native::construct::a_class_makes_itself_before_it_is_ready_and_again_without_leftovers` and fixed:** the preview added its scene to the root while the root was still setting up its children (`add_child` refused), and the `Logger` of a gdext class panics in `log_error` (class id of `ScriptBacktrace` inserted twice), so a fault of the generated code is now read from `fault_kind` of the library classes after the call. The test now runs the Preview node (scene `preview.tscn` + development library) instead of the old script and passes.
 - **Final run of this slice** (`cargo test --locked --workspace --all-features --no-fail-fast`, log `artifacts/local/tests-ws4.log`): every test passes except the three that need the official export templates (`builder/tests/export.rs`, `native::network::an_exported_game_of_two_agrees…`, `editor/tests/delivery.rs`), which are `NOT_RUN` until `target/templates` exists again. `cargo fmt --all -- --check` and `cargo lint` PASS.
 - **8.9, last part:** a saved conversation now carries the signature of the keys that give the actions and conditions their meaning (`Session::to_bytes(library, meaning)` / `from_bytes(library, meaning, bytes)`; `rpg_godot` passes `Content::memory_schema`, which already includes the key table; zero is refused; new `RestoreError::Meaning`). Test: `dialogue_core/tests/dialogues.rs`, the same dialogues with other keys are refused and a zero signature is not written. The text of lines and options already counts in the hash of each dialogue (`dialogue-v2`).
 - **8.14:** counted again at this revision: gas_godot 50 `#[func]` (47 names) and 38 `#[signal]` (37 names), rpg_godot 69 (66) and 13 (13). The declarations by file and line are in `artifacts/retest/gas-visual/members-by-declaration.txt`; none has execution evidence in this checkout (the instrumented run of the audited commit is not here), so every row stays "sin evidencia" until a run is linked to it.
 - **7.3, second measurement** (`artifacts/retest/gas-perf/allocations.txt`, same case): the journal of writes of a commit is lent from `World::scratch` (`WriteJournal::reset_for_reuse`) and the totals of the cost are lent too. Validate 4 → 3 allocations (1320 → 1304 B), accepted activation 4 → 3, commit with a receipt kept 11 → 8 (6136 → 3032 B), refusal for balance 4 → 3. What remains in the cost path is the list of entries, the list of modifiers and the `Rc` of the effect: the effect is the one that `can_afford` evaluates and the one the receipt may keep, so the audit's rule applies (not hidden, not pooled) and the guarantee of zero allocations for an ability with a cost stays **open**. `gas_core` tests pass (235 + allocations), the rest of the cores pass.
-- **7.2, derived indexes** (`crates/gas_core/src/world/stack_index.rs`, owner of the lists: `Entity::{stacks, immunes, needy}`; writers: `world/commit.rs` push, `world/removal.rs` remove, purge and restore; nothing else changes the order of `Entity::effects`). `stacks` is the position of every stacking effect by definition, ticking and source; `immunes` the positions of effects with an immunity component; `needy` the positions of effects whose requirements name a tag. Used by `stack_candidate`, `immune` and the tag re-evaluation of `inhibition.rs`, so each answers without visiting the others. Order and results are those of the list (the first effect in list order wins). New case `what_is_found_by_position_still_is_after_an_earlier_effect_leaves` removes effects from the front and checks stack/immunity/requirement answers. `gas_core` tests pass (236 in the gas suite). Density (`artifacts/retest/gas-perf/density.txt`, release, n=1 per size, indicative only): miss at 1000 effects 9.7 µs → 8.3 µs, hit-at-end 7.0 → 5.5 µs. The remaining growth is not the search: it is the linear terms that were not part of this change (`modifiers_held` in the capacity check, `Entity::position(handle)` on every handle lookup, tag-duration reads). They stay **open**; the claim of an indexed lookup is limited to the three queries above.
+- **7.2, derived indexes** (`crates/gas_core/src/world/stack_index.rs`, owner of the lists: `Entity::{stacks, immunes, needy}`; writers: `world/commit.rs` push, `world/removal.rs` remove, purge and restore; nothing else changes the order of `Entity::effects`). `stacks` is the position of every stacking effect by definition, ticking and source; `immunes` the positions of effects with an immunity component; `needy` the positions of effects whose requirements name a tag. Used by `stack_candidate`, `immune` and the tag re-evaluation of `inhibition.rs`, so each answers without visiting the others. Order and results are those of the list (the first effect in list order wins). New case `what_is_found_by_position_still_is_after_an_earlier_effect_leaves` removes effects from the front and checks stack/immunity/requirement answers. `gas_core` tests pass (236 in the gas suite). Density (`artifacts/retest/gas-perf/density.txt`, release, one operation per sample, 300 observations per case and size; indicative only): miss at 1000 effects 9.7 µs → 8.3 µs, hit-at-end 7.0 → 5.5 µs. The remaining growth is not the search: it is the linear terms that were not part of this change (`modifiers_held` in the capacity check, `Entity::position(handle)` on every handle lookup, tag-duration reads). They stay **open**; the claim of an indexed lookup is limited to the three queries above.
 - **Editor plugin port, superseded by the standalone plan (2026-12-21, canon 5.15).** The proposal to port the plugin to a Rust EditorPlugin is withdrawn; the parked code stays in `artifacts/local/parked-editor-plugin/` for the owner to keep or discard. (Earlier text:) **Editor plugin port, parked by owner decision.** The GDScript plugin of `crates/builder/src/bridge/{plugin,tools,used}.gd` is back as it was at the last commit. The owner is planning the editor as a standalone application that starts, invokes or connects to Godot in the background, so the plugin is not ported. A first native version (`FrameworksPlugin` as an editor plugin of the development library, a Rust port of `tools.gd`/`used.gd`, a native probe and delivery of the library from `connect`) was written and compiled, and the bridge case (`an_open_editor_shows_a_scene_and_says_when_it_cannot`) passed with it; the tools case was not finished. Those files are kept outside the build in `artifacts/local/parked-editor-plugin/` (untracked) until the owner decides what to keep. 6.1 stays **open** for that plugin and for the test scripts that drive the generated library (`launch::prepare(.., "extends SceneTree")` and the fixtures listed above): converting them depends on the shape of the standalone application and on the decision about scripts that are the subject of analysis.
 - **Export templates restored.** The official Godot 4.8 stable export templates (`windows_debug_x86_64.exe`, `windows_release_x86_64.exe`, `version.txt`; from the godot-builds release of 4.8-stable) were put back under `target/templates` on the owner's instruction after `cargo clean` removed them.
 
@@ -4779,6 +4789,8 @@ Earlier editor attach/detach results (`FRAMEWORKS_EDITOR_ATTACHED/DETACHED`) cer
 
 Decisions to record: SHA-256 is implemented in `builder/src/legacy/sha256.rs` (checked against the standard vectors and the real files); the document asked for a library, and adding `sha2` changes `Cargo.lock`, which needs the owner's word. Cases A–L: A, B, C, D, E, F, G, H, I, J, K, L are not certified as a set; the single result per case is in the final report of the session.
 
+_Later: see the [second pass](#forensic-audit-phases-68-second-pass-2026-12-21) and the [retest audit](#standalone-retest-audit-of-c14f72f-2026-12-21)._
+
 S07 closing run (base `83ae21e`, local changes, Godot 4.8.stable.steam, `GDRUST_GODOT_BIN` set): `cargo fmt --all -- --check` PASS, `cargo lint` PASS, `cargo xtask verify --godot …` PASS (stages revision, worktree, rust, godot, format, clippy, development-build, tests, import, native, runtime-build, runtime; 638.8 s; raw log `artifacts/local/verify-final.log`). The ignored measurements `builder --test native -- --ignored` (6, including `costs`) and `editor iteration -- --ignored` (small, debug, 2 samples) PASS once. `cargo xtask package` remains blocked on the MPL-2.0 text; `cargo xtask export` is `NOT_RUN` (reserved for the end of the batch).
 
 Export gate (`cargo xtask export --godot … --templates target/templates`, once the batch was complete): `FRAMEWORKS_EXPORT_PASS`, `FRAMEWORKS_LOCAL_VERIFY_PASS (GUI NOT_RUN)`; raw log `artifacts/local/export-final.log`. Two defects found by this gate and fixed at their source: (1) `QuestJournal` bound itself mutably inside the `items_changed` callback and panicked when the bag changed while the journal was paying or loading — the callback now only sets a shared flag (`crates/rpg_godot/src/journal/watch.rs`); (2) the sample probe `examples/action_sample/src/journal.rs` still wrote levels that follow a tag and an attribute, which the journal refuses since 8.10 — it now checks that refusal and changes them in the hero's component (applies and lifts `Blessing`, sets `Mana`). The generated `content.rs` was not touched.
@@ -4792,6 +4804,8 @@ Audit closing run (8.10–8.12 under Godot): `cargo lint` PASS and `cargo xtask 
 Package: `cargo xtask package` PASS (184 crates, verification NOT_RUN). The MPL-2.0 text of the godot-rust crates is the project `LICENSE` (the same licence), copied by `xtask/src/package.rs` to `licenses/mpl-2.0`; nothing was downloaded.
 
 8.12 closing: `audit.rs::notices` reads GasNotice (kind, grant_ref, GasGrant::number, activation_number, commit_succeeded, was_cancelled) inside their own signals under Godot; the instrumented run was repeated: 114 of 114 plain functions executed. Gate `cargo xtask export` PASS again. Still NOT_RUN: the 8.12 graph in the real editor, the five virtual CueNotify hooks from a graph, GUI cases A–L.
+
+_Later: see the [second pass](#forensic-audit-phases-68-second-pass-2026-12-21) and the [retest audit](#standalone-retest-audit-of-c14f72f-2026-12-21)._
 
 ### GUI review of the standalone application — base `8aeb895` with local changes, Windows x86_64 MSVC, Godot 4.8.stable.steam, RTX 4080 SUPER (Vulkan), 2026-12-21
 
@@ -4860,3 +4874,87 @@ Behaviour changes to know: `continue_dialogue` over a question or offer and `sub
 A last change after the table: a build accepted a member of an extension class that had changed since the last catalog refresh; builds now check the stored catalog (FC0030) without starting Godot, and the dead project-inspection path is gone.
 
 Integrated gate on `971a486` plus the work tree (Godot 4.8.stable.steam, 2026-12-21): `cargo xtask verify` PASS (`FRAMEWORKS_NATIVE_PASS`, `FRAMEWORKS_RUNTIME_PASS`, `FRAMEWORKS_LOCAL_VERIFY_PASS`, 78 test result blocks, no failure). GUI and export NOT_RUN.
+
+## Standalone retest audit of c14f72f (2026-12-21)
+
+Audit: `Frameworks_Editor_Retest_Auditoria_c14f72f.md`, supplied by the owner. Windows x86_64 MSVC, Rust 1.100.1, Godot 4.8.stable.steam. The owner allowed up to four subagents at a time; the parent session ran the integrated gates, the measurements and the GUI walkthrough. One subagent edited sources with shell text tools against its brief; no script is left in the tree. A test is named where it exists; it failed before the change unless the row says otherwise.
+
+| Item | State | Change | Test or evidence | Open |
+|---|---|---|---|---|
+| RT01 | PASS | A revert removes only what the change itself made | `editor/src/storage/resource_tools/tests.rs` | |
+| RT02 | PASS, focused | Per-project write lock; an unreadable record is kept; the studio blocks writes until it is settled | `resource_tools/tests/recovery.rs` (written after the code) | The nonce of a replaced record has no test of its own |
+| RT03 | PASS | A preview is bound to the exact bytes it read | `builder/src/resource_tools/answer/tests.rs` | |
+| RT04 | PASS, automated and GUI | Removal takes only what was shown; an unrecognised folder is moved whole to a backup | `builder/src/legacy/migrate/tests.rs`, `resource_tools/tests/aside.rs`; GUI walkthrough below | A crash recovery restores files, not empty subfolders (the backup keeps them) |
+| RT05 | PASS | Length-prefixed record | `names_with_spaces_survive_a_cut_and_a_restart` | |
+| RT06 | PASS | A nested resource is saved once, at its owner, and the result is reopened | `builder/tests/engine/resources.rs` | |
+| RT07 | PASS | Inspection covers autoloads, plugins, references and ignored folders | `builder/src/legacy/tests.rs` | Strict: a project with binary `.res` or `.scn` files is refused |
+| RT08 | PASS | The library entry of this engine only; cancellation; the cache keeps its identity | `builder/src/catalog/{extensions,project}/tests.rs` | |
+| RT09 | PASS | The journal binds the bag by instance and follows replacement and late bags | `examples/action_sample/src/audit/rebag.rs` | The bag callback still reads at once; the bag path is looked up each frame |
+| RT10 | PASS | `FC0033` names its dialogue and beat | `compiler/tests/link.rs`, `editor/.../build/tests/refusals.rs` | |
+| RT11 | PASS | A connection that cannot be is named with graph, ends and line | `visual/tests/broken.rs` | |
+| RT12 | PASS, partial | Answers are scoped to their request; a node is chosen by place; writes block | `editor/src/studio/resource_tools/tests.rs` | Some tests were not seen failing; point 5 cannot be reached by a tools-only project; switching project in Preferences during a write is not blocked |
+| RT13 | PASS, focused | References read from `.uid`, `.import`, `tscn`/`tres`, `fwdoc`, glTF and OBJ; a `.glb` blocks only what Godot says it depends on | `builder/src/resource_tools/moves/tests.rs` | `.fbx` and `.blend` block their folder |
+| P01 | FAIL, budget | Nearest-rank percentiles; pairs validated; evidence written before it is judged | `builder/tests/engine/costs_{rank,verdict}.rs`; `artifacts/retest/language/engine-costs*.tsv` | See the `mix` note below |
+| P02 | PASS | Reports observations and operations per sample; candidates counted; `position_of_the_last` 316 ns and `modifiers_held` 240 ns at 1000 effects against 7.8 µs for apply and remove, so neither dominates and no counter was added | `gas_core/tests/perf/crowd.rs`, `artifacts/retest/gas-perf/scans.txt` | |
+| P03 | PASS | Every warmed row is 0 allocations and 0 bytes: validate, check, activation, commit with a kept receipt, refusals, cooldown commit and custom costs | `gas_core/tests/allocations*`, `artifacts/retest/gas-perf/allocations.txt` | A game that boxes a new prepared cost allocates once (16 B); the diagnostic `World::cooldown` still returns a `Vec`; a world reserves its room at the first ability |
+| P04 | PARTIAL | Inspector case added; a run that reuses the build must not start Cargo, and none did in any size or profile | `editor/src/studio/build/tests/iteration.rs`; 20 samples per changed case | Large document, logic change, Debug: p95 5.25 s against the provisional 5 s target |
+| E03 | PASS | 50 of 51 signals have a recorded reception; audit routes compared between Run and exported Release; `confirm_input` from a handler panicked and is fixed | `builder/tests/routes.rs`, `artifacts/retest/gas-visual/` | `reward_events_lost` has no reception; a graph cannot override a cue hook (binding limit); the new native revisions in `GrantDemo-routes.fwdoc` are placeholders the editor flags |
+| D01 | PASS | README claims reduced; the ADR path fixed in `CLAUDE.md`, canon and README; summary and later references added here | | |
+
+### E01 matrix
+
+| Case | State | Note |
+|---|---|---|
+| A, B | NOT_RUN | They need a machine with no checkout, Godot or toolchain |
+| C | NOT_RUN | |
+| D | NOT_RUN in the GUI | Import repair is covered by `builder/src/project/tests/imports.rs` |
+| E | PARTIAL | External and nested resources in the engine test; no second-process GUI reopen |
+| F, G, H | PARTIAL, automated only | Refusals, moves and recovery tests named above |
+| I | NOT_RUN | |
+| J | PASS | GUI: unrecognised folder moved whole; unknown files listed before the move |
+| K | PASS | CLI. The packaged app, copied outside the checkout, exported a sample project with `editor export` in Debug and Release; both games ran headless with exit 0, no error and no development DLL |
+| L | PARTIAL | `xtask` refuses scripting files and embedded code; no manual inspection of the distributions |
+
+### E02 observations
+
+- **GUI walkthrough (2026-12-21), disposable project.** Resource Tools listed the unrecognised `addons/frameworks_bridge` with its files and sizes, moved the whole folder to a backup, then removed the plugin entry from `project.godot` after copying it. PASS.
+- **Click near the right edge of a node:** not reproduced with the real pointer at 90 %, 137 % and maximized; the title and body select the node. A pin on the edge takes the click, as intended.
+- **A descendant that keeps stdout open:** reproduced. `capture`, `run` and `follow` waited for it, also past their time limit. The wait is now bounded to 5 s and told as a failure; a stop or an expired limit returns at once. `builder/src/run/tests.rs`.
+- **Same size and timestamp:** by inspection, what is current is decided by content; the only timestamp read orders stored catalog snapshots. Cargo's own modification-time check for hand-written crates is outside the editor.
+- **Type change that drops data:** the count of values that lose a part is shown before confirming and is tested (`visual/tests/semantics/{contents,nominal}.rs`); not repeated in the GUI in this pass.
+- **NOT_RUN:** Preview with 2D and 3D children, illegible migration, cancelling an export while staging, save and restore during a game, watches, a file dragged from outside, another DPI and keyboard focus.
+
+### P01, the `mix` budget
+
+Generated `mix 400000` took 330–331 µs against 312–314 µs by hand in four separate processes, over the 105 % median limit. The hand source did not change between `c9f0735` and now, yet its time moved from 505 to 312 µs, so this ratio depends heavily on how the binary is laid out. The emitted loop differs from the hand one by two checked counter operations and a list passed by value and returned. No profile attributes the difference to either, so the emitter was not changed and the budget stays failed.
+
+### Behaviour changes to know
+
+`continue_dialogue` over a question or offer and `submit_text` with no question return false silently. A world holding 64 receipts refuses the next cost with `CapacityExceeded` before paying. A tool that ends while a process it started keeps its output open fails after 5 s. A project with binary `.res` or `.scn` files is refused.
+
+### P04, iteration times
+
+Measured with `edit_compile_play_is_measured`, p95 of the total, from the Run request until the game says it is ready.
+
+| Document | Logic, Debug | Structural, Debug | Reuse cases, p50 |
+|---|---:|---:|---:|
+| Small | 3.94 s | 3.67 s | 1.68–1.70 s |
+| Medium | 4.18 s | 4.75 s | 2.12–2.26 s |
+| Large | 5.25 s | 4.76 s | 2.13–2.28 s |
+
+Medium in Release: logic 7.86 s, structural 8.88 s. The canon targets are provisional and set for Debug. For the large logic change the stages at p95 are Cargo 2.48 s, proof 0.72 s, compile 0.46 s and activation 0.33 s; no change was made to them.
+
+### Final gates
+
+State: `f8dfb55` plus the work tree, Godot 4.8.stable.steam, 2026-12-21.
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check`, `cargo lint` | PASS |
+| `cargo xtask export --templates target/templates` | PASS: native, runtime, export and local verification markers; 80 test result blocks, none failed; GUI NOT_RUN |
+| `cargo xtask package` | PASS; it does not verify a clean installation |
+| `gas_core` hot-path thresholds, Release | PASS, 4 of 4. `grant_and_retire` at 10 entities had timed the room a world reserves at its first grant; one grant now precedes the timed rounds |
+| `generated_classes_are_measured_in_the_engine` | FAIL: `mix` p50, see P01 |
+| `git diff --check` | PASS |
+
+One CLI run failed from inside the assistant's desktop app with `write …: The file exists (os error 80)` on the shared build folder under `%LOCALAPPDATA%`, which that app redirects. The same export passed from an ordinary terminal with the same folder, and with an isolated `FRAMEWORKS_STATE`, so it is recorded as an effect of that environment.

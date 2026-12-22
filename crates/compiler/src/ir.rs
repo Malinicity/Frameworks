@@ -118,6 +118,9 @@ pub enum Rvalue {
     Use(Atom),
     /// Checked `i64` arithmetic; overflow is a fault.
     Int(Arithmetic, Atom, Atom),
+    /// The sum or difference of a loop's own counters, whose range is already
+    /// known: it cannot overflow and is not checked.
+    Within(Arithmetic, Atom, Atom),
     /// `f64` arithmetic; a result that is not finite is a fault.
     Float(Arithmetic, Atom, Atom),
     ToFloat(Atom),

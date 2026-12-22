@@ -46,6 +46,7 @@ pub(crate) fn atoms_of(stmt: &Stmt) -> Vec<Atom> {
             }
             Rvalue::Route(_, args) => Vec::from(args),
             Rvalue::Int(_, left, right)
+            | Rvalue::Within(_, left, right)
             | Rvalue::Float(_, left, right)
             | Rvalue::Compare(_, left, right)
             | Rvalue::EnumEqual(left, right)
