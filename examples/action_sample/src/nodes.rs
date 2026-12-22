@@ -189,8 +189,8 @@ fn marks_of(tree: &Gd<SceneTree>) -> (Rc<RefCell<Vec<String>>>, Callable) {
 }
 
 /// A cue of the game told by the world to a scene of the game, once and as a lasting one. Each
-/// entry plays a set that leaves its own mark; `while_active` plays none, and no hook can be
-/// replaced by a graph.
+/// entry plays a set that leaves its own mark; `while_active` plays none. A graph replaces a
+/// hook with a method on the child `CueHooks`, which `builder/tests/cue_hooks.rs` runs.
 pub fn produced(hero: Gd<Node>) -> Vec<(&'static str, bool)> {
     let tree = hero.get_tree();
     let mut notify = CueNotify::new_alloc();

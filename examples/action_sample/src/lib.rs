@@ -219,6 +219,7 @@ impl ActionSample {
         receipts.extend(nodes::refusal(talk.clone(), hero, &ears));
         receipts.extend(nodes::presentation(&ears));
         receipts.extend(nodes::produced(hero_node.clone()));
+        receipts.extend(audit::lost::events(hero_node.clone(), &ears));
         receipts.extend(nodes::memory(talk, bag));
         receipts.extend(extra::conditions(hero_node, &ears));
         ears.tell();

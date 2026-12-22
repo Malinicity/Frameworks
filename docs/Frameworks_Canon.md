@@ -1,8 +1,10 @@
 # Frameworks
 
 **Technical canon, engineering constitution, product specification, and execution roadmap**  
-Canon version: 5.15 · December 21, 2026\
+Canon version: 5.16 · December 22, 2026\
 **Status.** Normative product design. Implementation authorization remains separate.
+
+**Revision 5.16.** No case of this canon needs a second or clean machine: installation, package and launch are observed on the development machine. Guided setup and binaries that need no Rust stay as product requirements. The product owner removed the remaining clean-installation wording of §4, §20 and §21, and with it the clean-machine cases that later audits listed (A and B).
 
 **Revision 5.15.** Frameworks is a standalone desktop application. Godot runs headless, one operation at a time, in a process the application starts and ends; there is no EditorPlugin, mailbox or connection to an open Godot editor, and no second way to reach one. §1.1 carries the definition once.
 
@@ -222,7 +224,7 @@ Make classification trivial: write new large tests in `tests/`, `benches/`, or e
 | `cargo xtask verify` | Verify the current workspace and native consumers. Record omitted export and GUI checks explicitly. |
 | `cargo xtask editor` | Build the desktop application; with `--godot` also the development library; `--open` starts the application. Not an acceptance test. |
 | `cargo xtask export --templates <path>` | Include native consumer and export verification with the selected templates. Verify interactive behavior separately. |
-| `cargo xtask package` | Prepare the supported distribution. Installation and clean launch still require observed results. |
+| `cargo xtask package` | Prepare the supported distribution. A launch of the package still requires an observed result. |
 
 Use the checked-out runner and Cargo aliases as the source of command availability. This table assigns responsibilities without authorizing new subcommands. Report actual coverage and missing checks. A legacy command that still invokes scripting must be migrated before it can certify §1.1. Reuse suites and manual checks for UI, network and distribution. No separate audit platform. Keep phase names out of flags, paths and jobs.
 
@@ -1273,7 +1275,7 @@ Chapter 4 governs verification. Preserve each original GAS guarantee using §6.4
 | RPG and state ownership | Verify release once, refused changes without partial publication, interrupted tasks, read-only saves, recovery with a fresh owner, compatibility and visual equivalence. |
 | Spatial queries | Real 2D and 3D probes, deterministic mock inputs, bounded work and progress, ties, refusal, cancellation, stale results, controlled replay and native allocation evidence. |
 | Debug, extensions and security | Actual breakpoints/stepping, watches without effects, missing/versioned plugins, malformed inputs, outside-workspace access, cancellation, public API. |
-| Distribution | Real consumers with separate/combined modules, clean installation, executed debug/release import/export, no maintenance tooling in game. |
+| Distribution | Real consumers with separate/combined modules, executed debug/release import/export, no maintenance tooling in game. |
 | Performance and memory | Representative comparable workloads, same environment, scaling, p95/p99 and teardown; investigate reproducible regressions, not intuition-driven optimization. |
 | Parity | Sufficient evidence for every Blueprint inventory capability and port guarantee. A parameterized test or real case can cover several rows; counting tests does not establish coverage. |
 
@@ -1360,7 +1362,7 @@ Cover transition/failure cases with available or new tests where missing, no mil
 | `scope_resume` | Emission before/during await, cancel and double signal; sync/async contract preserved (12.3.2). |
 | `pause_before_write` | Stop before mutation, inspect without reevaluation and continue once (17.2). |
 | `deny_external` | Untrusted payload/file attempts execution, path escape or addon access; refuse without mutation (12.6, 19.1). |
-| `native_package` | Visual-only, GAS-only, standalone state and combined consumers. Verify unique registration, debug and release, package contents, clean launch and absence of tooling or scripting under §5.2. |
+| `native_package` | Visual-only, GAS-only, standalone state and combined consumers. Verify unique registration, debug and release, package contents, launch and absence of tooling or scripting under §5.2. |
 | `oracle_change` | Expectations come from the exact source revision, never mixed across revisions; direct port preserves implementation (6.1.1). |
 | `empty_suite` | Runner receives empty selection, ignored mandatory test or failed import; cannot certify (4.3). |
 | `setup_missing` | Remove each build component in turn; the check names it before compiling and nothing is published (5.3.2). |
@@ -1455,7 +1457,7 @@ Visual priority dictates product sequence, not inversion of technical dependenci
 - Expose the §6.7 cores through typed item and quest tables, AOT dialogue content and discoverable nodes for each distinct public operation. Exercise both native Rust and graph authoring. Verify the real editor and exported game.
 - Deliver §6.8 trees as a usable path from authoring to exported execution before expanding the query UI. Verify atomic scope and recovery first. Prove real probe semantics and native allocation behavior early. Then complete query authoring, compilation, typed operations, preview and integration. Preserve separate evidence for tree behavior and spatial work.
 - Verify creation of GAS classes, callbacks, resources from compiled graphs through the native facade and tested bridges. Nodes respect owner, scope, result, authority, source/target, lifecycle and refusal. Every supported public capability has verified visual representation/equivalent; generic manual-code node is not coverage for inaccessible operation.
-- Execute equivalent scenarios in handwritten and generated Rust on the same GAS_Core. Use §6.4 for applicable port comparisons. Cover positive, negative, network, cancellation, multi-actor, export and clean-install cases. Test a tree that requires no RPG content and a combined game. Preserve editor independence and code-first gameplay.
+- Execute equivalent scenarios in handwritten and generated Rust on the same GAS_Core. Use §6.4 for applicable port comparisons. Cover positive, negative, network, cancellation, multi-actor and export cases. Test a tree that requires no RPG content and a combined game. Preserve editor independence and code-first gameplay.
 
 **Exit.** The applicable matrix covers each public operation, both authoring modes and separate and combined installation. Verify §§6.7–6.8 through real editing, native execution and export without consumer patches. A pending obligation keeps the combined exit open. Retain evidence for unaffected capabilities at its verified revision. Revalidate affected dependencies whenever they change.
 
@@ -1600,4 +1602,4 @@ Visual research sources retained from previous plan. Section 2 includes Orchestr
 
 ---
 
-**Scope of this revision.** Canon 5.15 defines the product contract. Its publication certifies no build, port, benchmark or interactive review. Historical observations apply to the cited revisions. Performance targets require the evidence in chapter 20. All unresolved obligations in chapters 21–24 remain in force.
+**Scope of this revision.** Canon 5.16 defines the product contract. Its publication certifies no build, port, benchmark or interactive review. Historical observations apply to the cited revisions. Performance targets require the evidence in chapter 20. All unresolved obligations in chapters 21–24 remain in force.

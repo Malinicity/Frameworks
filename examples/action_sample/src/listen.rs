@@ -212,6 +212,16 @@ impl Ears {
         named.map(|(_, held)| held.times).sum()
     }
 
+    /// What the first reception of `signal` said, if it was raised.
+    pub fn said(&self, signal: &str) -> Option<String> {
+        let heard = self.0.borrow();
+        let mut named = heard
+            .received
+            .iter()
+            .filter(|((_, name), _)| name == signal);
+        named.next().map(|(_, held)| held.said.clone())
+    }
+
     /// Prints what was received: class, signal, times, the place of the first and its
     /// arguments.
     pub fn tell(&self) {

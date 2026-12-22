@@ -5,6 +5,7 @@ use crate::storage::{self, StoreError, resource_tools};
 use crate::studio::build::Line;
 use crate::studio::build::project::Folder;
 use crate::studio::declare::{Act, NewSymbol};
+use crate::studio::settings::HELD;
 use crate::studio::workspace::Document;
 use crate::studio::{Message, Studio};
 use builder::Level;
@@ -83,6 +84,10 @@ impl Studio {
                 return Task::none();
             }
         };
+        if self.resources.busy() {
+            browser.fail(HELD, None);
+            return Task::none();
+        }
         self.files.folder.clone_from(&ready.dir);
         let settle = self.choose_project(Some(ready.dir));
         if ready.written {
@@ -134,6 +139,10 @@ impl Studio {
             self.status = "No project is open";
             return Task::none();
         };
+        if self.resources.busy() {
+            self.status = HELD;
+            return Task::none();
+        }
         let mut closing = Vec::new();
         loop {
             let mut open = self.workspace.documents().iter();

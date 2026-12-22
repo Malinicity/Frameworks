@@ -5,8 +5,8 @@
 ## Current summary (2026-12-21)
 
 - Audited revision: `c14f72f`. Delivered state: `f8dfb55` plus the work tree.
-- Latest result: [Standalone retest audit of `c14f72f`](#standalone-retest-audit-of-c14f72f-2026-12-21).
-- Open: the `mix` cost budget (P01), the large-document logic iteration time (P04), the clean-machine and manual cases of E01 and E02, and the product limits listed in [README](../README.md), which are new capabilities and not regressions shown by evidence.
+- Latest result: [Standalone retest audit of `c14f72f`](#standalone-retest-audit-of-c14f72f-2026-12-21) and [debt closed after it](#debt-closed-after-the-standalone-audit-2026-12-22).
+- Open: the manual cases of E01 and E02 (the clean-machine cases were removed on 2026-12-22), and the product limits listed in [README](../README.md), which are new capabilities and not regressions shown by evidence.
 - Evidence kinds are kept apart below: automated test, native integration in Godot, GUI walkthrough, CLI run and measurement. Logs under `artifacts/local/` are ignored by git and are not published evidence.
 
 **Status: stabilization closed on the local tree (2026-12-16).** See [Closing stabilization session](#closing-stabilization-session-2026-12-16) for the current results, gates and open items. Sections above it are the historical ledger and describe earlier trees.
@@ -4882,30 +4882,30 @@ Audit: `Frameworks_Editor_Retest_Auditoria_c14f72f.md`, supplied by the owner. W
 | Item | State | Change | Test or evidence | Open |
 |---|---|---|---|---|
 | RT01 | PASS | A revert removes only what the change itself made | `editor/src/storage/resource_tools/tests.rs` | |
-| RT02 | PASS, focused | Per-project write lock; an unreadable record is kept; the studio blocks writes until it is settled | `resource_tools/tests/recovery.rs` (written after the code) | The nonce of a replaced record has no test of its own |
+| RT02 | PASS, focused | Per-project write lock; an unreadable record is kept; the studio blocks writes until it is settled | `resource_tools/tests/recovery.rs` (written after the code) | None; see [the debt section](#debt-closed-after-the-standalone-audit-2026-12-22) |
 | RT03 | PASS | A preview is bound to the exact bytes it read | `builder/src/resource_tools/answer/tests.rs` | |
 | RT04 | PASS, automated and GUI | Removal takes only what was shown; an unrecognised folder is moved whole to a backup | `builder/src/legacy/migrate/tests.rs`, `resource_tools/tests/aside.rs`; GUI walkthrough below | A crash recovery restores files, not empty subfolders (the backup keeps them) |
 | RT05 | PASS | Length-prefixed record | `names_with_spaces_survive_a_cut_and_a_restart` | |
 | RT06 | PASS | A nested resource is saved once, at its owner, and the result is reopened | `builder/tests/engine/resources.rs` | |
 | RT07 | PASS | Inspection covers autoloads, plugins, references and ignored folders | `builder/src/legacy/tests.rs` | Strict: a project with binary `.res` or `.scn` files is refused |
 | RT08 | PASS | The library entry of this engine only; cancellation; the cache keeps its identity | `builder/src/catalog/{extensions,project}/tests.rs` | |
-| RT09 | PASS | The journal binds the bag by instance and follows replacement and late bags | `examples/action_sample/src/audit/rebag.rs` | The bag callback still reads at once; the bag path is looked up each frame |
+| RT09 | PASS | The journal binds the bag by instance and follows replacement and late bags | `examples/action_sample/src/audit/rebag.rs` | None; see [the debt section](#debt-closed-after-the-standalone-audit-2026-12-22) |
 | RT10 | PASS | `FC0033` names its dialogue and beat | `compiler/tests/link.rs`, `editor/.../build/tests/refusals.rs` | |
 | RT11 | PASS | A connection that cannot be is named with graph, ends and line | `visual/tests/broken.rs` | |
-| RT12 | PASS, partial | Answers are scoped to their request; a node is chosen by place; writes block | `editor/src/studio/resource_tools/tests.rs` | Some tests were not seen failing; point 5 cannot be reached by a tools-only project; switching project in Preferences during a write is not blocked |
+| RT12 | PASS, partial | Answers are scoped to their request; a node is chosen by place; writes block | `editor/src/studio/resource_tools/tests.rs` | Some tests were not seen failing; point 5 cannot be reached by a tools-only project; switching project during a write was blocked later (see [the debt section](#debt-closed-after-the-standalone-audit-2026-12-22)) |
 | RT13 | PASS, focused | References read from `.uid`, `.import`, `tscn`/`tres`, `fwdoc`, glTF and OBJ; a `.glb` blocks only what Godot says it depends on | `builder/src/resource_tools/moves/tests.rs` | `.fbx` and `.blend` block their folder |
-| P01 | FAIL, budget | Nearest-rank percentiles; pairs validated; evidence written before it is judged | `builder/tests/engine/costs_{rank,verdict}.rs`; `artifacts/retest/language/engine-costs*.tsv` | See the `mix` note below |
+| P01 | PASS | Nearest-rank percentiles; pairs validated; evidence written before it is judged | `builder/tests/engine/costs_{rank,verdict}.rs`; `artifacts/retest/language/engine-costs*.tsv` | None; see the `mix` note below |
 | P02 | PASS | Reports observations and operations per sample; candidates counted; `position_of_the_last` 316 ns and `modifiers_held` 240 ns at 1000 effects against 7.8 µs for apply and remove, so neither dominates and no counter was added | `gas_core/tests/perf/crowd.rs`, `artifacts/retest/gas-perf/scans.txt` | |
 | P03 | PASS | Every warmed row is 0 allocations and 0 bytes: validate, check, activation, commit with a kept receipt, refusals, cooldown commit and custom costs | `gas_core/tests/allocations*`, `artifacts/retest/gas-perf/allocations.txt` | A game that boxes a new prepared cost allocates once (16 B); the diagnostic `World::cooldown` still returns a `Vec`; a world reserves its room at the first ability |
-| P04 | PARTIAL | Inspector case added; a run that reuses the build must not start Cargo, and none did in any size or profile | `editor/src/studio/build/tests/iteration.rs`; 20 samples per changed case | Large document, logic change, Debug: p95 5.25 s against the provisional 5 s target |
-| E03 | PASS | 50 of 51 signals have a recorded reception; audit routes compared between Run and exported Release; `confirm_input` from a handler panicked and is fixed | `builder/tests/routes.rs`, `artifacts/retest/gas-visual/` | `reward_events_lost` has no reception; a graph cannot override a cue hook (binding limit); the new native revisions in `GrantDemo-routes.fwdoc` are placeholders the editor flags |
+| P04 | PASS | Inspector case added; a run that reuses the build must not start Cargo, and none did in any size or profile | `editor/src/studio/build/tests/iteration.rs`; 20 samples per changed case | None for the Debug targets; small and medium Debug not re-measured after the P01 changes |
+| E03 | PASS | 50 of 51 signals have a recorded reception; audit routes compared between Run and exported Release; `confirm_input` from a handler panicked and is fixed | `builder/tests/routes.rs`, `artifacts/retest/gas-visual/` | The three gaps of this row were closed on 2026-12-22: see [the debt section](#debt-closed-after-the-standalone-audit-2026-12-22) |
 | D01 | PASS | README claims reduced; the ADR path fixed in `CLAUDE.md`, canon and README; summary and later references added here | | |
 
 ### E01 matrix
 
 | Case | State | Note |
 |---|---|---|
-| A, B | NOT_RUN | They need a machine with no checkout, Godot or toolchain |
+| A, B | REMOVED | Clean-machine cases: removed by the product owner on 2026-12-22 (canon 5.16); never run |
 | C | NOT_RUN | |
 | D | NOT_RUN in the GUI | Import repair is covered by `builder/src/project/tests/imports.rs` |
 | E | PARTIAL | External and nested resources in the engine test; no second-process GUI reopen |
@@ -4926,7 +4926,14 @@ Audit: `Frameworks_Editor_Retest_Auditoria_c14f72f.md`, supplied by the owner. W
 
 ### P01, the `mix` budget
 
-Generated `mix 400000` took 330–331 µs against 312–314 µs by hand in four separate processes, over the 105 % median limit. The hand source did not change between `c9f0735` and now, yet its time moved from 505 to 312 µs, so this ratio depends heavily on how the binary is laid out. The emitted loop differs from the hand one by two checked counter operations and a list passed by value and returned. No profile attributes the difference to either, so the emitter was not changed and the budget stays failed.
+Closed on 2026-12-22: generated `mix 400000` takes p50 241 µs and p95 290 µs against 234 µs and 327 µs by hand (+3.0 % median, limit 105 %), with `walk` and `label` faster than the hand versions and the two tick cases within limits (`artifacts/retest/language/engine-costs.tsv`). Both sides are about 27 % faster than before.
+
+Two differences explained the earlier 330–331 µs against 312–314 µs, both found by disassembling the library that is actually measured:
+
+- The generated loop kept a bounds check. The hand function is joined to its caller, so the optimizer knows the list holds 100 values; the generated one was a separate method. Bodies under the size limit are now `#[inline]`.
+- With 16 codegen units the checks survived even so. A generated game now builds Release with `codegen-units = 1`.
+
+Counters that a loop owns, whose range is already known, are no longer checked (`Rvalue::Within`). Generated games also build their dependencies in Debug without debuginfo. Two costs: a native debugger shows no symbols of dependencies, and a Release build is slower (see P04).
 
 ### Behaviour changes to know
 
@@ -4942,7 +4949,17 @@ Measured with `edit_compile_play_is_measured`, p95 of the total, from the Run re
 | Medium | 4.18 s | 4.75 s | 2.12–2.26 s |
 | Large | 5.25 s | 4.76 s | 2.13–2.28 s |
 
-Medium in Release: logic 7.86 s, structural 8.88 s. The canon targets are provisional and set for Debug. For the large logic change the stages at p95 are Cargo 2.48 s, proof 0.72 s, compile 0.46 s and activation 0.33 s; no change was made to them.
+Medium in Release: logic 7.86 s, structural 8.88 s. The canon targets are provisional and set for Debug.
+
+That table is from 2026-12-21, with the unoptimized test editor. Re-measured on 2026-12-22 after the P01 changes, 20 samples per changed case:
+
+| Editor build | Document and profile | Logic | Structural | Reuse cases, p50 | Cold |
+|---|---|---:|---:|---:|---:|
+| Unoptimized | Large, Debug | 4.14 s | 3.86 s | | 38.7 s |
+| Release, as shipped | Large, Debug | 3.93 s | 3.68 s | 1.58–1.67 s | 38.9 s |
+| Release, as shipped | Medium, Release | 9.48 s | 9.38 s | 1.38–1.39 s | 105 s |
+
+Both Debug targets are met. The large logic change went from 5.25 s to 4.14 s with the same editor build, mostly in Cargo (2.48 to 2.01 s), proof (0.72 to 0.46 s) and activation (0.33 to 0.14 s). The application is delivered in Release, so it is now measured that way too: `cargo test --release --locked -p editor edit_compile_play -- --ignored --nocapture`, with `frameworks_development.dll` beside the test binary. A Release build of a game got slower with `codegen-units = 1`: a medium logic change from 7.86 s to 9.48 s. Small and medium documents in Debug were not re-measured. Summaries: `artifacts/retest/iteration/`.
 
 ### Final gates
 
@@ -4958,3 +4975,20 @@ State: `f8dfb55` plus the work tree, Godot 4.8.stable.steam, 2026-12-21.
 | `git diff --check` | PASS |
 
 One CLI run failed from inside the assistant's desktop app with `write …: The file exists (os error 80)` on the shared build folder under `%LOCALAPPDATA%`, which that app redirects. The same export passed from an ordinary terminal with the same folder, and with an isolated `FRAMEWORKS_STATE`, so it is recorded as an effect of that environment.
+
+## Debt closed after the standalone audit (2026-12-22)
+
+State: `f8dfb55` plus the work tree. The owner listed this debt and allowed subagents for it.
+
+| Item | What changed | Evidence |
+|---|---|---|
+| RT12 | While a resource write runs, the project stays: Preferences keeps its dialog open with the reason, and Close project and New project refuse | `a_write_in_progress_holds_the_project` |
+| RT09 | The `items_changed` callback only marks the bag unread; every reader of the journal reads what is unread first. The bag path is looked up again only after the path or the scene tree changed | `examples/action_sample/src/audit/rebag.rs`, native run of the sample |
+| RT02 | No product change: the staged copy of a replaced file already had a name of its own | `a_staged_copy_has_a_name_of_its_own_and_a_refusal_leaves_none` |
+| E03, `reward_events_lost` | Received in Godot as `(hunt_wolves, 1)`: a passive ability disposes its own actor on the reward's tag, before the reward's event is sent. The payment is not repeated | `examples/action_sample/src/audit/lost.rs`, native run of the sample |
+| E03, revisions | The 14 placeholder revisions in `GrantDemo-routes.fwdoc` are the catalog's; a test keeps them from returning | `builder/tests/routes.rs` |
+| E03, cue hooks | Approved by the owner, with no second execution mechanism: each hook of `CueNotify` calls the same-named method on a child `CueHooks` when it has it, the by-name call a target already receives. The hooks are `#[func]`, no longer virtual. A document class hand-labelled as extending a library class is refused (FC0030) instead of failing in rustc | `builder/tests/cue_hooks.rs` (Godot, transient and persistent), `a_base_taken_for_an_engine_class`; contract in `docs/GAS_Core_API.md` |
+
+Left as found: `GrantDemo-routes.fwdoc` still declares six project functions `pure`, while the catalog treats every project function as impure. Only revisions are compared, so nothing flags it, and syncing the document would need new execution wires.
+
+**Clean-machine cases removed (2026-12-22).** The product owner: a second or clean machine will not be available for a long time, so E01 cases A and B are removed and no later run owes them. Canon 5.16 drops the remaining clean-installation wording, and `CLAUDE.md` follows. The other E01 and E02 cases stay.

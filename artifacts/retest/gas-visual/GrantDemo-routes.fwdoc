@@ -64,31 +64,31 @@ signal 34 revision=12192918776974428040 "ability_activation_failed_with_tag"
 input 32 32 "notice" object=31 none
 input 33 33 "failure_tag" name ""
 end signal
-function 41 revision=1 "bind_grant_input"
+function 41 revision=6644719445958783381 "bind_grant_input"
 input 42 42 "grant" object=8 none
 input 43 43 "input" i64 0
 input 44 44 "exclusive" bool false
 output 45 45 "result" bool false
 end function
-signal 46 revision=1 "generic_confirmed"
+signal 46 revision=1975692898292533833 "generic_confirmed"
 end signal
-signal 47 revision=1 "generic_cancelled"
+signal 47 revision=17637369439235467195 "generic_cancelled"
 end signal
-signal 48 revision=1 "ability_activated"
+signal 48 revision=582922610131051318 "ability_activated"
 input 49 49 "notice" object=31 none
 end signal
 end native
 native 8 script counted "GasGrant" "" "" "RefCounted"
 ancestor "RefCounted"
 ancestor "Object"
-function 50 revision=1 pure "number"
+function 50 revision=8615802816644341841 pure "number"
 output 51 51 "result" i64 0
 end function
 end native
 native 31 script counted "GasNotice" "" "" "RefCounted"
 ancestor "RefCounted"
 ancestor "Object"
-function 52 revision=1 pure "grant_ref"
+function 52 revision=13056549768516881242 pure "grant_ref"
 output 53 53 "result" object=8 none
 end function
 end native
@@ -100,39 +100,39 @@ end native
 native 60 script "ItemBag" "" "" "Node"
 ancestor "Node"
 ancestor "Object"
-function 61 revision=1 "add_item"
+function 61 revision=3177795950142915656 "add_item"
 input 62 62 "name" name ""
 input 63 63 "count" i64 0
 output 64 64 "result" bool false
 end function
-function 65 revision=1 pure "count_of"
+function 65 revision=14137503450952330474 pure "count_of"
 input 66 66 "name" name ""
 output 67 67 "result" i64 0
 end function
-function 68 revision=1 pure "find_item"
+function 68 revision=4968753988910223255 pure "find_item"
 input 69 69 "name" name ""
 output 70 70 "result" i64 0
 end function
-function 71 revision=1 "transfer_item"
+function 71 revision=4831572302895580126 "transfer_item"
 input 72 72 "index" i64 0
 input 73 73 "other" object=60 none
 output 74 74 "result" bool false
 end function
-signal 75 revision=1 "items_changed"
+signal 75 revision=12076667674223255249 "items_changed"
 end signal
 end native
 native 80 script "QuestJournal" "" "" "Node"
 ancestor "Node"
 ancestor "Object"
-function 81 revision=1 "accept_quest"
+function 81 revision=16703896950032131918 "accept_quest"
 input 82 82 "name" name ""
 output 83 83 "result" bool false
 end function
-function 84 revision=1 pure "get_level"
+function 84 revision=10106441178597038541 pure "get_level"
 input 85 85 "name" name ""
 output 86 86 "result" i64 0
 end function
-function 87 revision=1 pure "quest_progress"
+function 87 revision=10497140574656022471 pure "quest_progress"
 input 88 88 "name" name ""
 input 89 89 "objective" i64 0
 output 91 91 "result" i64 0

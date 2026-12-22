@@ -4,6 +4,7 @@
 
 mod args;
 mod effects;
+mod hooks;
 mod notify;
 mod present;
 mod spawn;
@@ -11,6 +12,7 @@ mod stage;
 
 pub use args::CueArgs;
 pub use effects::{CueEffectSet, CuePlacement, PlacementMode};
+pub use hooks::HOOKS_NODE;
 pub use notify::CueNotify;
 
 pub(crate) use present::present;

@@ -149,6 +149,19 @@ impl<'a> Input<'a> {
                 };
                 found.add(Refusal::at(reason, origin).and([named(document, owner.id)]));
             }
+            // A library registers no type that generated code could extend.
+            for class in symbols.classes.iter().filter(|_| extensions) {
+                let base = class.base.and_then(|base| symbols.native(base));
+                let Some(base) = base.filter(|held| held.sort == NativeSort::Class) else {
+                    continue;
+                };
+                let held = catalog.owner(&base.name);
+                if held.is_some_and(|held| matches!(held.sort, NativeSort::Script { .. })) {
+                    let origin = Origin::declaration(document.id(), class.id);
+                    let base = named(document, base.id);
+                    found.add(Refusal::at(Reason::NativeChanged, origin).and([base]));
+                }
+            }
             for (id, drift) in document.drifted(catalog) {
                 let owner = symbols.native_member(id).map(|(native, _)| &native.sort);
                 if !extensions && matches!(owner, Some(NativeSort::Script { .. })) {

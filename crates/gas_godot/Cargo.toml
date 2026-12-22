@@ -20,3 +20,8 @@ workspace = true
 [[example]]
 name = "gas_probe"
 crate-type = ["cdylib"]
+
+# The host of the test of the hooks of a cue, loaded by `crates/builder/tests/cue_hooks.rs`.
+[[example]]
+name = "cue_host"
+crate-type = ["cdylib"]

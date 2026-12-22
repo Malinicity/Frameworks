@@ -16,6 +16,8 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 use support::{Made, Outcome};
+use visual::authoring::Authoring;
+use visual::catalog::Catalog;
 
 const DOCUMENT: &str = include_str!("../../../artifacts/retest/gas-visual/GrantDemo-routes.fwdoc");
 const EXTENSION: &str =
@@ -96,11 +98,34 @@ fn sample(release: bool) -> Made<PathBuf> {
     Ok(target.join(profile).join("action_sample.dll"))
 }
 
+fn authoring() -> Made<Authoring> {
+    let data = visual::document::decode(DOCUMENT).map_err(|error| error.problem.message())?;
+    Ok(Authoring::restore(&data).map_err(|error| error.message())?)
+}
+
+/// What the engine offers with the classes the sample's library adds to it, asked as the
+/// editor's Sync Project Catalog asks.
+fn catalog() -> Made<Catalog> {
+    let store = repository().join("target/game-catalog-routes");
+    let idle = AtomicBool::new(false);
+    let engine = match builder::stored(&store, None, &idle).filter(|held| held.current) {
+        Some(held) => held.catalog,
+        None => builder::refresh(&store, None, &idle)?,
+    };
+    let project = repository().join("target/game-project-routes-catalog");
+    launch::clear(&project)?;
+    fs::create_dir_all(project.join("bin"))?;
+    fs::write(project.join("project.godot"), SETTINGS)?;
+    fs::write(project.join("action_sample.gdextension"), EXTENSION)?;
+    fs::copy(sample(false)?, project.join("bin/action_sample_debug.dll"))?;
+    let ours = [String::from("GrantDemo")];
+    let found = builder::refresh_classes(&store, None, (&project, &ours), &engine, &idle)?;
+    Ok(engine.joined(&found.catalog))
+}
+
 /// A project with the document built for `profile` beside the sample's library.
 fn project(profile: Profile, name: &str) -> Made<PathBuf> {
-    let data = visual::document::decode(DOCUMENT).map_err(|error| error.problem.message())?;
-    let authoring =
-        visual::authoring::Authoring::restore(&data).map_err(|error| error.message())?;
+    let authoring = authoring()?;
     let generated = compile(&Input::capture(&authoring, |_| None)?)?;
     let root = match profile {
         Profile::Debug => "target/game-store-debug",
@@ -231,5 +256,18 @@ fn the_graph_walks_the_audit_routes_run_from_the_project() -> Outcome {
         &["--headless", "--path", ".", "--quit-after", "3"],
     )?;
     assert_eq!(printed(&said), SAID, "in:\n{said}");
+    Ok(())
+}
+
+/// A declaration the engine states otherwise is one the editor flags and a build refuses.
+#[test]
+fn the_document_declares_the_members_the_engine_has() -> Outcome {
+    let catalog = catalog()?;
+    let authoring = authoring()?;
+    let classes = authoring.restated(&catalog);
+    assert!(classes.is_empty(), "classes to sync: {classes:?}");
+    let members = authoring.drifted(&catalog);
+    assert!(members.is_empty(), "members to sync: {members:?}");
+    Input::capture(&authoring, |_| None)?.agreeing(&catalog, true)?;
     Ok(())
 }

@@ -18,6 +18,9 @@ use std::time::{Duration, Instant};
 pub const ENGINE_FIELD: &str = "frameworks-settings-engine";
 pub const PROJECT_FIELD: &str = "frameworks-settings-project";
 
+/// Why the project stays the one it is: files of it are being written.
+pub(super) const HELD: &str = "Wait for the write in this project to finish before changing it";
+
 /// The engine the canon fixes; any other version generates other bindings.
 const VERSION: &str = "4.8";
 const PROBE_LIMIT: Duration = Duration::from_secs(8);
@@ -267,6 +270,10 @@ impl Studio {
                 return Task::none();
             }
         };
+        if self.resources.busy() && project != self.prefs.project {
+            form.error = Some(HELD.to_owned());
+            return Task::none();
+        }
         self.files.dialog = None;
         if (&engine, &project) == (&self.prefs.engine, &self.prefs.project) {
             self.status = "Preferences unchanged";

@@ -1,9 +1,10 @@
 //! The root of a cue's scene. It plays what it is given for as long as the cue
-//! lasts and says when it is over. The hooks are virtual: a script may
-//! override them, and by default they play the effect sets.
+//! lasts and says when it is over. By default its hooks play the effect sets;
+//! a child of the node may take the place of each, see [`super::HOOKS_NODE`].
 
 use super::args::CueArgs;
 use super::effects::CueEffectSet;
+use super::hooks::{Hook, Hooks};
 use super::spawn::Spawned;
 use godot::classes::{INode, SceneTreeTimer};
 use godot::prelude::*;
@@ -50,6 +51,7 @@ pub struct CueNotify {
     playback: u64,
     since_recurred: f64,
     pub(super) spawned: Spawned,
+    pub(super) hooks: Hooks,
 }
 
 #[godot_api]
@@ -115,20 +117,28 @@ impl CueNotify {
         self.finish_cue();
     }
 
-    #[func(virtual)]
+    #[func]
     pub fn executed(&mut self, params: Gd<CueArgs>) {
-        self.play_cue(params);
+        if !self.delegated(Hook::Executed, &params) {
+            self.play_cue(params);
+        }
     }
 
     /// What a one-shot cue does: play its burst.
-    #[func(virtual)]
+    #[func]
     pub fn play_cue(&mut self, params: Gd<CueArgs>) {
+        if self.delegated(Hook::PlayCue, &params) {
+            return;
+        }
         let burst = self.burst.clone();
         self.play_set(burst, &params);
     }
 
-    #[func(virtual)]
+    #[func]
     pub fn on_active(&mut self, params: Gd<CueArgs>) {
+        if self.delegated(Hook::OnActive, &params) {
+            return;
+        }
         let (applied, looping) = (self.on_application.clone(), self.looping.clone());
         self.play_set(applied, &params);
         self.play_set(looping, &params);
@@ -137,17 +147,32 @@ impl CueNotify {
         self.base_mut().set_process(recurs);
     }
 
-    #[func(virtual)]
-    pub fn while_active(&mut self, _params: Gd<CueArgs>) {}
+    #[func]
+    pub fn while_active(&mut self, params: Gd<CueArgs>) {
+        self.delegated(Hook::WhileActive, &params);
+    }
 
-    #[func(virtual)]
+    /// What it plays can be replaced; what it takes away cannot.
+    #[func]
     pub fn on_removed(&mut self, params: Gd<CueArgs>) {
+        // Asked for from the method that replaces it: the call around that one
+        // takes away what the cue keeps.
+        if self.hooks.is_running(Hook::Removed) {
+            self.play_removal(&params);
+            return;
+        }
         self.base_mut().set_process(false);
         self.spawned.clear();
-        let removal = self.on_removal.clone();
-        self.play_set(removal, &params);
+        if !self.delegated(Hook::Removed, &params) {
+            self.play_removal(&params);
+        }
         let node = self.to_gd().upcast::<Node>();
         self.spawned.release(&node, self.destroy_delay);
+    }
+
+    fn play_removal(&mut self, params: &Gd<CueArgs>) {
+        let removal = self.on_removal.clone();
+        self.play_set(removal, params);
     }
 
     /// Whether a playback of this node is still the one that began last.

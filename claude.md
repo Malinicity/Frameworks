@@ -1,6 +1,6 @@
 # Frameworks · Engineering instructions
 
-**Aligned with Frameworks Canon 5.15.** Communicate with the owner in Spanish. Write code, tests, diagnostics and project documentation in English.
+**Aligned with Frameworks Canon 5.16.** Communicate with the owner in Spanish. Write code, tests, diagnostics and project documentation in English.
 
 ## 1. Authority and starting point.
 
@@ -91,7 +91,7 @@ Choose by scope. Verify actual coverage in `.cargo/config.toml` and `xtask/src/m
 | Desktop application | `cargo xtask editor` builds the desktop application; `--godot PATH` also prepares the development library and `--open` starts it for an authorized interactive session. Frameworks never depends on an EditorPlugin or on an open Godot editor. |
 | Workspace | `cargo xtask check` for source and build checks, `cargo xtask test` for workspace tests. |
 | Native integration | `cargo xtask verify` for integrated checks and native consumers. GUI and export remain separate. |
-| Distribution | `cargo xtask export --templates target/templates` includes verification and consumer export. `cargo xtask package` prepares a package. Verify clean installation and launch separately. |
+| Distribution | `cargo xtask export --templates target/templates` includes verification and consumer export. `cargo xtask package` prepares a package. Verify its launch separately; no clean machine is required. |
 
 Check legacy routes before execution. At `80df89d`, `xtask/src/{native,consumer}.rs` and the builder load probe still used scripting. Migrate affected paths in Rust when authorized, preserving the original assertions. Otherwise run independent Rust checks and mark the blocked scope `NOT_RUN`. Never weaken a gate.
 

@@ -3,6 +3,7 @@
 
 mod bags;
 mod journals;
+pub mod lost;
 mod rebag;
 mod sessions;
 mod trade;

@@ -123,43 +123,48 @@ fn an_earlier_record_is_put_back_only_when_it_can_be_read_without_guessing() -> 
     Ok(())
 }
 
-/// The child applies and aborts for real; the parent admits the project after it.
+/// The child applies and aborts for real at each transition; the parent admits
+/// the project after it, twice.
 #[test]
-fn a_process_that_ends_around_the_marker_is_settled_by_the_next() -> Made<()> {
+fn a_process_that_ends_at_any_transition_is_settled_by_the_next() -> Made<()> {
     let name = "editor-unit-intent-abort";
     if let Some(at) = std::env::var_os(ABORT) {
+        let at: usize = at.to_string_lossy().parse()?;
         let (game, state) = place(name);
-        let at = if at == "before" {
-            Step::Commit
-        } else {
-            Step::Cleanup
-        };
         let batch = made(&game)?;
-        apply(&state, &game, &batch, |step| {
-            if step == at {
+        let mut seen = 0;
+        apply(&state, &game, &batch, |_| {
+            if seen == at {
                 std::process::abort();
             }
+            seen += 1;
             Ok(())
         })?;
         return Err("the child was not stopped".into());
     }
-    for (at, expected, top) in [
-        ("before", Recovery::Reversed, "before"),
-        ("after", Recovery::Finished, "after"),
-    ] {
+    // Before and after each of the three rows, then the mark and the cleanup.
+    for at in 0..8 {
         let (game, state) = project(name)?;
+        let before = files(&game);
         let ran = std::process::Command::new(std::env::current_exe()?)
             .args([
                 "--exact",
-                "storage::resource_tools::tests::recovery::a_process_that_ends_around_the_marker_is_settled_by_the_next",
+                "storage::resource_tools::tests::recovery::a_process_that_ends_at_any_transition_is_settled_by_the_next",
             ])
-            .env(ABORT, at)
+            .env(ABORT, at.to_string())
             .output()?;
-        assert!(!ran.status.success());
+        assert!(!ran.status.success(), "{at}");
         assert_eq!(records(&state)?, 1, "{at}");
+        // Only the cleanup comes after the change was marked as finished.
+        let (expected, held) = if at == 7 {
+            let after = ["after", "0", "0", "1", "1"].map(String::from);
+            (Recovery::Finished, after.to_vec())
+        } else {
+            (Recovery::Reversed, before)
+        };
         assert_eq!(recover_project(&state, &game), Ok(expected), "{at}");
         assert_eq!(recover_project(&state, &game), Ok(Recovery::Clean), "{at}");
-        assert_eq!(files(&game)[0], top, "{at}");
+        assert_eq!(files(&game), held, "{at}");
     }
     Ok(())
 }
@@ -215,5 +220,41 @@ fn a_legacy_removal_is_only_what_was_shown_and_is_recovered_like_any_change() ->
     assert!(!remove_legacy(&state, &game, &again, &shown)?.is_empty());
     assert!(builder::find(&game)?.is_empty());
     assert_eq!(records(&state)?, 0);
+    Ok(())
+}
+
+/// The names beside the files of `game` that only a staged copy has.
+fn staged(game: &Path) -> Made<Vec<String>> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(game)? {
+        let name = entry?.file_name().to_string_lossy().into_owned();
+        if name.ends_with(".frameworks.tmp") {
+            found.push(name);
+        }
+    }
+    Ok(found)
+}
+
+#[test]
+fn a_staged_copy_has_a_name_of_its_own_and_a_refusal_leaves_none() -> Made<()> {
+    let (game, _) = project("editor-unit-intent-staged")?;
+    let top = game.join("top.txt");
+    // What a process that ended between writing its copy and renaming it leaves.
+    let left = "top.txt.1.frameworks.tmp";
+    fs::write(game.join(left), "left")?;
+    rows::replaced(&top, b"before", None, b"after").map_err(|failed| failed.why)?;
+    assert_eq!(fs::read(&top)?, b"after");
+    assert_eq!(fs::read(game.join(left))?, b"left");
+
+    // The rename itself is refused, after the copy was written.
+    let open = fs::metadata(&top)?.permissions();
+    let mut locked = open.clone();
+    locked.set_readonly(true);
+    fs::set_permissions(&top, locked)?;
+    let refused = rows::replaced(&top, b"after", None, b"again");
+    fs::set_permissions(&top, open)?;
+    assert!(refused.is_err_and(|failed| !failed.begun));
+    assert_eq!(fs::read(&top)?, b"after");
+    assert_eq!(staged(&game)?, [left]);
     Ok(())
 }

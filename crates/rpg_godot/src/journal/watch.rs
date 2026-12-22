@@ -29,6 +29,11 @@ pub(super) struct Link {
     /// The bag connected to, by instance, and what cuts the connection: while the path names
     /// that node there is nothing to connect.
     bag: Option<(InstanceId, ConnectHandle)>,
+    /// The path is looked up again only when it was changed or the tree was: nodes moved,
+    /// renamed, added or removed, which the tree tells.
+    looked: NodePath,
+    moved: Rc<Cell<bool>>,
+    tree: Option<ConnectHandle>,
 }
 
 /// Reads how many of each item the bag holds into the levels that follow items; false while the
@@ -94,6 +99,11 @@ impl QuestJournal {
     pub(super) fn detach(&mut self) {
         self.link.turn.set(self.link.turn.get().wrapping_add(1));
         self.detach_bag();
+        if let Some(tree) = self.link.tree.take()
+            && tree.is_connected()
+        {
+            tree.disconnect();
+        }
         let (Some(owner), Some(id)) = (self.owner, self.link.listener.take()) else {
             return;
         };
@@ -129,27 +139,38 @@ impl QuestJournal {
     }
 
     /// The bag the path names now, listened to while in the tree. The node at a path may be
-    /// replaced, the path moved or the bag come late, so this is asked at every frame and before
-    /// every use; the same node costs one look up and nothing of it is read.
+    /// replaced, the path moved or the bag come late: asked at every frame and before every
+    /// use, it looks the path up only after the path or the tree changed.
     pub(super) fn follow_bag(&mut self) -> Option<Gd<ItemBag>> {
+        if self.link.tree.is_none() && self.base().is_inside_tree() {
+            let moved = Rc::clone(&self.link.moved);
+            let tree = self.base().get_tree();
+            let changed = tree.signals().tree_changed();
+            self.link.tree = Some(changed.connect(move || moved.set(true)));
+            self.link.moved.set(true);
+        }
+        let changed = self.link.moved.replace(false) || self.link.looked != self.bag;
+        if self.link.tree.is_some() && !changed {
+            let held = self.link.bag.as_ref()?.0;
+            return Gd::try_from_instance_id(held).ok();
+        }
+        self.link.looked = self.bag.clone();
         let found = self.bag_node();
         let held = self.link.bag.as_ref().map(|(id, _)| *id);
         if held == found.as_ref().map(|bag| bag.instance_id()) {
             return found;
         }
         self.detach_bag();
-        if let (true, Some(bag), Some(log), Some(content)) = (
-            self.base().is_inside_tree(),
-            found.as_ref(),
-            self.log.clone(),
-            self.content.clone(),
-        ) {
-            let (dirty, source) = (Rc::clone(&self.link.items_dirty), bag.clone());
-            // The bag announces with no borrow of its own held, so it is read at once.
+        // A journal that is not ready yet has nothing to read into.
+        let ready = self.log.is_some() && self.content.is_some();
+        if let (true, Some(bag)) = (ready && self.base().is_inside_tree(), found.as_ref()) {
+            // The bag may be changing while the journal is at work: the change is only noted,
+            // and read by whoever looks next.
+            let dirty = Rc::clone(&self.link.items_dirty);
             let connected = bag
                 .signals()
                 .items_changed()
-                .connect(move || dirty.set(!read_items(&source, &log, &content)));
+                .connect(move || dirty.set(true));
             self.link.bag = Some((bag.instance_id(), connected));
             self.link.items_dirty.set(true);
         }
@@ -160,6 +181,17 @@ impl QuestJournal {
     /// What could not be read stays to be read.
     pub(super) fn read_items_if_dirty(&mut self) {
         let bag = self.follow_bag();
+        self.read_unread(bag);
+    }
+
+    /// The log with what the bag last told read into it, for a question that changes nothing.
+    pub(super) fn fresh_log(&self) -> Option<&Rc<RefCell<QuestLog>>> {
+        let held = self.link.bag.as_ref();
+        self.read_unread(held.and_then(|(id, _)| Gd::try_from_instance_id(*id).ok()));
+        self.log.as_ref()
+    }
+
+    fn read_unread(&self, bag: Option<Gd<ItemBag>>) {
         if !self.link.items_dirty.replace(false) {
             return;
         }

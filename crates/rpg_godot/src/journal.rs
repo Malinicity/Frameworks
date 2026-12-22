@@ -125,7 +125,7 @@ impl QuestJournal {
     }
 
     pub(crate) fn log(&self) -> Option<Rc<RefCell<QuestLog>>> {
-        self.log.clone()
+        self.fresh_log().cloned()
     }
 }
 
@@ -207,7 +207,7 @@ impl QuestJournal {
     /// 0 locked, 1 available, 2 active, 3 completed, 4 failed, 5 abandoned, -1 unknown.
     #[func]
     pub fn quest_state(&self, name: StringName) -> i64 {
-        let (Some(log), Some(content)) = (self.log.as_ref(), current(&self.content)) else {
+        let (Some(log), Some(content)) = (self.fresh_log(), current(&self.content)) else {
             return -1;
         };
         let state = content
@@ -219,7 +219,7 @@ impl QuestJournal {
     /// How many quests are in a state (numbered as in `quest_state`).
     #[func]
     pub fn count_in_state(&self, state: i64) -> i64 {
-        let Some(log) = self.log.as_ref() else {
+        let Some(log) = self.fresh_log() else {
             return 0;
         };
         let wanted = [
@@ -238,7 +238,7 @@ impl QuestJournal {
     #[func]
     pub fn quest_progress(&self, name: StringName, objective: i64) -> i64 {
         let (Some(log), Some(content), Ok(objective)) = (
-            self.log.as_ref(),
+            self.fresh_log(),
             current(&self.content),
             u8::try_from(objective),
         ) else {
@@ -254,7 +254,7 @@ impl QuestJournal {
     #[func]
     pub fn objective_done(&self, name: StringName, objective: i64) -> bool {
         let (Some(log), Some(content), Ok(objective)) = (
-            self.log.as_ref(),
+            self.fresh_log(),
             current(&self.content),
             u8::try_from(objective),
         ) else {
@@ -268,7 +268,7 @@ impl QuestJournal {
 
     #[func]
     pub fn is_quest_ready(&self, name: StringName) -> bool {
-        let (Some(log), Some(content)) = (self.log.as_ref(), current(&self.content)) else {
+        let (Some(log), Some(content)) = (self.fresh_log(), current(&self.content)) else {
             return false;
         };
         content
@@ -307,7 +307,7 @@ impl QuestJournal {
 
     #[func]
     pub fn get_level(&self, name: StringName) -> i64 {
-        let (Some(log), Some(content)) = (self.log.as_ref(), current(&self.content)) else {
+        let (Some(log), Some(content)) = (self.fresh_log(), current(&self.content)) else {
             return 0;
         };
         content
@@ -326,8 +326,7 @@ impl QuestJournal {
     #[func]
     pub fn save_bytes(&self) -> PackedByteArray {
         let bytes = self
-            .log
-            .as_ref()
+            .fresh_log()
             .and_then(|log| log.borrow().to_bytes().ok());
         bytes.map_or_else(PackedByteArray::new, PackedByteArray::from)
     }

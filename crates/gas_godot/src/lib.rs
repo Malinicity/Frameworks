@@ -22,9 +22,9 @@ mod values;
 pub use animation::{Claim, Surface};
 pub use component::{AbilitySystemComponent, CompatibilityProfile};
 pub use cues::{
-    CueArgs, CueEffectSet, CueHandler, CueNotify, CuePlacement, PlacementMode, TARGET_METHOD,
-    bind_cue, bind_handler, event as cue_event, fire_cue, is_cue_active, pooled_count,
-    preallocate_cues, stop_cues_at, unbind_cue,
+    CueArgs, CueEffectSet, CueHandler, CueNotify, CuePlacement, HOOKS_NODE, PlacementMode,
+    TARGET_METHOD, bind_cue, bind_handler, event as cue_event, fire_cue, is_cue_active,
+    pooled_count, preallocate_cues, stop_cues_at, unbind_cue,
 };
 pub use debug::{GasOverlay, commands as debug_commands, run as run_debug_command};
 pub use facade::ability_handle;

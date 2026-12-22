@@ -740,3 +740,55 @@ fn a_class_of_an_extension_of_the_project_is_not_taken_for_a_script() -> Outcome
     assert_eq!(id, "FW0031");
     Ok(())
 }
+
+#[test]
+fn a_base_taken_for_an_engine_class_that_a_library_registers_is_refused() -> Outcome {
+    use visual::catalog::{Availability, Catalog, Owner};
+    use visual::semantic::{Holding, NativeSort};
+    let node = Owner {
+        name: "Node".into(),
+        sort: NativeSort::Class,
+        holding: Holding::Identity,
+        lineage: Vec::new(),
+        required: Vec::new(),
+        creatable: true,
+        availability: Availability::Available,
+        help: "".into(),
+        members: Vec::new(),
+    };
+    let claimed = Owner {
+        name: "CueNotify".into(),
+        lineage: Vec::from([Box::from("Node")]),
+        ..node.clone()
+    };
+    let registered = Owner {
+        sort: NativeSort::Script {
+            uid: "".into(),
+            path: "".into(),
+            engine: "Node".into(),
+        },
+        ..claimed.clone()
+    };
+    let catalog = |owner| Catalog::new("4.8", Vec::from([node.clone(), owner]), Vec::new());
+    // What a document written by hand can say: admitted, as an engine class it
+    // is not. Said of the class of a library it is, admission refuses the base.
+    let written = catalog(claimed).ok_or("the catalog is not well formed")?;
+    let mut fixture = Fixture::new(80)?;
+    let offer = written
+        .offer_class("CueNotify")
+        .ok_or("it cannot be used")?;
+    let base = fixture.declare(&Refactor::Take(Box::new(offer)))?;
+    let class = fixture.class("Extended")?;
+    fixture.commit(&Refactor::Reparent {
+        class,
+        base: Some(base),
+    })?;
+    let read = catalog(registered).ok_or("the catalog is not well formed")?;
+    let input = Input::capture(&fixture.authoring, |_| None)?;
+    let refused = input.agreeing(&read, true).err().ok_or("it was admitted")?;
+    let first = refused.all().first().ok_or("nothing was said")?;
+    assert_eq!(first.reason.id(), "FC0030");
+    let at = Origin::declaration(fixture.authoring.id(), class);
+    assert_eq!(first.origin, Some(at));
+    Ok(())
+}

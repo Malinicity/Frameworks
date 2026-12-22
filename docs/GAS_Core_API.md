@@ -71,6 +71,10 @@ passes time and nonces.
 
 A complete game: `examples/action_sample` (rules in `rules.rs`, the scenario in `lib.rs`).
 
+### Replacing the hooks of a cue
+
+A graph cannot extend `CueNotify`: a library class is not a base for generated code, and its virtual methods reach scripts only. Instead, each hook (`executed`, `play_cue`, `on_active`, `while_active`, `on_removed`) calls the method of the same name on a child of the node named `CueHooks` (`HOOKS_NODE`), when that child has it, in place of its default. The method takes the hook's `CueArgs`. Calling the same hook on the parent from inside it runs the default. What `on_removed` takes away (spawned effects, processing) is not replaceable. A method that waits and asks for the default after the wait runs itself again instead.
+
 ### Grants by instance
 
 Every function is one call of the world on the grant it is given. A grant of another entity, a stale one or one that is leaving is refused before anything runs (`false` or `null`; the reason goes to the engine's error list). `GasGrant` holds an `AbilityHandle` and nothing else; it is never saved.

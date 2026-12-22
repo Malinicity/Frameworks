@@ -235,3 +235,32 @@ fn a_project_that_is_not_trusted_is_not_replayed() -> Outcome {
     assert_eq!(desk.studio.status, super::NEEDS_TRUST);
     Ok(())
 }
+
+#[test]
+fn a_write_in_progress_holds_the_project() -> Outcome {
+    let mut desk = Desk::new()?;
+    let other = Scratch::new()?;
+    fs::write(other.file("project.godot"), "config_version=5\n")?;
+    let held = Some(desk.scratch.path().to_path_buf());
+    desk.writing(1, None)?;
+
+    // Preferences stays open on the refused change.
+    drop(desk.studio.open_settings());
+    let typed = other.path().to_string_lossy().into_owned();
+    desk.studio
+        .type_setting(crate::studio::settings::Field::Project, typed);
+    drop(desk.studio.submit_settings());
+    drop(desk.studio.settings_checked(desk.studio.checks, Ok(None)));
+    assert_eq!(desk.studio.prefs.project, held);
+    assert!(desk.studio.files.dialog.is_some());
+    desk.studio.files.dialog = None;
+
+    drop(desk.studio.close_project());
+    assert_eq!(desk.studio.prefs.project, held);
+    assert_eq!(desk.studio.status, crate::studio::settings::HELD);
+
+    assert!(desk.studio.answered_write(1).is_some());
+    drop(desk.studio.close_project());
+    assert_eq!(desk.studio.prefs.project, None);
+    Ok(())
+}

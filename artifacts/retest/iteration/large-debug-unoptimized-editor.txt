@@ -1,0 +1,80 @@
+editor: unoptimized, not the application as shipped
+large debug · 63 graphs, 6458 nodes, 61 functions
+large debug cold
+  n 1, built by Cargo 1
+  activate p50 106 ms, p95 106 ms
+  capture p50 1 ms, p95 1 ms
+  cargo p50 33300 ms, p95 33300 ms
+  compile p50 428 ms, p95 428 ms
+  edit p50 0 ms, p95 0 ms
+  install p50 45 ms, p95 45 ms
+  launch p50 14 ms, p95 14 ms
+  prepare p50 1514 ms, p95 1514 ms
+  proof p50 386 ms, p95 386 ms
+  total p50 38665 ms, p95 38665 ms
+  work p50 35634 ms, p95 35634 ms
+large debug logic
+  n 20, built by Cargo 20
+  activate p50 135 ms, p95 141 ms
+  capture p50 0 ms, p95 1 ms
+  cargo p50 1949 ms, p95 2012 ms
+  compile p50 438 ms, p95 444 ms
+  edit p50 0 ms, p95 0 ms
+  install p50 47 ms, p95 51 ms
+  launch p50 15 ms, p95 17 ms
+  prepare p50 163 ms, p95 169 ms
+  proof p50 374 ms, p95 464 ms
+  total p50 3984 ms, p95 4136 ms
+  work p50 2933 ms, p95 3044 ms
+large debug structural
+  n 20, built by Cargo 20
+  activate p50 136 ms, p95 141 ms
+  capture p50 0 ms, p95 1 ms
+  cargo p50 1773 ms, p95 1830 ms
+  compile p50 434 ms, p95 440 ms
+  edit p50 99 ms, p95 101 ms
+  install p50 46 ms, p95 49 ms
+  launch p50 13 ms, p95 14 ms
+  prepare p50 164 ms, p95 169 ms
+  proof p50 370 ms, p95 395 ms
+  total p50 3815 ms, p95 3864 ms
+  work p50 2753 ms, p95 2804 ms
+large debug none
+  n 1, built by Cargo 0
+  activate p50 135 ms, p95 135 ms
+  capture p50 1 ms, p95 1 ms
+  cargo p50 N/A ms, p95 N/A ms
+  compile p50 436 ms, p95 436 ms
+  edit p50 0 ms, p95 0 ms
+  install p50 35 ms, p95 35 ms
+  launch p50 13 ms, p95 13 ms
+  prepare p50 176 ms, p95 176 ms
+  proof p50 210 ms, p95 210 ms
+  total p50 1789 ms, p95 1789 ms
+  work p50 827 ms, p95 827 ms
+large debug layout
+  n 1, built by Cargo 0
+  activate p50 136 ms, p95 136 ms
+  capture p50 0 ms, p95 0 ms
+  cargo p50 N/A ms, p95 N/A ms
+  compile p50 438 ms, p95 438 ms
+  edit p50 0 ms, p95 0 ms
+  install p50 35 ms, p95 35 ms
+  launch p50 13 ms, p95 13 ms
+  prepare p50 177 ms, p95 177 ms
+  proof p50 207 ms, p95 207 ms
+  total p50 1796 ms, p95 1796 ms
+  work p50 827 ms, p95 827 ms
+large debug inspector
+  n 1, built by Cargo 0
+  activate p50 134 ms, p95 134 ms
+  capture p50 1 ms, p95 1 ms
+  cargo p50 N/A ms, p95 N/A ms
+  compile p50 431 ms, p95 431 ms
+  edit p50 0 ms, p95 0 ms
+  install p50 35 ms, p95 35 ms
+  launch p50 13 ms, p95 13 ms
+  prepare p50 179 ms, p95 179 ms
+  proof p50 210 ms, p95 210 ms
+  total p50 1782 ms, p95 1782 ms
+  work p50 825 ms, p95 825 ms
