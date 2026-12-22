@@ -124,7 +124,11 @@ pub(super) fn write(
     (what, class, dsts): (Aid, Option<Qual>, &[Option<LocalId>]),
     (atoms, live, site): (&[Atom], &Set, SiteId),
 ) -> Result<(), Refusal> {
-    w.require(Need::Support);
+    // A tool is called by its full path: it names the game support only where it
+    // checks the class of an object, below.
+    if !what.is_tool() {
+        w.require(Need::Support);
+    }
     if what == Aid::Make {
         let class = class.ok_or(Refusal::internal("an object of no class"))?;
         let Some(dst) = dsts.first() else {
@@ -159,6 +163,9 @@ pub(super) fn write(
             Some(class) => cx.names.is(class, "held"),
             None => String::from("true"),
         };
+        if known.contains("support::") {
+            w.require(Need::Support);
+        }
         let name = if known.contains("held") { "held" } else { "_" };
         args.push(["|", name, "| ", &known].concat());
     }

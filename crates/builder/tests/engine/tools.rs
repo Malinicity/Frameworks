@@ -167,7 +167,10 @@ fn the_application_proposes_what_a_tool_would_change_without_changing_it() -> Ou
     let missing = run("gather", None)
         .err()
         .ok_or("it ran without a context")?;
-    assert!(missing.to_string().contains("Null"), "{missing}");
+    assert!(
+        missing.to_string().contains("no scene was chosen"),
+        "{missing}"
+    );
     // A tool that fails after it planned proposes nothing.
     let failed = run("refuse", Some(&chosen))
         .err()
@@ -415,5 +418,27 @@ fn a_tool_that_would_change_something_at_once_is_refused_there() -> Outcome {
         })?;
         assert_eq!(compiled(&desk)?.err(), None, "{of:?}");
     }
+    Ok(())
+}
+
+/// Checking the class of what was chosen names the game support, though
+/// nothing else in the tool does.
+#[test]
+fn a_tool_that_only_reads_the_selection_imports_what_its_check_names() -> Outcome {
+    let (desk, ..) = tool(&|desk, graph, entry| {
+        let class = desk.taken("Node2D")?;
+        let node = desk.put(graph, Kind::Service(Service::Selected, Some(class)))?;
+        after(desk, graph, entry, node)
+    })?;
+    let catalog = catalog::catalog()?;
+    let input = Input::tools([&desk.fixture.authoring]).ok_or("no tools")??;
+    let made = compile(&input.against(Some(&catalog)))?;
+    let file = made
+        .files
+        .iter()
+        .find(|file| file.path == "src/functions.rs");
+    let text = &file.ok_or("no functions")?.text;
+    assert!(text.contains("support::is::<"), "{text}");
+    assert!(text.contains("use crate::support;"), "{text}");
     Ok(())
 }

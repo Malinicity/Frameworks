@@ -1,6 +1,7 @@
 //! Declarations in the Explorer, the Palette and the Inspector.
 
 mod classes;
+mod collections;
 mod contents;
 mod deprecation;
 mod document;

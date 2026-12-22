@@ -1,5 +1,6 @@
 //! What the document declares, as Explorer rows and as Palette entries.
 
+use super::collections::{collection_types, made};
 use super::{
     act, answers, catalog_item, contains_ascii, flat_owned, indented, labelled, muted, owner,
 };
@@ -11,8 +12,7 @@ use iced::Element;
 use iced::widget::{column, container};
 use visual::authoring::Authoring;
 use visual::graph::{
-    Builtin, DataType, Element as Item, Flow, Key, Kind, Listen, Operation, Operator, Several,
-    SymbolId,
+    Builtin, DataType, Flow, Kind, Listen, Operation, Operator, Several, SymbolId,
 };
 use visual::semantic::{Access, ClassSort, Native, NativeSort, Scope, Shape, Symbols, Variable};
 
@@ -297,7 +297,7 @@ impl Studio {
             kinds.push((String::from("Inputs"), Kind::Inputs(item.id)));
             kinds.push((String::from("Outputs"), Kind::Outputs(item.id)));
         }
-        for ty in collection_types(symbols) {
+        for ty in collection_types(symbols, made(authoring)) {
             let name = symbols.type_name(ty);
             kinds.push((labelled(&name, " literal"), Kind::Literal(ty)));
             kinds.push((labelled("For Each · ", &name), Kind::Flow(Flow::Each(ty))));
@@ -354,33 +354,6 @@ fn titled(symbols: &Symbols, kinds: impl Iterator<Item = Kind>) -> Vec<(String, 
     titled.collect()
 }
 
-/// The collection types the document already uses, after one of each shape
-/// that is always offered.
-fn collection_types(symbols: &Symbols) -> Vec<DataType> {
-    let mut types = Vec::from([
-        DataType::List(Item::Integer),
-        DataType::List(Item::Text),
-        DataType::Set(Key::Text),
-        DataType::Map(Key::Text, Item::Integer),
-    ]);
-    for value in symbols.each_default() {
-        // A collection of collections brings the ones inside it, which are
-        // what its operations hand over.
-        let mut held = Some(value.data_type());
-        while let Some(ty) = held {
-            held = match ty {
-                DataType::List(of) | DataType::Map(_, of) => Some(of.ty()),
-                DataType::Set(_) => None,
-                _ => break,
-            };
-            if !types.contains(&ty) {
-                types.push(ty);
-            }
-        }
-    }
-    types
-}
-
 /// The nodes that wait for a signal of an object and join it to functions.
 fn listening(signal: SymbolId, path: &str, kinds: &mut Vec<(String, Kind)>) {
     kinds.push((labelled("Await ", path), Kind::Await(signal)));
@@ -412,34 +385,5 @@ fn used(shape: &Shape, id: SymbolId, path: &str, kinds: &mut Vec<(String, Kind)>
     }
     if matches!(shape, Shape::Signal { .. }) {
         listening(id, path, kinds);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{DataType, Item, Key, Scope, SymbolId, Symbols, Variable, collection_types};
-    use visual::graph::Literal;
-    use visual::semantic::{Access, Visibility};
-
-    #[test]
-    fn the_collections_inside_a_used_collection_are_offered_too()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let words = DataType::List(Item::Text);
-        let index = DataType::Map(Key::Text, Item::of(words).ok_or("too deep")?);
-        let mut symbols = Symbols::default();
-        symbols.variables.push(Variable {
-            id: SymbolId::new(0),
-            name: "index".into(),
-            default: Literal::default_of(index),
-            access: Access::default(),
-            scope: Scope::Member,
-            visibility: Visibility::Public,
-            export: None,
-            deprecated: None,
-        });
-        let types = collection_types(&symbols);
-        assert!(types.contains(&index));
-        assert!(types.contains(&words));
-        Ok(())
     }
 }

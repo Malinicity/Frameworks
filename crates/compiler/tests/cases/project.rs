@@ -3,7 +3,7 @@
 use super::support::{Fixture, Made, Outcome};
 use compiler::{Generated, Input, Origin, Reason, Refusals, compile};
 use visual::authoring::{Authoring, Refactor};
-use visual::graph::SymbolId;
+use visual::graph::{Kind, Literal, Pin, Service, SymbolId};
 use visual::semantic::Settings;
 
 /// A document with one free function and the library `name`.
@@ -132,5 +132,35 @@ fn two_of_one_name_or_one_identity_are_refused_with_both_places() -> Outcome {
             .and_then(|told| told.all().first().map(|found| found.reason)),
         Some(Reason::RepeatedDocument)
     );
+    Ok(())
+}
+
+#[test]
+fn a_tool_that_only_moves_a_file_imports_nothing_it_does_not_name() -> Outcome {
+    let mut fixture = Fixture::new(0x70)?;
+    let settings = Settings {
+        library: Some("Tidy".into()),
+        tool: true,
+        ..Settings::default()
+    };
+    fixture.commit(&Refactor::Configure(settings))?;
+    let function = fixture.function("rename", Vec::new(), Vec::new())?;
+    let graph = function.graph;
+    let rename = fixture.place_in(graph, Kind::Service(Service::Rename, None))?;
+    let held = fixture.authoring.session(graph).ok_or("missing graph")?;
+    let node = held.graph().node(rename).ok_or("missing node")?;
+    let paths: Vec<Pin> = node.inputs().iter().skip(1).map(|spec| spec.pin).collect();
+    for (pin, path) in paths.into_iter().zip(["res://one.tres", "res://two.tres"]) {
+        let text = fixture.literal_in(graph, Literal::Text(path.into()))?;
+        fixture.connect_in(graph, (text, Pin::Value), (rename, pin))?;
+    }
+    fixture.connect_in(graph, (function.entry, Pin::Next), (rename, Pin::Enter))?;
+    let input = Input::tools([&fixture.authoring]).ok_or("no tools")??;
+    let generated = compile(&input)?;
+    let mut files = generated.files.iter();
+    let file = files.find(|file| file.path == "src/functions.rs");
+    let text = &file.ok_or("functions.rs was not generated")?.text;
+    assert!(text.contains("crate::plan::plan_rename"), "{text}");
+    assert!(!text.contains("use crate::support;"), "{text}");
     Ok(())
 }

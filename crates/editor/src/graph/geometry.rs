@@ -18,7 +18,7 @@ pub fn size(node: &Node) -> Size {
     } else if kind.symbol().is_some() || matches!(kind, Kind::Literal(_)) {
         title.max(rows_width(node)).min(MAX_WIDTH)
     } else {
-        title
+        title.max(facing_width(node))
     };
     Size::new(width, 48.0 + rows as f32 * 25.0)
 }
@@ -27,18 +27,29 @@ const MAX_WIDTH: f32 = 360.0;
 /// What a row keeps for the value of its input.
 const VALUE_ROOM: f32 = 52.0;
 
+/// Room for the name of a pin and the badge of its type.
+fn side_width(spec: Option<&PinSpec>) -> f32 {
+    spec.map_or(0.0, |spec| {
+        let badge = if spec.ty == ValueType::Execution {
+            0.0
+        } else {
+            spec.ty.label().len() as f32 * 5.4 + 8.0
+        };
+        spec.label().chars().count() as f32 * 6.2 + badge
+    })
+}
+
+/// Room for the rows whose two ends both show a type, so they do not cross.
+fn facing_width(node: &Node) -> f32 {
+    let typed = |spec: &&PinSpec| spec.ty != ValueType::Execution;
+    let rows = node.inputs().iter().zip(node.outputs());
+    rows.filter(|(input, output)| typed(input) && typed(output))
+        .map(|(input, output)| 34.0 + side_width(Some(input)) + side_width(Some(output)))
+        .fold(0.0, f32::max)
+}
+
 /// Room for the widest row of a node whose pin names are authored.
 fn rows_width(node: &Node) -> f32 {
-    let side = |spec: Option<&PinSpec>| {
-        spec.map_or(0.0, |spec| {
-            let badge = if spec.ty == ValueType::Execution {
-                0.0
-            } else {
-                spec.ty.label().len() as f32 * 5.4 + 8.0
-            };
-            spec.label().chars().count() as f32 * 6.2 + badge
-        })
-    };
     let value = node.literal().map_or(0.0, |_| 64.0);
     let (inputs, outputs) = (node.inputs(), node.outputs());
     let given = |spec: Option<&PinSpec>| {
@@ -50,7 +61,10 @@ fn rows_width(node: &Node) -> f32 {
     };
     (0..inputs.len().max(outputs.len()))
         .map(|row| {
-            40.0 + value + given(inputs.get(row)) + side(inputs.get(row)) + side(outputs.get(row))
+            40.0 + value
+                + given(inputs.get(row))
+                + side_width(inputs.get(row))
+                + side_width(outputs.get(row))
         })
         .fold(0.0, f32::max)
 }

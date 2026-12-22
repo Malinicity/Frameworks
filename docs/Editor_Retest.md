@@ -4792,3 +4792,39 @@ Audit closing run (8.10–8.12 under Godot): `cargo lint` PASS and `cargo xtask 
 Package: `cargo xtask package` PASS (184 crates, verification NOT_RUN). The MPL-2.0 text of the godot-rust crates is the project `LICENSE` (the same licence), copied by `xtask/src/package.rs` to `licenses/mpl-2.0`; nothing was downloaded.
 
 8.12 closing: `audit.rs::notices` reads GasNotice (kind, grant_ref, GasGrant::number, activation_number, commit_succeeded, was_cancelled) inside their own signals under Godot; the instrumented run was repeated: 114 of 114 plain functions executed. Gate `cargo xtask export` PASS again. Still NOT_RUN: the 8.12 graph in the real editor, the five virtual CueNotify hooks from a graph, GUI cases A–L.
+
+### GUI review of the standalone application — base `8aeb895` with local changes, Windows x86_64 MSVC, Godot 4.8.stable.steam, RTX 4080 SUPER (Vulkan), 2026-12-21
+
+Driven by computer control of the real editor, on disposable projects and state folders outside the repository (`FRAMEWORKS_STATE`, `FRAMEWORKS_PROJECT`). Screenshots do not certify gestures; the owner's human review is still outstanding.
+
+SHA-256 of the legacy detection is now the `sha2` crate (`=0.11.3`, owner authorized, `Cargo.lock` gains `sha2` and its six dependencies); `builder/src/legacy/sha256.rs` is gone.
+
+| Case | State | What was done, and what was not |
+|---|---|---|
+| A | partial PASS | With no engine configured, a graph was created, saved, reopened in a new process; Run asked for Godot and kept the document. `NOT_RUN`: a clean Windows without a checkout. |
+| B | `NOT_RUN` | No disconnected-network run from a copied package and no removal of the development library. |
+| C | partial PASS | `project.godot` and `extension_list.cfg` byte-identical after Sync Project Catalog; `project.godot` unchanged by tool preview, apply, undo and redo; no Godot process left. `NOT_RUN`: the autoload that writes a witness. |
+| D | partial PASS | Build, Run, Stop (only the own child ended), change of the graph, Run again. `NOT_RUN` here: a failed import with exit code zero. |
+| E | PASS | A tool made in the editor (`Selected Nodes`, `For Each`, `Set Node2D.position`), nodes One and Two chosen: Preview wrote nothing, Apply set both, Undo restored the bytes, Redo gave the applied bytes again; every run is a new engine process. |
+| F | partial PASS | No scene and no selection are now told apart (below). `NOT_RUN` in the GUI: the refusals of non-persistent properties, selectors, editor APIs and immediate changes, which are compiler and engine tests. |
+| G | partial PASS | `Rename File` moved the primary and its `.uid` with identical bytes, Undo and Redo; a target created after Preview made Apply refuse with nothing moved; an outside edit of the scene made Undo refuse and kept the edit. `NOT_RUN`: locked file, alias, references by UID or relative path. |
+| H | `NOT_RUN` | Interrupted batches are covered only by `editor storage::resource_tools`. |
+| I | `NOT_RUN` | No cancellation during catalog or tool. |
+| J | partial PASS | A project with the exact `plugin.cfg` and `.gdignore`, a note of the user and another plugin: with the note present nothing was removable; Close changed nothing; without it, accept removed only the recognized files and entry, kept the other plugin and left a copy outside the project; repeating showed nothing to migrate. `NOT_RUN`: the historic `.gd` files (writing them is GDScript; the builder tests cover the fingerprints). |
+| K | PASS from the UI | Debug and Release exported from File > Export; the Release game run outside the project printed the same output as the editor; the package holds only the executable, pack, manifest and game libraries. CLI export: the gate below. |
+| L | PASS with residuals | No tracked or untracked non-ignored `.gd`, `.gdc`, `.gd.uid`, `.cs` or `plugin.cfg`. Matches of the text searches are engine API metadata, the removal of the old addon and negative controls. Ignored residuals under `target/`: temporaries of earlier builds and the empty files that legacy-detection tests create. |
+
+8.12 graph in the real editor: PASS. A `_ready` and `on_failed(notice, failure_tag)` graph over GAS was built and wired only by editor gestures; editor Run and the exported Release game print `true`, `Ability.Failed.Cost`, the warning for a grant that is not the component's, `false`, `true`, `1`, `GRANT_DEMO_DONE`, matching `examples/action_sample/src/audit.rs::grants`. Input binding is not in the graph.
+
+Defects found by this review and fixed at their source:
+
+1. Extension classes were refused as scripts (`FC0034`); `compiler::input::is_written_in_script`, labelled "extension" in the lists.
+2. Long palette rows overflowed the panel.
+3. The Connect picker offered a function that waits and then refused it with an unrelated message (`visual` `answers`; test `a_function_that_waits_does_not_answer_a_signal`).
+4. The two ends of a node row could overlap (`graph/geometry.rs`; test `the_two_ends_of_a_row_do_not_cross`).
+5. Two texts still spoke of the Godot editor.
+6. A tool that only moves files did not build: unused `use crate::support`. The import now follows the class check of a selection (`compiler/emit/serve.rs`; tests `a_tool_that_only_moves_a_file_imports_nothing_it_does_not_name` and, for a tool that only selects, `builder/tests/engine/tools.rs::a_tool_that_only_reads_the_selection_imports_what_its_check_names`, which failed with the first version of the fix).
+7. A list that only a node makes (`Selected Nodes`) had no `For Each` or list nodes (`declared/collections.rs`; test `the_list_a_node_makes_is_offered_the_nodes_of_a_list`).
+8. Running a selection tool with no scene said only "stopped (Null)"; it now says that no scene was chosen (`godot/development/tool.rs`; assertion in `builder/tests/engine/tools.rs`).
+
+Observed, not fixed: the error on opening a document with a bad wire does not name the wire; one click near the right edge of the canvas did not select a node and was not reproduced.

@@ -269,8 +269,15 @@ fn execute(asked: &Asked) -> Result<VarDictionary, (String, i64)> {
             Ok((plan, files))
         })
     } else {
+        // Without a scene there is no selection at all, which the fault alone
+        // does not say.
+        let missing = if held.is_none() && fault == "Null" {
+            ", and no scene was chosen: the selection comes from one"
+        } else {
+            ""
+        };
         Err((
-            ["The tool stopped (", &fault, "). Nothing changed"].concat(),
+            ["The tool stopped (", &fault, "). Nothing changed", missing].concat(),
             site,
         ))
     };

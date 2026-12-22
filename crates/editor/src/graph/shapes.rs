@@ -396,6 +396,30 @@ mod tests {
     }
 
     #[test]
+    fn the_two_ends_of_a_row_do_not_cross() -> Result<(), visual::authoring::StructureError> {
+        use visual::authoring::Authoring;
+        use visual::document::{DocumentId, GraphId};
+        use visual::graph::{Builtin, DataType, GraphError, Kind, Operation, Position, Session};
+        let main = GraphId::new(0);
+        let graphs = [("Main".into(), Session::new(2, 4)?)];
+        let mut authoring = Authoring::new(DocumentId::new(1), graphs)?;
+        let shown = DataType::Builtin(Builtin::StringName);
+        let kind = Kind::Collection(Operation::Show, shown);
+        let id = authoring.place(main, kind, Position::new(0, 0))?;
+        let held = authoring.session(main).ok_or(GraphError::StaleRevision)?;
+        let node = id.and_then(|id| held.graph().node(id));
+        let node = node.ok_or(GraphError::MissingNode)?;
+        let left = input_type_offset("Value") + title_width("StringName", 9.0);
+        let name = 13.0 + "String".len() as f32 * 5.4 + 4.0;
+        let right = size(node).width - name - title_width("Result", 11.5);
+        assert!(
+            left + 4.0 <= right,
+            "input ends at {left}, output starts at {right}"
+        );
+        Ok(())
+    }
+
+    #[test]
     fn ellipsis_uses_complete_graphemes_and_measured_bounds() {
         for unit in ["W", "i", "e\u{301}", "漢", "👩‍💻"] {
             let title = unit.repeat(80);

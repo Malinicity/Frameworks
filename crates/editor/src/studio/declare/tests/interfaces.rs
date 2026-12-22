@@ -3,7 +3,7 @@
 use super::{Outcome, act, add, rename, selected, studio};
 use crate::studio::declare::{Act, ClassChange, NewSymbol};
 use visual::authoring::Refactor;
-use visual::graph::{GraphError, Kind, Listen, SymbolId};
+use visual::graph::{DataType, Element, Flow, GraphError, Kind, Listen, Service, SymbolId};
 use visual::semantic::{ClassSort, Purity};
 
 /// Two open documents: the first declares a class with one member variable,
@@ -323,5 +323,25 @@ fn a_function_that_waits_does_not_answer_a_signal() -> Outcome {
     let symbols = document.authoring().symbols();
     assert!(symbols.waits(method));
     assert!(!symbols.answers(signal, method));
+    Ok(())
+}
+
+/// What a node makes can be gone through, though nothing declares its type.
+#[test]
+fn the_list_a_node_makes_is_offered_the_nodes_of_a_list() -> Outcome {
+    let mut studio = studio()?;
+    act(&mut studio, Act::Create(NewSymbol::Class));
+    let class = selected(&studio)?;
+    act(&mut studio, Act::Tool(true));
+    let made = DataType::List(Element::Object(class));
+    let each = Kind::Flow(Flow::Each(made));
+    let offered = |studio: &crate::studio::Studio| -> Result<bool, GraphError> {
+        let document = studio.workspace.document().ok_or(GraphError::Unresolved)?;
+        let kinds = studio.declared_kinds(document.authoring());
+        Ok(kinds.iter().any(|(_, kind)| *kind == each))
+    };
+    assert!(!offered(&studio)?);
+    add(&mut studio, Kind::Service(Service::Selected, Some(class)))?;
+    assert!(offered(&studio)?);
     Ok(())
 }

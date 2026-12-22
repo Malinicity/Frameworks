@@ -1,0 +1,191 @@
+frameworks-document 8
+catalog core 1
+document 39187288ef13ffff217657017cc27abc
+graphs next=3
+symbols next=41
+function 3 graph=1 owner=0 overrides=2
+end function
+function 38 graph=2 owner=0
+input 39 "notice" object=31 none
+input 40 "failure_tag" name ""
+end function
+class 0 "GrantDemo" base=1
+native 1 class "Node"
+ancestor "Object"
+function 2 revision=10794396973797252549 virtual "_ready"
+end function
+function 6 revision=16982952530072454995 pure "get_node_or_null"
+input 4 4 "path" path ""
+output 5 5 "result" object=1 none
+end function
+end native
+native 7 script "AbilitySystemComponent" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 11 revision=9243401702122491582 "grant_ability_ref"
+input 9 9 "name" name ""
+output 10 10 "result" object=8 none
+end function
+function 15 revision=4105427612764234607 "set_base_attribute"
+input 12 12 "name" name ""
+input 13 13 "value" f64 0
+output 14 14 "result" bool false
+end function
+function 20 revision=15626729311242583085 "activate_grant_on"
+input 16 16 "grant" object=8 none
+input 17 17 "event" name ""
+input 18 18 "target" object=7 none
+output 19 19 "result" bool false
+end function
+function 23 revision=14240741352607628751 "remove_grant"
+input 21 21 "grant" object=8 none
+output 22 22 "result" bool false
+end function
+function 26 revision=8337334858242782025 "ability_grants"
+input 24 24 "name" name ""
+output 25 25 "result" list:object=8 [ ]
+end function
+function 28 revision=14625238565780405224 "confirm_input"
+output 27 27 "result" bool false
+end function
+function 30 revision=16910924680421423449 "cancel_input"
+output 29 29 "result" bool false
+end function
+signal 34 revision=12192918776974428040 "ability_activation_failed_with_tag"
+input 32 32 "notice" object=31 none
+input 33 33 "failure_tag" name ""
+end signal
+end native
+native 8 script counted "GasGrant" "" "" "RefCounted"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 31 script counted "GasNotice" "" "" "RefCounted"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 35 utility "@GlobalScope"
+function 37 revision=2354507133471251361 static dynamic "prints"
+input 36 36 "arg1" string "" variant
+end function
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 1 "GrantDemo._ready"
+counters nodes=28 edges=57 frames=0
+node 0 entry=3 character
+node 1 call=6 character with p4  path "Hero/AbilitySystemComponent"
+node 2 call=11 character with p9  name "Mend"
+node 3 cast:1:7 character
+node 4 call=15 character with p12  name "Mana" with p13  f64 25
+node 5 call=20 character with p17  name "Event.Strike"
+node 6 call=23 character
+node 7 call=26 character with p24  name "Mend"
+node 8 call=28 character
+node 9 call=30 character
+node 11 print character with message  string "GRANT_DEMO_DONE"
+node 12 length:list:object=8 character
+node 13 call=37 character
+node 14 call=6 character with p4  path "Foe/AbilitySystemComponent"
+node 15 cast:1:7 character
+node 16 call=11 character with p9  name "Mend"
+node 17 call=23 character
+node 18 call=20 character with p17  name "Event.Strike"
+node 19 print character with message  string "GRANT_DEMO_DONE"
+node 20 print character with message  string "GRANT_DEMO_DONE"
+node 21 print character with message  string "GRANT_DEMO_DONE"
+node 22 show:bool character
+node 23 show:bool character
+node 24 show:bool character
+node 25 show:i64 character
+node 27 connect=34:38 character
+edge 1 0.next -> 3.enter
+edge 2 1.p5 -> 3.value
+edge 6 4.next -> 2.enter
+edge 8 3.result -> 4.target
+edge 9 3.result -> 2.target
+edge 11 3.result -> 5.target
+edge 13 8.next -> 9.enter
+edge 17 7.p25 -> 12.value
+edge 18 3.result -> 8.target
+edge 19 3.result -> 9.target
+edge 21 3.result -> 6.target
+edge 22 3.result -> 7.target
+edge 23 3.next -> 15.enter
+edge 25 2.next -> 16.enter
+edge 26 16.next -> 5.enter
+edge 27 5.next -> 13.enter
+edge 28 13.next -> 18.enter
+edge 29 18.next -> 8.enter
+edge 30 9.next -> 17.enter
+edge 31 17.next -> 20.enter
+edge 32 20.next -> 6.enter
+edge 33 6.next -> 19.enter
+edge 34 19.next -> 7.enter
+edge 35 7.next -> 21.enter
+edge 36 15.result -> 18.p18
+edge 37 15.result -> 17.target
+edge 38 16.p10 -> 5.p16
+edge 39 16.p10 -> 18.p16
+edge 40 16.p10 -> 17.p21
+edge 41 16.p10 -> 6.p21
+edge 42 3.result -> 16.target
+edge 43 3.result -> 18.target
+edge 44 5.p19 -> 22.value
+edge 45 22.result -> 13.p36
+edge 46 17.p22 -> 23.value
+edge 47 23.result -> 20.message
+edge 48 6.p22 -> 24.value
+edge 49 24.result -> 19.message
+edge 50 12.result -> 25.value
+edge 51 25.result -> 21.message
+edge 52 21.next -> 11.enter
+edge 53 14.p5 -> 15.value
+edge 54 15.result -> 5.p18
+edge 55 3.result -> 27.target
+edge 56 27.next -> 4.enter
+edge 57 15.next -> 27.enter
+layout
+place 0 -3700 260
+place 1 -3700 361
+place 2 -2125 260
+place 3 -3374 260
+place 4 -2450 260
+place 5 -1452 260
+place 6 616 260
+place 7 1162 260
+place 8 -546 260
+place 9 -238 260
+place 11 -2260 660
+place 12 1488 386
+place 13 -1144 260
+place 14 -2900 660
+place 15 -3066 260
+place 16 -1788 260
+place 17 70 260
+place 18 -854 260
+place 19 924 260
+place 20 378 260
+place 21 1488 260
+place 22 -1640 640
+place 23 -1020 660
+place 24 220 640
+place 25 -3360 640
+place 27 -2758 260
+end graph
+graph 2 "GrantDemo.on_failed"
+counters nodes=4 edges=3 frames=0
+node 0 entry=38 character
+node 2 show:name character
+node 3 print character
+edge 1 0.next -> 3.enter
+edge 2 0.p40 -> 2.value
+edge 3 2.result -> 3.message
+layout
+place 0 80 120
+place 2 380 240
+place 3 740 140
+end graph
+end document

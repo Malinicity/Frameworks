@@ -8,7 +8,7 @@ use iced::widget::{checkbox, column, text_input};
 use visual::semantic::LIBRARY;
 
 /// What marking a document as a tool changes.
-const TOOL: &str = "It is built apart and the game never has it. Its functions without parameters are in Project > Tools > Frameworks of Godot. Setting a property of a node or resource plans the change: Godot shows the plan, applies it whole and can undo it.";
+const TOOL: &str = "It is built apart and the game never has it. Its functions without parameters are in Tools > Resource Tools. Setting a property of a node or resource plans the change: Resource Tools shows the plan, applies it whole and can undo it.";
 
 impl Studio {
     /// What the document is to the project it belongs to.

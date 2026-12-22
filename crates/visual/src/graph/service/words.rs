@@ -166,7 +166,7 @@ impl Service {
                 "Gives authority over the node to a peer, and over what is below it when Children is on. It is not sent to the others: do the same in each game."
             }
             Self::Selected => {
-                "The nodes of the class that are selected in the Godot editor. If the selection is another one when the change is applied, nothing changes."
+                "The nodes of the class that are selected in Resource Tools. If the selection is another one when the change is applied, nothing changes."
             }
             Self::Rename => {
                 "Plans another name or folder for a file of the project, with what Godot keeps beside it. It happens when the change is applied, and undoing it brings the file back."
