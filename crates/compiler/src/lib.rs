@@ -11,6 +11,7 @@
 
 mod abilities;
 mod aid;
+mod attributes;
 mod browse;
 mod construct;
 mod cores;

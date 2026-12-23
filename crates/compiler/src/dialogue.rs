@@ -13,17 +13,16 @@ mod parts;
 pub(crate) mod words;
 use visual::graph::SymbolId;
 use visual::semantic::{Act, Beat, Dialogue, MAX_QUEUED_ACTIONS, Symbols};
-use words::{camel, hex, segments, state, upper};
+use words::{camel, hex, read, segments, state, upper};
 
 /// The first line of what is written, by which the compiler knows a file as its own.
 pub const WRITTEN: &str =
     "// The content of the document, as written by the compiler. Do not edit.";
 
-/// Why a call is refused when it names no dialogue of the document.
 /// Why an event is refused when it is not one the game names by its row.
-const UNKNOWN_EVENT: &str =
-    "A dialogue happens an event that is not an event of the document without a tag";
+const UNKNOWN_EVENT: &str = "A dialogue can make an event happen only if its row has no tag; send the tag of one that has it";
 
+/// Why a call is refused when it names no dialogue of the document.
 const UNKNOWN_CALL: &str = "A dialogue calls one that is not in the document";
 
 /// The source of every dialogue the symbols hold, or `None` when it holds none.
@@ -205,6 +204,29 @@ impl File {
                         ],
                     );
                     self.uses.extend(["Action", "Step"]);
+                }
+                Beat::Branch {
+                    check,
+                    then,
+                    otherwise,
+                } => {
+                    let (holds, fails) = (state(*then, beats), state(*otherwise, beats));
+                    // Both ways to one place ask nothing: the condition changes nothing.
+                    let next = if holds == fails {
+                        holds
+                    } else {
+                        let held = read("cx.view", *check);
+                        ["if ", &held, " { ", &holds, " } else { ", &fails, " }"].concat()
+                    };
+                    put(
+                        &mut arms,
+                        &[
+                            "{\n                    state = ",
+                            &next,
+                            ";\n                }\n",
+                        ],
+                    );
+                    self.uses.insert("Step");
                 }
                 Beat::Call { dialogue, then } => {
                     let back = state(*then, beats);

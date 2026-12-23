@@ -206,3 +206,191 @@ fn what_the_runtime_tests_run_is_what_is_written() -> Result<(), Box<dyn std::er
     );
     Ok(())
 }
+
+/// Rule tables as they are made now: turns, turn cooldowns and a change that
+/// reads an attribute of the source.
+fn duel() -> Symbols {
+    let mut symbols = Symbols::default();
+    let whole = Literal::Integer;
+    add(
+        &mut symbols,
+        1,
+        "Attribute",
+        &[("Base", seconds(0.0)), ("Meta", Literal::Boolean(false))],
+        &[
+            ("Health", vec![("Base", seconds(500.0))]),
+            ("Attack", vec![("Base", seconds(40.0))]),
+        ],
+    );
+    add(
+        &mut symbols,
+        2,
+        "Tag",
+        &[("Note", text(""))],
+        &[("Cooldown.Jab", vec![]), ("State.Guard", vec![])],
+    );
+    add(
+        &mut symbols,
+        3,
+        "Effect",
+        &[
+            ("Policy", whole(0)),
+            ("Duration", seconds(0.0)),
+            ("Period", seconds(0.0)),
+            ("Grants", text("")),
+            ("Turns", whole(0)),
+        ],
+        &[
+            ("Punch", vec![]),
+            (
+                "Guard",
+                vec![
+                    ("Policy", whole(3)),
+                    ("Turns", whole(2)),
+                    ("Grants", text("State.Guard")),
+                ],
+            ),
+            (
+                "Bleed",
+                vec![
+                    ("Policy", whole(3)),
+                    ("Turns", whole(3)),
+                    ("Period", seconds(1.0)),
+                ],
+            ),
+        ],
+    );
+    let punch: Said = vec![
+        ("Effect", text("Punch")),
+        ("Attribute", text("Health")),
+        ("SourceAttribute", text("Attack")),
+        ("Coefficient", seconds(-1.0)),
+        ("Amount", seconds(-150.0)),
+    ];
+    let bleed: Said = vec![
+        ("Effect", text("Bleed")),
+        ("Attribute", text("Health")),
+        ("SourceAttribute", text("Attack")),
+        ("Coefficient", seconds(-0.5)),
+    ];
+    add(
+        &mut symbols,
+        4,
+        "Change",
+        &[
+            ("Effect", text("")),
+            ("Attribute", text("")),
+            ("Operation", whole(0)),
+            ("Amount", seconds(0.0)),
+            ("SourceAttribute", text("")),
+            ("Coefficient", seconds(1.0)),
+        ],
+        &[("a", punch), ("b", bleed)],
+    );
+    add(
+        &mut symbols,
+        5,
+        "Ability",
+        &[
+            ("Effect", text("")),
+            ("Target", whole(0)),
+            ("Cost", text("")),
+            ("CostAmount", seconds(0.0)),
+            ("Cooldown", seconds(0.0)),
+            ("CooldownTag", text("")),
+            ("Cue", text("")),
+            ("CooldownTurns", whole(0)),
+        ],
+        &[(
+            "Jab",
+            vec![
+                ("Effect", text("Punch")),
+                ("Target", whole(1)),
+                ("CooldownTurns", whole(2)),
+                ("CooldownTag", text("Cooldown.Jab")),
+            ],
+        )],
+    );
+    symbols
+}
+
+/// The duel with one field of one row of the table at `table` changed.
+fn said(table: usize, row: usize, field: &str, value: Literal) -> Symbols {
+    let mut symbols = duel();
+    let Some(Held::Table(held)) = symbols.contents.get_mut(table).map(|held| &mut held.what) else {
+        return symbols;
+    };
+    let Some(structure) = symbols.structures.iter().find(|of| of.id == held.of) else {
+        return symbols;
+    };
+    let port = structure.fields.iter().find(|port| *port.name == *field);
+    if let Some(port) = port
+        && let Some(row) = held.rows.get_mut(row)
+        && let Literal::Record { fields, .. } = &mut row.value
+    {
+        let mut kept: Vec<_> = fields
+            .iter()
+            .filter(|(at, _)| *at != port.id)
+            .cloned()
+            .collect();
+        kept.push((port.id, value));
+        *fields = kept.into();
+    }
+    symbols
+}
+
+/// The `gas_core` tests compile and run this file too.
+#[test]
+fn turns_and_source_attributes_are_written_to_the_byte() -> Result<(), Box<dyn std::error::Error>> {
+    assert_eq!(written(&duel())?, include_str!("golden/duel.rs"));
+    Ok(())
+}
+
+#[test]
+fn a_wrong_turn_or_source_attribute_says_why() {
+    let whole = Literal::Integer;
+    let (effects, changes, abilities) = (2, 3, 4);
+    for (symbols, why) in [
+        (said(effects, 0, "Policy", whole(4)), "3 (turns)"),
+        (
+            said(effects, 1, "Turns", whole(0)),
+            "needs Turns of 1 or more",
+        ),
+        (said(effects, 1, "Turns", whole(-1)), "zero or more"),
+        (
+            said(effects, 0, "Turns", whole(1)),
+            "only for a turn-based effect",
+        ),
+        (
+            said(effects, 1, "Duration", seconds(2.0)),
+            "not by Duration",
+        ),
+        (
+            said(changes, 0, "SourceAttribute", text("Nowhere")),
+            "source attribute",
+        ),
+        (
+            said(changes, 0, "Coefficient", seconds(0.0)),
+            "Coefficient other than 0",
+        ),
+        (said(abilities, 0, "Cooldown", seconds(1.0)), "not both"),
+        (said(abilities, 0, "CooldownTurns", whole(-2)), "in turns"),
+        (said(abilities, 0, "CooldownTag", text("")), "needs a tag"),
+    ] {
+        let got = compiler::content(&symbols);
+        assert!(matches!(got, Err(said) if said.contains(why)), "{why}");
+    }
+}
+
+#[test]
+fn the_browser_says_turns_and_source_attributes() {
+    let lines = compiler::browse(&duel());
+    for line in [
+        "Effect  Guard  ·  turn-based, 2 turns  ·  grants State.Guard",
+        "Effect  Bleed  ·  turn-based, 3 turns, ticks each turn",
+        "Change  Punch  ·  Health add -1 × source Attack + -150",
+        "Ability  Jab  ·  applies Punch to the target  ·  cooldown 2 turns",
+    ] {
+        assert!(lines.iter().any(|held| held == line), "{line}\n{lines:#?}");
+    }
+}

@@ -1,5 +1,6 @@
 //! The panels of a timeline and of a table through the messages they send.
 
+mod branches;
 mod chosen;
 mod trees;
 
@@ -199,5 +200,50 @@ fn a_dialogue_is_made_in_its_panel_and_each_gesture_is_one_step() -> Result<(), 
     assert_eq!(options.get(1).map(|offer| offer.then), Some(Then::Beat(1)));
     drop(studio.update(Message::Undo));
     assert_eq!(beats(&studio)?.len(), 3);
+    Ok(())
+}
+
+#[test]
+fn what_is_written_in_a_panel_is_applied_when_its_author_goes_on() -> Result<(), GraphError> {
+    use super::{QueryMsg, TalkMsg, TreeMsg};
+    use visual::semantic::{Beat, Part, QueryField, TreeField};
+    let mut studio = Studio::new()?;
+    studio.workspace.create()?;
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Dialogue))));
+    drop(studio.update(Message::Search(String::new())));
+    talk(&mut studio, TalkMsg::Add("say"));
+    talk(&mut studio, TalkMsg::Add("say"));
+    // Another field, then a button: neither waits for Enter.
+    talk(&mut studio, TalkMsg::Type(0, Part::Text, "First.".into()));
+    talk(&mut studio, TalkMsg::Type(1, Part::Text, "Second.".into()));
+    talk(&mut studio, TalkMsg::Add("say"));
+    let held = beats(&studio)?;
+    let said = |at: usize| match held.get(at) {
+        Some(Beat::Say { text, .. }) => Some(&**text),
+        _ => None,
+    };
+    assert_eq!((said(0), said(1)), (Some("First."), Some("Second.")));
+
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::StateTree))));
+    let tree = |studio: &mut Studio, message| {
+        drop(studio.update(Message::Content(Msg::Tree(message))));
+    };
+    tree(&mut studio, TreeMsg::Type(TreeField::Name, "Idle".into()));
+    tree(&mut studio, TreeMsg::AddState);
+    let named = studio.content().and_then(|held| held.state_tree());
+    let named = named.ok_or(GraphError::Unresolved)?;
+    assert_eq!(named.states.first().map(|state| &*state.name), Some("Idle"));
+
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Query))));
+    let radius = QueryField::Number(0);
+    let ask = |studio: &mut Studio, message| {
+        drop(studio.update(Message::Content(Msg::Query(message))));
+    };
+    ask(&mut studio, QueryMsg::Type(radius, "7".into()));
+    ask(&mut studio, QueryMsg::AddTest("distance"));
+    let asked = studio.content().and_then(|held| held.query());
+    let asked = asked.ok_or(GraphError::Unresolved)?;
+    let first = asked.generator.numbers().next();
+    assert_eq!(first.map(|(_, number)| number).as_deref(), Some("7"));
     Ok(())
 }

@@ -7,7 +7,7 @@ use crate::theme;
 use iced::widget::{container, row, text};
 use iced::{Element, Fill};
 
-const FOOT_HEIGHT: u32 = 28;
+pub(in crate::studio) const FOOT_HEIGHT: u32 = 28;
 
 impl Studio {
     pub(super) fn footer(&self) -> Element<'_, Message> {

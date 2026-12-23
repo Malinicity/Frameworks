@@ -89,13 +89,6 @@ impl Studio {
         )
     }
 
-    fn declaration_error(&self) -> Element<'_, Message> {
-        match self.declarations.error {
-            Some(error) => text(error).size(12).color(theme::colors().red).into(),
-            None => space::vertical().height(0).into(),
-        }
-    }
-
     fn common_actions(&self, id: SymbolId) -> Element<'_, Message> {
         row![
             action("Find references", Some(act(Act::References(id)))),
@@ -135,13 +128,9 @@ impl Studio {
                     .width(168),
                 ),
             };
-            return column![
-                field("Value", value),
-                self.action_choice(node),
-                self.declaration_error()
-            ]
-            .spacing(6)
-            .into();
+            return column![field("Value", value), self.action_choice(node)]
+                .spacing(6)
+                .into();
         }
         let instead = visual::authoring::replacements(node.kind());
         if !instead.is_empty() {

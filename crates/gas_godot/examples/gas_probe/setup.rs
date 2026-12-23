@@ -8,7 +8,7 @@ use gas_core::identity::AttributeId;
 use gas_core::library::Library;
 use gas_core::magnitudes::{Magnitude, Scalable};
 use gas_core::tags::{TagDeclarations, TagQuery, TagTable};
-use gas_core::world::{AbilityDefinition, Limits, World, WorldConfig};
+use gas_core::world::{AbilityDefinition, Cost, CostMode, Limits, World, WorldConfig};
 use gas_godot::{GodotRandom, scene_ability};
 use std::rc::Rc;
 
@@ -53,8 +53,19 @@ fn library() -> Option<Library> {
     let mut brief = EffectDefinition::new(DurationPolicy::Duration);
     brief.duration = 0.001;
     library.effect("Brief", brief).ok()?;
+    let mut stance = EffectDefinition::new(DurationPolicy::TurnBased);
+    stance.turns = 2;
+    library.effect("Stance", stance).ok()?;
     let dash = AbilityDefinition::new(scene_ability("res://dash.tscn"));
     library.ability("Dash", dash).ok()?;
+    let mut leap = AbilityDefinition::new(scene_ability("res://dash.tscn"));
+    leap.costs.push(Cost {
+        mode: CostMode::Absolute,
+        target: HEALTH,
+        reference: None,
+        amount: Scalable::flat(1000.0),
+    });
+    library.ability("Leap", leap).ok()?;
     Some(library)
 }
 

@@ -8,7 +8,7 @@ use visual::semantic::{Held, Part};
 
 #[derive(Clone, Debug)]
 pub enum Msg {
-    /// A beat of this kind at the end: `say`, `offer`, `ask` or `do`.
+    /// A beat of this kind at the end: `say`, `offer`, `ask`, `do` or `branch`.
     Add(&'static str),
     Remove(usize),
     Type(usize, Part, String),

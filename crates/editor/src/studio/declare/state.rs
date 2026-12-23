@@ -13,6 +13,9 @@ use visual::semantic::unqualified;
 #[derive(Default)]
 pub struct Declarations {
     selected: Option<SymbolId>,
+    /// Whether it was picked in the Explorer and nothing was pressed on the
+    /// canvas since, so that `Delete` is for it.
+    pub(in crate::studio) explored: bool,
     /// The variable being dragged onto the graph.
     pub(in crate::studio) carried: Option<SymbolId>,
     pub name: String,
@@ -48,6 +51,7 @@ impl Declarations {
     }
 
     pub fn select(&mut self, symbol: Option<SymbolId>) {
+        self.explored = false;
         if self.selected != symbol {
             self.selected = symbol;
             self.error = None;

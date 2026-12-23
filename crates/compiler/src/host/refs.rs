@@ -200,6 +200,7 @@ impl Sizes {
     fn beat(&self, beat: &Beat) -> Result<(), Lack> {
         match beat {
             Beat::Do { act, .. } => self.act(*act),
+            Beat::Branch { check, .. } => self.check(*check),
             Beat::Offer { options } => options
                 .iter()
                 .flat_map(|offer| [offer.shown, offer.usable])
@@ -229,6 +230,7 @@ impl Sizes {
     fn check(&self, check: Check) -> Result<(), Lack> {
         match check {
             Check::Always => Ok(()),
+            Check::Tag { key } => found(within(key, self.tags), Lack::Tag),
             Check::Item { key, .. } => found(within(key, self.items), Lack::Item),
             Check::Quest { key, .. } => found(within(key, self.quests), Lack::Quest),
             Check::Attribute { key, .. } => found(

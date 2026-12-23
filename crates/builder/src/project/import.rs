@@ -1,13 +1,16 @@
-//! Prepare the project before running it when its first import has not finished.
+//! Import the project before running it when it was never imported or a file
+//! Godot imports changed since.
 
+use super::files::project_files;
 use super::imported::{invalid_import, retry_invalid};
 use crate::paths;
 use crate::run::{Failure, capture, tail};
+use std::fs::{self, File};
 use std::io;
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// Long enough for a large project: its author can stop it before that.
 const PATIENCE: Duration = Duration::from_secs(30 * 60);
@@ -28,6 +31,30 @@ pub fn never_imported(root: &Path) -> bool {
             paths::read(&cache.join(READY), PROOF.len() as u64),
             Ok(Some(held)) if held == PROOF
         )
+}
+
+/// The source files Godot 4.8 imports, each keeping a `.import` record beside it.
+/// `.blend` is left out: it imports only where Blender is set up.
+const SOURCES: [&str; 23] = [
+    "png", "jpg", "jpeg", "webp", "svg", "bmp", "tga", "exr", "hdr", "wav", "ogg", "mp3", "ttf",
+    "otf", "woff", "woff2", "fnt", "font", "glb", "gltf", "fbx", "dae", "obj",
+];
+
+/// Whether the project in `root` has to be imported before its game runs: it
+/// never was, or a file Godot imports is new or changed since the last time.
+pub fn import_due(root: &Path, cancel: &AtomicBool) -> io::Result<bool> {
+    if never_imported(root) {
+        return Ok(true);
+    }
+    let since = fs::metadata(root.join(".godot").join(READY))?.modified()?;
+    for source in project_files(root, &SOURCES, cancel)? {
+        let mut record = source.clone().into_os_string();
+        record.push(".import");
+        if !Path::new(&record).try_exists()? || fs::metadata(&source)?.modified()? > since {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn stopped(cancel: &AtomicBool) -> io::Result<()> {
@@ -58,6 +85,7 @@ pub fn import(engine: &Path, root: &Path, cancel: &AtomicBool) -> io::Result<()>
         paths::replace(&ready, &cache, Some(&before), None)?;
     }
     let retried = retry_invalid(root, &cache, cancel)?;
+    let started = SystemTime::now();
     let asked = asked_twice(engine, root, cancel);
     let restored = retried.restore(&cache);
     asked?;
@@ -66,7 +94,12 @@ pub fn import(engine: &Path, root: &Path, cancel: &AtomicBool) -> io::Result<()>
     stopped(cancel)?;
     paths::ordinary(&cache.join("imported"), true)
         .map_err(|error| refused(&[": ", &error.to_string()].concat()))?;
-    paths::replace(&ready, &cache, None, Some(PROOF))
+    paths::replace(&ready, &cache, None, Some(PROOF))?;
+    // The record is dated when the import began: a file written while it ran is due.
+    File::options()
+        .write(true)
+        .open(&ready)?
+        .set_modified(started)
 }
 
 /// Godot can crash as it quits, with the import done: it is asked once more,

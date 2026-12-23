@@ -229,10 +229,7 @@ impl Studio {
         form: iced::widget::Column<'a, Message>,
         id: SymbolId,
     ) -> Element<'a, Message> {
-        form.push(self.declaration_error())
-            .push(self.common_actions(id))
-            .spacing(10)
-            .into()
+        form.push(self.common_actions(id)).spacing(10).into()
     }
 
     fn typed_form<'a>(

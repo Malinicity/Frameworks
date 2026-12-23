@@ -1,12 +1,14 @@
 use crate::studio::menu::Command;
+use crate::studio::resize::Edge;
 use crate::studio::view::{action, flat, icon_action, line};
 use crate::studio::{DOCK_SCROLL_ID, DockTab, GraphTab, Message, Studio};
 use crate::{icons::Icon, theme};
 use iced::widget::{column, container, row, scrollable, space, text};
 use iced::{Element, Fill};
 
-// Keep a screenful of overscan on either side of the 215 px dock viewport.
-const BUFFER: usize = 16;
+// The dock can be dragged tall: the rows after the first one in view, twice
+// this many, fill its viewport. As many are kept before it.
+const BUFFER: usize = 40;
 pub(super) fn visible_rows(count: usize, offset: u32, stride: u32) -> std::ops::Range<usize> {
     let first = ((offset / stride) as usize).min(count.saturating_sub(BUFFER));
     first.saturating_sub(BUFFER)..(first + 2 * BUFFER).min(count)
@@ -175,7 +177,8 @@ impl Studio {
             container(content).height(Fill).width(Fill),
         ])
         .width(Fill)
-        .height(
+        .height(self.sizes.of(
+            Edge::Bottom,
             if matches!(
                 self.dock,
                 DockTab::Dialogue | DockTab::StateTree | DockTab::Query
@@ -184,7 +187,7 @@ impl Studio {
             } else {
                 BOTTOM_HEIGHT
             },
-        )
+        ))
         .style(|_| theme::surface(theme::colors().dock))
         .into()
     }

@@ -16,7 +16,7 @@ pub use adopt::{
     AdoptError, AdoptionReport, Autoload, DeclaredVersion, Layer, Problem, ScriptLink, ScriptUse,
 };
 pub use files::{IGNORED, is_skipped, project_files};
-pub use import::{import, never_imported};
+pub use import::{import, import_due, never_imported};
 pub use imported::imported;
 pub use migrate::{Edit, Migration, Use, migration};
 pub use scenes::{Asset, Held, SceneNode, Scenes, is_scene};

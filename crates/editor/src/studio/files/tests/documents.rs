@@ -387,3 +387,24 @@ fn a_recovered_document_bound_to_its_file_can_be_reverted() -> Outcome {
     assert_eq!(editor.drafts(), 0);
     Ok(())
 }
+
+#[test]
+fn a_file_picked_twice_is_opened() -> Outcome {
+    let mut editor = Editor::new()?;
+    editor.save_as("Picked");
+    editor.settle();
+    editor.command(F::Open);
+    editor.settle();
+    let pick = |editor: &mut Editor| {
+        editor.act(Action::Choose(crate::studio::files::Entry {
+            folder: false,
+            name: String::from("Picked.fwdoc"),
+        }));
+        editor.settle();
+    };
+    pick(&mut editor);
+    assert!(matches!(editor.dialog(), Some(Dialog::Browse(_))));
+    pick(&mut editor);
+    assert!(editor.dialog().is_none());
+    Ok(())
+}

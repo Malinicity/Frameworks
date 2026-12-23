@@ -1,7 +1,9 @@
 //! What is written in a field of a panel and not applied yet. It is applied
 //! when its author goes on to something else, and Escape takes it back.
 
-use super::contents::{Msg as Content, RowMsg, RowPart, TimeMsg, TimePart};
+use super::contents::{
+    Msg as Content, QueryMsg, RowMsg, RowPart, TalkMsg, TimeMsg, TimePart, TreeMsg,
+};
 use super::declare::{Act, Change, ClassChange, Part};
 use super::files::Action;
 use super::given::Msg as Value;
@@ -10,6 +12,7 @@ use super::reference::Msg;
 use super::{Message, Studio, build, run};
 use iced::Task;
 use visual::graph::SymbolId;
+use visual::semantic::{Part as BeatPart, QueryField, TreeField, VariablePart};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Field {
@@ -27,6 +30,10 @@ pub enum Field {
     Start(SymbolId),
     Row(RowPart),
     Time(TimePart),
+    Beat(usize, BeatPart),
+    State(TreeField),
+    Variable(usize, VariablePart),
+    Query(QueryField),
 }
 
 impl Field {
@@ -67,6 +74,24 @@ impl Field {
             Message::Content(Content::Rows(RowMsg::Commit(part))) => (Self::Row(*part), true),
             Message::Content(Content::Time(TimeMsg::Type(part, _))) => (Self::Time(*part), false),
             Message::Content(Content::Time(TimeMsg::Commit(part))) => (Self::Time(*part), true),
+            Message::Content(Content::Talk(TalkMsg::Type(at, part, _))) => {
+                (Self::Beat(*at, *part), false)
+            }
+            Message::Content(Content::Talk(TalkMsg::Commit(at, part))) => {
+                (Self::Beat(*at, *part), true)
+            }
+            Message::Content(Content::Tree(TreeMsg::Type(part, _))) => (Self::State(*part), false),
+            Message::Content(Content::Tree(TreeMsg::Commit(part))) => (Self::State(*part), true),
+            Message::Content(Content::Tree(TreeMsg::TypeVariable(at, part, _))) => {
+                (Self::Variable(*at, *part), false)
+            }
+            Message::Content(Content::Tree(TreeMsg::CommitVariable(at, part))) => {
+                (Self::Variable(*at, *part), true)
+            }
+            Message::Content(Content::Query(QueryMsg::Type(part, _))) => {
+                (Self::Query(*part), false)
+            }
+            Message::Content(Content::Query(QueryMsg::Commit(part))) => (Self::Query(*part), true),
             _ => return None,
         })
     }
@@ -85,6 +110,12 @@ impl Field {
             Self::Start(id) => Message::Declare(Act::Class(ClassChange::Commit(id))),
             Self::Row(part) => Message::Content(Content::Rows(RowMsg::Commit(part))),
             Self::Time(part) => Message::Content(Content::Time(TimeMsg::Commit(part))),
+            Self::Beat(at, part) => Message::Content(Content::Talk(TalkMsg::Commit(at, part))),
+            Self::State(part) => Message::Content(Content::Tree(TreeMsg::Commit(part))),
+            Self::Variable(at, part) => {
+                Message::Content(Content::Tree(TreeMsg::CommitVariable(at, part)))
+            }
+            Self::Query(part) => Message::Content(Content::Query(QueryMsg::Commit(part))),
         }
     }
 }

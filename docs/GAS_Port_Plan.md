@@ -479,7 +479,7 @@ Byte format copied: schema version 4, 64 KiB per message, 1,024 text bytes, 64 b
 
 **Source:** `components/ability_system_component/ability_system_component`, `targeting/ability_system_locator`, `adapters/godot` publication adapters, `adapters/godot/abilities/ability_instancing_runtime`.
 
-**Interfaces:** `AbilitySystemComponent` with the original exports, methods and signals; `with_world<R>(run: impl FnOnce(&mut World) -> R) -> Result<R, WorldUnavailable>`; the world is lent to handlers while a signal is emitted by swapping it into the host against an empty stand-in (no core change, no unsafe); no `#[func]` takes `bind_mut`. A scene ability is a `Node` implementing the ability trait through `#[godot_dyn]`, instantiated from its `PackedScene` and added as a child; `_process` advances the entity and drains deferred work.
+**Interfaces:** `AbilitySystemComponent` with the original exports, methods and signals; `with_world<R>(run: impl FnOnce(&mut World) -> R) -> Result<R, WorldUnavailable>`; the world is lent to handlers while a signal is emitted by swapping it into the host against an empty stand-in (no core change, no unsafe); no `#[func]` takes `bind_mut`. A scene ability is a `Node` implementing the ability trait through `#[godot_dyn]`, instantiated from its `PackedScene` and added under the component's internal `Abilities` node; `_process` advances the entity and drains deferred work.
 
 **Tests** (headless, about 9): `node_signals_match_original_order`, `handler_reentering_applies_effect`, `handler_freeing_target_is_safe`, `exit_tree_disposes`, `avatar_rebinding_emits_change`, `scene_ability_is_instanced_per_policy`.
 

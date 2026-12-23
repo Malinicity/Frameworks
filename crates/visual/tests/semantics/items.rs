@@ -94,10 +94,26 @@ fn the_tables_of_gas_rules_come_with_their_structures_and_are_one_step() -> Outc
         })
         .collect();
     let want = [
-        ("Attribute", vec!["Base", "Meta"]),
+        (
+            "Attribute",
+            vec!["Base", "Meta", "Clamp", "Min", "Max", "MaxAttribute"],
+        ),
         ("Tag", vec!["Note"]),
-        ("Effect", vec!["Policy", "Duration", "Period", "Grants"]),
-        ("Change", vec!["Effect", "Attribute", "Operation", "Amount"]),
+        (
+            "Effect",
+            vec!["Policy", "Duration", "Turns", "Period", "Grants"],
+        ),
+        (
+            "Change",
+            vec![
+                "Effect",
+                "Attribute",
+                "Operation",
+                "Amount",
+                "SourceAttribute",
+                "Coefficient",
+            ],
+        ),
     ];
     assert_eq!(found, want);
     assert!(fixture.declare(&Refactor::CreateRules).is_err());
@@ -133,6 +149,7 @@ fn the_tables_of_game_rules_come_with_their_structures_and_are_one_step() -> Out
                 "Cost",
                 "CostAmount",
                 "Cooldown",
+                "CooldownTurns",
                 "CooldownTag",
                 "Cue",
             ],

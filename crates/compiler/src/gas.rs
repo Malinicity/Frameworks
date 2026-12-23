@@ -3,10 +3,12 @@
 //! attributes of one set (named like its table), `Tag` rows are tag names,
 //! `Effect` rows are effects and `Change` rows say what an effect does to an
 //! attribute. Abilities are not here: they are code, and name the effects.
+//! The attributes and their bounds are written by `attributes`.
 
+use crate::attributes::attribute_set;
 use crate::dialogue::words::upper;
 use crate::emit::quoted;
-use crate::rows::{decimal, float, named, table, text, whole, yes};
+use crate::rows::{decimal, float, has, named, table, text, whole};
 use visual::semantic::{Row, Structure, Symbols};
 
 struct Rows<'a> {
@@ -87,14 +89,25 @@ pub fn gas(symbols: &Symbols) -> Result<Option<String>, &'static str> {
     for name in &tag_names {
         out.push_str(&["    declarations.add(", &quoted(plain(name)?), ").ok()?;\n"].concat());
     }
+    if tag_names.is_empty() {
+        out.push_str("    let _ = declarations;\n");
+    }
     out.push_str("    Some(())\n}\n\n");
     if !empty(&changes) {
         out.push_str(CHANGE);
     }
+    if let Some((held, _)) = &changes
+        && held
+            .rows
+            .iter()
+            .any(|row| source_of(held.structure, row).is_ok_and(|name| !name.is_empty()))
+    {
+        out.push_str(SOURCED);
+    }
     out.push_str(DECLARE);
     let mut body = String::new();
     if let Some((held, set)) = &attributes {
-        body.push_str(&attribute_set(held, set)?);
+        body.push_str(&attribute_set(held.structure, held.rows, set)?);
     }
     let effect_names: Vec<&str> = effects
         .iter()
@@ -148,60 +161,132 @@ const CHANGE: &str = "fn change(attribute: gas_core::identity::AttributeId, oper
 }
 ";
 
-const DECLARE: &str = "pub fn declare(library: &mut gas_core::library::Library, table: &gas_core::tags::TagTable) -> Option<()> {
+/// A change read from an attribute of the source, taken when the effect is made:
+/// `coefficient * attribute + amount`.
+const SOURCED: &str = "fn sourced(attribute: gas_core::identity::AttributeId, operation: gas_core::attributes::ModifierOp, source: gas_core::identity::AttributeId, coefficient: f64, amount: f64) -> gas_core::effects::Modifier {
+    let magnitude = gas_core::magnitudes::Magnitude::AttributeBased(Box::new(gas_core::magnitudes::AttributeBased {
+        capture: gas_core::effects::CaptureDefinition {
+            actor: gas_core::effects::CaptureActor::Source,
+            attribute: gas_core::attributes::AttributeRef { set: None, attribute: source },
+            value: gas_core::effects::CaptureValue::Current,
+            policy: gas_core::effects::CapturePolicy::Snapshot,
+        },
+        calculation: gas_core::magnitudes::Calculation::Magnitude,
+        shape: gas_core::magnitudes::Shape {
+            coefficient: Some(gas_core::magnitudes::Scalable::flat(coefficient)),
+            pre_add: None,
+            post_add: Some(gas_core::magnitudes::Scalable::flat(amount)),
+        },
+        curve: None,
+        source_requirements: gas_core::tags::TagQuery::default(),
+        target_requirements: gas_core::tags::TagQuery::default(),
+    }));
+    gas_core::effects::Modifier { magnitude, ..change(attribute, operation, 0.0) }
+}
 ";
 
-fn attribute_set(held: &Rows<'_>, set: &str) -> Result<String, &'static str> {
-    let wrong = "An attribute has a base number and says whether it is meta.";
-    let mut out = String::new();
-    let mut declared = String::new();
-    for row in held.rows {
-        let id = upper(&row.name);
-        let base = decimal(float(held.structure, &row.value, "Base", wrong)?);
-        let meta = yes(held.structure, &row.value, "Meta", wrong)?;
-        out.push_str(
-            &[
-                "    library.attribute(",
-                &quoted(&row.name),
-                ", ",
-                &id,
-                ").ok()?;\n",
-            ]
-            .concat(),
-        );
-        declared.push_str(
-            &[
-                "            gas_core::attributes::AttributeDeclaration { id: ",
-                &id,
-                ", base: ",
-                &base,
-                ", meta: ",
-                if meta { "true" } else { "false" },
-                " },\n",
-            ]
-            .concat(),
-        );
+/// The source attribute a change reads; empty for a flat amount.
+fn source_of<'a>(structure: &'a Structure, row: &'a Row) -> Result<&'a str, &'static str> {
+    if !has(structure, "SourceAttribute") {
+        return Ok("");
     }
-    if held.rows.is_empty() {
-        return Ok(out);
-    }
-    out.push_str("    #[derive(Debug)]\n    struct Free;\n    impl gas_core::attributes::AttributeRules for Free {}\n");
-    out.push_str(
-        &[
-            "    let set = gas_core::attributes::SetDefinition {\n",
-            "        name: gas_core::attributes::SetId::new(1),\n",
-            "        attributes: vec![\n",
-            &declared,
-            "        ],\n",
-            "        rules: std::rc::Rc::new(Free),\n    };\n",
-            "    library.set(",
-            &quoted(plain(set)?),
-            ", set.into()).ok()?;\n",
-        ]
-        .concat(),
-    );
-    Ok(out)
+    text(
+        structure,
+        &row.value,
+        "SourceAttribute",
+        "SourceAttribute of a change is text.",
+    )
 }
+
+/// The turns of an effect: 1 or more for a turn-based one, none for the rest.
+fn turns_of(structure: &Structure, row: &Row, turn_based: bool) -> Result<u32, &'static str> {
+    let turns = if has(structure, "Turns") {
+        whole(
+            structure,
+            &row.value,
+            "Turns",
+            "Turns of an effect is a whole number.",
+        )?
+    } else {
+        0
+    };
+    let turns = u32::try_from(turns)
+        .map_err(|_| "Turns of an effect are a whole number of turns, zero or more.")?;
+    if turn_based && turns == 0 {
+        return Err("A turn-based effect (policy 3) needs Turns of 1 or more.");
+    }
+    if !turn_based && turns != 0 {
+        return Err("Turns are only for a turn-based effect (policy 3).");
+    }
+    Ok(turns)
+}
+
+/// The line that adds what one row of `Change` does.
+fn modifier(structure: &Structure, row: &Row, attributes: &[&str]) -> Result<String, &'static str> {
+    let wrong = "A field of a change has the wrong kind of value.";
+    let name = text(structure, &row.value, "Attribute", wrong)?;
+    known(
+        attributes,
+        name,
+        "A change names an attribute that is not in the table of attributes.",
+    )?;
+    let operation = match whole(structure, &row.value, "Operation", wrong)? {
+        0 => "Add",
+        1 => "Multiply",
+        2 => "Divide",
+        3 => "Override",
+        _ => {
+            return Err(
+                "Operation of a change is 0 (add), 1 (multiply), 2 (divide) or 3 (override).",
+            );
+        }
+    };
+    let amount = decimal(float(structure, &row.value, "Amount", wrong)?);
+    let operation = ["gas_core::attributes::ModifierOp::", operation].concat();
+    let source = source_of(structure, row)?;
+    if source.is_empty() {
+        return Ok([
+            "    effect.modifiers.push(change(",
+            &upper(name),
+            ", ",
+            &operation,
+            ", ",
+            &amount,
+            "));\n",
+        ]
+        .concat());
+    }
+    known(
+        attributes,
+        source,
+        "A change reads a source attribute that is not in the table of attributes.",
+    )?;
+    let coefficient = if has(structure, "Coefficient") {
+        float(structure, &row.value, "Coefficient", wrong)?
+    } else {
+        1.0
+    };
+    if coefficient == 0.0 {
+        return Err("A change with a SourceAttribute needs a Coefficient other than 0.");
+    }
+    Ok([
+        "    effect.modifiers.push(sourced(",
+        &upper(name),
+        ", ",
+        &operation,
+        ", ",
+        &upper(source),
+        ", ",
+        &decimal(coefficient),
+        ", ",
+        &amount,
+        "));\n",
+    ]
+    .concat())
+}
+
+const DECLARE: &str = "pub fn declare(library: &mut gas_core::library::Library, table: &gas_core::tags::TagTable) -> Option<()> {
+";
 
 fn effect(
     structure: &Structure,
@@ -215,8 +300,14 @@ fn effect(
         0 => "Instant",
         1 => "Duration",
         2 => "Infinite",
-        _ => return Err("Policy of an effect is 0 (instant), 1 (duration) or 2 (infinite)."),
+        3 => "TurnBased",
+        _ => {
+            return Err(
+                "Policy of an effect is 0 (instant), 1 (duration), 2 (infinite) or 3 (turns).",
+            );
+        }
     };
+    let turns = turns_of(structure, row, policy == "TurnBased")?;
     let mut out = String::new();
     for (field, line) in [("Duration", "duration"), ("Period", "period")] {
         let value = float(structure, &row.value, field, wrong)?;
@@ -224,45 +315,21 @@ fn effect(
             return Err("A time of an effect is zero or a number of seconds.");
         }
         if value > 0.0 {
+            if turns > 0 && field == "Duration" {
+                return Err("A turn-based effect is timed by Turns, not by Duration.");
+            }
             out.push_str(&["    effect.", line, " = ", &decimal(value), ";\n"].concat());
         }
+    }
+    if turns > 0 {
+        out.push_str(&["    effect.turns = ", &turns.to_string(), ";\n"].concat());
     }
     if let Some((held, _)) = changes {
         for change in held.rows {
             let owner = text(held.structure, &change.value, "Effect", wrong)?;
-            if owner != &*row.name {
-                continue;
+            if owner == &*row.name {
+                out.push_str(&modifier(held.structure, change, attributes)?);
             }
-            let name = text(held.structure, &change.value, "Attribute", wrong)?;
-            known(
-                attributes,
-                name,
-                "A change names an attribute that is not in the table of attributes.",
-            )?;
-            let operation = match whole(held.structure, &change.value, "Operation", wrong)? {
-                0 => "Add",
-                1 => "Multiply",
-                2 => "Divide",
-                3 => "Override",
-                _ => {
-                    return Err(
-                        "Operation of a change is 0 (add), 1 (multiply), 2 (divide) or 3 (override).",
-                    );
-                }
-            };
-            let amount = decimal(float(held.structure, &change.value, "Amount", wrong)?);
-            out.push_str(
-                &[
-                    "    effect.modifiers.push(change(",
-                    &upper(name),
-                    ", gas_core::attributes::ModifierOp::",
-                    operation,
-                    ", ",
-                    &amount,
-                    "));\n",
-                ]
-                .concat(),
-            );
         }
     }
     let grants = text(structure, &row.value, "Grants", wrong)?;

@@ -147,6 +147,7 @@ pub(crate) fn read(reader: &str, check: Check) -> String {
             &state.to_string(),
         ]
         .concat(),
+        Check::Tag { key } => [reader, ".has_tag(", &key.to_string(), ")"].concat(),
         Check::Attribute { key, at_least } => [
             reader,
             ".attribute(",

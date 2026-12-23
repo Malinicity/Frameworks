@@ -191,9 +191,14 @@ impl Command {
             Self::Undo => studio.workspace.can_undo().then_some(Message::Undo),
             Self::Redo => studio.workspace.can_redo().then_some(Message::Redo),
             Self::Duplicate => selected.then_some(Message::Duplicate),
-            Self::Delete => {
-                (selected || studio.selected_frame.is_some()).then_some(Message::Delete)
-            }
+            // What is selected on the canvas, else the declaration last picked.
+            Self::Delete => (selected || studio.selected_frame.is_some())
+                .then_some(Message::Delete)
+                .or_else(|| {
+                    let picked = studio.declarations.explored;
+                    let id = studio.declarations.selected().filter(|_| picked)?;
+                    Some(Message::Declare(Act::Delete(id)))
+                }),
             Self::Rename => (studio.selected().is_some() || studio.selected_frame.is_some())
                 .then_some(Message::BeginRename),
             Self::Validate => Some(Message::Validate),

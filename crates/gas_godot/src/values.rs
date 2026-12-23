@@ -52,9 +52,25 @@ impl GasNotice {
             Notice::ActivationFailed { .. } => "activation_failed",
             Notice::AbilityEnded { .. } => "ability_ended",
             Notice::ApplicationFinished(_) => "application_finished",
+            Notice::GameplayEvent(_) => "gameplay_event",
             _ => "other",
         };
         GString::from(kind)
+    }
+
+    /// The tag of the gameplay event the notice speaks of; empty when it speaks of none.
+    #[func]
+    pub fn event_tag(&self) -> StringName {
+        let Notice::GameplayEvent(event) = &self.notice else {
+            return StringName::default();
+        };
+        let tag = event.tag;
+        let mut said = StringName::default();
+        // The name stays empty when the world cannot be asked.
+        let _ = crate::host::with_world(|world| {
+            said = StringName::from(world.table().name(tag).map_or("", |name| name));
+        });
+        said
     }
 
     /// The grant a notice speaks of, when it speaks of one.

@@ -4,7 +4,7 @@
 //! trait of the core, not a program a runtime reads.
 
 use crate::emit::quoted;
-use crate::rows::{decimal, float, table, text, whole};
+use crate::rows::{decimal, float, has, table, text, whole};
 
 const WRONG: &str = "A field of an ability has the wrong kind of value.";
 
@@ -140,7 +140,31 @@ pub(crate) fn abilities(
         if cooldown < 0.0 {
             return Err("The cooldown of an ability is zero or a number of seconds.");
         }
-        if cooldown > 0.0 {
+        let turns = if has(structure, "CooldownTurns") {
+            whole(structure, &row.value, "CooldownTurns", WRONG)?
+        } else {
+            0
+        };
+        let turns = u32::try_from(turns).map_err(
+            |_| "The cooldown of an ability in turns is zero or a whole number of turns.",
+        )?;
+        if cooldown > 0.0 && turns > 0 {
+            return Err(
+                "An ability cools down in seconds (Cooldown) or in turns (CooldownTurns), not both.",
+            );
+        }
+        let lasts = if turns > 0 {
+            Some(["TurnBased);\n        cooldown.turns = ", &turns.to_string()].concat())
+        } else {
+            (cooldown > 0.0).then(|| {
+                [
+                    "Duration);\n        cooldown.duration = ",
+                    &decimal(cooldown),
+                ]
+                .concat()
+            })
+        };
+        if let Some(lasts) = lasts {
             let tag = text(structure, &row.value, "CooldownTag", WRONG)?;
             known(
                 tags,
@@ -148,8 +172,8 @@ pub(crate) fn abilities(
                 "The cooldown of an ability needs a tag that is in the table of tags.",
             )?;
             out.push_str(&[
-                "        let mut cooldown = gas_core::effects::EffectDefinition::new(gas_core::effects::DurationPolicy::Duration);\n        cooldown.duration = ",
-                &decimal(cooldown),
+                "        let mut cooldown = gas_core::effects::EffectDefinition::new(gas_core::effects::DurationPolicy::",
+                &lasts,
                 ";\n        cooldown.components = vec![gas_core::effects::Component::TargetTags(vec![table.find(",
                 &quoted(tag),
                 ")?])];\n        made.cooldown_effect = Some(std::rc::Rc::new(cooldown));\n",

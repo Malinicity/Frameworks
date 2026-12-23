@@ -89,7 +89,8 @@ impl App {
 
     pub fn subscription(&self) -> iced::Subscription<Message> {
         match self {
-            Self::Ready(_) => iced::Subscription::batch([
+            Self::Ready(studio) => iced::Subscription::batch([
+                studio.sizes.subscription(),
                 iced::event::listen_with(keys::unhandled),
                 iced::window::open_events()
                     .map(|id| Message::Access(crate::access::Signal::Opened(id))),

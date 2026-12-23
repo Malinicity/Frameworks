@@ -177,6 +177,33 @@ fn the_record_of_the_earlier_proof_is_dropped_and_the_import_redone() -> Outcome
     Ok(())
 }
 
+/// A file added or changed after the import is imported before the next Run.
+#[test]
+fn a_new_or_changed_source_is_due_for_import() -> Outcome {
+    let root = folder("import-due")?;
+    let cache = root.join(".godot");
+    fs::create_dir_all(cache.join("imported"))?;
+    let engine = engine(&root, &[COUNTED, "exit /b 0\r\n"].concat())?;
+    let due = |root: &Path| super::super::import_due(root, &AtomicBool::new(false));
+    assert!(due(&root)?);
+    super::super::import(&engine, &root, &AtomicBool::new(false))?;
+    assert!(!due(&root)?);
+    let picture = root.join("dot.png");
+    fs::write(&picture, "picture")?;
+    assert!(due(&root)?, "a picture without its record");
+    fs::write(root.join("dot.png.import"), "[remap]\n")?;
+    super::super::import(&engine, &root, &AtomicBool::new(false))?;
+    assert!(!due(&root)?);
+    let later =
+        fs::metadata(cache.join("frameworks-import-ready"))?.modified()? + Duration::from_secs(5);
+    fs::File::options()
+        .write(true)
+        .open(&picture)?
+        .set_modified(later)?;
+    assert!(due(&root)?, "a picture changed after the import");
+    Ok(())
+}
+
 #[cfg(windows)]
 #[test]
 fn an_import_stopped_before_it_starts_launches_nothing() -> Outcome {

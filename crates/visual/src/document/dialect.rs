@@ -3,7 +3,9 @@
 use super::names::wide;
 use super::{DocumentData, NamedGraph};
 use crate::graph::{DataType, Kind, Literal, Pin};
-use crate::semantic::{Act, Beat, ClassSort, Dispatch, Held, Purity, Receiver, Scope, Visibility};
+use crate::semantic::{
+    Act, Beat, Check, ClassSort, Dispatch, Held, Purity, Receiver, Scope, Visibility,
+};
 
 /// Newest schema this build reads. Schema 2 adds the graph identity counter,
 /// schema 3 adds declarations and typed literals, schema 4 adds nominal types,
@@ -14,9 +16,11 @@ use crate::semantic::{Act, Beat, ClassSort, Dispatch, Held, Purity, Receiver, Sc
 /// build runs, and schema 10 which members are not to be used any more, and
 /// schema 11 the dialogue act that trades two items in one exchange, and
 /// schema 12 state trees, and schema 13 what a state tree says beyond its first
-/// form, or the identities of a query that its places do not tell.
+/// form, or the identities of a query that its places do not tell, and schema 14
+/// the dialogue branch and the condition that holds a tag.
 /// Content is written in the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 13;
+pub const SCHEMA_VERSION: u32 = 14;
+pub(super) const BRANCH_SCHEMA: u32 = 14;
 pub(super) const WIDER_STATES_SCHEMA: u32 = 13;
 pub(super) const STATES_SCHEMA: u32 = 12;
 pub(super) const TRADE_SCHEMA: u32 = 11;
@@ -99,7 +103,9 @@ impl Dialect {
 impl DocumentData {
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if self.widens_states() {
+        if self.uses_branches() {
+            BRANCH_SCHEMA
+        } else if self.widens_states() {
             WIDER_STATES_SCHEMA
         } else if self.uses_states() {
             STATES_SCHEMA
@@ -227,8 +233,25 @@ impl DocumentData {
 
     /// Whether it holds what a document of this schema could not say.
     pub(super) fn outgrows(&self, schema: u32) -> bool {
-        (schema < WIDER_STATES_SCHEMA && self.widens_states())
+        (schema < BRANCH_SCHEMA && self.uses_branches())
+            || (schema < WIDER_STATES_SCHEMA && self.widens_states())
             || (schema < TRADE_SCHEMA && self.uses_trade())
+    }
+
+    /// Whether a dialogue branches, or asks whether a tag is held.
+    fn uses_branches(&self) -> bool {
+        let tag = |check| matches!(check, Check::Tag { .. });
+        let mut contents = self.symbols.contents.iter();
+        contents.any(|held| match &held.what {
+            Held::Dialogue(dialogue) => dialogue.beats.iter().any(|beat| match beat {
+                Beat::Branch { .. } => true,
+                Beat::Offer { options } => options
+                    .iter()
+                    .any(|offer| tag(offer.shown) || tag(offer.usable)),
+                _ => false,
+            }),
+            _ => false,
+        })
     }
 
     /// Whether a dialogue trades two items in one act.

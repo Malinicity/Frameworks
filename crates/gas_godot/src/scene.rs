@@ -1,6 +1,6 @@
 //! An ability that is a node of a scene: its class implements [`Ability`]
 //! under `#[godot_dyn]`, and each instance of the ability is one of that scene,
-//! a child of the component while the ability has it.
+//! under the component's `Abilities` node while the ability has it.
 
 use crate::component_of;
 use crate::report::report;
@@ -10,6 +10,11 @@ use godot::classes::{Node, PackedScene};
 use godot::obj::DynGd;
 use godot::prelude::*;
 use std::rc::Rc;
+
+/// The node of a component that its scene abilities stand under. The component
+/// is lent out while one of its functions runs, so a child added to it then
+/// cannot be told to it; a child of a child can be added at any time.
+pub(crate) const HOLDER: &str = "Abilities";
 
 struct SceneAbility {
     node: DynGd<Node, dyn Ability>,
@@ -24,13 +29,15 @@ impl SceneAbility {
         call(&*self.node.dyn_bind())
     }
 
-    /// Stand the node under the component of the owner, once it has one.
+    /// Stand the node with the abilities of the owner, once it has a component.
     fn seat(&self, cx: &AbilityCx<'_>) {
         if !self.node.is_instance_valid() || self.node.get_parent().is_some() {
             return;
         }
-        if let Some(mut component) = component_of(cx.entity()) {
-            component.add_child(&self.node.clone().into_gd());
+        let component = component_of(cx.entity());
+        let holder = component.and_then(|component| component.get_node_or_null(HOLDER));
+        if let Some(mut holder) = holder {
+            holder.add_child(&self.node.clone().into_gd());
         }
     }
 }

@@ -54,6 +54,8 @@ impl Studio {
     fn admits(&self, message: &Message) -> bool {
         match message {
             Message::Access(_)
+            // The window is measured on every screen.
+            | Message::Resize(_)
             | Message::Authoring(_)
             | Message::ResourceTools(_)
             | Message::Contrast

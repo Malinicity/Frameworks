@@ -1,5 +1,21 @@
 use super::{Message, Studio};
+use crate::studio::reference::Msg;
 use visual::graph::{GraphError, Position};
+
+#[test]
+fn opening_the_palette_searches_from_nothing() -> Result<(), GraphError> {
+    let mut studio = Studio::new()?;
+    drop(studio.update(Message::Reference(Msg::Find(String::from("body")))));
+    assert_eq!(studio.search, "body", "a filtered palette keeps its filter");
+    drop(studio.update(Message::FocusPalette));
+    assert_eq!(studio.search, "");
+    studio.search = String::from("body");
+    let at = Position::new(40, 30);
+    drop(studio.update(Message::AddHere(at)));
+    assert_eq!(studio.search, "", "Add Node of the graph menu opens it too");
+    assert_eq!(studio.add_position, Some(at));
+    Ok(())
+}
 
 mod popup {
     use super::*;

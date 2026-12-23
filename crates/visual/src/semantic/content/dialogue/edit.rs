@@ -5,7 +5,10 @@ use super::{Act, Beat, Check, Dialogue, MAX_ASKED, MAX_BEATS, MAX_OFFERS, MAX_WA
 use crate::graph::SymbolId;
 
 mod check;
+mod offer;
 mod trade;
+
+pub(in crate::semantic::content) use check::{Slot, change};
 
 /// A part of a beat that is edited by itself.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -23,7 +26,14 @@ pub enum Part {
     /// How many of it a trade hands over.
     GiveUnits,
     Millis,
+    /// Where a beat leads; for a branch, where it leads when its condition holds.
     Then,
+    /// The condition of a branch, the number it reads and what it compares with.
+    If,
+    IfKey,
+    IfValue,
+    /// Where a branch leads when its condition does not hold.
+    Else,
     /// A part of the answer at this place of an offer.
     Answer(u8, Answer),
 }
@@ -53,7 +63,12 @@ pub struct Field {
 pub const ACTS: [&str; 11] = [
     "send", "tag", "untag", "give", "take", "trade", "start", "happen", "cue", "ability", "count",
 ];
+/// What a state of a tree may also need; a tree asks tags under its own field.
 pub const CHECKS: [&str; 4] = ["always", "item", "quest", "attribute"];
+/// What an answer of a dialogue may ask.
+const ANSWER_CHECKS: [&str; 5] = ["always", "item", "quest", "attribute", "tag"];
+/// What a branch asks: always is no condition to branch on.
+const CONDITIONS: [&str; 4] = ["item", "quest", "attribute", "tag"];
 /// The states of a quest, in the order the quest log numbers them.
 pub const STATES: [&str; 6] = [
     "locked",
@@ -156,6 +171,17 @@ impl Beat {
                 .zip(options)
                 .flat_map(|(at, offer)| offer.fields(at))
                 .collect(),
+            Self::Branch {
+                check,
+                then,
+                otherwise,
+            } => {
+                let parts = [Part::If, Part::IfKey, Part::IfValue];
+                let mut fields = check.fields("If", parts, &CONDITIONS);
+                fields.push(field(Part::Then, "True", then.said()));
+                fields.push(field(Part::Else, "False", otherwise.said()));
+                fields
+            }
         }
     }
 
@@ -208,13 +234,20 @@ impl Beat {
                 let offer = options.get_mut(usize::from(at)).ok_or("No such answer")?;
                 return offer.set(part, text);
             }
+            (Self::Branch { check, .. }, Part::If) => *check = change(*check, Slot::Word, text)?,
+            (Self::Branch { check, .. }, Part::IfKey) => *check = change(*check, Slot::Key, text)?,
+            (Self::Branch { check, .. }, Part::IfValue) => {
+                *check = change(*check, Slot::Value, text)?;
+            }
+            (Self::Branch { otherwise, .. }, Part::Else) => *otherwise = Then::typed(text)?,
             (beat, Part::Then) => match beat {
                 Self::Say { then, .. }
                 | Self::Ask { then, .. }
                 | Self::Wait { then, .. }
                 | Self::Call { then, .. }
                 | Self::Event { then, .. }
-                | Self::Do { then, .. } => {
+                | Self::Do { then, .. }
+                | Self::Branch { then, .. } => {
                     *then = Then::typed(text)?;
                 }
                 Self::Offer { .. } => return Err("An offer leads on by its answers"),
@@ -263,82 +296,13 @@ impl Beat {
             | Self::Event { then, .. }
             | Self::Do { then, .. } => each(then),
             Self::Offer { options } => options.iter_mut().for_each(|offer| each(&mut offer.then)),
-        }
-    }
-}
-
-impl Offer {
-    fn fields(&self, at: u8) -> Vec<Field> {
-        let mut fields = vec![
-            field(Part::Answer(at, Answer::Text), "Text", &self.text),
-            field(
-                Part::Answer(at, Answer::Disabled),
-                "Text while it cannot be taken",
-                said(&self.disabled),
-            ),
-        ];
-        let parts = [
-            (
-                self.shown,
-                "Shown if",
-                [Answer::Shown, Answer::ShownKey, Answer::ShownValue],
-            ),
-            (
-                self.usable,
-                "Usable if",
-                [Answer::Usable, Answer::UsableKey, Answer::UsableValue],
-            ),
-        ];
-        for (check, label, [word, key, value]) in parts {
-            fields.push(choice(Part::Answer(at, word), label, check.word(), &CHECKS));
-            if check != Check::Always {
-                let (number, compared) = check.pair();
-                fields.push(field(Part::Answer(at, key), "Number", number));
-                fields.push(match check {
-                    Check::Quest { .. } => {
-                        let named = usize::try_from(compared)
-                            .ok()
-                            .and_then(|state| STATES.get(state))
-                            .copied();
-                        let now = match named {
-                            Some(name) => name.to_string(),
-                            None => compared.to_string(),
-                        };
-                        choice(Part::Answer(at, value), "State", &now, &STATES)
-                    }
-                    _ => field(Part::Answer(at, value), "At least", compared),
-                });
+            Self::Branch {
+                then, otherwise, ..
+            } => {
+                each(then);
+                each(otherwise);
             }
         }
-        fields.push(field(
-            Part::Answer(at, Answer::Then),
-            "Then",
-            self.then.said(),
-        ));
-        fields
-    }
-
-    fn set(&mut self, part: Answer, text: &str) -> Result<(), &'static str> {
-        match part {
-            Answer::Text => self.text = text.into(),
-            Answer::Disabled => {
-                self.disabled = Some(text).filter(|text| !text.is_empty()).map(Into::into);
-            }
-            Answer::Shown => self.shown = change(self.shown, Slot::Word, text)?,
-            Answer::ShownKey => self.shown = change(self.shown, Slot::Key, text)?,
-            Answer::ShownValue => {
-                self.shown = change(self.shown, Slot::Value, text)?;
-            }
-            Answer::Usable => self.usable = change(self.usable, Slot::Word, text)?,
-            Answer::UsableKey => {
-                self.usable = change(self.usable, Slot::Key, text)?;
-            }
-            Answer::UsableValue => {
-                self.usable = change(self.usable, Slot::Value, text)?;
-            }
-            Answer::Then => self.then = Then::typed(text)?,
-        }
-        Ok(())
     }
 }
 
@@ -374,6 +338,11 @@ impl Dialogue {
                 act: Act::StartQuest(0),
                 then: Then::End,
             },
+            "branch" => Beat::Branch {
+                check: Check::Tag { key: 0 },
+                then: Then::End,
+                otherwise: Then::End,
+            },
             "offer" => {
                 let mut beat = Beat::Offer {
                     options: Vec::new(),
@@ -383,8 +352,22 @@ impl Dialogue {
             }
             _ => return None,
         };
+        let added = self.beats.len();
+        // What is written in order is said in order: the beat that ended the
+        // conversation now leads to the new one. An offer and a branch name their
+        // ways out themselves.
+        if let Some(last) = self.beats.last_mut()
+            && !matches!(last, Beat::Offer { .. } | Beat::Branch { .. })
+            && let Ok(added) = u32::try_from(added)
+        {
+            last.goes_to(|then| {
+                if *then == Then::End {
+                    *then = Then::Beat(added);
+                }
+            });
+        }
         self.beats.push(beat);
-        Some(self.beats.len() - 1)
+        Some(added)
     }
 
     /// Take a beat away. What led to it now ends; the beats after it move up.
@@ -403,47 +386,4 @@ impl Dialogue {
             });
         }
     }
-}
-
-fn said(text: &Option<Box<str>>) -> &str {
-    match text {
-        Some(text) => text,
-        None => "",
-    }
-}
-
-#[derive(Clone, Copy)]
-pub(in crate::semantic::content) enum Slot {
-    Word,
-    Key,
-    Value,
-}
-
-pub(in crate::semantic::content) fn change(
-    check: Check,
-    slot: Slot,
-    text: &str,
-) -> Result<Check, &'static str> {
-    let (key, value) = check.pair();
-    let (word, key, value) = match slot {
-        // Attributes count from one, so none is the one a new condition starts at.
-        Slot::Word if text == "attribute" => (text, key.max(1), value),
-        Slot::Word => (text, key, value),
-        Slot::Key => (check.word(), whole(text)?, value),
-        Slot::Value => (check.word(), key, value_of(check, text)?),
-    };
-    if word == "attribute" && key == 0 {
-        return Err("Attributes count from 1");
-    }
-    Check::make(word, key, value).ok_or("Choose one of the conditions")
-}
-
-/// What a condition compares with: a quest state may be said by its name.
-fn value_of(check: Check, text: &str) -> Result<u32, &'static str> {
-    if matches!(check, Check::Quest { .. })
-        && let Some(at) = STATES.iter().position(|name| *name == text.trim())
-    {
-        return u32::try_from(at).map_err(|_| NUMBER);
-    }
-    whole(text)
 }

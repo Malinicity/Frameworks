@@ -155,7 +155,10 @@ impl Studio {
     pub(super) fn declare(&mut self, act: Act) -> Task<Message> {
         self.declarations.error = None;
         match act {
-            Act::Select(id) => self.inspect_symbol(id),
+            Act::Select(id) => {
+                self.inspect_symbol(id);
+                self.declarations.explored = true;
+            }
             Act::Create(kind) => return self.create_symbol(kind),
             Act::Name(value) => self.declarations.name = value,
             Act::CommitName => self.rename_symbol(),

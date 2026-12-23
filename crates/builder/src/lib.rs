@@ -44,7 +44,8 @@ pub use paths::{contained, identity as file_identity};
 pub use project::{
     AdoptError, AdoptionReport, Asset, Autoload, DeclaredVersion, Edit, Held, IGNORED, Layer,
     Migration, Preset, Problem, SceneNode, Scenes, ScriptLink, ScriptUse, Use, actions, import,
-    imported, is_scene, is_skipped, migration, never_imported, presets, project_files, summary,
+    import_due, imported, is_scene, is_skipped, migration, never_imported, presets, project_files,
+    summary,
 };
 pub use report::{Diagnostic, Level, Located, Place, Report};
 pub use resource_tools::{

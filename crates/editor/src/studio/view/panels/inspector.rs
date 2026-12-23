@@ -1,6 +1,7 @@
 use super::flow::shape;
 use super::listen::joined;
 use super::{property, section};
+use crate::studio::resize::Edge;
 use crate::studio::view::{flat, icon_action, line};
 use crate::studio::{Message, RightTab, Studio};
 use crate::{icons::Icon, theme};
@@ -331,14 +332,20 @@ impl Studio {
             .spacing(8)
             .into(),
         };
+        // Palette and Library keep the place of the line and say nothing in it.
+        let refusal = match self.right {
+            RightTab::Inspector => self.refusal_line(),
+            RightTab::Palette | RightTab::Library => container(column![]).into(),
+        };
         container(column![
             container(tabs).padding([3, 5]),
             line(),
+            refusal,
             scrollable(container(content).padding([8, 10]))
                 .id(crate::studio::SIDE_SCROLL_ID)
                 .height(Fill),
         ])
-        .width(RIGHT_WIDTH)
+        .width(self.sizes.of(Edge::Right, RIGHT_WIDTH))
         .height(Fill)
         .style(|_| theme::surface(theme::colors().panel))
         .into()

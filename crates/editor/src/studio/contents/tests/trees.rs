@@ -421,12 +421,16 @@ fn rules_and_tasks_move_in_the_panel_in_one_step_each() -> Result<(), GraphError
     let before = state(&studio, 0)?.clone();
 
     set(&mut studio, TreeField::Task(0), "Walk");
-    // Text typed about a place does not follow to what takes it.
+    // What is typed about a place is applied there before the place moves, as a
+    // step of its own, and does not follow to what takes it.
     let part = TreeField::Task(0);
     tree(&mut studio, TreeMsg::Type(part, String::from("Run")));
-    let walked = state(&studio, 0)?.clone();
     tree(&mut studio, TreeMsg::ShiftTask(0, false));
     assert_eq!(studio.contents.tree.typed, None);
+    drop(studio.update(Message::Undo));
+    let walked = state(&studio, 0)?.clone();
+    assert_eq!(walked.shown(part), "Run");
+    drop(studio.update(Message::Redo));
     let moved = state(&studio, 0)?;
     assert_eq!(moved.tasks.first(), walked.tasks.get(1));
     assert_eq!(moved.task_ids.first(), walked.task_ids.get(1));

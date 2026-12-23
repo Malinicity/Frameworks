@@ -394,7 +394,18 @@ impl Builder<'_, '_> {
             | (Operation::First | Operation::Last, DataType::List(of)) => of.ty(),
             _ => return Ok(None),
         };
-        let value = constant(&self.doc, &Literal::default_of(held))?;
-        Ok(Some(value))
+        // An object or a case has no default to make up, so a miss hands out
+        // no object, or the first case.
+        let value = match held {
+            DataType::Object(class) => Literal::Null(class),
+            DataType::Enum(of) => {
+                let declared = self.doc.symbols().enumeration(of);
+                let first = declared.and_then(|declared| declared.cases.first());
+                let first = first.ok_or(Refusal::internal("an enumeration without cases"))?;
+                Literal::Case { of, case: first.id }
+            }
+            _ => Literal::default_of(held),
+        };
+        constant(&self.doc, &value).map(Some)
     }
 }

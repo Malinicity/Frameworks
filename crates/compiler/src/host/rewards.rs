@@ -6,13 +6,12 @@ use crate::emit::quoted;
 
 pub(super) fn rewards(held: &Tables<'_>) -> Result<String, &'static str> {
     let item_names: Vec<&str> = held.items.rows.iter().map(|row| &*row.name).collect();
-    let mut out = String::from("    let mut rewards = quest_core::reward::Rewards::new();\n");
-    let Some(rewards) = &held.rewards else {
-        return Ok(out);
+    let Some(rewards) = held.rewards.as_ref().filter(|held| !held.rows.is_empty()) else {
+        return Ok(String::from(
+            "    let rewards = quest_core::reward::Rewards::new();\n",
+        ));
     };
-    if rewards.rows.is_empty() {
-        return Ok(out);
-    }
+    let mut out = String::from("    let mut rewards = quest_core::reward::Rewards::new();\n");
     out.push_str(
         "    let stock = inventory_core::Inventory::new(std::rc::Rc::clone(&catalog), rules)?;\n",
     );

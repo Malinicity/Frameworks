@@ -2,7 +2,7 @@ use super::WireAct;
 use super::build::Timed;
 use super::files::{Action, Dialog};
 use super::reference::Msg::{Seek, Taken};
-use super::{MenuKey, Message, RightTab, Studio, keys};
+use super::{MenuKey, Message, Studio, keys};
 use crate::graph::CameraRequest;
 use held::leaves_the_build_alone;
 use iced::{Task, widget::operation};
@@ -64,6 +64,7 @@ impl Studio {
         // dismisses nothing and is not held back by a pending decision.
         let message = match message {
             Message::Access(signal) => return self.assist(signal),
+            Message::Resize(msg) => return self.resize(msg),
             // What the engine answers is not lost to a decision it did not ask.
             Message::Reference(answer @ Taken(..)) => return self.reference(answer),
             Message::Authoring(msg) => return self.authoring_message(msg),
@@ -170,7 +171,10 @@ impl Studio {
                     return self.update(message);
                 }
             }
-            Message::FocusCanvas => return operation::focus(crate::graph::CANVAS_ID),
+            Message::FocusCanvas => {
+                self.declarations.explored = false;
+                return operation::focus(crate::graph::CANVAS_ID);
+            }
             Message::Outside(command) => return super::selection::outside(command),
             Message::FocusStep(reverse) => {
                 if self.files.step_focus(reverse) {
@@ -182,12 +186,7 @@ impl Studio {
                 self.explorer = true;
                 return operation::focus(keys::SEARCH_ID);
             }
-            Message::FocusPalette => {
-                self.inspector = true;
-                self.right = RightTab::Palette;
-                self.add_position = None;
-                return operation::focus(keys::PALETTE_ID);
-            }
+            Message::FocusPalette => return self.open_palette(None),
             Message::BeginRename => return self.begin_rename(),
             Message::CycleTab(reverse) => {
                 let next = self.workspace.next_open(reverse);
@@ -240,15 +239,13 @@ impl Studio {
             Message::Copy => self.copy_selection(false),
             Message::Cut => self.copy_selection(true),
             Message::Paste(position) => self.paste(position),
-            Message::AddHere(position) => {
-                self.add_position = Some(position);
-                self.right = RightTab::Palette;
-                self.inspector = true;
-            }
+            // Add Node of the graph's menu: what is picked goes where it was opened.
+            Message::AddHere(position) => return self.open_palette(Some(position)),
             Message::GraphMenu(tab) => {
                 self.graph_menu = if self.graph_menu == tab { None } else { tab };
             }
             Message::Access(_)
+            | Message::Resize(_)
             | Message::Authoring(_)
             | Message::Assets(_)
             | Message::ResourceTools(_)
@@ -420,6 +417,7 @@ impl Studio {
             Message::Explorer => self.explorer = !self.explorer,
             Message::ResetWorkspace => {
                 (self.explorer, self.inspector, self.diagnostics) = (true, true, true);
+                self.sizes.reset();
             }
             Message::Diagnostics => self.diagnostics = !self.diagnostics,
             Message::Build(message) => return self.build_message(message),

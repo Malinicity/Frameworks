@@ -40,6 +40,14 @@ impl Writer {
                     self.word("wait ").number(millis);
                     self.then(*then).line();
                 }
+                Beat::Branch {
+                    check,
+                    then,
+                    otherwise,
+                } => {
+                    self.word("branch ").check(*check);
+                    self.then(*then).then(*otherwise).line();
+                }
                 Beat::Do { act, then } => {
                     self.word("do ").act(*act);
                     self.then(*then).line();

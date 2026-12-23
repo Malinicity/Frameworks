@@ -23,6 +23,7 @@ use explorer::document_row;
 use crate::access::button;
 use crate::storage::preferences::Favorite;
 use crate::studio::files::{Action, FileCommand, GraphCommand};
+use crate::studio::resize::Edge;
 use crate::studio::symbols::Group;
 use crate::studio::{Message, RightTab, Studio};
 use crate::{icons::Icon, theme};
@@ -41,11 +42,14 @@ pub(in crate::studio) fn contains_ascii(text: &str, query: &str) -> bool {
 }
 
 /// What is called in more than one way, with what is typed to find it.
-const SPOKEN: [&[&str]; 5] = [
+const SPOKEN: [&[&str]; 8] = [
     &["×", "*", "multiply", "times"],
     &["÷", "/", "divide"],
     &["−", "-", "subtract", "minus"],
     &["+", "add", "plus"],
+    &["≤", "<="],
+    &["≥", ">="],
+    &["≠", "!=", "<>"],
     &["This ", "self"],
 ];
 
@@ -302,9 +306,22 @@ impl Studio {
             )
             .padding(6),
         ])
-        .width(LEFT_WIDTH)
+        .width(self.sizes.of(Edge::Left, LEFT_WIDTH))
         .height(Fill)
         .style(|_| theme::surface(theme::colors().panel))
         .into()
+    }
+}
+
+impl Studio {
+    /// Why the last change of a panel was not taken, under its tools, where it
+    /// is seen however long the panel is. It keeps its place with nothing to
+    /// say, so what follows it does not lose where it was scrolled to.
+    fn refusal_line(&self) -> Element<'_, Message> {
+        let why = self.declarations.error.map(|why| {
+            let why = text(why).size(11).color(theme::colors().red);
+            Element::from(why)
+        });
+        container(column(why)).padding([0, 10]).into()
     }
 }

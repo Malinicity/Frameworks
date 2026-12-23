@@ -4,6 +4,7 @@ mod absence;
 mod adoption;
 mod analysis;
 mod assignment;
+mod branch;
 mod classes;
 mod clipboard;
 mod collections;

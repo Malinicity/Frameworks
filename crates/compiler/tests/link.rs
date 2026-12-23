@@ -298,6 +298,33 @@ fn rules_without_content_install_the_world_alone() -> Outcome {
     Ok(())
 }
 
+/// Tables of kits and rewards without rows leave nothing to change, so what is
+/// written declares nothing as changeable.
+#[test]
+fn empty_kits_and_rewards_are_written_without_mutation() -> Outcome {
+    let mut data = document(1)?;
+    let emptied: Vec<_> = data
+        .symbols
+        .structures
+        .iter()
+        .filter(|held| ["Kit", "Reward"].contains(&&*held.name))
+        .map(|held| held.id)
+        .collect();
+    for held in &mut data.symbols.contents {
+        if let visual::semantic::Held::Table(table) = &mut held.what
+            && emptied.contains(&table.of)
+        {
+            table.rows.clear();
+        }
+    }
+    let authoring = restore(&data)?;
+    let generated = compile(&Input::capture(&authoring, |_| None)?)?;
+    let text = content_of(&generated).ok_or("no content")?;
+    assert!(text.contains("    let kits = "));
+    assert!(text.contains("    let rewards = "));
+    Ok(())
+}
+
 /// Rows that declare something of the game are never left out of it in silence: without
 /// the tables they stand on, the build refuses them.
 #[test]

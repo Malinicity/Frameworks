@@ -180,7 +180,7 @@ fn done(act: Act, local: Option<&[bool]>) -> Result<String, &'static str> {
         .ok()
         .and_then(|raw| raw.checked_sub(100))
         .filter(|row| local.get(*row) == Some(&true))
-        .ok_or("A state happens an event that is not an event of the document without a tag.")?;
+        .ok_or("A state can make an event happen only if its row has no tag; send the tag of one that has it.")?;
     Ok([
         "super::LOCAL_EVENT_",
         &row.to_string(),

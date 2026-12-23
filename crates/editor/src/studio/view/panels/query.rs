@@ -58,11 +58,9 @@ impl Studio {
                 .size(11)
                 .color(theme::colors().muted),
         );
-        if let Some(why) = self.declarations.error {
-            fields = fields.push(text(why).size(11).color(theme::colors().red));
-        }
         column![
             toolbar.padding([4, 10]),
+            self.refusal_line(),
             scrollable(fields).height(Fill).width(Fill),
         ]
         .into()

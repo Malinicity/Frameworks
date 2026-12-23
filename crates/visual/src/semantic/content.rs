@@ -90,7 +90,7 @@ pub enum ContentError {
     Beat,
     /// A beat that offers answers offers at least one and at most sixteen.
     Offers,
-    /// A run of actions that leads back to itself would never give control back.
+    /// Actions and branches that lead back to themselves would never give control back.
     ActionCycle,
     /// A run of actions queues more than the game takes at once.
     ActionLimit,
@@ -105,6 +105,8 @@ pub enum ContentError {
     StateTasks,
     StateRule,
     StateTag,
+    /// A state asks a tag as a condition instead of under the tags it requires.
+    StateAsks,
     StateVariable,
     StateRuns,
     StateId,
@@ -136,7 +138,7 @@ impl ContentError {
             }
             Self::Offers => "A beat offers between one and sixteen answers.",
             Self::ActionCycle => {
-                "A run of actions cannot lead back to itself without a line, an answer or a wait."
+                "Actions and branches cannot lead back to themselves without a line, an answer or a wait."
             }
             Self::ActionLimit => "Actions that follow each other without a stop are at most 64.",
             Self::TradeAlone => {
@@ -153,6 +155,7 @@ impl ContentError {
             Self::StateRule => {
                 "A state holds at most 16 rules, each to a state, after zero or more seconds or on a named event."
             }
+            Self::StateAsks => "A state asks tags under Requires, not as a condition.",
             Self::StateTag => {
                 "A tag is words that start with a capital, joined by dots, such as State.Stunned."
             }

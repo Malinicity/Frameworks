@@ -1,10 +1,10 @@
 //! What a document declares for the game, as one line each: the rows of the
 //! attribute, tag, effect and change tables, for a browser to show.
 
-use crate::rows::{float, table, text, whole};
+use crate::rows::{float, has, table, text, whole};
 use visual::semantic::Symbols;
 
-const POLICIES: [&str; 3] = ["instant", "duration", "infinite"];
+const POLICIES: [&str; 4] = ["instant", "duration", "infinite", "turn-based"];
 const OPERATIONS: [&str; 4] = ["add", "multiply", "divide", "override"];
 
 /// A number the way a person writes it: `100`, not `100.0`.
@@ -42,10 +42,16 @@ pub fn browse(symbols: &Symbols) -> Vec<String> {
         let mut line = ["Effect  ", &row.name, "  ·  ", policy].concat();
         let duration = float(structure, &row.value, "Duration", "").ok()?;
         let period = float(structure, &row.value, "Period", "").ok()?;
-        if duration > 0.0 {
+        let turn_based = *policy == "turn-based";
+        if turn_based && has(structure, "Turns") {
+            let turns = whole(structure, &row.value, "Turns", "").ok()?;
+            line.push_str(&[", ", &turns.to_string(), " turns"].concat());
+        } else if duration > 0.0 {
             line.push_str(&[" ", &shown(duration), " s"].concat());
         }
-        if period > 0.0 {
+        if period > 0.0 && turn_based {
+            line.push_str(", ticks each turn");
+        } else if period > 0.0 {
             line.push_str(&[", every ", &shown(period), " s"].concat());
         }
         let grants = text(structure, &row.value, "Grants", "").ok()?;
@@ -60,19 +66,22 @@ pub fn browse(symbols: &Symbols) -> Vec<String> {
         let operation = whole(structure, &row.value, "Operation", "").ok()?;
         let operation = OPERATIONS.get(usize::try_from(operation).ok()?)?;
         let amount = float(structure, &row.value, "Amount", "").ok()?;
-        Some(
-            [
-                "Change  ",
-                effect,
-                "  ·  ",
-                attribute,
-                " ",
-                operation,
-                " ",
-                &shown(amount),
-            ]
-            .concat(),
-        )
+        let mut line = ["Change  ", effect, "  ·  ", attribute, " ", operation, " "].concat();
+        let source = if has(structure, "SourceAttribute") {
+            text(structure, &row.value, "SourceAttribute", "").ok()?
+        } else {
+            ""
+        };
+        if !source.is_empty() {
+            let coefficient = if has(structure, "Coefficient") {
+                float(structure, &row.value, "Coefficient", "").ok()?
+            } else {
+                1.0
+            };
+            line.push_str(&[&shown(coefficient), " × source ", source, " + "].concat());
+        }
+        line.push_str(&shown(amount));
+        Some(line)
     }));
     out.extend(lines(symbols, "Ability", |structure, row| {
         let effect = text(structure, &row.value, "Effect", "").ok()?;
@@ -91,6 +100,12 @@ pub fn browse(symbols: &Symbols) -> Vec<String> {
         let cooldown = float(structure, &row.value, "Cooldown", "").ok()?;
         if cooldown > 0.0 {
             line.push_str(&["  ·  cooldown ", &shown(cooldown), " s"].concat());
+        }
+        if has(structure, "CooldownTurns") {
+            let turns = whole(structure, &row.value, "CooldownTurns", "").ok()?;
+            if turns > 0 {
+                line.push_str(&["  ·  cooldown ", &turns.to_string(), " turns"].concat());
+            }
         }
         Some(line)
     }));

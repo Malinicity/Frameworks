@@ -133,6 +133,34 @@ fn a_dialogue_that_cannot_be_run_is_refused_and_changes_nothing() -> Outcome {
 }
 
 #[test]
+fn a_new_beat_is_led_into_by_the_one_that_ended() {
+    let mut held = Dialogue { beats: Vec::new() };
+    assert_eq!(held.add("say"), Some(0));
+    assert_eq!(held.add("say"), Some(1));
+    assert_eq!(held.add("offer"), Some(2));
+    assert!(matches!(
+        held.beats.first(),
+        Some(Beat::Say {
+            then: Then::Beat(1),
+            ..
+        })
+    ));
+    assert!(matches!(
+        held.beats.get(1),
+        Some(Beat::Say {
+            then: Then::Beat(2),
+            ..
+        })
+    ));
+    // An offer names its ways out: what follows it in the list is not one of them.
+    assert_eq!(held.add("say"), Some(3));
+    let Some(Beat::Offer { options }) = held.beats.get(2) else {
+        return;
+    };
+    assert_eq!(options.first().map(|offer| offer.then), Some(Then::End));
+}
+
+#[test]
 fn removing_a_beat_sends_what_led_to_it_to_the_end_and_renumbers_the_rest() -> Outcome {
     let mut held = smith();
     held.remove(2);

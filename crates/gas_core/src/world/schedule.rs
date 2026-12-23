@@ -262,13 +262,14 @@ impl World {
         }
     }
 
-    /// Spend turns. Frames do not spend them.
-    pub fn advance_turns(&mut self, entity: EntityId, turns: u32) {
+    /// Spend turns. Frames do not spend them. False when the step was refused:
+    /// no turns, an entity that is gone, or a call from inside another advance.
+    pub fn advance_turns(&mut self, entity: EntityId, turns: u32) -> bool {
         let Some(held) = self.entity_mut(entity) else {
-            return;
+            return false;
         };
         if turns == 0 || held.schedule.advancing || held.cleaning {
-            return;
+            return false;
         }
         held.schedule.advancing = true;
         let epoch = held.epoch;
@@ -287,6 +288,7 @@ impl World {
         if let Some(held) = self.entity_mut(entity) {
             held.schedule.advancing = false;
         }
+        true
     }
 
     fn turn_tick(&mut self, entity: EntityId, handle: EffectHandle, at_start: bool) {

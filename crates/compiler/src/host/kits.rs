@@ -6,10 +6,12 @@ use crate::emit::quoted;
 
 pub(super) fn kits(held: &Tables<'_>) -> Result<String, &'static str> {
     let item_names: Vec<&str> = held.items.rows.iter().map(|row| &*row.name).collect();
-    let mut out = String::from("    let mut kits = inventory_core::equipment::Kits::new();\n");
-    let Some(kits) = &held.kits else {
-        return Ok(out);
+    let Some(kits) = held.kits.as_ref().filter(|kits| !kits.rows.is_empty()) else {
+        return Ok(String::from(
+            "    let kits = inventory_core::equipment::Kits::new();\n",
+        ));
     };
+    let mut out = String::from("    let mut kits = inventory_core::equipment::Kits::new();\n");
     for at in 0..kits.rows.len() {
         let item = field(kits, at, "Item")?;
         known(

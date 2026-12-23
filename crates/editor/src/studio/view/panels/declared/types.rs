@@ -64,9 +64,21 @@ pub(super) fn options(symbols: &Symbols, current: DataType) -> Vec<TypeOption> {
             DataType::Map(Key::Integer, of),
         ]
     });
+    // A map can be keyed by whatever a set holds. The keys beyond text and
+    // integer are offered for the selected map, so that the list does not grow
+    // by each of them for every value.
+    let selected = match current {
+        DataType::Map(_, of) => Some(of),
+        _ => None,
+    };
+    let rekeyed = selected.into_iter().flat_map(|of| {
+        let keys = single.iter().filter_map(|ty| Key::of(*ty));
+        keys.map(move |key| DataType::Map(key, of))
+    });
     let used = symbols.each_default().map(Literal::data_type);
-    for ty in used.chain([current]).chain(around) {
-        if ty.nests() && !all.contains(&ty) {
+    for ty in used.chain([current]).chain(around).chain(rekeyed) {
+        let beyond = ty.nests() || matches!(ty, DataType::Map(..));
+        if beyond && !all.contains(&ty) {
             all.push(ty);
         }
     }
@@ -99,7 +111,7 @@ pub(super) const fn hint(ty: DataType) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{DataType, Element, Key, Literal, options};
+    use super::{Builtin, DataType, Element, Key, Literal, options};
     use std::error::Error;
     use visual::graph::SymbolId;
     use visual::semantic::{
@@ -126,6 +138,17 @@ mod tests {
         assert!(types.contains(&DataType::Map(Key::Text, of)));
         assert!(types.contains(&DataType::Map(Key::Integer, of)));
         Ok(())
+    }
+
+    #[test]
+    fn a_selected_map_is_offered_every_key() {
+        let map = DataType::Map(Key::Text, Element::Text);
+        let types = offered(&Symbols::default(), map);
+        let cell = DataType::Map(Key::Builtin(Builtin::Vector2i), Element::Text);
+        assert!(types.contains(&cell));
+        assert!(types.contains(&DataType::Map(Key::Boolean, Element::Text)));
+        assert_eq!(types.iter().filter(|ty| **ty == map).count(), 1);
+        assert!(offered(&Symbols::default(), cell).contains(&map));
     }
 
     #[test]

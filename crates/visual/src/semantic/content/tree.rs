@@ -334,6 +334,9 @@ impl TreeState {
         if !(requires && tags) {
             return Err(ContentError::StateTag);
         }
+        if matches!(self.asks, Check::Tag { .. }) {
+            return Err(ContentError::StateAsks);
+        }
         let task = |task: &TreeTask| match task {
             TreeTask::Wait(seconds) => seconds.get() >= 0.0,
             TreeTask::Game(name) => is_word(name),

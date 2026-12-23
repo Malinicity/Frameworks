@@ -136,14 +136,11 @@ impl Studio {
             Some(state) => self.state_fields(tree, state),
             None => muted("Choose a state."),
         };
-        column![
-            toolbar,
-            row![
-                scrollable(outline).height(Fill).width(OUTLINE),
-                scrollable(fields).height(Fill).width(Fill),
-            ]
-        ]
-        .into()
+        let body = row![
+            scrollable(outline).height(Fill).width(OUTLINE),
+            scrollable(fields).height(Fill).width(Fill),
+        ];
+        column![toolbar, self.refusal_line(), body].into()
     }
 
     /// The declarations of one kind, to choose the one a task runs.
@@ -237,9 +234,6 @@ impl Studio {
         }
         fields = fields.push(action("+  Rule", Some(say(TreeMsg::AddRule))));
         fields = fields.push(self.tree_variables(tree));
-        if let Some(why) = self.declarations.error {
-            fields = fields.push(text(why).size(11).color(theme::colors().red));
-        }
         fields.into()
     }
 

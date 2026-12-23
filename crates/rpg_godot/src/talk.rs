@@ -11,13 +11,14 @@ use crate::bag::ItemBag;
 use crate::content::{Content, content, current, fail, whole};
 use crate::journal::QuestJournal;
 use dialogue_core::bridge::Reads;
-use dialogue_core::{Action, DialogueId, Flow, Input, Memory, Prompt, Segment, Session};
+use dialogue_core::{Action, DialogueId, Flow, Input, Memory, Prompt, Session};
 use gas_godot::{AbilitySystemComponent, find_for_node, with_world};
 use godot::classes::{INode, Node};
 use godot::prelude::*;
 use std::rc::Rc;
 
 mod actions;
+mod cues;
 mod memory;
 mod text;
 
@@ -363,32 +364,6 @@ impl DialogueRunner {
             Some(Prompt::Line { text, .. }) => self.text_of(text),
             _ => GString::new(),
         }
-    }
-
-    /// What the line on screen asks of its presentation, in order: each pause, speed, effect or
-    /// glossary mark as `{at, kind, value}`, where `at` counts the characters of `current_line`
-    /// before it. Empty when the line has none or no line is shown.
-    #[func]
-    pub fn line_cues(&self) -> Array<VarDictionary> {
-        let mut found = Array::new();
-        let Some(Prompt::Line { text, .. }) = self.current_prompt() else {
-            return found;
-        };
-        self.walk(text, |at, mark| {
-            let (kind, value) = match mark {
-                Segment::Pause(seconds) => ("pause", f64::from(*seconds)),
-                Segment::Speed(rate) => ("speed", f64::from(*rate)),
-                Segment::Effect(number) => ("effect", f64::from(*number)),
-                Segment::Glossary(number) => ("glossary", f64::from(*number)),
-                _ => return,
-            };
-            let mut mark = VarDictionary::new();
-            mark.set("at", whole(at));
-            mark.set("kind", kind);
-            mark.set("value", value);
-            found.push(&mark);
-        });
-        found
     }
 
     /// How many options a player sees now.

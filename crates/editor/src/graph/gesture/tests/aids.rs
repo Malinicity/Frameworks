@@ -111,6 +111,27 @@ fn a_letter_held_while_the_canvas_is_clicked_makes_its_node() -> Result<(), Grap
 }
 
 #[test]
+fn a_paste_by_key_lands_under_the_pointer() -> Result<(), GraphError> {
+    let (session, _) = session(Kind::Health, Position::new(600, 400))?;
+    let mut state = interaction();
+    state.focused = true;
+    let mut paste = key("v", Code::KeyV, true);
+    if let Event::Keyboard(Keys::KeyPressed { modifiers, .. }) = &mut paste {
+        *modifiers = Modifiers::CTRL;
+    }
+    let said = deliver(&mut state, &session, paste, at(EMPTY));
+    assert!(
+        matches!(
+            said.as_slice(),
+            [Message::Shortcut(Command::Paste(Some(position)))]
+                if *position == Position::new(200, 200)
+        ),
+        "{said:?}"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_letter_released_without_a_click_keeps_its_command() -> Result<(), GraphError> {
     let (session, _) = session(Kind::Health, Position::new(600, 400))?;
     let mut state = interaction();

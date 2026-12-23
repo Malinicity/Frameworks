@@ -12,7 +12,7 @@ code, never in a resource file or a script.
 | --- | --- | --- |
 | Tags | `tags::{TagDeclarations, TagTable}` | Dotted names (`State.Stunned`); a tag is a `TagId`, its parents are its family. |
 | Attributes | `attributes::{SetDefinition, AttributeRules, ModifierOp}` | An `AttributeId` is a number the game gives; a set holds base values and the rules that clamp them. |
-| Effects | `effects::{EffectDefinition, DurationPolicy, Modifier, Component}` | Instant, duration or infinite; periods, stacking, granted tags, executions, cues. |
+| Effects | `effects::{EffectDefinition, DurationPolicy, Modifier, Component}` | Instant, duration, infinite or turn-based; periods, stacking, granted tags, executions, cues. |
 | Abilities | `world::{AbilityDefinition, Ability, AbilityCx}` | `Ability` is a trait with `activate`, `resume`, `ended`, input hooks. `Flow::Waiting` keeps it active. |
 | Library | `library::Library` | Names the declarations (`attribute`, `set`, `effect`, `ability`, `relationships`); a name gives the definition the identity the network and saved state speak. `Library::validate` reports every mistake at once. |
 | World | `world::{World, WorldConfig, Limits}` | Capacity is fixed by `Limits`; the hot paths allocate nothing. |
@@ -21,6 +21,17 @@ code, never in a resource file or a script.
 
 - `World::spawn(&EntitySetup)` makes an entity; `apply`, `remove_effect`, `add_tag`, `grant`,
   `try_activate`, `commit_ability`, `end_ability`, `advance(delta)` and `advance_turns` drive it.
+  Frames never spend turns: the turn manager of the game calls `advance_turns`, or
+  `AbilitySystemComponent::advance_turn(turns = 1)` on each component from a graph.
+- The rule tables write turns and source attributes. `Effect.Policy` is 0 instant, 1 duration,
+  2 infinite or 3 turn-based; a turn-based effect takes `Turns` (1 or more) and a `Period` above 0
+  makes it tick once per turn. A `Change` with a `SourceAttribute` is worth
+  `Coefficient × source attribute + Amount`, the attribute read when the effect is made.
+  `Ability.CooldownTurns` cools an ability down in turns instead of the seconds of `Cooldown`.
+  Tables made without these columns read as before.
+- An `Attribute` with `Clamp` on stays at or above `Min`, at or below `Max` when it is not 0, and
+  at or below the current value of the attribute `MaxAttribute` names; lowering that one lowers the
+  pool. They become the set's `AttributeRules`.
 - Everything that happens is a `world::Notice` heard by a `Listener` (`World::listen`): attribute and
   tag changes, effects added, refreshed or removed, activations, refusals, cues.
 - A wait is a value: `AbilityCx::wait(Wait::Delay(s) | Repeat | Until | External | Sync)`, a task of

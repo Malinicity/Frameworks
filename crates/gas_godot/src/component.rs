@@ -9,6 +9,7 @@ use gas_core::attributes::Profile;
 use gas_core::identity::EntityId;
 use gas_core::library::Library;
 use gas_core::world::{ActorInfo, EntitySetup, SpawnError};
+use godot::classes::node::InternalMode;
 use godot::classes::notify::NodeNotification;
 use godot::classes::{Engine, INode, Node};
 use godot::prelude::*;
@@ -191,6 +192,12 @@ impl AbilitySystemComponent {
         };
         self.entity = Some(entity);
         let id = self.base().instance_id();
+        let mut holder = Node::new_alloc();
+        holder.set_name(crate::scene::HOLDER);
+        self.base_mut()
+            .add_child_ex(&holder)
+            .internal(InternalMode::BACK)
+            .done();
         enter(entity, id);
         let body = self.base().get_parent().map(|parent| actor(&parent));
         // Handlers reached from here may ask this node for its entity.

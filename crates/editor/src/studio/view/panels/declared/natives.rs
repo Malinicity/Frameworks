@@ -63,12 +63,7 @@ impl Studio {
                 ));
         }
         let references = action("Find references", Some(act(Act::References(id))));
-        Some(
-            form.push(self.declaration_error())
-                .push(references)
-                .spacing(10)
-                .into(),
-        )
+        Some(form.push(references).spacing(10).into())
     }
 
     fn native_member_form<'a>(
@@ -109,10 +104,7 @@ impl Studio {
                 .push(self.port_form(symbols, Rows::STATED, Some(Rows::GIVEN)));
         }
         let references = action("Find references", Some(act(Act::References(id))));
-        form.push(self.declaration_error())
-            .push(references)
-            .spacing(10)
-            .into()
+        form.push(references).spacing(10).into()
     }
 }
 

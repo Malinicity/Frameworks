@@ -132,3 +132,9 @@ pub(crate) fn rows<'a>(
         }),
     )
 }
+
+/// Whether the structure has this column: a table made before a column existed
+/// lacks it, and says nothing with it.
+pub(crate) fn has(structure: &Structure, field: &str) -> bool {
+    structure.fields.iter().any(|port| *port.name == *field)
+}

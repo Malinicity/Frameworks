@@ -63,6 +63,11 @@ fn beat(word: &str, line: &mut Line<'_>, lines: &mut Lines<'_>) -> Result<Beat, 
             act: act(line)?,
             then: then(line)?,
         },
+        "branch" => Beat::Branch {
+            check: check(line)?,
+            then: then(line)?,
+            otherwise: then(line)?,
+        },
         "offer" => {
             let count: usize = line.parse()?;
             admit(line, count, MAX_OFFERS + 1)?;

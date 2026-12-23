@@ -7,6 +7,7 @@ use crate::studio::build;
 use crate::studio::files::FileCommand;
 use crate::studio::menu::Command;
 use crate::studio::navigate::Go;
+use crate::studio::resize::Edge;
 use crate::studio::workspace::Document;
 use crate::studio::{Message, Studio};
 use crate::{icons::Icon, theme};
@@ -208,11 +209,7 @@ impl Studio {
         .height(Fill);
         if self.diagnostics {
             central = central
-                .push(
-                    container(space::horizontal())
-                        .height(5)
-                        .style(|_| theme::surface(theme::colors().split)),
-                )
+                .push(self.separator(Edge::Bottom, |_| theme::surface(theme::colors().split)))
                 .push(self.bottom());
         }
         central.into()
@@ -246,9 +243,7 @@ impl Studio {
         let left: Element<'_, Message> = if self.explorer {
             row![
                 self.project(),
-                container(space::vertical())
-                    .width(5)
-                    .style(|_| theme::surface(theme::colors().split))
+                self.separator(Edge::Left, |_| theme::surface(theme::colors().split))
             ]
             .height(Fill)
             .into()
@@ -256,12 +251,9 @@ impl Studio {
             space::horizontal().width(0).into()
         };
         let right: Element<'_, Message> = if self.inspector {
-            row![
-                container(space::vertical()).width(5).style(theme::divider),
-                self.details()
-            ]
-            .height(Fill)
-            .into()
+            row![self.separator(Edge::Right, theme::divider), self.details()]
+                .height(Fill)
+                .into()
         } else {
             space::horizontal().width(0).into()
         };

@@ -11,7 +11,7 @@ pub(super) use super::coordinates::{drag_position, marquee};
 use super::frames::{FrameDrag, hit_frame};
 use super::geometry::{Minimap, NodeHit, body_below, hit_node};
 use super::{GraphView, context};
-use crate::studio::{Combine, Message};
+use crate::studio::{Combine, Command, Message};
 use iced::advanced::Shell;
 use iced::{Event, Point, Rectangle, Vector, keyboard, mouse};
 use visual::graph::{
@@ -163,6 +163,15 @@ impl Interaction {
                 && !shell.is_event_captured()
                 && let Some(command) = crate::studio::shortcut(key_event)
             {
+                // A paste by key lands under the pointer when it is over the canvas.
+                let command = match (command, screen) {
+                    (Command::Paste(None), Some(screen)) => {
+                        let at = self.world(screen);
+                        let at = Position::new(at.x.round() as i32, at.y.round() as i32);
+                        Command::Paste(Some(at))
+                    }
+                    (command, _) => command,
+                };
                 shell.publish(Message::Shortcut(command));
                 shell.capture_event();
             }

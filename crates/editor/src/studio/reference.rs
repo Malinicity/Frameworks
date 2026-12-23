@@ -13,9 +13,9 @@ pub(super) use fetch::offered;
 pub(super) use pick::{Pick, Seen, picks};
 pub(super) use scripts::Reading;
 
-use super::{Message, Studio};
+use super::{Message, RightTab, Studio, keys};
 use crate::storage::preferences::Favorite;
-use iced::Task;
+use iced::{Task, widget::operation};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -226,9 +226,10 @@ impl Studio {
                 self.seek_palette();
             }
             Msg::Find(text) => {
+                let focus = self.update(Message::FocusPalette);
                 self.search = text;
                 self.seek_palette();
-                return self.update(Message::FocusPalette);
+                return focus;
             }
             Msg::Favorite(entry) => {
                 self.prefs.favor(entry);
@@ -252,6 +253,19 @@ impl Studio {
     /// What the answers of the palette depend on, besides what is typed.
     pub(super) fn palette_about(&self) -> (Option<SymbolId>, Option<SymbolId>) {
         (self.writing(), self.declarations.selected())
+    }
+
+    /// Open the palette to add a node, searching from nothing. What is picked
+    /// goes to `at`, or where the canvas looks when there is none.
+    pub(super) fn open_palette(&mut self, at: Option<Position>) -> Task<Message> {
+        self.inspector = true;
+        self.right = RightTab::Palette;
+        self.add_position = at;
+        if !self.search.is_empty() {
+            self.search.clear();
+            self.seek_palette();
+        }
+        operation::focus(keys::PALETTE_ID)
     }
 
     /// Find again what the palette shows of the engine.

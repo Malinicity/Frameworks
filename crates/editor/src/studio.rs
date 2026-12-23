@@ -25,6 +25,7 @@ pub use selection::{Combine, Reach};
 pub use wires::{Place, WireAct};
 mod navigate;
 mod reference;
+mod resize;
 mod selection;
 mod symbols;
 mod tabs;
@@ -113,6 +114,7 @@ pub enum Message {
     ResourceTools(resource_tools::Msg),
     Authoring(authoring::Msg),
     Build(build::Msg),
+    Resize(resize::Msg),
     Run(run::Msg),
     File(files::Action),
     Reference(reference::Msg),
@@ -273,6 +275,7 @@ pub struct Studio {
     explorer: bool,
     inspector: bool,
     diagnostics: bool,
+    sizes: resize::Sizes,
     /// Folders a test made for this window, removed with it.
     #[cfg(test)]
     scratch: Vec<crate::storage::tests::Scratch>,
@@ -345,6 +348,7 @@ impl Studio {
             explorer: true,
             inspector: true,
             diagnostics: true,
+            sizes: resize::Sizes::default(),
             #[cfg(test)]
             scratch: Vec::new(),
         })

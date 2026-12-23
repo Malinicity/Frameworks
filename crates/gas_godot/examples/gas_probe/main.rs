@@ -214,7 +214,7 @@ impl GasProbe {
         let Ok(Ok(handle)) = granted else {
             return check("a_scene_ability_is_granted", false);
         };
-        let node = hero.try_get_node_as::<dash::ProbeDash>("Dash");
+        let node = hero.try_get_node_as::<dash::ProbeDash>("Abilities/Dash");
         let mut held = check("a_scene_ability_is_granted", node.is_some());
         let started = with_world(|world| world.try_activate(handle, Default::default()));
         let ran = node.as_ref().is_some_and(|node| node.bind().runs() == 1);
@@ -222,6 +222,51 @@ impl GasProbe {
         let _ = with_world(|world| world.remove_ability(handle, RemovalPolicy::CancelImmediately));
         let leaving = node.is_some_and(|node| node.is_queued_for_deletion());
         held & check("a_removed_scene_ability_leaves_the_scene", leaving)
+    }
+
+    /// What a graph asks before it offers an action, and what a gameplay event
+    /// says of itself.
+    fn questions(&self) -> bool {
+        let hero = self.component("Hero/AbilitySystemComponent");
+        let asks = |name: &str| hero.bind().can_activate_ability(name.into());
+        let granted =
+            hero.bind().grant_ability("Dash".into()) && hero.bind().grant_ability("Leap".into());
+        let told = asks("Dash") && !asks("Leap");
+        let left =
+            hero.bind().remove_ability("Dash".into()) && hero.bind().remove_ability("Leap".into());
+        let mut held = check(
+            "an_ability_says_whether_it_would_activate",
+            granted && told && left,
+        );
+        let heard: Heard = Heard::default();
+        let log = Rc::clone(&heard);
+        hero.signals()
+            .gameplay_event_received()
+            .connect(move |notice| {
+                let notice = notice.bind();
+                let said = [
+                    notice.notice_kind().to_string(),
+                    notice.event_tag().to_string(),
+                ];
+                log.borrow_mut().push(said.join(" "));
+            });
+        let sent = hero.bind().send_gameplay_event(STUNNED.into(), 1.0);
+        let said = *heard.borrow() == ["gameplay_event State.Stunned"];
+        held &= check("a_gameplay_event_says_its_tag", sent && said);
+        held
+    }
+
+    /// Turns pass only when the component is told, one when no count is given.
+    fn turns(&self) -> bool {
+        let mut hero = self.component("Hero/AbilitySystemComponent");
+        apply(&hero, "Stance");
+        let holds =
+            |component: &Gd<AbilitySystemComponent>| component.bind().has_effect("Stance".into());
+        let spent = |said: Variant| matches!(said.try_to::<bool>(), Ok(true));
+        let refused = !spent(hero.call("advance_turn", &[0.to_variant()]));
+        let first = spent(hero.call("advance_turn", &[])) && holds(&hero);
+        let second = spent(hero.call("advance_turn", &[1.to_variant()])) && !holds(&hero);
+        check("the_component_spends_turns", refused && first && second)
     }
 
     /// The component advances its own entity, and a handler told from there
@@ -255,6 +300,8 @@ impl INode for GasProbe {
         held &= self.signals();
         held &= self.actors();
         held &= self.abilities();
+        held &= self.turns();
+        held &= self.questions();
         self.expiry();
         self.held = held;
     }

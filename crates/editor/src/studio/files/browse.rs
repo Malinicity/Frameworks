@@ -12,6 +12,7 @@ use iced::Task;
 use iced::widget::operation;
 use listing::list;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// The file that makes a folder an engine project.
 const ENGINE_PROJECT: &str = "project.godot";
@@ -23,6 +24,10 @@ pub(super) fn engine_project(path: &Path) -> bool {
 
 /// What programs of spreadsheets call the text they export.
 const SHEETS: [&str; 3] = ["csv", "tsv", "txt"];
+
+/// A file picked again within this long is opened, as a double click does in the
+/// file dialogs of the system.
+const AGAIN: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Purpose {
@@ -112,6 +117,8 @@ pub struct Browser {
     replacing: Option<PathBuf>,
     /// A save that may be the first graph of a project, which is said first.
     first_graph: bool,
+    /// When a file of the list was last picked.
+    picked: Option<Instant>,
 }
 
 impl Browser {
@@ -333,6 +340,7 @@ impl Studio {
             told: None,
             replacing: None,
             first_graph: false,
+            picked: None,
         }));
         self.mark_first_graph();
         Task::batch([
@@ -375,9 +383,16 @@ impl Studio {
                 return Task::none();
             }
             Action::Choose(entry) if !entry.folder => {
+                let again = browser.name == entry.name
+                    && browser.picked.is_some_and(|at| at.elapsed() < AGAIN);
                 browser.name = entry.name;
                 browser.error = None;
-                return Task::none();
+                browser.picked = (!again).then(Instant::now);
+                return if again {
+                    self.dispatch(Action::Submit)
+                } else {
+                    Task::none()
+                };
             }
             Action::Choose(entry) if entry.name == ".." => match browser.folder.parent() {
                 Some(parent) => parent.to_path_buf(),
@@ -397,6 +412,7 @@ impl Studio {
         browser.folder = folder.clone();
         let purpose = browser.purpose;
         browser.entries.clear();
+        browser.picked = None;
         browser.more = 0;
         browser.unreadable = 0;
         browser.error = None;

@@ -374,6 +374,7 @@ fn placed(node: &visual::graph::Node) -> (NodeId, iced::Rectangle) {
 }
 
 mod carry;
+mod deletion;
 mod deprecation;
 mod interfaces;
 mod natives;

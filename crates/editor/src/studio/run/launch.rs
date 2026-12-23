@@ -122,9 +122,10 @@ impl Studio {
             _ => {}
         }
         let kept = library.scratch.as_ref().and_then(project::Scratch::watch);
-        // A project Godot never opened has no picture to give its game yet.
-        let unimported =
-            matches!(game, project::Game::Own(_)) && builder::never_imported(game.dir());
+        // A file Godot has not imported as it is now gives the game nothing.
+        let unimported = matches!(game, project::Game::Own(_))
+            && builder::import_due(game.dir(), &AtomicBool::new(false))
+                .map_err(|error| error.to_string())?;
         let import = unimported.then(|| game.dir().to_path_buf());
         // A release build records nowhere it has been.
         let (heard, passed) = mpsc::channel(4);

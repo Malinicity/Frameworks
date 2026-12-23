@@ -297,6 +297,9 @@ fn an_operator_is_found_by_what_is_typed_for_its_sign() {
     assert!(!answers("Vector2 ÷ Float", "Math", "multiply"));
     assert!(answers("Multiply", "Math", "*"));
     assert!(answers("This Door", "Object", "self"));
+    for (name, typed) in [("A ≤ B", "<="), ("A ≥ B", ">="), ("A ≠ B", "!=")] {
+        assert!(answers(name, "Logic", typed), "{typed}");
+    }
 }
 
 #[test]

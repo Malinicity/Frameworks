@@ -17,7 +17,11 @@ fn text() -> Literal {
 }
 
 fn seconds() -> Literal {
-    Float::new(0.0).map_or_else(|| whole(0), Literal::Float)
+    number(0.0)
+}
+
+fn number(value: f64) -> Literal {
+    Float::new(value).map_or_else(|| whole(0), Literal::Float)
 }
 
 /// A table that is there already is left as it is.
@@ -90,11 +94,19 @@ impl Authoring {
 
     /// The tables of the rules: what a game declares to the GAS library.
     pub(super) fn create_rules(&self) -> Result<Draft, StructureError> {
-        let attribute = [("Base", seconds()), ("Meta", Literal::Boolean(false))];
+        let attribute = [
+            ("Base", seconds()),
+            ("Meta", Literal::Boolean(false)),
+            ("Clamp", Literal::Boolean(false)),
+            ("Min", seconds()),
+            ("Max", seconds()),
+            ("MaxAttribute", text()),
+        ];
         let tag = [("Note", text())];
         let effect = [
             ("Policy", whole(0)),
             ("Duration", seconds()),
+            ("Turns", whole(0)),
             ("Period", seconds()),
             ("Grants", text()),
         ];
@@ -103,6 +115,8 @@ impl Authoring {
             ("Attribute", text()),
             ("Operation", whole(0)),
             ("Amount", seconds()),
+            ("SourceAttribute", text()),
+            ("Coefficient", number(1.0)),
         ];
         let mut draft = self.draft();
         also(self.declare_rows(&mut draft, "Attribute", "Attributes", &attribute))?;
@@ -137,6 +151,7 @@ impl Authoring {
             ("Cost", text()),
             ("CostAmount", seconds()),
             ("Cooldown", seconds()),
+            ("CooldownTurns", whole(0)),
             ("CooldownTag", text()),
             ("Cue", text()),
         ];

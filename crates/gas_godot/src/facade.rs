@@ -232,6 +232,25 @@ impl AbilitySystemComponent {
         })
     }
 
+    /// Whether the granted ability would activate now: no cost, cooldown or tag
+    /// refuses it. Nothing is spent or started.
+    #[func]
+    pub fn can_activate_ability(&self, name: StringName) -> bool {
+        self.with_ability(&name, |world, handle| world.can_activate(handle).is_ok())
+    }
+
+    /// Spends turns of this entity's turn-based effects and cooldowns. The
+    /// turn manager of the game calls it; frames never spend them. `false`
+    /// when nothing was spent: fewer than one turn, or a call from inside
+    /// another advance.
+    #[func]
+    pub fn advance_turn(&self, #[opt(default = 1)] turns: i64) -> bool {
+        let Ok(turns) = u32::try_from(turns) else {
+            return false;
+        };
+        on_entity(self, |world, _, entity| world.advance_turns(entity, turns))
+    }
+
     #[func]
     pub fn cancel_all_abilities(&self) -> bool {
         on_entity(self, |world, _, entity| {

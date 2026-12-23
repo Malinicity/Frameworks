@@ -47,6 +47,7 @@ const fn kind(beat: &Beat) -> &'static str {
         Beat::Call { .. } => "Call",
         Beat::Event { .. } => "Wait for event",
         Beat::Do { .. } => "Action",
+        Beat::Branch { .. } => "Branch",
     }
 }
 
@@ -64,6 +65,7 @@ impl Studio {
             action("+  Call", Some(say(TalkMsg::Add("call")))),
             action("+  Event", Some(say(TalkMsg::Add("event")))),
             action("+  Action", Some(say(TalkMsg::Add("do")))),
+            action("+  Branch", Some(say(TalkMsg::Add("branch")))),
             space::horizontal(),
             muted("Beat 0 begins the conversation. A line takes {0} (what was typed in 0), {#0} (a number kept for good), {pause 0.5}, {speed 30}, {effect 2}, {glossary 5}."),
         ]
@@ -77,12 +79,8 @@ impl Studio {
         if held.beats.is_empty() {
             beats = beats.push(muted("No beats yet. Add a line to begin."));
         }
-        if let Some(why) = self.declarations.error {
-            let why = text(why).size(11).color(theme::colors().red);
-            beats = beats.push(why);
-        }
         let beats = scrollable(beats).id(BEATS_ID).height(Fill).width(Fill);
-        column![toolbar, beats].into()
+        column![toolbar, self.refusal_line(), beats].into()
     }
 
     fn beat_card<'a>(&'a self, held: &Dialogue, at: usize, beat: &Beat) -> Element<'a, Message> {

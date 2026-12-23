@@ -3,6 +3,7 @@
 
 mod act;
 mod edit;
+mod runs;
 
 pub use edit::{ACTS, Answer, CHECKS, Field, Part, STATES};
 pub(super) use edit::{Slot, change, whole};
@@ -51,6 +52,13 @@ pub enum Beat {
     },
     /// Asks something of another system, and goes on.
     Do { act: Act, then: Then },
+    /// Goes one way when a condition holds and the other when it does not, without asking
+    /// the player. The condition reads the game as it stood when the turn began.
+    Branch {
+        check: Check,
+        then: Then,
+        otherwise: Then,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -88,6 +96,10 @@ pub enum Check {
     Attribute {
         key: u32,
         at_least: u32,
+    },
+    /// The entity holds the tag, by the number the tag and untag acts use.
+    Tag {
+        key: u32,
     },
 }
 
@@ -162,47 +174,6 @@ impl Dialogue {
         self.beats.iter().try_for_each(|beat| beat.admit(beats))?;
         self.admit_runs()
     }
-
-    /// Whether what follows is a line of the dialogue or its end.
-    fn leads_to_line(&self, then: Then) -> bool {
-        match then {
-            Then::End => true,
-            Then::Beat(at) => matches!(
-                usize::try_from(at).ok().and_then(|at| self.beats.get(at)),
-                Some(Beat::Say { .. })
-            ),
-        }
-    }
-
-    /// No run of actions leads back to itself, and none queues more than the game takes.
-    fn admit_runs(&self) -> Result<(), ContentError> {
-        let beats = self.beats.len();
-        for start in 0..beats {
-            let (mut at, mut hops, mut queued, mut trades) = (start, 0_usize, 0_usize, 0_usize);
-            while let Some(Beat::Do { act, then }) = self.beats.get(at) {
-                hops += 1;
-                if hops > beats {
-                    return Err(ContentError::ActionCycle);
-                }
-                if !matches!(act, Act::Count(_)) {
-                    queued += 1;
-                }
-                trades += usize::from(matches!(act, Act::Trade { .. }));
-                if matches!(act, Act::Trade { .. }) && !self.leads_to_line(*then) {
-                    return Err(ContentError::TradeAlone);
-                }
-                let Then::Beat(next) = *then else { break };
-                at = usize::try_from(next).map_err(|_| ContentError::Beat)?;
-            }
-            if trades > 0 && hops > 1 {
-                return Err(ContentError::TradeAlone);
-            }
-            if queued > MAX_QUEUED_ACTIONS {
-                return Err(ContentError::ActionLimit);
-            }
-        }
-        Ok(())
-    }
 }
 
 impl Beat {
@@ -214,6 +185,11 @@ impl Beat {
             Self::Call { then, .. } => (true, *then),
             Self::Event { then, .. } => (true, *then),
             Self::Do { act, then } => (act.admit(), *then),
+            Self::Branch {
+                check,
+                then,
+                otherwise,
+            } => (*check != Check::Always && otherwise.within(beats), *then),
             Self::Offer { options } => {
                 if options.is_empty() || options.len() > MAX_OFFERS {
                     return Err(ContentError::Offers);

@@ -81,7 +81,9 @@ fn template(install: Install, trees: bool) -> String {
             "    states_godot::forget();\n",
         )
     } else {
-        ("", "")
+        // The crate is a dependency of every game with content; naming it keeps
+        // a game without trees from being warned about it.
+        ("    use states_godot as _;\n", "")
     };
     match install {
         Install::Gas { rules } => [
