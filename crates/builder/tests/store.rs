@@ -366,11 +366,14 @@ fn sample_of(kept: Option<&[&str]>) -> Made<Generated> {
 /// The sample game with a state tree: its crate links the state runtime.
 fn with_tree() -> Made<Generated> {
     use visual::semantic::{
-        Act, Check, Content, Held, RulePriority, StateTree, TreeRule, TreeTask, TreeWhen,
+        Act, Check, Content, Held, Query, RulePriority, StateTree, TreeRule, TreeTask, TreeWhen,
     };
+    // One event the game names by its row alone, which a state then happens.
+    let kill = r#"row "kill_wolf" struct=90 { 91 string "Event.Kill.Wolf" }"#;
+    let rung = [kill, "\n", r#"row "rang" struct=90 { 91 string "" }"#].concat();
+    let sample = include_str!("../../../examples/action_sample/smith.fwdoc").replace(kill, &rung);
     let mut data =
-        visual::document::decode(include_str!("../../../examples/action_sample/smith.fwdoc"))
-            .map_err(|_| "the sample document does not decode")?;
+        visual::document::decode(&sample).map_err(|_| "the sample document does not decode")?;
     let smith = data
         .symbols
         .contents
@@ -378,18 +381,27 @@ fn with_tree() -> Made<Generated> {
         .find(|held| held.dialogue().is_some())
         .map(|held| held.id)
         .ok_or("the sample has no dialogue")?;
+    let asked = visual::graph::SymbolId::new(data.next_symbol);
+    data.symbols.contents.push(Content {
+        id: asked,
+        name: "Flank".into(),
+        what: Held::Query(Query::default()),
+    });
+    data.next_symbol += 1;
     let mut tree = StateTree::new();
     let off = tree.add_child(0).ok_or("no state")?;
     let on = tree.add_child(0).ok_or("no state")?;
     if let Some(state) = tree.states.get_mut(off) {
         state.rules.push(TreeRule {
+            id: 0,
             when: TreeWhen::Event("Pull".into()),
             to: u16::try_from(on)?,
             priority: RulePriority::High,
+            reselect: false,
         });
     }
     if let Some(state) = tree.states.get_mut(on) {
-        state.requires = "Has.Key".into();
+        state.requires = vec!["Has.Key".into()];
         state.tags.push("State.Open".into());
         state.tasks.push(TreeTask::Game("Light".into()));
         state.asks = Check::Item {
@@ -399,11 +411,15 @@ fn with_tree() -> Made<Generated> {
         state
             .tasks
             .push(TreeTask::Do(Act::TakeItem { key: 0, count: 1 }));
+        state.tasks.push(TreeTask::Do(Act::QuestEvent(101)));
         state.tasks.push(TreeTask::Talk(Some(smith)));
+        state.tasks.push(TreeTask::Query(Some(asked), None));
         state.rules.push(TreeRule {
+            id: 0,
             when: TreeWhen::Succeeded,
             to: u16::try_from(off)?,
             priority: RulePriority::Normal,
+            reselect: false,
         });
     }
     data.symbols.contents.push(Content {
@@ -430,7 +446,26 @@ fn a_game_with_a_state_tree_builds_with_the_state_runtime() -> Outcome {
         .iter()
         .find(|file| file.path == "src/content.rs")
         .ok_or("no content")?;
-    assert!(content.text.contains("states_godot::install(TREES);"));
+    assert!(
+        content
+            .text
+            .contains("states_godot::install(TREES, QUERIES);")
+    );
+    assert!(content.text.contains("super::LOCAL_EVENT_1.map"));
+    assert!(content.text.contains("impl QueryCode for Query"));
+    // Every state has a line of its own to stop at when it is entered.
+    let mut entered = Vec::new();
+    for position in game.positions() {
+        let origin = game.map.origin(position.site.number());
+        if let Some(compiler::Origin::State { state, .. }) = origin {
+            let line = usize::try_from(position.line)?.checked_sub(1);
+            let line = line.and_then(|line| content.text.lines().nth(line));
+            assert!(position.stop && line.is_some_and(|line| line.contains("black_box")));
+            entered.push(*state);
+        }
+    }
+    entered.sort_unstable();
+    assert_eq!(entered, [0, 1, 2]);
     build(&store, &game)?;
     Ok(())
 }
@@ -466,5 +501,36 @@ fn a_store_switches_between_a_game_with_the_cores_and_one_without_them() -> Outc
         store.active()?.map(|held| held.number()),
         Some(fourth.number())
     );
+    Ok(())
+}
+
+/// What a new project holds once its first state tree only waits: no tables,
+/// no rules, nothing but the tree and the empty event graph.
+const WAITING: &str = r#"frameworks-document 12
+catalog core 1
+document f62d2b40c0af875c2a246bfc84632dc1
+graphs next=1
+symbols next=1
+statetree 0 "Lever"
+state "Root" root
+state "Broken" under=0
+wait 1
+end statetree
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+end document
+"#;
+
+#[test]
+fn a_game_of_nothing_but_a_tree_that_waits_builds() -> Outcome {
+    let (_turn, root) = emptied()?;
+    let store = Store::open(&root)?;
+    let data = visual::document::decode(WAITING).map_err(|_| "it does not decode")?;
+    let authoring = visual::authoring::Authoring::restore(&data)
+        .map_err(|_| "the document does not restore")?;
+    let game = compiler::compile(&compiler::Input::capture(&authoring, |_| None)?)?;
+    build(&store, &game)?;
     Ok(())
 }

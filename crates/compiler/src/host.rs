@@ -12,7 +12,7 @@ mod kits;
 mod refs;
 mod sign;
 
-pub(crate) use refs::local_rows;
+pub(crate) use refs::{admit_trees, local_rows};
 pub(crate) use sign::Parts;
 use sign::signed;
 mod rewards;

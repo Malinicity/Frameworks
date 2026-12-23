@@ -142,6 +142,7 @@ impl Rig {
             gas: &mut self.world,
             owner: Some(self.owner),
             holdings: None,
+            observed: Default::default(),
         }
     }
 

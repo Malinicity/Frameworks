@@ -4,10 +4,12 @@
 use crate::runner::StateTreeRunner;
 use crate::{fail, find};
 use dialogue_core::Action;
+use gas_core::world::AbilityDefinition;
 use gas_godot::with_world;
 use godot::prelude::*;
 use rpg_godot::{DialogueRunner, ItemBag, QuestJournal};
-use states_core::{Actor, CompiledTree, Duty, Holdings, StateId};
+use states_core::{Actor, CompiledTree, Duty, Holdings, MAX_TASKS, StateId, Value};
+use std::rc::Rc;
 
 struct Held<'a> {
     bag: Option<&'a ItemBag>,
@@ -18,8 +20,14 @@ impl Holdings for Held<'_> {
     fn item_count(&self, key: u32) -> i64 {
         self.bag.map_or(0, |bag| i64::from(bag.units_of(key)))
     }
+    fn counts_items(&self) -> bool {
+        self.bag.is_some()
+    }
     fn quest_state(&self, key: u32) -> u8 {
         self.journal.map_or(0, |journal| journal.state_of(key))
+    }
+    fn ability(&self, key: u32) -> Option<Rc<AbilityDefinition>> {
+        rpg_godot::ability_of(key)
     }
 }
 
@@ -64,12 +72,43 @@ impl StateTreeRunner {
                     gas: world,
                     owner,
                     holdings: Some(holdings),
+                    observed: Default::default(),
                 };
                 work(run, &mut actor)
             })
         };
         self.lent = false;
         done.ok()
+    }
+
+    /// What the game says now of the variable at `at`; not a number when there
+    /// is nothing to read it from or the tree does not run.
+    pub(crate) fn ask_game(&self, at: usize) -> f64 {
+        let Some(run) = self.run.as_ref() else {
+            return f64::NAN;
+        };
+        let bag = self.node::<ItemBag>(&self.bag);
+        let bag = bag.as_ref().map(|node| node.bind());
+        let held = Held {
+            bag: bag.as_deref(),
+            journal: None,
+        };
+        let owner = self.owner;
+        let mut number = f64::NAN;
+        let asked = with_world(|world| {
+            let holdings: &dyn Holdings = &held;
+            let mut actor = Actor {
+                gas: world,
+                owner,
+                holdings: Some(holdings),
+                observed: Default::default(),
+            };
+            number = run.tree().number(at, &mut actor, run.memory());
+        });
+        if asked.is_err() {
+            fail("STATES: the game is busy and cannot be read.");
+        }
+        number
     }
 
     /// Do what the state at `state` asks of another system for its task.
@@ -80,13 +119,25 @@ impl StateTreeRunner {
                 self.answer(state, task, done);
             }
             Some(Duty::Talk(name)) => self.talk(state, task, name),
+            Some(Duty::Query(name, into)) => self.seek(state, task, name, into),
+            Some(Duty::Aim {
+                ability,
+                event,
+                target,
+            }) => {
+                let done = self.aim(ability, event, usize::from(target));
+                self.answer(state, task, done);
+            }
             None => self.answer(state, task, false),
         }
     }
 
-    fn answer(&mut self, state: StateId, task: u8, ok: bool) {
+    pub(crate) fn answer(&mut self, state: StateId, task: u8, ok: bool) {
         if let Some(run) = self.run.as_mut() {
             run.memory_mut().complete_duty(state, task, ok);
+        }
+        if self.ended.len() < MAX_TASKS {
+            self.ended.push((state, ok));
         }
     }
 
@@ -98,6 +149,16 @@ impl StateTreeRunner {
         };
         let _guard = self.base_mut();
         rpg_godot::perform(owner, bag.as_mut(), journal.as_mut(), action)
+    }
+
+    /// Activate an ability on the actor the variable at `at` names now.
+    fn aim(&mut self, ability: u32, event: u32, at: usize) -> bool {
+        let named = self.run.as_ref().and_then(|run| run.memory().value(at));
+        let (Some(owner), Some(Value::Actor(Some(target)))) = (self.owner, named) else {
+            return false;
+        };
+        let _guard = self.base_mut();
+        rpg_godot::aim(owner, ability, event, target)
     }
 
     fn talk(&mut self, state: StateId, task: u8, name: &str) {

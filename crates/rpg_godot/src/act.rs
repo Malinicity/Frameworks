@@ -6,8 +6,10 @@ use crate::{ItemBag, QuestJournal};
 use dialogue_core::Action;
 use dialogue_core::bridge::Stage;
 use gas_core::identity::EntityId;
+use gas_core::world::AbilityDefinition;
 use gas_godot::with_world;
 use godot::prelude::*;
+use std::rc::Rc;
 
 /// Do `action` for the entity `owner`, with its bag and journal when it has
 /// them, and tell the bag's listeners when it moved an item. False when it was
@@ -31,6 +33,32 @@ pub fn perform(
         bag.signals().items_changed().emit();
     }
     done
+}
+
+/// Activate the ability at `ability` of `owner` on `target`, as an event of the
+/// tag at `event`. False when it was refused or no content is installed.
+pub fn aim(owner: EntityId, ability: u32, event: u32, target: EntityId) -> bool {
+    let Some(content) = content() else {
+        return false;
+    };
+    let performed = with_world(|world| {
+        let mut stage = Stage {
+            world,
+            owner,
+            keys: &content.keys,
+            inventory: None,
+            quests: None,
+        };
+        stage.aim(ability, event, target).is_ok()
+    });
+    performed.is_ok_and(|done| done)
+}
+
+/// The ability the installed game calls by this number.
+pub fn ability_of(key: u32) -> Option<Rc<AbilityDefinition>> {
+    let held = content()?;
+    let at = usize::try_from(key).ok()?;
+    held.keys.abilities.get(at).map(Rc::clone)
 }
 
 /// The same with the content already held, telling nobody.

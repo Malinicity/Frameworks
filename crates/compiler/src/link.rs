@@ -4,8 +4,12 @@
 
 use crate::cores;
 use crate::emit::{Generated, SourceFile};
-
+use crate::origin::{Origin, ReceiverRole, Span};
+use crate::states::Mark;
 use crate::written::Install;
+
+/// Where the content of the document is written.
+const CONTENT: &str = "src/content.rs";
 
 /// The start of what the library does when the engine loads it: the tags and rules the game
 /// declares, and the one world they make.
@@ -73,7 +77,7 @@ fn fault(what: &str) {
 fn template(install: Install, trees: bool) -> String {
     let (register, unregister) = if trees {
         (
-            "    states_godot::install(TREES);\n",
+            "    states_godot::install(TREES, QUERIES);\n",
             "    states_godot::forget();\n",
         )
     } else {
@@ -121,7 +125,7 @@ fn replaced(generated: &mut Generated, path: &str, edit: impl Fn(&str) -> String
 /// Add the content, what installs it and the cores to a compiled game.
 pub(crate) fn apply(generated: &mut Generated, content: &str, install: Install, trees: bool) {
     generated.files.push(SourceFile {
-        path: String::from("src/content.rs"),
+        path: String::from(CONTENT),
         text: [content, &template(install, trees)].concat(),
     });
     replaced(generated, "Cargo.toml", |text| {
@@ -141,4 +145,34 @@ pub(crate) fn apply(generated: &mut Generated, content: &str, install: Install, 
             .replacen("// @forget", "crate::content::forget();", 1)
     });
     generated.cores = cores::files();
+}
+
+/// Map the lines of the content where states are entered, so that a debugger
+/// stops there. Must follow [`apply`], whose last file is the content.
+pub(crate) fn mark(generated: &mut Generated, document: u128, marks: Vec<Mark>) {
+    let content = generated
+        .files
+        .iter()
+        .position(|file| file.path == CONTENT)
+        .and_then(|at| u32::try_from(at).ok());
+    let Some(file) = content else {
+        return;
+    };
+    for (occurrence, held) in (0u32..).zip(marks) {
+        let site = generated.map.sites.intern(Origin::State {
+            document,
+            symbol: held.tree,
+            state: held.state,
+            name: held.name,
+        });
+        generated.map.spans.push(Span {
+            file,
+            start: crate::origin::number(held.at.start),
+            end: crate::origin::number(held.at.end),
+            site,
+            role: ReceiverRole::Free,
+            stop: true,
+            occurrence,
+        });
+    }
 }

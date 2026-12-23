@@ -2,6 +2,7 @@
 //! catalog is asked in. Nothing else of the project goes there: its settings, autoloads, plugins
 //! and main scene stay where they are, so that looking at a project runs none of its own logic.
 
+use crate::install::{EXT, OWNED};
 use crate::paths;
 use crate::project::{Entry, Section, Text, dependencies, library, unquoted};
 use crate::project_files;
@@ -211,9 +212,16 @@ fn stream(
 
 /// The extensions of the project in `root`: every descriptor but those named in `skip`, the
 /// library the engine takes of each and what that needs. A descriptor whose library for this
-/// engine cannot be told or is not there is a reason to refuse.
+/// engine cannot be told or is not there is a reason to refuse. The game's own library is one of
+/// them, so that the classes of the cores it holds are offered; it stays out of the digest, which
+/// a build would otherwise change.
 pub fn gather(root: &Path, cancel: &AtomicBool, skip: &[&str]) -> Result<Inputs, StoreError> {
     let mut descriptors = project_files(root, &[DESCRIPTOR], cancel)?;
+    // What the engine keeps as built is not among the files of the project.
+    let built = root.join(OWNED).join(EXT);
+    if built.is_file() {
+        descriptors.push(built);
+    }
     descriptors.retain(|path| {
         let name = path
             .file_name()
@@ -268,6 +276,9 @@ pub fn gather(root: &Path, cancel: &AtomicBool, skip: &[&str]) -> Result<Inputs,
     let files: Vec<Held> = files.into_values().collect();
     let mut whole = Fnv::new();
     for held in &files {
+        if held.name.split('/').next() == Some(OWNED) {
+            continue;
+        }
         whole.blob(held.name.as_bytes());
         whole.number(u128::from(held.size));
         whole.number(u128::from(held.digest));

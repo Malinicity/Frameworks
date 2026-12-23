@@ -54,6 +54,10 @@ pub trait Tree: Sized {
     /// What conditions read and tasks act on.
     type World<'w>: ?Sized;
 
+    /// Ask of the world what only it can answer mutably, before conditions
+    /// read it. It changes nothing.
+    fn observe(&self, _world: &mut Self::World<'_>) {}
+
     /// The path an instance starts on.
     fn start(
         &self,

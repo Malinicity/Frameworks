@@ -36,7 +36,7 @@ pub(crate) fn read_literal(text: &str) -> Option<crate::graph::Literal> {
     Some(value)
 }
 
-use dialect::{Dialect, IMPLIED_COUNTER_SCHEMA, SEMANTIC_SCHEMA, TRADE_SCHEMA};
+use dialect::{Dialect, IMPLIED_COUNTER_SCHEMA, SEMANTIC_SCHEMA};
 
 use crate::graph::{GraphData, ImportError, MAX_EDGES, Pin, SymbolId};
 use crate::semantic::Symbols;

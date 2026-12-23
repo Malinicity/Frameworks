@@ -5,20 +5,30 @@ use crate::studio::contents::{Msg, TreeMsg};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
-use iced::widget::{column, container, pick_list, row, scrollable, space, text, text_input};
+use iced::widget::{
+    checkbox, column, container, pick_list, row, scrollable, space, text, text_input,
+};
 use iced::{Element, Fill};
 use std::fmt;
 use visual::graph::SymbolId;
 use visual::semantic::{
-    PRIORITIES, RulePriority, StateTree, TreeField, TreeRule, TreeState, TreeWhen,
+    Content, PRIORITIES, REMOVED, RulePriority, StateTree, TAG_ASKS, TreeField, TreeRule,
+    TreeState, TreeValue, TreeWhen,
 };
 
+mod choice;
+mod link;
 mod tasks;
+mod variables;
 
 const OUTLINE: u32 = 240;
 const INDENT: u32 = 16;
 pub(super) const WIDE: u32 = 220;
 const NARROW: u32 = 130;
+
+/// What a rule does when its target is active already.
+const OVER: &str = "skip";
+const AGAIN: &str = "enter again";
 
 /// A state offered as the target of a rule, or a dialogue a task runs, shown by
 /// its name.
@@ -35,6 +45,31 @@ impl fmt::Display for Named {
     }
 }
 
+/// What a picker shows as chosen: the entry at `at`, or else that what was
+/// there was removed, which is shown and never offered.
+fn held_at(offered: &[Named], at: u16, lost: &str) -> Option<Named> {
+    if at == REMOVED {
+        let id = SymbolId::new(0);
+        let name = lost.into();
+        return Some(Named { at, id, name });
+    }
+    offered.iter().find(|held| held.at == at).cloned()
+}
+
+/// The entry a rule's picker shows as chosen.
+fn target_now(targets: &[Named], to: u16) -> Option<Named> {
+    held_at(targets, to, "Removed state")
+}
+
+/// The name of a state in the outline, after its marks: where a debug run
+/// stops, and that it points at something removed.
+fn outline_name(state: &TreeState) -> String {
+    let stop = if state.breakpoint { "● " } else { "" };
+    let lost = state.lost_target() || state.lost_variable();
+    let broken = if lost { "! " } else { "" };
+    [stop, broken, &state.name].concat()
+}
+
 pub(super) const fn say(message: TreeMsg) -> Message {
     Message::Content(Msg::Tree(message))
 }
@@ -43,10 +78,7 @@ fn muted<'a>(content: impl iced::widget::text::IntoFragment<'a>) -> Element<'a, 
     text(content).size(11).color(theme::colors().muted).into()
 }
 
-pub(super) fn labelled<'a>(
-    label: &'static str,
-    control: Element<'a, Message>,
-) -> Element<'a, Message> {
+pub(super) fn labelled<'a>(label: &'a str, control: Element<'a, Message>) -> Element<'a, Message> {
     column![muted(label), control].spacing(2).into()
 }
 
@@ -78,7 +110,7 @@ impl Studio {
             action("Move up", below(TreeMsg::Shift(true))),
             action("Move down", below(TreeMsg::Shift(false))),
             space::horizontal(),
-            muted("The first child whose tag the actor has is entered. Rules are read from the active state up to the root."),
+            muted("The first child the actor meets is entered. Rules are read from the active state up to the root; one to a state already active is skipped unless it enters it again."),
         ]
         .spacing(6)
         .padding([4, 10])
@@ -92,7 +124,7 @@ impl Studio {
             } else {
                 theme::flat
             };
-            let chosen = crate::access::button(text(&*state.name).size(12))
+            let chosen = crate::access::button(text(outline_name(state)).size(12))
                 .padding([4, 8])
                 .width(Fill)
                 .style(style)
@@ -113,15 +145,14 @@ impl Studio {
         .into()
     }
 
-    /// The dialogues of the document, to choose the one a task runs.
-    fn dialogues(&self) -> Vec<Named> {
+    /// The declarations of one kind, to choose the one a task runs.
+    fn runnable(&self, kind: impl Fn(&Content) -> bool) -> Vec<Named> {
         let symbols = self
             .workspace
             .document()
             .map(|held| held.authoring().symbols());
         let contents = symbols.iter().flat_map(|held| held.contents.iter());
-        let dialogues = contents.filter(|held| held.dialogue().is_some());
-        let named = dialogues.map(|held| Named {
+        let named = contents.filter(|held| kind(held)).map(|held| Named {
             at: 0,
             id: held.id,
             name: held.name.to_string(),
@@ -135,6 +166,16 @@ impl Studio {
         label: &'static str,
         part: TreeField,
     ) -> Element<'a, Message> {
+        labelled(label, self.state_field(state, label, part))
+    }
+
+    /// The field alone, named `label` for whoever cannot see what is above it.
+    pub(super) fn state_field<'a>(
+        &'a self,
+        state: &TreeState,
+        label: &'static str,
+        part: TreeField,
+    ) -> Element<'a, Message> {
         let shown = self.contents.tree.text(part, state);
         let input = text_input(label, &shown)
             .on_input(move |text| say(TreeMsg::Type(part, text)))
@@ -142,14 +183,21 @@ impl Studio {
             .padding([4, 8])
             .size(12)
             .width(WIDE);
-        labelled(label, crate::access::field(label, input))
+        crate::access::field(label, input)
+    }
+
+    /// Whether the actor needs all, any or none of the tags.
+    fn state_matching<'a>(&self, state: &TreeState) -> Element<'a, Message> {
+        let pick = |word| say(TreeMsg::Set(TreeField::Matching, word));
+        words("Match", TAG_ASKS.to_vec(), state.matching.word(), pick)
     }
 
     fn state_fields<'a>(&'a self, tree: &StateTree, state: &TreeState) -> Element<'a, Message> {
         let mut fields = column![
             row![
                 self.state_input(state, "Name", TreeField::Name),
-                self.state_input(state, "Needs tag", TreeField::Requires),
+                self.state_input(state, "Needs tags", TreeField::Requires),
+                self.state_matching(state),
                 self.state_input(state, "Holds tags", TreeField::Tags),
             ]
             .spacing(8)
@@ -158,7 +206,20 @@ impl Studio {
         .spacing(8)
         .padding([4, 10]);
         fields = fields.push(self.state_asks(state));
-        fields = fields.push(self.state_tasks(state, &self.dialogues()));
+        fields = fields.push(self.state_needs(tree, state));
+        fields = fields.push(self.state_choice(tree, self.contents.tree.open, state));
+        fields = fields.push(self.state_runs(tree, self.contents.tree.open, state));
+        let stop = state.breakpoint;
+        let stops = checkbox(stop)
+            .label("Stop here when entered")
+            .size(14)
+            .text_size(11)
+            .on_toggle(|stop| say(TreeMsg::Breakpoint(stop)));
+        let taken = Some(say(TreeMsg::Breakpoint(!stop)));
+        fields = fields.push(crate::access::check("Breakpoint", stop, taken, stops));
+        let dialogues = self.runnable(|held| held.dialogue().is_some());
+        let queries = self.runnable(|held| held.query().is_some());
+        fields = fields.push(self.state_tasks(tree, state, &dialogues, &queries));
         let targets: Vec<Named> = (0u16..)
             .zip(&tree.states)
             .map(|(at, state)| Named {
@@ -171,6 +232,7 @@ impl Studio {
             fields = fields.push(self.rule_row(state, &targets, at, rule));
         }
         fields = fields.push(action("+  Rule", Some(say(TreeMsg::AddRule))));
+        fields = fields.push(self.tree_variables(tree));
         if let Some(why) = self.declarations.error {
             fields = fields.push(text(why).size(11).color(theme::colors().red));
         }
@@ -196,12 +258,12 @@ impl Studio {
         let value = match rule.when {
             TreeWhen::After(_) => Some("Seconds"),
             TreeWhen::Event(_) => Some("Event"),
-            TreeWhen::Tick | TreeWhen::Succeeded | TreeWhen::Failed => None,
+            TreeWhen::Tick | TreeWhen::Succeeded | TreeWhen::Failed | TreeWhen::Now => None,
         };
         if let Some(label) = value {
             line = line.push(self.state_input(state, label, TreeField::Value(at)));
         }
-        let now = targets.iter().find(|held| held.at == rule.to).cloned();
+        let now = target_now(targets, rule.to);
         let go = move |held: Named| say(TreeMsg::To(at, held.at));
         let picker = pick_list(targets.to_vec(), now.clone(), go)
             .text_size(11)
@@ -218,7 +280,13 @@ impl Studio {
         };
         let order = PRIORITIES.iter().map(|(word, _)| *word).collect();
         line = line.push(words("Priority", order, now, rank));
+        let now = if rule.reselect { AGAIN } else { OVER };
+        let pick = move |word| say(TreeMsg::Reselect(at, word == AGAIN));
+        line = line.push(words("If active", vec![OVER, AGAIN], now, pick));
         let delete = action("Delete rule", Some(say(TreeMsg::RemoveRule(at))));
         line.push(delete).wrap().into()
     }
 }
+
+#[cfg(test)]
+mod tests;

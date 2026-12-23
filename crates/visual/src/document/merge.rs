@@ -16,7 +16,7 @@ use super::{DocumentData, GraphId};
 use crate::semantic::share;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
-use subjects::{Parts, Value, ends, put_together, take_apart};
+use subjects::{Declared, Parts, Value, ends, put_together, take_apart};
 
 /// What happened to a subject between two versions.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -330,6 +330,12 @@ fn requirements(subject: Subject, parts: &Parts) -> Vec<Subject> {
     {
         needs.push(Subject::Node(graph, target));
         needs.push(Subject::Node(graph, source));
+    }
+    // A tree needs what it runs.
+    if let Some(Value::Declaration(Declared::Content(held))) = value
+        && let Some(tree) = held.state_tree()
+    {
+        needs.extend(tree.named().map(Subject::Declaration));
     }
     if let (Subject::Node(..), Some(Value::Node { kind, .. })) = (subject, value) {
         needs.extend(kind.symbol().map(Subject::Declaration));

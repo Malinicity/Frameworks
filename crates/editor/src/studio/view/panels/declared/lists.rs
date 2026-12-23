@@ -14,7 +14,9 @@ use visual::authoring::Authoring;
 use visual::graph::{
     Builtin, DataType, Flow, Kind, Listen, Operation, Operator, Several, SymbolId,
 };
-use visual::semantic::{Access, ClassSort, Native, NativeSort, Scope, Shape, Symbols, Variable};
+use visual::semantic::{
+    Access, ClassSort, Held, Native, NativeSort, Scope, Shape, Symbols, Variable,
+};
 
 impl Studio {
     pub(in crate::studio) fn authoring(&self) -> Option<&Authoring> {
@@ -36,7 +38,7 @@ impl Studio {
         })
     }
 
-    pub(in crate::studio::view::panels) fn declared_count(&self, group: Group) -> Option<usize> {
+    pub(in crate::studio) fn declared_count(&self, group: Group) -> Option<usize> {
         let symbols = self.authoring().map(Authoring::symbols);
         match group {
             Group::Graphs => {
@@ -60,11 +62,11 @@ impl Studio {
                 let nominal = symbols.structures.len() + symbols.enumerations.len();
                 let natives = symbols.natives.iter().filter(|held| is_object(held));
                 let taken = symbols.imports.len() + natives.count();
-                let tables = symbols
+                let contents = symbols
                     .contents
                     .iter()
-                    .filter(|held| held.table().is_some());
-                Some(nominal + symbols.classes.len() + taken + tables.count())
+                    .filter(|held| held.timeline().is_none());
+                Some(nominal + symbols.classes.len() + taken + contents.count())
             }
             Group::Modules => None,
         }
@@ -143,19 +145,16 @@ impl Studio {
                 for item in &symbols.enumerations {
                     declared.push((suffixed(&item.name, "  · enumeration"), item.id));
                 }
-                for item in symbols
-                    .contents
-                    .iter()
-                    .filter(|held| held.table().is_some())
-                {
-                    declared.push((suffixed(&item.name, "  · table"), item.id));
-                }
-                for item in symbols
-                    .contents
-                    .iter()
-                    .filter(|held| held.dialogue().is_some())
-                {
-                    declared.push((suffixed(&item.name, "  · dialogue"), item.id));
+                for item in &symbols.contents {
+                    let sort = match item.what {
+                        Held::Table(_) => "  · table",
+                        Held::Dialogue(_) => "  · dialogue",
+                        Held::StateTree(_) => "  · state tree",
+                        Held::Query(_) => "  · spatial query",
+                        // Listed with the variables, beside its class.
+                        Held::Timeline(_) => continue,
+                    };
+                    declared.push((suffixed(&item.name, sort), item.id));
                 }
                 for item in &symbols.classes {
                     let sort = match item.sort {

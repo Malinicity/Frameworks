@@ -298,3 +298,68 @@ fn a_breakpoint_toggled_while_the_game_runs_is_sent_to_it() -> Outcome {
     assert!(sent.try_recv()?.is_empty());
     Ok(())
 }
+
+#[test]
+fn a_breakpoint_on_a_state_is_set_wherever_the_state_was_written() -> Outcome {
+    use crate::studio::build::Target;
+    use crate::studio::contents::{Msg as ContentMsg, TreeMsg};
+    use crate::studio::declare::{Act, NewSymbol};
+    let mut studio = Studio::new().map_err(|error| error.message())?;
+    let say = |studio: &mut Studio, message| {
+        drop(studio.update(Message::Content(ContentMsg::Tree(message))));
+    };
+    let tree = |studio: &mut Studio| {
+        drop(studio.update(Message::Declare(Act::Create(NewSymbol::StateTree))));
+        drop(studio.update(Message::Search(String::new())));
+        say(studio, TreeMsg::AddState);
+        studio.content().map(|held| held.id).ok_or("no tree")
+    };
+    let step = tree(&mut studio)?;
+    tree(&mut studio)?;
+    say(&mut studio, TreeMsg::PickRuns(Some(step)));
+    drop(studio.update(Message::Declare(Act::Select(step))));
+    say(&mut studio, TreeMsg::Open(1));
+
+    let document = studio.workspace.document().ok_or("no document")?;
+    let number = document.id().number();
+    let input = compiler::Input::capture(document.authoring(), |_| None)?;
+    let generated = compiler::compile(&input)?;
+    studio.run.sites = Arc::new(Sites::new(&generated, Path::new(r"C:\Work\crate")));
+    assert!(studio.breakpoints().is_empty());
+    say(&mut studio, TreeMsg::Breakpoint(true));
+    let groups = studio.breakpoints();
+    // One state, written in its own tree and in the tree that runs it.
+    assert_eq!(groups.len(), 1);
+    let writings = groups.first().ok_or("no group")?;
+    assert_eq!(writings.len(), 2);
+    let point = writings.first().and_then(|held| held.first());
+    let point = point.ok_or("no line")?;
+    let stopped = studio.run.sites.targets(&point.file, point.line);
+    let state = Target::State {
+        document: number,
+        symbol: step,
+        state: 1,
+    };
+    assert_eq!(stopped, [state]);
+    // The stop is told in the words of the tree.
+    let said = studio.state_title(state);
+    assert_eq!(said.as_deref(), Some("StateTree · State"));
+    let frame = debugger::Frame {
+        thread: 0,
+        address: 0,
+        function: None,
+        file: Some(point.file.clone()),
+        line: Some(point.line),
+        library: None,
+    };
+    drop(studio.heard(Event::Stopped {
+        stop: Stop::Breakpoint { index: 0, frame },
+        instance: None,
+        levels: Vec::new(),
+        passed: Vec::new(),
+        unresolved: Vec::new(),
+    }));
+    let held = "Stopped · the game is held before the state acts";
+    assert_eq!(studio.status, held);
+    Ok(())
+}

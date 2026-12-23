@@ -10,7 +10,7 @@ mod gear;
 mod journal;
 mod talk;
 
-pub use act::perform;
+pub use act::{ability_of, aim, perform};
 pub use bag::ItemBag;
 pub use content::{Content, InstallError, Talk, forget_game, install_game};
 pub use journal::QuestJournal;

@@ -100,6 +100,7 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
                 written::Install,
                 bool,
             )> = None;
+            let mut marks = Vec::new();
             for document in input.documents() {
                 let wrote = written::sections(document.symbols())
                     .and_then(|sections| Ok((sections.install()?, sections)));
@@ -108,9 +109,17 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
                     Err(wrong) => {
                         let why = wrong.why;
                         let refused = match wrong.at {
-                            Some((dialogue, beat)) => Refusal::at(
+                            Some(written::At::Beat(dialogue, beat)) => Refusal::at(
                                 Reason::BeatContent { why, beat },
                                 Origin::declaration(document.id(), dialogue),
+                            ),
+                            Some(written::At::State(tree, state)) => Refusal::at(
+                                Reason::StateContent { why, state },
+                                Origin::declaration(document.id(), tree),
+                            ),
+                            Some(written::At::Tree(tree)) => Refusal::at(
+                                Reason::GameContent(why),
+                                Origin::declaration(document.id(), tree),
                             ),
                             None => Refusal::at(
                                 Reason::GameContent(why),
@@ -131,10 +140,12 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
                     .and([Origin::glue(*first, "other provider")]);
                     return Err(second.into());
                 }
+                marks = sections.marks(&text).collect();
                 provider = Some((document.id(), text, install, sections.trees()));
             }
-            if let Some((_, text, install, trees)) = provider {
+            if let Some((document, text, install, trees)) = provider {
                 link::apply(&mut generated, &text, install, trees);
+                link::mark(&mut generated, document.number(), marks);
             }
             Ok(generated)
         }

@@ -127,6 +127,8 @@ pub struct Instance<T: Tree, S: Scope<T> = Unscoped> {
     outcomes: [Status<T::Failure>; MAX_DEPTH],
     /// The task slots of the active path, those of the root first.
     tasks: [Task<T::Failure>; MAX_TASKS],
+    /// The task slots that ended in the last pass, one bit each.
+    ended: u16,
     events: Events<T::Event>,
 }
 
@@ -149,8 +151,14 @@ impl<T: Tree, S: Scope<T>> Instance<T, S> {
             fresh: [false; MAX_DEPTH],
             outcomes: [Status::Running; MAX_DEPTH],
             tasks: [Task::default(); MAX_TASKS],
+            ended: 0,
             events: Events::default(),
         }
+    }
+
+    /// The tree this instance runs.
+    pub fn tree(&self) -> &T {
+        &self.tree
     }
 
     pub fn memory(&self) -> &T::Memory {
@@ -181,6 +189,7 @@ impl<T: Tree, S: Scope<T>> Instance<T, S> {
         if !self.active.is_empty() {
             return Err(StartError::Running);
         }
+        self.tree.observe(world);
         let mut select = self.selection(None, &self.outcomes);
         let chosen = self.tree.start(&mut select, world);
         let seed = select.seed;
@@ -215,9 +224,11 @@ impl<T: Tree, S: Scope<T>> Instance<T, S> {
         if !(delta.is_finite() && delta >= 0.0) {
             return Err(TickError::Delta);
         }
+        self.ended = 0;
         for seconds in self.elapsed.iter_mut().take(self.active.len()) {
             *seconds = (*seconds + delta).min(f64::MAX);
         }
+        self.tree.observe(world);
         let event = self.events.front();
         let mut report = Report {
             transitions: 0,
@@ -292,6 +303,7 @@ impl<T: Tree, S: Scope<T>> Instance<T, S> {
     /// Follow the immediate edges, counting on from `transitions`.
     fn chain(&mut self, transitions: &mut u8, world: &mut T::World<'_>) -> Result<(), TickError> {
         loop {
+            self.tree.observe(world);
             let quiet = [Status::Running; MAX_DEPTH];
             let mut select = self.selection(None, &quiet);
             let chosen = self.tree.immediate(&mut select, &self.memory, world);
@@ -312,8 +324,4 @@ impl<T: Tree, S: Scope<T>> Instance<T, S> {
     fn ended(&self) -> Option<Finished<T::Failure>> {
         match self.outcomes.first()? {
             Status::Running => None,
-            Status::Succeeded => Some(Finished::Succeeded),
-            Status::Failed(why) => Some(Finished::Failed(*why)),
-        }
-    }
-}
+            Sta

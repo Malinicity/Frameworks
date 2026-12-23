@@ -5,6 +5,7 @@ mod deprecated;
 mod dialogue;
 mod exports;
 mod interfaces;
+mod query;
 mod remote;
 mod state_tree;
 

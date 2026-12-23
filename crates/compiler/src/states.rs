@@ -4,44 +4,90 @@
 use crate::dialogue::words::{action, upper};
 use crate::emit::quoted;
 use crate::fnv::Fnv;
+use crate::written::Wrong;
 use std::collections::{BTreeMap, BTreeSet};
 use visual::graph::SymbolId;
 use visual::semantic::{
-    Act, Check, RulePriority, StateTree, Symbols, TreeRule, TreeTask, TreeWhen,
+    Act, Check, Query, RulePriority, StateTree, Symbols, TagAsk, TreePick, TreeRule, TreeState,
+    TreeTask, TreeValue, TreeWhen,
 };
 
+mod check;
 mod code;
+mod expand;
+mod query;
 
-/// The section of every state tree the symbols hold, or `None` when they hold
-/// none.
-pub(crate) fn states(symbols: &Symbols) -> Result<Option<String>, &'static str> {
-    let trees: Vec<(&str, &StateTree)> = symbols
+/// What the tasks of a tree may name in the document.
+struct Named<'a> {
+    talks: BTreeMap<SymbolId, &'a str>,
+    queries: BTreeMap<SymbolId, (&'a str, &'a Query)>,
+}
+
+/// A line of the section that runs when a state of a tree is entered.
+#[derive(Clone, Debug)]
+pub(crate) struct Mark {
+    pub(crate) at: std::ops::Range<usize>,
+    pub(crate) tree: SymbolId,
+    pub(crate) state: u16,
+    pub(crate) name: Box<str>,
+}
+
+/// The text of a section and the lines of it where states are entered.
+pub(crate) struct Section {
+    pub(crate) text: String,
+    pub(crate) marks: Vec<Mark>,
+}
+
+/// The section of every state tree and query the symbols hold, or `None` when
+/// they hold none.
+pub(crate) fn states(symbols: &Symbols) -> Result<Option<Section>, &'static str> {
+    let trees: Vec<(SymbolId, &str, &StateTree)> = symbols
         .contents
         .iter()
-        .filter_map(|held| Some((&*held.name, held.state_tree()?)))
+        .filter_map(|held| Some((held.id, &*held.name, held.state_tree()?)))
         .collect();
-    if trees.is_empty() {
+    let written: BTreeMap<SymbolId, &StateTree> =
+        trees.iter().map(|(id, _, tree)| (*id, *tree)).collect();
+    let contents = symbols.contents.iter();
+    let named = Named {
+        talks: contents
+            .clone()
+            .filter_map(|held| held.dialogue().map(|_| (held.id, &*held.name)))
+            .collect(),
+        queries: contents
+            .filter_map(|held| Some((held.id, (&*held.name, held.query()?))))
+            .collect(),
+    };
+    if trees.is_empty() && named.queries.is_empty() {
         return Ok(None);
     }
-    let talks: BTreeMap<SymbolId, &str> = symbols
-        .contents
-        .iter()
-        .filter_map(|held| held.dialogue().map(|_| (held.id, &*held.name)))
-        .collect();
     let local = crate::host::local_rows(symbols);
     let mut modules = BTreeSet::new();
     let mut tags = BTreeSet::new();
     let mut out = String::new();
+    let mut marks = Vec::new();
     let mut listed = Vec::new();
-    for (name, tree) in &trees {
+    for (id, name, _) in &trees {
         let module = ["tree_", &upper(name).to_ascii_lowercase()].concat();
         if !modules.insert(module.clone()) {
             return Err("Two state trees have names that compile to the same identifier.");
         }
+        let expanded = expand::expand(*id, &written)?;
+        let tree = &expanded.tree;
+        if !check::settles(tree) {
+            return Err("Rules that fire at once go round without ever stopping.");
+        }
+        check::writes(tree)?;
+        check::choices(tree)?;
         let words = Words::of(tree);
         tags.extend(words.tags.iter().map(|tag| String::from(*tag)));
-        let duties = duties(tree, &talks, local.as_deref())?;
-        out.push_str(&code::tree(&module, name, tree, &words, &duties));
+        let duties = duties(tree, &named, local.as_deref())?;
+        let (written, held) = code::tree(&module, name, &expanded, &words, &named, &duties);
+        marks.extend(held.into_iter().map(|mut mark| {
+            mark.at = mark.at.start + out.len()..mark.at.end + out.len();
+            mark
+        }));
+        out.push_str(&written);
         listed.push(["&", &module, "::Tree"].concat());
     }
     out.push_str("/// Every state tree of the game.\n");
@@ -53,21 +99,47 @@ pub(crate) fn states(symbols: &Symbols) -> Result<Option<String>, &'static str> 
         ]
         .concat(),
     );
+    out.push_str(&queried(&named, &mut modules)?);
     out.push_str(&declared(&tags));
-    Ok(Some(out))
+    Ok(Some(Section { text: out, marks }))
+}
+
+/// A draft that still points at what was removed is refused at the state.
+pub(crate) fn broken(symbols: &Symbols) -> Result<(), Wrong> {
+    for content in &symbols.contents {
+        let states = content.state_tree().map(|tree| &tree.states);
+        for (at, state) in states.into_iter().flatten().enumerate() {
+            let why = if state.lost_target() {
+                "A rule goes to a state that was removed."
+            } else if state.lost_variable() {
+                "A state uses a variable that was removed."
+            } else {
+                continue;
+            };
+            return Err(Wrong::state(why, content.id, at));
+        }
+    }
+    Ok(())
 }
 
 /// Whether a tree reaches beyond the gameplay world: only a game installed with
 /// its tables can answer it.
 pub(crate) fn tied(symbols: &Symbols) -> bool {
-    let mut states = symbols
-        .contents
-        .iter()
-        .filter_map(|held| held.state_tree())
-        .flat_map(|tree| &tree.states);
+    let trees = || symbols.contents.iter().filter_map(|held| held.state_tree());
+    // Which ability a number names is known to the installed game.
+    let mut variables = trees().flat_map(|tree| &tree.variables);
+    if variables.any(|held| matches!(held.start, TreeValue::Ready(_))) {
+        return true;
+    }
+    let mut states = trees().flat_map(|tree| &tree.states);
     states.any(|state| {
         let asks = matches!(state.asks, Check::Item { .. } | Check::Quest { .. });
-        let does = |task: &TreeTask| matches!(task, TreeTask::Do(_) | TreeTask::Talk(_));
+        let does = |task: &TreeTask| {
+            matches!(
+                task,
+                TreeTask::Do(_) | TreeTask::Talk(_) | TreeTask::Aim { .. }
+            )
+        };
         asks || state.tasks.iter().any(does)
     })
 }
@@ -103,7 +175,7 @@ fn done(act: Act, local: Option<&[bool]>) -> Result<String, &'static str> {
 
 fn duties(
     tree: &StateTree,
-    talks: &BTreeMap<SymbolId, &str>,
+    named: &Named<'_>,
     local: Option<&[bool]>,
 ) -> Result<Vec<Duty>, &'static str> {
     let mut out = Vec::new();
@@ -113,16 +185,63 @@ fn duties(
                 TreeTask::Do(act) => done(*act, local)?,
                 TreeTask::Talk(id) => {
                     let id = id.ok_or("A state runs a dialogue that is not chosen.")?;
-                    let name = talks
+                    let name = named
+                        .talks
                         .get(&id)
                         .ok_or("A state runs a dialogue that is not in the document.")?;
                     ["Some(Duty::Talk(", &quoted(name), "))"].concat()
                 }
-                TreeTask::Wait(_) | TreeTask::Game(_) => continue,
+                TreeTask::Query(id, into) => {
+                    let id = id.ok_or("A state runs a query that is not chosen.")?;
+                    let (name, _) = named
+                        .queries
+                        .get(&id)
+                        .ok_or("A state runs a query that is not in the document.")?;
+                    let into = into.map_or_else(
+                        || String::from("None"),
+                        |into| ["Some(", &into.to_string(), ")"].concat(),
+                    );
+                    ["Some(Duty::Query(", &quoted(name), ", ", &into, "))"].concat()
+                }
+                TreeTask::Aim {
+                    ability,
+                    event,
+                    target,
+                } => [
+                    "Some(Duty::Aim { ability: ",
+                    &ability.to_string(),
+                    ", event: ",
+                    &event.to_string(),
+                    ", target: ",
+                    &target.to_string(),
+                    " })",
+                ]
+                .concat(),
+                TreeTask::Wait(_) | TreeTask::Game(_) | TreeTask::Write { .. } => continue,
             };
             out.push(Duty { state, slot, said });
         }
     }
+    Ok(out)
+}
+
+/// Every query as a module of its own, and the list of them, which the
+/// library installs beside the trees even when there is none.
+fn queried(named: &Named<'_>, modules: &mut BTreeSet<String>) -> Result<String, &'static str> {
+    let mut out = String::from("\n");
+    let mut listed = Vec::new();
+    for (name, held) in named.queries.values() {
+        let module = ["query_", &upper(name).to_ascii_lowercase()].concat();
+        if !modules.insert(module.clone()) {
+            return Err("Two queries have names that compile to the same identifier.");
+        }
+        out.push_str(&query::query(&module, name, held));
+        listed.push(["&", &module, "::Query"].concat());
+    }
+    out.push_str("/// Every query of the game.\n");
+    out.push_str("pub static QUERIES: &[&dyn states_core::query::QueryCode] = &[");
+    out.push_str(&listed.join(", "));
+    out.push_str("];\n");
     Ok(out)
 }
 
@@ -169,8 +288,8 @@ impl<'a> Words<'a> {
             tasks: Vec::new(),
         };
         for state in &tree.states {
-            if !state.requires.is_empty() {
-                place(&mut words.tags, &state.requires);
+            for tag in &state.requires {
+                place(&mut words.tags, tag);
             }
             for tag in &state.tags {
                 place(&mut words.tags, tag);
@@ -194,17 +313,58 @@ impl<'a> Words<'a> {
     }
 }
 
+/// The tags a state asks for; one asked for all of them hashes as it did when
+/// that was all there was.
+fn hash_tags(hash: &mut Fnv, state: &TreeState) {
+    match state.requires.as_slice() {
+        [] if state.matching == TagAsk::All => hash.field(b""),
+        [one] if state.matching == TagAsk::All => hash.field(one.as_bytes()),
+        tags => {
+            hash.field(b"tags");
+            hash.field(state.matching.word().as_bytes());
+            hash.number(tags.len() as u128);
+            tags.iter().for_each(|tag| hash.field(tag.as_bytes()));
+        }
+    }
+}
+
 /// What a saved record depends on: where each state is, what it holds and how
 /// its rules go. Names of states are not part of it.
-pub(crate) fn hash(tree: &StateTree) -> u64 {
+pub(crate) fn hash(
+    tree: &StateTree,
+    identities: &[(u32, Vec<u32>)],
+    named: &BTreeMap<SymbolId, (&str, &Query)>,
+) -> u64 {
     let mut hash = Fnv::new();
+    // A record names parts by place: identities that say more than the places
+    // make another part of the same shape in one of them a different tree.
+    for (first, held) in identities {
+        hash.field(b"ids");
+        hash.number(u128::from(*first));
+        held.iter().for_each(|id| hash.number(u128::from(*id)));
+    }
+    for variable in &tree.variables {
+        hash.field(variable.start.word().as_bytes());
+        hash.field(variable.start.shown().as_bytes());
+    }
     for state in &tree.states {
         hash.number(state.parent.map_or(u128::MAX, u128::from));
-        hash.field(state.requires.as_bytes());
+        hash_tags(&mut hash, state);
         hash.field(state.asks.word().as_bytes());
         let (key, value) = state.asks.pair();
         hash.number(u128::from(key));
         hash.number(u128::from(value));
+        if state.pick != TreePick::Ordered {
+            hash.field(state.pick.word().as_bytes());
+        }
+        hash.number(u128::from(state.weight.0));
+        hash.field(state.score.word().as_bytes());
+        hash.number(u128::from(state.score.reads()));
+        if let Some(need) = state.needs {
+            hash.field(b"needs");
+            hash.number(u128::from(need.variable));
+            hash.number(u128::from(need.at_least.get().to_bits()));
+        }
         for tag in &state.tags {
             hash.field(tag.as_bytes());
         }
@@ -224,14 +384,47 @@ pub(crate) fn hash(tree: &StateTree) -> u64 {
                     hash.field(b"talk");
                     hash.number(id.map_or(0, |id| u128::from(id.number())));
                 }
+                TreeTask::Query(id, into) => {
+                    hash.field(b"query");
+                    let held = id.and_then(|id| named.get(&id));
+                    hash.number(held.map_or(0, |(_, held)| u128::from(query::hash(held))));
+                    hash.number(into.map_or(u128::MAX, u128::from));
+                }
+                TreeTask::Aim {
+                    ability,
+                    event,
+                    target,
+                } => {
+                    hash.field(b"aim");
+                    hash.number(u128::from(*ability));
+                    hash.number(u128::from(*event));
+                    hash.number(u128::from(*target));
+                }
+                TreeTask::Write {
+                    variable,
+                    add,
+                    value,
+                } => {
+                    hash.field(b"write");
+                    hash.number(u128::from(*variable));
+                    hash.number(u128::from(*add));
+                    hash.number(u128::from(value.get().to_bits()));
+                }
             }
         }
-        for TreeRule { when, to, priority } in &state.rules {
+        for TreeRule {
+            id: _,
+            when,
+            to,
+            priority,
+            reselect,
+        } in &state.rules
+        {
             hash.field(when.word().as_bytes());
             match when {
                 TreeWhen::After(seconds) => hash.number(u128::from(seconds.get().to_bits())),
                 TreeWhen::Event(name) => hash.field(name.as_bytes()),
-                TreeWhen::Tick | TreeWhen::Succeeded | TreeWhen::Failed => {}
+                TreeWhen::Tick | TreeWhen::Succeeded | TreeWhen::Failed | TreeWhen::Now => {}
             }
             hash.number(u128::from(*to));
             hash.number(match priority {
@@ -239,6 +432,7 @@ pub(crate) fn hash(tree: &StateTree) -> u64 {
                 RulePriority::High => 1,
                 RulePriority::Normal => 2,
             });
+            hash.number(u128::from(*reselect));
         }
         hash.feed(&[0xff]);
     }

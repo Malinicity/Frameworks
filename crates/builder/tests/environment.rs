@@ -149,3 +149,21 @@ fn a_dependency_outside_the_approved_lock_is_told_as_missing() -> Outcome {
     assert_eq!(told, [(Component::Dependencies, FindingKind::Missing)]);
     Ok(())
 }
+
+/// The check runs when a build fails with nothing to point at: with a game that
+/// links the cores it must not blame the machine for files it never wrote.
+#[test]
+fn a_game_with_the_cores_is_checked_with_them_in_place() -> Outcome {
+    let root = scratch("builder-environment-cores")?;
+    let sample = include_str!("../../../examples/action_sample/smith.fwdoc");
+    let data = visual::document::decode(sample).map_err(|_| "the sample does not decode")?;
+    let authoring = visual::authoring::Authoring::restore(&data).map_err(|_| "restore")?;
+    let input = compiler::Input::capture(&authoring, |_| None)?;
+    let generated = compiler::compile(&input)?;
+    assert!(!generated.cores.is_empty());
+    let idle = AtomicBool::new(false);
+    let report = check(Purpose::Build, None, &root, Some(&generated), &idle)
+        .map_err(|_| "the check did not run")?;
+    assert!(report.ready(), "{:?}", report.findings);
+    Ok(())
+}

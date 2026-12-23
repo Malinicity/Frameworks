@@ -6,6 +6,10 @@ mod written {
     include!("stall.rs");
 }
 
+mod gossip;
+mod talks;
+
+use crate::drive::tick;
 use crate::{active, check};
 use dialogue_core::StateId;
 use dialogue_core::bridge::Keys;
@@ -20,6 +24,7 @@ use quest_core::reward::Rewards;
 use quest_core::{Abandon, BookBuilder, EventKey, Goal, Mode, ObjectiveDef, QuestDef, QuestId};
 use rpg_godot::{Content, DialogueRunner, ItemBag, QuestJournal, Talk};
 use states_godot::StateTreeRunner;
+use std::cell::RefCell;
 use std::rc::Rc;
 
 fn content() -> Option<Content> {
@@ -68,14 +73,23 @@ fn content() -> Option<Content> {
         item_levels: Vec::new(),
         attribute_levels: Vec::new(),
         tag_levels: Vec::new(),
-        scripts: Box::new(written::Dialogues),
-        talks: vec![Talk {
+        scripts: Box::new(gossip::Both),
+        talks: vec![
+            Talk {
+                name: "Gossip",
+                id: gossip::GOSSIP,
+                entry: StateId(0),
+            },
+            Talk {
             name: "Smith",
             id: written::SMITH,
             entry: StateId(0),
         }],
         memory_vars: 0,
-        memory_shape: vec![(written::SMITH, written::SMITH_STATES)],
+        memory_shape: vec![
+            (written::SMITH, written::SMITH_STATES),
+            (gossip::GOSSIP, gossip::GOSSIP_STATES),
+        ],
         memory_schema: 0,
         keys: Keys::default(),
     })
@@ -84,40 +98,53 @@ fn content() -> Option<Content> {
 /// The world, the content of the cores and the tree.
 pub(crate) fn install(world: World) -> Option<()> {
     rpg_godot::install_game(world, Library::default(), content()?).ok()?;
-    states_godot::install(written::TREES);
+    states_godot::install(written::TREES, written::QUERIES);
     Some(())
 }
 
-fn tick(runner: &mut Gd<StateTreeRunner>, times: u8) {
-    for _ in 0..times {
-        runner.bind_mut().tick_tree(0.1);
-    }
-}
-
-pub(crate) fn drive(check_node: &Gd<Node>) -> bool {
+pub(crate) async fn drive(check_node: &Gd<Node>) -> bool {
     let mut runner = check_node.get_node_as::<StateTreeRunner>("Hero/Runner");
     let mut dialogue = check_node.get_node_as::<DialogueRunner>("Hero/Dialogue");
     let bag = check_node.get_node_as::<ItemBag>("Hero/Bag");
     let journal = check_node.get_node_as::<QuestJournal>("Hero/Journal");
+    let ended = Rc::new(RefCell::new(Vec::new()));
+    let heard = Rc::clone(&ended);
+    runner
+        .signals()
+        .task_ended()
+        .connect(move |state, ok| heard.borrow_mut().push((state.to_string(), ok)));
     let started = runner.bind_mut().start();
     let talking = dialogue.bind().is_running();
     let mut held = check("a_state_starts_its_dialogue", started && talking);
-    tick(&mut runner, 2);
+    tick(&mut runner, 2).await;
     held &= check(
         "the_tree_waits_for_the_dialogue",
         active(&runner) == "Greet",
     );
     dialogue.bind_mut().continue_dialogue();
-    tick(&mut runner, 2);
+    tick(&mut runner, 2).await;
     held &= check("the_end_of_the_talk_moves_on", active(&runner) == "Pay");
     let paid = bag.bind().units_of(0) == 2;
     held &= check("a_state_pays_into_the_bag", paid);
     let accepted = journal.bind().quest_state(StringName::from("Errand")) == 2;
     held &= check("a_state_starts_a_quest", accepted);
-    tick(&mut runner, 2);
+    let told = ended.borrow().clone();
+    let paid = told.contains(&(String::from("Pay"), true));
+    held &= check("the_tasks_a_state_did_are_heard", paid);
+    let path = runner.bind().active_path();
+    let path = path.as_slice().iter().map(ToString::to_string);
+    let whole = path.collect::<Vec<_>>() == ["Stall", "Pay"];
+    held &= check("the_active_path_is_read_root_first", whole);
+    let failed = told.contains(&(String::from("Pay"), false));
+    held &= check("an_optional_task_may_fail", failed);
+    let counted = runner.bind().number_variable("keys".into()) == 2.0;
+    held &= check("a_value_of_the_game_is_read", counted);
+    let written = runner.bind_mut().set_number_variable("keys".into(), 5.0);
+    held &= check("and_is_never_written", !written);
+    tick(&mut runner, 2).await;
     held &= check("what_was_done_counts_as_success", active(&runner) == "Shut");
     runner.bind_mut().post_event("Again".into());
-    tick(&mut runner, 1);
+    tick(&mut runner, 1).await;
     let again = active(&runner) == "Greet" && dialogue.bind().is_running();
     held &= check("the_state_talks_again", again);
     let saved = runner.bind().save_state();
@@ -126,7 +153,10 @@ pub(crate) fn drive(check_node: &Gd<Node>) -> bool {
     held &= check("leaving_a_state_ends_its_dialogue", silent);
     // Restored without its dialogue, the task cannot be waited for.
     let restored = runner.bind_mut().restore_state(saved);
-    tick(&mut runner, 3);
+    tick(&mut runner, 3).await;
     let gave_up = restored && active(&runner) == "Shut";
-    held & check("a_lost_dialogue_fails_the_task", gave_up)
+    held &= check("a_lost_dialogue_fails_the_task", gave_up);
+    runner.bind_mut().post_event("Again".into());
+    tick(&mut runner, 1).await;
+    held & talks::rebind(&mut runner, &mut dialogue).await
 }

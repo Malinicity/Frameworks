@@ -13,9 +13,11 @@ use crate::semantic::{Act, Beat, ClassSort, Dispatch, Held, Purity, Receiver, Sc
 /// schema 8 states floats as `f64`, schema 9 says which nodes only a Debug
 /// build runs, and schema 10 which members are not to be used any more, and
 /// schema 11 the dialogue act that trades two items in one exchange, and
-/// schema 12 state trees.
+/// schema 12 state trees, and schema 13 what a state tree says beyond its first
+/// form, or the identities of a query that its places do not tell.
 /// Content is written in the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 12;
+pub const SCHEMA_VERSION: u32 = 13;
+pub(super) const WIDER_STATES_SCHEMA: u32 = 13;
 pub(super) const STATES_SCHEMA: u32 = 12;
 pub(super) const TRADE_SCHEMA: u32 = 11;
 const DEPRECATION_SCHEMA: u32 = 10;
@@ -97,7 +99,9 @@ impl Dialect {
 impl DocumentData {
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if self.uses_states() {
+        if self.widens_states() {
+            WIDER_STATES_SCHEMA
+        } else if self.uses_states() {
             STATES_SCHEMA
         } else if self.uses_trade() {
             TRADE_SCHEMA
@@ -205,10 +209,26 @@ impl DocumentData {
             })
     }
 
-    /// Whether the document holds a state tree.
+    /// Whether the document holds a state tree or a query.
     pub(super) fn uses_states(&self) -> bool {
         let mut contents = self.symbols.contents.iter();
-        contents.any(|held| matches!(held.what, Held::StateTree(_)))
+        contents.any(|held| matches!(held.what, Held::StateTree(_) | Held::Query(_)))
+    }
+
+    /// Whether a state tree or a query says what its first form could not.
+    pub(super) fn widens_states(&self) -> bool {
+        let mut contents = self.symbols.contents.iter();
+        contents.any(|held| match &held.what {
+            Held::StateTree(tree) => tree.widened(),
+            Held::Query(query) => query.renumbered(),
+            Held::Table(_) | Held::Timeline(_) | Held::Dialogue(_) => false,
+        })
+    }
+
+    /// Whether it holds what a document of this schema could not say.
+    pub(super) fn outgrows(&self, schema: u32) -> bool {
+        (schema < WIDER_STATES_SCHEMA && self.widens_states())
+            || (schema < TRADE_SCHEMA && self.uses_trade())
     }
 
     /// Whether a dialogue trades two items in one act.

@@ -3,14 +3,15 @@
 //! While the tree runs, it is lent out of the node: what the game's listeners
 //! say to the node meanwhile waits and is handed over afterwards.
 
+use crate::seek::{Answer, Seek};
 use crate::{fail, find};
 use gas_core::identity::EntityId;
 use gas_godot::{find_for_node, with_world, with_world_or_later};
 use godot::classes::{INode, Node};
 use godot::prelude::*;
 use states_core::{
-    Actor, Board, Compiled, CompiledTree, EventId, Finished, GasScope, Instance, MAX_TASKS, Report,
-    StateId, TreeCode,
+    Actor, Board, Compiled, CompiledTree, Duty, EventId, GasScope, Instance, MAX_TASKS, StateId,
+    TreeCode,
 };
 
 /// Events and answers that can wait while the tree is lent out.
@@ -40,17 +41,31 @@ pub struct StateTreeRunner {
     /// The dialogue runner its states talk through.
     #[export]
     pub(crate) dialogue: NodePath,
+    /// Draw what each query saw, in a debug build.
+    #[export]
+    pub(crate) show_queries: bool,
+    pub(crate) shown: Option<Gd<Node>>,
     pub(crate) run: Option<CompiledTree>,
     pub(crate) code: Option<&'static dyn TreeCode>,
     pub(crate) owner: Option<EntityId>,
     /// Whether the tree is lent out while the world runs or a state acts.
     pub(crate) lent: bool,
-    stopping: bool,
+    pub(crate) stopping: bool,
     /// The dialogue tasks waiting for their dialogue to end.
     pub(crate) talking: Vec<(StateId, u8)>,
     pub(crate) dialogue_over: bool,
-    posted: Vec<EventId>,
-    answered: Vec<(u16, bool)>,
+    /// The queries its tasks wait for, the last answer of each, and the answers
+    /// still to be said.
+    pub(crate) seeking: Vec<Seek>,
+    pub(crate) found: Vec<Answer>,
+    pub(crate) heard: Vec<(&'static str, bool)>,
+    /// The work the tree did itself that ended and is still to be said.
+    pub(crate) ended: Vec<(StateId, bool)>,
+    pub(crate) sought: u64,
+    /// Whether its tree looks into the world, so it runs on the physics clock.
+    physical: bool,
+    pub(crate) posted: Vec<EventId>,
+    pub(crate) answered: Vec<(u16, bool)>,
 }
 
 #[godot_api]
@@ -67,6 +82,12 @@ impl StateTreeRunner {
     /// No rule took the event.
     #[signal]
     pub fn event_unhandled(name: GString);
+    /// Something a state does by itself ended: an action, a dialogue or a query.
+    #[signal]
+    pub fn task_ended(state: GString, succeeded: bool);
+    /// A query answered; `query_points` has the places it found.
+    #[signal]
+    pub fn query_answered(name: GString, found: bool);
 
     /// Bind the tree by its name and start it. False when it runs already or
     /// cannot start.
@@ -100,10 +121,13 @@ impl StateTreeRunner {
         }
         self.posted.clear();
         self.answered.clear();
+        self.ended.clear();
         let Some(mut run) = self.run.take() else {
             return;
         };
         self.cancel_left();
+        self.hide_queries();
+        self.drop_seeks();
         let owner = self.owner;
         let _guard = self.base_mut();
         with_world_or_later(move |world| {
@@ -112,6 +136,7 @@ impl StateTreeRunner {
                 gas: world,
                 owner,
                 holdings,
+                observed: Default::default(),
             });
         });
     }
@@ -201,6 +226,14 @@ impl StateTreeRunner {
         self.name_of(self.leaf())
     }
 
+    /// The names of the active states, the root first; empty when stopped.
+    #[func]
+    pub fn active_path(&self) -> PackedStringArray {
+        let active = self.run.as_ref().map(|run| run.active());
+        let states = active.into_iter().flatten();
+        states.map(|state| self.name_of(Some(*state))).collect()
+    }
+
     /// Seconds the active leaf has been active.
     #[func]
     pub fn state_time(&self) -> f64 {
@@ -213,9 +246,39 @@ impl StateTreeRunner {
         seconds
     }
 
+    /// The places the last answer of the query of this name found, best first;
+    /// in a flat world their third number is zero.
+    #[func]
+    pub fn query_points(&self, name: GString) -> PackedVector3Array {
+        self.places(&name.to_string())
+    }
+
+    /// Ask a query outside the tree; `query_answered` says when it is done.
+    /// False when the tree does not run or this query is already asked.
+    #[func]
+    pub fn request_query(&mut self, name: GString) -> bool {
+        self.ask(&name.to_string())
+    }
+
+    /// Drop a query asked by hand that has not answered.
+    #[func]
+    pub fn cancel_query(&mut self, name: GString) -> bool {
+        self.drop_ask(&name.to_string())
+    }
+
+    /// "looking", then "ranked", "empty" or why it failed; empty if never asked.
+    #[func]
+    pub fn query_answer(&self, name: GString) -> GString {
+        GString::from(self.answer_of(&name.to_string()))
+    }
+
     /// The running tree as bytes, empty when it cannot be saved now.
     #[func]
     pub fn save_state(&self) -> PackedByteArray {
+        if self.seeking.iter().any(|seek| !seek.by_hand()) {
+            fail("STATES: a query is still looking; save again once it answers.");
+            return PackedByteArray::new();
+        }
         let idle = self.run.as_ref().filter(|_| !self.lent);
         match idle.map(CompiledTree::save) {
             Some(Ok(record)) => PackedByteArray::from(record.as_slice()),
@@ -235,6 +298,7 @@ impl StateTreeRunner {
         let Some(mut run) = self.run.take().or_else(|| self.bound()) else {
             return false;
         };
+        self.drop_seeks();
         let before = run.active().last().copied();
         let restored = self.lend(&mut run, |run, actor| {
             run.restore(record.as_slice(), actor).map(|_| ())
@@ -269,16 +333,22 @@ impl StateTreeRunner {
             return None;
         };
         self.code = Some(code);
+        self.physical = (0u16..).zip(code.state_names()).any(|(state, _)| {
+            let tasks = 0..code.tasks(StateId(state));
+            let mut duties =
+                tasks.filter_map(|task| code.duty(StateId(state), u8::try_from(task).ok()?));
+            duties.any(|duty| matches!(duty, Duty::Query(..)))
+        });
         let seed = self.base().instance_id().to_i64().unsigned_abs();
         let scope = GasScope::default();
         Some(Instance::with_scope(bound, Board::default(), seed, scope))
     }
 
-    fn leaf(&self) -> Option<StateId> {
+    pub(crate) fn leaf(&self) -> Option<StateId> {
         self.run.as_ref()?.active().last().copied()
     }
 
-    fn name_of(&self, state: Option<StateId>) -> GString {
+    pub(crate) fn name_of(&self, state: Option<StateId>) -> GString {
         let names = self.code.map(TreeCode::state_names);
         let found = state.and_then(|state| names?.get(usize::from(state.0)));
         found.map_or_else(GString::new, |name| GString::from(*name))
@@ -290,6 +360,7 @@ impl StateTreeRunner {
             return false;
         }
         self.finish_talks();
+        self.finish_seeks();
         let Some(mut run) = self.run.take() else {
             return false;
         };
@@ -308,77 +379,6 @@ impl StateTreeRunner {
             }
         }
     }
-
-    /// Give the tree what arrived while it was lent out.
-    fn hand_over(&mut self) {
-        if let Some(run) = self.run.as_mut() {
-            for event in self.posted.drain(..) {
-                if run.post(event).is_err() {
-                    fail("STATES: the event queue is full.");
-                }
-            }
-            for (task, succeeded) in self.answered.drain(..) {
-                run.memory_mut().complete(task, succeeded);
-            }
-        }
-        if std::mem::take(&mut self.stopping) {
-            self.stop();
-        }
-    }
-
-    fn announce(
-        &mut self,
-        before: Option<StateId>,
-        report: Option<Report<EventId, states_core::Failed>>,
-    ) {
-        self.cancel_left();
-        let mut news = [None; MAX_TASKS];
-        if let Some(run) = self.run.as_mut() {
-            for (slot, held) in news.iter_mut().zip(run.memory_mut().news()) {
-                *slot = Some(held);
-            }
-        }
-        self.lent = true;
-        for (state, task, name) in news.into_iter().flatten() {
-            if name.is_none() {
-                self.duty(state, task);
-            }
-        }
-        self.lent = false;
-        let after = self.leaf();
-        if after.is_some() && after != before {
-            let name = self.name_of(after);
-            self.signals().state_changed().emit(&name);
-        }
-        let code = self.code;
-        for (_, _, task) in news.into_iter().flatten() {
-            let names = code.map(TreeCode::task_names);
-            let name = task.and_then(|task| names?.get(usize::from(task)));
-            if let Some(name) = name {
-                self.signals().task_started().emit(&GString::from(*name));
-            }
-        }
-        if let Some(report) = report {
-            self.said(report);
-        }
-        self.hand_over();
-    }
-
-    /// What a tick found: an event nobody took, or the end of the tree.
-    fn said(&mut self, report: Report<EventId, states_core::Failed>) {
-        if let Some(event) = report.unhandled {
-            let name = self
-                .code
-                .and_then(|code| code.event_names().get(usize::from(event.0)));
-            if let Some(name) = name {
-                self.signals().event_unhandled().emit(&GString::from(*name));
-            }
-        }
-        if let Some(finished) = report.finished {
-            let succeeded = finished == Finished::Succeeded;
-            self.signals().finished().emit(succeeded);
-        }
-    }
 }
 
 #[godot_api]
@@ -387,6 +387,7 @@ impl INode for StateTreeRunner {
         self.posted.reserve(WAITING);
         self.answered.reserve(WAITING);
         self.talking.reserve(MAX_TASKS);
+        self.ended.reserve(MAX_TASKS);
         self.listen();
         if self.auto_start {
             self.start();
@@ -394,8 +395,18 @@ impl INode for StateTreeRunner {
     }
 
     fn process(&mut self, delta: f64) {
-        if self.auto_tick {
+        if self.auto_tick && !self.physical && self.is_running() {
             self.advance(delta);
+        }
+    }
+
+    fn physics_process(&mut self, delta: f64) {
+        if self.auto_tick && self.physical && self.is_running() {
+            self.advance(delta);
+        } else if self.seeking.iter().any(Seek::by_hand) {
+            self.finish_seeks();
+            self.say_ended();
+            self.say_answered();
         }
     }
 

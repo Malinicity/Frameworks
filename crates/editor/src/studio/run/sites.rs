@@ -7,6 +7,7 @@ use compiler::{Generated, Label, Origin, ReceiverRole, Scalar, SiteId};
 use debugger::Breakpoint;
 use std::collections::BTreeMap;
 use std::path::Path;
+use visual::graph::SymbolId;
 
 /// One breakpoint: for every time the node's code was written, its lines in
 /// order. The game stops at the first of them that holds code.
@@ -33,6 +34,15 @@ struct Line {
     destinations: Vec<Destination>,
 }
 
+/// A state as the tree of a document writes it.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) struct Entered {
+    pub(super) document: u128,
+    pub(super) symbol: SymbolId,
+    pub(super) state: u16,
+    pub(super) name: Box<str>,
+}
+
 /// The lines of one compilation where execution can stop.
 #[derive(Debug, Default)]
 pub(super) struct Sites {
@@ -42,6 +52,8 @@ pub(super) struct Sites {
     /// The full path of each, as the debugger is told and reports it.
     paths: Vec<String>,
     lines: BTreeMap<(usize, u32), Line>,
+    /// The lines where a state of a tree is entered.
+    states: BTreeMap<(usize, u32), Entered>,
     /// What each numbered place of the game stands for.
     origins: Vec<Origin>,
     /// Where values are kept in the functions of those files.
@@ -87,13 +99,30 @@ impl Sites {
             if line.role != role(position.role) {
                 line.role = debugger::ReceiverRole::Unavailable;
             }
+            let origin = generated.map.sites.get(position.site);
+            if let Some(Origin::State {
+                document,
+                symbol,
+                state,
+                name,
+            }) = origin
+            {
+                let entered = Entered {
+                    document: *document,
+                    symbol: *symbol,
+                    state: *state,
+                    name: name.clone(),
+                };
+                sites.states.insert((file, position.line), entered);
+                continue;
+            }
             let Some(Origin::Node {
                 document,
                 graph,
                 node,
                 through,
                 ..
-            }) = generated.map.sites.get(position.site)
+            }) = origin
             else {
                 continue;
             };
@@ -182,8 +211,17 @@ impl Sites {
         }
     }
 
-    /// The nodes whose code is at a line the debugger reports, each once.
+    /// The nodes whose code is at a line the debugger reports, each once, or
+    /// the state entered there.
     pub(super) fn targets(&self, reported: &str, line: u32) -> Vec<Target> {
+        let at = self.found(reported).map(|file| (file, line));
+        if let Some(entered) = at.and_then(|at| self.states.get(&at)) {
+            return vec![Target::State {
+                document: entered.document,
+                symbol: entered.symbol,
+                state: u32::from(entered.state),
+            }];
+        }
         let mut targets: Vec<Target> = Vec::new();
         let held = self.line(reported, line);
         for held in held.into_iter().flat_map(|line| &line.destinations) {
@@ -207,6 +245,23 @@ impl Sites {
             .flat_map(|line| &line.destinations)
             .map(|at| (at.document, at.graph, at.node))
             .collect()
+    }
+
+    /// The breakpoints of the states `stops` answers for: every place a state
+    /// was written, its own tree and every tree that runs it.
+    pub(super) fn state_groups(&self, stops: impl Fn(&Entered) -> bool) -> Vec<Group> {
+        let mut states: BTreeMap<&Entered, Vec<Vec<Breakpoint>>> = BTreeMap::new();
+        for ((file, line), entered) in &self.states {
+            let Some(path) = self.paths.get(*file).filter(|_| stops(entered)) else {
+                continue;
+            };
+            states.entry(entered).or_default().push(vec![Breakpoint {
+                file: path.clone(),
+                line: *line,
+                role: debugger::ReceiverRole::Free,
+            }]);
+        }
+        states.into_values().collect()
     }
 
     /// The breakpoints of the nodes `marked` answers for.

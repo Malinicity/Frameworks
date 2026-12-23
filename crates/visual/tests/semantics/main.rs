@@ -34,6 +34,7 @@ mod passage;
 mod paths;
 mod persistence;
 mod purity;
+mod query;
 mod rebasing;
 mod receivers;
 mod recursion;

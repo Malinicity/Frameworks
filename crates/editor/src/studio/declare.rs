@@ -47,6 +47,7 @@ pub enum NewSymbol {
     Timeline(SymbolId),
     Dialogue,
     StateTree,
+    Query,
     /// The table of the items of the game, with the structure the compiler reads.
     Items,
     /// The tables of the quests of the game.

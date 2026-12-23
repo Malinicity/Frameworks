@@ -53,11 +53,14 @@ impl Studio {
                     body = body.push(fact_owned("Instance", instance.to_string()));
                 }
                 // A line written for two nodes offers both.
-                let label = match place.targets.len() {
-                    1 => "Show the node",
-                    _ => "Show node",
-                };
+                let one = place.targets.len() == 1;
                 for target in &place.targets {
+                    let label = match (target, one) {
+                        (Target::State { .. }, true) => "Show the state",
+                        (Target::State { .. }, false) => "Show state",
+                        (_, true) => "Show the node",
+                        (_, false) => "Show node",
+                    };
                     body = body.push(flat(label, Some(target.message()), false));
                 }
                 if place.targets.is_empty() {
@@ -72,7 +75,7 @@ impl Studio {
             None => {
                 body = body.push(
                     text(
-                        "Mark a node with F9, then press F5. The game stops before the node acts.",
+                        "Mark a node with F9, or a state in its tree, then press F5. The game stops before it acts.",
                     )
                     .size(12)
                     .color(theme::colors().muted),
@@ -119,16 +122,17 @@ impl Studio {
         for (level, call) in self.run.held.levels.iter().enumerate() {
             let held = call.targets.first();
             let node = held.and_then(|held| self.node_title(*held));
-            let mut said = String::from("Node");
-            if let Some(title) = node {
-                title.clone_into(&mut said);
-            }
             // The graph it is in, or the generated function without one.
             let graph = held.and_then(|held| self.graph_title(*held));
             let generated = call.function.as_deref();
-            let last = generated.and_then(|name| name.rsplit("::").next());
+            let mut within = graph.or(generated.and_then(|name| name.rsplit("::").next()));
+            let mut said = String::from(node.map_or("Node", |title| title));
+            // A state is named with its tree already.
+            if let Some(state) = held.and_then(|held| self.state_title(*held)) {
+                (said, within) = (state, None);
+            }
             // An entry node is titled as its graph is.
-            if let Some(within) = graph.or(last).filter(|within| *within != said) {
+            if let Some(within) = within.filter(|within| *within != said) {
                 said.push_str(" · ");
                 said.push_str(within);
             }

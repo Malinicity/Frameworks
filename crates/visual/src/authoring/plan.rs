@@ -135,6 +135,7 @@ impl Authoring {
             Refactor::CreateTimeline(owner) => self.create_timeline(*owner)?,
             Refactor::CreateDialogue => self.create_dialogue()?,
             Refactor::CreateStateTree => self.create_state_tree()?,
+            Refactor::CreateQuery => self.create_query()?,
             Refactor::CreateItems => self.create_items()?,
             Refactor::CreateQuests => self.create_quests()?,
             Refactor::CreateRules => self.create_rules()?,

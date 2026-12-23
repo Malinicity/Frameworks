@@ -2,10 +2,10 @@
 
 use crate::dialogue::{WRITTEN, dialogues};
 use crate::gas::gas;
-use crate::host::{Parts, host};
+use crate::host::{Parts, admit_trees, host};
 use crate::items::items;
 use crate::quests::quests;
-use crate::states::{states, tied};
+use crate::states::{Mark, broken, states, tied};
 use visual::graph::SymbolId;
 use visual::semantic::{Held, Symbols};
 
@@ -13,16 +13,37 @@ use visual::semantic::{Held, Symbols};
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Wrong {
     pub(crate) why: &'static str,
-    /// The dialogue and the beat at fault, when a beat is.
-    pub(crate) at: Option<(SymbolId, u32)>,
+    pub(crate) at: Option<At>,
+}
+
+/// The part of a declaration at fault, counted as the declaration counts them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum At {
+    /// A dialogue and one of its beats.
+    Beat(SymbolId, u32),
+    /// A state tree and one of its states.
+    State(SymbolId, u32),
+    /// A state tree, for what no one state says.
+    Tree(SymbolId),
 }
 
 impl Wrong {
     /// The same, at beat `at` of the dialogue `dialogue`.
     pub(crate) fn beat(why: &'static str, dialogue: SymbolId, at: usize) -> Self {
+        let at = u32::try_from(at).ok().map(|at| At::Beat(dialogue, at));
+        Self { why, at }
+    }
+
+    /// The same, at state `at` of the state tree `tree`.
+    pub(crate) fn state(why: &'static str, tree: SymbolId, at: usize) -> Self {
+        let at = u32::try_from(at).ok().map(|at| At::State(tree, at));
+        Self { why, at }
+    }
+
+    pub(crate) fn tree(why: &'static str, tree: SymbolId) -> Self {
         Self {
             why,
-            at: u32::try_from(at).ok().map(|at| (dialogue, at)),
+            at: Some(At::Tree(tree)),
         }
     }
 }
@@ -41,6 +62,8 @@ pub(crate) struct Sections {
     quests: Option<String>,
     host: Option<String>,
     states: Option<String>,
+    /// The lines of the section of states where a state is entered.
+    marks: Vec<Mark>,
     /// Whether the trees reach the other systems of the game.
     tied: bool,
     /// Whether there are rows only the rules take in.
@@ -75,6 +98,7 @@ pub(crate) enum Install {
 
 /// The sections of `symbols`. A table that cannot be held is refused with what is wrong.
 pub(crate) fn sections(symbols: &Symbols) -> Result<Sections, Wrong> {
+    broken(symbols)?;
     let (dialogues, items, quests) = (dialogues(symbols)?, items(symbols)?, quests(symbols)?);
     let parts = Parts {
         items: items.as_deref(),
@@ -82,10 +106,19 @@ pub(crate) fn sections(symbols: &Symbols) -> Result<Sections, Wrong> {
         dialogues: dialogues.as_deref(),
     };
     let host = host(symbols, &parts)?;
+    // A tree that reaches the cores without a host is told what a host lacks instead.
+    if host.is_some() || !tied(symbols) {
+        admit_trees(symbols)?;
+    }
+    let (states, marks) = match states(symbols)? {
+        Some(section) => (Some(section.text), section.marks),
+        None => (None, Vec::new()),
+    };
     Ok(Sections {
         dialogues,
         gas: gas(symbols)?,
-        states: states(symbols)?,
+        states,
+        marks,
         tied: tied(symbols),
         items,
         quests,
@@ -139,6 +172,18 @@ impl Sections {
     /// Whether the game has state trees to install.
     pub(crate) fn trees(&self) -> bool {
         self.states.is_some()
+    }
+
+    /// The marks of the states, placed in the text of `rendered`: the section
+    /// of states is the last of it.
+    pub(crate) fn marks(&self, rendered: &str) -> impl Iterator<Item = Mark> {
+        let states = self.states.as_deref().map_or(0, str::len);
+        let start = rendered.len().saturating_sub(states);
+        self.marks.iter().map(move |mark| {
+            let mut mark = mark.clone();
+            mark.at = mark.at.start + start..mark.at.end + start;
+            mark
+        })
     }
 }
 

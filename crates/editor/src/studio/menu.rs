@@ -213,6 +213,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Timeline", "", Some(C::Dock(DockTab::Timeline))),
             A("Dialogue", "", Some(C::Dock(DockTab::Dialogue))),
             A("State Tree", "", Some(C::Dock(DockTab::StateTree))),
+            A("Spatial Query", "", Some(C::Dock(DockTab::Query))),
             A("Data Table", "", Some(C::Dock(DockTab::Table))),
             A("Bookmarks", "", Some(C::Go(Go::Marks))),
             A("Add Bookmark…", "", Some(C::Go(Go::Mark(None)))),

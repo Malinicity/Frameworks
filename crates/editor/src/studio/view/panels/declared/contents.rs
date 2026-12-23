@@ -33,6 +33,7 @@ impl Studio {
             Held::Timeline(timeline) => self.timeline_form(symbols, content, timeline),
             Held::Dialogue(_) => self.dialogue_form(content),
             Held::StateTree(_) => self.tree_form(content),
+            Held::Query(_) => self.query_form(content),
         })
     }
 
@@ -59,6 +60,18 @@ impl Studio {
             .spacing(6),
             muted(
                 "Its states are in the panel below the graph. The compiler writes it as Rust of the state tree runtime; a StateTreeRunner node runs it by this name."
+            ),
+        ];
+        self.finish(form, content.id)
+    }
+
+    fn query_form<'a>(&'a self, content: &'a Content) -> Element<'a, Message> {
+        let form = column![
+            section("⌄  Spatial query"),
+            self.name_field(),
+            row![action("Open panel", Some(Message::Dock(DockTab::Query)))].spacing(6),
+            muted(
+                "Its points and tests are in the panel below the graph. A state of a state tree runs it, and the StateTreeRunner gives its places by this name."
             ),
         ];
         self.finish(form, content.id)

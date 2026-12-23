@@ -2,6 +2,7 @@
 //! keys of its timelines. Each change is one refactor of the whole table or
 //! timeline, so each is one step of history.
 
+mod query;
 mod rows;
 mod sheet;
 mod strip;
@@ -10,6 +11,9 @@ mod talk;
 mod tests;
 mod tree;
 
+pub use query::{
+    Msg as QueryMsg, State as Queried, runs_as as query_runs_as, title as query_title,
+};
 pub use rows::{Msg as RowMsg, Part as RowPart};
 pub use sheet::{Sheet, read};
 pub use strip::{Bend, Move, Msg as TimeMsg, Part as TimePart, State as Strip, lane, moved};
@@ -30,6 +34,7 @@ pub enum Msg {
     Time(TimeMsg),
     Talk(TalkMsg),
     Tree(TreeMsg),
+    Query(QueryMsg),
 }
 
 #[derive(Default)]
@@ -40,6 +45,7 @@ pub struct State {
     pub strip: Strip,
     pub talk: Talk,
     pub tree: Tree,
+    pub query: Queried,
 }
 
 impl State {
@@ -49,6 +55,7 @@ impl State {
         self.strip.forget_typed();
         self.talk.typed = None;
         self.tree.typed = None;
+        self.query.typed = None;
     }
 }
 
@@ -74,6 +81,7 @@ impl Studio {
             Msg::Time(message) => self.time_message(message),
             Msg::Talk(message) => self.talk_message(message),
             Msg::Tree(message) => self.tree_message(message),
+            Msg::Query(message) => self.query_message(message),
         }
         Task::none()
     }
@@ -109,24 +117,32 @@ impl Studio {
             Held::Timeline(_) => DockTab::Timeline,
             Held::Dialogue(_) => DockTab::Dialogue,
             Held::StateTree(_) => DockTab::StateTree,
+            Held::Query(_) => DockTab::Query,
         });
-        if self.contents.of == of {
-            // Undo can take the chosen state away.
-            let states = content.and_then(Content::state_tree);
-            if states.is_some_and(|tree| self.contents.tree.open >= tree.states.len()) {
-                self.contents.tree.open = 0;
+        if self.contents.of != of {
+            self.contents = State {
+                of,
+                ..State::default()
+            };
+            if let Some(panel) = panel
+                && self.dock != DockTab::References
+            {
+                self.dock = panel;
+                self.diagnostics = true;
             }
-            return;
         }
-        self.contents = State {
-            of,
-            ..State::default()
-        };
-        if let Some(panel) = panel
-            && self.dock != DockTab::References
-        {
-            self.dock = panel;
-            self.diagnostics = true;
+        self.follow_state();
+    }
+
+    /// A change, an undo or a redo can move the chosen state or take it away.
+    fn follow_state(&mut self) {
+        let chosen = self.declarations.selected();
+        let document = self.workspace.document();
+        let symbols = document.map(|held| held.authoring().symbols());
+        let content = symbols.zip(chosen);
+        let content = content.and_then(|(symbols, id)| symbols.content(id));
+        if let Some(tree) = content.and_then(Content::state_tree) {
+            self.contents.tree.follow(&tree.states);
         }
     }
 }

@@ -4,6 +4,7 @@
 //! the result of a function.
 
 mod dialogue;
+mod query;
 mod sheet;
 mod timeline;
 mod tree;
@@ -12,14 +13,20 @@ pub use dialogue::{
     ACTS, Act, Answer, Beat, CHECKS, Check, Dialogue, Field, MAX_ASKED, MAX_BEATS, MAX_LINE,
     MAX_OFFERS, MAX_QUEUED_ACTIONS, Offer, Part, STATES, Then,
 };
+pub use query::{
+    CURVES, FROM, GENERATORS, MAX_QUERY_POINTS, MAX_QUERY_TESTS, MEASURES, Measure, PICKS, Query,
+    QueryCurve, QueryField, QueryGenerator, QueryPick, QueryTest, SPACES, TestPart,
+};
 pub use sheet::{CellError, CellFault};
 pub use timeline::{
     Clock, Curve, Key, Lanes, MAX_KEYS, MAX_LANES, MAX_TRACKS, Timeline, Track, TrackSort,
 };
 pub use tree::{
     ActPart, AskPart, MAX_PATH_TASKS, MAX_STATE_RULES, MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES,
-    MAX_TREE_DEPTH, PRIORITIES, RulePriority, StateTree, TreeField, TreeRule, TreeState, TreeTask,
-    TreeWhen, WHENS,
+    MAX_TREE_DEPTH, MAX_TREE_VARIABLES, PICKS_OF_CHILD, PRIORITIES, REMOVED, RulePriority, SCORES,
+    StateTree, TAG_ASKS, TagAsk, TreeField, TreeLink, TreeNeed, TreePick, TreeRule, TreeScore,
+    TreeState, TreeTask, TreeUse, TreeValue, TreeVariable, TreeWhen, VARIABLE_KINDS, VariablePart,
+    WHENS, Weight,
 };
 
 use crate::graph::{DataType, Literal, SymbolId};
@@ -41,6 +48,7 @@ pub enum Held {
     Timeline(Timeline),
     Dialogue(Dialogue),
     StateTree(StateTree),
+    Query(Query),
 }
 
 /// Rows of one structure, each found by its name.
@@ -97,6 +105,13 @@ pub enum ContentError {
     StateTasks,
     StateRule,
     StateTag,
+    StateVariable,
+    StateRuns,
+    StateId,
+    QueryPoints,
+    QueryTest,
+    QueryPick,
+    QueryId,
 }
 
 impl ContentError {
@@ -141,6 +156,21 @@ impl ContentError {
             Self::StateTag => {
                 "A tag is words that start with a capital, joined by dots, such as State.Stunned."
             }
+            Self::StateVariable => {
+                "A tree holds at most 32 variables with different names; a state needs or writes a flag or a number, and a query writes a place."
+            }
+            Self::StateRuns => "A state that runs another tree holds no states of its own.",
+            Self::StateId => {
+                "The parts of the tree cannot be told apart: identities ran out or repeat."
+            }
+            Self::QueryPoints => "A query makes between 1 and 256 points, from numbers above zero.",
+            Self::QueryTest => {
+                "A test keeps a range from low to high, a radius above zero, heights and weight of zero or more; height needs a 3D query."
+            }
+            Self::QueryPick => "A query keeps at least one point, or a percent from 1 to 100.",
+            Self::QueryId => {
+                "The tests of the query cannot be told apart: identities ran out or repeat."
+            }
         }
     }
 }
@@ -179,28 +209,35 @@ impl Content {
     pub const fn table(&self) -> Option<&Table> {
         match &self.what {
             Held::Table(table) => Some(table),
-            Held::Timeline(_) | Held::Dialogue(_) | Held::StateTree(_) => None,
+            Held::Timeline(_) | Held::Dialogue(_) | Held::StateTree(_) | Held::Query(_) => None,
         }
     }
 
     pub const fn dialogue(&self) -> Option<&Dialogue> {
         match &self.what {
             Held::Dialogue(dialogue) => Some(dialogue),
-            Held::Table(_) | Held::Timeline(_) | Held::StateTree(_) => None,
+            Held::Table(_) | Held::Timeline(_) | Held::StateTree(_) | Held::Query(_) => None,
         }
     }
 
     pub const fn state_tree(&self) -> Option<&StateTree> {
         match &self.what {
             Held::StateTree(tree) => Some(tree),
-            Held::Table(_) | Held::Timeline(_) | Held::Dialogue(_) => None,
+            Held::Table(_) | Held::Timeline(_) | Held::Dialogue(_) | Held::Query(_) => None,
+        }
+    }
+
+    pub const fn query(&self) -> Option<&Query> {
+        match &self.what {
+            Held::Query(query) => Some(query),
+            Held::Table(_) | Held::Timeline(_) | Held::Dialogue(_) | Held::StateTree(_) => None,
         }
     }
 
     pub const fn timeline(&self) -> Option<&Timeline> {
         match &self.what {
             Held::Timeline(timeline) => Some(timeline),
-            Held::Table(_) | Held::Dialogue(_) | Held::StateTree(_) => None,
+            Held::Table(_) | Held::Dialogue(_) | Held::StateTree(_) | Held::Query(_) => None,
         }
     }
 
@@ -209,7 +246,7 @@ impl Content {
         match &self.what {
             Held::Table(table) => Some(table.of),
             Held::Timeline(timeline) => Some(timeline.owner),
-            Held::Dialogue(_) | Held::StateTree(_) => None,
+            Held::Dialogue(_) | Held::StateTree(_) | Held::Query(_) => None,
         }
     }
 
@@ -218,7 +255,7 @@ impl Content {
     pub fn mentions(&self, symbol: SymbolId) -> bool {
         self.refers() == Some(symbol)
             || self.dialogue().is_some_and(|held| held.calls(symbol))
-            || self.state_tree().is_some_and(|held| held.talks(symbol))
+            || self.state_tree().is_some_and(|held| held.names(symbol))
     }
 
     /// The class it belongs to.
@@ -234,7 +271,7 @@ impl Content {
     pub fn values_mut(&mut self) -> impl Iterator<Item = &mut Literal> {
         let rows = match &mut self.what {
             Held::Table(table) => table.rows.as_mut_slice(),
-            Held::Timeline(_) | Held::Dialogue(_) | Held::StateTree(_) => &mut [],
+            Held::Timeline(_) | Held::Dialogue(_) | Held::StateTree(_) | Held::Query(_) => &mut [],
         };
         rows.iter_mut().map(|row| &mut row.value)
     }
@@ -263,6 +300,7 @@ impl Content {
             Held::Timeline(timeline) => timeline.owner = symbol(timeline.owner),
             Held::Dialogue(dialogue) => dialogue.renamed(symbol),
             Held::StateTree(tree) => tree.renamed(symbol),
+            Held::Query(_) => {}
         }
         for value in self.values_mut() {
             *value = value.renamed(symbol);
@@ -275,6 +313,7 @@ impl Content {
             Held::Timeline(timeline) => timeline.admit(),
             Held::Dialogue(dialogue) => dialogue.admit(),
             Held::StateTree(tree) => tree.admit(),
+            Held::Query(query) => query.admit(),
         }
     }
 }

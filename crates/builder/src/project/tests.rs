@@ -125,6 +125,19 @@ fn a_text_gives_its_parts_and_keeps_the_rest() -> Outcome {
 }
 
 #[test]
+fn a_connection_with_binds_is_read_as_godot_writes_it() -> Outcome {
+    let line = "[connection signal=\"pressed\" from=\"Pull\" to=\"Runner\" method=\"post_event\" binds= [\"Pull\"]]\n";
+    let text = Text::read(line.into()).map_err(|_| "unread")?;
+    let held = text.sections.last().ok_or("no section")?;
+    let binds = text
+        .attribute(held, "binds")
+        .map(|entry| text.at(&entry.value));
+    assert_eq!(binds, Some("[\"Pull\"]"));
+    assert_eq!(text.named(held, "method").as_deref(), Some("post_event"));
+    Ok(())
+}
+
+#[test]
 fn a_scene_says_the_class_of_every_node_through_those_it_is_made_of() -> Outcome {
     let root = folder("scenes")?;
     fs::write(root.join("hero.tscn"), HERO)?;

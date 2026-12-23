@@ -39,6 +39,13 @@ pub enum Origin {
     },
     /// A declaration: a function signature, a structure, a class.
     Declaration { document: u128, symbol: SymbolId },
+    /// A state of a state tree, by its place and its name in that tree.
+    State {
+        document: u128,
+        symbol: SymbolId,
+        state: u16,
+        name: Box<str>,
+    },
     /// Glue the compiler needs that no single node stands for.
     Glue { document: u128, why: &'static str },
 }
@@ -83,6 +90,7 @@ impl Origin {
         match self {
             Self::Node { document, .. }
             | Self::Declaration { document, .. }
+            | Self::State { document, .. }
             | Self::Glue { document, .. } => *document,
         }
     }

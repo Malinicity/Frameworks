@@ -1,14 +1,20 @@
 //! The condition of a state and its tasks, as the panel shows them.
 
-use super::{Named, WIDE, labelled, say, words};
+use super::variables::{offered, takes_number, variable_picker};
+use super::{Named, TreeValue, WIDE, labelled, muted, say, words};
 use crate::studio::contents::TreeMsg;
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use iced::Element;
-use iced::widget::{column, pick_list, row};
+use iced::widget::{checkbox, column, pick_list, row};
 use visual::semantic::{
-    ACTS, ActPart, AskPart, CHECKS, Check, STATES, TreeField, TreeState, TreeTask,
+    ACTS, Act, ActPart, AskPart, CHECKS, Check, REMOVED, STATES, StateTree, TreeField, TreeState,
+    TreeTask,
 };
+
+/// How a task writes its variable.
+const SET: &str = "set";
+const ADD: &str = "add";
 
 /// What a state cannot do: the numbers a dialogue keeps for good are its own.
 const NOT_A_TREE: &str = "count";
@@ -23,7 +29,8 @@ impl Studio {
             .align_y(iced::alignment::Vertical::Bottom);
         if state.asks != Check::Always {
             let key = TreeField::Asks(AskPart::Key);
-            line = line.push(self.state_input(state, "Row number", key));
+            let stands = state.asks.reads().map(|reads| (reads, state.asks.pair().0));
+            line = line.push(self.row_input(state, "Row number", key, stands));
             line = line.push(match state.asks {
                 Check::Quest { state: at, .. } => {
                     let held = STATES.iter().zip(0u8..).find(|(_, n)| *n == at);
@@ -43,10 +50,32 @@ impl Studio {
         line.wrap().into()
     }
 
-    pub(super) fn state_tasks<'a>(
+    /// The number that stands for a row, labelled with the name of that row.
+    pub(super) fn row_input<'a>(
         &'a self,
         state: &TreeState,
+        label: &'static str,
+        part: TreeField,
+        stands: Option<((&'static str, u32), u32)>,
+    ) -> Element<'a, Message> {
+        let Some((reads, number)) = stands else {
+            return self.state_input(state, label, part);
+        };
+        let document = self.workspace.document();
+        let symbols = document.map(|held| held.authoring().symbols());
+        let name = symbols.and_then(|held| held.row_name(reads, number));
+        let said = [label, " · ", name.map_or("no such row", |name| name)].concat();
+        column![muted(said), self.state_field(state, label, part)]
+            .spacing(2)
+            .into()
+    }
+
+    pub(super) fn state_tasks<'a>(
+        &'a self,
+        tree: &StateTree,
+        state: &TreeState,
         dialogues: &[Named],
+        queries: &[Named],
     ) -> Element<'a, Message> {
         let mut tasks = column![].spacing(8);
         for (at, task) in state.tasks.iter().enumerate() {
@@ -65,17 +94,17 @@ impl Studio {
                     let offered = ACTS.iter().copied().filter(|word| *word != NOT_A_TREE);
                     let chosen = words("Action", offered.collect(), act.word(), pick);
                     let part = |part| TreeField::Act(at, part);
-                    let mut line = line.push(chosen).push(self.state_input(
-                        state,
-                        "Row number",
-                        part(ActPart::Key),
-                    ));
+                    let stands = act.reads().map(|reads| (reads, act.key()));
+                    let key = self.row_input(state, "Row number", part(ActPart::Key), stands);
+                    let mut line = line.push(chosen).push(key);
                     if act.count().is_some() {
                         line = line.push(self.state_input(state, "Count", part(ActPart::Count)));
                     }
-                    if act.handed().is_some() {
+                    if let Some((give, _)) = act.handed() {
+                        let stands = Some((("Item", 0), give));
+                        let given = part(ActPart::Give);
                         line = line
-                            .push(self.state_input(state, "Gives row", part(ActPart::Give)))
+                            .push(self.row_input(state, "Gives row", given, stands))
                             .push(self.state_input(state, "Gives count", part(ActPart::Units)));
                     }
                     line
@@ -91,19 +120,95 @@ impl Studio {
                         crate::access::choice("Runs dialogue", dialogues.to_vec(), now, go, picker);
                     line.push(labelled("Runs dialogue", chosen))
                 }
+                TreeTask::Query(id, into) => {
+                    let now = queries.iter().find(|held| Some(held.id) == *id).cloned();
+                    let go = move |held: Named| say(TreeMsg::Query(at, held.id));
+                    let picker = pick_list(queries.to_vec(), now.clone(), go)
+                        .placeholder("Choose a query")
+                        .text_size(11)
+                        .width(WIDE);
+                    let chosen =
+                        crate::access::choice("Runs query", queries.to_vec(), now, go, picker);
+                    let mut line = line.push(labelled("Runs query", chosen));
+                    let places = offered(tree, true, |value| value == TreeValue::Place);
+                    if places.len() > 1 || *into == Some(REMOVED) {
+                        let pick = move |into| say(TreeMsg::PickInto(at, into));
+                        line = line.push(variable_picker("Writes place into", places, *into, pick));
+                    }
+                    line
+                }
+                TreeTask::Aim {
+                    ability,
+                    event,
+                    target,
+                } => {
+                    let (ability, event, target) = (*ability, *event, *target);
+                    let part = |part| TreeField::Act(at, part);
+                    let stands = Act::ActivateAbility(ability).reads();
+                    let stands = stands.map(|reads| (reads, ability));
+                    let sent = Act::SendEvent(event).reads().map(|reads| (reads, event));
+                    let actors = offered(tree, false, |value| value == TreeValue::Actor);
+                    let pick = move |to: Option<u16>| {
+                        let to = match to {
+                            Some(to) => to,
+                            None => target,
+                        };
+                        say(TreeMsg::PickTarget(at, to))
+                    };
+                    line.push(self.row_input(state, "Ability row", part(ActPart::Key), stands))
+                        .push(self.row_input(state, "Event tag row", part(ActPart::Event), sent))
+                        .push(variable_picker("Target", actors, Some(target), pick))
+                }
+                TreeTask::Write { variable, add, .. } => {
+                    let (variable, add) = (*variable, *add);
+                    let numbers = offered(tree, false, takes_number);
+                    let pick = move |to: Option<u16>| {
+                        let to = match to {
+                            Some(to) => to,
+                            None => variable,
+                        };
+                        say(TreeMsg::PickWrite(at, to, add))
+                    };
+                    let mode = move |word| say(TreeMsg::PickWrite(at, variable, word == ADD));
+                    let now = if add { ADD } else { SET };
+                    line.push(variable_picker("Variable", numbers, Some(variable), pick))
+                        .push(words("How", vec![SET, ADD], now, mode))
+                        .push(self.state_input(state, "Value", TreeField::Written(at)))
+                }
             };
+            let optional = state.is_optional(at);
+            let flipped = move |_| say(TreeMsg::Optional(at));
+            let may_fail = checkbox(optional)
+                .label("Optional")
+                .size(14)
+                .text_size(11)
+                .on_toggle(flipped);
+            let taken = Some(say(TreeMsg::Optional(at)));
+            let line = line.push(crate::access::check("Optional", optional, taken, may_fail));
             let delete = action("Delete task", Some(say(TreeMsg::RemoveTask(at))));
             tasks = tasks.push(line.push(delete).wrap());
         }
         let add = |label, kind| action(label, Some(say(TreeMsg::AddTask(kind))));
+        let first = (0u16..)
+            .zip(&tree.variables)
+            .find(|(_, held)| takes_number(held.start));
+        let write = first.map(|(at, _)| say(TreeMsg::AddWrite(at)));
+        let actor = (0u16..)
+            .zip(&tree.variables)
+            .find(|(_, held)| held.start == TreeValue::Actor);
+        let aim = actor.map(|(at, _)| say(TreeMsg::AddAim(at)));
         tasks = tasks.push(
             row![
                 add("+  Game task", "game"),
                 add("+  Wait", "wait"),
                 add("+  Action", "do"),
                 add("+  Dialogue", "talk"),
+                add("+  Query", "query"),
+                action("+  Set variable", write),
+                action("+  Aim ability", aim),
             ]
-            .spacing(6),
+            .spacing(6)
+            .wrap(),
         );
         tasks.into()
     }

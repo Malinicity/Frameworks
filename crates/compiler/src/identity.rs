@@ -59,6 +59,18 @@ fn origin(hash: &mut Fnv, held: &Origin) {
             hash.number(*document);
             hash.blob(why.as_bytes());
         }
+        Origin::State {
+            document,
+            symbol,
+            state,
+            name,
+        } => {
+            hash.feed(&[4]);
+            hash.number(*document);
+            hash.number(u128::from(symbol.number()));
+            hash.number(u128::from(*state));
+            hash.blob(name.as_bytes());
+        }
     }
 }
 

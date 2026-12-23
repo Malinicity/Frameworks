@@ -384,7 +384,7 @@ fn every_truncation_is_rejected() -> Outcome {
 fn incompatible_and_unknown_content_is_rejected() -> Outcome {
     let cases = [
         (
-            altered("frameworks-document 1", "frameworks-document 13"),
+            altered("frameworks-document 1", "frameworks-document 14"),
             Problem::NewerSchema,
         ),
         (
@@ -601,5 +601,28 @@ fn a_node_left_to_the_debug_build_is_saved_and_read_back() -> Outcome {
     // The schemas before it do not know the word.
     let older = text.replacen("frameworks-document 9", "frameworks-document 8", 1);
     assert!(decode(&older).is_err());
+    Ok(())
+}
+
+/// A number of a condition or of an act stands for a row, and the panel says which.
+#[test]
+fn the_number_of_a_condition_is_said_by_the_name_of_its_row() -> Result<(), &'static str> {
+    use visual::semantic::{Act, Check};
+    let sample = include_str!("../../../examples/action_sample/smith.fwdoc");
+    let held = visual::document::decode(sample).map_err(|_| "the sample does not decode")?;
+    let symbols = &held.symbols;
+    let asks = Check::Attribute {
+        key: 1,
+        at_least: 1,
+    };
+    let reads = asks.reads().ok_or("an attribute stands for a row")?;
+    assert_eq!(symbols.row_name(reads, 1), Some("Health"));
+    assert_eq!(symbols.row_name(reads, 0), None);
+    let item = Act::StartQuest(0)
+        .reads()
+        .ok_or("a quest stands for a row")?;
+    assert_eq!(symbols.row_name(item, 0), Some("gather_herbs"));
+    assert_eq!(symbols.row_name(item, 999), None);
+    assert_eq!(Check::Always.reads(), None);
     Ok(())
 }

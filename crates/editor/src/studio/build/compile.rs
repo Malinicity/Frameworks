@@ -1,7 +1,7 @@
 //! From the documents of a request to the program they make.
 
 use super::notes::notes;
-use super::place::place;
+use super::place::{place, state_named};
 use super::project::{Closed, Folder};
 use super::target::target_of;
 use super::worker::Finished;
@@ -102,6 +102,13 @@ fn refused(parts: &[Part], refusals: &Refusals) -> Box<Finished> {
         let mut target = refusal.origin.as_ref().and_then(target_of);
         if let Reason::BeatContent { beat, .. } = refusal.reason {
             target = target.map(|held| held.at_beat(beat));
+        }
+        if let Reason::StateContent { state, .. } = refusal.reason {
+            target = target.map(|held| held.at_state(state));
+            let origin = refusal.origin.as_ref();
+            if let Some(name) = origin.and_then(|origin| state_named(parts, origin, state)) {
+                text.extend([" · ", name]);
+            }
         }
         Line {
             level: Level::Error,

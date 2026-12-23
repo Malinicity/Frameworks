@@ -13,4 +13,5 @@ pub enum DockTab {
     Table,
     Dialogue,
     StateTree,
+    Query,
 }

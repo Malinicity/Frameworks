@@ -2,6 +2,7 @@
 //! it from the frames: the values of pins and of local variables.
 
 use super::super::build::Target;
+use super::super::declare::full_name;
 use super::super::{Message, Studio};
 use crate::graph::Bubble;
 use compiler::{Generated, Label, Readable, Scalar, SiteId};
@@ -235,6 +236,23 @@ impl Studio {
             return None;
         };
         self.open_authoring(document)?.name(graph)
+    }
+
+    /// The tree and the state `target` leads to, in an open document.
+    pub(in crate::studio) fn state_title(&self, target: Target) -> Option<String> {
+        let Target::State {
+            document,
+            symbol,
+            state,
+        } = target
+        else {
+            return None;
+        };
+        let authoring = self.open_authoring(document)?;
+        let tree = authoring.symbols().content(symbol)?.state_tree()?;
+        let state = tree.states.get(usize::try_from(state).ok()?)?;
+        let name = full_name(authoring, symbol)?;
+        Some([&name, " · ", &state.name].concat())
     }
 
     /// What a reading is of, in the words of the graph.

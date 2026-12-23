@@ -1,5 +1,6 @@
 //! The game tasks of the active states: what the game was told and said.
 
+use super::value::{self, MAX_VARIABLES, Value};
 use super::{Failed, StateId};
 use crate::MAX_TASKS;
 use crate::level::Status;
@@ -7,6 +8,8 @@ use snapshot::{Reader, SnapshotError, Writer};
 
 /// Bytes one open task takes in a record.
 pub(super) const BYTES: usize = 2 + 1 + 2 + 1;
+/// Bytes of a full set of values with their count.
+pub(super) const VALUE_BYTES: usize = 1 + MAX_VARIABLES * value::BYTES;
 /// The name of a task the tree asked another system to do: none.
 const DUTY: u16 = u16::MAX;
 
@@ -26,13 +29,35 @@ impl Open {
     }
 }
 
-/// The pending game tasks of one instance.
+/// The pending game tasks of one instance and its local values.
 #[derive(Clone, Debug, Default)]
 pub struct Board {
     open: [Option<Open>; MAX_TASKS],
+    /// Only what a run has written; the rest is as the tree declares it.
+    values: [Option<Value>; MAX_VARIABLES],
 }
 
 impl Board {
+    /// What a run wrote into the variable at `at`, if it did.
+    pub fn value(&self, at: usize) -> Option<Value> {
+        self.values.get(at).copied().flatten()
+    }
+
+    /// Write the variable at `at`. False when there is no such place.
+    pub fn put(&mut self, at: usize, value: Value) -> bool {
+        let held = self.values.get_mut(at);
+        held.map(|held| *held = Some(value)).is_some()
+    }
+
+    /// Add to the variable at `at`, which starts as `start`.
+    pub fn add(&mut self, at: usize, start: Value, amount: f64) {
+        let value = match self.value(at) {
+            Some(value) => value,
+            None => start,
+        };
+        self.put(at, value.plus(amount));
+    }
+
     /// A task of a state being entered that the host does; see `TreeCode::duty`.
     pub fn open_duty(&mut self, state: StateId, task: u8) {
         self.open(state, task, DUTY);
@@ -136,6 +161,16 @@ impl Board {
                 Some(false) => 2,
             });
         }
+        let written = (0u8..).zip(&self.values);
+        let written = written.filter_map(|(at, value)| Some((at, (*value)?)));
+        let written = written.filter(|(_, value)| !matches!(value, Value::Actor(_)));
+        out.u8(written
+            .clone()
+            .fold(0, |count: u8, _| count.saturating_add(1)));
+        for (at, value) in written {
+            out.u8(at);
+            value.write(out);
+        }
     }
 
     /// What was open, already told: a restore repeats nothing.
@@ -143,6 +178,7 @@ impl Board {
         from: &mut Reader<'_>,
         states: usize,
         names: usize,
+        variables: &[(&str, Value)],
     ) -> Result<Self, SnapshotError> {
         let count = usize::from(from.u8()?);
         if count > MAX_TASKS {
@@ -169,6 +205,15 @@ impl Board {
                 result,
                 told: true,
             });
+        }
+        for _ in 0..from.u8()? {
+            let at = usize::from(from.u8()?);
+            let declared = variables.get(at).ok_or(SnapshotError::Invalid)?.1;
+            let value = Value::read(from, declared)?;
+            let held = board.values.get_mut(at).ok_or(SnapshotError::Invalid)?;
+            if held.replace(value).is_some() {
+                return Err(SnapshotError::Invalid);
+            }
         }
         Ok(board)
     }

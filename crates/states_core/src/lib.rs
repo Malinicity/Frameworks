@@ -15,14 +15,15 @@ mod events;
 mod gas;
 mod instance;
 mod level;
+pub mod query;
 mod scope;
 mod select;
 mod tree;
 
 #[cfg(feature = "gas")]
 pub use compiled::{
-    Actor, BindError, Board, Compiled, CompiledTree, Duty, EventId, Facts, Failed, Holdings,
-    StateId, TreeCode,
+    Actor, BindError, Board, Compiled, CompiledTree, Derived, Duty, EventId, Facts, Failed,
+    Holdings, MAX_VARIABLES, Observed, StateId, TreeCode, Value,
 };
 pub use events::{Events, PostError};
 #[cfg(feature = "gas")]
@@ -32,7 +33,7 @@ pub use instance::{
 };
 pub use level::{Level, Status};
 pub use scope::{Scope, ScopeError, Unscoped};
-pub use select::{Selection, highest};
+pub use select::{Selection, best, highest};
 pub use tree::{Move, Priority, Tree};
 
 /// Levels that can be active at once.

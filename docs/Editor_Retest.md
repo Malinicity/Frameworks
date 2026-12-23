@@ -5145,17 +5145,135 @@ Design: `docs/States_Core_Design_ADR.md` §4, §5 and §8 order 2. Same environm
 
 **Not in this delivery.** `NotResumable` (no task without a continuation exists yet) and `BusyQuery` (no queries). A kept ancestor's scope is not applied again after its entity is reset under a running tree.
 
+## States_Core, third delivery: authoring, emission and integration (2026-12-22, base `902cb57` with local changes)
+
+A state tree is authored in the document (schema 12, `Held::StateTree`), edited in the State Tree tab, written as Rust beside the dialogues and run by `StateTreeRunner` (`crates/states_godot`). A state may also ask what a dialogue asks (item, quest, attribute) and do what a dialogue does: actions go through the one `rpg_godot::perform` the `DialogueRunner` uses, and a `Talk` task runs a dialogue on the game's own `DialogueRunner`. `states_core` only says what is asked and waits for the answer: it keeps no bag, quest log or session of its own.
+
+| Check | Result |
+|---|---|
+| `cargo test -p editor` | 770 passed, 2 ignored |
+| `cargo test -p visual`, `-p compiler`, `-p states_core --all-features` | PASS |
+| `cargo test -p builder --test store` (state tree game; store switch) | 2 passed |
+| `cargo test -p states_godot` (Godot headless; no other core, then dialogue, bag and quest) | 2 passed |
+| `cargo lint`, `cargo fmt --all -- --check` | PASS |
+
+Two faults the engine checks reproduced before their fix: what a signal listener queued during `start` or `restore_state` waited one tick too long; a tree restored without its dialogue waited for it for ever (the task now fails).
+
 ### Phase-8 parity list for States (owner request)
 
 What GAS and the other cores got to be used from the editor, and so what States needs before the owner can call it done. All of it reuses the same machinery.
 
 | # | What GAS and the cores have | For States | Status |
 |---|---|---|---|
-| 1 | A Godot node whose `#[func]` members are one core call each (`gas_godot` facade, `rpg_godot` nodes) | `crates/states_godot`: `StateTreeRunner` with start, stop, post, active path, elapsed | NOT_RUN |
-| 2 | Signals graphs listen to | state changed, finished, task failed, unhandled event | NOT_RUN |
-| 3 | The catalog lists them, the palette places them, a compiled graph calls them | the same, through project catalog sync | NOT_RUN |
-| 4 | Content authored in the document (`Held::Dialogue`, tables), with a panel, undo and diagnostics | `Held::StateTree` beside dialogue, its panel and Explorer entry | NOT_RUN |
-| 5 | The compiler writes Rust for that content (`compiler::content`, `dialogues`, `gas`) | a tree emitter that writes a `Tree` implementation | NOT_RUN |
-| 6 | The generated library links the cores (`compiler::link`, `build.rs` `CORES`, `approved_cores.lock`) | `states_core` and `states_godot` added, lock regenerated | NOT_RUN |
-| 7 | A browser of declarations (`GAS_Core Browser…`) | trees listed where they are authored; a browser only if a task needs it | NOT_RUN |
-| 8 | `examples/action_sample` runs every member; export gate and editor trial on the PC | the four scenarios of ADR §8 | NOT_RUN |
+| 1 | A Godot node whose `#[func]` members are one core call each (`gas_godot` facade, `rpg_godot` nodes) | `crates/states_godot`: `StateTreeRunner` with start, stop, post, active path, elapsed | PASS (engine test) |
+| 2 | Signals graphs listen to | state changed, finished, task failed, unhandled event | PASS (engine test) |
+| 3 | The catalog lists them, the palette places them, a compiled graph calls them | the same, through project catalog sync | PASS (PC: a graph button calls `post_event` on a runner) |
+| 4 | Content authored in the document (`Held::Dialogue`, tables), with a panel, undo and diagnostics | `Held::StateTree` beside dialogue, its panel and Explorer entry | PASS (unit tests and PC trial) |
+| 5 | The compiler writes Rust for that content (`compiler::content`, `dialogues`, `gas`) | a tree emitter that writes a `Tree` implementation | PASS |
+| 6 | The generated library links the cores (`compiler::link`, `build.rs` `CORES`, `approved_cores.lock`) | `states_core` and `states_godot` added, lock regenerated | PASS (generated game builds and loads) |
+| 7 | A browser of declarations (`GAS_Core Browser…`) | trees listed where they are authored; a browser only if a task needs it | PASS (PC: trees and queries are listed in the Explorer; `GAS_Core Browser` lists what the rules declare, so no tree browser was added) |
+| 8 | `examples/action_sample` runs every member; export gate and editor trial on the PC | the four scenarios of ADR §8 | PASS (PC: the four scenarios; export gate below) |
+
+## States_Core, fourth and fifth delivery: spatial queries (2026-12-22, base `ce034c8` with local changes)
+
+A query is authored in the document (`Held::Query`, a `query` record), edited in the Query tab, written as Rust beside the trees and run by a state task through `states_core::query`. `states_godot` implements the four probes on the 2D and 3D servers. No second runtime: the same generated library, the same physics world and one bounded service for every runner. Decisions are in ADR §6.4.
+
+Reference (canon §2.5), Unreal at `3eff67728f3af055923319b71972e86b39cc77bd`, `Engine/Source/Runtime/AIModule/Private/EnvironmentQuery/`: `EnvQueryTypes.cpp` gives `FEnvTraceData` 1024 cm of projection up and down and a 10 cm side extent; `Tests/EnvQueryTest_Trace.cpp` traces between an item and a context with a height offset at each end. Both are adopted. Difference: cost order, projection barriers and the fixed budget come from the ADR; nothing was copied.
+
+| Check | Result |
+|---|---|
+| `cargo test -p states_core --all-features` (queries: every generator and curve, fairness, stale handles, unread and empty results, rejected sizes, tie order, replay, no allocation in warmed steps, what dropped each point) | 62 passed |
+| `cargo test -p visual -p compiler` | 759 passed, 1 ignored (golden rewrite) |
+| `cargo test -p editor` (query panel, state task picker, Explorer lists every declaration, the order a query runs in) | 773 passed, 2 ignored |
+| `cargo test -p builder --test store` (a game with a tree and a query builds offline with the approved lock) | 9 passed |
+| `cargo test -p states_godot --test engine` (Godot headless) | 7 passed |
+| `cargo lint`, `cargo fmt --all -- --check` | PASS |
+
+Engine cases: a 3D world with a wall and a navigation mesh; a flat world with a body that hides and a post that crowds; three askers on a 30 Hz physics clock, one of which leaves while its query is at work, run twice with the same places; ground cut in two, so a place with no way to it is left out; no ground, so the task fails; debug labels drawn; a save refused while looking. Negative controls: with the bodies off the query mask and with the ground left whole, the matching checks fail.
+
+One fault these runs reproduced before its fix: a runner kept ticking a tree that had finished, and refused every frame.
+
+| ADR §8 order 4 and 5 evidence still open | Status |
+|---|---|
+| Real allocation measurements of the four probes, p50 and p95 | NOT_RUN |
+| Production work profile (the fixture costs stay until measured) | NOT_RUN |
+| Typed output binding of a query result | built, see the next section |
+
+## States_Core, remaining ADR items and PC trial (2026-12-22, base `ce034c8` with local changes)
+
+Windows x86_64 MSVC, Rust 1.100.1, Godot 4.8.stable.steam, RTX 4080 SUPER. No new crate and no second runtime.
+
+**Built from the ADR.**
+
+| Item | What it is |
+|---|---|
+| Immediate edges (§3.2.6) | A rule "now" fires from the guard alone. A cycle of unconditional ones is refused at compile time. |
+| Tree variables (§3.1) | Up to 32 per tree (flag, whole, number, place). A state can need one, a task can set or add to one, a query can leave its place in one. They are saved with the instance. |
+| Child choice (§3.2.3) | In order (default), highest score (a variable or an attribute; ties take the authored order) or by weight (the seeded draw of the instance). |
+| Linked trees (§3.1, §6) | A state with no children runs another tree of the document, expanded at compile time and counted in its hash. A variable is bound by reference to one of the caller, or is its own and starts over on each entry. Recursion, a missing tree and a wrong kind are refused. |
+| State breakpoints (§7.2.2) | "Stop here when entered". The stop is mapped to the authored state wherever that state was written. |
+
+**PC trial, four scenarios (ADR §8), driven on the owner's screen.** Dialogue, attributes with abilities, items with quest, and plain game logic (a lever): all ran in the built game with no errors in Output. A graph node then posted an event to a runner.
+
+**PC trial of the items above**, on the same walk project: an `Errand` tree ran the `Count` tree from its own state with `count` bound to `trips`; the breakpoint inside `Count` stopped the game and `Continue` resumed it; `needs` opened the state, the highest score chose its child and the weights chose the grandchild (weight 0 never drawn). The Query tab showed the order it runs in and moved a step.
+
+**Faults found by these trials and fixed**, each with a test:
+
+- A signal connection with `binds= [..]` was refused when the scene was read.
+- Catalog sync lost extension classes; the offline dependency check of the environment failed.
+- A tree whose only tasks are `Wait` generated code with an unused value, so the game did not build.
+- An attribute condition started at no row and its diagnostic did not name the row; row names and state targets were wrong in two places.
+- A rule to an active state could not be asked to enter it again from the panel.
+- A stop on a state read "Node · reached" in the debugger. It now names the tree and the state, and says the state is held.
+
+**Built afterwards.**
+
+| Item | What it is |
+|---|---|
+| Queries from outside the tree (§7.3) | A runner takes `request_query`, `cancel_query` and `query_answer` by name, so a graph or a signal can ask. A runner looks only while its tree runs. |
+| Task results and active path (§7.3) | Signal `task_ended(state, succeeded)` and `active_path()`, root first. |
+| Optional tasks (§3.2.7) | A check per task. An optional task that fails does not fail its state. Removing a task or a variable keeps the marks on the tasks that stay. |
+| Read-only derived variables (§3.1) | Kinds `attribute`, `ratio` and `items`: asked of the game each time, never saved, never written. The panel names the row; a value with nothing to read fails its condition and reads as NaN, never as zero. |
+
+**Faults found and fixed**, each with a test: two queries of one runner shared one place; removing a variable lost optional marks; an absent attribute read as zero and a NaN passed the generated `value < x` guard; a new attribute or ratio variable started at no row.
+
+**PC trial of these**, same walk project. `herbs` (items) replaced the item condition of `Done`: with two herbs the state was refused and the event unhandled, with three it was entered; its optional task (take a sword the bag does not hold) failed and the state still succeeded. `vigor` (Health over Mana) kept `Combat` in `Fine` at 75/50, moved it to `Hurt` at 50/50 and back after healing. `task_ended` wrote the state's name into a label of the scene. Evidence: `artifacts/retest/states/`. `request_query`, `query_answer`, `active_path` and the single `attribute` kind were not tried by hand; the engine and core tests cover them.
+
+**Gate.** `cargo lint`, `cargo fmt --all -- --check` and `git diff --check` PASS. The first `cargo xtask export` failed: a test module had passed the 450-line limit; it was split, the gate unchanged. A second run was stopped while code was still changing. The final `cargo xtask export --templates target/templates` PASSed: exit 0, 20 stages, 2288 tests passed, 0 failed, 19 ignored, GUI NOT_RUN. After it only a doc comment of `number_variable` changed; lint, format, diff check and the nine engine tests PASSed again.
+
+**Allocations (§8, orders 1, 2 and 4).** Warmed ticks, scoped transitions and query steps count zero allocations in the core tests. The native probe path was not measured.
+
+**Open.**
+
+| Evidence | Status |
+|---|---|
+| Real allocation measurements of the four probes, p50 and p95 | NOT_RUN |
+| Production work profile (the fixture costs stay until measured) | NOT_RUN |
+| Queries asked from outside and the active path, by hand | NOT_RUN |
+| Activation-eligibility condition (§2; it needs the mutable world, a tree reads only) | not built |
+| Query-match condition (§2; a query task's success or failure serves it) | not built |
+| Identity slots and activation with an explicit target (§3.1, §7.3) | not built |
+| Stable state IDs and next-ID counters (§7.1; rules are rewritten on reorder, a changed tree is refused by hash) | not built |
+
+Observed and left as is: a typed value is committed only with Enter; the dialogue panel's "Number" does not show the row name.
+
+### The open items, built (2026-12-22, same base)
+
+The owner allowed subagents in chat for this task (CLAUDE.md §4 override): Claude Sonnet 5.6 at high effort, same worktree, no shared files between parallel ones. The session verified each delivery.
+
+| Item | What it is |
+|---|---|
+| Activation eligibility (§2) | Variable kind `ready`: whether the actor could activate the named ability row now. Observed from the world before selection, never written, never saved. |
+| Tag match (§2) | A state takes a list of tags and asks for all, any or none of them. |
+| Identity slot and explicit target (§3.1, §7.3) | Variable kind `actor`, named by the game (`set_actor_variable`), never saved; a gone actor reads as nothing. The task "Aim ability" activates an ability on it. |
+| Stable identities (§7.1) | States, tasks, rules and variables take their identity from one counter per tree, never reused. What pointed at a removed part stays, reads "Removed state" or "Removed variable" in the panel, and the compiler refuses the tree. A tree written from linked trees compiles by places; its hash folds the identities of each. |
+| Probe measurements and work profile (§6.3) | Release library, 1000 samples, i7-14700F, Godot 4.8 headless, 2D and 3D; raw samples in `artifacts/retest/states/probes/`. Longest p95: point 0.8 us, overlap 2.1, ray 2.6, projection miss 15.4, targets 11.8, path with no way 166.6. Profile: costs 1/3/3/16/12/167, 1000 a step (1 ms), 32 slots. A projection is now charged before it runs, not after. Rust allocations 0 in every case; engine native allocations not measured. |
+
+**Unreal 5.9.0 references** (rev `3eff67728f3af055923319b71972e86b39cc77bd`, under `Engine/Plugins/Runtime/`).
+
+| Path | Behaviour there | Here, and why it differs |
+|---|---|---|
+| `GameplayAbilities/.../Abilities/GameplayAbility.h` | `CanActivateAbility` is a const question anything may ask. | A tree only reads the world, so the answer is observed into a variable before each selection. |
+| `StateTree/.../Conditions/StateTreeGameplayTagConditions.h` | A container matches any, all or a tag query, optionally inverted. | All, any or none of a list. "Query matches" of ADR §2 is read as this tag match; a spatial query already answers through its task succeeding or failing. No nested tag expression. |
+| `StateTree/.../StateTreeTypes.h` (`FStateTreeStateLink`) | A link holds the identity of its target; a deleted target is a compile error. | Links inside a tree stay places and are marked when the target goes; identities tell parts apart. A save record names parts by place and is read only by a tree with the same hash, which folds the identities when they say more than the places. |
+| `GameplayStateTree/.../Tasks/StateTreeRunEnvQueryTask.h` | The task writes its result into a bound value. | The query task leaves its place in a tree variable. |

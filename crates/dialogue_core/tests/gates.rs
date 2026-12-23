@@ -315,3 +315,59 @@ fn a_trade_happens_whole_or_not_at_all() {
     };
     assert_eq!(stage.perform(trade(1, 0, 1)), Err(Refusal::Unmapped));
 }
+
+/// Keeps who the event it was activated with was aimed at.
+struct Aimed(Rc<std::cell::Cell<Option<EntityId>>>);
+
+impl gas_core::world::Ability for Aimed {
+    fn activate(&self, cx: &mut gas_core::world::AbilityCx<'_>) -> gas_core::world::Flow {
+        self.0.set(cx.event().and_then(|event| event.target));
+        gas_core::world::Flow::Returned
+    }
+}
+
+/// An aimed activation reaches the actor named, and nobody who is gone.
+#[test]
+fn an_aimed_activation_goes_to_the_actor_named_or_nowhere() {
+    let Some(mut rig) = rig() else {
+        panic!("rig");
+    };
+    let seen = Rc::new(std::cell::Cell::new(None));
+    let keeps = Rc::clone(&seen);
+    let mut definition = gas_core::world::AbilityDefinition::new(Rc::new(move || {
+        Some(Box::new(Aimed(Rc::clone(&keeps))) as Box<dyn gas_core::world::Ability>)
+    }));
+    definition.requires_event_target = true;
+    let definition = Rc::new(definition);
+    let Ok(prey) = rig.world.spawn(&EntitySetup::default()) else {
+        panic!("a second actor");
+    };
+    let held = rig.world.grant(
+        rig.owner,
+        &definition,
+        gas_core::world::GrantOptions::default(),
+    );
+    assert!(held.is_ok());
+    rig.keys.abilities = vec![definition];
+    let mut stage = Stage {
+        world: &mut rig.world,
+        owner: rig.owner,
+        keys: &rig.keys,
+        inventory: None,
+        quests: None,
+    };
+    // The plain action names nobody, so a targeted ability refuses it.
+    assert_eq!(
+        stage.perform(Action::ActivateAbility(0)),
+        Err(Refusal::Refused)
+    );
+    assert_eq!(stage.aim(0, 9, prey), Err(Refusal::Unmapped));
+    assert_eq!(stage.aim(1, 0, prey), Err(Refusal::Unmapped));
+    assert_eq!(seen.get(), None);
+    assert_eq!(stage.aim(0, 0, prey), Ok(()));
+    assert_eq!(seen.get(), Some(prey));
+    seen.set(None);
+    assert!(stage.world.dispose(prey).is_ok());
+    assert_eq!(stage.aim(0, 0, prey), Err(Refusal::Refused));
+    assert_eq!(seen.get(), None);
+}

@@ -105,6 +105,7 @@ pub enum Refactor {
     CreateDialogue,
     /// A state tree of one root state.
     CreateStateTree,
+    CreateQuery,
     /// The table of the items of the game, with the structure whose fields the compiler reads.
     CreateItems,
     /// The tables of the quests of the game, with the structures the compiler reads.

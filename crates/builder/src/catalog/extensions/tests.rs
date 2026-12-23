@@ -71,6 +71,47 @@ fn only_the_extensions_go_to_the_engine_at_their_own_places() -> Outcome {
 }
 
 #[test]
+fn the_built_library_of_the_game_goes_to_the_engine_and_a_new_build_keeps_the_answer() -> Outcome {
+    let root = project("built")?;
+    let idle = AtomicBool::new(false);
+    fs::create_dir_all(root.join("frameworks_generated/1"))?;
+    let library = "res://frameworks_generated/1/frameworks_game_1.dll";
+    fs::write(
+        root.join("frameworks_generated/frameworks_game.gdextension"),
+        ["[libraries]\nwindows.debug.x86_64 = \"", library, "\"\n"].concat(),
+    )?;
+    fs::write(
+        root.join("frameworks_generated/1/frameworks_game_1.dll"),
+        "one build",
+    )?;
+    let inputs = gather(&root, &idle, &[])?;
+    let built = "res://frameworks_generated/frameworks_game.gdextension";
+    assert!(inputs.descriptors().contains(&built), "the game is loaded");
+    let scratch = root.with_file_name("built-scratch");
+    match fs::remove_dir_all(&scratch) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    fs::create_dir(&scratch)?;
+    inputs.place(&scratch)?;
+    assert!(
+        scratch
+            .join("frameworks_generated/1/frameworks_game_1.dll")
+            .is_file()
+    );
+    // Its classes are those of the cores: what was read of the project stays good.
+    fs::write(
+        root.join("frameworks_generated/1/frameworks_game_1.dll"),
+        "the next build",
+    )?;
+    assert_eq!(gather(&root, &idle, &[])?.digest(), inputs.digest());
+    let left = gather(&root, &idle, &["frameworks_game.gdextension"])?;
+    assert_eq!(left.descriptors(), ["res://addons/a/a.gdextension"]);
+    Ok(())
+}
+
+#[test]
 fn a_file_that_is_missing_is_named_and_nothing_is_kept() -> Outcome {
     let root = project("missing")?;
     let store = root.with_file_name("missing-store");

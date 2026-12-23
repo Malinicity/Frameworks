@@ -2,11 +2,25 @@
 //! holds.
 
 use super::Writer;
-use crate::semantic::{Check, RulePriority, StateTree, TreeTask, TreeWhen};
+use crate::semantic::{
+    Check, REMOVED, RulePriority, StateTree, TagAsk, TreePick, TreeScore, TreeTask, TreeValue,
+    TreeWhen, Weight,
+};
 
 impl Writer {
     pub(super) fn state_tree(&mut self, held: &StateTree) {
         self.line();
+        for variable in &held.variables {
+            self.word("variable ").text(&variable.name).word(" ");
+            self.word(variable.start.word());
+            if !matches!(variable.start, TreeValue::Place | TreeValue::Actor) {
+                self.word(" ").word(&variable.start.shown());
+            }
+            if let Some(over) = variable.start.over_shown() {
+                self.word(" ").word(&over);
+            }
+            self.line();
+        }
         for state in &held.states {
             self.word("state ").text(&state.name);
             match state.parent {
@@ -14,11 +28,49 @@ impl Writer {
                 None => self.word(" root"),
             };
             self.line();
-            if !state.requires.is_empty() {
-                self.word("requires ").text(&state.requires).line();
+            for tag in &state.requires {
+                self.word("requires ").text(tag).line();
+            }
+            if state.matching != TagAsk::All {
+                self.word("match ").word(state.matching.word()).line();
             }
             if state.asks != Check::Always {
                 self.word("asks ").check(state.asks).line();
+            }
+            if let Some(need) = state.needs {
+                self.word("needs ").place(need.variable).word(" ");
+                self.number(need.at_least.get()).line();
+            }
+            match state.pick {
+                TreePick::Ordered => {}
+                TreePick::Highest => {
+                    self.word("pick highest").line();
+                }
+                TreePick::Weighted => {
+                    self.word("pick weighted").line();
+                }
+            }
+            if state.weight != Weight::default() {
+                self.word("weight ").number(state.weight.0).line();
+            }
+            match state.score {
+                TreeScore::None => {}
+                TreeScore::Variable(variable) => {
+                    self.word("score variable ").place(variable).line();
+                }
+                TreeScore::Attribute(row) => {
+                    self.word("score attribute ").number(row).line();
+                }
+            }
+            if state.breakpoint {
+                self.word("breakpoint").line();
+            }
+            if let Some(link) = &state.runs {
+                self.word("runs ").number(link.tree.number()).line();
+                for held in &link.uses {
+                    self.word("uses ").place(held.of).word(" ");
+                    self.text(&held.variable).line();
+                }
             }
             for tag in &state.tags {
                 self.word("tag ").text(tag).line();
@@ -30,8 +82,38 @@ impl Writer {
                     TreeTask::Do(act) => self.word("do ").act(*act),
                     TreeTask::Talk(Some(id)) => self.word("talk ").number(id.number()),
                     TreeTask::Talk(None) => self.word("talk none"),
+                    TreeTask::Query(query, into) => {
+                        match query {
+                            Some(id) => self.word("query ").number(id.number()),
+                            None => self.word("query none"),
+                        };
+                        if let Some(into) = into {
+                            self.word(" into ").place(*into);
+                        }
+                        &mut *self
+                    }
+                    TreeTask::Aim {
+                        ability,
+                        event,
+                        target,
+                    } => {
+                        self.word("aim ").number(ability).word(" ").number(event);
+                        self.word(" ").place(*target)
+                    }
+                    TreeTask::Write {
+                        variable,
+                        add,
+                        value,
+                    } => {
+                        self.word("write ").place(*variable);
+                        self.word(if *add { " add " } else { " set " });
+                        self.number(value.get())
+                    }
                 };
                 self.line();
+            }
+            for slot in (0..state.tasks.len()).filter(|slot| state.is_optional(*slot)) {
+                self.word("optional ").number(slot).line();
             }
             for rule in &state.rules {
                 self.word("rule ").word(rule.when.word());
@@ -42,16 +124,34 @@ impl Writer {
                     TreeWhen::Event(name) => {
                         self.word(" ").text(name);
                     }
-                    TreeWhen::Tick | TreeWhen::Succeeded | TreeWhen::Failed => {}
+                    TreeWhen::Tick | TreeWhen::Succeeded | TreeWhen::Failed | TreeWhen::Now => {}
                 }
-                self.word(" to=").number(rule.to).word(match rule.priority {
+                self.word(" to=").place(rule.to).word(match rule.priority {
                     RulePriority::Critical => " critical",
                     RulePriority::High => " high",
                     RulePriority::Normal => " normal",
                 });
+                if rule.reselect {
+                    self.word(" reselect");
+                }
                 self.line();
             }
         }
+        if held.renumbered() {
+            self.word("ids ").number(held.issued);
+            for identity in held.identities() {
+                self.word(" ").number(identity);
+            }
+            self.line();
+        }
         self.word("end statetree").line();
+    }
+
+    /// The place of a state or of a variable, or that it was removed.
+    fn place(&mut self, at: u16) -> &mut Self {
+        match at {
+            REMOVED => self.word("gone"),
+            _ => self.number(at),
+        }
     }
 }

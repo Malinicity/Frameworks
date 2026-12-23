@@ -426,10 +426,15 @@ pub(in crate::semantic::content) fn change(
 ) -> Result<Check, &'static str> {
     let (key, value) = check.pair();
     let (word, key, value) = match slot {
+        // Attributes count from one, so none is the one a new condition starts at.
+        Slot::Word if text == "attribute" => (text, key.max(1), value),
         Slot::Word => (text, key, value),
         Slot::Key => (check.word(), whole(text)?, value),
         Slot::Value => (check.word(), key, value_of(check, text)?),
     };
+    if word == "attribute" && key == 0 {
+        return Err("Attributes count from 1");
+    }
     Check::make(word, key, value).ok_or("Choose one of the conditions")
 }
 

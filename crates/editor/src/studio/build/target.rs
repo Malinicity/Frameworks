@@ -30,6 +30,12 @@ pub enum Target {
         symbol: SymbolId,
         beat: u32,
     },
+    /// A state of a state tree, by its place when the line was said.
+    State {
+        document: u128,
+        symbol: SymbolId,
+        state: u32,
+    },
     Graph {
         document: u128,
         graph: GraphId,
@@ -53,6 +59,16 @@ pub(in crate::studio) fn target_of(origin: &Origin) -> Option<Target> {
         Origin::Declaration { document, symbol } => Some(Target::Declaration {
             document: *document,
             symbol: *symbol,
+        }),
+        Origin::State {
+            document,
+            symbol,
+            state,
+            ..
+        } => Some(Target::State {
+            document: *document,
+            symbol: *symbol,
+            state: u32::from(*state),
         }),
         Origin::Glue { .. } => None,
     }
@@ -91,6 +107,18 @@ impl Target {
         }
     }
 
+    /// The same, at state `state` when it leads to a state tree.
+    pub(super) const fn at_state(self, state: u32) -> Self {
+        match self {
+            Self::Declaration { document, symbol } => Self::State {
+                document,
+                symbol,
+                state,
+            },
+            other => other,
+        }
+    }
+
     /// The node or the declaration it leads to, as the compiler names it.
     pub(super) fn origin(self) -> Option<Origin> {
         match self {
@@ -102,6 +130,9 @@ impl Target {
             Self::Declaration { document, symbol }
             | Self::Beat {
                 document, symbol, ..
+            }
+            | Self::State {
+                document, symbol, ..
             } => Some(Origin::declaration(DocumentId::new(document), symbol)),
             Self::Graph { .. } => None,
         }
@@ -112,6 +143,7 @@ impl Target {
             Self::Node { document, .. }
             | Self::Declaration { document, .. }
             | Self::Beat { document, .. }
+            | Self::State { document, .. }
             | Self::Graph { document, .. } => document,
         }
     }
@@ -166,6 +198,11 @@ impl Studio {
             Target::Beat { symbol, beat, .. } => {
                 let shown = self.update(Message::Declare(Act::Select(symbol)));
                 Task::batch([shown, self.show_beat(beat)])
+            }
+            Target::State { symbol, state, .. } => {
+                let shown = self.update(Message::Declare(Act::Select(symbol)));
+                self.show_state(state);
+                shown
             }
         }
     }

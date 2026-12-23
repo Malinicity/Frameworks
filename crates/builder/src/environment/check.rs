@@ -1,6 +1,7 @@
 //! Asking the machine whether it can author, and saying everything it lacks.
 
 use super::findings::{Component, Finding, FindingKind, Refusal};
+use super::setup::lay_out;
 use super::{Engine, Private, Tools, cargo_home, disk, msvc, options, system};
 use crate::run::{Failure, capture};
 use crate::store::Profile;
@@ -129,11 +130,7 @@ fn dependencies(
     dir: &Path,
     cancel: &AtomicBool,
 ) -> Result<(), Refusal> {
-    fs::create_dir_all(dir.join("src"))?;
-    for file in &generated.files {
-        fs::write(dir.join(&file.path), &file.text)?;
-    }
-    fs::write(dir.join("Cargo.lock"), crate::store::APPROVED_LOCK)?;
+    lay_out(generated, dir)?;
     let metadata = ["metadata", "--offline", "--locked", "--format-version", "1"];
     let command = tools.cargo(dir, &metadata);
     let answer = capture(command, cancel, super::LINKING)?;

@@ -121,6 +121,8 @@ impl Reader<'_> {
                     }
                     let key = start..self.at;
                     self.at += 1;
+                    // Godot writes `binds= [..]`, with the space.
+                    self.skip(|byte| byte == b' ' || byte == b'\t');
                     let value = self.value(|byte| byte == b']' || byte.is_ascii_whitespace())?;
                     section.attributes.push(Entry { key, value });
                 }

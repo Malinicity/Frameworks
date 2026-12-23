@@ -2,8 +2,12 @@
 //! the tags are the game's, and an instance keeps only its pending tasks.
 
 mod board;
+mod observed;
+mod value;
 
 pub use board::Board;
+pub use observed::Observed;
+pub use value::{MAX_VARIABLES, Value};
 
 use crate::gas::{GasScope, GasTree, GasWorld};
 use crate::instance::{Instance, Persist};
@@ -16,7 +20,7 @@ use core::fmt;
 use dialogue_core::Action;
 use gas_core::identity::{AttributeId, EntityId};
 use gas_core::tags::{Match, TagId, TagTable};
-use gas_core::world::{ScopeSet, World};
+use gas_core::world::{AbilityDefinition, ScopeSet, World};
 use snapshot::{Reader, SnapshotError, Writer};
 use std::rc::Rc;
 
@@ -42,6 +46,8 @@ pub struct Actor<'w> {
     pub owner: Option<EntityId>,
     /// The bag and the quest log of the entity, when it has them.
     pub holdings: Option<&'w dyn Holdings>,
+    /// What the gate answered; the tree asks it before reading.
+    pub observed: Observed,
 }
 
 /// What a tree can ask of the systems of its actor beyond the gameplay world.
@@ -49,6 +55,14 @@ pub trait Holdings {
     fn item_count(&self, key: u32) -> i64;
     /// The state number of a quest, as the quest log numbers them.
     fn quest_state(&self, key: u32) -> u8;
+    /// Whether there is a bag to count in at all.
+    fn counts_items(&self) -> bool {
+        true
+    }
+    /// The ability this number names, when the game declares it.
+    fn ability(&self, _key: u32) -> Option<Rc<AbilityDefinition>> {
+        None
+    }
 }
 
 /// What a task of a tree asks of the game's other systems. The tree only says
@@ -59,6 +73,16 @@ pub enum Duty {
     Act(Action),
     /// Run the dialogue of this name; the task ends with it.
     Talk(&'static str),
+    /// Run the query of this name; the task succeeds when it finds a place, and
+    /// writes the best one into this variable when it names one.
+    Query(&'static str, Option<u16>),
+    /// Activate the ability of this row on the actor in the variable at
+    /// `target`, once, as an event of the tag of this row.
+    Aim {
+        ability: u32,
+        event: u32,
+        target: u16,
+    },
 }
 
 impl GasWorld for Actor<'_> {
@@ -68,15 +92,45 @@ impl GasWorld for Actor<'_> {
     }
 }
 
+/// Where a variable the game is asked for comes from, by row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Derived {
+    Attribute(u32),
+    Ratio(u32, u32),
+    Items(u32),
+    /// Whether the actor could activate the ability of this row now.
+    Ready(u32),
+}
+
 /// What the rules of a compiled tree can ask of the game.
 pub struct Facts<'a> {
     world: &'a World,
     owner: Option<EntityId>,
     tags: &'a [TagId],
     holdings: Option<&'a dyn Holdings>,
+    board: Option<&'a Board>,
+    observed: Observed,
+    variables: &'static [(&'static str, Value)],
+    derived: &'static [(u16, Derived)],
 }
 
 impl Facts<'_> {
+    /// The number the variable at this place holds now; not a number when the
+    /// game has nothing to read it from, which no rule or score takes.
+    pub fn value(&self, at: usize) -> f64 {
+        let mut read = self.derived.iter();
+        if let Some((_, source)) = read.find(|held| usize::from(held.0) == at) {
+            return self.read(at, *source);
+        }
+        let written = self.board.and_then(|board| board.value(at));
+        let declared = self.variables.get(at).map(|held| held.1);
+        match written.or(declared) {
+            // An actor that is gone is not the same as none.
+            Some(Value::Actor(Some(id))) if self.world.tags(id).is_none() => f64::NAN,
+            held => held.map_or(0.0, Value::number),
+        }
+    }
+
     /// Whether the actor holds the tag at this place of the tree's tags.
     pub fn has(&self, tag: usize) -> bool {
         let held = self.owner.and_then(|owner| self.world.tags(owner));
@@ -96,14 +150,29 @@ impl Facts<'_> {
         self.holdings.map_or(0, |held| held.quest_state(key))
     }
 
-    /// The value of this attribute of the actor; zero when it has none.
+    /// The value of this attribute of the actor; not a number when it has none.
     pub fn attribute(&self, key: u32) -> f64 {
         let number = u16::try_from(key).ok();
         let held = self.owner.and_then(|owner| self.world.attributes(owner));
         let value = held
             .zip(number)
             .and_then(|(held, number)| held.current(AttributeId::new(number)));
-        value.map_or(0.0, f64::from)
+        value.map_or(f64::NAN, f64::from)
+    }
+
+    fn read(&self, at: usize, source: Derived) -> f64 {
+        match source {
+            Derived::Attribute(key) => self.attribute(key),
+            Derived::Ratio(of, over) => {
+                let ratio = self.attribute(of) / self.attribute(over);
+                if ratio.is_finite() { ratio } else { f64::NAN }
+            }
+            Derived::Items(key) => {
+                let held = self.holdings.filter(|held| held.counts_items());
+                held.map_or(f64::NAN, |held| held.item_count(key) as f64)
+            }
+            Derived::Ready(_) => self.observed.value(at),
+        }
     }
 }
 
@@ -117,6 +186,14 @@ pub trait TreeCode: Sync {
     fn tag_names(&self) -> &'static [&'static str];
     fn event_names(&self) -> &'static [&'static str];
     fn task_names(&self) -> &'static [&'static str];
+    /// The local values a run starts from, by name.
+    fn variables(&self) -> &'static [(&'static str, Value)] {
+        &[]
+    }
+    /// The variables the game is asked for, by place: never written or saved.
+    fn derived(&self) -> &'static [(u16, Derived)] {
+        &[]
+    }
     /// The tags the actor holds while `state` is active, by place.
     fn held(&self, state: StateId) -> &'static [u16];
     /// The whole path to `leaf`, root first.
@@ -132,6 +209,14 @@ pub trait TreeCode: Sync {
         select: &mut Selection<'_, Compiled>,
         facts: &Facts<'_>,
     ) -> Option<Move<StateId>>;
+    /// The first rule to follow at once after arriving.
+    fn immediate(
+        &self,
+        _select: &mut Selection<'_, Compiled>,
+        _facts: &Facts<'_>,
+    ) -> Option<Move<StateId>> {
+        None
+    }
     /// Task slots of `state`.
     fn tasks(&self, state: StateId) -> usize;
     /// What the task at this place of a state asks another system to do.
@@ -195,12 +280,22 @@ impl Compiled {
         self.code
     }
 
-    fn facts<'a>(&'a self, actor: &'a Actor<'_>) -> Facts<'a> {
+    /// The number the variable at `at` holds now for this actor.
+    pub fn number(&self, at: usize, actor: &mut Actor<'_>, board: &Board) -> f64 {
+        observed::observe(self.code.derived(), actor);
+        self.facts(actor, Some(board)).value(at)
+    }
+
+    fn facts<'a>(&'a self, actor: &'a Actor<'_>, board: Option<&'a Board>) -> Facts<'a> {
         Facts {
+            board,
+            variables: self.code.variables(),
+            derived: self.code.derived(),
             world: actor.gas,
             owner: actor.owner,
             tags: &self.tags,
             holdings: actor.holdings,
+            observed: actor.observed,
         }
     }
 }
@@ -212,18 +307,33 @@ impl Tree for Compiled {
     type Memory = Board;
     type World<'w> = Actor<'w>;
 
+    fn observe(&self, actor: &mut Actor<'_>) {
+        observed::observe(self.code.derived(), actor);
+    }
+
     fn start(&self, select: &mut Selection<'_, Self>, world: &Actor<'_>) -> Option<Move<StateId>> {
-        self.code.start(select, &self.facts(world))
+        self.code.start(select, &self.facts(world, None))
     }
 
     fn transition(
         &self,
         priority: Priority,
         select: &mut Selection<'_, Self>,
-        _: &Board,
+        board: &Board,
         world: &Actor<'_>,
     ) -> Option<Move<StateId>> {
-        self.code.transition(priority, select, &self.facts(world))
+        let facts = self.facts(world, Some(board));
+        self.code.transition(priority, select, &facts)
+    }
+
+    fn immediate(
+        &self,
+        select: &mut Selection<'_, Self>,
+        board: &Board,
+        world: &Actor<'_>,
+    ) -> Option<Move<StateId>> {
+        let facts = self.facts(world, Some(board));
+        self.code.immediate(select, &facts)
     }
 
     fn tasks(&self, state: StateId) -> usize {
@@ -265,7 +375,7 @@ fn identity_of(name: &str) -> u64 {
 impl Persist for Compiled {
     const EVENT_BYTES: usize = 2;
     const FAILURE_BYTES: usize = 3;
-    const MEMORY_BYTES: usize = 1 + MAX_TASKS * board::BYTES;
+    const MEMORY_BYTES: usize = 1 + MAX_TASKS * board::BYTES + board::VALUE_BYTES;
     const LIMIT: usize = snapshot::HEADER
         + 32
         + crate::MAX_DEPTH * 12
@@ -318,6 +428,7 @@ impl Persist for Compiled {
             from,
             self.code.state_names().len(),
             self.code.task_names().len(),
+            self.code.variables(),
         )
     }
 }

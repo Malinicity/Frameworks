@@ -10,7 +10,18 @@ use debugger::Frame;
 use std::sync::mpsc;
 use visual::authoring::Version;
 use visual::document::GraphId;
-use visual::graph::NodeId;
+use visual::graph::{NodeId, SymbolId};
+use visual::semantic::TreeState;
+
+impl Place {
+    /// What the status says is held there.
+    pub(super) fn held(&self) -> &'static str {
+        match self.targets.first() {
+            Some(Target::State { .. }) => "Stopped · the game is held before the state acts",
+            _ => "Stopped · the game is held before the node acts",
+        }
+    }
+}
 
 impl Studio {
     pub(super) fn place_of(
@@ -88,15 +99,26 @@ impl Studio {
         self.build.lines.extend(output);
     }
 
-    /// Whether the document marks a breakpoint on the node of `target`.
+    /// Whether the document marks a breakpoint on the node or state of
+    /// `target`.
     fn marked(&self, target: Target) -> bool {
-        let Target::Node {
-            document,
-            graph,
-            node,
-        } = target
-        else {
-            return false;
+        let (document, graph, node) = match target {
+            Target::Node {
+                document,
+                graph,
+                node,
+            } => (document, graph, node),
+            Target::State {
+                document,
+                symbol,
+                state,
+            } => {
+                let marked = |_: &TreeState, at| u32::try_from(at) == Ok(state);
+                return self.stops_at(document, symbol, marked);
+            }
+            Target::Declaration { .. } | Target::Beat { .. } | Target::Graph { .. } => {
+                return false;
+            }
         };
         self.workspace
             .documents()
@@ -105,6 +127,27 @@ impl Studio {
             .and_then(|held| held.authoring().session(graph))
             .and_then(|session| session.graph().node(node))
             .is_some_and(|held| held.properties().breakpoint)
+    }
+
+    /// Whether the tree `symbol` of `document` marks a breakpoint on the state
+    /// that `is` answers for.
+    fn stops_at(
+        &self,
+        document: u128,
+        symbol: SymbolId,
+        is: impl Fn(&TreeState, usize) -> bool,
+    ) -> bool {
+        let documents = self.workspace.documents().iter();
+        let mut held = documents.filter(|held| held.id().number() == document);
+        let symbols = held.next().map(|held| held.authoring().symbols());
+        let contents = symbols.into_iter().flat_map(|held| held.contents.iter());
+        let mut trees = contents.filter(|held| held.id == symbol);
+        let tree = trees.next().and_then(|held| held.state_tree());
+        let states = tree
+            .into_iter()
+            .flat_map(|tree| tree.states.iter().enumerate());
+        let mut states = states.filter(|(at, state)| is(state, *at));
+        states.any(|(_, state)| state.breakpoint)
     }
 
     pub(super) fn report_missing_sites(&mut self, source: &super::Source) {
@@ -208,7 +251,12 @@ impl Studio {
     /// The breakpoints the documents hold, each as the lines of generated
     /// source its node became.
     pub(super) fn breakpoints(&self) -> Vec<Group> {
-        self.run.sites.groups(|target| self.marked(target))
+        let mut groups = self.run.sites.groups(|target| self.marked(target));
+        groups.extend(self.run.sites.state_groups(|entered| {
+            let named = |state: &TreeState, _| state.name == entered.name;
+            self.stops_at(entered.document, entered.symbol, named)
+        }));
+        groups
     }
 }
 

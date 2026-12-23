@@ -8,6 +8,7 @@ mod exports;
 mod interfaces;
 mod lines;
 mod natives;
+mod query;
 mod remote;
 mod settings;
 mod state_tree;
@@ -20,7 +21,7 @@ use super::values::{read_body, read_typed};
 use super::{
     CATALOG_VERSION, Dialect, DocumentData, DocumentId, FormatError, GraphId,
     IMPLIED_COUNTER_SCHEMA, MAX_BYTES, MAX_EDGES, MAX_GRAPHS, MAX_NODES, NamedGraph, Problem,
-    SCHEMA_VERSION, TRADE_SCHEMA, connections, same_name, valid_graph_name,
+    SCHEMA_VERSION, connections, same_name, valid_graph_name,
 };
 use crate::graph::{
     Counters, EdgeRecord, FrameRecord, FrameRect, Given, GraphData, ImportError, Kind, MAX_PORTS,
@@ -72,7 +73,7 @@ pub(super) fn parse(text: &str) -> Result<DocumentData, FormatError> {
         match line.word()? {
             word @ ("variable" | "function" | "struct" | "enum" | "signal" | "class" | "start"
             | "implements" | "import" | "macro" | "native" | "table" | "timeline"
-            | "dialogue" | "statetree")
+            | "dialogue" | "statetree" | "query")
                 if dialect.semantic() && graphs.is_empty() =>
             {
                 symbols::declaration(word, line, &mut lines, &mut declared, dialect)?;
@@ -139,7 +140,7 @@ pub(super) fn parse(text: &str) -> Result<DocumentData, FormatError> {
         symbols: declared,
         graphs,
     };
-    if schema < TRADE_SCHEMA && document.uses_trade() {
+    if document.outgrows(schema) {
         return Err(FormatError::new(lines.number(), Problem::UnknownRecord));
     }
     Ok(document)

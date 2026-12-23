@@ -3,7 +3,9 @@
 use super::plan::Draft;
 use super::{Authoring, StructureError};
 use crate::graph::{GraphError, SymbolId};
-use crate::semantic::{Content, Dialogue, Held, StateTree, SymbolError, Table, Timeline};
+use crate::semantic::{
+    Content, ContentError, Dialogue, Held, Query, StateTree, SymbolError, Table, Timeline,
+};
 
 impl Authoring {
     pub(super) fn create_table(&self, of: SymbolId) -> Result<Draft, StructureError> {
@@ -28,7 +30,12 @@ impl Authoring {
         self.create_content("StateTree", Held::StateTree(StateTree::new()))
     }
 
+    pub(super) fn create_query(&self) -> Result<Draft, StructureError> {
+        self.create_content("Query", Held::Query(Query::default()))
+    }
+
     fn create_content(&self, name: &str, what: Held) -> Result<Draft, StructureError> {
+        let what = numbered(what, None)?;
         let mut draft = self.draft();
         let id = draft.allocate()?;
         let name = self.free_symbol_name(name);
@@ -51,12 +58,14 @@ impl Authoring {
             }
             (Held::Dialogue(_), Held::Dialogue(_)) => true,
             (Held::StateTree(_), Held::StateTree(_)) => true,
+            (Held::Query(_), Held::Query(_)) => true,
             _ => false,
         };
         if !alike {
             return Err(SymbolError::WrongKind.into());
         }
-        if current.what == *what {
+        let what = numbered(what.clone(), Some(&current.what))?;
+        if current.what == what {
             return Err(GraphError::NoChange.into());
         }
         let mut draft = self.draft();
@@ -68,5 +77,29 @@ impl Authoring {
         }
         draft.outcome.symbol = Some(id);
         Ok(draft)
+    }
+}
+
+/// `what` with every part that has no identity given one. The counter of what
+/// it replaces never goes back, so a spent identity is not given again.
+fn numbered(mut what: Held, before: Option<&Held>) -> Result<Held, StructureError> {
+    let spent = match &mut what {
+        Held::StateTree(tree) => {
+            if let Some(Held::StateTree(now)) = before {
+                tree.issued = tree.issued.max(now.issued);
+            }
+            (!tree.number()).then_some(ContentError::StateId)
+        }
+        Held::Query(query) => {
+            if let Some(Held::Query(now)) = before {
+                query.issued = query.issued.max(now.issued);
+            }
+            (!query.number()).then_some(ContentError::QueryId)
+        }
+        Held::Table(_) | Held::Timeline(_) | Held::Dialogue(_) => None,
+    };
+    match spent {
+        Some(error) => Err(SymbolError::Content(error).into()),
+        None => Ok(what),
     }
 }

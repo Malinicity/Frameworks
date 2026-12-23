@@ -93,6 +93,11 @@ pub enum Reason {
         why: &'static str,
         beat: u32,
     },
+    /// The same, of one state of a state tree, the root being state zero.
+    StateContent {
+        why: &'static str,
+        state: u32,
+    },
     /// The compiler's own invariants failed. This is a defect of the
     /// compiler, never of the document.
     Internal(&'static str),
@@ -135,7 +140,7 @@ impl Reason {
             Self::Irreducible => "FC0008",
             Self::AlwaysFaults => "FC0016",
             Self::TooLarge => "FC0009",
-            Self::GameContent(_) | Self::BeatContent { .. } => "FC0033",
+            Self::GameContent(_) | Self::BeatContent { .. } | Self::StateContent { .. } => "FC0033",
             Self::Internal(_) => "FC0099",
         }
     }
@@ -232,7 +237,7 @@ impl Reason {
                 "A loop here can be entered at more than one node, and structured code cannot express that."
             }
             Self::TooLarge => "The program exceeds a limit of the compiler.",
-            Self::GameContent(_) | Self::BeatContent { .. } => {
+            Self::GameContent(_) | Self::BeatContent { .. } | Self::StateContent { .. } => {
                 "The tables of the rules of the game cannot become its content."
             }
             Self::Internal(_) => {
@@ -298,7 +303,8 @@ impl std::fmt::Display for Refusal {
         formatter.write_str(self.reason.message())?;
         if let Reason::Internal(what)
         | Reason::GameContent(what)
-        | Reason::BeatContent { why: what, .. } = self.reason
+        | Reason::BeatContent { why: what, .. }
+        | Reason::StateContent { why: what, .. } = self.reason
         {
             formatter.write_str(" (")?;
             formatter.write_str(what)?;
@@ -307,6 +313,10 @@ impl std::fmt::Display for Refusal {
         if let Reason::BeatContent { beat, .. } = self.reason {
             formatter.write_str(" at beat ")?;
             std::fmt::Display::fmt(&beat, formatter)?;
+        }
+        if let Reason::StateContent { state, .. } = self.reason {
+            formatter.write_str(" at state ")?;
+            std::fmt::Display::fmt(&state, formatter)?;
         }
         Ok(())
     }

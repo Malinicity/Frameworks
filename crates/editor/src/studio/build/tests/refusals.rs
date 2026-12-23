@@ -8,7 +8,7 @@ use crate::studio::build::place::{place, placed};
 use crate::studio::build::project::Folder;
 use crate::studio::build::target::flags;
 use crate::studio::build::{Level, Line, Msg, Target, summary};
-use crate::studio::contents::{self, TalkMsg};
+use crate::studio::contents::{self, TalkMsg, TreeMsg};
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::reference::tests::{class, entry, method, plain};
 use crate::studio::reference::{self, Reading, Shared};
@@ -21,7 +21,7 @@ use visual::authoring::{Authoring, Refactor};
 use visual::catalog::{Catalog, Entry, Form, Owner};
 use visual::document::{DocumentId, GraphId, encode};
 use visual::graph::{DataType, Kind, NodeId, Pin, Position, SymbolId};
-use visual::semantic::{NativeSort, Receiver, Scope};
+use visual::semantic::{NativeSort, Receiver, Scope, TreeField};
 
 fn declared(authoring: &mut Authoring, refactor: &Refactor) -> Result<SymbolId, &'static str> {
     let plan = authoring.plan(refactor).map_err(|error| error.message())?;
@@ -288,5 +288,47 @@ fn a_beat_the_build_refuses_leads_to_its_own_dialogue_and_beat() -> Outcome {
     drop(studio.update(Message::Build(Msg::Goto(target))));
     assert_eq!(studio.contents.talk.shown, None);
     assert_eq!(studio.status, "That beat is gone");
+    Ok(())
+}
+
+#[test]
+fn a_state_the_build_refuses_leads_to_its_own_tree_and_state() -> Outcome {
+    let mut studio = studio()?;
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::StateTree))));
+    let tree = studio.declarations.selected().ok_or("no tree")?;
+    let edit = |studio: &mut Studio, message| {
+        drop(studio.update(Message::Content(contents::Msg::Tree(message))));
+    };
+    edit(&mut studio, TreeMsg::AddState);
+    let name = TreeField::Name;
+    edit(&mut studio, TreeMsg::Type(name, String::from("Fine")));
+    edit(&mut studio, TreeMsg::Commit(name));
+    // No table of attributes holds the first one.
+    edit(&mut studio, TreeMsg::PickAsks("attribute"));
+    compiled(&mut studio)?;
+    let held = studio.workspace.document().ok_or("no document")?;
+    let document = held.id().number();
+    let line = studio.build.lines.first().ok_or("nothing was said")?;
+    assert!(line.text.contains("FC0033"), "{}", line.text);
+    assert!(line.text.contains("attribute"), "{}", line.text);
+    assert!(line.text.ends_with(" · Fine"), "{}", line.text);
+    let target = line.target.ok_or("the line leads nowhere")?;
+    let expected = Target::State {
+        document,
+        symbol: tree,
+        state: 1,
+    };
+    assert_eq!(target, expected);
+    edit(&mut studio, TreeMsg::Open(0));
+    drop(studio.update(Message::Dock(DockTab::Output)));
+    drop(studio.update(Message::Build(Msg::Goto(target))));
+    assert_eq!(studio.declarations.selected(), Some(tree));
+    assert_eq!(studio.dock, DockTab::StateTree);
+    assert_eq!(studio.contents.tree.open, 1);
+    // A state that was taken away since is not replaced by another.
+    edit(&mut studio, TreeMsg::Remove);
+    drop(studio.update(Message::Build(Msg::Goto(target))));
+    assert_eq!(studio.contents.tree.open, 0);
+    assert_eq!(studio.status, "That state is gone");
     Ok(())
 }

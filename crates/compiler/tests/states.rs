@@ -3,9 +3,21 @@
 
 use visual::graph::{Float, SymbolId};
 use visual::semantic::{
-    Act, Beat, Check, Content, Dialogue, Held, RulePriority, StateTree, Symbols, Then, TreeRule,
-    TreeState, TreeTask, TreeWhen,
+    Act, Beat, Check, Content, Dialogue, Held, Measure, Query, QueryField, QueryGenerator,
+    QueryPick, QueryTest, REMOVED, RulePriority, StateTree, Symbols, TagAsk, TestPart, Then,
+    TreeNeed, TreeRule, TreeState, TreeTask, TreeValue, TreeVariable, TreeWhen,
 };
+
+#[path = "cases/choices.rs"]
+mod choices;
+#[path = "cases/linked.rs"]
+mod linked;
+#[path = "cases/picks.rs"]
+mod picks;
+#[path = "cases/relay.rs"]
+mod relay;
+#[path = "cases/variables.rs"]
+mod variables;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -30,7 +42,13 @@ fn state(name: &str, parent: Option<u16>) -> TreeState {
 }
 
 fn rule(when: TreeWhen, to: u16, priority: RulePriority) -> TreeRule {
-    TreeRule { when, to, priority }
+    TreeRule {
+        id: 0,
+        when,
+        to,
+        priority,
+        reselect: false,
+    }
 }
 
 fn seconds(value: f64) -> Result<Float, &'static str> {
@@ -50,6 +68,7 @@ fn guard() -> Result<StateTree, &'static str> {
             state("Recover", Some(2)),
             state("Dead", Some(0)),
         ],
+        ..StateTree::default()
     };
     let die = TreeWhen::Event("Die".into());
     let engage = TreeWhen::Event("Engage".into());
@@ -61,7 +80,7 @@ fn guard() -> Result<StateTree, &'static str> {
     }
     if let Some(combat) = tree.states.get_mut(2) {
         combat.tags.push("State.Combat".into());
-        combat.requires = "Can.Fight".into();
+        combat.requires = vec!["Can.Fight".into()];
     }
     if let Some(attack) = tree.states.get_mut(3) {
         attack.tasks.push(TreeTask::Game("Swing".into()));
@@ -87,6 +106,7 @@ fn stall(smith: SymbolId) -> StateTree {
             state("Pay", Some(0)),
             state("Shut", Some(0)),
         ],
+        ..StateTree::default()
     };
     if let Some(greet) = tree.states.get_mut(1) {
         greet.tasks.push(TreeTask::Talk(Some(smith)));
@@ -97,12 +117,21 @@ fn stall(smith: SymbolId) -> StateTree {
         let give = Act::GiveItem { key: 0, count: 2 };
         pay.tasks.push(TreeTask::Do(give));
         pay.tasks.push(TreeTask::Do(Act::StartQuest(0)));
+        // Nobody has that many keys: it fails, and the state does not.
+        let greedy = Act::TakeItem { key: 0, count: 99 };
+        pay.tasks.push(TreeTask::Do(greedy));
+        pay.toggle_optional(2);
         pay.rules.push(rule(TreeWhen::Succeeded, 3, Normal));
     }
     if let Some(shut) = tree.states.get_mut(3) {
         let again = TreeWhen::Event("Again".into());
         shut.rules.push(rule(again, 1, Normal));
     }
+    tree.variables = vec![TreeVariable {
+        id: 0,
+        name: "keys".into(),
+        start: TreeValue::Items(0),
+    }];
     tree
 }
 
@@ -114,6 +143,7 @@ fn chest() -> StateTree {
             state("Closed", Some(0)),
             state("Opened", Some(0)),
         ],
+        ..StateTree::default()
     };
     if let Some(closed) = tree.states.get_mut(1) {
         let open = TreeWhen::Event("Open".into());
@@ -130,6 +160,216 @@ fn chest() -> StateTree {
         opened.tasks.push(TreeTask::Do(Act::StartQuest(0)));
     }
     tree
+}
+
+/// Places round a foe: seen from it, with room, a way there and nearer to it.
+fn flank() -> Result<Query, &'static str> {
+    let mut query = Query {
+        targets: "foes".into(),
+        mask: 2,
+        generator: QueryGenerator::of("cone").map_err(|_| "cone")?,
+        tests: Vec::new(),
+        pick: QueryPick::Top(3),
+        ..Query::default()
+    };
+    for word in ["distance", "path", "visible", "free", "project", "height"] {
+        let what = Measure::of(word).map_err(|_| "measure")?;
+        query.tests.push(QueryTest::new(what));
+    }
+    let edits = [
+        (QueryField::Test(0, TestPart::Curve), "inverse"),
+        (QueryField::Test(1, TestPart::Weight), "0.5"),
+        (QueryField::Test(2, TestPart::Low), "0.5"),
+        (QueryField::Test(2, TestPart::High), "1.5"),
+        (QueryField::Test(5, TestPart::From), "asker"),
+        (QueryField::Test(5, TestPart::Weight), "0"),
+        (QueryField::Test(5, TestPart::Low), "-1"),
+        (QueryField::Test(5, TestPart::High), "2"),
+    ];
+    for (field, text) in edits {
+        query.set(field, text).map_err(|_| "set")?;
+    }
+    Ok(query)
+}
+
+/// Places round a foe in a flat world: seen, with room and a way, nearest first.
+fn surround() -> Result<Query, &'static str> {
+    let mut query = Query {
+        volume: false,
+        targets: "foes".into(),
+        mask: 2,
+        generator: QueryGenerator::of("around").map_err(|_| "around")?,
+        tests: Vec::new(),
+        pick: QueryPick::Best,
+        issued: 0,
+    };
+    for word in ["distance", "visible", "free", "path", "project"] {
+        let what = Measure::of(word).map_err(|_| "measure")?;
+        query.tests.push(QueryTest::new(what));
+    }
+    let edits = [
+        (QueryField::Number(0), "100"),
+        (QueryField::Test(0, TestPart::From), "asker"),
+        (QueryField::Test(0, TestPart::Curve), "inverse"),
+        (QueryField::Test(0, TestPart::High), "1000"),
+        (QueryField::Test(1, TestPart::From), "asker"),
+        (QueryField::Test(2, TestPart::Low), "16"),
+        (QueryField::Test(3, TestPart::High), "1000"),
+        (QueryField::Test(3, TestPart::Weight), "0"),
+    ];
+    for (field, text) in edits {
+        query.set(field, text).map_err(|_| "set")?;
+    }
+    Ok(query)
+}
+
+/// Trees and queries, numbered from one.
+fn symbols_with(trees: Vec<(&str, StateTree)>, queries: Vec<(&str, Query)>) -> Symbols {
+    let mut out = symbols(trees);
+    let next = u32::try_from(out.contents.len()).map_or(1, |held| held + 1);
+    for (at, (name, query)) in (next..).zip(queries) {
+        out.contents.push(Content {
+            id: SymbolId::new(at),
+            name: name.into(),
+            what: Held::Query(query),
+        });
+    }
+    out
+}
+
+/// A scout that looks for a place as soon as it starts.
+fn scout(name: &str, query: SymbolId) -> StateTree {
+    let mut tree = StateTree {
+        states: vec![state(name, None)],
+        ..StateTree::default()
+    };
+    if let Some(root) = tree.states.first_mut() {
+        root.tasks.push(TreeTask::Query(Some(query), None));
+    }
+    tree
+}
+
+/// Fights while at least half its health is left, else runs; both read from
+/// the game, never written.
+fn triage() -> Result<StateTree, &'static str> {
+    let mut tree = StateTree {
+        states: vec![
+            state("Triage", None),
+            state("Fight", Some(0)),
+            state("Flee", Some(0)),
+        ],
+        ..StateTree::default()
+    };
+    tree.variables = vec![
+        TreeVariable {
+            id: 0,
+            name: "health".into(),
+            start: TreeValue::Ratio(0, 1),
+        },
+        TreeVariable {
+            id: 0,
+            name: "rage".into(),
+            start: TreeValue::Attribute(2),
+        },
+        TreeVariable {
+            id: 0,
+            name: "keys".into(),
+            start: TreeValue::Items(0),
+        },
+    ];
+    if let Some(fight) = tree.states.get_mut(1) {
+        fight.needs = Some(TreeNeed {
+            variable: 0,
+            at_least: Float::new(0.5).ok_or("not finite")?,
+        });
+    }
+    Ok(tree)
+}
+
+/// Strikes while the game names a prey, else searches.
+fn hunt() -> Result<StateTree, &'static str> {
+    let mut tree = StateTree {
+        issued: 0,
+        states: vec![
+            state("Hunt", None),
+            state("Strike", Some(0)),
+            state("Search", Some(0)),
+        ],
+        variables: vec![TreeVariable {
+            id: 0,
+            name: "prey".into(),
+            start: TreeValue::Actor,
+        }],
+    };
+    let one = Float::new(1.0).ok_or("not finite")?;
+    if let Some(strike) = tree.states.get_mut(1) {
+        strike.needs = Some(TreeNeed {
+            variable: 0,
+            at_least: one,
+        });
+        strike.tasks.push(TreeTask::Aim {
+            ability: 0,
+            event: 0,
+            target: 0,
+        });
+    }
+    if let Some(search) = tree.states.get_mut(2) {
+        search
+            .rules
+            .push(rule(TreeWhen::Tick, 1, RulePriority::Normal));
+    }
+    Ok(tree)
+}
+
+/// One state for each way tags are asked, and one for whoever fits none.
+fn nerves() -> StateTree {
+    let asked = |name, matching, tags: &[&str]| TreeState {
+        requires: tags.iter().map(|tag| Box::from(*tag)).collect(),
+        matching,
+        ..state(name, Some(0))
+    };
+    StateTree {
+        states: vec![
+            state("Nerves", None),
+            asked("Alert", TagAsk::All, &["Is.Armed", "Is.Scared"]),
+            asked("Calm", TagAsk::Absent, &["Is.Hurt", "Is.Scared"]),
+            asked("Uneasy", TagAsk::Any, &["Is.Hurt", "Is.Scared"]),
+            state("Lost", Some(0)),
+        ],
+        ..StateTree::default()
+    }
+}
+
+fn golden() -> Result<Symbols, &'static str> {
+    let trees = vec![
+        ("Guard", guard()?),
+        ("Chest", chest()),
+        ("Scout", scout("Scout", SymbolId::new(17))),
+        ("Stalk", scout("Stalk", SymbolId::new(18))),
+        ("Timer", choices::timer()?),
+        ("Bare", choices::bare()),
+        ("Every", choices::every()?),
+        ("Watch", choices::watch()),
+        ("Door", relay::door()),
+        ("Counter", variables::counter(SymbolId::new(17))?),
+        ("Chooser", picks::chooser()?),
+        ("Step", linked::step()?),
+        ("Caller", linked::caller(SymbolId::new(12))?),
+        ("Hunt", hunt()?),
+        ("Nerves", nerves()),
+        ("Triage", triage()?),
+    ];
+    Ok(symbols_with(
+        trees,
+        vec![
+            ("Flank", flank()?),
+            ("Surround", surround()?),
+            ("Blank", choices::sparse(&[])?),
+            ("Near", choices::sparse(&["distance", "height"])?),
+            ("Spread", choices::shaped("annulus", "square", "random")?),
+            ("Lattice", choices::shaped("grid", "constant", "top")?),
+        ],
+    ))
 }
 
 fn symbols(trees: Vec<(&str, StateTree)>) -> Symbols {
@@ -176,7 +416,7 @@ fn a_document_without_trees_writes_nothing() {
 
 #[test]
 fn what_is_written_for_a_tree_is_what_states_core_runs() -> Outcome {
-    let text = written(&symbols(vec![("Guard", guard()?), ("Chest", chest())]))?;
+    let text = written(&golden()?)?;
     assert_eq!(text, std::fs::read_to_string(GOLDEN)?);
     assert_eq!(written(&stalled())?, std::fs::read_to_string(STALL)?);
     Ok(())
@@ -185,7 +425,7 @@ fn what_is_written_for_a_tree_is_what_states_core_runs() -> Outcome {
 #[test]
 #[ignore = "rewrites the source that states_core compiles"]
 fn rewrite_what_states_core_runs() -> Outcome {
-    let text = written(&symbols(vec![("Guard", guard()?), ("Chest", chest())]))?;
+    let text = written(&golden()?)?;
     std::fs::write(GOLDEN, text)?;
     std::fs::write(STALL, written(&stalled())?)?;
     Ok(())
@@ -238,13 +478,12 @@ fn a_state_that_runs_a_dialogue_names_one_that_is_there() -> Outcome {
 fn a_state_names_rows_the_tables_of_the_game_hold() -> Outcome {
     let sample = include_str!("../../../examples/action_sample/smith.fwdoc");
     let held = visual::document::decode(sample).map_err(|_| "the sample does not decode")?;
-    let with = |key: u32| {
-        let mut symbols = held.symbols.clone();
-        let mut tree = StateTree::new();
-        if let Some(root) = tree.states.first_mut() {
-            root.tasks
-                .push(TreeTask::Do(Act::TakeItem { key, count: 1 }));
-        }
+    let with = |symbols: &Symbols, root: TreeState| {
+        let mut symbols = symbols.clone();
+        let tree = StateTree {
+            states: vec![root],
+            ..StateTree::default()
+        };
         symbols.contents.push(Content {
             id: SymbolId::new(held.next_symbol),
             name: "Stall".into(),
@@ -252,8 +491,208 @@ fn a_state_names_rows_the_tables_of_the_game_hold() -> Outcome {
         });
         compiler::content(&symbols)
     };
-    assert!(with(0)?.is_some());
-    let refused = Err("A state names something that is not in the tables of the game.");
-    assert_eq!(with(999), refused);
+    let takes = |key| {
+        let mut root = state("Root", None);
+        let act = Act::TakeItem { key, count: 1 };
+        root.tasks.push(TreeTask::Do(act));
+        root
+    };
+    assert!(with(&held.symbols, takes(0))?.is_some());
+    let refused = Err("A state names an item that is not in the table of items.");
+    assert_eq!(with(&held.symbols, takes(999)), refused);
+    let scored = |row| {
+        let mut root = state("Root", None);
+        root.pick = visual::semantic::TreePick::Highest;
+        let mut child = state("A", Some(0));
+        child.score = visual::semantic::TreeScore::Attribute(row);
+        let tree = StateTree {
+            states: vec![root, child],
+            ..StateTree::default()
+        };
+        let mut symbols = held.symbols.clone();
+        symbols.contents.push(Content {
+            id: SymbolId::new(held.next_symbol),
+            name: "Stall".into(),
+            what: Held::StateTree(tree),
+        });
+        compiler::content(&symbols)
+    };
+    assert!(scored(1)?.is_some());
+    assert_eq!(
+        scored(0),
+        Err(
+            "A state asks for an attribute that is not in the table of attributes. Attributes count from 1."
+        )
+    );
+    let asks = |key| {
+        let mut root = state("Root", None);
+        root.asks = Check::Attribute { key, at_least: 1 };
+        root
+    };
+    let none = Err(
+        "A state asks for an attribute that is not in the table of attributes. Attributes count from 1.",
+    );
+    assert!(with(&held.symbols, asks(1))?.is_some());
+    assert_eq!(with(&held.symbols, asks(0)), none);
+    // A game with only attributes: what its trees ask is checked just the same.
+    let mut rules = held.symbols.clone();
+    let named = rules.structures.iter().find(|of| *of.name == *"Attribute");
+    let attribute = named.map(|of| of.id);
+    rules
+        .contents
+        .retain(|held| matches!(&held.what, Held::Table(table) if Some(table.of) == attribute));
+    assert!(with(&rules, asks(1))?.is_some());
+    assert_eq!(with(&rules, asks(0)), none);
+    Ok(())
+}
+#[test]
+fn a_state_that_looks_for_a_place_names_a_query_that_is_there() -> Outcome {
+    let tree = scout("Scout", SymbolId::new(9));
+    let refused = compiler::content(&symbols(vec![("Scout", tree)]));
+    assert_eq!(
+        refused,
+        Err("A state runs a query that is not in the document.")
+    );
+    Ok(())
+}
+
+#[test]
+fn cheap_tests_run_first_and_a_projection_holds_what_follows_it_back() -> Outcome {
+    let text = written(&symbols_with(Vec::new(), vec![("Flank", flank()?)]))?;
+    let at = |what: &str| text.find(what).ok_or("a test is not written");
+    let order = [
+        at("distance(context.asked.target, at.at)")?,
+        at("context.free(")?,
+        at("context.seen(raised(context.asked.target, 1.5_f64), raised(at.at, 0.5_f64))")?,
+        at("context.walked(")?,
+        at("context.projected(at)")?,
+        at("rise(context.asked.origin, at.at)")?,
+    ];
+    assert!(order.is_sorted(), "{order:?}\n{text}");
+    Ok(())
+}
+
+#[test]
+fn a_variable_read_from_the_game_names_a_row_the_tables_hold() -> Outcome {
+    let sample = include_str!("../../../examples/action_sample/smith.fwdoc");
+    let held = visual::document::decode(sample).map_err(|_| "the sample does not decode")?;
+    let with = |start| {
+        let tree = StateTree {
+            issued: 0,
+            states: vec![state("Root", None)],
+            variables: vec![TreeVariable {
+                id: 0,
+                name: "read".into(),
+                start,
+            }],
+        };
+        let mut symbols = held.symbols.clone();
+        symbols.contents.push(Content {
+            id: SymbolId::new(held.next_symbol),
+            name: "Stall".into(),
+            what: Held::StateTree(tree),
+        });
+        compiler::content(&symbols)
+    };
+    let written = with(TreeValue::Ready(0))?.ok_or("nothing written")?;
+    assert!(written.contains("(0, Derived::Ready(0))"), "{written}");
+    assert_eq!(
+        with(TreeValue::Ready(999)),
+        Err("A state names an ability that is not in the table of abilities.")
+    );
+    assert_eq!(
+        with(TreeValue::Items(999)),
+        Err("A state names an item that is not in the table of items.")
+    );
+    let none = Err(
+        "A state asks for an attribute that is not in the table of attributes. Attributes count from 1.",
+    );
+    assert_eq!(with(TreeValue::Attribute(0)), none);
+    assert_eq!(with(TreeValue::Ratio(1, 999)), none);
+    Ok(())
+}
+
+#[test]
+fn a_tree_that_still_points_at_what_was_removed_does_not_compile() -> Outcome {
+    let sample = include_str!("../../../examples/action_sample/smith.fwdoc");
+    let held = visual::document::decode(sample).map_err(|_| "the sample does not decode")?;
+    let with = |spoil: &dyn Fn(&mut StateTree)| {
+        let mut tree = StateTree {
+            issued: 0,
+            states: vec![state("Root", None), state("Next", Some(0))],
+            variables: Vec::new(),
+        };
+        spoil(&mut tree);
+        let mut symbols = held.symbols.clone();
+        symbols.contents.push(Content {
+            id: SymbolId::new(held.next_symbol),
+            name: "Stall".into(),
+            what: Held::StateTree(tree),
+        });
+        compiler::content(&symbols)
+    };
+    assert!(with(&|_| {}).is_ok());
+    let goes = with(&|tree| {
+        tree.states[1]
+            .rules
+            .push(rule(TreeWhen::Tick, REMOVED, RulePriority::Normal));
+    });
+    assert_eq!(goes, Err("A rule goes to a state that was removed."));
+    let uses = with(&|tree| {
+        tree.states[0].needs = Some(TreeNeed {
+            variable: REMOVED,
+            at_least: Float::default(),
+        });
+    });
+    assert_eq!(uses, Err("A state uses a variable that was removed."));
+    Ok(())
+}
+
+#[test]
+fn a_record_is_read_only_by_the_tree_whose_parts_it_was_written_from() -> Outcome {
+    let sample = include_str!("../../../examples/action_sample/smith.fwdoc");
+    let held = visual::document::decode(sample).map_err(|_| "the sample does not decode")?;
+    let written = |tree: StateTree| {
+        let mut symbols = held.symbols.clone();
+        symbols.contents.push(Content {
+            id: SymbolId::new(held.next_symbol),
+            name: "Stall".into(),
+            what: Held::StateTree(tree),
+        });
+        compiler::content(&symbols)?.ok_or("nothing written")
+    };
+    let mut tree = StateTree {
+        issued: 0,
+        states: vec![state("Root", None), state("Next", Some(0))],
+        variables: Vec::new(),
+    };
+    assert!(tree.number());
+    let first = written(tree.clone())?;
+    // A name is only a label.
+    let mut renamed = tree.clone();
+    renamed.states[1].name = "Other".into();
+    let hash = |text: &str| {
+        let after = text
+            .split_once("mod tree_stall")
+            .and_then(|(_, tree)| tree.split_once("fn hash(&self) -> u64 {"));
+        after
+            .and_then(|(_, rest)| rest.split_once('}'))
+            .map(|(hash, _)| hash.to_string())
+    };
+    let was = hash(&first).ok_or("no hash")?;
+    assert_eq!(hash(&written(renamed)?), Some(was.clone()));
+    // Another state in the same place is not the one a record named.
+    assert!(tree.remove(1));
+    tree.add_child(0).ok_or("no child")?;
+    tree.states[1].name = "Next".into();
+    assert!(tree.number());
+    assert_ne!(hash(&written(tree)?), Some(was));
+    Ok(())
+}
+
+#[test]
+fn a_projection_is_paid_as_a_projection() -> Outcome {
+    let text = written(&symbols_with(Vec::new(), vec![("Flank", flank()?)]))?;
+    assert!(text.contains("costs.project"));
     Ok(())
 }

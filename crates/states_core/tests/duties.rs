@@ -67,8 +67,10 @@ impl TreeCode for Chest {
         select: &mut Selection<'_, Compiled>,
         facts: &Facts<'_>,
     ) -> Option<Move<StateId>> {
-        let may =
-            facts.item_count(KEY) >= 1 && facts.quest_state(QUEST) == 2 && facts.attribute(1) < 1.0;
+        let may = facts.item_count(KEY) >= 1
+            && facts.quest_state(QUEST) == 2
+            // The actor has no such attribute, which is not the same as zero.
+            && facts.attribute(1).is_nan();
         let tried = select.event() == Some(EventId(0));
         match select.leaf()? {
             CLOSED if priority == Priority::Normal && tried && may => {
@@ -144,6 +146,7 @@ impl Rig {
             gas: &mut self.world,
             owner: Some(self.owner),
             holdings,
+            observed: Default::default(),
         }
     }
 }

@@ -19,6 +19,20 @@ impl Act {
         }
     }
 
+    /// The table whose rows the key stands for, and the number of the first.
+    /// An act on an event or on a kept number stands for no row.
+    pub const fn reads(self) -> Option<(&'static str, u32)> {
+        match self {
+            Self::SendEvent(_) | Self::AddTag(_) | Self::RemoveTag(_) | Self::PlayCue(_) => {
+                Some(("Tag", 0))
+            }
+            Self::ActivateAbility(_) => Some(("Ability", 0)),
+            Self::GiveItem { .. } | Self::TakeItem { .. } | Self::Trade { .. } => Some(("Item", 0)),
+            Self::StartQuest(_) => Some(("Quest", 0)),
+            Self::QuestEvent(_) | Self::Count(_) => None,
+        }
+    }
+
     pub const fn key(self) -> u32 {
         match self {
             Self::SendEvent(key)

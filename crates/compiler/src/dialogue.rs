@@ -190,9 +190,9 @@ impl File {
                 }
                 Beat::Do { act, then } => {
                     let id = self.ids.get(index).copied();
-                    let said = self.said(*act).map_err(|why| Wrong {
-                        why,
-                        at: id.zip(u32::try_from(at).ok()),
+                    let said = self.said(*act).map_err(|why| match id {
+                        Some(id) => Wrong::beat(why, id, at),
+                        None => Wrong::from(why),
                     })?;
                     put(
                         &mut arms,
@@ -210,9 +210,9 @@ impl File {
                     let back = state(*then, beats);
                     let place =
                         dialogue.and_then(|id| self.ids.iter().position(|held| *held == id));
-                    let target = place.ok_or(Wrong {
-                        why: UNKNOWN_CALL,
-                        at: self.ids.get(index).copied().zip(u32::try_from(at).ok()),
+                    let target = place.ok_or_else(|| match self.ids.get(index) {
+                        Some(id) => Wrong::beat(UNKNOWN_CALL, *id, at),
+                        None => Wrong::from(UNKNOWN_CALL),
                     })?;
                     put(
                         &mut arms,

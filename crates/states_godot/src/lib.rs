@@ -3,11 +3,20 @@
 
 #![forbid(unsafe_code)]
 
+mod announce;
 mod duties;
+#[doc(hidden)]
+pub mod measure;
+mod probe;
+mod queries;
 mod runner;
+mod seek;
+mod show;
+mod variables;
 
 use godot::prelude::*;
 use states_core::TreeCode;
+use states_core::query::QueryCode;
 use std::cell::Cell;
 
 pub use runner::StateTreeRunner;
@@ -16,14 +25,20 @@ thread_local! {
     static TREES: Cell<&'static [&'static dyn TreeCode]> = const { Cell::new(&[]) };
 }
 
-/// The trees of the game, for the runners to bind by name.
-pub fn install(trees: &'static [&'static dyn TreeCode]) {
+/// The trees of the game and the queries they run, for the runners to find by
+/// name.
+pub fn install(
+    trees: &'static [&'static dyn TreeCode],
+    queried: &'static [&'static dyn QueryCode],
+) {
     TREES.set(trees);
+    queries::install(queried);
 }
 
 /// Before the library that holds the trees is unloaded.
 pub fn forget() {
     TREES.set(&[]);
+    queries::forget();
 }
 
 fn find(name: &str) -> Option<&'static dyn TreeCode> {

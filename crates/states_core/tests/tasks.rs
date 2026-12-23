@@ -101,3 +101,26 @@ fn a_failure_rule_takes_a_failed_level_elsewhere() -> Outcome {
     assert_eq!(instance.tick(0.0, &mut world)?.finished, None);
     Ok(())
 }
+
+#[test]
+fn a_task_that_ends_is_named_once() -> Outcome {
+    let mut instance = pair(false, 2);
+    instance.start(&mut ())?;
+    assert_eq!(instance.ended_tasks().count(), 0);
+    instance.tick(0.0, &mut ())?;
+    let ended: Vec<_> = instance.ended_tasks().collect();
+    assert_eq!(ended, [(0, 0, Status::Failed(()))]);
+    instance.tick(0.0, &mut ())?;
+    assert_eq!(instance.ended_tasks().count(), 0);
+    Ok(())
+}
+
+#[test]
+fn cancelled_events_are_handed_back_once() -> Outcome {
+    let mut instance = pair(false, 2);
+    instance.start(&mut ())?;
+    instance.post(()).map_err(|_| "not posted")?;
+    assert_eq!(instance.cancel_events().count(), 1);
+    assert_eq!(instance.stop(&mut ()).events.count(), 0);
+    Ok(())
+}

@@ -421,7 +421,7 @@ impl Studio {
                 let place = self.place_of(reason, &frame, instance);
                 let go = place.targets.first().copied().map(Target::message);
                 self.run.standing = Standing::Stopped;
-                self.status = "Stopped · the game is held before the node acts";
+                self.status = place.held();
                 self.dock = super::DockTab::Debugger;
                 self.run.stopped = Some(place);
                 self.run.lit.hold(Some(Instant::now()));

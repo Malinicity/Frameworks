@@ -7,8 +7,9 @@ use super::symbols::identity;
 use super::{admit, reserve};
 use crate::graph::Float;
 use crate::semantic::{
-    Check, Content, Held, MAX_STATE_RULES, MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES, PRIORITIES,
-    StateTree, Symbols, TreeRule, TreeState, TreeTask, TreeWhen,
+    Check, Content, Held, MAX_STATE_RULES, MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES,
+    MAX_TREE_VARIABLES, PRIORITIES, REMOVED, StateTree, Symbols, TagAsk, TreeLink, TreeNeed,
+    TreePick, TreeRule, TreeScore, TreeState, TreeTask, TreeValue, TreeVariable, TreeWhen, Weight,
 };
 
 pub(super) fn state_tree(
@@ -20,18 +21,34 @@ pub(super) fn state_tree(
     let name = head.text()?.into_boxed_str();
     head.finish()?;
     let mut held = StateTree::default();
+    let mut identified = false;
     loop {
         let mut line = lines.required()?;
         let word = line.word()?;
         if word == "end" {
             line.keyword("statetree")?;
             line.finish()?;
+            // Without the line the parts are numbered by where they are.
+            if !identified && !held.number() {
+                return Err(line.fail(Problem::Malformed));
+            }
             reserve(&mut symbols.contents, line.number())?;
             let what = Held::StateTree(held);
             symbols.contents.push(Content { id, name, what });
             return Ok(());
         }
-        if word == "state" {
+        if identified {
+            return Err(line.fail(Problem::Malformed));
+        }
+        if word == "ids" {
+            identify(&mut line, &mut held)?;
+            identified = true;
+        } else if word == "variable" && held.states.is_empty() {
+            admit(&line, held.variables.len(), MAX_TREE_VARIABLES)?;
+            let variable = variable(&mut line)?;
+            reserve(&mut held.variables, line.number())?;
+            held.variables.push(variable);
+        } else if word == "state" {
             admit(&line, held.states.len(), MAX_STATES)?;
             let state = state(&mut line)?;
             reserve(&mut held.states, line.number())?;
@@ -43,6 +60,24 @@ pub(super) fn state_tree(
         }
         line.finish()?;
     }
+}
+
+/// The counter of a tree and the identity of each of its parts, in order.
+fn identify(line: &mut Line<'_>, held: &mut StateTree) -> Result<(), FormatError> {
+    let (issued, identities) = counted(line)?;
+    let whole = held.identify(issued, &identities);
+    whole.then_some(()).ok_or(line.fail(Problem::Malformed))
+}
+
+/// What an `ids` line says: a counter and the identities it gave.
+pub(super) fn counted(line: &mut Line<'_>) -> Result<(u32, Vec<u32>), FormatError> {
+    let issued = line.parse()?;
+    let mut identities = Vec::new();
+    while !line.is_done() {
+        reserve(&mut identities, line.number())?;
+        identities.push(line.parse()?);
+    }
+    Ok((issued, identities))
 }
 
 fn state(line: &mut Line<'_>) -> Result<TreeState, FormatError> {
@@ -62,6 +97,48 @@ fn state(line: &mut Line<'_>) -> Result<TreeState, FormatError> {
     })
 }
 
+fn variable(line: &mut Line<'_>) -> Result<TreeVariable, FormatError> {
+    let name = line.text()?.into_boxed_str();
+    let start = TreeValue::of(line.word()?).ok_or(line.fail(Problem::Malformed))?;
+    let start = match start {
+        TreeValue::Place | TreeValue::Actor => start,
+        _ => {
+            let text = line.word()?;
+            start
+                .typed(text)
+                .map_err(|_| line.fail(Problem::Malformed))?
+        }
+    };
+    let start = match start {
+        TreeValue::Ratio(..) => {
+            let over = line.word()?;
+            start
+                .typed_over(over)
+                .map_err(|_| line.fail(Problem::Malformed))?
+        }
+        _ => start,
+    };
+    Ok(TreeVariable { id: 0, name, start })
+}
+
+fn number(line: &mut Line<'_>) -> Result<Float, FormatError> {
+    let held = line.parse()?;
+    Float::new(held).ok_or(line.fail(Problem::Malformed))
+}
+
+/// The place of a state or of a variable, or the word for one that was removed.
+fn index(line: &mut Line<'_>) -> Result<u16, FormatError> {
+    let word = line.word()?;
+    place(word).ok_or(line.fail(Problem::Malformed))
+}
+
+fn place(word: &str) -> Option<u16> {
+    match word {
+        "gone" => Some(REMOVED),
+        _ => word.parse().ok().filter(|at| *at != REMOVED),
+    }
+}
+
 fn seconds(line: &mut Line<'_>) -> Result<Float, FormatError> {
     let held = line.parse()?;
     Float::new(held).ok_or(line.fail(Problem::Malformed))
@@ -70,23 +147,101 @@ fn seconds(line: &mut Line<'_>) -> Result<Float, FormatError> {
 /// One line of what the last state holds.
 fn part(word: &str, line: &mut Line<'_>, state: &mut TreeState) -> Result<(), FormatError> {
     match word {
-        "requires" if state.requires.is_empty() => state.requires = line.text()?.into(),
+        "requires" if state.requires.len() < MAX_STATE_TAGS => {
+            state.requires.push(line.text()?.into());
+        }
+        "match" if state.matching == TagAsk::All => {
+            let word = line.word()?;
+            let asked = TagAsk::of(word).filter(|asked| *asked != TagAsk::All);
+            state.matching = asked.ok_or(line.fail(Problem::Malformed))?;
+        }
         "asks" if state.asks == Check::Always => state.asks = check(line)?,
+        "needs" if state.needs.is_none() => {
+            state.needs = Some(TreeNeed {
+                variable: index(line)?,
+                at_least: number(line)?,
+            });
+        }
+        "pick" if state.pick == TreePick::Ordered => {
+            state.pick = match line.word()? {
+                "highest" => TreePick::Highest,
+                "weighted" => TreePick::Weighted,
+                _ => return Err(line.fail(Problem::Malformed)),
+            };
+        }
+        "weight" => state.weight = Weight(line.parse()?),
+        "score" if state.score == TreeScore::None => {
+            state.score = match line.word()? {
+                "variable" => TreeScore::Variable(index(line)?),
+                "attribute" => TreeScore::Attribute(line.parse()?),
+                _ => return Err(line.fail(Problem::Malformed)),
+            };
+        }
+        "breakpoint" if !state.breakpoint => state.breakpoint = true,
+        "runs" if state.runs.is_none() => {
+            let tree = dialogue::target(line)?.ok_or(line.fail(Problem::Malformed))?;
+            state.runs = Some(TreeLink::new(tree));
+        }
+        "uses" => {
+            let of = index(line)?;
+            let name = line.text()?;
+            let link = state.runs.as_mut().ok_or(line.fail(Problem::Malformed))?;
+            if link.of(&name).is_some() || link.uses.len() >= MAX_TREE_VARIABLES {
+                return Err(line.fail(Problem::Malformed));
+            }
+            link.bind(&name, Some(of));
+        }
         "tag" => {
             admit(line, state.tags.len(), MAX_STATE_TAGS)?;
             reserve(&mut state.tags, line.number())?;
             state.tags.push(line.text()?.into());
         }
-        "wait" | "game" | "do" | "talk" => {
+        "wait" | "game" | "do" | "talk" | "query" | "write" | "aim" => {
             admit(line, state.tasks.len(), MAX_STATE_TASKS)?;
             reserve(&mut state.tasks, line.number())?;
             let task = match word {
                 "wait" => TreeTask::Wait(seconds(line)?),
                 "do" => TreeTask::Do(act(line)?),
                 "talk" => TreeTask::Talk(dialogue::target(line)?),
+                "query" => {
+                    let query = dialogue::target(line)?;
+                    let into = match line.is_done() {
+                        true => None,
+                        false => {
+                            line.keyword("into")?;
+                            Some(index(line)?)
+                        }
+                    };
+                    TreeTask::Query(query, into)
+                }
+                "aim" => TreeTask::Aim {
+                    ability: line.parse()?,
+                    event: line.parse()?,
+                    target: index(line)?,
+                },
+                "write" => {
+                    let variable = index(line)?;
+                    let add = match line.word()? {
+                        "set" => false,
+                        "add" => true,
+                        _ => return Err(line.fail(Problem::Malformed)),
+                    };
+                    TreeTask::Write {
+                        variable,
+                        add,
+                        value: number(line)?,
+                    }
+                }
                 _ => TreeTask::Game(line.text()?.into()),
             };
             state.tasks.push(task);
+        }
+        "optional" => {
+            let at: usize = line.parse()?;
+            if at >= state.tasks.len() || state.is_optional(at) {
+                return Err(line.fail(Problem::Malformed));
+            }
+            state.toggle_optional(at);
         }
         "rule" => {
             admit(line, state.rules.len(), MAX_STATE_RULES)?;
@@ -97,15 +252,27 @@ fn part(word: &str, line: &mut Line<'_>, state: &mut TreeState) -> Result<(), Fo
                 "event" => TreeWhen::Event(line.text()?.into()),
                 "succeeded" => TreeWhen::Succeeded,
                 "failed" => TreeWhen::Failed,
+                "now" => TreeWhen::Now,
                 _ => return Err(line.fail(Problem::Malformed)),
             };
-            let to = line.assignment("to=")?;
+            let to: String = line.assignment("to=")?;
+            let to = place(&to).ok_or(line.fail(Problem::Malformed))?;
             let word = line.word()?;
             let mut priorities = PRIORITIES.iter();
             let found = priorities.find(|(held, _)| *held == word);
             let (_, priority) = found.ok_or(line.fail(Problem::Malformed))?;
             let priority = *priority;
-            state.rules.push(TreeRule { when, to, priority });
+            let reselect = !line.is_done();
+            if reselect && line.word()? != "reselect" {
+                return Err(line.fail(Problem::Malformed));
+            }
+            state.rules.push(TreeRule {
+                id: 0,
+                when,
+                to,
+                priority,
+                reselect,
+            });
         }
         _ => return Err(line.fail(Problem::Malformed)),
     }

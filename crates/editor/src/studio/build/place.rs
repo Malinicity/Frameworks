@@ -56,6 +56,22 @@ fn node(
 }
 
 /// Where `origin` is.
+/// The name of the state at `at` of the tree `origin` declares.
+pub(super) fn state_named<'a>(parts: &'a [Part], origin: &Origin, at: u32) -> Option<&'a str> {
+    let Origin::Declaration { document, symbol } = origin else {
+        return None;
+    };
+    let same = |part: &&Part| part.authoring.id().number() == *document;
+    let held = parts
+        .iter()
+        .find(same)?
+        .authoring
+        .symbols()
+        .content(*symbol)?;
+    let state = held.state_tree()?.states.get(usize::try_from(at).ok()?)?;
+    Some(&state.name)
+}
+
 pub(super) fn place(parts: &[Part], origin: &Origin) -> String {
     let same = |part: &&Part| part.authoring.id().number() == origin.document();
     let mut held = parts.iter().filter(same);
@@ -90,6 +106,12 @@ pub(super) fn place(parts: &[Part], origin: &Origin) -> String {
             if let Some(name) = full_name(&part.authoring, *symbol) {
                 text.extend([" · ", &name]);
             }
+        }
+        Origin::State { symbol, name, .. } => {
+            if let Some(tree) = full_name(&part.authoring, *symbol) {
+                text.extend([" · ", &tree]);
+            }
+            text.extend([" · ", name]);
         }
         Origin::Glue { .. } => {}
     }

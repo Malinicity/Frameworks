@@ -4,7 +4,7 @@ use crate::level::Status;
 use crate::tree::{Move, Tree};
 
 /// The step of the seed and the two multipliers of the SplitMix64 mixer.
-const STEP: u64 = 0x9e37_79b9_7f4a_7c15;
+pub(crate) const STEP: u64 = 0x9e37_79b9_7f4a_7c15;
 const FIRST: u64 = 0xbf58_476d_1ce4_e5b9;
 const SECOND: u64 = 0x94d0_49bb_1331_11eb;
 
@@ -79,6 +79,28 @@ impl<T: Tree> Selection<'_, T> {
         })
     }
 
+    /// Draw one of the paths that can be entered, by their weights. Nothing when
+    /// none of them weighs anything.
+    pub fn weighted<P: Copy>(&mut self, paths: &[Option<P>], weights: &[u32]) -> Option<P> {
+        let eligible = || {
+            let weighed = paths.iter().zip(weights);
+            weighed.filter_map(|(path, weight)| Some(((*path)?, u64::from(*weight))))
+        };
+        let total = eligible().try_fold(0u64, |sum, (_, weight)| sum.checked_add(weight))?;
+        if total == 0 {
+            return None;
+        }
+        self.seed = self.seed.wrapping_add(STEP);
+        let mut left = mix(self.seed) % total;
+        for (path, weight) in eligible() {
+            match left.checked_sub(weight) {
+                Some(rest) => left = rest,
+                None => return Some(path),
+            }
+        }
+        None
+    }
+
     /// How many levels `to` has in common with the active path, from the root.
     fn shared(&self, to: &[T::State]) -> usize {
         let pairs = self.active.iter().zip(to);
@@ -95,7 +117,7 @@ impl<T: Tree> Selection<'_, T> {
     }
 }
 
-fn mix(seed: u64) -> u64 {
+pub(crate) fn mix(seed: u64) -> u64 {
     let first = (seed ^ (seed >> 30)).wrapping_mul(FIRST);
     let second = (first ^ (first >> 27)).wrapping_mul(SECOND);
     second ^ (second >> 31)
@@ -114,4 +136,22 @@ pub fn highest(scores: &[f64]) -> Option<usize> {
         }
     }
     best.map(|(index, _)| index)
+}
+
+/// The path with the highest score among those that can be entered, the first
+/// of equals. Nothing when a score of one of them is not finite.
+pub fn best<P: Copy>(paths: &[Option<P>], scores: &[f64]) -> Option<P> {
+    let mut best: Option<(P, f64)> = None;
+    for (path, score) in paths.iter().zip(scores) {
+        let Some(path) = path else {
+            continue;
+        };
+        if !score.is_finite() {
+            return None;
+        }
+        if best.is_none_or(|(_, top)| *score > top) {
+            best = Some((*path, *score));
+        }
+    }
+    best.map(|(path, _)| path)
 }

@@ -31,6 +31,11 @@ impl Writer {
                 self.word(" ").text(&content.name);
                 self.state_tree(held);
             }
+            Held::Query(held) => {
+                self.word("query ").number(content.id.number());
+                self.word(" ").text(&content.name);
+                self.query(held);
+            }
         }
     }
 

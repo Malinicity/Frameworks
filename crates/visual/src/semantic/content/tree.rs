@@ -2,9 +2,20 @@
 //! under one of the ones before it, so a subtree is a run. The compiler writes
 //! it as the Rust of the state tree runtime; nothing here is run.
 
+mod choose;
 mod edit;
+mod fields;
+mod identity;
+mod link;
+mod tasks;
+mod variables;
 
-pub use edit::{ActPart, AskPart, PRIORITIES, TreeField, WHENS};
+pub use choose::{PICKS_OF_CHILD, SCORES, TreePick, TreeScore, Weight};
+pub use fields::{ActPart, AskPart, PRIORITIES, TreeField, WHENS};
+pub use link::{TreeLink, TreeUse};
+pub use variables::{
+    MAX_TREE_VARIABLES, TreeNeed, TreeValue, TreeVariable, VARIABLE_KINDS, VariablePart,
+};
 
 use super::{Act, Check, ContentError};
 use crate::graph::{Float, SymbolId};
@@ -19,26 +30,83 @@ pub const MAX_STATE_TASKS: usize = 8;
 pub const MAX_PATH_TASKS: usize = 16;
 pub const MAX_STATE_TAGS: usize = 8;
 const MAX_STATE_NAME: usize = 64;
+/// The place that says what was pointed at is gone.
+pub const REMOVED: u16 = u16::MAX;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct StateTree {
     /// The first is the root.
     pub states: Vec<TreeState>,
+    /// Local values each run starts from.
+    pub variables: Vec<TreeVariable>,
+    /// The last identity given to a part of it; see `number`.
+    pub issued: u32,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct TreeState {
+    /// Which state this is, wherever it is moved; zero before it is given one.
+    pub id: u32,
     pub name: Box<str>,
     /// The state it is in, one of the ones before it; only the root has none.
     pub parent: Option<u16>,
-    /// A tag the actor needs for the state to be chosen; empty for none.
-    pub requires: Box<str>,
+    /// Tags asked of the actor for the state to be chosen; empty asks nothing.
+    pub requires: Vec<Box<str>>,
+    /// Whether it must hold all of them, any of them or none of them.
+    pub matching: TagAsk,
     /// What must also hold for the state to be chosen.
     pub asks: Check,
+    /// A variable it needs for the state to be chosen.
+    pub needs: Option<TreeNeed>,
+    /// How it chooses among its children.
+    pub pick: TreePick,
+    /// Its chances when its parent draws by weight.
+    pub weight: Weight,
+    /// What it is worth when its parent takes the highest.
+    pub score: TreeScore,
+    /// Another tree it runs as its only child.
+    pub runs: Option<TreeLink>,
+    /// Whether a debug run stops when it is entered.
+    pub breakpoint: bool,
     /// Tags the actor holds while the state is active.
     pub tags: Vec<Box<str>>,
     pub tasks: Vec<TreeTask>,
+    /// Which each task is, by place.
+    pub task_ids: Vec<u32>,
+    /// The tasks the state can do without, a bit for each by place.
+    pub optional: u8,
     pub rules: Vec<TreeRule>,
+}
+
+/// How the tags a state asks of its actor are matched.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum TagAsk {
+    #[default]
+    All,
+    Any,
+    Absent,
+}
+
+/// The ways tags are asked, as their words.
+pub const TAG_ASKS: [&str; 3] = ["all", "any", "none"];
+
+impl TagAsk {
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Any => "any",
+            Self::Absent => "none",
+        }
+    }
+
+    pub fn of(word: &str) -> Option<Self> {
+        Some(match word {
+            "all" => Self::All,
+            "any" => Self::Any,
+            "none" => Self::Absent,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -52,6 +120,22 @@ pub enum TreeTask {
     Do(Act),
     /// Runs a dialogue and succeeds when it ends. None chosen yet.
     Talk(Option<SymbolId>),
+    /// Looks for places and succeeds when it finds one, writing the best into a
+    /// place variable when one is chosen. None chosen yet.
+    Query(Option<SymbolId>, Option<u16>),
+    /// Activates an ability on the actor a variable holds, once, as an event
+    /// of the tag of this row.
+    Aim {
+        ability: u32,
+        event: u32,
+        target: u16,
+    },
+    /// Sets a variable, or adds to it, once, and succeeds.
+    Write {
+        variable: u16,
+        add: bool,
+        value: Float,
+    },
 }
 
 /// When to leave for another state.
@@ -63,6 +147,8 @@ pub enum TreeWhen {
     Event(Box<str>),
     Succeeded,
     Failed,
+    /// At once after arriving, before any task runs.
+    Now,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -75,9 +161,14 @@ pub enum RulePriority {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TreeRule {
+    /// Which rule this is.
+    pub id: u32,
     pub when: TreeWhen,
     pub to: u16,
     pub priority: RulePriority,
+    /// Whether a target that is active already is left and entered again. A
+    /// rule without it is passed over then, and the next one is asked.
+    pub reselect: bool,
 }
 
 impl StateTree {
@@ -87,7 +178,11 @@ impl StateTree {
             name: "Root".into(),
             ..TreeState::default()
         };
-        Self { states: vec![root] }
+        Self {
+            states: vec![root],
+            variables: Vec::new(),
+            issued: 0,
+        }
     }
 
     /// Levels from the root to the state at `at`, one for the root.
@@ -117,6 +212,12 @@ impl StateTree {
             return Err(ContentError::TooManyStates);
         }
         self.admit_order()?;
+        if !self.admit_variables() {
+            return Err(ContentError::StateVariable);
+        }
+        if !self.admit_identities() {
+            return Err(ContentError::StateId);
+        }
         let mut names = BTreeSet::new();
         for (at, state) in self.states.iter().enumerate() {
             let name = &*state.name;
@@ -129,6 +230,10 @@ impl StateTree {
             }
             if self.depth(at) > MAX_TREE_DEPTH {
                 return Err(ContentError::StateDepth);
+            }
+            let parent = state.parent.and_then(|at| self.states.get(usize::from(at)));
+            if parent.is_some_and(|parent| parent.runs.is_some()) {
+                return Err(ContentError::StateRuns);
             }
             state.admit(self.states.len())?;
             let mut slots = 0;
@@ -148,17 +253,33 @@ impl StateTree {
         self.states.iter().flat_map(|state| &state.tasks)
     }
 
-    /// Whether a state runs the dialogue with this identity.
-    pub fn talks(&self, target: SymbolId) -> bool {
-        self.tasks()
-            .any(|task| *task == TreeTask::Talk(Some(target)))
+    /// The dialogues and queries its tasks run and the trees its states run.
+    pub(crate) fn named(&self) -> impl Iterator<Item = SymbolId> {
+        let linked = self.states.iter().filter_map(|state| state.runs.as_ref());
+        let run = self.tasks().filter_map(|task| match task {
+            TreeTask::Talk(id) | TreeTask::Query(id, _) => *id,
+            TreeTask::Wait(_)
+            | TreeTask::Game(_)
+            | TreeTask::Do(_)
+            | TreeTask::Aim { .. }
+            | TreeTask::Write { .. } => None,
+        });
+        linked.map(|link| link.tree).chain(run)
     }
 
-    /// The same with the dialogues it runs by their new identities.
+    /// Whether a task runs this dialogue or query, or a state this tree.
+    pub fn names(&self, target: SymbolId) -> bool {
+        self.named().any(|held| held == target)
+    }
+
+    /// The same with what it runs by their new identities.
     pub fn renamed(&mut self, symbol: &impl Fn(SymbolId) -> SymbolId) {
         for state in &mut self.states {
+            if let Some(link) = &mut state.runs {
+                link.tree = symbol(link.tree);
+            }
             for task in &mut state.tasks {
-                if let TreeTask::Talk(Some(id)) = task {
+                if let TreeTask::Talk(Some(id)) | TreeTask::Query(Some(id), _) = task {
                     *id = symbol(*id);
                 }
             }
@@ -207,7 +328,8 @@ fn is_word(name: &str) -> bool {
 
 impl TreeState {
     fn admit(&self, states: usize) -> Result<(), ContentError> {
-        let requires = self.requires.is_empty() || is_tag(&self.requires);
+        let requires =
+            self.requires.len() <= MAX_STATE_TAGS && self.requires.iter().all(|tag| is_tag(tag));
         let tags = self.tags.len() <= MAX_STATE_TAGS && self.tags.iter().all(|tag| is_tag(tag));
         if !(requires && tags) {
             return Err(ContentError::StateTag);
@@ -216,18 +338,24 @@ impl TreeState {
             TreeTask::Wait(seconds) => seconds.get() >= 0.0,
             TreeTask::Game(name) => is_word(name),
             TreeTask::Do(act) => act.admit(),
-            TreeTask::Talk(_) => true,
+            TreeTask::Talk(_)
+            | TreeTask::Query(..)
+            | TreeTask::Write { .. }
+            | TreeTask::Aim { .. } => true,
         };
         if self.tasks.len() > MAX_STATE_TASKS || !self.tasks.iter().all(task) {
+            return Err(ContentError::StateTasks);
+        }
+        if u16::from(self.optional) >> self.tasks.len() != 0 {
             return Err(ContentError::StateTasks);
         }
         let rule = |rule: &TreeRule| {
             let when = match &rule.when {
                 TreeWhen::After(seconds) => seconds.get() >= 0.0,
                 TreeWhen::Event(name) => is_word(name),
-                TreeWhen::Tick | TreeWhen::Succeeded | TreeWhen::Failed => true,
+                TreeWhen::Tick | TreeWhen::Succeeded | TreeWhen::Failed | TreeWhen::Now => true,
             };
-            when && usize::from(rule.to) < states
+            when && (usize::from(rule.to) < states || rule.to == REMOVED)
         };
         if self.rules.len() > MAX_STATE_RULES || !self.rules.iter().all(rule) {
             return Err(ContentError::StateRule);

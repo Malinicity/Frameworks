@@ -5,7 +5,7 @@ use visual::authoring::Refactor;
 use visual::document::{DocumentData, Edited, MergeError, Proposal, Reason, Side, Subject};
 use visual::document::{differences, encode};
 use visual::graph::{DataType, Kind, Literal, NodeId, Position, SymbolId};
-use visual::semantic::Scope;
+use visual::semantic::{ContentError, Held, Scope, StateTree, TreeLink, TreeState, TreeTask};
 
 /// A document with one variable, one function and one node.
 struct Start {
@@ -226,4 +226,180 @@ fn another_document_is_not_merged() -> Outcome {
     let result = Proposal::new(&start.base, &start.base, &other);
     assert!(matches!(result, Err(MergeError::DifferentDocument)));
     Ok(())
+}
+
+/// Two trees and a query that nothing names yet.
+struct Behaviour {
+    base: DocumentData,
+    first: SymbolId,
+    second: SymbolId,
+    query: SymbolId,
+}
+
+fn tree_of(data: &DocumentData, id: SymbolId) -> Made<StateTree> {
+    let held = data.symbols.content(id).and_then(|held| held.state_tree());
+    Ok(held.ok_or("no tree")?.clone())
+}
+
+fn kept(fixture: &mut Fixture, id: SymbolId, what: Held) -> Outcome {
+    let what = Box::new(what);
+    fixture.plan_commit(&Refactor::SetContent { id, what })?;
+    Ok(())
+}
+
+/// Change the tree `id` of the version the fixture holds.
+fn grown(
+    fixture: &mut Fixture,
+    id: SymbolId,
+    change: impl FnOnce(&mut StateTree) -> Outcome,
+) -> Outcome {
+    let mut tree = tree_of(&fixture.snapshot()?, id)?;
+    change(&mut tree)?;
+    kept(fixture, id, Held::StateTree(tree))
+}
+
+fn behaviour() -> Made<Behaviour> {
+    let mut fixture = Fixture::new()?;
+    let first = fixture.declare(&Refactor::CreateStateTree)?;
+    let second = fixture.declare(&Refactor::CreateStateTree)?;
+    let query = fixture.declare(&Refactor::CreateQuery)?;
+    grown(&mut fixture, first, |tree| {
+        for _ in 0..3 {
+            tree.add_child(0).ok_or("no child")?;
+        }
+        Ok(())
+    })?;
+    Ok(Behaviour {
+        base: fixture.snapshot()?,
+        first,
+        second,
+        query,
+    })
+}
+
+fn states(data: &DocumentData, id: SymbolId) -> Made<Vec<u32>> {
+    let tree = tree_of(data, id)?;
+    Ok(tree.states.iter().map(|state| state.id).collect())
+}
+
+/// One conflict on `subject`, and each side of it as that side left it.
+fn disputed(
+    base: &DocumentData,
+    local: &DocumentData,
+    external: &DocumentData,
+    id: SymbolId,
+) -> Outcome {
+    let proposal = proposal(base, local, external)?;
+    let [conflict] = proposal.conflicts() else {
+        return Err("expected one conflict".into());
+    };
+    assert_eq!(conflict.subject, Subject::Declaration(id));
+    assert_eq!(conflict.reason, Reason::BothChanged);
+    assert_eq!(proposal.resolve(&[]), Err(MergeError::Undecided));
+    for (side, held) in [(Side::Local, local), (Side::External, external)] {
+        let merged = proposal.resolve(&[side]).map_err(MergeError::message)?;
+        assert_eq!(merged.symbols.content(id), held.symbols.content(id));
+    }
+    Ok(())
+}
+
+#[test]
+fn edits_to_different_trees_merge_without_a_decision() -> Outcome {
+    let start = behaviour()?;
+    let local = version(&start.base, |f| {
+        grown(f, start.first, |tree| {
+            tree.shift(2, true).ok_or("no sibling")?;
+            Ok(())
+        })
+    })?;
+    let external = version(&start.base, |f| {
+        grown(f, start.second, |tree| {
+            tree.add_child(0).ok_or("no child")?;
+            Ok(())
+        })
+    })?;
+    let proposal = proposal(&start.base, &local, &external)?;
+    assert!(proposal.conflicts().is_empty());
+    let merged = proposal.resolve(&[]).map_err(MergeError::message)?;
+    assert_eq!(states(&merged, start.first)?, states(&local, start.first)?);
+    let second = states(&external, start.second)?;
+    assert_eq!(states(&merged, start.second)?, second);
+    encode(&merged).map_err(|error| error.problem.message())?;
+    Ok(())
+}
+
+#[test]
+fn two_orders_of_one_tree_are_a_conflict() -> Outcome {
+    let start = behaviour()?;
+    let shifted = |at: usize| {
+        version(&start.base, |f| {
+            grown(f, start.first, |tree| {
+                tree.shift(at, true).ok_or("no sibling")?;
+                Ok(())
+            })
+        })
+    };
+    disputed(&start.base, &shifted(2)?, &shifted(3)?, start.first)
+}
+
+#[test]
+fn two_edits_of_one_query_are_a_conflict() -> Outcome {
+    let start = behaviour()?;
+    let added = |word: &str| {
+        version(&start.base, |f| {
+            let held = f.snapshot()?;
+            let held = held.symbols.content(start.query);
+            let mut query = held.and_then(|held| held.query()).ok_or("no query")?.clone();
+            query.add_test(word).map_err(ContentError::message)?;
+            kept(f, start.query, Held::Query(query))
+        })
+    };
+    disputed(&start.base, &added("visible")?, &added("path")?, start.query)
+}
+
+/// Deleting `gone` on one side while `using` starts to name it on the other is
+/// asked about, whichever side did which.
+fn deletion_is_asked(start: &Behaviour, gone: SymbolId, using: impl Fn(&mut TreeState)) -> Outcome {
+    let deleted = version(&start.base, |f| {
+        f.plan_commit(&Refactor::Delete(gone))?;
+        Ok(())
+    })?;
+    let used = version(&start.base, |f| {
+        grown(f, start.first, |tree| {
+            using(tree.states.get_mut(1).ok_or("no state")?);
+            Ok(())
+        })
+    })?;
+    for (local, external, kept) in [
+        (&deleted, &used, Side::External),
+        (&used, &deleted, Side::Local),
+    ] {
+        let proposal = proposal(&start.base, local, external)?;
+        let [conflict] = proposal.conflicts() else {
+            return Err("expected the deletion to be asked about".into());
+        };
+        assert_eq!(conflict.subject, Subject::Declaration(gone));
+        assert_eq!(conflict.reason, Reason::DeletedAndUsed);
+        // Keeping the side that uses it keeps what it uses.
+        let merged = proposal.resolve(&[kept]).map_err(MergeError::message)?;
+        let found = merged.symbols.content(gone);
+        assert_eq!(found, start.base.symbols.content(gone));
+    }
+    Ok(())
+}
+
+#[test]
+fn deleting_a_query_a_tree_started_to_run_is_asked_about() -> Outcome {
+    let start = behaviour()?;
+    deletion_is_asked(&start, start.query, |state| {
+        state.tasks.push(TreeTask::Query(Some(start.query), None));
+    })
+}
+
+#[test]
+fn deleting_a_tree_another_tree_started_to_run_is_asked_about() -> Outcome {
+    let start = behaviour()?;
+    deletion_is_asked(&start, start.second, |state| {
+        state.runs = Some(TreeLink::new(start.second));
+    })
 }

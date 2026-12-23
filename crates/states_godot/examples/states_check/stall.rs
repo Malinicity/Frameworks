@@ -59,7 +59,7 @@ impl Library for Dialogues {
 
 pub mod tree_stall {
     use dialogue_core::Action;
-    use states_core::{Board, Compiled, Duty, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, Status, TreeCode};
+    use states_core::{Board, Compiled, Derived, Duty, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, Status, TreeCode, Value};
 
 const P1: &[StateId] = &[StateId(0), StateId(1)];
 const P2: &[StateId] = &[StateId(0), StateId(2)];
@@ -73,7 +73,7 @@ impl TreeCode for Tree {
     }
 
     fn hash(&self) -> u64 {
-        2076062943165797332
+        121272843246277470
     }
 
     fn state_names(&self) -> &'static [&'static str] {
@@ -90,6 +90,14 @@ impl TreeCode for Tree {
 
     fn task_names(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    fn variables(&self) -> &'static [(&'static str, Value)] {
+        &[("keys", Value::Number(0.0_f64))]
+    }
+
+    fn derived(&self) -> &'static [(u16, Derived)] {
+        &[(0, Derived::Items(0))]
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -131,7 +139,7 @@ impl TreeCode for Tree {
     fn tasks(&self, state: StateId) -> usize {
         match state.0 {
             1 => 1,
-            2 => 2,
+            2 => 3,
             _ => 0,
         }
     }
@@ -141,11 +149,13 @@ impl TreeCode for Tree {
             (1, 0) => Some(Duty::Talk("Smith")),
             (2, 0) => Some(Duty::Act(Action::GiveItem { key: 0, count: 2 })),
             (2, 1) => Some(Duty::Act(Action::StartQuest(0))),
+            (2, 2) => Some(Duty::Act(Action::TakeItem { key: 0, count: 99 })),
             _ => None,
         }
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
+        reached(state);
         match state.0 {
             1 => {
                 board.open_duty(StateId(1), 0);
@@ -153,6 +163,7 @@ impl TreeCode for Tree {
             2 => {
                 board.open_duty(StateId(2), 0);
                 board.open_duty(StateId(2), 1);
+                board.open_duty(StateId(2), 2);
             },
             _ => {},
         }
@@ -169,6 +180,8 @@ impl TreeCode for Tree {
                 level.required(0, || said);
                 let said = board.status(StateId(2), 1);
                 level.required(1, || said);
+                let said = board.status(StateId(2), 2);
+                level.optional(2, || said);
             },
             _ => {},
         }
@@ -214,10 +227,31 @@ fn rules_3_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Op
     }
     None
 }
+
+fn reached(state: StateId) {
+    match state.0 {
+        0 => {
+            let _ = core::hint::black_box(0_u16);
+        }
+        1 => {
+            let _ = core::hint::black_box(1_u16);
+        }
+        2 => {
+            let _ = core::hint::black_box(2_u16);
+        }
+        3 => {
+            let _ = core::hint::black_box(3_u16);
+        }
+        _ => {}
+    }
+}
 }
 
 /// Every state tree of the game.
 pub static TREES: &[&dyn states_core::TreeCode] = &[&tree_stall::Tree];
+
+/// Every query of the game.
+pub static QUERIES: &[&dyn states_core::query::QueryCode] = &[];
 
 pub fn state_tags(declarations: &mut gas_core::tags::TagDeclarations) -> Option<()> {
     let _ = declarations;

@@ -12,6 +12,7 @@ mod listen;
 mod offer;
 mod output;
 mod palette;
+mod query;
 mod search;
 mod state_tree;
 mod table;

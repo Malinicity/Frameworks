@@ -6,7 +6,7 @@
 //! cooldown or a full bag.
 
 use crate::run::{Action, ReadView};
-use gas_core::identity::EntityId;
+use gas_core::identity::{AbilityHandle, EntityId};
 use gas_core::signals::{CueParams, EventData};
 use gas_core::tags::TagId;
 use gas_core::world::{ActivationContext, World};
@@ -51,6 +51,35 @@ impl Stage<'_> {
             .ok_or(Refusal::Unmapped)
     }
 
+    /// The one grant of the ability at this row. A grant that is not there, or
+    /// that is there twice, is not guessed at.
+    fn grant(&self, key: u32) -> Result<AbilityHandle, Refusal> {
+        let definition = self
+            .keys
+            .abilities
+            .get(usize::try_from(key).map_err(|_| Refusal::Unmapped)?)
+            .ok_or(Refusal::Unmapped)?;
+        self.world
+            .unique_grant(self.owner, definition)
+            .ok_or(Refusal::Refused)
+    }
+
+    /// Activates the ability at `ability` as if an event of the tag at `event`
+    /// had come from the owner to `target`.
+    pub fn aim(&mut self, ability: u32, event: u32, target: EntityId) -> Result<(), Refusal> {
+        let handle = self.grant(ability)?;
+        if !self.world.contains(target) {
+            return Err(Refusal::Refused);
+        }
+        let mut data = EventData::new(self.tag(event)?);
+        data.instigator = Some(self.owner);
+        data.target = Some(target);
+        self.world
+            .try_activate(handle, ActivationContext::from_event(data))
+            .map(drop)
+            .map_err(|_| Refusal::Refused)
+    }
+
     /// Runs one action through the system it belongs to.
     pub fn perform(&mut self, action: Action) -> Result<(), Refusal> {
         match action {
@@ -87,16 +116,7 @@ impl Stage<'_> {
                     .ok_or(Refusal::Refused)
             }
             Action::ActivateAbility(key) => {
-                let definition = self
-                    .keys
-                    .abilities
-                    .get(usize::try_from(key).map_err(|_| Refusal::Unmapped)?)
-                    .ok_or(Refusal::Unmapped)?;
-                // A grant that is not there, or that is there twice, is not guessed at.
-                let handle = self
-                    .world
-                    .unique_grant(self.owner, definition)
-                    .ok_or(Refusal::Refused)?;
+                let handle = self.grant(key)?;
                 self.world
                     .try_activate(handle, ActivationContext::default())
                     .map(drop)

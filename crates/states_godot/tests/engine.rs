@@ -11,13 +11,21 @@ mod with_engine {
     type Made = Result<(), Box<dyn Error>>;
 
     const ENGINE: &str = "GDRUST_GODOT_BIN";
+    const COST: &str = "STATES_CHECK_COST";
     const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"StatesCheck\"\nrun/main_scene=\"res://main.tscn\"\n";
     const EXTENSION: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = 4.8\n\n[libraries]\nwindows.x86_64 = \"res://states_check.dll\"\n";
-    const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n\n[node name=\"Hero\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Guard\"\nauto_start = false\nauto_tick = false\n";
+    const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n\n[node name=\"Hero\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Guard\"\nauto_start = false\nauto_tick = false\n\n[node name=\"Timer\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Timer\"\nauto_start = false\nauto_tick = false\n\n[node name=\"Doomed\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Doomed\"\nauto_start = false\nauto_tick = false\n";
     const TRADE: &str = "[gd_scene format=3]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n\n[node name=\"Hero\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\n[node name=\"Bag\" type=\"ItemBag\" parent=\"Hero\"]\n\n[node name=\"Journal\" type=\"QuestJournal\" parent=\"Hero\"]\n\n[node name=\"Dialogue\" type=\"DialogueRunner\" parent=\"Hero\"]\nbag = NodePath(\"../Bag\")\njournal = NodePath(\"../Journal\")\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Stall\"\nauto_start = false\nauto_tick = false\nbag = NodePath(\"../Bag\")\njournal = NodePath(\"../Journal\")\ndialogue = NodePath(\"../Dialogue\")\n";
+    const LOOK: &str = "[gd_scene load_steps=3 format=3]\n\n[sub_resource type=\"BoxShape3D\" id=\"wall\"]\nsize = Vector3(0.2, 4, 5.5)\n\n[sub_resource type=\"NavigationMesh\" id=\"ground\"]\nvertices = PackedVector3Array(-20, 0, -20, 20, 0, -20, 20, 0, 20, -20, 0, 20)\npolygons = [PackedInt32Array(0, 1, 2, 3)]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n\n[node name=\"Ground\" type=\"NavigationRegion3D\" parent=\".\"]\nnavigation_mesh = SubResource(\"ground\")\n\n[node name=\"Wall\" type=\"StaticBody3D\" parent=\".\"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1, -3.75)\ncollision_layer = 2\n\n[node name=\"Shape\" type=\"CollisionShape3D\" parent=\"Wall\"]\nshape = SubResource(\"wall\")\n\n[node name=\"Foe\" type=\"Node3D\" parent=\".\" groups=[\"foes\"]]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, -5)\n\n[node name=\"Hero\" type=\"Node3D\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Scout\"\nauto_start = false\nshow_queries = true\n";
+    /// A look that is also offered a damaged record.
+    const LOOKING: [&str; 2] = ["a query is still looking", "the saved state was refused"];
+    /// Two more askers for the crowd.
+    const MORE: &str = "\n[node name=\"Second\" type=\"Node3D\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Second\"]\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Second\"]\ntree_name = \"Scout\"\nauto_start = false\n\n[node name=\"Third\" type=\"Node3D\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Third\"]\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Third\"]\ntree_name = \"Scout\"\nauto_start = false\n";
+    const GROUND: &str = "[node name=\"Ground\" type=\"NavigationRegion3D\" parent=\".\"]\nnavigation_mesh = SubResource(\"ground\")\n\n";
+    const FLAT: &str = "[gd_scene load_steps=4 format=3]\n\n[sub_resource type=\"RectangleShape2D\" id=\"blind\"]\nsize = Vector2(10, 30)\n\n[sub_resource type=\"CircleShape2D\" id=\"post\"]\nradius = 5.0\n\n[sub_resource type=\"NavigationPolygon\" id=\"ground\"]\nvertices = PackedVector2Array(-1000, -1000, 1000, -1000, 1000, 1000, -1000, 1000)\npolygons = [PackedInt32Array(0, 1, 2, 3)]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n\n[node name=\"Ground\" type=\"NavigationRegion2D\" parent=\".\"]\nnavigation_polygon = SubResource(\"ground\")\n\n[node name=\"Blind\" type=\"StaticBody2D\" parent=\".\"]\nposition = Vector2(100, 0)\ncollision_layer = 2\n\n[node name=\"Shape\" type=\"CollisionShape2D\" parent=\"Blind\"]\nshape = SubResource(\"blind\")\n\n[node name=\"Post\" type=\"StaticBody2D\" parent=\".\"]\nposition = Vector2(229, 71)\ncollision_layer = 2\n\n[node name=\"Shape\" type=\"CollisionShape2D\" parent=\"Post\"]\nshape = SubResource(\"post\")\n\n[node name=\"Foe\" type=\"Node2D\" parent=\".\" groups=[\"foes\"]]\nposition = Vector2(300, 0)\n\n[node name=\"Hero\" type=\"Node2D\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Stalk\"\nauto_start = false\n";
 
     /// The library as its sources are now.
-    fn built() -> Result<PathBuf, Box<dyn Error>> {
+    fn built(release: bool) -> Result<PathBuf, Box<dyn Error>> {
         let status = Command::new(env!("CARGO"))
             .current_dir(env!("CARGO_MANIFEST_DIR"))
             .args([
@@ -28,19 +36,28 @@ mod with_engine {
                 "--example",
                 "states_check",
             ])
+            .args(release.then_some("--release"))
             .status()?;
         if !status.success() {
             return Err("the check library did not build".into());
         }
         let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
-        Ok(std::path::absolute(target)?.join("debug").join("examples"))
+        let profile = if release { "release" } else { "debug" };
+        Ok(std::path::absolute(target)?.join(profile).join("examples"))
     }
 
     /// Run the library on `scene` in a project of its own, and read that every
     /// check held.
-    fn run(name: &str, scene: &str, trade: bool) -> Made {
+    fn run(
+        name: &str,
+        scene: &str,
+        mode: Option<(&str, &str)>,
+        expected: &[&str],
+    ) -> Result<String, Box<dyn Error>> {
         let engine = std::env::var_os(ENGINE).ok_or("GDRUST_GODOT_BIN names no engine")?;
-        let built = built()?;
+        let measuring = mode.is_some_and(|(name, _)| name == COST);
+        // Costs are those of the library a game ships.
+        let built = built(measuring)?;
         let project = built.join(name);
         fs::create_dir_all(project.join(".godot"))?;
         fs::copy(
@@ -60,28 +77,177 @@ mod with_engine {
             fs::write(project.join(file), text)?;
         }
         let mut command = Command::new(engine);
-        command.args(["--headless", "--quit-after", "100", "--path"]);
-        command.arg(&project).env_remove("STATES_CHECK_TRADE");
-        if trade {
-            command.env("STATES_CHECK_TRADE", "1");
+        // One physics frame a frame, however fast the machine runs.
+        command.args([
+            "--headless",
+            "--fixed-fps",
+            "60",
+            "--quit-after",
+            if measuring { "4000" } else { "100" },
+            "--path",
+        ]);
+        command.arg(&project);
+        command
+            .env_remove("STATES_CHECK_TRADE")
+            .env_remove("STATES_CHECK_LOOK")
+            .env_remove(COST);
+        if let Some((mode, value)) = mode {
+            command.env(mode, value);
         }
         let output = command.output()?;
         let said = [&output.stdout, &output.stderr].map(|held| String::from_utf8_lossy(held));
         let said = said.concat();
         assert!(said.contains("ok states_passed"), "{said}");
         assert!(!said.contains("FAIL "), "{said}");
-        assert!(!said.contains("ERROR:"), "{said}");
+        let unexpected = |line: &str| !expected.iter().any(|expected| line.contains(expected));
+        let errors = said
+            .lines()
+            .filter(|line| line.contains("ERROR:") && unexpected(line));
+        assert_eq!(errors.count(), 0, "{said}");
         assert!(output.status.success(), "{said}");
-        Ok(())
+        Ok(said)
     }
 
     #[test]
     fn a_runner_works_in_the_engine_without_the_other_cores() -> Made {
-        run("states_check_project", SCENE, false)
+        let refused = [
+            "this frame has advanced the tree",
+            "the saved state was refused",
+        ];
+        run("states_check_project", SCENE, None, &refused)?;
+        Ok(())
     }
 
     #[test]
     fn a_tree_talks_pays_and_starts_a_quest_in_the_engine() -> Made {
-        run("states_trade_project", TRADE, true)
+        let mode = Some(("STATES_CHECK_TRADE", "1"));
+        // A value read from the game refuses to be written.
+        let refused = ["the variable could not be written"];
+        run("states_trade_project", TRADE, mode, &refused)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_tree_looks_for_a_place_in_a_3d_world() -> Made {
+        let mode = Some(("STATES_CHECK_LOOK", "1"));
+        run("states_look_project", LOOK, mode, &LOOKING)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_tree_looks_for_a_place_in_a_flat_world() -> Made {
+        let refused = ["a query is still looking"];
+        let mode = Some(("STATES_CHECK_LOOK", "flat"));
+        run("states_flat_project", FLAT, mode, &refused)?;
+        Ok(())
+    }
+
+    #[test]
+    fn two_queries_of_one_runner_each_look_at_their_own_nodes() -> Made {
+        let friend = "\n[node name=\"Friend\" type=\"Node2D\" parent=\".\" groups=[\"friends\"]]\nposition = Vector2(-300, 0)\n";
+        let refused = ["a query is still looking"];
+        let mode = Some(("STATES_CHECK_LOOK", "two"));
+        run(
+            "states_two_project",
+            &[FLAT, friend].concat(),
+            mode,
+            &refused,
+        )?;
+        Ok(())
+    }
+
+    #[test]
+    fn askers_share_a_slower_physics_clock_and_one_leaves() -> Made {
+        let refused = ["a query is still looking"];
+        let mode = Some(("STATES_CHECK_LOOK", "crowd"));
+        let scene = [LOOK, MORE].concat();
+        let first = run("states_crowd_project", &scene, mode, &refused)?;
+        let again = run("states_crowd_project", &scene, mode, &refused)?;
+        // The same world and inputs give the same places.
+        let points = |said: &str| {
+            said.lines()
+                .filter(|line| line.starts_with("points "))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        assert_eq!(points(&first), points(&again));
+        Ok(())
+    }
+
+    #[test]
+    fn a_query_is_asked_by_name_from_outside_the_tree() -> Made {
+        let scout = "tree_name = \"Scout\"\nauto_start = false\nshow_queries = true\n";
+        let guard = "tree_name = \"Guard\"\nauto_start = false\n";
+        assert!(LOOK.contains(scout));
+        let scene = LOOK.replace(scout, guard);
+        let mode = Some(("STATES_CHECK_LOOK", "asked"));
+        let refused = [
+            "a runner looks only while its tree runs",
+            "a query is still looking",
+            "the saved state was refused",
+        ];
+        // Asking twice at once is refused too.
+        let said = run("states_asked_project", &scene, mode, &refused);
+        said.map(|_| ())
+    }
+
+    #[test]
+    fn a_seed_and_its_ordinal_repeat_a_drawn_answer() -> Made {
+        let scout = "tree_name = \"Scout\"\nauto_start = false\nshow_queries = true\n";
+        let guard = "tree_name = \"Guard\"\nauto_start = false\n";
+        assert!(LOOK.contains(scout));
+        let mode = Some(("STATES_CHECK_LOOK", "seeded"));
+        let scene = LOOK.replace(scout, guard);
+        run("states_seeded_project", &scene, mode, &[])?;
+        Ok(())
+    }
+
+    /// The ground of `LOOK`, and the same cut in two with a gap too wide to cross.
+    const WHOLE: &str =
+        "20, 0, -20, 20, 0, 20, -20, 0, 20)\npolygons = [PackedInt32Array(0, 1, 2, 3)]";
+    const SPLIT: &str = "3, 0, -20, 3, 0, 20, -20, 0, 20, 3.6, 0, -20, 20, 0, -20, 20, 0, 20, 3.6, 0, 20)\npolygons = [PackedInt32Array(0, 1, 2, 3), PackedInt32Array(4, 5, 6, 7)]";
+
+    #[test]
+    fn a_place_with_no_way_to_it_is_left_out() -> Made {
+        let refused = ["a query is still looking"];
+        let mode = Some(("STATES_CHECK_LOOK", "island"));
+        assert!(LOOK.contains(WHOLE));
+        run(
+            "states_island_project",
+            &LOOK.replace(WHOLE, SPLIT),
+            mode,
+            &refused,
+        )?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_world_with_nowhere_to_walk_fails_the_task() -> Made {
+        let refused = ["a query is still looking"];
+        let mode = Some(("STATES_CHECK_LOOK", "lost"));
+        run(
+            "states_lost_project",
+            &LOOK.replace(GROUND, ""),
+            mode,
+            &refused,
+        )?;
+        Ok(())
+    }
+
+    /// What the probe calls cost here, which the published work profile is made
+    /// from. It keeps its samples and is run by hand, outside the gates.
+    #[test]
+    #[ignore = "a measurement: run it by name with --ignored"]
+    fn what_the_probe_calls_cost() -> Made {
+        const EMPTY: &str = "[gd_scene format=3]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n";
+        let kept =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../artifacts/retest/states/probes");
+        let kept = std::path::absolute(kept)?;
+        let into = kept
+            .to_str()
+            .ok_or("the folder of the samples is not text")?;
+        run("states_cost_project", EMPTY, Some((COST, into)), &[])?;
+        assert!(fs::metadata(kept.join("summary.csv"))?.len() > 0);
+        Ok(())
     }
 }

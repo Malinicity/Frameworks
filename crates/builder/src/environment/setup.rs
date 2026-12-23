@@ -6,7 +6,7 @@ use super::findings::{Component, Finding, FindingKind, Refusal};
 use super::{Engine, Private, TARGET, Tools, last_words, toolchain};
 use crate::install::install;
 use crate::run::{capture, follow};
-use crate::store::{APPROVED_LOCK, Profile, Store, StoreError};
+use crate::store::{Profile, Store, StoreError, lock_of};
 use compiler::Generated;
 use std::fs;
 use std::path::Path;
@@ -44,13 +44,18 @@ fn failed(component: Component, what: &str, said: &str) -> StoreError {
     StoreError::Environment(vec![Finding::new(component, FindingKind::Unusable, why)])
 }
 
-/// Write the game crate of `generated` with the approved lockfile into `dir`.
-fn lay_out(generated: &Generated, dir: &Path) -> std::io::Result<()> {
+/// Write the game crate of `generated`, the cores it links beside it, with the
+/// lockfile approved for it into `dir`.
+pub(super) fn lay_out(generated: &Generated, dir: &Path) -> std::io::Result<()> {
     fs::create_dir_all(dir.join("src"))?;
-    for file in &generated.files {
-        fs::write(dir.join(&file.path), &file.text)?;
+    for file in generated.files.iter().chain(&generated.cores) {
+        let at = dir.join(&file.path);
+        if let Some(folder) = at.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        fs::write(at, &file.text)?;
     }
-    fs::write(dir.join("Cargo.lock"), APPROVED_LOCK)
+    fs::write(dir.join("Cargo.lock"), lock_of(generated))
 }
 
 /// Run one consented `step`, telling `said` each line it writes. `generated` is
@@ -88,7 +93,7 @@ pub fn set_up(
             let fetch = ["fetch", "--locked", "--target", TARGET];
             let command = tools.cargo(&private.0, &fetch);
             let exited = follow(command, cancel, DOWNLOADING, &mut heard)?;
-            if fs::read(private.0.join("Cargo.lock"))? != APPROVED_LOCK.as_bytes() {
+            if fs::read(private.0.join("Cargo.lock"))? != lock_of(generated).as_bytes() {
                 return Err(StoreError::Refused(
                     "fetching changed the approved lockfile",
                 ));

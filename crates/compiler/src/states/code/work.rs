@@ -2,16 +2,32 @@
 
 use super::{Tree, arms, id, method, text};
 use crate::states::{Duty, Words};
-use visual::semantic::TreeTask;
+use visual::graph::Float;
+use visual::semantic::{TreeTask, TreeValue};
+
+/// A task that writes its variable and succeeds.
+fn writing(need: &str, slot: &str, write: &str) -> String {
+    text(&[
+        "                level.",
+        need,
+        "(",
+        slot,
+        ", || {\n                    ",
+        write,
+        ";\n                    Status::Succeeded\n                });\n",
+    ])
+}
 
 /// A task somebody else answers: it stands where the board says.
-fn awaited(at: usize, slot: &str) -> String {
+fn awaited(need: &str, at: usize, slot: &str) -> String {
     text(&[
         "                let said = board.status(",
         &id(at),
         ", ",
         slot,
-        ");\n                level.required(",
+        ");\n                level.",
+        need,
+        "(",
         slot,
         ", || said);\n",
     ])
@@ -31,16 +47,91 @@ pub(super) fn duty(duties: &[Duty]) -> String {
 }
 
 impl Tree<'_> {
+    /// `derived` of a tree that reads values from the game, else nothing.
+    pub(super) fn derived(&self) -> String {
+        let read = (0u16..).zip(&self.tree.variables);
+        let read = read.filter_map(|(at, variable)| {
+            let source = match variable.start {
+                TreeValue::Attribute(row) => ["Attribute(", &row.to_string(), ")"].concat(),
+                TreeValue::Items(row) => ["Items(", &row.to_string(), ")"].concat(),
+                TreeValue::Ready(row) => ["Ready(", &row.to_string(), ")"].concat(),
+                TreeValue::Ratio(of, over) => {
+                    ["Ratio(", &of.to_string(), ", ", &over.to_string(), ")"].concat()
+                }
+                _ => return None,
+            };
+            Some(text(&["(", &at.to_string(), ", Derived::", &source, ")"]))
+        });
+        let read: Vec<String> = read.collect();
+        if read.is_empty() {
+            return String::new();
+        }
+        method(
+            "derived(&self) -> &'static [(u16, Derived)]",
+            &text(&["        &[", &read.join(", "), "]\n"]),
+        )
+    }
+
+    /// What writes `value` into the variable at `at`, adding it or not.
+    fn write(&self, at: u16, add: bool, value: Float) -> String {
+        let number = [value.get().to_string(), String::from("_f64")].concat();
+        let (typed, value) = (value, value.get());
+        let at_text = at.to_string();
+        let start = match self.tree.variables.get(usize::from(at)) {
+            Some(held) => held.start,
+            None => TreeValue::Place,
+        };
+        if add {
+            let start = super::literal(start);
+            return text(&["board.add(", &at_text, ", ", &start, ", ", &number, ")"]);
+        }
+        let written = match start {
+            TreeValue::Flag(_) => TreeValue::Flag(value != 0.0),
+            TreeValue::Whole(_) => TreeValue::Whole(value as i64),
+            _ => TreeValue::Number(typed),
+        };
+        text(&["board.put(", &at_text, ", ", &super::literal(written), ")"])
+    }
+
+    /// What a call puts back to its start as it is entered.
+    fn starting_over(&self, at: usize) -> String {
+        let held = self.fresh.iter().filter(|(root, _)| *root == at);
+        let puts = held
+            .flat_map(|(_, variables)| variables)
+            .filter_map(|variable| {
+                let start = self.tree.variables.get(usize::from(*variable))?.start;
+                let place = variable.to_string();
+                let start = super::literal(start);
+                Some(text(&[
+                    "                board.put(",
+                    &place,
+                    ", ",
+                    &start,
+                    ");\n",
+                ]))
+            });
+        puts.collect()
+    }
+
     /// `tasks`, `enter` and `tick`.
     pub(super) fn work(&self) -> (String, String, String) {
         let (mut counts, mut enters, mut ticks) = (Vec::new(), Vec::new(), Vec::new());
         for (at, state) in self.states.iter().enumerate() {
+            let mut opened = self.starting_over(at);
             if state.tasks.is_empty() {
+                if !opened.is_empty() {
+                    enters.push((at.to_string(), text(&["{\n", &opened, "            }"])));
+                }
                 continue;
             }
             counts.push((at.to_string(), state.tasks.len().to_string()));
-            let (mut opened, mut run) = (String::new(), String::new());
+            let mut run = String::new();
             for (slot, task) in state.tasks.iter().enumerate() {
+                let need = if state.is_optional(slot) {
+                    "optional"
+                } else {
+                    "required"
+                };
                 let slot = slot.to_string();
                 match task {
                     TreeTask::Game(name) => {
@@ -54,9 +145,12 @@ impl Tree<'_> {
                             &name,
                             ");\n",
                         ]));
-                        run.push_str(&awaited(at, &slot));
+                        run.push_str(&awaited(need, at, &slot));
                     }
-                    TreeTask::Do(_) | TreeTask::Talk(_) => {
+                    TreeTask::Do(_)
+                    | TreeTask::Talk(_)
+                    | TreeTask::Query(..)
+                    | TreeTask::Aim { .. } => {
                         opened.push_str(&text(&[
                             "                board.open_duty(",
                             &id(at),
@@ -64,12 +158,22 @@ impl Tree<'_> {
                             &slot,
                             ");\n",
                         ]));
-                        run.push_str(&awaited(at, &slot));
+                        run.push_str(&awaited(need, at, &slot));
+                    }
+                    TreeTask::Write {
+                        variable,
+                        add,
+                        value,
+                    } => {
+                        let write = self.write(*variable, *add, *value);
+                        run.push_str(&writing(need, &slot, &write));
                     }
                     TreeTask::Wait(seconds) => run.push_str(&text(&[
                         "                let over = level.elapsed() >= ",
                         &seconds.get().to_string(),
-                        "_f64;\n                level.required(",
+                        "_f64;\n                level.",
+                        need,
+                        "(",
                         &slot,
                         ", || if over { Status::Succeeded } else { Status::Running });\n",
                     ])),
@@ -86,13 +190,22 @@ impl Tree<'_> {
         } else {
             arms("state.0", counts, "0")
         };
-        let enter = if enters.is_empty() {
-            String::from("        let _ = (state, board);\n")
+        let uses_board = ticks.iter().any(|(_, body)| body.contains("board"));
+        let opening = if enters.is_empty() {
+            String::from("        let _ = board;\n")
         } else {
             arms("state.0", enters, "{}")
         };
+        let enter = [String::from("        reached(state);\n"), opening].concat();
         let tick = if ticks.is_empty() {
             String::from("        let _ = (state, level, board);\n")
+        } else if !uses_board {
+            // Only waits: nothing is asked of the board.
+            [
+                String::from("        let _ = board;\n"),
+                arms("state.0", ticks, "{}"),
+            ]
+            .concat()
         } else {
             arms("state.0", ticks, "{}")
         };

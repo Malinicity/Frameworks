@@ -30,9 +30,15 @@ pub use content::{
     ACTS, Act, ActPart, Answer, AskPart, Beat, CHECKS, CellError, CellFault, Check, Clock, Content,
     ContentError, Curve, Dialogue, Field, Held, Key, Lanes, MAX_ASKED, MAX_BEATS, MAX_KEYS,
     MAX_LANES, MAX_LINE, MAX_OFFERS, MAX_PATH_TASKS, MAX_QUEUED_ACTIONS, MAX_ROWS, MAX_STATE_RULES,
-    MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES, MAX_TRACKS, MAX_TREE_DEPTH, Offer, PRIORITIES,
-    Part, Row, RulePriority, STATES, StateTree, Table, Then, Timeline, Track, TrackSort, TreeField,
-    TreeRule, TreeState, TreeTask, TreeWhen, WHENS, is_row_name,
+    MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES, MAX_TRACKS, MAX_TREE_DEPTH, MAX_TREE_VARIABLES,
+    Offer, PICKS_OF_CHILD, PRIORITIES, Part, REMOVED, Row, RulePriority, SCORES, STATES, StateTree,
+    TAG_ASKS, Table, TagAsk, Then, Timeline, Track, TrackSort, TreeField, TreeLink, TreeNeed,
+    TreePick, TreeRule, TreeScore, TreeState, TreeTask, TreeUse, TreeValue, TreeVariable, TreeWhen,
+    VARIABLE_KINDS, VariablePart, WHENS, Weight, is_row_name,
+};
+pub use content::{
+    CURVES, FROM, GENERATORS, MAX_QUERY_POINTS, MAX_QUERY_TESTS, MEASURES, Measure, PICKS, Query,
+    QueryCurve, QueryField, QueryGenerator, QueryPick, QueryTest, SPACES, TestPart,
 };
 pub use exported::{Accessors, Exported, Hint, Layers, MAX_FLAGS, Range};
 pub use interface::{Origin, Shape, Taken, TakenPort};
@@ -335,6 +341,21 @@ impl Symbols {
 
     pub fn content(&self, id: SymbolId) -> Option<&Content> {
         find(&self.contents, id, |item| item.id)
+    }
+
+    /// The name of the row that `number` stands for, in the table of the structure
+    /// a condition or an act `reads`.
+    pub fn row_name(&self, reads: (&str, u32), number: u32) -> Option<&str> {
+        let (of, first) = reads;
+        let at = usize::try_from(number.checked_sub(first)?).ok()?;
+        let held = self.contents.iter().find_map(|held| match &held.what {
+            Held::Table(table) => self
+                .structure(table.of)
+                .is_some_and(|structure| *structure.name == *of)
+                .then_some(table),
+            _ => None,
+        })?;
+        Some(&held.rows.get(at)?.name)
     }
 
     /// The structure that declares `field`, with the field.

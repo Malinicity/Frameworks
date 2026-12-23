@@ -51,6 +51,7 @@ impl Studio {
             (DockTab::Table, "Data Table", Icon::Grid),
             (DockTab::Dialogue, "Dialogue", Icon::Book),
             (DockTab::StateTree, "State Tree", Icon::Graph),
+            (DockTab::Query, "Query", Icon::Search),
             (DockTab::Output, "Output", Icon::File),
         ] {
             tabs = tabs.push(icon_action(
@@ -163,6 +164,7 @@ impl Studio {
             DockTab::Table => self.table_view(),
             DockTab::Dialogue => self.dialogue_view(),
             DockTab::StateTree => self.state_tree_view(),
+            DockTab::Query => self.query_view(),
         };
         container(column![
             container(tabs)
@@ -174,7 +176,10 @@ impl Studio {
         ])
         .width(Fill)
         .height(
-            if matches!(self.dock, DockTab::Dialogue | DockTab::StateTree) {
+            if matches!(
+                self.dock,
+                DockTab::Dialogue | DockTab::StateTree | DockTab::Query
+            ) {
                 DIALOGUE_HEIGHT
             } else {
                 BOTTOM_HEIGHT
