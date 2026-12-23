@@ -1,5 +1,6 @@
 use super::{Field, Hint};
 use crate::storage::preferences;
+use crate::storage::tests::Scratch;
 use crate::studio::files::{Action, Dialog, FileCommand};
 use crate::studio::run::project;
 use crate::studio::welcome::Request;
@@ -8,11 +9,8 @@ use std::path::{Path, PathBuf};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
-fn scratch(name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let dir = std::env::temp_dir().join(["frameworks-settings-", name].concat());
-    drop(std::fs::remove_dir_all(&dir));
-    std::fs::create_dir_all(&dir)?;
-    Ok(dir)
+fn scratch(name: &str) -> std::io::Result<Scratch> {
+    Scratch::named(&["settings-", name].concat())
 }
 
 /// A program that says what an engine says to `--version`.
@@ -31,8 +29,10 @@ fn project_folder(dir: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
 }
 
 fn opened(name: &str) -> Result<(Studio, PathBuf), Box<dyn std::error::Error>> {
-    let dir = scratch(name)?;
+    let folder = scratch(name)?;
+    let dir = folder.path().to_path_buf();
     let mut studio = Studio::new().map_err(|error| error.message())?;
+    studio.scratch.push(folder);
     studio.preferences = Some(dir.join("state").join("preferences.txt"));
     drop(studio.update(Message::File(Action::Command(FileCommand::Preferences))));
     assert!(matches!(studio.files.dialog, Some(Dialog::Settings(_))));
@@ -299,8 +299,9 @@ fn a_file_of_another_version_is_never_written() -> Outcome {
 
 #[test]
 fn an_empty_field_says_what_stands_in_its_place() -> Outcome {
-    let dir = scratch("environment")?;
-    let program = engine(&dir, "4.8.stable.test")?;
+    let folder = scratch("environment")?;
+    let dir = folder.path();
+    let program = engine(dir, "4.8.stable.test")?;
     assert_eq!(super::hint(Field::Project, ""), super::NO_PROJECT);
 
     assert_eq!(

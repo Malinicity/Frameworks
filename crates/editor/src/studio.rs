@@ -273,6 +273,9 @@ pub struct Studio {
     explorer: bool,
     inspector: bool,
     diagnostics: bool,
+    /// Folders a test made for this window, removed with it.
+    #[cfg(test)]
+    scratch: Vec<crate::storage::tests::Scratch>,
 }
 
 impl Studio {
@@ -342,6 +345,8 @@ impl Studio {
             explorer: true,
             inspector: true,
             diagnostics: true,
+            #[cfg(test)]
+            scratch: Vec::new(),
         })
     }
 

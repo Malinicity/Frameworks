@@ -329,7 +329,7 @@ Within one arrival a pure node is evaluated once whatever its properties (rule 2
 
 ## 7. Interleaving, suspension, resumption, cancellation and destruction
 
-**Context.** `Delay` is the only node that waits today; waits on signals and engine operations follow. Events, handlers and macros expanded into them may wait. A function body that can wait is already refused by the editor (diagnostic FW0027), so calls stay synchronous.
+**Context.** When this was decided, `Delay` was the only node that waited; waits on signals and engine operations were to follow. Events, handlers and macros expanded into them may wait. A function body that can wait was refused by the editor (diagnostic FW0027), so calls stayed synchronous. Waits for other objects and functions declared to wait came later: see "Decisions of the general language".
 
 **Problem.** Define what else may run while a wait is pending, what a wait keeps, when it resumes, and what happens when it is canceled or its instance is destroyed.
 
@@ -355,7 +355,7 @@ Within one arrival a pure node is evaluated once whatever its properties (rule 2
 - Continuations that become due at the same engine step resume in the order they were created. A wait never resumes synchronously inside the node that created it: a `Delay` of zero or less resumes on the next processing step.
 - `Delay` measures the owner's scene time: the owner's own processing step advances its pending waits. It therefore follows the time scale, stops while the tree is paused, stops while the owner's process mode disables it and does not advance while the owner is out of the tree. A `SceneTreeTimer` cannot provide this: measured on 4.8, one created to respect pause still fired while its owner was disabled. Waits of this kind belong to classes that are nodes.
 - A continuation is canceled when its owning instance is freed, or when the program cancels it. Leaving and re-entering the tree does not cancel it. A canceled continuation never runs again: no node after the wait executes and no late mutation happens. Effects before the wait are not reverted and no cleanup code is implied. Cancellation by destruction is a normal outcome and is not reported as an error, in either profile.
-- When the awaited source is destroyed before completing, the wait faults in the waiting activation.
+- When the awaited source is destroyed before completing, the wait faults in the waiting activation. (Refined for a wait on the signal of an object, which leaves by `Source lost` instead: see "Decisions of the general language".)
 
 **Justification.** One continuation per arrival is the only default in which reading the wires predicts the behavior. Tying lifetime to the owning instance matches what Godot does for GDScript coroutines, minus the profile-dependent report.
 
@@ -364,6 +364,8 @@ Within one arrival a pure node is evaluated once whatever its properties (rule 2
 **Edge cases.** A handler that waits returns to the emitter at the wait; the emitter continues before the handler does. Several arrivals at one `Delay` in one step resume in arrival order. An owner freed and another instance created at the same address does not revive a continuation. Hot reload of the library cancels every pending continuation of its classes (canon 5.3).
 
 **Architectural consequences.** Each event or handler that can wait lowers to a state enum of its own, with one variant per wait holding exactly the live values, stored inline in the slots of that wait. `Delay` is resumed from the owner's processing notification, with no timer object, no `Callable` and no connection per wait. A wait on a signal uses a connection that outlives individual waits, and matches the completion to a slot by generation. There is no scheduler, no executor and no interpretation loop: an instance looks only at its own slots.
+
+As implemented, there is no state enum, and a wait for a signal of another object has a connection of its own: see "Where a wait continues" and "Decisions of the general language".
 
 **Performance.** Arming and resuming a wait allocate nothing, on the Rust side or inside Godot, as HOT-PATH-ZERO-ALLOC requires. Both sides must be measured: on 4.8, 80 000 waits armed and resumed in preallocated slots made no Rust allocation and left Godot's static memory unchanged, while 10 000 pending `SceneTreeTimer`s held 3.7 MB and their one-shot connections another 9 MB. Captured values that own heap storage are moved into the slot. Live-value analysis keeps slots to what is read after the wait.
 
@@ -479,7 +481,7 @@ These settle details the eight decisions leave open. None of them changes a deci
 
 ## Decisions of the general language
 
-Taken with [General_Language.md](General_Language.md). Each is exercised by a test named in `docs/Editor_Retest.md`. Where Blueprint does otherwise, it says so.
+Taken with [General_Language.md](General_Language.md). Each is exercised by a test named in `docs/Editor_Retest.md`. Where Blueprint does otherwise, it says so. State trees and spatial queries are compiled too; what they do when they run is recorded in [States_Core_Design_ADR.md](States_Core_Design_ADR.md), not here.
 
 **Numbers.** `Float` is `f64`, as in Godot. `f32` exists only where an engine signature or a component of a vector has it, and the conversion is made there.
 

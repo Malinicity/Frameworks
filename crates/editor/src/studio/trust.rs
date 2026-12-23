@@ -199,18 +199,13 @@ impl Studio {
     /// comes after consent.
     #[cfg(test)]
     pub(super) fn allow_project(&mut self) -> Result<(), &'static str> {
-        static FILES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let root = self.project_folder().ok_or("no project is in use")?;
         if self.preferences.is_none() {
-            let number = FILES.fetch_add(1, Ordering::Relaxed).to_string();
-            let process = std::process::id().to_string();
-            let name = ["frameworks-grant-", &process, "-", &number, ".txt"].concat();
-            let file = std::env::temp_dir().join(name);
-            match std::fs::remove_file(&file) {
-                Ok(()) | Err(_) => {}
-            }
-            self.preferences = Some(file);
+            let folder = crate::storage::tests::Scratch::named("grant")
+                .map_err(|_| "no folder for the grant")?;
+            self.preferences = Some(folder.file("preferences.txt"));
             self.preferences_expected = Ok(Expect::Absent);
+            self.scratch.push(folder);
         }
         self.remember_trust(root.path())
             .map_err(StoreError::message)?;

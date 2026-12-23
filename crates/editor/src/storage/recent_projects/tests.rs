@@ -1,15 +1,16 @@
 use super::{Intent, List, MAX_ENTRIES, Refused, read, reset, update};
+use crate::storage::tests::Scratch;
 use std::cell::Cell;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
 type Outcome = Result<(), Box<dyn Error>>;
 
-fn scratch(name: &str) -> Result<PathBuf, Box<dyn Error>> {
-    let dir = std::env::temp_dir().join(["frameworks-recent-projects-", name].concat());
-    drop(std::fs::remove_dir_all(&dir));
-    std::fs::create_dir_all(&dir)?;
-    Ok(dir.join("recent-projects.txt"))
+/// A list file in a folder that lasts as long as the guard.
+fn scratch(name: &str) -> Result<(Scratch, PathBuf), Box<dyn Error>> {
+    let folder = Scratch::named(&["recent-projects-", name].concat())?;
+    let file = folder.file("recent-projects.txt");
+    Ok((folder, file))
 }
 
 fn root(number: usize) -> PathBuf {
@@ -46,7 +47,7 @@ fn roots(list: &List) -> Vec<&Path> {
 
 #[test]
 fn use_moves_to_the_front_pins_show_first_and_remove_takes_only_the_row() -> Outcome {
-    let file = scratch("order")?;
+    let (_folder, file) = scratch("order")?;
     assert!(super::file().is_none_or(|held| held.ends_with("recent-projects.txt")));
     assert_eq!(read(&file), Ok(List::default()));
     for number in [1, 2, 3] {
@@ -84,7 +85,7 @@ fn use_moves_to_the_front_pins_show_first_and_remove_takes_only_the_row() -> Out
 
 #[test]
 fn a_relocated_row_that_meets_another_becomes_one_and_stays_pinned() -> Outcome {
-    let file = scratch("relocate")?;
+    let (_folder, file) = scratch("relocate")?;
     for number in [1, 2, 3] {
         touch(&file, number)?;
     }
@@ -107,7 +108,7 @@ fn a_relocated_row_that_meets_another_becomes_one_and_stays_pinned() -> Outcome 
 
 #[test]
 fn the_oldest_unpinned_row_makes_room_and_a_list_of_pins_takes_no_more() -> Outcome {
-    let file = scratch("limit")?;
+    let (_folder, file) = scratch("limit")?;
     for number in 0..MAX_ENTRIES {
         touch(&file, number)?;
     }
@@ -131,7 +132,7 @@ fn the_oldest_unpinned_row_makes_room_and_a_list_of_pins_takes_no_more() -> Outc
 
 #[test]
 fn an_unpinned_row_is_shown_by_its_use_again_and_can_make_room() -> Outcome {
-    let file = scratch("unpin")?;
+    let (_folder, file) = scratch("unpin")?;
     for number in 0..MAX_ENTRIES {
         touch(&file, number)?;
     }
@@ -154,7 +155,7 @@ fn an_unpinned_row_is_shown_by_its_use_again_and_can_make_room() -> Outcome {
 
 #[test]
 fn a_path_outside_ascii_is_read_back_as_it_was() -> Outcome {
-    let file = scratch("unicode")?;
+    let (_folder, file) = scratch("unicode")?;
     let held = PathBuf::from("C:\\Juegos\\Mi jard\u{ed}n \u{5ead} \u{1f331}");
     let intent = Intent::Touch {
         root: held.clone(),
@@ -176,7 +177,7 @@ fn a_path_outside_ascii_is_read_back_as_it_was() -> Outcome {
 
 #[test]
 fn a_file_that_cannot_be_used_is_kept_until_it_is_reset() -> Outcome {
-    let file = scratch("broken")?;
+    let (_folder, file) = scratch("broken")?;
     let head = "frameworks-recent-projects 1\n";
     let rows = [
         "2\t1\tC:\\a\n",
@@ -212,7 +213,7 @@ fn a_file_that_cannot_be_used_is_kept_until_it_is_reset() -> Outcome {
 
 #[test]
 fn a_path_that_no_row_can_hold_is_refused_and_nothing_is_written() -> Outcome {
-    let file = scratch("path")?;
+    let (_folder, file) = scratch("path")?;
     for held in ["relative", "C:\\a\nb", "C:\\a\tb"] {
         let intent = Intent::Touch {
             root: held.into(),
@@ -230,7 +231,7 @@ fn a_path_that_no_row_can_hold_is_refused_and_nothing_is_written() -> Outcome {
 
 #[test]
 fn a_change_by_another_editor_is_read_again_once_and_then_left_alone() -> Outcome {
-    let file = scratch("conflict")?;
+    let (_folder, file) = scratch("conflict")?;
     touch(&file, 1)?;
     let other = "frameworks-recent-projects 1\n0\t5\tC:\\Games\\5\n0\t1\tC:\\Games\\1\n";
     // The comparison runs between the reading and the writing.

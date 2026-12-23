@@ -40,6 +40,11 @@ code, never in a resource file or a script.
   own gets this by preparing in the `spare` offered to `CustomCost::prepare_in`, found by its type
   (`PreparedCost: Any`), and by answering `true` from `PreparedCost::settle`. One that boxes a new
   prepared cost each time allocates once per commit.
+- `World::stage_scope` and `publish_scope` exchange what the scopes of an entity hold (a `ScopeSet`
+  asked, a `ScopeHold` as the receipt): counted tags, and effects that only grant tags (`holdable`).
+  The change is all or nothing (a `ScopeRefusal` touches nothing) and nothing is told until it is
+  published. Only the holder takes it away: removing tags or effects, cleansing and stack changes
+  skip or refuse what a scope holds. State trees use it (`states_core`, feature `gas`).
 - Targeting (`targeting::`), cues (`cues::`), signals and events (`signals::`), magnitudes
   (`magnitudes::`), identities (`identity::`) are separate modules with their own tests.
 

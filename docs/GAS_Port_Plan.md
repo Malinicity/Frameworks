@@ -4,6 +4,8 @@
 
 **Status:** revised on 2026-12-20 after a comparison with Unreal Engine 5.9. Decisions 1 to 9 and the exclusion of the integration bridges are approved. Tasks 1, 2 and 4 to 8 are done; the evidence of the boundary is in [GAS_Port_Map.md](GAS_Port_Map.md).
 
+**Later status:** the remaining tasks up to 23 have since been carried out (the port map has no `pending` row). What closing left unverified or did differently is noted under Tasks 22 and 23; run records are in [Editor_Retest.md](Editor_Retest.md).
+
 **Goal:** port GAS_Engine `89d829527a036e6b4610966087f993c6e98172b6` one to one to Rust as GAS_Core, with the same behavior and only the tests needed to hold it.
 
 **Architecture:** `gas_core` is pure Rust built in layers with no cycles around one `World` that owns every entity. `gas_godot` adapts it to Godot: an `rlib` linked into the one native library a game ships, with no entry point or `.gdextension` of its own. The original stays frozen and runs only as a comparison reference driven from Rust.
@@ -527,6 +529,8 @@ Byte format copied: schema version 4, 64 KiB per message, 1,024 text bytes, 64 b
 - [ ] Sample tests (about 8): `sample_scenario_matches_original`, `readme_quick_start_compiles_and_runs`, `equipment_grant_is_retired_exactly` (the scenario of `cross_feature_vertical_scenarios` that used the GLoot bridge, granted with a named source instead).
 - [ ] Migration guide: every public declaration with its disposition (equivalent, facade, not applicable, approved difference), how `await` becomes a wait, and how an authored resource of the original is written in Rust.
 
+Status of the open items: the editor-generated library now links GAS and the cores when a document holds game content (`compiler::link`, with `builder`'s `approved_cores.lock`). `cargo xtask export` exports the sample in debug and release and runs it; it has no separate consumer without scenes. The sample checks itself by engine receipts (ending in `ok action_sample_passed`), not by the named tests. [GAS_Migration.md](GAS_Migration.md) is written; the disposition of each file and method is in the port map.
+
 ### Task 23: Parity, performance and closure
 
 - [ ] (not done: reduced sample, see Editor_Retest) Check in Godot, against the original, every behavior the port map marks as compared: zero unapproved differences.
@@ -535,6 +539,8 @@ Byte format copied: schema version 4, 64 KiB per message, 1,024 text bytes, 64 b
 - [x] Port map has no `pending` row (bridge rows are `excluded`); each area reviewed against its source.
 - [x] Full gates once: `cargo fmt --all -- --check`, `cargo lint`, `cargo xtask visual`, `cargo xtask export`, `cargo build --locked -p editor`.
 - [x] Redeploy to the sandbox following `CLAUDE.md` section 17 and record both results in `docs/Editor_Retest.md`.
+
+Status at closure (2026-12-20, "GAS port: closure gates"): the benchmark timings are of the port alone, not side by side with the original workloads (owner ruling: no comparison harness), and memory after the soak's teardown was not compared with a baseline. The sandbox has been frozen since.
 
 ## 8. Public surface by task
 

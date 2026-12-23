@@ -141,9 +141,8 @@ mod tests {
 
     #[test]
     fn only_whole_new_lines_are_handed_over() -> io::Result<()> {
-        let folder = std::env::temp_dir().join("frameworks-engine-log");
-        std::fs::create_dir_all(&folder)?;
-        let log = folder.join("engine.log");
+        let folder = crate::storage::tests::Scratch::named("engine-log")?;
+        let log = folder.file("engine.log");
         let mut file = File::create(&log)?;
         let mut cursor = Cursor::default();
         let mut printed = Printed::default();

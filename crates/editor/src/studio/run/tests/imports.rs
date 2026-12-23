@@ -36,8 +36,7 @@ fn logged(program: &str, arguments: &[&str], log: &Path) -> Launch {
 
 /// Run the project as Run does: imported first when the builder says so.
 fn played(engine: &str, project: &Path) -> Result<Option<Event>, Box<dyn std::error::Error>> {
-    let log = std::env::temp_dir().join("frameworks-run-played.log");
-    played_to(engine, project, &log)
+    played_to(engine, project, &project.join("game.log"))
 }
 
 /// As [`played`], with what the game says written to `log`.

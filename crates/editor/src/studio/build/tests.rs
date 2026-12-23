@@ -7,6 +7,7 @@ mod with_engine;
 use gates::housed;
 
 use super::{Finished, Line, Msg, Next, Progress, Target, Work, listed, summary, worker};
+use crate::storage::tests::Scratch;
 use crate::studio::authoring::Blocked;
 use crate::studio::declare::{Act, NewSymbol, full_name};
 use crate::studio::reference::tests::{class, entry, method, plain};
@@ -48,9 +49,12 @@ fn compiled(studio: &mut Studio) -> Result<(), &'static str> {
 
 /// A program that is only ever asked about, never run.
 fn pretend_engine(studio: &mut Studio, name: &str) -> Outcome {
-    let file = std::env::temp_dir().join(["frameworks-build-", name, ".cmd"].concat());
+    let label = ["build-", name].concat();
+    let folder = Scratch::named(&label).map_err(|_| "no folder")?;
+    let file = folder.file("engine.cmd");
     std::fs::write(&file, "@exit /b 1\r\n").map_err(|_| "no pretend engine")?;
     studio.prefs.engine = Some(file);
+    studio.scratch.push(folder);
     Ok(())
 }
 
@@ -178,12 +182,13 @@ fn a_lack_of_the_machine_blames_no_node_and_names_the_blocked_operation() -> Out
 #[test]
 fn a_canceled_recheck_says_nothing_of_the_machine() -> Outcome {
     let generated = crate::studio::authoring::proof().map_err(|_| "no proof program")?;
-    let root = std::env::temp_dir().join("frameworks-recheck");
+    let scratch = Scratch::named("recheck").map_err(|_| "no folder")?;
+    let root = scratch.path();
     let error = StoreError::Failed {
         report: builder::Report::default(),
         stderr: String::from("boom"),
     };
-    let asked = (Path::new("engine"), root.as_path());
+    let asked = (Path::new("engine"), root);
     let cancel = AtomicBool::new(true);
     let mut finished = Finished::default();
     worker::unlocated(&generated, &error, asked, &cancel, &mut finished);

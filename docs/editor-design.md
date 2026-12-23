@@ -2,10 +2,15 @@
 
 Owner decision, 2026-12-15. Iced 0.14.0 selected. Rust-first visual, code-first and hybrid game development in Godot 4.8. This is a design and executable acceptance specification, not a claim of working menus or implemented UI.
 
-## Current status (2026-12-21)
+## Current status (2026-12-23)
 
 The dated sections below are kept as written. Changes on top of them, read from the code; what was and was not checked is recorded in [Editor_Retest.md](Editor_Retest.md).
 
+- A start opens the welcome hub. It goes on to a project by itself when a project file was named at launch (asking for trust if the folder has none) or reopening the last project is on (in Safe Mode without a grant). Home offers New Project (2D or 3D), Open Project, Import Godot Project, recent projects (filter, Open, Pin, Remove, and Locate for a missing one), Resume Workspace when there is something to return to, Open Startup Project when a startup project is known and not reopened, the reopen preference and the authoring environment check. Preferences is a gear button. The hub has no menu bar, contrast button, tagline, Open Document, Open Folder or Blank Document; the last three stay in the File menu of the Workspace (Open Document, Open Folder, New Document), and Dark High Contrast in Preferences and View.
+- An existing Godot project is taken in without changing its original files. With documents and no `.fwks`, Upgrade writes the project file. With neither, the project is reviewed first and Adopt writes the project file, a first document and a migration report; generated Rust skeletons carry no migrated behavior. A project is run only once trusted, and Safe Mode opens it without that.
+- State trees and spatial queries are authored in the document, created from the Explorer and edited in the State Tree and Query tabs of the dock, and compiled to Rust ([States ADR](States_Core_Design_ADR.md)). Document schemas now go up to 13; 11 to 13 add the dialogue trade act and this content on top of the schemas the ADRs below describe.
+- While a game runs, the wires and nodes it has passed through stay lit until the run ends, brighter where it has just passed and held while it is stopped. The fade preference (Off, 1, 3 or 10 s) sets how long the brighter part lasts; Off shows nothing.
+- Wires are drawn as right-angle routes with rounded corners, not as the curves of the first canvas.
 - Rust only: the engine's scripting and expression classes are not offered, and a document that takes one is refused (FC0034). "Overridable by scripts" is retired (FC0024); only the toggle that turns it off remains. Old documents still open.
 - The project catalog is read only on an explicit refresh. A build checks extension members against the stored catalog and does not start Godot for that.
 - Resource Tools keep a private intent record and a per-project write lock, and recover when the project is admitted. A pending or conflicting batch blocks Apply, Undo, Redo, migration, install, import, Run and Export, and is shown in Output. An unrecognised addon folder can be set aside to a backup after its inventory is shown.
@@ -405,8 +410,10 @@ Not verified, for reasons recorded in [Editor_Retest.md](Editor_Retest.md): movi
 
 | Action | Menu | Shortcut |
 |---|---|---|
+| New / open / import project | File > New Project… / Open Project… / Open Folder… / Import Godot Project…; the hub, except Open Folder | In the hub, Ctrl+N is New Project and Ctrl+O is Open Project |
 | New document / new sample | File > New Document / New Sample Document | Ctrl+N / — |
 | Open / Open Recent | File > Open Document… / Open Recent… | Ctrl+O / — |
+| Choose the document a project opens | File > Set as Startup Document | — |
 | Save / Save As / Save All | File | Ctrl+S / Ctrl+Alt+S / Ctrl+Shift+S |
 | Revert to saved | File > Revert to Saved… (bound documents) | — |
 | Close tab / close document | File | Ctrl+W / — |
@@ -425,7 +432,7 @@ Not verified, for reasons recorded in [Editor_Retest.md](Editor_Retest.md): movi
 | Dark high contrast | View > Dark High Contrast | — |
 | Exit | File > Exit, window button | Alt+F4 |
 
-The tab strip holds graphs of every open document; a dot marks unsaved changes and the status bar names the active document and its state. Closing the last tab of a document closes the document. Closing a tab never deletes a graph; deleting a graph is a separate, undoable command and the last graph of a document cannot be deleted. Graph names are unique within a document, compared case-insensitively. Saving outside the folder Frameworks was started in asks first. Recovery drafts are kept in `%LOCALAPPDATA%\Frameworks\recovery`, or under `FRAMEWORKS_STATE` when that variable is set. The list of recent documents (`recent.txt`) and interface preferences (`preferences.txt`) are kept in the same state folder, never in documents.
+The tab strip holds graphs of every open document; a dot marks unsaved changes and the status bar names the active document and its state. Closing the last tab of a document closes the document. Closing a tab never deletes a graph; deleting a graph is a separate, undoable command and the last graph of a document cannot be deleted. Graph names are unique within a document, compared case-insensitively. Saving outside the folder Frameworks was started in asks first. Recovery drafts are kept in `%LOCALAPPDATA%\Frameworks\recovery`, or under `FRAMEWORKS_STATE` when that variable is set. The lists of recent documents (`recent.txt`) and recent projects (`recent-projects.txt`) and interface preferences (`preferences.txt`) are kept in the same state folder, never in documents.
 
 On the canvas: Shift+click adds a node to the selection and Ctrl+click toggles it; a marquee adds with Shift, removes with Ctrl and toggles with both. Alt+click on a pin removes its connections and Ctrl+drag moves them to another pin. A wire released on empty canvas lists the nodes that accept it. Double-click on a wire adds a reroute, on a node goes to its definition. PageDown and PageUp cycle nodes, so a child graph is entered with F12 or a double-click and left with Alt+Left.
 

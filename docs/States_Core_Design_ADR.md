@@ -1,17 +1,17 @@
 # States_Core · Design and implementation decisions
 
-**Proposed ADR · 21 December 2026 · Rust only · Implementation requires the owner's start decision**
+**ADR proposed 21 December 2026 · Rust only · Started by the owner's order, implemented 22 December, closed 23 December 2026 with `release_refused` and native probe allocations `NOT_RUN`**
 
 | Authority | Basis |
 |---|---|
 | Product | Owner-supplied Frameworks canon 5.13, especially §§1.1–1.3, 3, 5.3, 6.7–6.8, 12.3, 13.2, 20–23. The owner's Rust-only instruction supersedes the remaining scripting permissions. |
-| Code | [Frameworks at 80df89d](https://github.com/Malinicity/Frameworks/tree/80df89d41fc76a752b954693e225c612e16414c6). That commit contains canon 5.12. The attached 5.13 is the design input. The state crates are proposed additions. |
-| Baseline | Rust 1.100.1, edition 2024, Godot 4.8, gdext 0.5.6, document schema 10. |
+| Code | [Frameworks at 80df89d](https://github.com/Malinicity/Frameworks/tree/80df89d41fc76a752b954693e225c612e16414c6). That commit contains canon 5.12. The attached 5.13 is the design input. The state crates were proposed additions there; they exist now as `crates/states_core` and `crates/states_godot`. |
+| Baseline | Rust 1.100.1, edition 2024, Godot 4.8, gdext 0.5.6, document schema 10 at the design. State trees write schema 12 or 13. |
 | Reference | [Unreal Engine 5.9.0 revision identified in canon §2.1](https://github.com/UnrealEngine/UnrealEngine/tree/3eff67728f3af055923319b71972e86b39cc77bd). StateTree informs hierarchical priorities and shared ancestors. EnvironmentQuery informs staged filtering and scoring. These are modeling references. No new claim of UE execution, source audit or exact parity is made here. |
 
 **Decision.** Compile authored control flow directly into the game's Rust library. Keep the state instance small, let each existing core own its data, and make queries an optional task. A player, boss, menu and chest use the same state mechanism. Only the actor cases require an entity. Ship trees independently of the query work. Neither component may introduce a VM, a second gameplay world, a scheduler that advances GAS, a generic action bus or another content registry.
 
-The design below follows the supplied canon. Appendix A contains editorial proposals for the canon and identifies which ones need approval. New symbols and limits are design choices, not existing APIs or benchmark results. The repository copy named by §6.8 is this document, `docs/States_Core_Design_ADR.md`. `states_core` and `states_godot` hold deliveries 1 to 5 of §8; §6.4 records what the queries settled, and `docs/Editor_Retest.md` records what is verified and what stays open. Do not maintain two designs.
+The design below follows the supplied canon. Appendix A contains editorial proposals for the canon and identifies which ones need approval. New symbols and limits were design choices when proposed, not existing APIs or benchmark results; the **Status** notes say what was built differently and what was not. The repository copy named by §6.8 is this document, `docs/States_Core_Design_ADR.md`. `states_core` and `states_godot` hold deliveries 1 to 5 of §8; §6.4 records what the queries settled, and `docs/Editor_Retest.md` records what is verified and what stays open. Do not maintain two designs.
 
 ## 1. What changed and why.
 
@@ -58,9 +58,15 @@ dialogue_core = { path = "../dialogue_core", optional = true, features = ["quest
 
 Use the existing workspace package fields and lints. Decided in delivery 2: the scope receipt is the `ScopeHold` of `gas_core`, the owner of the counts and handles it covers, so scope support needs only `gas`; `Grants` stays what equipment and rewards bring, and `inventory`, `quest` and `dialogue` arrive with the tasks that use them. It cannot silently ignore a requested scope. Diagnose an unavailable capability at compile time. Decided in delivery 3: `inventory` and `quest` features were not needed; a tree names actions with `dialogue_core::Action` (part of the `gas` feature) and the host answers them through the runner that already performs them for dialogues. `Do` and `Talk` tasks and item or quest conditions therefore need the game tables a dialogue needs; a tree without them runs on the world alone. Keep `Entity` and gameplay `Tag` slots behind `gas`. Core-local events use a typed `EventId`, with a compiled binding to GAS tags when needed.
 
+**Status.** The block above is the proposed manifest. The built one declares a single feature, `gas = ["dep:gas_core", "dep:dialogue_core"]`.
+
 **One installation.** The generated game binds the selected compiled tree to the native runner at construction or before start. Pass a static implementation reference and typed IDs through Rust. A scene-created runner uses the generated game binding before its first tick. Unbound runners refuse to start. Resolve RPG data only if requested through the existing owners. Do not add a states field that requires constructing an RPG host for a standalone tree. Do not duplicate the `rpg_godot` content slot, `install` or `forget`. Neither existing adapter depends on `states_godot`. Reject replacement during a loan. Disconnect, stop and invalidate outgoing runners before unloading their library. Rebind from the new installation. A callback must validate the generation before touching any old code or data.
 
+**Status.** The generated library installs its trees and queries with `states_godot::install` and removes them with `forget`. A runner finds its tree by the `tree_name` set on the node.
+
 **One gameplay boundary.** Resolve names once at admission. GAS tasks use the installation's tag table, stable content IDs and the owner's exact active grant handle. Conditions may test tags, query matches, attributes, ratios, activation eligibility, item counts and quest status through read-only views. A successful eligibility check never authorizes bypassing the activation gate. Read the current value when evaluating a condition. An unmapped key, absent component, invalid denominator, missing target or stale grant yields a typed error. Never substitute zero, the first ability with that name, or the initiating actor. Dispatch activation through `World::try_activate`. Dispatch cues, events, quest inputs and dialogue requests through their existing owning APIs. A dialogue request goes to the owner's existing session. The tree stores only the binding or continuation it needs.
+
+**Status.** Activation eligibility is the read-only `ready` variable. A tag condition asks for all, any or none of a list; "query matches" was read as that match, and a spatial query answers through its task succeeding or failing. There is no nested tag expression.
 
 ## 3. Compiled trees
 
@@ -84,6 +90,8 @@ These initial limits retain the draft's working sizes. Verify boundary and one-o
 **Linked trees.** Compile acyclic calls as a statically resolved subtree with call-site-specific identity. Map parameters and results explicitly. Child completion returns one result to the calling task on the next evaluation. A parent interruption exits the child first. Reject recursion, unresolved links, excessive expansion and active-path capacity overflow. No run-time linked instance pool or extra recursion budget. Count the expanded content in the caller's hash.
 
 **Slots.** Use bool, signed integer, finite `f64`, two- or three-component vector and the feature-gated identities. Distinguish local persistent values, transient task state and evaluator outputs. Derived slots are valid only for the current observation and cannot be authored or restored as independent values. Use the existing visual numeric representation at the document boundary. Convert to engine precision only in the adapter with finite and range checks.
+
+**Status.** A tree declares up to 32 variables: flag, whole number, number, place, actor, and the read-only `attribute`, `ratio`, `items` and `ready`. An actor is named by the game and never saved. Linked trees are expanded at compile time; a linked variable is bound by reference or starts over on each entry.
 
 ### 3.2 Selection, time and events
 
@@ -126,6 +134,8 @@ In `crates/gas_core/src/world/{publish,commit,removal,room}.rs` constrain the ch
 
 **Stop and teardown.** Exit leaf first on normal transition, parent interruption, failure, linked return, stop, owner removal and installation shutdown. Cancel only work owned by the outgoing task. Free each scope once. If a live release refuses, keep the outstanding receipt and return a cleanup error. Do not reuse its slot. If the owner was already destroyed, validate its generation and discard the stale receipt without acting on a replacement entity. An unresolved ownership or atomicity case blocks acceptance of scoped transitions.
 
+**Status.** Built in `crates/gas_core/src/world/scope.rs` as `ScopeHold`, `stage_scope` and `publish_scope`, with protected holds in `TagCounts` and the entity epoch telling a reset; there is no per-tag reset generation. An authored state holds tags only; holding effects is open to a handwritten tree. The `Grants` reservation of §4.2 was not built: the scope receipt is `ScopeHold` (§2), and `Grants::bring` still allocates. A kept ancestor's scope is not applied again after its entity is reset under a running tree. `release_refused` has no engine test and is `NOT_RUN`, accepted by the owner as a defensive branch not reachable from Godot.
+
 ## 5. Snapshots without mutating live state
 
 Use `snapshot::Writer` and `snapshot::Reader` from `crates/snapshot/src/lib.rs`. Keep the existing `FWSN` envelope. Use kind `u32::from_le_bytes(*b"STS1")`, version `1`, a checked upper size derived from admitted limits and exact end-of-input. This is a cold operation.
@@ -146,6 +156,8 @@ Exclude receipts, Godot object IDs, transient entity or ability handles, evaluat
 
 Use the existing compiler's length-delimited `Fnv` identity convention for compatibility. Hash the stable semantic encoding of IDs, ordering that affects behavior, triggers, guards, tasks, typed slot defaults, bindings, referenced scope definitions, reachable linked trees, referenced queries, execution order, mixer version and budget profile. Include changes that reinterpret keys. Exclude canvas position, display-only labels, transient handles and unrelated content. Checksum detects damage. It cannot prove semantic compatibility. Return `Changed(tree_id)` on mismatch. A clean start is an explicit game decision, never an automatic fallback.
 
+**Status.** Built in `states_core/src/instance/persist.rs` (`STS1`, version 1); `states_godot/src/save.rs` seals the record with the seed, accepted requests, mixer and query budget. `BusyQuery`, `NotResumable` and `ScopeProjectionUnavailable` do not exist by those names: `record_refusal` answers `busy`, `incompatible` or `refused`, and a tree restored without its dialogue fails that task. A linked tree is saved as part of the expanded tree, without separate call-site identities.
+
 ## 6. Spatial queries
 
 ### 6.1 One bounded service
@@ -160,6 +172,8 @@ Allocate one service per participating simulation context, outside the tick. A g
 | Consumed or canceled | Release once. Reuse invalidates the prior handle. A stale poll, take or cancel returns `Stale` and never alters a newer request. |
 
 Cancellation prevents further work after the current indivisible engine call. Discard a late result. A synchronous call already underway cannot be uncalled. Release unread results when a task exits or its owner disappears. A full service is distinguishable from a valid search that found no candidates. Before consuming a ranked answer, check the destination capacity. A refused copy leaves the result available.
+
+**Status.** The service holds 32 slots, a set capacity rather than a measured one. `states_godot` creates it for the first request and for nothing else, so stopping or restoring a tree in a game without queries creates none (`stopping_a_runner_makes_no_service` in `states_godot/src/queries.rs`).
 
 **Task interface.** `RunQuery` requests once after state entry. While pending, return `Running`. On success, copy a single point or a bounded ranked slice into the task's admitted result storage and export the chosen typed output. Require an explicit rank for a single-point binding from `TopK`. On `Empty` or refusal, return the corresponding failure for the authored fallback. Cancel on exit. A transient ranked result cannot be saved as a single stable point.
 
@@ -180,11 +194,15 @@ Use a versioned integer work profile shared by build, simulation and replay. Inc
 
 Use one versioned SplitMix64 mixer with explicit wrapping addition and multiplication. The first two outputs from state zero must be `0xe220a8397b1dcdaf` and `0x6e789e6aa1b965f4`. Derive a request-local seed by folding the admitted instance seed, tree ID, task ID and accepted request ordinal in that order, applying one mix after each XOR. Include the generation index for per-point jitter. Map a draw to a positive bound via the high 64 bits of its widened unsigned product with the bound. This uses constant work and has a small discretization bias for non-power-of-two bounds. Keep tentative draws separate from committed state. Independent request scheduling must not consume another agent's random sequence. Choose the same discrete tie rule in both authoring modes. Precompute fixed geometry constants where possible. For replay, supply the same ordered observations, finite deltas, seed, profile, initial state and physics/navigation results. Compare candidate identity, outcome, work consumed, completion tick and resulting state. Never claim independent live physics is bit-identical across platforms from a work counter alone.
 
+**Status.** The query's random pick uses the widened product; the weighted child draw of a tree uses the remainder of the mixed seed by the total weight. No generator jitters its points.
+
 Define a narrow `Probe` port with `visible`, `overlaps`, `project` and `path_cost`. Distinguish a blocked ray, no route, unready map, stale world and engine failure. Make mask, self-exclusion, obstacle policy and target explicit. A wall without an ability component can still occlude. A missing direct-space state must never be treated as clear sight. A projected point and a reachable path are separate facts.
 
 In `crates/gas_godot/src/targeting/service.rs` the public helpers return `TargetData`, create parameter objects and collect candidates. Reuse the low-level physics work and filtering rules. Add a narrow typed result path there only where an empty target set loses a required distinction or measurement exposes an allocation. Implement navigation in `states_godot` using the corresponding 2D/3D server. Check the actual custom bindings at build time. Prepare request values, release borrows, probe on the engine's valid physics thread, then revalidate and apply. Never hold `with_world`, an instance borrow or a service borrow across an engine callback.
 
 **Measurement.** Use deterministic mock probes for pure Rust tests. Measure real 2D/3D calls independently with engine allocation evidence and a Rust allocation counter. Warm resources, exercise hits, misses, refusals and cancellation, retain raw samples and p50/p95. A Rust global allocator cannot establish the engine's native allocation count. Pooling the input object says nothing about result allocation. Unmeasured or allocating warmed probe paths remain open under §3. The connected-signal exception does not cover probes. Calibration informs the next published profile. It never changes the current profile on a faster or slower machine.
+
+**Status.** `states_godot/src/probe.rs` implements the probes itself and does not call the `gas_godot` targeting service. p95 was measured and the profile published (§6.4). Rust allocations were zero in every measured case; the engine's native allocations were not measured and stay `NOT_RUN`, accepted by the owner.
 
 ### 6.4 What deliveries 4 and 5 settled
 
@@ -207,6 +225,8 @@ In `crates/gas_godot/src/targeting/service.rs` the public helpers return `Target
 - Use `crates/visual/src/authoring/contents.rs` and existing refactor, reference and history paths. One user operation produces one undo step. Preserve selection and focus on validation failure or undo. In `crates/editor/src/studio/contents/` reuse `rows.rs`, `sheet.rs`, `strip.rs` and the interactions of `talk.rs`. Show an indented tree, keyboard and pointer reordering, typed target picker, inspector, visible priority and changed scope. Show one query generator and ordered test rows with cost, dependency barriers, filter/score mode, curve and weight. Expose the effective order. No alternate free-form editor.
 - Preview the actual compiled query in a disposable Rust/GDExtension scene. Display survivor score, rejection reason, selection and active path from bounded debug data. Do not rerun a simplified scoring formula in Iced. Disabled diagnostics have no per-tick work. Attach diagnostics to document, definition, local ID and field. Preserve editable invalid drafts while blocking an incompatible current build.
 
+**Status.** Built as `Held::StateTree` and `Held::Query`, edited in the State Tree and Query tabs. Schema 11 went to the dialogue trade: trees write schema 12, or 13 for what its first form cannot hold. States, tasks, rules and variables take identities from one counter per tree, and query tests from one per query. `StateTreeRunner.show_queries` replaced the preview scene (§6.4).
+
 ### 7.2 Compiler and packaging
 
 The following are real integration points in the audited code. Fix a shared mechanism once if the earlier audit patch has already landed.
@@ -217,6 +237,8 @@ The following are real integration points in the audited code. Fix a shared mech
 4. Add the two workspace members to `Cargo.toml`. Update `crates/compiler/build.rs::CORES` in dependency order, `crates/compiler/src/cores.rs::DEPENDENCIES`, `Generated::cores` identity and the generated game's actual manifest. The no-feature core stays independently buildable. Preserve the existing plain and core-enabled packaging routes. In `crates/builder/src/store.rs` and `store/layout.rs` check that the selected lock and emitted files agree. Regenerate `crates/builder/src/environment/approved_cores.lock` from the exact flattened game manifest with pinned dependencies, then rebuild offline and locked. Do not weaken the approved-file checks or edit lock entries by hand. A new lock variant is warranted only by an actual distinct resolved dependency set.
 5. Test a tree in the second input document, reverse input order, and change an unrelated document. Selection and the tree hash must remain stable. Change a linked task or query and require invalidation. Build, load, export and launch from a clean directory with only the game library and its declared native dependencies. No editor, test helpers, scripting files, authoring toolchain, alternate execution path or network access is required at play time.
 
+**Status.** The emitters are `compiler/src/states.rs` and `states/`; `link.rs` writes the installation call; both crates are in the workspace, `CORES`, `cores.rs` and the approved lock. State breakpoints map to the authored state. `docs/Editor_Retest.md` records no launch of an exported game that runs a state tree, and no check of point 5's second input document or reversed input order.
+
 ### 7.3 Adapter and visual capability coverage
 
 Use `crates/states_godot/src/{lib,runner,probe}.rs` as the initial split. Keep optional debug rendering beside its actual consumer. In `crates/states_core/src` start with `lib.rs`, `tree.rs`, `instance.rs`, `scope.rs` and `persist.rs`. Add query code only when implementing queries. Split by responsibility within 450 physical production lines per file. The directory list is guidance, not a requirement for empty files.
@@ -224,6 +246,8 @@ Use `crates/states_godot/src/{lib,runner,probe}.rs` as the initial split. Keep o
 `StateTreeRunner` is a Rust `Node`. On admission select exactly one clock per runner. Default to the physics clock for actors using spatial queries. A flow tree can use the idle clock and explicit pause behavior. Use `gas_godot::{with_world, find_for_node, actor}` where appropriate. Internal modules are private. The existing `AbilitySystemComponent::process` already advances the world for its own actor. Never call `World::advance` again from States. Use the last completed authoritative observation at the selected boundary and document input order. Reject duplicate advancement for the same simulation step. Use exactly one automatic callback or one explicit driver. Gameplay writes belong to the authoritative actor. Remote views consume existing replication and do not repeat costs.
 
 For query users, the existing game update drives the physics boundary. Disable automatic advancement on those runners. Deliver completed answers, advance trees in stable owner and authored runner order, then spend the shared query budget once. New answers are visible at the next boundary. A request submitted during a tree tick cannot complete back into that tick. The game owns this ordering through its existing update call. The service never starts a timer, thread or second main loop. Disconnection, scene exit, destruction and reload converge on the same cleanup path. Emit only connected signals after releasing mutable guards.
+
+**Status.** A runner whose tree runs a query is driven by the physics clock, otherwise by the process clock; with `auto_tick` off the game calls `tick_tree`. Query users keep automatic advancement: the first runner to advance in a physics frame spends the shared budget (§6.4), not an ordering made by the game's own update. From outside the tree the operations are `request_query`, `query_answer`, `query_points` and `cancel_query`; there is no separate take.
 
 | Public capability | Required visual operation and observable result |
 |---|---|
@@ -257,6 +281,8 @@ Use the existing workspace tests, local verification and consumer scenes. Run th
 
 For corrupted snapshots mutate both raw bytes and semantically invalid fields with a recomputed checksum. Cover wrong tree, future version, unreachable path, invalid continuation, NaN, duplicate slot, over-capacity event count and trailing bytes. Every rejection preserves the destination.
 
+**Status (23 December 2026).** Orders 1 to 5 are built. The last recorded export gate, on `a3577a5`, passed 2335 tests with 0 failed and 20 ignored; its GUI stage is `NOT_RUN`. Trials by hand covered trees for a dialogue, attributes with abilities, items with a quest and a lever, and a query asked from a graph that answered. They do not record the four scenarios above point by point: no save and restore by hand, and no boss interrupted before its answer. `release_refused` and native probe allocations stay `NOT_RUN`.
+
 **Verification commands** — run in the configured Windows environment after implementation. These are proposed checks. None was executed for this ADR.
 
 ```text
@@ -275,9 +301,13 @@ cargo xtask export --templates target/templates
 
 Use individual targets during development. Avoid repeating the same full suite if the final export command already runs it. Treat these commands as valid for this work only after the existing native verification route is Rust-only. Prohibit scripting in probes, preview, test drivers, fixtures and exports. Record SHA, toolchain, features, consumer, inputs, sample counts, allocation evidence, outcomes and pending checks in the existing retest. The export command does not certify the GUI or the human review required by §10.
 
+**Status.** `states_core` has no `inventory` or `quest` feature, so those two lines do not apply. The checks that were run are in `docs/Editor_Retest.md`, among them `cargo test -p states_core --all-features`, `cargo test -p states_godot --test engine` and `cargo xtask export`.
+
 ## Appendix A · Canon 5.13 review and proposed wording
 
 **Review boundary.** These recommendations concern decisions affecting the product, the integration and its acceptance. They do not edit the supplied canon or certify unrelated UI, network, port or platform behavior. Keep the owner’s explicit language decision in force. Any other change to a mandate requires an owner decision. Keep implementation details in this ADR and acceptance authority in the canon.
+
+**Status.** This appendix reviews canon 5.13 as it stood on 21 December. The canon is now 5.19: the line numbers and wording cited below describe 5.13, not the current text.
 
 ### A.1 Keep
 

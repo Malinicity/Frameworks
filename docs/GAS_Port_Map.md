@@ -7,6 +7,15 @@ been proven about the boundary. The source tables are filled by the port map tas
 Task numbers are those of the plan. A row is `pending` until its task ports it, then `ported`;
 bridge rows are `excluded`. A difference from the original is noted on its row.
 
+Added beyond the original since the port (2026-12-22, for State trees,
+[States_Core_Design_ADR.md](States_Core_Design_ADR.md)): scoped holds in `gas_core` (`world/scope.rs`).
+A tag count or effect a scope holds is left alone by the ported removal, stack and tag operations;
+only its holder, or a reset of the entity, takes it away.
+
+Engine status of the rows: "no engine run" records the state when the owner stopped engine probes
+(2026-12-20). Rows the sample game ran afterwards in Godot say so; the source test rows keep the
+disposition decided then.
+
 ## Boundary evidence
 
 Run on 2026-12-20 over revision `0f4ba66`: Godot `4.8.stable.steam.6b1d9928d`, gdext 0.5.6, Rust
@@ -235,24 +244,24 @@ Constraints found:
 | `cues/gameplay_cue_generator.gd` | 17 | gas_godot resources | not applicable: cues are declared in code (`CueBinding`), nothing is generated from files |
 | `cues/gameplay_cue_handle.gd` | 14 | gas_core cues | ported: `CueHandle` |
 | `cues/gameplay_cue_handler.gd` | 14 | gas_core cues | ported: `gas_godot::CueHandler` |
-| `cues/gameplay_cue_notify.gd` | 19 | gas_godot cues | ported: `gas_godot::cues`; compiles and lints; no engine run (owner stopped engine probes 2026-12-20) |
+| `cues/gameplay_cue_notify.gd` | 19 | gas_godot cues | ported: `gas_godot::cues`; run since in Godot by the sample game (2026-12-21) |
 | `cues/gameplay_cue_params.gd` | 4 | gas_core signals | ported: data; `Session::send_cue` and `cue_params` |
 | `cues/gameplay_cue_playback.gd` | 14 | gas_core cues | ported: `gas_core` cues |
 | `cues/gameplay_cue_playback_registry.gd` | 14 | gas_core cues | ported: `gas_core` cues |
 | `cues/gameplay_cue_pool_bucket.gd` | 19 | gas_godot cues | not applicable: tags are bound in code (`bind_cue`), no registry or entry resources |
 | `cues/gameplay_cue_registry.gd` | 19 | gas_godot cues | not applicable: tags are bound in code (`bind_cue`), no registry or entry resources |
 | `cues/gameplay_cue_wire.gd` | 14 | gas_core cues | ported: `CueWire` |
-| `cues/notifies/gameplay_cue_effect_set.gd` | 19 | gas_godot cues | ported: `gas_godot::cues`; compiles and lints; no engine run (owner stopped engine probes 2026-12-20) |
-| `cues/notifies/gameplay_cue_notify_burst.gd` | 19 | gas_godot cues | ported: merged into `CueNotify` (Rust has no class inheritance); no engine run |
-| `cues/notifies/gameplay_cue_notify_looping.gd` | 19 | gas_godot cues | ported: merged into `CueNotify` (Rust has no class inheritance); no engine run |
-| `cues/notifies/gameplay_cue_notify_template.gd` | 19 | gas_godot cues | ported: merged into `CueNotify` (Rust has no class inheritance); no engine run |
+| `cues/notifies/gameplay_cue_effect_set.gd` | 19 | gas_godot cues | ported: `gas_godot::cues`; run since in Godot by the sample game (2026-12-21) |
+| `cues/notifies/gameplay_cue_notify_burst.gd` | 19 | gas_godot cues | ported: merged into `CueNotify` (Rust has no class inheritance); run since in Godot through `CueNotify` |
+| `cues/notifies/gameplay_cue_notify_looping.gd` | 19 | gas_godot cues | ported: merged into `CueNotify` (Rust has no class inheritance); run since in Godot through `CueNotify` |
+| `cues/notifies/gameplay_cue_notify_template.gd` | 19 | gas_godot cues | ported: merged into `CueNotify` (Rust has no class inheritance); run since in Godot through `CueNotify` |
 | `cues/notifies/gameplay_cue_placement.gd` | 19 | gas_godot cues | ported: `gas_godot::cues`; compiles and lints; no engine run (owner stopped engine probes 2026-12-20) |
 | `debug/gas_attribute_history.gd` | 21 | gas_godot editor and debug | ported: `gas_core::observe::AttributeHistory`, a listener; the time of a change is not kept |
 | `debug/gas_debug_channel.gd` | 21 | gas_godot editor and debug | not applicable: carries readings to a GDScript editor panel; the Frameworks editor reads them in the next phase |
 | `debug/gas_debug_commands.gd` | 21 | gas_godot editor and debug | ported: `gas_godot::run_debug_command` |
 | `debug/gas_debug_message.gd` | 21 | gas_godot editor and debug | not applicable: the wire of that channel |
 | `debug/gas_debug_options.gd` | 21 | gas_godot editor and debug | ported: `gas_core::world::Debug` (costs, cooldowns) and the debug-build gate in `gas_godot::debug`; cue and grant suppression stay per entity |
-| `debug/gas_debug_overlay.gd` | 21 | gas_godot editor and debug | ported: `GasOverlay` label, one page of one entity, with a `run_command` method; not yet seen in a game |
+| `debug/gas_debug_overlay.gd` | 21 | gas_godot editor and debug | ported: `GasOverlay` label, one page of one entity, with a `run_command` method; a console line answered since in Godot by the sample game (2026-12-20) |
 | `debug/gas_debug_page.gd` | 21 | gas_godot editor and debug | ported: `debug::pages::Page` and `Row` |
 | `debug/gas_debug_page_abilities.gd` | 21 | gas_godot editor and debug | ported: `pages::abilities`; the last activation result is not kept by the core |
 | `debug/gas_debug_page_attributes.gd` | 21 | gas_godot editor and debug | ported: `pages::attributes` |
@@ -401,8 +410,8 @@ Constraints found:
 | `magnitudes/gameplay_scalable_magnitude.gd` | 6 | gas_core magnitudes | ported: `Magnitude::Scalable` |
 | `magnitudes/gameplay_set_by_caller_magnitude.gd` | 6 | gas_core magnitudes | ported: `SetByCaller` |
 | `magnitudes/gameplay_shaped_magnitude.gd` | 6 | gas_core magnitudes | ported: `Shape` |
-| `managers/gameplay_cue_manager.gd` | 19 | gas_godot cues | ported: `gas_godot::cues`; compiles and lints; no engine run (owner stopped engine probes 2026-12-20) |
-| `managers/gameplay_cue_pool.gd` | 19 | gas_godot cues | ported: `gas_godot::cues`; compiles and lints; no engine run (owner stopped engine probes 2026-12-20) |
+| `managers/gameplay_cue_manager.gd` | 19 | gas_godot cues | ported: `gas_godot::cues`; binding and playback run since in Godot by the sample game (2026-12-20) |
+| `managers/gameplay_cue_pool.gd` | 19 | gas_godot cues | ported: `gas_godot::cues`; a played cue seen back in the pool in Godot (2026-12-20) |
 | `networking/gameplay_cue_translator.gd` | 15 | gas_core net | ported |
 | `networking/gameplay_event_translator.gd` | 15 | gas_core net | ported |
 | `networking/gameplay_net_ability_policy.gd` | 15 | gas_core net | ported |
@@ -432,7 +441,7 @@ Constraints found:
 | `networking/gameplay_target_data_translator.gd` | 15 | gas_core net | ported |
 | `networking/transport/gameplay_net_session_envelope.gd` | 20 | gas_core net | ported: `Envelope` (clock and nonces come from the caller); 4 tests |
 | `networking/transport/gameplay_net_transport.gd` | 20 | gas_godot net | ported: the core `Transport` trait |
-| `networking/transport/gameplay_net_transport_multiplayer.gd` | 20 | gas_godot net | ported: `Carrier` over `SceneMultiplayer`, `net::open` and `pump`; no engine run |
+| `networking/transport/gameplay_net_transport_multiplayer.gd` | 20 | gas_godot net | ported: `Carrier` over `SceneMultiplayer`, `net::open` and `pump`; run since in Godot, two processes over ENet (2026-12-20) |
 | `networking/wire/gameplay_net_aim_serializer.gd` | 15 | gas_core net | ported |
 | `networking/wire/gameplay_net_bit_reader.gd` | 15 | gas_core net | ported |
 | `networking/wire/gameplay_net_bit_writer.gd` | 15 | gas_core net | ported |
@@ -461,8 +470,8 @@ Constraints found:
 | `targeting/gameplay_target_application_result.gd` | 14 | gas_core target | ported: `gas_core` targeting |
 | `targeting/gameplay_target_filter.gd` | 14 | gas_core target | ported: `gas_core` targeting |
 | `targeting/gameplay_target_provider.gd` | 14 | gas_core target | ported: confirmation in `gas_core`; aiming is Task 18 |
-| `targeting/gameplay_target_reticle_2d.gd` | 18 | gas_godot targeting | ported: compiles and lints; no engine run (owner stopped engine probes 2026-12-20) |
-| `targeting/gameplay_target_reticle_3d.gd` | 18 | gas_godot targeting | ported: compiles and lints; no engine run (owner stopped engine probes 2026-12-20) |
+| `targeting/gameplay_target_reticle_2d.gd` | 18 | gas_godot targeting | ported: compiles and lints; redraw run since in Godot by the sample game, not aimed by a request |
+| `targeting/gameplay_target_reticle_3d.gd` | 18 | gas_godot targeting | ported: compiles and lints; redraw run since in Godot by the sample game, not aimed by a request |
 | `targeting/gameplay_targeting_service.gd` | 18 | gas_godot targeting | ported: compiles and lints; no engine run (owner stopped engine probes 2026-12-20) |
 | `targeting/presets/gameplay_targeting_preset.gd` | 18 | gas_godot targeting | ported: compiles and lints; no engine run (owner stopped engine probes 2026-12-20) |
 | `targeting/presets/gameplay_targeting_task.gd` | 18 | gas_godot targeting | ported: compiles and lints; no engine run (owner stopped engine probes 2026-12-20) |

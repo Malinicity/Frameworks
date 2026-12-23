@@ -63,6 +63,12 @@ pub(crate) fn find(name: &str) -> Option<&'static dyn QueryCode> {
 }
 
 fn with<R>(work: impl FnOnce(&mut Service) -> R) -> Option<R> {
+    SERVICE.with_borrow_mut(|held| held.as_mut().map(work))
+}
+
+/// The service for a request, made by the first one. Nothing else makes it, so a game without
+/// queries never has one.
+fn made<R>(work: impl FnOnce(&mut Service) -> R) -> Option<R> {
     SERVICE.with_borrow_mut(|held| {
         if held.is_none() {
             *held = Some(Service {
@@ -113,7 +119,7 @@ pub(crate) fn request(
     place: Place,
     seed: u64,
 ) -> Result<Handle, Unseen> {
-    let admitted = with(|service| {
+    let admitted = made(|service| {
         let (origin, yaw) = place.facing().ok_or(Unseen::Service)?;
         let target = if place.group.is_empty() {
             origin
@@ -185,4 +191,17 @@ pub(crate) fn release(owner: u64) {
         service.queries.release(owner);
         service.places.retain(|held| held.0 != owner);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SERVICE, release};
+
+    /// A game without queries never has a service. Building one needs the engine, which is
+    /// not here, so this also fails if stopping a runner tries to.
+    #[test]
+    fn stopping_a_runner_makes_no_service() {
+        release(7);
+        assert!(SERVICE.with_borrow(Option::is_none));
+    }
 }

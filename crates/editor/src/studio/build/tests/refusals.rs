@@ -2,6 +2,7 @@
 //! no window to lead to a node.
 
 use super::{Outcome, compiled, studio};
+use crate::storage::tests::Scratch;
 use crate::studio::build::compile::{Part, part};
 use crate::studio::build::export::Event;
 use crate::studio::build::place::{place, placed};
@@ -70,11 +71,11 @@ fn saved() -> Result<(String, NodeId, NodeId), &'static str> {
 
 #[test]
 fn a_document_of_the_project_that_cannot_be_read_says_what_in_it_is_wrong() -> Outcome {
-    let root = std::env::temp_dir().join("frameworks-refused-document");
-    fs::create_dir_all(&root).map_err(|_| "no folder")?;
+    let scratch = Scratch::named("refused-document").map_err(|_| "no folder")?;
+    let root = scratch.path();
     let text = saved()?.0.replace("puffin", "bird");
     fs::write(root.join("game.fwdoc"), text).map_err(|_| "not written")?;
-    let folder = Folder::of(&root).ok_or("no folder")?;
+    let folder = Folder::of(root).ok_or("no folder")?;
     let said = folder.closed(&[], &AtomicBool::new(false)).err();
     let said = said.ok_or("it was read")?;
     assert!(said.contains("game.fwdoc: "), "{said}");
@@ -82,18 +83,18 @@ fn a_document_of_the_project_that_cannot_be_read_says_what_in_it_is_wrong() -> O
         said.ends_with("(variable \"bird\" and class \"Bird\")"),
         "{said}"
     );
-    fs::remove_dir_all(&root).map_err(|_| "not removed")
+    Ok(())
 }
 
 /// What rustc says of generated code has no place in it: the graph and the node
 /// are written after it, for the window and for where there is none.
 #[test]
 fn a_line_that_leads_to_a_node_says_which() -> Outcome {
-    let root = std::env::temp_dir().join("frameworks-placed-line");
-    fs::create_dir_all(&root).map_err(|_| "no folder")?;
+    let scratch = Scratch::named("placed-line").map_err(|_| "no folder")?;
+    let root = scratch.path();
     let (text, node, _) = saved()?;
     fs::write(root.join("game.fwdoc"), text).map_err(|_| "not written")?;
-    let folder = Folder::of(&root).ok_or("no folder")?;
+    let folder = Folder::of(root).ok_or("no folder")?;
     let line = Line {
         level: Level::Error,
         text: String::from("error: broken"),
@@ -109,18 +110,18 @@ fn a_line_that_leads_to_a_node_says_which() -> Outcome {
     let place = "error: broken · game.fwdoc · Main · ";
     assert!(said.text.starts_with(place), "{}", said.text);
     assert!(said.text.ends_with(" (node 0)"), "{}", said.text);
-    fs::remove_dir_all(&root).map_err(|_| "not removed")
+    Ok(())
 }
 
 /// A node of a collapsed graph is told with the use that reached it, and with
 /// the input that is to blame.
 #[test]
 fn a_place_names_the_use_it_was_reached_through_and_the_input() -> Outcome {
-    let root = std::env::temp_dir().join("frameworks-reached-place");
-    fs::create_dir_all(&root).map_err(|_| "no folder")?;
+    let scratch = Scratch::named("reached-place").map_err(|_| "no folder")?;
+    let root = scratch.path();
     let (text, value, sum) = saved()?;
     fs::write(root.join("game.fwdoc"), text).map_err(|_| "not written")?;
-    let folder = Folder::of(&root).ok_or("no folder")?;
+    let folder = Folder::of(root).ok_or("no folder")?;
     let main = GraphId::new(0);
     let through = [Use {
         graph: main,
@@ -132,7 +133,7 @@ fn a_place_names_the_use_it_was_reached_through_and_the_input() -> Outcome {
     assert!(told.contains("game.fwdoc · Main · "), "{told}");
     assert!(told.contains(" (node 0) · Main · "), "{told}");
     assert!(told.ends_with(" (node 1) · input A"), "{told}");
-    fs::remove_dir_all(&root).map_err(|_| "not removed")
+    Ok(())
 }
 
 /// What marks a node is read from the output, so the two cannot disagree.

@@ -3,6 +3,7 @@ use super::report::Marks;
 use super::sites::Sites;
 use super::worker::{Before, Command, Event, Handle};
 use super::{Msg, Standing};
+use crate::storage::tests::Scratch;
 use crate::studio::trust::SAFE_MODE;
 use crate::studio::{Message, Studio};
 use debugger::{Launch, Stop};
@@ -20,7 +21,8 @@ fn launch(program: &str, arguments: &[&str]) -> Launch {
     Launch {
         program: PathBuf::from(program),
         arguments: arguments.iter().map(Into::into).collect(),
-        log: std::env::temp_dir().join("frameworks-run-worker.log"),
+        // Nothing reads it, so it goes to the null device and leaves no file.
+        log: PathBuf::from("NUL"),
         library: None,
         symbols: Vec::new(),
         pause: Arc::new(AtomicBool::new(false)),
@@ -64,8 +66,8 @@ fn a_game_that_ends_is_reported_with_its_exit_code_and_the_session_closes() -> O
 
 #[test]
 fn a_session_whose_grant_is_gone_starts_no_import_and_no_game() -> Outcome {
-    let project = std::env::temp_dir().join("frameworks-run-grant");
-    std::fs::create_dir_all(&project)?;
+    let scratch = Scratch::named("run-grant")?;
+    let project = scratch.path().to_path_buf();
     std::fs::write(project.join("project.godot"), "config_version=5\n")?;
     let mut studio = Studio::new().map_err(|error| error.message())?;
     studio.choose_project(Some(project.clone()));
@@ -118,7 +120,8 @@ fn run_without_a_compilable_document_gives_up_instead_of_waiting_for_a_build() -
     let mut studio = Studio::new().map_err(|error| error.message())?;
     studio.workspace.create().map_err(|error| error.message())?;
     drop(studio.update(Message::Add(visual::graph::Kind::Branch)));
-    let engine = std::env::temp_dir().join("frameworks-run-refused.cmd");
+    let scratch = Scratch::named("run-refused")?;
+    let engine = scratch.file("engine.cmd");
     std::fs::write(&engine, "@exit /b 1\r\n")?;
     studio.prefs.engine = Some(engine);
     studio.run.start_waiting();
@@ -138,9 +141,12 @@ fn run_without_a_compilable_document_gives_up_instead_of_waiting_for_a_build() -
     Ok(())
 }
 
-fn folder(name: &str, settings: Option<&str>) -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let dir = std::env::temp_dir().join(["frameworks-game-", name].concat());
-    drop(std::fs::remove_dir_all(&dir));
+fn folder(
+    base: &Scratch,
+    name: &str,
+    settings: Option<&str>,
+) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let dir = base.file(name);
     std::fs::create_dir_all(dir.join(".godot"))?;
     if let Some(text) = settings {
         std::fs::write(dir.join("project.godot"), text)?;
@@ -155,7 +161,9 @@ fn run_starts_the_project_that_is_named_and_the_sandbox_only_when_none_is() -> O
         project::game_of(None, sandbox.clone())?,
         project::Game::Sandbox(sandbox.clone())
     );
+    let games = Scratch::named("game")?;
     let own = folder(
+        &games,
         "own",
         Some("[application]\nrun/main_scene=\"res://main.tscn\"\n"),
     )?;
@@ -163,11 +171,13 @@ fn run_starts_the_project_that_is_named_and_the_sandbox_only_when_none_is() -> O
         project::game_of(Some(own.clone().into_os_string()), sandbox.clone())?,
         project::Game::Own(builder::Project::capture(&own)?)
     );
-    let bare = folder("bare", Some("[application]\nconfig/name=\"No scene\"\n"))?;
+    let settings = "[application]\nconfig/name=\"No scene\"\n";
+    let bare = folder(&games, "bare", Some(settings))?;
     // One without a main scene can be built, and Run says what is missing.
     let built = project::game_of(Some(bare.into_os_string()), sandbox.clone())?;
     assert!(built.lacks().is_some_and(|why| why.contains("main scene")));
-    let missing = project::game_of(Some(folder("none", None)?.into_os_string()), sandbox);
+    let none = folder(&games, "none", None)?;
+    let missing = project::game_of(Some(none.into_os_string()), sandbox);
     assert!(missing.is_err());
     Ok(())
 }
@@ -175,6 +185,7 @@ fn run_starts_the_project_that_is_named_and_the_sandbox_only_when_none_is() -> O
 #[test]
 fn a_main_scene_counts_only_when_the_application_section_names_one() -> Outcome {
     let sandbox = PathBuf::from("sandbox");
+    let games = Scratch::named("game")?;
     for (name, settings) in [
         ("empty", "[application]\nrun/main_scene=\"\"\n"),
         (
@@ -187,12 +198,12 @@ fn a_main_scene_counts_only_when_the_application_section_names_one() -> Outcome 
         ),
         ("scheme", "[application]\nrun/main_scene=\"res://\"\n"),
     ] {
-        let dir = folder(name, Some(settings))?;
+        let dir = folder(&games, name, Some(settings))?;
         let game = project::game_of(Some(dir.into_os_string()), sandbox.clone())?;
         assert!(game.lacks().is_some(), "{name} was accepted");
     }
     let text = "[application]\r\nrun/main_scene=\"uid://c8y2\"\r\n";
-    let dir = folder("uid", Some(text))?;
+    let dir = folder(&games, "uid", Some(text))?;
     let game = project::game_of(Some(dir.clone().into_os_string()), sandbox)?;
     assert_eq!(game.lacks(), None);
     assert_eq!(game, project::Game::Own(builder::Project::capture(&dir)?));

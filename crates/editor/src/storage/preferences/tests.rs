@@ -1,4 +1,5 @@
 use super::{Fade, Favorite, Preferences, Unread, load, read, write};
+use crate::storage::tests::Scratch;
 use crate::storage::{Expect, StoreError, observe};
 use crate::theme::Contrast;
 use std::error::Error;
@@ -8,12 +9,6 @@ use visual::graph::Position;
 use visual::semantic::Mark;
 
 type Outcome = Result<(), Box<dyn Error>>;
-
-fn folder(name: &str) -> Result<PathBuf, Box<dyn Error>> {
-    let dir = std::env::temp_dir().join(["frameworks-preferences-", name].concat());
-    std::fs::create_dir_all(&dir)?;
-    Ok(dir)
-}
 
 /// Write over whatever is there.
 fn keep(file: &std::path::Path, chosen: &Preferences) -> Result<(), &'static str> {
@@ -25,7 +20,8 @@ fn keep(file: &std::path::Path, chosen: &Preferences) -> Result<(), &'static str
 
 #[test]
 fn everything_the_user_chose_comes_back() -> Outcome {
-    let file = folder("round-trip")?.join("preferences.txt");
+    let folder = Scratch::named("preferences-round-trip")?;
+    let file = folder.file("preferences.txt");
     let chosen = Preferences {
         contrast: Contrast::High,
         jump_to_errors: true,
@@ -59,7 +55,8 @@ fn everything_the_user_chose_comes_back() -> Outcome {
 
 #[test]
 fn a_file_written_before_paths_existed_still_reads() -> Outcome {
-    let file = folder("legacy")?.join("preferences.txt");
+    let folder = Scratch::named("preferences-legacy")?;
+    let file = folder.file("preferences.txt");
     std::fs::write(&file, "frameworks-preferences 1\ncontrast high\n")?;
     let held = read(&file);
     assert_eq!(held.contrast, Contrast::High);
@@ -70,7 +67,8 @@ fn a_file_written_before_paths_existed_still_reads() -> Outcome {
 
 #[test]
 fn a_write_is_over_what_was_read_and_nothing_else() -> Outcome {
-    let dir = folder("expected")?;
+    let folder = Scratch::named("preferences-expected")?;
+    let dir = folder.path().to_path_buf();
     let file = dir.join("preferences.txt");
     drop(std::fs::remove_file(&file));
     let absent = load(&file).map_err(Unread::message)?;
@@ -101,11 +99,11 @@ fn a_write_is_over_what_was_read_and_nothing_else() -> Outcome {
 
 #[test]
 fn a_file_that_is_not_ours_or_a_line_that_is_not_understood_is_not_trusted() -> Outcome {
-    let dir = folder("foreign")?;
-    let other = dir.join("other.txt");
+    let dir = Scratch::named("preferences-foreign")?;
+    let other = dir.file("other.txt");
     std::fs::write(&other, "something else\nengine C:\\evil.exe\n")?;
     assert_eq!(read(&other), Preferences::default());
-    let odd = dir.join("odd.txt");
+    let odd = dir.file("odd.txt");
     std::fs::write(
         &odd,
         "frameworks-preferences 1\nengine \nunknown thing\ncontrast loud\nproject D:\\game\n",
@@ -114,13 +112,14 @@ fn a_file_that_is_not_ours_or_a_line_that_is_not_understood_is_not_trusted() -> 
     assert_eq!(held.engine, None);
     assert_eq!(held.contrast, Contrast::Standard);
     assert_eq!(held.project, Some(PathBuf::from(r"D:\game")));
-    assert_eq!(read(&dir.join("missing.txt")), Preferences::default());
+    assert_eq!(read(&dir.file("missing.txt")), Preferences::default());
     Ok(())
 }
 
 #[test]
 fn a_path_that_cannot_be_one_line_is_refused_and_nothing_is_written() -> Outcome {
-    let file = folder("refused")?.join("preferences.txt");
+    let folder = Scratch::named("preferences-refused")?;
+    let file = folder.file("preferences.txt");
     let broken = Preferences {
         engine: Some(PathBuf::from("a\nb")),
         ..Preferences::default()

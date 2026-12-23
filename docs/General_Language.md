@@ -6,6 +6,8 @@ Implementation order for the delivery the canon calls "General visual language a
 
 **How claims are marked.** *Verified* means it was read in this code or executed with the pinned engine and binding while this document was written (§22). *To prove* means the block that needs it must demonstrate it before building on it.
 
+**Reading it today.** The order below is kept as it was given. **Now**, "today", "does not exist" and the line counts describe the code it was written against, not the current checkout. A **Since** paragraph states what the source at commit `a3577a5` does; it is not a trial or an acceptance record, which are in [Editor_Retest.md](Editor_Retest.md). A statement without one has not been checked again. The OpenRPG sandbox named here is frozen at present (`CLAUDE.md` §17).
+
 ## Contents
 
 1. Authority, limits and how to work
@@ -98,6 +100,8 @@ Independent bounds, not to be confused: 16 documents per compilation (changes in
 
 What does **not** exist, although earlier orders assumed it: a `NodeDefinition` type, a descriptor registry, language interfaces, constants, timelines, exported-property metadata, engine value types, bookmarks, project-wide compilation and any export command.
 
+**Since.** Constants, timelines, exported properties, engine value types, bookmarks, project-wide compilation and export exist, as do classes that keep interfaces (§§9, 11–15, 19, 20). The bound of 16 documents per compilation is now 256 (`visual/src/authoring/imports.rs`), and the two builder defects of §20.5 are corrected.
+
 ---
 
 ## 4. Delivery in six blocks
@@ -154,6 +158,8 @@ Animation, audio, UI, persistence, navigation, timelines (§14.4) and data table
 
 **Now.** `Float` is `f32` in the literal, the IR, the emitted code, the support template, the facade and the document words. Godot's `float` is 64 bits: GDScript, `Variant`, `_process(delta)` and saved scenes use it. With `f32`, a GDScript `0.1` returns from compiled code as `0.10000000149…`.
 
+**Since.** `Float` is `f64`. The `SCHEMA` of `compiler/src/identity.rs` has moved on to 7.
+
 **Change.** One numeric type `Float`, stored and computed as `f64`. There is no second float type in the language. `f32` exists only at the edge, where an engine signature or a vector component is single precision.
 
 | File | What to change |
@@ -185,6 +191,8 @@ Both `emit` output and its identity change: raise `SCHEMA` in `crates/compiler/s
 
 `SCHEMA_VERSION` becomes 8 in `crates/visual/src/document/mod.rs`. If a newer checkout already uses 8, take the next number. `CATALOG_VERSION` stays 1 unless the meaning of an existing core word changes; native signatures never change it, they carry their own revision.
 
+**Since.** `SCHEMA_VERSION` lives in `crates/visual/src/document/dialect.rs` and is 13; `CATALOG_VERSION` is 1. After 8, the schema of this delivery, came: 9, nodes that only a Debug build runs; 10, members not to be used any more; 11, a dialogue act that trades two items; 12, state trees; 13, what a state tree says beyond its first form and the identities of a query that its places do not tell. Spatial queries need 12 too. State trees are designed in [States_Core_Design_ADR.md](States_Core_Design_ADR.md), not here.
+
 All additions of this delivery share schema 8, so its grammar is designed complete in block 1: every record below has a reader, a writer, a merge rule and a round-trip test before any of them is written by the editor.
 
 | Record or word | Used by |
@@ -207,6 +215,8 @@ A document of schema 7 or older says `f32`. Read the word as `Float` and parse i
 
 **Now.** `decode.rs::node` and `endpoint` fail with `Problem::UnknownName`, so one unknown word makes the whole document unreadable, while canon 12.4 requires unknown nodes to be preserved. Missing *declarations* are already preserved by `graph/session/unresolved.rs`.
 
+**Since.** An unknown node is read and kept as `Kind::Unknown`.
+
 **Change.**
 
 - A missing native class or member is not unknown content: the record of §7 carries its name and signature, so the node keeps its pins and is reported as unavailable.
@@ -224,6 +234,8 @@ Extend `crates/visual/src/document/merge/` and `crates/editor/src/studio/files/m
 ## 7. Native members in documents
 
 **Now.** `semantic/interface.rs` already solves the same problem for classes of other documents: an `Import` keeps `Taken` members with their signature, and `taken_contract` resolves `Get`, `Set`, `Call`, `Emit` and `Handler` without the source being open. `DataType::Object` can only name a class declared in or imported by the document.
+
+**Since.** `Symbols::natives` holds `Native` and `NativeMember` records (`semantic/native.rs`).
 
 **Change.** Reuse that mechanism. Do not add one `Kind` per engine method and do not add a parallel node system.
 
@@ -284,6 +296,8 @@ What the dump has, *verified*: classes, methods with argument types, defaults an
 | What the binding really offers | §8.4 and §8.5 |
 
 ### 8.3 Exact numbers
+
+**Since.** `Json::Number` keeps the text of the number.
 
 `crates/builder/src/json.rs` holds numbers as `Json::Number(f64)` (*verified*, line 11). Integers beyond `2^53` and 64-bit flags lose digits. Change the variant to keep the number's text and convert when a typed value is asked for, so the one reader serves Cargo messages and the dump. Test `-9223372036854775808`, `9223372036854775807`, `9007199254740993` and a flag in bit 63. Measure reading the 12 MB dump; it runs off the interface thread and can be cancelled.
 
@@ -391,6 +405,8 @@ Value semantics (ADR 8) also at the boundary: a typed `Array` or `Dictionary` is
 
 **Now.** Every reference is `support::Ref(Option<InstanceId>)`, `Copy`, resolved as a `Node`. It does not keep a `Resource` alive. ADR 6 promises that it does.
 
+**Since.** Generated code has `Ref`, by identity and `Copy`, and `Held`, which holds a count of a `RefCounted` (`emit/templates/refs.rs.tmpl`).
+
 **Change.**
 
 1. Two representations chosen by type: **identity** for `Object` and `Node` classes (today's `Ref`), **counted** for `RefCounted` and `Resource` classes: `Held<T>(Option<Gd<T>>)`, cloned on copy, not `Copy`. `Native.holding` and the engine base of a visual class decide.
@@ -410,6 +426,8 @@ Extend ADR 6 and replace the implementation note that calls every reference an i
 ## 11. The project as one unit of compilation
 
 **Now.** `Input::capture(main, open)` follows the imports of one document, at most 16 documents. The editor supplies only **open** documents (`studio/build/request.rs`, `worker.rs::compiled`). `Functions` exposes the free functions of the main document. Building document B replaces the library of document A, so scenes that use A's classes break.
+
+**Since.** `Input::project` compiles every document of the project except those marked excluded, up to 256; tool documents (§18.2) are left out of the game library.
 
 **Change.**
 
@@ -434,6 +452,8 @@ Keep one crate and one generation per project. Do not add a cache: Cargo's incre
 
 **Now.** `emit/classes.rs` writes `base=Node`, `Base<Node>` and `impl INode` for every class, and `semantic::Class.base` can only name a visual class.
 
+**Since.** A class is emitted under the engine base of its lineage (`emit/classes.rs`).
+
 **Change.** `Class.base` may name a `Native` of sort `Class` or a visual class. No base means `Node`, which keeps old documents. The engine base of a class is the first native in its lineage and decides: the `base=`, the `I…` trait, the available callbacks, the holding (§10), and whether the class can wait. Only classes that inherit `Node` have a processing step, so `Delay` and waits are refused elsewhere with that reason. Classes that cannot be instantiated or inherited are not offered as base.
 
 `Export::Class` carries the base and `probe/load.rs` already compares it with `ClassDB.get_parent_class`: stop writing `Node` there.
@@ -456,6 +476,8 @@ Each concrete class is generated whole: its own members and those of every ances
 
 **Now.** The generated class owns `ready` (connects handlers) and `process` (advances waits). An author's `_ready` or `_process` would collide.
 
+**Since.** `emit/lifecycle.rs` writes `ready`, `process` and `physics_process` for the class, with the internal work in them.
+
 **Change.** A virtual of the engine base is a native member marked `overridable`. Implementing it is a `Function` whose `overrides` names that member. The emitter writes **one** method per virtual that does the internal work and then calls the author's function:
 
 | Virtual | Internal work first |
@@ -475,7 +497,7 @@ In the code, "interface" today means the taken members of an import. A **languag
 
 ### 12.5 Names and access
 
-- With real bases, check every exposed name against the methods, properties and signals of the engine base and its ancestors. The ADR notes that this is not done. A collision is `FC0015` at the declaration. Class names are checked against the engine, other extensions and the rest of the project.
+- With real bases, check every exposed name against the methods, properties and signals of the engine base and its ancestors. The ADR notes that this is not done (it now records the refusal at the declaration). A collision is `FC0015` at the declaration. Class names are checked against the engine, other extensions and the rest of the project.
 - Private and protected are rules of the visual compiler, not protection against code that reaches a registered class by name. Say so in the help.
 - **Scopes:** local, parameter, instance, class constant, document constant. Add `constant` declarations, of any value type, evaluated when compiling. Variables of a document without class stay refused (`FC0011`, `FC0012`), because there is no instance to own them: the message offers "Move to a class", and new documents do not offer to create them. State shared by the game belongs to a class registered as autoload.
 - Shadowing is reported and the outer name is reachable by qualifying it.
@@ -499,6 +521,8 @@ Scripts are not an interoperation route (canon 1.1): nothing in another language
 ### 13.1 What follows when a path ends
 
 **Now.** `lower/function.rs` keys blocks by `At { frame, node, entry }`, and `follow` goes to `end_block` when an output is not connected. There is no notion of returning to a node, so `Sequence` and loops cannot be lowered.
+
+**Since.** `At` carries what is pending when the path ends, and sequences and loops are lowered.
 
 **Change.** Add to `At` the pending return, an interned identifier of "what to do when this path ends": the next output of a `Sequence`, the header of a loop, or the end of the function. `follow` without connection goes there. `Return` ignores it. A node reached from two branches of a `Sequence` yields two blocks; the budget bounds it, and macros already work this way.
 
@@ -569,6 +593,8 @@ ADR 5 stays: emission is synchronous, listeners in connection order.
 
 **Now.** `Await` accepts only signals of the same class and without payload. `waits.rs.tmpl` has `Pending::{Time, Signal, Due}`.
 
+**Since.** `Await` takes a source object and a limit of time, gives what the signal carries and leaves by `Completed`, `Timed out` or `Source lost`. State trees have tasks of their own, apart from these waits ([States_Core_Design_ADR.md](States_Core_Design_ADR.md)).
+
 **Change.** `Await` takes an optional target object, gives the payload as outputs and can have a time limit:
 
 - register the connection before anything can emit; the payload is stored in the slot when the signal arrives;
@@ -602,6 +628,8 @@ A new declaration, `Timeline`, of a class: length, loop, clock (idle or physics)
 ### 15.1 Declaration
 
 **Now.** `semantic::Variable` has default, access, scope and visibility. `emit::contract::Export` knows classes, methods and signals. The load check compares only those.
+
+**Since.** A variable can be exported; `emit::contract::Export` has `Property`, and the load check compares it.
 
 **Change.** Add `export: Option<Exported>` to `Variable`, for variables of a class:
 
@@ -715,6 +743,8 @@ Curated nodes to deliver with their family, with words a game developer would ty
 
 Sample nodes of the first editor (`Damage`, `Health`, `SetHealth`, `Death`, `Compare`, `Constant`, `Boolean`, `Function`, `Macro`) are still offered and the compiler refuses them with `FC0003` to `FC0006`. Remove them from the palette and the context menu (`view/panels.rs:112`, `wires.rs:172`), keep them readable so old documents open, and offer replacements where one exists: `Compare` to a relation, `Constant` and `Boolean` to a literal, as an undoable change. `Subtract`, `Add`, `Multiply`, `Branch`, `Print`, `Delay` and `Reroute` are real and stay. The workspace sample (`studio/workspace/sample.rs`) must not use the removed ones.
 
+**Since.** The palette and the context menu offer only `Kind::OFFERED` of the first catalog, beside `Kind::GENERAL`; the others are read so that old documents open and are not compiled.
+
 ### 17.1 Saving and loading
 
 `Save` and `Load` work on a structure of the project. The file carries a format number, the identity and version of the structure and a checksum, and the values as an engine `Variant` without objects, so loading can never create an object or run code. Only `user://`, checked after normalization. Writing: temporary file beside the target, flush, read back and verify, replace keeping the previous as backup. Reading: size limit, checksum, types and ranges checked before any variable changes. Outcomes are separate: loaded, missing, damaged, other version. A newer version is refused; for an older one, added fields take their default and the author may convert with a function. Do not claim protection against power loss.
@@ -739,6 +769,8 @@ On Godot's `MultiplayerAPI` with ENet, and WebSocket as provided by the engine. 
 ### 18.2 Editor operations
 
 They cannot be in the game library. Today there is one descriptor with game profiles.
+
+**Since.** A document marked as a tool is compiled to a library of its own, and an export refuses a game that carries `frameworks_tools`.
 
 - A document or class marked **editor** compiles to a second library with its own crate, `frameworks_tools`, with the binding's editor classes. Runtime code that reaches an editor-only member, directly or through functions, macros, interfaces or imports, is refused with the whole chain. The check belongs to `compiler/src/verify`.
 - Install it in a directory of the project with `.gdignore`, so Godot neither scans nor exports it, and load it from the process the application starts for each operation. *Verified*: a library in such a directory is not listed by the engine on its own and loads when asked. An entry in the game descriptor instead would make every export warn about a missing library and the game try to load it.
@@ -783,6 +815,8 @@ Opening runs neither the engine nor the project; §20.4 and canon §13.2 govern 
 
 The rest stays disabled and is listed as pending: it is either of a later delivery (Watches, Call Stack, Profiler, GAS_Core Browser) or not required by this one.
 
+**Since.** Bookmarks exist (`studio/navigate/marks.rs`). The menu entries without action are *Project Settings…*, *Insert Reroute*, *Build Settings…*, *Profiler…*, *Report Issue…*, *Rust Source…* and *Graph Document…*.
+
 ---
 
 ## 20. Build, export, headless use and debugging
@@ -823,6 +857,8 @@ Godot can be started by hand to export without these checks: say so in the READM
 
 Canon row BP-24 asks for compilation and export without UI. `crates/editor/src/main.rs` always starts Iced. Before that, read the arguments:
 
+**Since.** It reads them first; `compile` and `export` run from `crates/editor/src/headless.rs` without a window.
+
 ```text
 editor compile --project DIR --godot EXE --profile debug|release
 editor export  --project DIR --godot EXE --profile debug|release --preset NAME --output FILE
@@ -842,9 +878,13 @@ It opens the welcome hub on that project, resolving a relative path against the 
 
 **Now.** The editor asks for consent only to install tools (`studio/authoring.rs`). Nothing records trust in a project.
 
+**Since.** Trust is recorded for each place a project is at (`studio/trust.rs`); a session without it is in Safe Mode.
+
 Opening, reading, searching and validating execute nothing. Building, loading, importing, running and exporting do: ask once per project, record it with the project's identity, and ask again if it moves. Accepting the installation of tools is not accepting the execution of a project. Canon §12.6 and §13.2 settle how the desktop application asks: once, in the welcome hub, with Trust and Open or Open in Safe Mode, and in the Safe Mode bar with Trust Project.
 
 ### 20.5 Two defects of the builder
+
+**Since.** Both are corrected in `builder/src/environment/config.rs`: Cargo's folder is made absolute, and a configuration that cannot be read is reported as such with its cause.
 
 **Relative `CARGO_HOME`.** `environment/config.rs::cargo_home` returns `CARGO_HOME` as it is. If it is relative, the check reads the configuration relative to the editor's directory, and Cargo reads the one relative to the directory of the build: *verified* that Cargo applied the flags of the second. A configuration with forbidden flags would pass unnoticed. Resolve it once against the directory of the build, use that path in `configurations` and `toolchain.rs:56`, and pass it as an absolute path to every child in `Tools::cargo`. Test with two directories, each with its own `config.toml`.
 
@@ -853,6 +893,8 @@ Opening, reading, searching and validating execute nothing. Building, loading, i
 `Tools::current` reuses the tools validated in the session while their bytes are the same. That is documented and intended, not a defect. Show in *Environment Info* which ones are used, and which inherited variables are ignored.
 
 ### 20.6 Debugging
+
+**Since.** `Origin::Node` carries the input at fault, where one caused it.
 
 - `Origin::Node` has no pin (*verified*). Add it where the operation knows it, so a fault caused by an input names the input. It enters the map and the identity.
 - Breakpoints on function entry and on `Return` nodes without their own position, and filtering by instance where the method never reads it (AF-06): emit a position that can stop if it does not change the program or the cost in release; if not, keep the stated reason in the editor.
@@ -886,6 +928,8 @@ In a clean project and with the real editor; afterwards, what applies, in the Op
 ### 21.2 Parity table
 
 One table in `docs/visual-editor-audit.md`, whose §7 today lists only initial families. Columns: reference version and source, capability and variants, equivalent, scenario and evidence, state, difference, interaction cost. States are the canon's: pending, blocked, implemented without evidence, verified, expressly accepted difference. Only *verified* counts.
+
+**Since.** That §7 holds rows for BP-01 to BP-26 against the UE 5.9 documentation the owner approved.
 
 The reference is UE 5.9. The granular inventory does not exist: build it for the general rows from the official documentation and, where available, a pinned build, writing which areas were not inspected. The owner approves that frozen reference before any claim of parity. Until then rows can be verified functionally, not declared equal.
 

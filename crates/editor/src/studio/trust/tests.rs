@@ -2,6 +2,7 @@
 //! through real openings from the hub.
 
 use super::{NOT_SAVED, REMEMBERED, SAFE_MODE, TRUSTED};
+use crate::storage::tests::Scratch;
 use crate::storage::{StoreError, preferences};
 use crate::studio::app::Sources;
 use crate::studio::files::{Action, Dialog, FileCommand};
@@ -26,17 +27,17 @@ const DECIDING: Screen = Screen::Welcome(Step::Trust);
 struct Desk {
     studio: Studio,
     base: PathBuf,
+    /// Removes `base` with the desk that made it, not with a restart over it.
+    folder: Option<Scratch>,
 }
 
 impl Desk {
-    /// A folder `name` with nothing of an earlier run in it.
+    /// A new folder of its own, with `name` in its name.
     fn new(name: &str) -> Result<Self, Box<dyn Error>> {
-        let base = std::env::temp_dir().join(["frameworks-trust-", name].concat());
-        if base.exists() {
-            fs::remove_dir_all(&base)?;
-        }
-        fs::create_dir_all(&base)?;
-        Self::start(base)
+        let folder = Scratch::named(&["trust-", name].concat())?;
+        let mut desk = Self::start(folder.path().to_path_buf())?;
+        desk.folder = Some(folder);
+        Ok(desk)
     }
 
     /// A window start over what an earlier one left in `base`.
@@ -52,7 +53,11 @@ impl Desk {
             asked: None,
         }));
         studio.deliver();
-        Ok(Self { studio, base })
+        Ok(Self {
+            studio,
+            base,
+            folder: None,
+        })
     }
 
     /// A native project `name` whose entry is its one document.

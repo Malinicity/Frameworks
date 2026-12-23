@@ -5395,3 +5395,39 @@ The "residual E01/E02 cases" are two sub-cases of the walked tables: cancelling 
 The class limit test added in `welcome hub 2` wrote empty `.gd` files to a temporary folder, against the Rust-only rule. It now builds the uses in Rust with the same assertions; the refusal moved, unchanged, from `Plan::inspect` to `classes::refusal`. It no longer reads 512 scripts from a scene. Checks: editor tests 800 passed, 2 ignored; `cargo xtask check` `PASS`. The export gate was not run again after this editor-only refactor.
 
 The written report of that adoption showed a doubled separator (`kiln_builder.gd —  — Manual migration`) for findings with no detail, and the review list a trailing `Findings ·`. Both are fixed in `report.rs` and `Row::caption`, test first. Tried in the application on a disposable project with an enabled plugin and no scripts: the review list shows `Findings` and the written report has no doubled separator (`PASS`). Editor tests: 801 passed, 2 ignored; `cargo xtask check` `PASS`. The export gate was not run again.
+
+### Open sub-cases, `release_refused` and the final gate (2026-12-23, `a3577a5` "state_core 8")
+
+| Case | Result |
+|---|---|
+| Cancel an export while Godot packages (2 GB disposable game, release, over an earlier export) | `PASS`: "Export canceled"; no Godot, cargo or rustc left; the four files of the earlier export identical by SHA-256; nothing new in the project or its `out` folder. |
+| Cancel a tool Preview while it runs (tool lengthened with a loop of 2,000,000,000; left alone, the same Preview was still running after 30 s) | `PASS`: Close ended Godot; the file the tool moves stayed in place. |
+| `release_refused` | `NOT_RUN`: not reachable from Godot, by reading the code. The owner of a held scope is set only when no run exists, so it is neither foreign nor missing while something is held, and a disposed entity releases without a refusal (`World::scope_epoch`). A test would need a hook in the product. |
+| `cargo xtask export` and `cargo xtask package` on `a3577a5` | `PASS`: 101 test targets, 2335 passed, 0 failed, 20 ignored; GUI `NOT_RUN` by the command. Log: `artifacts/retest/states/gate-package-2026-12-23-final.log`. |
+| The new package copied, checksums verified, launched; Check environment | `PASS`: every row Ready. |
+
+Editor tests no longer leave files in `%TEMP%`: the grant, trust, recents, settings, preferences, recent-projects, export, build, run and engine-log tests create their folders through `Scratch`, which removes them; `Studio` holds those of its test helpers under `cfg(test)`. Test code only. Old leftovers were not deleted, and builder tests still leave theirs.
+
+While this was checked, the owner deleted build output by hand because it was filling the disk, taking `target/templates`, the test-drive editor and the package. What held the space was not measured. With the owner's permission the templates were restored from the official `Godot_v4.8-stable_export_templates.tpz` (SHA-512 checked): only the two Windows executables and `version.txt`, 194 MB, archive deleted. Then: full editor run 792 passed, 6 engine tests failing for the missing development library and templates; after `cargo build -p godot_adapter --features development` the 9 engine tests passed (8, then the export one with the templates). No new `%TEMP%` entry in any run. `target/` went from about 11 GB to 11.6 GB. The export gate was not run again after this test-only change.
+
+`release_refused`, every refusal of a release read (`World::stage_scope`, `scope_epoch`, `admit_scope`): the capacity one cannot happen either, since a release only lowers tag and effect counts, and `bound()`, which alone sets the owner, runs only from `start` and `restore` when there is no run. It stays `NOT_RUN` as a defensive branch.
+
+With the owner's permission the eight Cargo build caches under `artifacts/local/walk/` and the old `frameworks*` test folders and files in `%TEMP%` were deleted, after checking that no link led outside them: 9 GB freed, evidence files kept (`artifacts/` 0.6 GB).
+
+Owner decision (2026-12-23): the three open checks are accepted as `NOT_RUN` and the work is closed with them: physical network disconnection (offline use was tried with the network blocked), `release_refused` (defensive branch, not reachable from Godot) and native allocations in the probes (not measured).
+
+### A tree without queries no longer creates the query service (2026-12-23)
+
+Found while the documents were brought up to date: `queries::release`, run when a running tree stops or is restored, created the service, against canon chapter 5 ("Trees must run without creating a query service when queries are unused"). Now only a request creates it; every other access works on an existing one.
+
+Reference (canon §2.5): Unreal 5.9 (`7db6902dcb96`), `GameplayStateTree/.../Tasks/StateTreeRunEnvQueryTask.cpp`: `ExitState` aborts only a request the task made, through the manager that already exists. Same behavior here. Orchestrator has no state trees or environment queries: no equivalent.
+
+| Check | Result |
+|---|---|
+| `cargo test -p states_godot --lib stopping_a_runner` before the change | `FAIL` as expected: releasing built the service, which called the engine |
+| The same after | `PASS` |
+| `cargo test -p states_godot --test engine` (Godot 4.8) | `PASS`: 10 passed, 1 measurement ignored |
+| `cargo fmt --check`, `cargo clippy -p states_godot --all-targets` | `PASS` |
+| Trial in the application | Not applicable: nothing on screen tells whether the service exists |
+
+The workspace and export gates were not run again. With the change verified, the build output of the day's own test runs was deleted (`target/editor-*` and this change's incremental caches): `target/` went from 14.1 to 8.8 GB.

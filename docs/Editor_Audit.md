@@ -2,7 +2,7 @@
 
 16 December 2026 · Windows x64 · Local engineering assessment · **HOLD**
 
-> **Current status (note added 2026-12-21):** historical audit of revision b4ae739 with local changes. The verdict, counts and findings below describe that tree and are not rewritten. Later work on the findings is recorded in [Editor_Retest.md](Editor_Retest.md), "Closing stabilization session (2026-12-16)" and "The ten original findings on the corrected tree", and in later dated entries. This note reruns nothing and changes no result.
+> **Current status (note added 2026-12-21, updated 2026-12-23):** historical audit of revision b4ae739 with local changes. The verdict, counts and findings below describe that tree and are not rewritten. Later work on the findings is recorded in [Editor_Retest.md](Editor_Retest.md), "Closing stabilization session (2026-12-16)" and "The ten original findings on the corrected tree", and in later dated entries; the ten findings of §14 carry a short "Later status" line from those records. The inventory, matrix and missing-functionality sections also predate document persistence, compilation and debugging, the welcome hub with adoption of Godot projects, and state tree authoring ([editor design](editor-design.md), "Current status"). This note reruns nothing and changes no result.
 
 ## 1. Executive Summary
 
@@ -489,6 +489,7 @@ All steps use the local build and default sample unless specified. Paths beginni
 - **Impact** — All unsaved edits in the process are at risk.
 - **Recommended correction** — Trace resource reuse across layout changes and isolate a minimal renderer reproduction. Preserve validation.
 - **Future acceptance** — Complete 100 hide/show cycles with edited documents and clean teardown on this backend, no panic or missing edits.
+- **Later status** — Closed: PASS on 2026-12-16, 100 hide/show cycles on an edited document.
 
 ### R02 · P0 · BUG · Renderer / zoom transitions
 
@@ -500,6 +501,7 @@ All steps use the local build and default sample unless specified. Paths beginni
 - **Impact** — Ordinary navigation terminates an unsaved session.
 - **Recommended correction** — Trace glyph and geometry buffers across 100% redraws and remove invalid lifetime overlap.
 - **Future acceptance** — 100 repetitions of reset, plus, minus and frame commands with correct labels and clean exit.
+- **Later status** — Closed: PASS on 2026-12-16, 100 sequences of reset, zoom in, zoom out and frame all.
 
 ### R03 · P0 · FAIL · Stress / session survival
 
@@ -511,6 +513,7 @@ All steps use the local build and default sample unless specified. Paths beginni
 - **Impact** — High-volume work cannot be trusted.
 - **Recommended correction** — Replay with a synchronization point and memory sample after each step. Bisect input order before optimizing.
 - **Future acceptance** — Three complete 10k runs with verified counts, delete, undo and normal exit.
+- **Later status** — Closed: PASS 3/3 on 2026-12-16; the tree that followed was run once ("The ten original findings on this tree").
 
 ### Q01 · P1 · FAIL · Verification / strict lint
 
@@ -522,6 +525,7 @@ All steps use the local build and default sample unless specified. Paths beginni
 - **Impact** — Both verification routes blocked.
 - **Recommended correction** — Remove only the redundant conversion in a future fix.
 - **Future acceptance** — Both commands exit zero, scoped tests actually run, no lint allowances.
+- **Later status** — Closed: format check, visual gate, strict lint and locked build passed on 2026-12-16.
 
 ### F01 · P2 · BUG · Frame / automatic bounds
 
@@ -533,6 +537,7 @@ All steps use the local build and default sample unless specified. Paths beginni
 - **Impact** — Normal framing fails for a valid catalog entry.
 - **Recommended correction** — Clamp automatic bounds to model minima while retaining padding and coordinate checks.
 - **Future acceptance** — All 16 single-kind selections frame successfully and undo in one step.
+- **Later status** — Closed: PASS on 2026-12-16; a lone reroute frames and undoes in one step, and `every_kind_fits_a_valid_comment_frame` covers the kinds.
 
 ### U01 · P2 · BUG · References / inaccessible rows
 
@@ -544,6 +549,7 @@ All steps use the local build and default sample unless specified. Paths beginni
 - **Impact** — Users can miss dependencies.
 - **Recommended correction** — Make results scrollable with keyboard access.
 - **Future acceptance** — All eight rows reachable and activatable at 1280×720 and 1648×928.
+- **Later status** — Closed: PASS on 2026-12-16, scrolled to the last connection at both sizes.
 
 ### U02 · P2 · BUG · Inspector / rejection feedback
 
@@ -555,6 +561,7 @@ All steps use the local build and default sample unless specified. Paths beginni
 - **Impact** — Failure can look like a successful edit.
 - **Recommended correction** — Surface local validation in the inspector and expose durable diagnostic context.
 - **Future acceptance** — Empty and 81-character inputs show the error immediately in every dock state, with unchanged graph.
+- **Later status** — Closed: PASS on 2026-12-16, inline error with Generated Rust and with Output active, revision unchanged.
 
 ### U03 · P3 · BUG · Canvas / long label
 
@@ -566,6 +573,7 @@ All steps use the local build and default sample unless specified. Paths beginni
 - **Impact** — Ambiguous ownership of text.
 - **Recommended correction** — Measure available space and elide display only.
 - **Future acceptance** — No spill for wide Latin and Unicode text across zoom levels.
+- **Later status** — Closed: PASS on 2026-12-16, an 80 `W` title shows a measured ellipsis and keeps the full title.
 
 ### Z01 · P3 · BUG · Zoom / percentage glyphs
 
@@ -577,6 +585,7 @@ All steps use the local build and default sample unless specified. Paths beginni
 - **Impact** — Misleading scale and poor readability.
 - **Recommended correction** — Isolate repeated-digit draws and correct glyph rendering.
 - **Future acceptance** — Both labels show every digit at 100, 110, 200 and bounds.
+- **Later status** — Closed: PASS on 2026-12-16, both readouts from 20 to 250%.
 
 ### C01 · P3 · PARTIAL · Clipboard / repeated paste
 
@@ -588,6 +597,7 @@ All steps use the local build and default sample unless specified. Paths beginni
 - **Impact** — Hidden duplicates. This is an ergonomics risk, no documented requirement to cascade.
 - **Recommended correction** — Offer predictable successive placement or explicit overlap feedback.
 - **Future acceptance** — Each insertion distinguishable while preserving relative positions and context coordinates.
+- **Later status** — Closed: PASS on 2026-12-16, repeated pastes cascade with relative positions preserved.
 
 ## 15. Missing and Partial Functionality
 

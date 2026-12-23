@@ -3,6 +3,7 @@
 
 use super::{Intent, Recents};
 use crate::storage::recent_projects::Refused;
+use crate::storage::tests::Scratch;
 use crate::studio::app::Sources;
 use crate::studio::files::{Action, FileCommand};
 use crate::studio::welcome::cards::Place;
@@ -22,16 +23,15 @@ const SETTINGS: &str = "config_version=5\n\n[application]\n\nconfig/features=Pac
 struct Desk {
     studio: Studio,
     base: PathBuf,
+    /// Removes `base` with the desk.
+    _folder: Scratch,
 }
 
 impl Desk {
     /// A start over a folder `name` that holds `list` as its recent projects.
     fn new(name: &str, list: Option<&str>) -> Result<Self, Box<dyn Error>> {
-        let base = std::env::temp_dir().join(["frameworks-recents-", name].concat());
-        if base.exists() {
-            fs::remove_dir_all(&base)?;
-        }
-        fs::create_dir_all(&base)?;
+        let folder = Scratch::named(&["recents-", name].concat())?;
+        let base = folder.path().to_path_buf();
         if let Some(list) = list {
             fs::write(base.join("projects.txt"), list)?;
         }
@@ -46,7 +46,11 @@ impl Desk {
             asked: None,
         }));
         studio.deliver();
-        Ok(Self { studio, base })
+        Ok(Self {
+            studio,
+            base,
+            _folder: folder,
+        })
     }
 
     /// A native project without documents, in the folder `folder`.

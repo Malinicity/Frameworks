@@ -6,6 +6,11 @@ written before implementation, so "nothing here builds a Godot adapter" and simi
 describe that first scope. World, Sound and AI cores remain future work. Run results live in
 `docs/Editor_Retest.md`; this plan certifies none.
 
+Since 2026-12-22, `states_core` (not part of this plan; `docs/States_Core_Design_ADR.md`) builds on
+these: with its `gas` feature it depends on `gas_core` and `dialogue_core`, a state tree acts through
+the same `rpg_godot::perform` as a dialogue, and its `Talk` task runs a dialogue on the game's
+`DialogueRunner`.
+
 Input: the owner's ADR set `Frameworks_RPG_Core_Subsystems_ADRs` (ADR-005 to ADR-008, "the ADR"),
 audited against the canon, `gas_core` as it is now, the Frameworks code, and the three upstream
 repositories and Unreal Engine 5.9 read in place (nothing copied or saved).
@@ -291,6 +296,10 @@ portrait scenes and settings panel (presentation, phase 8); QuestSystem's transl
 - Canon: a chapter for the three cores and a place in the roadmap; the "excluded" row for the
   bridges stays true for GAS_Core.
 
+Status: `EventData::origin` and the capacity reading (`World::room`) are in. `gas_core` has no byte
+snapshot and no item-skipping persistence; it does not depend on `snapshot`, whose users are
+`inventory_core`, `quest_core`, `dialogue_core` and `states_core`.
+
 ## 10. Decisions for the owner
 
 1. Approve the line of dependencies and feature gates (section 3) over the ADR's optional ports.
@@ -367,7 +376,9 @@ Reading `compiler::compile`, `builder::store` and the sample showed the work is 
 
 - **Linked.** A document that holds the tables of items, quests and a bag now makes the editor-generated library link the cores: `compiler::link` adds `src/content.rs` (the content, `install()` and `forget()` registered by the library's own entry point) and the cores as `Generated::cores` (`cores/<name>/Cargo.toml` flattened of workspace inheritance by `compiler/build.rs`, plus their `src/**/*.rs`). The generation identity hashes them. The builder (`store/layout.rs`) admits only those paths, writes them in the one crate directory of the profile and uses a second sealed lock (`environment/approved_cores.lock`): it differs from `approved.lock` only by the path packages, the registry holds the same crates. A crate that gains or loses the cores gets its lock put right; any other lock is still refused and set aside.
 - **Host rules are tables** (`+ New game rule tables`): Bag, Slot, Ability, Kit, Reward, Event, Level, written by `compiler::host` and `compiler::abilities`. An ability is a row that pays an attribute cost, applies an effect to its owner or to the target of the event, plays cues and starts a cooldown; it is one generated type implementing the core's `Ability` trait, not a program a runtime reads. Creating the tables adds only the missing ones.
-- Still code (the sample's `rpg.rs`): the abilities a dialogue may ask for, the tags its checks use. Abilities that need real logic: a graph that listens to the component's signals and answers with its methods (decided and proven in `docs/Editor_Retest.md`, "Abilities with logic of their own"); no declarative ability language.
+- Still code at that point (the sample's `rpg.rs`): the abilities a dialogue may ask for, the tags its checks use. Since done: `rpg.rs` is gone and the sample's declarations and content, those abilities included, are generated from `smith.fwdoc` (`examples/action_sample/generated/content.rs`; `src/extra.rs` holds what it writes by hand). Abilities that need real logic: a graph that listens to the component's signals and answers with its methods (decided and proven in `docs/Editor_Retest.md`, "Abilities with logic of their own"); no declarative ability language.
 - Dialogues now have persistent counters (`{#n}`), waits, event waits, calls between dialogues and marks in lines (`{pause}`, `{speed}`, `{effect}`, `{glossary}`), all authored in the editor; every signal of the three cores is heard by the sample through `Object.connect`.
 
 - Status 2026-12-21: persistent counters, waits, event waits, calls between dialogues (by identity), marks in lines, the listener signals and every member of the three cores called from the sample game are done and recorded in `docs/Editor_Retest.md`. What remains is what the plan names as future: World, Sound and AI cores.
+
+- Status 2026-12-22: the linked cores (`compiler/build.rs`) now include `states_core` and `states_godot`, added with States_Core, which is outside this plan.

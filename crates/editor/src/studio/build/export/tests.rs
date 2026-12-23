@@ -1,4 +1,5 @@
 use super::{CHANGED, Event, NO_PRESET, NO_PROGRAM};
+use crate::storage::tests::Scratch;
 use crate::studio::build::{Msg, project::Folder};
 use crate::studio::files::Dialog;
 use crate::studio::trust::SAFE_MODE;
@@ -18,12 +19,10 @@ fn say(desk: &mut Studio, event: Event) {
 
 #[test]
 fn an_export_is_asked_with_the_presets_and_the_place_of_the_project() -> Outcome {
-    let dir = std::env::temp_dir().join("frameworks-export-form");
+    let scratch = Scratch::named("export-form")?;
+    let dir = scratch.path().to_path_buf();
     fs::create_dir_all(dir.join("out"))?;
     fs::write(dir.join("project.godot"), "config_version=5\n")?;
-    match fs::remove_file(dir.join("export_presets.cfg")) {
-        Ok(()) | Err(_) => {}
-    }
     let mut desk = Studio::new().map_err(|error| error.message())?;
     desk.choose_project(Some(dir.clone()));
     desk.allow_project()?;
@@ -66,7 +65,7 @@ fn an_export_is_asked_with_the_presets_and_the_place_of_the_project() -> Outcome
 
 #[test]
 fn the_worker_of_an_export_asks_the_grant_and_the_project_file_again() -> Outcome {
-    let scratch = crate::storage::tests::Scratch::new()?;
+    let scratch = Scratch::new()?;
     let dir = scratch.file("game");
     // A library with no documents left: the export itself refuses it.
     fs::create_dir_all(dir.join("frameworks_generated"))?;
@@ -93,8 +92,8 @@ fn the_worker_of_an_export_asks_the_grant_and_the_project_file_again() -> Outcom
 
 #[test]
 fn an_export_is_neither_asked_nor_started_in_safe_mode() -> Outcome {
-    let dir = std::env::temp_dir().join("frameworks-export-safe");
-    fs::create_dir_all(&dir)?;
+    let scratch = Scratch::named("export-safe")?;
+    let dir = scratch.path().to_path_buf();
     fs::write(dir.join("project.godot"), "config_version=5\n")?;
     fs::write(dir.join("export_presets.cfg"), PRESETS)?;
     let mut desk = Studio::new().map_err(|error| error.message())?;

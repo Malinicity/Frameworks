@@ -131,8 +131,8 @@ fn a_build_asked_before_the_profile_or_the_engine_changed_is_superseded() -> Out
 
 #[test]
 fn a_native_build_asks_the_grant_again_where_it_runs() -> Outcome {
-    let dir = std::env::temp_dir().join("frameworks-build-grant");
-    std::fs::create_dir_all(&dir).map_err(|_| "no folder")?;
+    let scratch = crate::storage::tests::Scratch::named("build-grant").map_err(|_| "no folder")?;
+    let dir = scratch.path().to_path_buf();
     std::fs::write(dir.join("project.godot"), "config_version=5\n").map_err(|_| "no project")?;
     let mut studio = studio()?;
     pretend_engine(&mut studio, "grant")?;

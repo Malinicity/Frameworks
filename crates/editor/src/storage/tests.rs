@@ -14,11 +14,17 @@ pub(crate) struct Scratch(PathBuf);
 
 impl Scratch {
     pub(crate) fn new() -> io::Result<Self> {
-        let mut name = String::from("frameworks-test-");
-        name.push_str(&nonce().to_string());
+        let mut scratch = Self::named("test")?;
+        scratch.0 = fs::canonicalize(&scratch.0)?;
+        Ok(scratch)
+    }
+
+    /// The same, with `label` in its name and its path as the system gives it.
+    pub(crate) fn named(label: &str) -> io::Result<Self> {
+        let name = ["frameworks-", label, "-", &nonce().to_string()].concat();
         let path = std::env::temp_dir().join(name);
         fs::create_dir(&path)?;
-        Ok(Self(fs::canonicalize(path)?))
+        Ok(Self(path))
     }
 
     pub(crate) fn path(&self) -> &Path {
