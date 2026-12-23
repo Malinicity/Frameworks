@@ -14,6 +14,32 @@ impl TreeState {
         }
     }
 
+    /// Change places of the task at `at` with the one before or after it; its
+    /// identity and what it was go with it. False when there is none there.
+    pub fn shift_task(&mut self, at: usize, up: bool) -> bool {
+        let Some(other) = neighbour(at, up, self.tasks.len().min(8)) else {
+            return false;
+        };
+        if self.task_ids.len() < self.tasks.len() {
+            self.task_ids.resize(self.tasks.len(), 0);
+        }
+        self.tasks.swap(at, other);
+        self.task_ids.swap(at, other);
+        if self.is_optional(at) != self.is_optional(other) {
+            self.optional ^= (1 << at) | (1 << other);
+        }
+        true
+    }
+
+    /// The same for the rule at `at`: the first written is asked first.
+    pub fn shift_rule(&mut self, at: usize, up: bool) -> bool {
+        let Some(other) = neighbour(at, up, self.rules.len()) else {
+            return false;
+        };
+        self.rules.swap(at, other);
+        true
+    }
+
     /// Take out the task at `at`; those after it keep what they were.
     pub fn remove_task(&mut self, at: usize) -> bool {
         if at >= self.tasks.len().min(8) {
@@ -39,4 +65,14 @@ impl TreeState {
             }
         }
     }
+}
+
+/// The place above or below `at` among `len` of them, when both are there.
+fn neighbour(at: usize, up: bool, len: usize) -> Option<usize> {
+    let other = if up {
+        at.checked_sub(1)
+    } else {
+        at.checked_add(1)
+    };
+    other.filter(|other| *other < len && at < len)
 }

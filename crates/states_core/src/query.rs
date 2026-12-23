@@ -6,9 +6,11 @@
 
 mod generate;
 mod job;
+mod replay;
 mod service;
 
 pub use generate::Generator;
+pub use replay::{MIXER, Replay, SealError, request_seed, seal, unseal};
 pub use service::{Handle, Poll, Queries, Refusal, TakeError};
 
 use crate::select::{STEP, mix};
@@ -98,6 +100,8 @@ pub enum Unavailable {
     Physics,
     Navigation,
     Targets,
+    /// The world is not made yet: the request waits and asks again.
+    NotYet,
 }
 
 /// What a query asks the engine. Each call is one indivisible operation.

@@ -18,6 +18,7 @@ use visual::semantic::{
 
 mod choice;
 mod link;
+mod scope;
 mod tasks;
 mod variables;
 
@@ -230,6 +231,9 @@ impl Studio {
             .collect();
         for (at, rule) in state.rules.iter().enumerate() {
             fields = fields.push(self.rule_row(state, &targets, at, rule));
+            if let Some(said) = scope::changed(tree, self.contents.tree.open, rule) {
+                fields = fields.push(muted(said));
+            }
         }
         fields = fields.push(action("+  Rule", Some(say(TreeMsg::AddRule))));
         fields = fields.push(self.tree_variables(tree));
@@ -283,6 +287,11 @@ impl Studio {
         let now = if rule.reselect { AGAIN } else { OVER };
         let pick = move |word| say(TreeMsg::Reselect(at, word == AGAIN));
         line = line.push(words("If active", vec![OVER, AGAIN], now, pick));
+        let up = (at > 0).then(|| say(TreeMsg::ShiftRule(at, true)));
+        let down = (at + 1 < state.rules.len()).then(|| say(TreeMsg::ShiftRule(at, false)));
+        line = line
+            .push(action("Move up", up))
+            .push(action("Move down", down));
         let delete = action("Delete rule", Some(say(TreeMsg::RemoveRule(at))));
         line.push(delete).wrap().into()
     }

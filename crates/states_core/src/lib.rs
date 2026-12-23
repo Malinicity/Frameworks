@@ -23,7 +23,7 @@ mod tree;
 #[cfg(feature = "gas")]
 pub use compiled::{
     Actor, BindError, Board, Compiled, CompiledTree, Derived, Duty, EventId, Facts, Failed,
-    Holdings, MAX_VARIABLES, Observed, StateId, TreeCode, Value,
+    Holdings, MAX_VARIABLES, Observed, StateId, TreeCode, Value, identity_of,
 };
 pub use events::{Events, PostError};
 #[cfg(feature = "gas")]

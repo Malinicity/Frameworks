@@ -1,7 +1,7 @@
 //! What a line of output, or a stop of the game, points at: a node or a
 //! declaration of one document, which may not be the one in front.
 
-use super::{Level, Line, Msg};
+use super::{Level, Line, Msg, part_named};
 use crate::graph::{CameraAction, Flag};
 use crate::studio::declare::Act;
 use crate::studio::{Message, Studio};
@@ -36,6 +36,12 @@ pub enum Target {
         symbol: SymbolId,
         state: u32,
     },
+    /// A rule or a task of a state tree, or a test of a query.
+    Part {
+        document: u128,
+        symbol: SymbolId,
+        part: compiler::Part,
+    },
     Graph {
         document: u128,
         graph: GraphId,
@@ -69,6 +75,15 @@ pub(in crate::studio) fn target_of(origin: &Origin) -> Option<Target> {
             document: *document,
             symbol: *symbol,
             state: u32::from(*state),
+        }),
+        Origin::Part {
+            document,
+            symbol,
+            part,
+        } => Some(Target::Part {
+            document: *document,
+            symbol: *symbol,
+            part: *part,
         }),
         Origin::Glue { .. } => None,
     }
@@ -134,6 +149,15 @@ impl Target {
             | Self::State {
                 document, symbol, ..
             } => Some(Origin::declaration(DocumentId::new(document), symbol)),
+            Self::Part {
+                document,
+                symbol,
+                part,
+            } => Some(Origin::Part {
+                document,
+                symbol,
+                part,
+            }),
             Self::Graph { .. } => None,
         }
     }
@@ -144,6 +168,7 @@ impl Target {
             | Self::Declaration { document, .. }
             | Self::Beat { document, .. }
             | Self::State { document, .. }
+            | Self::Part { document, .. }
             | Self::Graph { document, .. } => document,
         }
     }
@@ -202,6 +227,16 @@ impl Studio {
             Target::State { symbol, state, .. } => {
                 let shown = self.update(Message::Declare(Act::Select(symbol)));
                 self.show_state(state);
+                shown
+            }
+            Target::Part { symbol, part, .. } => {
+                let shown = self.update(Message::Declare(Act::Select(symbol)));
+                let held = self.workspace.document();
+                let found = held.and_then(|held| part_named(held.authoring(), symbol, part));
+                let state = found.and_then(|(state, _)| u32::try_from(state?).ok());
+                if let Some(state) = state {
+                    self.show_state(state);
+                }
                 shown
             }
         }

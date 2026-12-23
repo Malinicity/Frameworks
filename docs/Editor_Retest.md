@@ -5277,3 +5277,21 @@ The owner allowed subagents in chat for this task (CLAUDE.md §4 override): Clau
 | `StateTree/.../Conditions/StateTreeGameplayTagConditions.h` | A container matches any, all or a tag query, optionally inverted. | All, any or none of a list. "Query matches" of ADR §2 is read as this tag match; a spatial query already answers through its task succeeding or failing. No nested tag expression. |
 | `StateTree/.../StateTreeTypes.h` (`FStateTreeStateLink`) | A link holds the identity of its target; a deleted target is a compile error. | Links inside a tree stay places and are marked when the target goes; identities tell parts apart. A save record names parts by place and is read only by a tree with the same hash, which folds the identities when they say more than the places. |
 | `GameplayStateTree/.../Tasks/StateTreeRunEnvQueryTask.h` | The task writes its result into a bound value. | The query task leaves its place in a tree variable. |
+
+**Coverage audit of the ADR (2026-12-22), and what it closed in the runner.** Each has a test.
+
+| Was | Is |
+|---|---|
+| A refused restore dropped the pending queries | The live run stays as it was. |
+| `stop` discarded queued events and a refused release | Signals `event_cancelled` and `release_refused`; a refused release keeps the run for the next start. The refused-release path has no engine test: no way was found to reach it. |
+| Only some tasks reported their end; a root failure gave no cause | `task_ended` for every task; signal `failed(state, task)`. |
+| Save and restore answered one word | `record_refusal`: busy, incompatible or refused. |
+| Query seeds came from the node instance | Seed, tree, task and request ordinal, all saved; `seed` 0 is taken from the node path. |
+| A save ignored queries asked by hand, and lost a waiting answer, a finished dialogue or a queued event | Refused as busy. |
+| The hash left out mixer and budget | The record names both and is refused when they differ. |
+| Two advances in one frame were accepted | One a frame of the clock of the runner. |
+| Restore accepted any running dialogue and left the replaced one talking | Only its own dialogue is rebound; the one it replaces is cancelled. |
+| A query in the first frames answered empty before navigation was made | It stays pending until the map holds its regions; a world with nothing to walk on still answers. |
+| Deleting a query or tree the other branch started to use merged silently | Reported as `DeletedAndUsed`. |
+
+Records saved before this change are refused.

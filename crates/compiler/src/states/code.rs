@@ -1,8 +1,10 @@
 //! The module of one tree.
 
 use super::expand::Expanded;
-use super::{Duty, Mark, Named, Words, hash};
+use super::parts::{self, Line};
+use super::{Duty, Mark, Marked, Named, Words, hash};
 use crate::emit::quoted;
+use crate::origin::{Part, PartKind};
 use visual::semantic::{StateTree, TreeState, TreeValue};
 
 mod entries;
@@ -269,7 +271,7 @@ pub(super) fn tree(
         ""
     };
     let body = body.trim_end().to_owned();
-    let mut out = text(&[
+    let written = text(&[
         "pub mod ",
         module,
         " {\n",
@@ -284,9 +286,37 @@ pub(super) fn tree(
         &entries,
         &rules,
     ]);
-    let marks = reached(&mut out, expanded);
+    let (mut out, lines) = parts::cut(&written);
+    let mut marks = stood_for(lines, expanded);
+    marks.extend(reached(&mut out, expanded));
     out.push_str("}\n\n");
     (out, marks)
+}
+
+/// What each line of a rule or a task was written for, as the tree it comes
+/// from says it.
+fn stood_for(lines: Vec<Line>, expanded: &Expanded) -> Vec<Mark> {
+    let found = lines.into_iter().filter_map(|line| {
+        let source = expanded.origins.get(line.owner)?;
+        let identities = match line.kind {
+            PartKind::Rule => &source.rules,
+            PartKind::Task => &source.tasks,
+            // No query test is written in a tree.
+            PartKind::Test => return None,
+        };
+        Some(Mark {
+            at: line.at,
+            tree: source.tree,
+            what: Marked::Part(Part {
+                kind: line.kind,
+                // A tree that was never numbered has no identities.
+                id: identities.get(line.place).map_or(0, |id| *id),
+                state: source.state,
+                at: u16::try_from(line.place).ok()?,
+            }),
+        })
+    });
+    found.collect()
 }
 
 /// Write the line every state runs as it is entered, where a debugger stops.
@@ -296,7 +326,7 @@ fn reached(out: &mut String, expanded: &Expanded) -> Vec<Mark> {
     out.push_str("\nfn reached(state: StateId) {\n");
     out.push_str(if only { "" } else { "    match state.0 {\n" });
     let mut marks = Vec::with_capacity(expanded.origins.len());
-    for (at, (tree, state, name)) in expanded.origins.iter().enumerate() {
+    for (at, source) in expanded.origins.iter().enumerate() {
         let at = at.to_string();
         let opens = if only {
             "    if state.0 == "
@@ -313,9 +343,11 @@ fn reached(out: &mut String, expanded: &Expanded) -> Vec<Mark> {
         ]));
         marks.push(Mark {
             at: start..start + "let _".len(),
-            tree: *tree,
-            state: *state,
-            name: name.clone(),
+            tree: source.tree,
+            what: Marked::State {
+                state: source.state,
+                name: source.name.clone(),
+            },
         });
     }
     out.push_str(if only {

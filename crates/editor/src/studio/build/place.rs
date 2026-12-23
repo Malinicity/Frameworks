@@ -3,8 +3,9 @@
 
 use super::compile::Part;
 use super::{Line, Target};
+use crate::studio::contents::query_title;
 use crate::studio::declare::full_name;
-use compiler::Origin;
+use compiler::{Origin, PartKind};
 use visual::authoring::Authoring;
 use visual::document::GraphId;
 use visual::graph::{NodeId, Pin, SymbolId};
@@ -113,7 +114,59 @@ pub(super) fn place(parts: &[Part], origin: &Origin) -> String {
             }
             text.extend([" · ", name]);
         }
+        Origin::Part {
+            symbol, part: held, ..
+        } => {
+            if let Some((_, said)) = part_named(&part.authoring, *symbol, *held) {
+                text.extend([" · ", &said]);
+            }
+        }
         Origin::Glue { .. } => {}
     }
     text
+}
+
+/// What `part` of the tree or the query `symbol` is called as `authoring` has
+/// it now, and the place of the state that holds it. It is found by identity,
+/// so one that was moved is still named, and by place when it has none.
+pub(in crate::studio) fn part_named(
+    authoring: &Authoring,
+    symbol: SymbolId,
+    part: compiler::Part,
+) -> Option<(Option<usize>, String)> {
+    let held = authoring.symbols().content(symbol)?;
+    let tree = full_name(authoring, symbol)?;
+    let is = |at: usize, id: u32| match part.id {
+        0 => at == usize::from(part.at),
+        wanted => id == wanted,
+    };
+    let number = |at: usize| (at + 1).to_string();
+    if part.kind == PartKind::Test {
+        let mut tests = held.query()?.tests.iter().enumerate();
+        let (at, test) = tests.find(|(at, test)| is(*at, test.id))?;
+        let said = [
+            &tree,
+            " · test ",
+            &number(at),
+            " · ",
+            query_title(test.what),
+        ];
+        return Some((None, said.concat()));
+    }
+    let states = held.state_tree()?.states.iter().enumerate();
+    // Identities are of the whole tree; a place is one of its own state.
+    let mut states = states.filter(|(at, _)| part.id != 0 || *at == usize::from(part.state));
+    states.find_map(|(state, held)| {
+        let (word, at) = if part.kind == PartKind::Rule {
+            let mut rules = held.rules.iter().enumerate();
+            let (at, _) = rules.find(|(at, rule)| is(*at, rule.id))?;
+            (" · rule ", at)
+        } else {
+            let id = |at: usize| held.task_ids.get(at).map_or(0, |id| *id);
+            let at = (0..held.tasks.len()).find(|at| is(*at, id(*at)))?;
+            (" · task ", at)
+        };
+        let said = [&tree, " · ", &held.name, word, &number(at)];
+        Some((Some(state), said.concat()))
+    })
 }

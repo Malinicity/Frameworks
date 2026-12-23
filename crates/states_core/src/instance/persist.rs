@@ -92,6 +92,17 @@ impl fmt::Display for RestoreError {
     }
 }
 
+impl RestoreError {
+    /// Whether the record is of a build that means something else by it: a
+    /// changed tree or another record version.
+    pub fn is_incompatible(&self) -> bool {
+        matches!(
+            self,
+            Self::Changed(_) | Self::Record(SnapshotError::Version)
+        )
+    }
+}
+
 impl Error for RestoreError {}
 
 impl From<SnapshotError> for RestoreError {
@@ -178,6 +189,7 @@ impl<T: Persist, S: Scope<T>> Instance<T, S> {
         self.elapsed = saved.elapsed;
         self.fresh = saved.fresh;
         self.tasks = saved.tasks;
+        self.closed = 0;
         self.memory = saved.memory;
         self.seed = saved.seed;
         let dropped = core::mem::replace(&mut self.events, saved.events);

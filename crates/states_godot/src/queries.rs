@@ -22,7 +22,7 @@ use std::cell::{Cell, RefCell};
 /// with no way 166.6, projection that misses 15.4, targets 11.8. A larger map or
 /// group costs more. These are constants: the machine that runs a game never
 /// changes them. Publish another from a new measurement.
-const PROFILE: Profile = Profile {
+pub(crate) const PROFILE: Profile = Profile {
     slots: 32,
     budget: 1000,
     costs: Costs {

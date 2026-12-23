@@ -54,6 +54,9 @@ pub(super) struct Sites {
     lines: BTreeMap<(usize, u32), Line>,
     /// The lines where a state of a tree is entered.
     states: BTreeMap<(usize, u32), Entered>,
+    /// The lines written for a rule, a task or a query test. A debugger names
+    /// them; nothing is marked there.
+    parts: BTreeMap<(usize, u32), Target>,
     /// What each numbered place of the game stands for.
     origins: Vec<Origin>,
     /// Where values are kept in the functions of those files.
@@ -114,6 +117,11 @@ impl Sites {
                     name: name.clone(),
                 };
                 sites.states.insert((file, position.line), entered);
+                continue;
+            }
+            if let Some(origin @ Origin::Part { .. }) = origin {
+                let named = target_of(origin).map(|target| ((file, position.line), target));
+                sites.parts.extend(named);
                 continue;
             }
             let Some(Origin::Node {
@@ -212,6 +220,7 @@ impl Sites {
     }
 
     /// The nodes whose code is at a line the debugger reports, each once, or
+    /// the part of a tree or of a query written there, or
     /// the state entered there.
     pub(super) fn targets(&self, reported: &str, line: u32) -> Vec<Target> {
         let at = self.found(reported).map(|file| (file, line));
@@ -221,6 +230,9 @@ impl Sites {
                 symbol: entered.symbol,
                 state: u32::from(entered.state),
             }];
+        }
+        if let Some(part) = at.and_then(|at| self.parts.get(&at)) {
+            return vec![*part];
         }
         let mut targets: Vec<Target> = Vec::new();
         let held = self.line(reported, line);

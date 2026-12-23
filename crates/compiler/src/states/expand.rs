@@ -10,14 +10,24 @@ use visual::semantic::{
 
 const TOO_MANY: &str = "A tree and the trees it runs hold more states than a tree can.";
 
+/// Where a written state comes from: its place in its own tree, which the
+/// written one does not keep, and the identities of its parts.
+pub(super) struct Source {
+    pub(super) tree: SymbolId,
+    pub(super) state: u16,
+    pub(super) name: Box<str>,
+    pub(super) tasks: Vec<u32>,
+    pub(super) rules: Vec<u32>,
+}
+
 /// A tree as it is emitted.
 pub(super) struct Expanded {
     pub(super) tree: StateTree,
     /// The root of each call and the variables of its own that start over
     /// when it is entered.
     pub(super) fresh: Vec<(usize, Vec<u16>)>,
-    /// For each state, the tree and the state it was written as.
-    pub(super) origins: Vec<(SymbolId, u16, Box<str>)>,
+    /// For each state, what it was written from.
+    pub(super) origins: Vec<Source>,
     /// For each tree written whose identities say more than its places, the
     /// place of its first state and every identity it has.
     pub(super) identities: Vec<(u32, Vec<u32>)>,
@@ -98,7 +108,13 @@ impl Writing<'_> {
             written.runs = None;
             let name = written.name.clone();
             self.out.tree.states.push(written);
-            self.out.origins.push((id, local, state.name.clone()));
+            self.out.origins.push(Source {
+                tree: id,
+                state: local,
+                name: state.name.clone(),
+                tasks: state.task_ids.clone(),
+                rules: state.rules.iter().map(|rule| rule.id).collect(),
+            });
             if let Some(link) = &state.runs {
                 self.call(link, at, &name, ours)?;
             }

@@ -65,7 +65,7 @@ pub(crate) async fn drive(root: Gd<Node>) {
     let started = start(&mut runner, 7);
     let saved = runner.bind().save_state();
     let first = draw(&mut runner).await;
-    let restored = runner.bind_mut().restore_state(saved);
+    let restored = runner.bind_mut().restore_state(saved.clone());
     let again = draw(&mut runner).await;
     let mut held = check(
         "a_restored_run_draws_the_same_place",
@@ -77,5 +77,20 @@ pub(crate) async fn drive(root: Gd<Node>) {
     let restarted = start(&mut runner, 8);
     let other = draw(&mut runner).await;
     held &= check("another_seed_draws_another", restarted && other != first);
+    let restarted = start(&mut runner, 0);
+    let placed = draw(&mut runner).await;
+    let again = start(&mut runner, 0);
+    let repeated = draw(&mut runner).await;
+    held &= check(
+        "no_seed_repeats_where_the_node_stays",
+        restarted && again && repeated == placed,
+    );
+    runner.set_name("Other");
+    let moved = start(&mut runner, 0);
+    let apart = draw(&mut runner).await;
+    held &= check("and_draws_apart_elsewhere", moved && apart != placed);
+    let restored = runner.bind_mut().restore_state(saved);
+    let kept = draw(&mut runner).await;
+    held &= check("a_record_keeps_its_own_seed", restored && kept == first);
     check("states_passed", held);
 }

@@ -5,7 +5,7 @@
 use crate::cores;
 use crate::emit::{Generated, SourceFile};
 use crate::origin::{Origin, ReceiverRole, Span};
-use crate::states::Mark;
+use crate::states::{Mark, Marked};
 use crate::written::Install;
 
 /// Where the content of the document is written.
@@ -148,7 +148,8 @@ pub(crate) fn apply(generated: &mut Generated, content: &str, install: Install, 
 }
 
 /// Map the lines of the content where states are entered, so that a debugger
-/// stops there. Must follow [`apply`], whose last file is the content.
+/// stops there, and those of rules, tasks and query tests, so that one there
+/// names them. Must follow [`apply`], whose last file is the content.
 pub(crate) fn mark(generated: &mut Generated, document: u128, marks: Vec<Mark>) {
     let content = generated
         .files
@@ -159,11 +160,19 @@ pub(crate) fn mark(generated: &mut Generated, document: u128, marks: Vec<Mark>) 
         return;
     };
     for (occurrence, held) in (0u32..).zip(marks) {
-        let site = generated.map.sites.intern(Origin::State {
-            document,
-            symbol: held.tree,
-            state: held.state,
-            name: held.name,
+        let symbol = held.tree;
+        let site = generated.map.sites.intern(match held.what {
+            Marked::State { state, name } => Origin::State {
+                document,
+                symbol,
+                state,
+                name,
+            },
+            Marked::Part(part) => Origin::Part {
+                document,
+                symbol,
+                part,
+            },
         });
         generated.map.spans.push(Span {
             file,

@@ -26,6 +26,27 @@ pub struct Use {
     pub node: NodeId,
 }
 
+/// What a part of a state tree or of a query is.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum PartKind {
+    Rule,
+    Task,
+    Test,
+}
+
+/// A rule or a task of a state, or a test of a query, as its definition
+/// writes it.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct Part {
+    pub kind: PartKind,
+    /// Which it is, wherever it is moved; zero when it was never given one.
+    pub id: u32,
+    /// The place of its state; a test of a query is in none.
+    pub state: u16,
+    /// Its place among those of its kind there, as authored.
+    pub at: u16,
+}
+
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Origin {
     /// A node, reached through the macro uses in `through`, outermost first.
@@ -45,6 +66,12 @@ pub enum Origin {
         symbol: SymbolId,
         state: u16,
         name: Box<str>,
+    },
+    /// A part of the state tree or query `symbol`.
+    Part {
+        document: u128,
+        symbol: SymbolId,
+        part: Part,
     },
     /// Glue the compiler needs that no single node stands for.
     Glue { document: u128, why: &'static str },
@@ -91,6 +118,7 @@ impl Origin {
             Self::Node { document, .. }
             | Self::Declaration { document, .. }
             | Self::State { document, .. }
+            | Self::Part { document, .. }
             | Self::Glue { document, .. } => *document,
         }
     }

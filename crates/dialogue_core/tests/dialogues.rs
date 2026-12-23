@@ -373,6 +373,8 @@ fn call_returns_to_the_caller_and_actions_are_queued() {
             .ok()?;
         assert!(matches!(flow, Flow::Suspended(Prompt::Line { .. })));
         assert_eq!((session.dialogue(), session.depth()), (FAREWELL, 1));
+        // The conversation is still the one that began it.
+        assert_eq!(session.root(), INN);
         assert_eq!(
             actions,
             [

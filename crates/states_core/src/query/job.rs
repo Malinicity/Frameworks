@@ -3,7 +3,7 @@
 
 use super::{
     Asked, Candidate, Context, Costs, Failure, MAX_POINTS, MAX_TARGETS, Outcome, Pick, Point,
-    Probe, QueryCode, Verdict, mixed,
+    Probe, QueryCode, Unavailable, Verdict, mixed,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -114,10 +114,11 @@ impl Job {
         self.phase = Phase::Done(Outcome::Failed(why));
     }
 
-    /// Do the next operation.
-    pub(super) fn advance(&mut self, probe: &mut dyn Probe) {
+    /// Do the next operation. False when the world was not ready for it and it
+    /// is still to be done.
+    pub(super) fn advance(&mut self, probe: &mut dyn Probe) -> bool {
         let Some(code) = self.code else {
-            return;
+            return true;
         };
         match self.phase {
             Phase::Find => match probe.targets(&mut self.targets) {
@@ -129,14 +130,16 @@ impl Job {
                         _ => self.fail(Failure::TooMany),
                     }
                 }
+                Err(Unavailable::NotYet) => return false,
                 Err(why) => self.fail(Failure::Unavailable(why)),
             },
             Phase::Make(index) => self.make(code, index),
-            Phase::Test(stage, at) => self.test(code, probe, stage, at),
+            Phase::Test(stage, at) => return self.test(code, probe, stage, at),
             Phase::Rank(at) => self.rank(at),
             Phase::Choose => self.choose(code),
             Phase::Done(_) => {}
         }
+        true
     }
 
     fn make(&mut self, code: &'static dyn QueryCode, index: u16) {
@@ -174,11 +177,17 @@ impl Job {
             .map(|(at, _)| at)
     }
 
-    fn test(&mut self, code: &dyn QueryCode, probe: &mut dyn Probe, stage: u8, from: usize) {
+    fn test(
+        &mut self,
+        code: &dyn QueryCode,
+        probe: &mut dyn Probe,
+        stage: u8,
+        from: usize,
+    ) -> bool {
         if let Some(at) = self.standing(from) {
             let (Some(point), Some(marks)) = (self.points.get_mut(at), self.marks.get_mut(at))
             else {
-                return;
+                return true;
             };
             let mut context = Context {
                 asked: &self.asked,
@@ -194,17 +203,18 @@ impl Job {
                     marks.weight += weight;
                     if !(weight >= 0.0 && marks.sum.is_finite() && marks.weight.is_finite()) {
                         self.fail(Failure::NotFinite);
-                        return;
+                        return true;
                     }
                 }
+                Verdict::Failed(Unavailable::NotYet) => return false,
                 Verdict::Failed(why) => {
                     self.fail(Failure::Unavailable(why));
-                    return;
+                    return true;
                 }
             }
             if self.standing(at + 1).is_some() {
                 self.phase = Phase::Test(stage, at + 1);
-                return;
+                return true;
             }
         }
         let next = stage.saturating_add(1);
@@ -213,6 +223,7 @@ impl Job {
         } else {
             Phase::Rank(0)
         };
+        true
     }
 
     /// Higher scores first; equals keep the order they were made in.

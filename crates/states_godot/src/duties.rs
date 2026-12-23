@@ -1,7 +1,7 @@
 //! What a running tree reaches beyond its own node: the game lent to it, what
 //! the actor holds, and the actions and dialogues its states ask for.
 
-use crate::runner::StateTreeRunner;
+use crate::runner::{ENDED, StateTreeRunner};
 use crate::{fail, find};
 use dialogue_core::Action;
 use gas_core::world::AbilityDefinition;
@@ -133,10 +133,9 @@ impl StateTreeRunner {
     }
 
     pub(crate) fn answer(&mut self, state: StateId, task: u8, ok: bool) {
-        if let Some(run) = self.run.as_mut() {
-            run.memory_mut().complete_duty(state, task, ok);
-        }
-        if self.ended.len() < MAX_TASKS {
+        let run = self.run.as_mut();
+        let waited = run.is_some_and(|run| run.memory_mut().complete_duty(state, task, ok));
+        if waited && self.ended.len() < ENDED {
             self.ended.push((state, ok));
         }
     }
@@ -181,29 +180,42 @@ impl StateTreeRunner {
         }
     }
 
-    /// The tasks of the dialogues that ended since the last tick succeed. A
-    /// dialogue that is gone without having ended, such as one a restore did not
-    /// bring back, fails its task.
+    /// The dialogue the task at this place of a state talks through.
+    fn talk_of(&self, state: StateId, task: u8) -> Option<&'static str> {
+        match self.code?.duty(state, task)? {
+            Duty::Talk(name) => Some(name),
+            _ => None,
+        }
+    }
+
+    /// The tasks of the dialogues that ended since the last tick succeed. One
+    /// whose own dialogue is gone without having ended, such as one a restore
+    /// did not bring back, fails: another conversation is not waited for.
     pub(crate) fn finish_talks(&mut self) {
         if self.talking.is_empty() {
             return;
         }
         let ended = std::mem::take(&mut self.dialogue_over);
-        if !ended {
-            let dialogue = self.node::<DialogueRunner>(&self.dialogue);
-            if dialogue.is_some_and(|dialogue| dialogue.bind().is_running()) {
+        if !ended && let Some(dialogue) = self.node::<DialogueRunner>(&self.dialogue) {
+            let dialogue = dialogue.bind();
+            let mut owed = self.talking.iter();
+            let under_way = owed.any(|(state, task)| {
+                let name = self.talk_of(*state, *task);
+                name.is_some_and(|name| dialogue.runs_dialogue(name))
+            });
+            if under_way {
                 return;
             }
         }
-        let Some(run) = self.run.as_mut() else {
-            return;
-        };
-        for (state, task) in self.talking.drain(..) {
-            run.memory_mut().complete_duty(state, task, ended);
+        let mut talking = std::mem::take(&mut self.talking);
+        for (state, task) in talking.drain(..) {
+            self.answer(state, task, ended);
         }
+        // Keep the room for the next ones.
+        self.talking = talking;
     }
 
-    /// A state that was left takes its dialogue with it.
+    /// A state that was left takes its own dialogue with it, and no other.
     pub(crate) fn cancel_left(&mut self) {
         let run = self.run.as_ref();
         let waits = |held: &(StateId, u8)| {
@@ -212,31 +224,68 @@ impl StateTreeRunner {
                 owed.any(|(state, task, name)| name.is_none() && (state, task) == *held)
             })
         };
-        let before = self.talking.len();
+        let dialogue = self.node::<DialogueRunner>(&self.dialogue);
+        let mine = dialogue.as_ref().is_some_and(|dialogue| {
+            let dialogue = dialogue.bind();
+            let mut left = self.talking.iter().filter(|held| !waits(held));
+            left.any(|(state, task)| {
+                let name = self.talk_of(*state, *task);
+                name.is_some_and(|name| dialogue.runs_dialogue(name))
+            })
+        });
         self.talking.retain(waits);
-        if self.talking.len() == before {
-            return;
-        }
-        if let Some(mut dialogue) = self.node::<DialogueRunner>(&self.dialogue) {
+        if let Some(mut dialogue) = dialogue.filter(|_| mine) {
             let _guard = self.base_mut();
-            if dialogue.bind().is_running() {
-                dialogue.bind_mut().cancel_dialogue();
-            }
+            dialogue.bind_mut().cancel_dialogue();
         }
     }
 
-    /// After a restore: the dialogues still owed are waited for, not restarted.
+    /// After a restore: the dialogues still owed are waited for, not restarted,
+    /// and one that a replaced task talked through and nothing waits for now is
+    /// cancelled.
     pub(crate) fn wait_for_restored(&mut self, name: &str) {
-        self.talking.clear();
+        let replaced = std::mem::replace(&mut self.talking, Vec::with_capacity(MAX_TASKS));
         self.dialogue_over = false;
-        let (Some(run), Some(code)) = (self.run.as_ref(), find(name)) else {
-            return;
-        };
-        for (state, task, game) in run.memory().pending() {
-            let talk = matches!(code.duty(state, task), Some(Duty::Talk(_)));
-            if game.is_none() && talk {
-                self.talking.push((state, task));
+        if let (Some(run), Some(code)) = (self.run.as_ref(), find(name)) {
+            for (state, task, game) in run.memory().pending() {
+                let talk = matches!(code.duty(state, task), Some(Duty::Talk(_)));
+                if game.is_none() && talk {
+                    self.talking.push((state, task));
+                }
             }
         }
+        let dialogue = self.node::<DialogueRunner>(&self.dialogue);
+        let left = dialogue.as_ref().is_some_and(|dialogue| {
+            let dialogue = dialogue.bind();
+            let mut names = replaced
+                .iter()
+                .filter_map(|(state, task)| self.talk_of(*state, *task));
+            names.any(|name| {
+                let mut owed = self.talking.iter();
+                dialogue.runs_dialogue(name)
+                    && !owed.any(|(state, task)| self.talk_of(*state, *task) == Some(name))
+            })
+        });
+        if let Some(mut dialogue) = dialogue.filter(|_| left) {
+            let _guard = self.base_mut();
+            dialogue.bind_mut().cancel_dialogue();
+        }
+    }
+}
+
+#[godot_api(secondary)]
+impl StateTreeRunner {
+    /// Told by the dialogue runner this node listens to.
+    #[func]
+    fn hear_dialogue_ended(&mut self) {
+        let Some(dialogue) = self.node::<DialogueRunner>(&self.dialogue) else {
+            return;
+        };
+        let dialogue = dialogue.bind();
+        let mine = self.talking.iter().any(|(state, task)| {
+            let name = self.talk_of(*state, *task);
+            name.is_some_and(|name| dialogue.ended_dialogue(name))
+        });
+        self.dialogue_over |= mine;
     }
 }

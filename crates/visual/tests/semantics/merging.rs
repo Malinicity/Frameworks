@@ -349,12 +349,20 @@ fn two_edits_of_one_query_are_a_conflict() -> Outcome {
         version(&start.base, |f| {
             let held = f.snapshot()?;
             let held = held.symbols.content(start.query);
-            let mut query = held.and_then(|held| held.query()).ok_or("no query")?.clone();
+            let mut query = held
+                .and_then(|held| held.query())
+                .ok_or("no query")?
+                .clone();
             query.add_test(word).map_err(ContentError::message)?;
             kept(f, start.query, Held::Query(query))
         })
     };
-    disputed(&start.base, &added("visible")?, &added("path")?, start.query)
+    disputed(
+        &start.base,
+        &added("visible")?,
+        &added("path")?,
+        start.query,
+    )
 }
 
 /// Deleting `gone` on one side while `using` starts to name it on the other is

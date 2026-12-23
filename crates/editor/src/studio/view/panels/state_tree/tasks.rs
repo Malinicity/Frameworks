@@ -185,6 +185,11 @@ impl Studio {
                 .on_toggle(flipped);
             let taken = Some(say(TreeMsg::Optional(at)));
             let line = line.push(crate::access::check("Optional", optional, taken, may_fail));
+            let up = (at > 0).then(|| say(TreeMsg::ShiftTask(at, true)));
+            let down = (at + 1 < state.tasks.len()).then(|| say(TreeMsg::ShiftTask(at, false)));
+            let line = line
+                .push(action("Move up", up))
+                .push(action("Move down", down));
             let delete = action("Delete task", Some(say(TreeMsg::RemoveTask(at))));
             tasks = tasks.push(line.push(delete).wrap());
         }

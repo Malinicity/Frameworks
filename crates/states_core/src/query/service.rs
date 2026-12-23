@@ -139,10 +139,14 @@ impl Queries {
                 let Some(left) = budget.checked_sub(cost) else {
                     return;
                 };
-                budget = left;
                 probe.serve(slot.job.owner(), slot.job.name());
-                slot.job.advance(probe);
-                idle = 0;
+                // A request whose world is not ready spends nothing.
+                if slot.job.advance(probe) {
+                    budget = left;
+                    idle = 0;
+                } else {
+                    idle += 1;
+                }
             } else {
                 idle += 1;
             }

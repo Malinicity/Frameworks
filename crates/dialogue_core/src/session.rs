@@ -210,6 +210,13 @@ impl Session {
         self.dialogue
     }
 
+    /// The dialogue the conversation began with, whatever it has called since.
+    #[must_use]
+    pub fn root(&self) -> DialogueId {
+        let first = self.stack.first().copied().flatten();
+        first.map_or(self.dialogue, |(dialogue, _)| dialogue)
+    }
+
     #[must_use]
     pub fn state(&self) -> StateId {
         self.state

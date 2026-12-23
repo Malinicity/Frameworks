@@ -21,7 +21,7 @@ use gas_godot::{AbilitySystemComponent, GodotRandom, with_world};
 use godot::classes::{INode, Node};
 use godot::prelude::*;
 use states_godot::StateTreeRunner;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 struct Check;
 
@@ -133,18 +133,43 @@ async fn alone(root: &Gd<Node>) -> bool {
     runner.bind_mut().stop();
     // The restore adds the tag of the combat, and whoever hears it posts
     // an event while the tree is still restoring.
+    let posts_only = Rc::new(Cell::new(false));
+    let quiet = Rc::clone(&posts_only);
     let mut inside = runner.clone();
     hero.signals().tag_added().connect(move |tag| {
         let tag = tag.to_string();
         if tag == "State.Combat" {
             inside.bind_mut().post_event("Die".into());
+            // An answer given now waits until the restore has been told.
+            if !quiet.get() {
+                inside.bind_mut().complete_task("Swing".into(), true);
+            }
         }
     });
-    let restored = runner.bind_mut().restore_state(saved);
+    // Asked to save while that answer waits.
+    let busy = Rc::new(Cell::new(false));
+    let (said, inside) = (Rc::clone(&busy), runner.clone());
+    runner.signals().state_changed().connect(move |name| {
+        if name == "Attack" {
+            let empty = inside.bind().save_state().is_empty();
+            said.set(empty && inside.bind().record_refusal() == "busy");
+        }
+    });
+    let restored = runner.bind_mut().restore_state(saved.clone());
     held &= check("a_restore_lands_where_it_saved", restored);
+    held &= check("an_answer_not_yet_taken_is_not_saved", busy.get());
     tick(&mut runner, 1).await;
     let dead = active(&runner) == "Dead";
-    held & check("what_was_heard_while_restoring_is_not_late", dead)
+    held &= check("what_was_heard_while_restoring_is_not_late", dead);
+    // An event posted while it acts is not in the run yet either.
+    runner.bind_mut().stop();
+    posts_only.set(true);
+    busy.set(false);
+    held &= check(
+        "a_second_restore_lands",
+        runner.bind_mut().restore_state(saved),
+    );
+    held & check("an_event_not_yet_taken_is_not_saved", busy.get())
 }
 
 #[godot_api]

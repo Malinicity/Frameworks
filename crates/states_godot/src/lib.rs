@@ -5,11 +5,14 @@
 
 mod announce;
 mod duties;
+mod halt;
+mod maps;
 #[doc(hidden)]
 pub mod measure;
 mod probe;
 mod queries;
 mod runner;
+mod save;
 mod seek;
 mod show;
 mod variables;

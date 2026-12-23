@@ -1,6 +1,8 @@
 //! `tasks`, `enter`, `tick` and `duty`: what each state has to do.
 
 use super::{Tree, arms, id, method, text};
+use crate::origin::PartKind;
+use crate::states::parts::part;
 use crate::states::{Duty, Words};
 use visual::graph::Float;
 use visual::semantic::{TreeTask, TreeValue};
@@ -38,7 +40,10 @@ pub(super) fn duty(duties: &[Duty]) -> String {
     let said = duties.iter().map(|duty| {
         let (state, slot) = (duty.state.to_string(), duty.slot.to_string());
         let place = text(&["(", &state, ", ", &slot, ")"]);
-        (place, duty.said.clone())
+        (
+            place,
+            part(PartKind::Task, duty.state, duty.slot, &duty.said),
+        )
     });
     method(
         "duty(&self, state: StateId, task: u8) -> Option<Duty>",
@@ -132,11 +137,12 @@ impl Tree<'_> {
                 } else {
                     "required"
                 };
-                let slot = slot.to_string();
+                let (place, slot) = (slot, slot.to_string());
+                let marked = |written: String| part(PartKind::Task, at, place, &written);
                 match task {
                     TreeTask::Game(name) => {
                         let name = Words::number(&self.words.tasks, name).to_string();
-                        opened.push_str(&text(&[
+                        opened.push_str(&marked(text(&[
                             "                board.open(",
                             &id(at),
                             ", ",
@@ -144,21 +150,21 @@ impl Tree<'_> {
                             ", ",
                             &name,
                             ");\n",
-                        ]));
-                        run.push_str(&awaited(need, at, &slot));
+                        ])));
+                        run.push_str(&marked(awaited(need, at, &slot)));
                     }
                     TreeTask::Do(_)
                     | TreeTask::Talk(_)
                     | TreeTask::Query(..)
                     | TreeTask::Aim { .. } => {
-                        opened.push_str(&text(&[
+                        opened.push_str(&marked(text(&[
                             "                board.open_duty(",
                             &id(at),
                             ", ",
                             &slot,
                             ");\n",
-                        ]));
-                        run.push_str(&awaited(need, at, &slot));
+                        ])));
+                        run.push_str(&marked(awaited(need, at, &slot)));
                     }
                     TreeTask::Write {
                         variable,
@@ -166,9 +172,9 @@ impl Tree<'_> {
                         value,
                     } => {
                         let write = self.write(*variable, *add, *value);
-                        run.push_str(&writing(need, &slot, &write));
+                        run.push_str(&marked(writing(need, &slot, &write)));
                     }
-                    TreeTask::Wait(seconds) => run.push_str(&text(&[
+                    TreeTask::Wait(seconds) => run.push_str(&marked(text(&[
                         "                let over = level.elapsed() >= ",
                         &seconds.get().to_string(),
                         "_f64;\n                level.",
@@ -176,7 +182,7 @@ impl Tree<'_> {
                         "(",
                         &slot,
                         ", || if over { Status::Succeeded } else { Status::Running });\n",
-                    ])),
+                    ]))),
                 }
             }
             if !opened.is_empty() {

@@ -128,7 +128,7 @@ pub struct Instance<T: Tree, S: Scope<T> = Unscoped> {
     /// The task slots of the active path, those of the root first.
     tasks: [Task<T::Failure>; MAX_TASKS],
     /// The task slots that ended in the last pass, one bit each.
-    ended: u16,
+    closed: u32,
     events: Events<T::Event>,
 }
 
@@ -151,7 +151,7 @@ impl<T: Tree, S: Scope<T>> Instance<T, S> {
             fresh: [false; MAX_DEPTH],
             outcomes: [Status::Running; MAX_DEPTH],
             tasks: [Task::default(); MAX_TASKS],
-            ended: 0,
+            closed: 0,
             events: Events::default(),
         }
     }
@@ -204,6 +204,24 @@ impl<T: Tree, S: Scope<T>> Instance<T, S> {
         })
     }
 
+    /// The tasks that ended in the last tick, root first: each is named by one
+    /// tick only.
+    pub fn ended_tasks(&self) -> impl Iterator<Item = (T::State, u8, Status<T::Failure>)> + '_ {
+        let slots = self.active.iter().flat_map(|state| {
+            let count = self.tree.tasks(*state);
+            (0..count).filter_map(|task| Some((*state, u8::try_from(task).ok()?)))
+        });
+        let held = slots.zip(&self.tasks).enumerate();
+        held.filter_map(|(slot, ((state, task), held))| {
+            (self.closed & 1 << slot != 0).then_some((state, task, held.status))
+        })
+    }
+
+    /// Take the events that were not examined, to report them cancelled.
+    pub fn cancel_events(&mut self) -> Events<T::Event> {
+        core::mem::take(&mut self.events)
+    }
+
     /// Queue an event for a later tick.
     pub fn post(&mut self, event: T::Event) -> Result<(), PostError<T::Event>> {
         if self.active.is_empty() {
@@ -218,13 +236,13 @@ impl<T: Tree, S: Scope<T>> Instance<T, S> {
         delta: f64,
         world: &mut T::World<'_>,
     ) -> Result<Report<T::Event, T::Failure>, TickError> {
+        self.closed = 0;
         if self.active.is_empty() {
             return Err(TickError::Stopped);
         }
         if !(delta.is_finite() && delta >= 0.0) {
             return Err(TickError::Delta);
         }
-        self.ended = 0;
         for seconds in self.elapsed.iter_mut().take(self.active.len()) {
             *seconds = (*seconds + delta).min(f64::MAX);
         }
@@ -266,7 +284,7 @@ impl<T: Tree, S: Scope<T>> Instance<T, S> {
     pub fn stop(&mut self, world: &mut T::World<'_>) -> Stopped<T::Event> {
         let kept = self.leave(world);
         Stopped {
-            events: core::mem::take(&mut self.events),
+            events: self.cancel_events(),
             kept,
         }
     }
@@ -324,4 +342,8 @@ impl<T: Tree, S: Scope<T>> Instance<T, S> {
     fn ended(&self) -> Option<Finished<T::Failure>> {
         match self.outcomes.first()? {
             Status::Running => None,
-            Sta
+            Status::Succeeded => Some(Finished::Succeeded),
+            Status::Failed(why) => Some(Finished::Failed(*why)),
+        }
+    }
+}

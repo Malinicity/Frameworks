@@ -212,8 +212,15 @@ impl Look {
             return false;
         };
         let answered = self.answered.borrow().clone();
+        let name = if self.mode == "flat" || self.mode == "two" {
+            "Surround"
+        } else {
+            "Flank"
+        };
+        let settled = runner.bind().query_answer(name.into()) != "looking";
+        let settled = check("no_query_is_left_waiting", settled);
         if self.mode == "asked" {
-            return asked(&mut runner, &answered) && self.held;
+            return asked(&mut runner, &answered) && self.held && settled;
         }
         let mut held = match self.mode.as_str() {
             "flat" => surrounded(&runner),
@@ -223,6 +230,7 @@ impl Look {
             "two" => kept_apart(&runner),
             _ => flanked(&runner),
         };
+        held &= settled;
         if self.mode != "lost" {
             let found = !answered.is_empty() && answered.iter().all(|answer| answer.1);
             held &= check("the_query_found_places", found);
@@ -321,7 +329,9 @@ fn lost(runner: &Gd<StateTreeRunner>, answered: &[(String, bool)]) -> bool {
 fn said(runner: &Gd<StateTreeRunner>, query: &str) -> PackedVector3Array {
     let points = runner.bind().query_points(query.into());
     let text = points.as_slice().iter().map(ToString::to_string);
-    let line = ["points ", &text.collect::<Vec<_>>().join(" ")].concat();
+    let answer = runner.bind().query_answer(query.into()).to_string();
+    let places = text.collect::<Vec<_>>().join(" ");
+    let line = ["points ", &answer, " ", &places].concat();
     godot::global::print(&[line.to_variant()]);
     points
 }

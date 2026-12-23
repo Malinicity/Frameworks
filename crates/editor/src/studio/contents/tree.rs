@@ -34,6 +34,9 @@ pub enum Msg {
     Optional(usize),
     AddRule,
     RemoveRule(usize),
+    /// Change places of a rule or a task with the one before or after it.
+    ShiftRule(usize, bool),
+    ShiftTask(usize, bool),
     Type(TreeField, String),
     Commit(TreeField),
     /// A word chosen for a field, which takes effect at once.
@@ -264,6 +267,18 @@ impl Studio {
                 self.alter_state("Rule deleted · Ctrl+Z restores it", |state| {
                     let held = (at < state.rules.len()).then(|| state.rules.remove(at));
                     held.map(|_| ()).ok_or(NO_PART)
+                });
+            }
+            Msg::ShiftRule(at, up) => {
+                self.contents.tree.typed = None;
+                self.alter_state("Rule moved", |state| {
+                    state.shift_rule(at, up).then_some(()).ok_or(NO_PART)
+                });
+            }
+            Msg::ShiftTask(at, up) => {
+                self.contents.tree.typed = None;
+                self.alter_state("Task moved", |state| {
+                    state.shift_task(at, up).then_some(()).ok_or(NO_PART)
                 });
             }
             Msg::Type(part, text) => self.contents.tree.typed = Some((Typed::Field(part), text)),

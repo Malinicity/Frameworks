@@ -2,6 +2,7 @@
 //! physics of a world, ways over its navigation map, and the nodes of a group as
 //! targets.
 
+use crate::maps::Maps;
 use godot::classes::{
     CircleShape2D, CollisionObject2D, CollisionObject3D, NavigationServer2D, NavigationServer3D,
     Node, Node2D, Node3D, PhysicsRayQueryParameters2D, PhysicsRayQueryParameters3D,
@@ -143,6 +144,7 @@ pub(crate) struct Asking {
     flat_room: Gd<PhysicsShapeQueryParameters2D>,
     disc: Gd<CircleShape2D>,
     found: Vec<(i64, [f64; 3])>,
+    maps: Maps,
 }
 
 impl Asking {
@@ -161,6 +163,7 @@ impl Asking {
             flat_room,
             disc,
             found: Vec::with_capacity(MAX_TARGETS),
+            maps: Maps::default(),
         }
     }
 }
@@ -181,20 +184,17 @@ impl<'a> Stage<'a> {
         }
     }
 
-    fn navigation(&self) -> Result<&Stand, Unavailable> {
+    fn navigation(&mut self) -> Result<&Stand, Unavailable> {
         let (_, stand) = self.current.as_ref().ok_or(Unavailable::Navigation)?;
-        let ready = match stand {
-            Stand::Volume(_, world) => {
-                let map = world.get_navigation_map();
-                NavigationServer3D::singleton().map_get_iteration_id(map)
-            }
-            Stand::Plane(_, world) => {
-                let map = world.get_navigation_map();
-                NavigationServer2D::singleton().map_get_iteration_id(map)
-            }
+        let made = match stand {
+            Stand::Volume(_, world) => self.asking.maps.made_3d(world.get_navigation_map(), ASIDE),
+            Stand::Plane(_, world) => self
+                .asking
+                .maps
+                .made_2d(world.get_navigation_map(), ASIDE_FLAT),
         };
-        // A map that has not been made says nothing about where one can walk.
-        (ready > 0).then_some(stand).ok_or(Unavailable::Navigation)
+        // A map still being made says nothing about where one can walk.
+        made.then_some(stand).ok_or(Unavailable::NotYet)
     }
 }
 

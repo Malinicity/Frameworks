@@ -1,7 +1,9 @@
 //! The rules of each state as functions, and which of them each leaf asks.
 
 use super::{Tree, arms, first_of, text};
+use crate::origin::PartKind;
 use crate::states::Words;
+use crate::states::parts::part;
 use visual::semantic::{RulePriority, TreeRule, TreeWhen};
 
 /// The rule functions of a tree and the bodies that ask them.
@@ -113,12 +115,15 @@ impl Tree<'_> {
                 let mut rules = state
                     .rules
                     .iter()
-                    .filter(|rule| rule.priority == priority && kind.holds(rule))
+                    .enumerate()
+                    .filter(|(_, rule)| rule.priority == priority && kind.holds(rule))
                     .peekable();
                 if rules.peek().is_none() {
                     continue;
                 }
-                let body: String = rules.map(|rule| self.rule(at, rule)).collect();
+                let body: String = rules
+                    .map(|(slot, rule)| part(PartKind::Rule, at, slot, &self.rule(at, rule)))
+                    .collect();
                 functions.push_str(&text(&[
                     "\nfn ",
                     kind.prefix,

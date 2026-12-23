@@ -113,6 +113,7 @@ mod with_engine {
         let refused = [
             "this frame has advanced the tree",
             "the saved state was refused",
+            "there is no running tree to save",
         ];
         run("states_check_project", SCENE, None, &refused)?;
         Ok(())
@@ -122,7 +123,12 @@ mod with_engine {
     fn a_tree_talks_pays_and_starts_a_quest_in_the_engine() -> Made {
         let mode = Some(("STATES_CHECK_TRADE", "1"));
         // A value read from the game refuses to be written.
-        let refused = ["the variable could not be written"];
+        // So do a damaged record and a save before an ended talk is taken.
+        let refused = [
+            "the variable could not be written",
+            "the saved state was refused",
+            "there is no running tree to save",
+        ];
         run("states_trade_project", TRADE, mode, &refused)?;
         Ok(())
     }

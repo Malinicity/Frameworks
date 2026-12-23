@@ -11,7 +11,7 @@ use crate::bag::ItemBag;
 use crate::content::{Content, content, current, fail, whole};
 use crate::journal::QuestJournal;
 use dialogue_core::bridge::Reads;
-use dialogue_core::{Action, Flow, Input, Memory, Prompt, Segment, Session};
+use dialogue_core::{Action, DialogueId, Flow, Input, Memory, Prompt, Segment, Session};
 use gas_godot::{AbilitySystemComponent, find_for_node, with_world};
 use godot::classes::{INode, Node};
 use godot::prelude::*;
@@ -44,6 +44,8 @@ pub struct DialogueRunner {
     owner: Option<gas_core::identity::EntityId>,
     /// The room for the actions of a call, lent while they run.
     actions: actions::Actions,
+    /// The conversation whose end was told last.
+    told: Option<DialogueId>,
 }
 
 #[godot_api]
@@ -104,12 +106,12 @@ impl DialogueRunner {
             Fed::Refused(over) => {
                 fail(&["RPG: the dialogue was refused the input."]);
                 if over {
-                    self.signals().dialogue_ended().emit();
+                    self.tell_end();
                 }
                 false
             }
             Fed::Stopped => {
-                self.signals().dialogue_ended().emit();
+                self.tell_end();
                 false
             }
             Fed::Went(flow) => {
@@ -200,7 +202,7 @@ impl DialogueRunner {
     fn show(&mut self, flow: Flow) {
         match flow {
             Flow::Ended => {
-                self.signals().dialogue_ended().emit();
+                self.tell_end();
             }
             Flow::Suspended(prompt) => match prompt {
                 Prompt::Line { speaker, text, .. } => {
@@ -218,6 +220,30 @@ impl DialogueRunner {
                 Prompt::Input(_) => self.signals().input_requested().emit(),
             },
         }
+    }
+
+    /// Says a conversation is over, keeping which one for whoever hears it.
+    fn tell_end(&mut self) {
+        self.told = self.session.as_ref().map(Session::root);
+        self.signals().dialogue_ended().emit();
+    }
+
+    fn is_named(&self, name: &str, dialogue: Option<DialogueId>) -> bool {
+        current(&self.content).is_some_and(|content| {
+            let mut talks = content.talks.iter();
+            talks.any(|talk| talk.name == name && Some(talk.id) == dialogue)
+        })
+    }
+
+    /// Whether the conversation under way is the one that began as `name`.
+    pub fn runs_dialogue(&self, name: &str) -> bool {
+        let under_way = self.session.as_ref().filter(|session| !session.is_over());
+        self.is_named(name, under_way.map(Session::root))
+    }
+
+    /// Whether the conversation `dialogue_ended` last told of began as `name`.
+    pub fn ended_dialogue(&self, name: &str) -> bool {
+        self.is_named(name, self.told)
     }
 
     /// What the player is being asked: the session knows, the runner keeps no second copy.

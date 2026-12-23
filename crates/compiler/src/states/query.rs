@@ -2,9 +2,12 @@
 //! order that runs the cheap ones first.
 
 use super::code::{arms, method};
+use super::parts::{self, part};
+use super::{Mark, Marked};
 use crate::emit::quoted;
 use crate::fnv::Fnv;
-use visual::graph::Float;
+use crate::origin::{Part, PartKind};
+use visual::graph::{Float, SymbolId};
 use visual::semantic::{Measure, Query, QueryCurve, QueryGenerator, QueryPick, QueryTest};
 
 fn real(value: f64) -> String {
@@ -137,8 +140,18 @@ fn line(value: &str) -> String {
     ["        ", value, "\n"].concat()
 }
 
-pub(super) fn query(module: &str, name: &str, held: &Query) -> String {
+/// The module of one query and the lines of it written for each test.
+pub(super) fn query(module: &str, id: SymbolId, name: &str, held: &Query) -> (String, Vec<Mark>) {
     let tests: Vec<&QueryTest> = held.effective().map(|(test, _)| test).collect();
+    // A stage runs where it is cheapest; its lines are of the test as written.
+    let authored = |wanted: &QueryTest| {
+        let mut tests = held.tests.iter();
+        tests.position(|test| std::ptr::eq(test, wanted))
+    };
+    let marked = |wanted: &QueryTest, written: String| match authored(wanted) {
+        Some(at) => part(PartKind::Test, 0, at, &written),
+        None => written,
+    };
     let costs: Vec<(String, String)> = tests
         .iter()
         .enumerate()
@@ -150,7 +163,7 @@ pub(super) fn query(module: &str, name: &str, held: &Query) -> String {
                 (_, 3) => "costs.path",
                 _ => return None,
             };
-            Some((at.to_string(), String::from(cost)))
+            Some((at.to_string(), marked(held, String::from(cost))))
         })
         .collect();
     let costed = if costs.is_empty() {
@@ -161,7 +174,7 @@ pub(super) fn query(module: &str, name: &str, held: &Query) -> String {
     let steps: Vec<(String, String)> = tests
         .iter()
         .enumerate()
-        .map(|(at, stage)| (at.to_string(), test(stage, held.volume)))
+        .map(|(at, stage)| (at.to_string(), marked(stage, test(stage, held.volume))))
         .collect();
     let step = if steps.is_empty() {
         String::from("        let _ = (stage, at, context);\n        Verdict::Keep\n")
@@ -171,7 +184,7 @@ pub(super) fn query(module: &str, name: &str, held: &Query) -> String {
     let labels: Vec<(String, String)> = tests
         .iter()
         .enumerate()
-        .map(|(at, held)| (at.to_string(), quoted(held.what.word())))
+        .map(|(at, held)| (at.to_string(), marked(held, quoted(held.what.word()))))
         .collect();
     let labelled = if labels.is_empty() {
         String::from("        let _ = stage;\n        \"\"\n")
@@ -229,7 +242,7 @@ pub(super) fn query(module: &str, name: &str, held: &Query) -> String {
             .map(|(word, _)| *word),
     );
     uses.sort_unstable();
-    [
+    let written = [
         "pub mod ",
         module,
         " {\n    use states_core::query::{",
@@ -238,5 +251,19 @@ pub(super) fn query(module: &str, name: &str, held: &Query) -> String {
         body.trim_end(),
         "\n}\n}\n\n",
     ]
-    .concat()
+    .concat();
+    let (written, lines) = parts::cut(&written);
+    let marks = lines.into_iter().filter_map(|line| {
+        Some(Mark {
+            at: line.at,
+            tree: id,
+            what: Marked::Part(Part {
+                kind: line.kind,
+                id: held.tests.get(line.place)?.id,
+                state: 0,
+                at: u16::try_from(line.place).ok()?,
+            }),
+        })
+    });
+    (written, marks.collect())
 }

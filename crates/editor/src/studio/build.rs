@@ -34,6 +34,7 @@ pub(in crate::studio) use timing::{End, Timed};
 mod worker;
 
 pub use export::{Event, Form};
+pub(in crate::studio) use place::part_named;
 pub use publish::{Library, Outcome};
 pub(crate) use release::{Making, told};
 pub use request::{Request, Source};

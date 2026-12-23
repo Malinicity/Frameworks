@@ -10,7 +10,7 @@ use godot::prelude::*;
 use states_core::StateId;
 use states_core::query::{
     Candidate, Failure, Handle, MAX_POINTS, Outcome, Point, Poll, QueryCode, Space, Unavailable,
-    mixed,
+    request_seed,
 };
 
 /// One request waiting for its answer.
@@ -48,6 +48,8 @@ fn told(outcome: Option<Outcome>) -> &'static str {
         Failure::Unavailable(Unavailable::Physics) => "no physics",
         Failure::Unavailable(Unavailable::Navigation) => "no navigation",
         Failure::Unavailable(Unavailable::Targets) => "no targets",
+        // A request that waits is never an outcome.
+        Failure::Unavailable(Unavailable::NotYet) => "looking",
         Failure::NotFinite => "not a number",
         Failure::TooMany => "too many",
     }
@@ -130,15 +132,14 @@ impl StateTreeRunner {
             group: StringName::from(code.about()),
             volume,
         };
-        self.sought += 1;
-        let tree = self.code.map_or(0, |code| code.hash());
         let task = asker.map_or(u64::MAX, |(state, task)| {
             u64::from(state.0) << 8 | u64::from(task)
         });
-        let seed = [tree, task, self.sought]
-            .into_iter()
-            .fold(self.number(), |seed, value| mixed(seed ^ value, 0));
-        queries::request(self.number(), code, place, seed)
+        let ordinal = self.replay.requests.saturating_add(1);
+        let seed = request_seed(self.replay.seed, self.tree_id, task, ordinal);
+        let handle = queries::request(self.number(), code, place, seed)?;
+        self.replay.requests = ordinal;
+        Some(handle)
     }
 
     /// Spend the frame's budget and give the tree the answers that are ready.

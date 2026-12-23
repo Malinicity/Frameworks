@@ -81,16 +81,18 @@ fn content() -> Option<Content> {
                 entry: StateId(0),
             },
             Talk {
-            name: "Smith",
-            id: written::SMITH,
-            entry: StateId(0),
-        }],
+                name: "Smith",
+                id: written::SMITH,
+                entry: StateId(0),
+            },
+        ],
         memory_vars: 0,
         memory_shape: vec![
             (written::SMITH, written::SMITH_STATES),
             (gossip::GOSSIP, gossip::GOSSIP_STATES),
         ],
-        memory_schema: 0,
+        // A conversation is saved only by content that names its schema.
+        memory_schema: 1,
         keys: Keys::default(),
     })
 }
@@ -122,6 +124,9 @@ pub(crate) async fn drive(check_node: &Gd<Node>) -> bool {
         active(&runner) == "Greet",
     );
     dialogue.bind_mut().continue_dialogue();
+    let early = runner.bind().save_state();
+    let busy = early.is_empty() && runner.bind().record_refusal() == "busy";
+    held &= check("an_ending_not_yet_taken_is_not_saved", busy);
     tick(&mut runner, 2).await;
     held &= check("the_end_of_the_talk_moves_on", active(&runner) == "Pay");
     let paid = bag.bind().units_of(0) == 2;
@@ -143,6 +148,7 @@ pub(crate) async fn drive(check_node: &Gd<Node>) -> bool {
     held &= check("and_is_never_written", !written);
     tick(&mut runner, 2).await;
     held &= check("what_was_done_counts_as_success", active(&runner) == "Shut");
+    let shut = runner.bind().save_state();
     runner.bind_mut().post_event("Again".into());
     tick(&mut runner, 1).await;
     let again = active(&runner) == "Greet" && dialogue.bind().is_running();
@@ -158,5 +164,5 @@ pub(crate) async fn drive(check_node: &Gd<Node>) -> bool {
     held &= check("a_lost_dialogue_fails_the_task", gave_up);
     runner.bind_mut().post_event("Again".into());
     tick(&mut runner, 1).await;
-    held & talks::rebind(&mut runner, &mut dialogue).await
+    held & talks::rebind(&mut runner, &mut dialogue, shut).await
 }

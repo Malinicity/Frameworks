@@ -3,19 +3,27 @@
 //! While the tree runs, it is lent out of the node: what the game's listeners
 //! say to the node meanwhile waits and is handed over afterwards.
 
+use crate::halt::Kept;
+use crate::save::Refusal;
 use crate::seek::{Answer, Seek};
 use crate::{fail, find};
 use gas_core::identity::EntityId;
-use gas_godot::{find_for_node, with_world, with_world_or_later};
-use godot::classes::{INode, Node};
+use gas_godot::{find_for_node, with_world};
+use godot::classes::{Engine, INode, Node};
+use godot::obj::Singleton;
 use godot::prelude::*;
+use states_core::query::Replay;
 use states_core::{
-    Actor, Board, Compiled, CompiledTree, Duty, EventId, GasScope, Instance, MAX_TASKS, StateId,
-    TreeCode,
+    Board, Compiled, CompiledTree, Duty, EventId, GasScope, Instance, MAX_TASKS, Persist, StateId,
+    Status, TreeCode, identity_of,
 };
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 /// Events and answers that can wait while the tree is lent out.
 const WAITING: usize = states_core::MAX_EVENTS;
+/// Ended tasks that can wait to be said: those the host did and those of a tick.
+pub(crate) const ENDED: usize = 2 * MAX_TASKS;
 
 #[derive(GodotClass)]
 #[class(init, base=Node)]
@@ -23,7 +31,7 @@ pub struct StateTreeRunner {
     base: Base<Node>,
     /// The name of the tree in the document.
     #[export]
-    tree_name: GString,
+    pub(crate) tree_name: GString,
     /// Start when the node is ready.
     #[export]
     #[init(val = true)]
@@ -32,6 +40,12 @@ pub struct StateTreeRunner {
     #[export]
     #[init(val = true)]
     auto_tick: bool,
+    /// The seed its draws start from, taken when it starts: the same seed and
+    /// inputs repeat a run. With 0 it comes from where the node is in the
+    /// scene, the same on every run of the scene and another for each runner.
+    /// A restored record brings its own.
+    #[export]
+    seed: i64,
     /// The bag its states ask about and act on.
     #[export]
     pub(crate) bag: NodePath,
@@ -46,6 +60,8 @@ pub struct StateTreeRunner {
     pub(crate) show_queries: bool,
     pub(crate) shown: Option<Gd<Node>>,
     pub(crate) run: Option<CompiledTree>,
+    /// A stopped run that still holds what could not be given up.
+    pub(crate) kept: Rc<RefCell<Option<Kept>>>,
     pub(crate) code: Option<&'static dyn TreeCode>,
     pub(crate) owner: Option<EntityId>,
     /// Whether the tree is lent out while the world runs or a state acts.
@@ -59,9 +75,15 @@ pub struct StateTreeRunner {
     pub(crate) seeking: Vec<Seek>,
     pub(crate) found: Vec<Answer>,
     pub(crate) heard: Vec<(&'static str, bool)>,
-    /// The work the tree did itself that ended and is still to be said.
+    /// The tasks that ended and are still to be said.
     pub(crate) ended: Vec<(StateId, bool)>,
-    pub(crate) sought: u64,
+    /// The seed the run was admitted with and the queries it has had accepted.
+    pub(crate) replay: Replay,
+    pub(crate) tree_id: u64,
+    /// Why the last save or restore did nothing.
+    pub(crate) refusal: Cell<Option<Refusal>>,
+    /// The frame of its clock the tree last advanced in.
+    stepped: Option<u64>,
     /// Whether its tree looks into the world, so it runs on the physics clock.
     physical: bool,
     pub(crate) posted: Vec<EventId>,
@@ -79,10 +101,22 @@ impl StateTreeRunner {
     /// The tree ended by itself.
     #[signal]
     pub fn finished(succeeded: bool);
+    /// The tree failed: the state whose task failed and its place in it. Told
+    /// just before `finished`.
+    #[signal]
+    pub fn failed(state: GString, task: i64);
     /// No rule took the event.
     #[signal]
     pub fn event_unhandled(name: GString);
-    /// Something a state does by itself ended: an action, a dialogue or a query.
+    /// An event will not be examined: the tree stopped, ended or was replaced
+    /// by a restore.
+    #[signal]
+    pub fn event_cancelled(name: GString);
+    /// What a stopped or ended tree holds could not be given up. It is kept,
+    /// and the next start gives it up first.
+    #[signal]
+    pub fn release_refused(why: GString);
+    /// A task of a state succeeded or failed.
     #[signal]
     pub fn task_ended(state: GString, succeeded: bool);
     /// A query answered; `query_points` has the places it found.
@@ -96,8 +130,18 @@ impl StateTreeRunner {
         if self.lent || self.run.is_some() {
             return false;
         }
-        let Some(mut run) = self.bound() else {
+        self.say_kept();
+        let held = self.kept.borrow_mut().take();
+        let reused = held.is_some();
+        let Some(mut run) = held.map(|held| held.run).or_else(|| self.bound()) else {
             return false;
+        };
+        if reused {
+            *run.memory_mut() = Board::default();
+        }
+        self.replay = Replay {
+            seed: self.first_seed(),
+            requests: 0,
         };
         match self.lend(&mut run, |run, actor| run.start(actor)) {
             Some(Ok(())) => {
@@ -106,45 +150,13 @@ impl StateTreeRunner {
                 true
             }
             _ => {
+                if reused {
+                    self.keep_run(run);
+                }
                 fail("STATES: the tree could not start.");
                 false
             }
         }
-    }
-
-    /// Leave every state and give up what they hold.
-    #[func]
-    pub fn stop(&mut self) {
-        if self.lent {
-            self.stopping = true;
-            return;
-        }
-        self.posted.clear();
-        self.answered.clear();
-        self.ended.clear();
-        let Some(mut run) = self.run.take() else {
-            return;
-        };
-        self.cancel_left();
-        self.hide_queries();
-        self.drop_seeks();
-        let owner = self.owner;
-        let _guard = self.base_mut();
-        with_world_or_later(move |world| {
-            let holdings = None;
-            run.stop(&mut Actor {
-                gas: world,
-                owner,
-                holdings,
-                observed: Default::default(),
-            });
-        });
-    }
-
-    /// Told by the dialogue runner this node listens to.
-    #[func]
-    fn hear_dialogue_ended(&mut self) {
-        self.dialogue_over = true;
     }
 
     #[func]
@@ -173,7 +185,8 @@ impl StateTreeRunner {
         matches!(posted, Some(Ok(())))
     }
 
-    /// Run one tick. Refused when the node ticks by itself.
+    /// Run one tick. Refused when the node ticks by itself, or has ticked in
+    /// this frame of its clock already.
     #[func]
     pub fn tick_tree(&mut self, delta: f64) -> bool {
         if self.auto_tick {
@@ -271,56 +284,12 @@ impl StateTreeRunner {
     pub fn query_answer(&self, name: GString) -> GString {
         GString::from(self.answer_of(&name.to_string()))
     }
-
-    /// The running tree as bytes, empty when it cannot be saved now.
-    #[func]
-    pub fn save_state(&self) -> PackedByteArray {
-        if self.seeking.iter().any(|seek| !seek.by_hand()) {
-            fail("STATES: a query is still looking; save again once it answers.");
-            return PackedByteArray::new();
-        }
-        let idle = self.run.as_ref().filter(|_| !self.lent);
-        match idle.map(CompiledTree::save) {
-            Some(Ok(record)) => PackedByteArray::from(record.as_slice()),
-            _ => {
-                fail("STATES: there is no running tree to save, or it is acting.");
-                PackedByteArray::new()
-            }
-        }
-    }
-
-    /// Put a saved run in place of this one, without repeating what it did.
-    #[func]
-    pub fn restore_state(&mut self, record: PackedByteArray) -> bool {
-        if self.lent {
-            return false;
-        }
-        let Some(mut run) = self.run.take().or_else(|| self.bound()) else {
-            return false;
-        };
-        self.drop_seeks();
-        let before = run.active().last().copied();
-        let restored = self.lend(&mut run, |run, actor| {
-            run.restore(record.as_slice(), actor).map(|_| ())
-        });
-        let done = matches!(restored, Some(Ok(())));
-        if done || run.is_running() {
-            self.run = Some(run);
-        }
-        if done {
-            self.wait_for_restored(&self.tree_name.to_string());
-            self.announce(before, None);
-        } else {
-            fail("STATES: the saved state was refused.");
-        }
-        done
-    }
 }
 
 impl StateTreeRunner {
     /// A stopped instance of the tree, bound to the game's tags and to the
     /// actor the node stands under.
-    fn bound(&mut self) -> Option<CompiledTree> {
+    pub(crate) fn bound(&mut self) -> Option<CompiledTree> {
         let Some(code) = find(&self.tree_name.to_string()) else {
             fail("STATES: the game has no state tree of that name.");
             return None;
@@ -333,15 +302,24 @@ impl StateTreeRunner {
             return None;
         };
         self.code = Some(code);
+        self.tree_id = bound.identity().0;
         self.physical = (0u16..).zip(code.state_names()).any(|(state, _)| {
             let tasks = 0..code.tasks(StateId(state));
             let mut duties =
                 tasks.filter_map(|task| code.duty(StateId(state), u8::try_from(task).ok()?));
             duties.any(|duty| matches!(duty, Duty::Query(..)))
         });
-        let seed = self.base().instance_id().to_i64().unsigned_abs();
+        let seed = self.first_seed();
         let scope = GasScope::default();
         Some(Instance::with_scope(bound, Board::default(), seed, scope))
+    }
+
+    /// The seed a run starts from: the one set, or the node's path for 0.
+    fn first_seed(&self) -> u64 {
+        match self.seed.cast_unsigned() {
+            0 => identity_of(&self.base().get_path().to_string()),
+            seed => seed,
+        }
     }
 
     pub(crate) fn leaf(&self) -> Option<StateId> {
@@ -354,9 +332,37 @@ impl StateTreeRunner {
         found.map_or_else(GString::new, |name| GString::from(*name))
     }
 
+    /// Keep for the saying the tasks of the last tick that no other system did:
+    /// those of the game, the waits and the writes.
+    fn note_ended(&mut self, run: &CompiledTree) {
+        let Some(code) = self.code else {
+            return;
+        };
+        for (state, task, status) in run.ended_tasks() {
+            if code.duty(state, task).is_none() && self.ended.len() < ENDED {
+                self.ended.push((state, status == Status::Succeeded));
+            }
+        }
+    }
+
+    /// Whether this frame of its clock is still free, taking it.
+    fn take_step(&mut self) -> bool {
+        let engine = Engine::singleton();
+        let frame = if self.physical {
+            engine.get_physics_frames()
+        } else {
+            engine.get_process_frames()
+        };
+        self.stepped.replace(frame) != Some(frame)
+    }
+
     /// Tick the tree and say what came of it.
     fn advance(&mut self, delta: f64) -> bool {
-        if self.lent {
+        if self.lent || self.run.is_none() {
+            return false;
+        }
+        if !self.take_step() {
+            fail("STATES: this frame has advanced the tree already.");
             return false;
         }
         self.finish_talks();
@@ -366,6 +372,9 @@ impl StateTreeRunner {
         };
         let before = run.active().last().copied();
         let ticked = self.lend(&mut run, |run, actor| run.tick(delta, actor));
+        if ticked.is_some() {
+            self.note_ended(&run);
+        }
         self.run = Some(run);
         match ticked {
             Some(Ok(report)) => {
@@ -387,7 +396,7 @@ impl INode for StateTreeRunner {
         self.posted.reserve(WAITING);
         self.answered.reserve(WAITING);
         self.talking.reserve(MAX_TASKS);
-        self.ended.reserve(MAX_TASKS);
+        self.ended.reserve(ENDED);
         self.listen();
         if self.auto_start {
             self.start();
@@ -395,6 +404,7 @@ impl INode for StateTreeRunner {
     }
 
     fn process(&mut self, delta: f64) {
+        self.say_kept();
         if self.auto_tick && !self.physical && self.is_running() {
             self.advance(delta);
         }

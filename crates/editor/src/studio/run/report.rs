@@ -18,6 +18,7 @@ impl Place {
     pub(super) fn held(&self) -> &'static str {
         match self.targets.first() {
             Some(Target::State { .. }) => "Stopped · the game is held before the state acts",
+            Some(Target::Part { .. }) => "Stopped · the game is held in a part of a tree or query",
             _ => "Stopped · the game is held before the node acts",
         }
     }
@@ -116,7 +117,10 @@ impl Studio {
                 let marked = |_: &TreeState, at| u32::try_from(at) == Ok(state);
                 return self.stops_at(document, symbol, marked);
             }
-            Target::Declaration { .. } | Target::Beat { .. } | Target::Graph { .. } => {
+            Target::Declaration { .. }
+            | Target::Beat { .. }
+            | Target::Part { .. }
+            | Target::Graph { .. } => {
                 return false;
             }
         };

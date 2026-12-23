@@ -2,7 +2,9 @@
 
 use super::written;
 use dialogue_core::run::Cx;
-use dialogue_core::{DialogueId, Input, Library, Prompt, Script, Segment, SpeakerId, StateId, Step};
+use dialogue_core::{
+    DialogueId, Input, Library, Prompt, Script, Segment, SpeakerId, StateId, Step,
+};
 
 pub(super) const GOSSIP: DialogueId = DialogueId(1);
 pub(super) const GOSSIP_STATES: usize = 2;
@@ -44,7 +46,7 @@ impl Library for Both {
         if id == GOSSIP {
             Some(&Gossip)
         } else {
-            (&written::Dialogues).script(id)
+            written::Dialogues.script(id)
         }
     }
 }

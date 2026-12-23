@@ -1,0 +1,135 @@
+//! What a saved record of a tree depends on.
+
+use super::query;
+use crate::fnv::Fnv;
+use std::collections::BTreeMap;
+use visual::graph::SymbolId;
+use visual::semantic::{
+    Query, RulePriority, StateTree, TagAsk, TreePick, TreeRule, TreeState, TreeTask, TreeWhen,
+};
+
+/// The tags a state asks for; one asked for all of them hashes as it did when
+/// that was all there was.
+fn hash_tags(hash: &mut Fnv, state: &TreeState) {
+    match state.requires.as_slice() {
+        [] if state.matching == TagAsk::All => hash.field(b""),
+        [one] if state.matching == TagAsk::All => hash.field(one.as_bytes()),
+        tags => {
+            hash.field(b"tags");
+            hash.field(state.matching.word().as_bytes());
+            hash.number(tags.len() as u128);
+            tags.iter().for_each(|tag| hash.field(tag.as_bytes()));
+        }
+    }
+}
+
+/// What a saved record depends on: where each state is, what it holds and how
+/// its rules go. Names of states are not part of it.
+pub(super) fn hash(
+    tree: &StateTree,
+    identities: &[(u32, Vec<u32>)],
+    named: &BTreeMap<SymbolId, (&str, &Query)>,
+) -> u64 {
+    let mut hash = Fnv::new();
+    // A record names parts by place: identities that say more than the places
+    // make another part of the same shape in one of them a different tree.
+    for (first, held) in identities {
+        hash.field(b"ids");
+        hash.number(u128::from(*first));
+        held.iter().for_each(|id| hash.number(u128::from(*id)));
+    }
+    for variable in &tree.variables {
+        hash.field(variable.start.word().as_bytes());
+        hash.field(variable.start.shown().as_bytes());
+    }
+    for state in &tree.states {
+        hash.number(state.parent.map_or(u128::MAX, u128::from));
+        hash_tags(&mut hash, state);
+        hash.field(state.asks.word().as_bytes());
+        let (key, value) = state.asks.pair();
+        hash.number(u128::from(key));
+        hash.number(u128::from(value));
+        if state.pick != TreePick::Ordered {
+            hash.field(state.pick.word().as_bytes());
+        }
+        hash.number(u128::from(state.weight.0));
+        hash.field(state.score.word().as_bytes());
+        hash.number(u128::from(state.score.reads()));
+        if let Some(need) = state.needs {
+            hash.field(b"needs");
+            hash.number(u128::from(need.variable));
+            hash.number(u128::from(need.at_least.get().to_bits()));
+        }
+        for tag in &state.tags {
+            hash.field(tag.as_bytes());
+        }
+        for task in &state.tasks {
+            match task {
+                TreeTask::Wait(seconds) => hash.number(u128::from(seconds.get().to_bits())),
+                TreeTask::Game(name) => hash.field(name.as_bytes()),
+                TreeTask::Do(act) => {
+                    hash.field(act.word().as_bytes());
+                    let handed = act.handed().into_iter();
+                    let handed = handed.flat_map(|(give, units)| [give, units]);
+                    for number in [act.key(), act.amount()].into_iter().chain(handed) {
+                        hash.number(u128::from(number));
+                    }
+                }
+                TreeTask::Talk(id) => {
+                    hash.field(b"talk");
+                    hash.number(id.map_or(0, |id| u128::from(id.number())));
+                }
+                TreeTask::Query(id, into) => {
+                    hash.field(b"query");
+                    let held = id.and_then(|id| named.get(&id));
+                    hash.number(held.map_or(0, |(_, held)| u128::from(query::hash(held))));
+                    hash.number(into.map_or(u128::MAX, u128::from));
+                }
+                TreeTask::Aim {
+                    ability,
+                    event,
+                    target,
+                } => {
+                    hash.field(b"aim");
+                    hash.number(u128::from(*ability));
+                    hash.number(u128::from(*event));
+                    hash.number(u128::from(*target));
+                }
+                TreeTask::Write {
+                    variable,
+                    add,
+                    value,
+                } => {
+                    hash.field(b"write");
+                    hash.number(u128::from(*variable));
+                    hash.number(u128::from(*add));
+                    hash.number(u128::from(value.get().to_bits()));
+                }
+            }
+        }
+        for TreeRule {
+            id: _,
+            when,
+            to,
+            priority,
+            reselect,
+        } in &state.rules
+        {
+            hash.field(when.word().as_bytes());
+            match when {
+                TreeWhen::After(seconds) => hash.number(u128::from(seconds.get().to_bits())),
+                TreeWhen::Event(name) => hash.field(name.as_bytes()),
+                TreeWhen::Tick | TreeWhen::Succeeded | TreeWhen::Failed | TreeWhen::Now => {}
+            }
+            hash.number(u128::from(*to));
+            hash.number(match priority {
+                RulePriority::Critical => 0,
+                RulePriority::High => 1,
+                RulePriority::Normal => 2,
+            });
+            hash.number(u128::from(*reselect));
+        }
+        hash.feed(&[0xff]);
+    }
+    hash.finish()
+}

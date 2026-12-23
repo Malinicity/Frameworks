@@ -190,11 +190,12 @@ In `crates/gas_godot/src/targeting/service.rs` the public helpers return `Target
 
 - **Scoring and order.** The generated query runs the tests of each block between two projections by cost (arithmetic, overlap, ray, path), a filter before a score of the same cost. The query panel shows that order, and the query hash covers it.
 - **Projection.** A 3D point projects onto the navigation map within 10 cm to the side and 10.24 m up or down, the values of Unreal `FEnvTraceData` at the canon pin; a flat world uses a 10 unit side margin. Room is asked for just above the ground. A path counts only when it ends at the goal.
-- **Results.** A task succeeds when the answer holds at least one place. The runner keeps the ranked places and `query_points(name)` reads them. There is no typed output binding yet: a consumer takes the first place for a single destination. An unread or canceled request is released when its state is left.
+- **Results.** A task succeeds when the answer holds at least one place. The runner keeps the ranked places and `query_points(name)` reads them; a task can also leave the first place in a tree variable. An unread or canceled request is released when its state is left.
 - **Clock and order.** A tree that runs a query is driven by the physics clock. The first runner to advance in a physics frame spends the budget once; each runner then collects its own answers before its tick, in scene order. A request made during a tick is first worked on in the next frame.
 - **Determinism.** A service with no request held starts its next round at the first slot, so an idle pause leaves no trace in what follows.
-- **Saving.** `save_state` refuses while a query is at work.
-- **Work profile.** 32 requests, 128 units a step and the fixture costs of §6.3. These are not production values: they wait for measurement.
+- **Saving.** `save_state` refuses while a query is at work, asked by a task or by hand, while it acts, and while an event or a task answer waits to be taken. `record_refusal` tells busy, incompatible and refused apart. A record is taken only by the same tree, mixer and query budget.
+- **Seeds and clock.** Draws start from `seed`; 0 takes it from where the node stands in the scene, and a restored record keeps its own. A runner advances once a frame of its clock.
+- **Work profile.** 32 requests, 1000 units a step, one unit a microsecond of measured p95: point 1, overlap 3, ray 3, projection 16, target lookup 12, path 167. Measured by `what_the_probe_calls_cost`; raw samples in `artifacts/retest/states/probes/`. The fixture costs of §6.3 stay test inputs.
 - **Debug view.** `StateTreeRunner.show_queries` labels every candidate where it was judged, with its score or the test that dropped it, and marks the kept ones. It exists in a debug build only and replaces the disposable preview scene of §7.1.
 
 ## 7. Authoring, compilation and Godot

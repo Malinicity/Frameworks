@@ -1,7 +1,7 @@
 //! What each call the game is stopped inside of holds, as the debugger read
 //! it from the frames: the values of pins and of local variables.
 
-use super::super::build::Target;
+use super::super::build::{Target, part_named};
 use super::super::declare::full_name;
 use super::super::{Message, Studio};
 use crate::graph::Bubble;
@@ -238,8 +238,18 @@ impl Studio {
         self.open_authoring(document)?.name(graph)
     }
 
-    /// The tree and the state `target` leads to, in an open document.
+    /// The tree and the state `target` leads to, or the part of a tree or of a
+    /// query, in an open document.
     pub(in crate::studio) fn state_title(&self, target: Target) -> Option<String> {
+        if let Target::Part {
+            document,
+            symbol,
+            part,
+        } = target
+        {
+            let authoring = self.open_authoring(document)?;
+            return part_named(authoring, symbol, part).map(|(_, said)| said);
+        }
         let Target::State {
             document,
             symbol,

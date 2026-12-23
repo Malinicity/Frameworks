@@ -4,21 +4,26 @@
 use crate::fail;
 use crate::runner::StateTreeRunner;
 use godot::prelude::*;
-use states_core::{EventId, Finished, MAX_TASKS, Report, StateId, TreeCode};
+use states_core::{EventId, Finished, MAX_TASKS, PostError, Report, StateId, TreeCode};
 
 impl StateTreeRunner {
     /// Give the tree what arrived while it was lent out.
     fn hand_over(&mut self) {
+        let mut late = Vec::new();
         if let Some(run) = self.run.as_mut() {
             for event in self.posted.drain(..) {
-                if run.post(event).is_err() {
-                    fail("STATES: the event queue is full.");
+                match run.post(event) {
+                    Ok(()) => {}
+                    // The tree ended meanwhile: nothing will examine it.
+                    Err(PostError::Stopped(event)) => late.push(event),
+                    Err(PostError::Full(_)) => fail("STATES: the event queue is full."),
                 }
             }
             for (task, succeeded) in self.answered.drain(..) {
                 run.memory_mut().complete(task, succeeded);
             }
         }
+        self.say_cancelled(late);
         if std::mem::take(&mut self.stopping) {
             self.stop();
         }
@@ -65,7 +70,7 @@ impl StateTreeRunner {
         self.hand_over();
     }
 
-    /// Say how what the tree did itself went.
+    /// Say how the tasks that ended went.
     pub(crate) fn say_ended(&mut self) {
         let mut ended = std::mem::take(&mut self.ended);
         for (state, ok) in ended.drain(..) {
@@ -88,9 +93,21 @@ impl StateTreeRunner {
                 self.signals().event_unhandled().emit(&GString::from(*name));
             }
         }
-        if let Some(finished) = report.finished {
-            let succeeded = finished == Finished::Succeeded;
-            self.signals().finished().emit(succeeded);
+        let Some(finished) = report.finished else {
+            return;
+        };
+        // Taken before any listener may start another run.
+        let left = self.run.as_mut().map(|run| run.cancel_events());
+        if let Some(why) = report.kept {
+            self.say_release_refused(why);
         }
+        self.say_cancelled(left.into_iter().flatten());
+        if let Finished::Failed(cause) = finished {
+            let state = self.name_of(Some(cause.state));
+            let task = i64::from(cause.task);
+            self.signals().failed().emit(&state, task);
+        }
+        let succeeded = finished == Finished::Succeeded;
+        self.signals().finished().emit(succeeded);
     }
 }

@@ -649,3 +649,34 @@ fn what_points_at_a_removed_part_says_so_instead_of_vanishing() -> Outcome {
     assert_eq!(decode(&text).map_err(|_| "no decode")?, data);
     Ok(())
 }
+
+#[test]
+fn rules_and_tasks_move_with_their_identities_and_marks() -> Outcome {
+    let mut held = state("Root", None);
+    for kind in ["game", "wait", "talk"] {
+        held.add_task(kind);
+    }
+    held.task_ids = vec![1, 2, 3];
+    held.toggle_optional(0);
+    held.rules = vec![rule(TreeWhen::Tick, 0), rule(TreeWhen::Succeeded, 0)];
+    let kinds = held.tasks.clone();
+
+    assert!(held.shift_task(0, false));
+    assert_eq!(held.task_ids, [2, 1, 3]);
+    assert_eq!(held.tasks.get(1), kinds.first());
+    let marked: Vec<usize> = (0..3).filter(|at| held.is_optional(*at)).collect();
+    assert_eq!(marked, [1]);
+    assert!(held.shift_task(1, false));
+    assert!(held.is_optional(2) && !held.is_optional(1));
+    assert!(held.shift_rule(1, true));
+    let order: Vec<&TreeWhen> = held.rules.iter().map(|rule| &rule.when).collect();
+    assert_eq!(order, [&TreeWhen::Succeeded, &TreeWhen::Tick]);
+
+    // Nothing is past either end, and what is not there does not move.
+    let before = held.clone();
+    assert!(!held.shift_task(0, true) && !held.shift_task(2, false));
+    assert!(!held.shift_rule(0, true) && !held.shift_rule(1, false));
+    assert!(!held.shift_task(9, true) && !held.shift_rule(9, true));
+    assert_eq!(held, before);
+    Ok(())
+}

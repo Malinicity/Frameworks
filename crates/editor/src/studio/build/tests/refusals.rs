@@ -332,3 +332,62 @@ fn a_state_the_build_refuses_leads_to_its_own_tree_and_state() -> Outcome {
     assert_eq!(studio.status, "That state is gone");
     Ok(())
 }
+
+#[test]
+fn what_rustc_says_of_a_line_of_a_rule_names_the_rule_and_leads_to_it() -> Outcome {
+    let mut studio = studio()?;
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::StateTree))));
+    let tree = studio.declarations.selected().ok_or("no tree")?;
+    for message in [TreeMsg::AddState, TreeMsg::AddRule] {
+        drop(studio.update(Message::Content(contents::Msg::Tree(message))));
+    }
+    let held = studio.workspace.document().ok_or("no document")?;
+    let authoring = held.authoring();
+    let input = compiler::Input::capture(authoring, |_| None);
+    let input = input.map_err(|_| "it was not captured")?;
+    let generated = compiler::compile(&input).map_err(|_| "it did not compile")?;
+    let data = authoring.snapshot().map_err(|_| "it did not save")?;
+    let parts = [part(None, "game".into(), &data).map_err(|_| "it was not read")?];
+    let found = generated.files.iter().find_map(|file| {
+        let start = file.text.find("if select.event()")?;
+        let line = file.text.get(..start)?.matches('\n').count() + 1;
+        Some((file.path.clone(), start, line))
+    });
+    let (file, start, line) = found.ok_or("no rule was written")?;
+    let start = u32::try_from(start).map_err(|_| "too far")?;
+    let said = builder::Diagnostic {
+        level: builder::Level::Error,
+        code: None,
+        message: "broken".into(),
+        rendered: "error: broken".into(),
+        file: Some(file),
+        place: Some(builder::Place {
+            start,
+            end: start + 2,
+            line: u32::try_from(line).map_err(|_| "too far")?,
+        }),
+        secondary: Vec::new(),
+        children: Vec::new(),
+    };
+    let mut lines = crate::studio::build::diagnostics::failure(&generated, &[said], "");
+    placed(&parts, &mut lines);
+    let line = lines.first().ok_or("nothing was said")?;
+    assert!(
+        line.text.ends_with(" · StateTree · State · rule 1"),
+        "{}",
+        line.text
+    );
+    edit_away(&mut studio);
+    let target = line.target.ok_or("the line leads nowhere")?;
+    drop(studio.update(Message::Build(Msg::Goto(target))));
+    assert_eq!(studio.declarations.selected(), Some(tree));
+    assert_eq!(studio.contents.tree.open, 1);
+    Ok(())
+}
+
+/// Look at the root and at the output, so that going somewhere shows.
+fn edit_away(studio: &mut Studio) {
+    let open = contents::Msg::Tree(TreeMsg::Open(0));
+    drop(studio.update(Message::Content(open)));
+    drop(studio.update(Message::Dock(DockTab::Output)));
+}

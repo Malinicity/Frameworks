@@ -52,7 +52,7 @@ pub use emit::{
 pub use fnv::Fnv;
 pub use identity::{CATALOG, SCHEMA, VERSION};
 pub use input::Input;
-pub use origin::{Map, Origin, ReceiverRole, Site, SiteId, Span, Use};
+pub use origin::{Map, Origin, Part, PartKind, ReceiverRole, Site, SiteId, Span, Use};
 pub use readable::{Label, Readable, Scalar, Value};
 pub use written::content;
 /// The name, in the symbols of a Debug build of the game, of the table that

@@ -54,6 +54,7 @@ impl<T: Tree, S: Scope<T>> Instance<T, S> {
     /// Leave every level and give up what they hold, or say why some of it is
     /// still held.
     pub(super) fn leave(&mut self, world: &mut T::World<'_>) -> Option<ScopeError> {
+        self.closed = 0;
         let released = self.scope.exchange(&self.tree, 0, &[], world);
         self.retire(0, world);
         match released {
@@ -85,6 +86,7 @@ impl<T: Tree, S: Scope<T>> Instance<T, S> {
         for (state, (elapsed, fresh)) in active.iter().zip(levels) {
             let end = first + self.tree.tasks(*state);
             let tasks = self.tasks.get_mut(first..end).ok_or(TickError::Tasks)?;
+            let running = running_of(tasks);
             let mut level = Level {
                 tasks,
                 failed: &mut failed,
@@ -93,6 +95,7 @@ impl<T: Tree, S: Scope<T>> Instance<T, S> {
                 elapsed: *elapsed,
             };
             self.tree.tick(*state, &mut level, &mut self.memory, world);
+            self.closed |= (running & !running_of(level.tasks)) << first;
             first = end;
         }
         self.fresh = [false; MAX_DEPTH];
@@ -118,4 +121,13 @@ impl<T: Tree, S: Scope<T>> Instance<T, S> {
         }
         Ok(())
     }
+}
+
+/// The slots of a level that have not ended, one bit each.
+fn running_of<F>(tasks: &[Task<F>]) -> u32 {
+    let slots = tasks.iter().take(MAX_TASKS).enumerate();
+    slots.fold(0, |held, (slot, task)| {
+        let running = matches!(task.status, Status::Running);
+        held | u32::from(running) << slot
+    })
 }

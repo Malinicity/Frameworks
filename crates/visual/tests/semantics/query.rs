@@ -3,8 +3,8 @@
 
 use super::support::{Fixture, Made, Outcome};
 use visual::authoring::Refactor;
-use visual::graph::SymbolId;
 use visual::document::{decode, encode};
+use visual::graph::SymbolId;
 use visual::semantic::{
     ContentError, Held, Measure, Query, QueryField, QueryGenerator, QueryPick, QueryTest,
     StateTree, TestPart, TreeTask,

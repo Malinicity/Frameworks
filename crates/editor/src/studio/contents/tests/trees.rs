@@ -404,3 +404,42 @@ fn an_actor_variable_is_aimed_at_from_the_panel() -> Result<(), GraphError> {
     assert_eq!(kinds.map(|held| held.start), Some(TreeValue::Actor));
     Ok(())
 }
+
+#[test]
+fn rules_and_tasks_move_in_the_panel_in_one_step_each() -> Result<(), GraphError> {
+    use super::super::TreeMsg;
+    use visual::semantic::{TreeField, TreeWhen};
+    let mut studio = Studio::new()?;
+    studio.workspace.create()?;
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::StateTree))));
+    tree(&mut studio, TreeMsg::AddRule);
+    tree(&mut studio, TreeMsg::AddRule);
+    tree(&mut studio, TreeMsg::When(1, "succeeded"));
+    tree(&mut studio, TreeMsg::AddTask("game"));
+    tree(&mut studio, TreeMsg::AddTask("wait"));
+    tree(&mut studio, TreeMsg::Optional(0));
+    let before = state(&studio, 0)?.clone();
+
+    set(&mut studio, TreeField::Task(0), "Walk");
+    // Text typed about a place does not follow to what takes it.
+    let part = TreeField::Task(0);
+    tree(&mut studio, TreeMsg::Type(part, String::from("Run")));
+    let walked = state(&studio, 0)?.clone();
+    tree(&mut studio, TreeMsg::ShiftTask(0, false));
+    assert_eq!(studio.contents.tree.typed, None);
+    let moved = state(&studio, 0)?;
+    assert_eq!(moved.tasks.first(), walked.tasks.get(1));
+    assert_eq!(moved.task_ids.first(), walked.task_ids.get(1));
+    assert!(moved.is_optional(1) && !moved.is_optional(0));
+    drop(studio.update(Message::Undo));
+    assert_eq!(state(&studio, 0)?, &walked);
+
+    tree(&mut studio, TreeMsg::ShiftRule(1, true));
+    let moved = state(&studio, 0)?;
+    let first = moved.rules.first().ok_or(GraphError::Unresolved)?;
+    assert_eq!(first.when, TreeWhen::Succeeded);
+    assert_eq!(Some(first.id), before.rules.get(1).map(|rule| rule.id));
+    drop(studio.update(Message::Undo));
+    assert_eq!(state(&studio, 0)?, &walked);
+    Ok(())
+}

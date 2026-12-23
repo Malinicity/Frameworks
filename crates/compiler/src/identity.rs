@@ -4,7 +4,7 @@
 
 use crate::emit::Generated;
 use crate::fnv::Fnv;
-use crate::origin::Origin;
+use crate::origin::{Origin, PartKind};
 use visual::graph::Pin;
 
 /// The version of the compiler.
@@ -58,6 +58,23 @@ fn origin(hash: &mut Fnv, held: &Origin) {
             hash.feed(&[3]);
             hash.number(*document);
             hash.blob(why.as_bytes());
+        }
+        Origin::Part {
+            document,
+            symbol,
+            part,
+        } => {
+            hash.feed(&[5]);
+            hash.number(*document);
+            hash.number(u128::from(symbol.number()));
+            hash.feed(&[match part.kind {
+                PartKind::Rule => 0,
+                PartKind::Task => 1,
+                PartKind::Test => 2,
+            }]);
+            hash.number(u128::from(part.id));
+            hash.number(u128::from(part.state));
+            hash.number(u128::from(part.at));
         }
         Origin::State {
             document,

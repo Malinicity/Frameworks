@@ -58,6 +58,7 @@ impl Studio {
                     let label = match (target, one) {
                         (Target::State { .. }, true) => "Show the state",
                         (Target::State { .. }, false) => "Show state",
+                        (Target::Part { .. }, _) => "Show the part",
                         (_, true) => "Show the node",
                         (_, false) => "Show node",
                     };
