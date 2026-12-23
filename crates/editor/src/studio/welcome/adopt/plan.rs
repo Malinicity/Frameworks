@@ -3,7 +3,6 @@
 //! what was shown. Nothing is written.
 
 use crate::storage::manifest;
-use crate::studio::welcome::document::{self, Class};
 use builder::{AdoptionReport, DeclaredVersion, IGNORED, Problem, ScriptLink, ScriptUse};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -60,6 +59,14 @@ impl Row {
             detail,
             mark,
         }
+    }
+
+    /// Where it was found and its detail, as the review lists it.
+    pub fn caption(&self) -> String {
+        if self.detail.is_empty() {
+            return String::from(self.section);
+        }
+        [self.section, " · ", &self.detail].concat()
     }
 
     /// What becomes of it with `options`.
@@ -129,14 +136,7 @@ impl Plan {
             let offered = classes.iter().map(|made| catalog.offer_class(&made.base));
             offered.flatten().collect()
         });
-        let refused = match catalog {
-            _ if classes.len() > MOST_CLASSES => Some(TOO_MANY),
-            Some(catalog) if !classes.is_empty() => {
-                let wanted: Vec<Class<'_>> = classes.iter().map(Made::class).collect();
-                document::build(catalog, &wanted).err()
-            }
-            _ => None,
-        };
+        let refused = classes::refusal(&classes, catalog);
         let mut rows = inventory(&read);
         for held in read.autoloads() {
             let singleton = if held.singleton { " (singleton)" } else { "" };
@@ -435,4 +435,4 @@ fn linked(found: &ScriptUse) -> &str {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

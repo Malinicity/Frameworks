@@ -264,16 +264,18 @@ impl Studio {
             let title = text(&found.title)
                 .size(12)
                 .wrapping(text::Wrapping::WordOrGlyph);
-            let detail = [found.section, " · ", &found.detail].concat();
             let status = found.status(held.options).map(|status| {
                 text(status)
                     .size(12)
                     .wrapping(text::Wrapping::WordOrGlyph)
                     .color(theme::colors().accent)
             });
-            let entry = column![title, muted(detail).wrapping(text::Wrapping::WordOrGlyph)]
-                .push(status)
-                .spacing(2);
+            let entry = column![
+                title,
+                muted(found.caption()).wrapping(text::Wrapping::WordOrGlyph)
+            ]
+            .push(status)
+            .spacing(2);
             body = body.push(entry);
         }
         body

@@ -117,7 +117,11 @@ pub(super) fn markdown(plan: &Plan, options: Options) -> Vec<u8> {
             section = row.section;
             line(&mut out, &["\n## ", section, "\n"]);
         }
-        let mut item = ["- ", &escaped(&row.title), " — ", &escaped(&row.detail)].concat();
+        let mut item = ["- ", &escaped(&row.title)].concat();
+        if !row.detail.is_empty() {
+            item.push_str(" — ");
+            item.push_str(&escaped(&row.detail));
+        }
         if let Some(status) = row.status(options) {
             item.push_str(" — ");
             item.push_str(&escaped(status));

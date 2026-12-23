@@ -1,9 +1,9 @@
 //! Which classes the scripts of scene nodes stand for. Only the type a node
 //! declares and the file it names are evidence: no script is ever read.
 
-use super::{Mark, Row, linked};
+use super::{MOST_CLASSES, Mark, Row, TOO_MANY, linked};
 use crate::studio::build::project::{LONGEST, class_name};
-use crate::studio::welcome::document::Class;
+use crate::studio::welcome::document::{self, Class};
 use builder::{Autoload, ScriptLink, ScriptUse};
 use std::path::Path;
 use visual::catalog::Catalog;
@@ -166,6 +166,18 @@ pub fn group<'a>(
         }
     }
     (made, verdicts)
+}
+
+/// Why the skeletons of `classes` cannot go into one document.
+pub(super) fn refusal(classes: &[Made], catalog: Option<&Catalog>) -> Option<&'static str> {
+    match catalog {
+        _ if classes.len() > MOST_CLASSES => Some(TOO_MANY),
+        Some(catalog) if !classes.is_empty() => {
+            let wanted: Vec<Class<'_>> = classes.iter().map(Made::class).collect();
+            document::build(catalog, &wanted).err()
+        }
+        _ => None,
+    }
 }
 
 fn manual(why: &str) -> Mark {

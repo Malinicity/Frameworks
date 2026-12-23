@@ -5,7 +5,7 @@
 
 use super::{check, written};
 use crate::drive::{junk, refusal};
-use crate::seeded;
+use crate::{replaced, seeded};
 use gas_core::library::Library;
 use gas_core::world::World;
 use godot::classes::{Engine, Label3D, Node};
@@ -225,7 +225,9 @@ impl Look {
         let settled = runner.bind().query_answer(name.into()) != "looking";
         let settled = check("no_query_is_left_waiting", settled);
         if self.mode == "asked" {
-            return asked(&mut runner, &answered) && self.held && settled;
+            let held = asked(&mut runner, &answered) && self.held && settled;
+            // Every request of the runner is gone by now.
+            return replaced::full_service(root) && held;
         }
         let mut held = match self.mode.as_str() {
             "flat" => surrounded(&runner),

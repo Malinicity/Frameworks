@@ -5356,3 +5356,42 @@ The same run without a node in group `targets` refused with "the runner could no
 - A refused query now says which and why: unknown name, no 2D or 3D node on the runner or above it, no node in the target group, or the service is full. Seen on the PC: `query "Flank": no node is in its target group "targets"`. `PASS`.
 
 `release_refused` of a gone run and the full-service message have no test. Unchanged: after a refused restore outside a tick, what arrived during it waits for the next tick. The editor carries its own copy of the cores, so a change under `crates/` reaches a game only after the editor is rebuilt.
+
+### Gate, package and packaged launch (2026-12-23)
+
+Run on the content committed as `3695c26` (`state_core 7`); the owner committed while the gate was running and the tree stayed clean. Raw log: `artifacts/retest/states/gate-package-2026-12-23.log`.
+
+| Case | Result |
+|---|---|
+| `cargo xtask export --templates target/templates` | `PASS`: every stage, `FRAMEWORKS_EXPORT_PASS`, 2333 tests passed, 0 failed, 20 ignored. Its GUI stage is `NOT_RUN`. |
+| `cargo xtask package` | `PASS`. It verifies nothing by itself. |
+| Packaged editor, copied outside the repository, on a copy of the lever project | `PASS`: checksums match, trust, build, run, `Pull` turns `Off` into `On`, stop. No path into the repository in the generated manifests. |
+
+The game ran on Godot's OpenGL Compatibility backend with the NVIDIA RTX 4080 SUPER, not on Vulkan; nothing was measured.
+
+### Welcome Hub offline and import review, States notices (2026-12-23, `3695c26` with local test changes)
+
+PC cases use the packaged editor above on disposable folders.
+
+| Case | Result |
+|---|---|
+| Offline after setup (canon §13): proxies pointing at a closed port, new state folder; Check environment, prepare the catalog, New Project 2D, Run, Stop | `PASS`: all `Ready`, verification build included, and the game ran (Vulkan Forward+, RTX 4080 SUPER). 318 `netstat -ano` samples, one a second, show no socket of `editor.exe` or Godot. Builds run `--locked --offline`; `Cargo.lock` has no `reqwest`, `ureq`, `hyper` or `curl`. A physically disconnected network: `NOT_RUN`. |
+| Import review of a project whose scene names a script that is not there, then Cancel | `PASS`: skeletons disabled with the reason, the use listed as manual because the file is not in the project, both files unchanged and none added. |
+| Skeletons written by adopting a project with scripts | `NOT_RUN` in the GUI: it needs a script file on disk and the Rust-only rule forbids creating one. In Rust, the gate covers which uses become classes (`studio/welcome/adopt/plan/tests.rs`) and the document holding them (`studio/welcome/document/tests.rs`); New Project's `MainController` comes from that builder and ran today. No test adopts a project and writes a document with classes. |
+| Query refused by a full service | `PASS`: the 33rd request is refused with its message and accepted once one is cancelled; engine test 10 passed, 1 ignored; fmt and lint pass. `states_godot/src` is unchanged, so the gate above stands for the product code. |
+| `release_refused` | `NOT_RUN`: nothing asked from Godot makes GAS refuse a release (read from the code). The core refusal is tested (`states_core/tests/scope.rs`). |
+
+The "residual E01/E02 cases" are two sub-cases of the walked tables: cancelling an export during Godot's packaging and cancelling a tool Preview while it runs, neither tried in the GUI. Native allocations of the four probes stay unmeasured.
+
+### Adoption skeletons on real projects, and script files removed from a test (2026-12-23, `3695c26` with local changes)
+
+| Case | Result |
+|---|---|
+| Import review of the SpriteKiln Godot example (third party, 5 scripts), then Cancel | `PASS`: skeletons enabled, `Will create Player (CharacterBody2D)` and `Shared class KilnSprite2d (AnimatedSprite2D)`; its 22 files unchanged by SHA-256. |
+| Import review of Material Maker (third party, 189 scenes, 410 scripts), then Cancel | `PASS`: the inventory pages, skeletons enabled; its 2948 files unchanged by SHA-256. |
+| First document of a plan holding classes | `PASS`: `the_first_document_declares_the_classes_of_the_plan_only_when_asked`; it fails with the branch inverted. |
+| Adopt and Open in Safe Mode on the SpriteKiln example, with the owner's permission | `PASS`: opened in Safe Mode with the classes `KilnSprite2d` and `Player`; the document compiled to 25 Rust files (nothing was built or run); wrote `godot.fwks`, `graphs/adopted.fwdoc` and `FRAMEWORKS_MIGRATION.md`; the 22 original files unchanged by SHA-256. The three files and `graphs/` were then deleted: the folder is back to its 27 entries. |
+
+The class limit test added in `welcome hub 2` wrote empty `.gd` files to a temporary folder, against the Rust-only rule. It now builds the uses in Rust with the same assertions; the refusal moved, unchanged, from `Plan::inspect` to `classes::refusal`. It no longer reads 512 scripts from a scene. Checks: editor tests 800 passed, 2 ignored; `cargo xtask check` `PASS`. The export gate was not run again after this editor-only refactor.
+
+The written report of that adoption showed a doubled separator (`kiln_builder.gd —  — Manual migration`) for findings with no detail, and the review list a trailing `Findings ·`. Both are fixed in `report.rs` and `Row::caption`, test first. Tried in the application on a disposable project with an enabled plugin and no scripts: the review list shows `Findings` and the written report has no doubled separator (`PASS`). Editor tests: 801 passed, 2 ignored; `cargo xtask check` `PASS`. The export gate was not run again.

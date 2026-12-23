@@ -124,3 +124,37 @@ pub(crate) fn refused_queries(root: &Gd<Node>) -> bool {
         began && refused,
     )
 }
+
+/// The requests the query service holds at once: the slots of its work profile.
+const SLOTS: usize = 32;
+
+/// A request beyond the slots of the service is refused until one is given up.
+/// Asked of a 3D world, with no physics frame between the requests.
+pub(crate) fn full_service(root: &Gd<Node>) -> bool {
+    let mut hero = root.get_node_as::<Node>("Hero");
+    let mut askers = Vec::new();
+    let mut started = true;
+    for _ in 0..=SLOTS {
+        let mut asker = StateTreeRunner::new_alloc();
+        asker.set("tree_name", &"Guard".to_variant());
+        asker.set("auto_start", &false.to_variant());
+        asker.set("auto_tick", &false.to_variant());
+        hero.add_child(&asker);
+        started &= asker.bind_mut().start();
+        askers.push(asker);
+    }
+    let ask = |asker: &mut Gd<StateTreeRunner>| asker.bind_mut().request_query("Flank".into());
+    let (mut refused, mut again) = (false, false);
+    if let Some((last, others)) = askers.split_last_mut() {
+        let filled = others.iter_mut().map(ask).filter(|asked| *asked).count();
+        refused = started && filled == SLOTS && !ask(last);
+        let given_up = others.first_mut();
+        let dropped = given_up.is_some_and(|first| first.bind_mut().cancel_query("Flank".into()));
+        again = dropped && ask(last);
+    }
+    for asker in askers {
+        asker.free();
+    }
+    let held = check("a_request_beyond_the_services_slots_is_refused", refused);
+    check("a_slot_given_up_is_asked_for_again", again) && held
+}

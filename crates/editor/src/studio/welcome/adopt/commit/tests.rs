@@ -1,17 +1,59 @@
 //! A publication that is cut, or that another writer gets into.
 
+use super::super::plan::tests::with_classes;
 use super::super::tests::{Desk, tree};
 use super::*;
 use crate::storage::{Disk, Held, StoreError, resolve as real};
 use crate::studio::files::{Control, Dialog, FileCommand};
 use crate::studio::trust::Consent;
+use crate::studio::welcome::document::tests::{ENGINE, catalog as engine};
 use crate::studio::welcome::{Msg as HubMsg, Screen, Step};
 use crate::studio::{Message, files::Action};
 use std::error::Error;
 use std::fs;
 use std::io;
+use visual::authoring::Authoring;
+use visual::document::decode;
 
 type Test = Result<(), Box<dyn Error>>;
+
+/// The name and engine base of every class a written document declares.
+fn declared(bytes: &[u8]) -> Result<Vec<(String, String)>, Box<dyn Error>> {
+    let data = decode(std::str::from_utf8(bytes)?).map_err(|_| "not decoded")?;
+    let read = Authoring::restore(&data).map_err(|_| "not restored")?;
+    let symbols = read.symbols();
+    let mut found = Vec::new();
+    for class in &symbols.classes {
+        let base = class.base.and_then(|base| symbols.native(base));
+        let base = base.ok_or("a class without an engine base")?;
+        found.push((class.name.to_string(), base.name.to_string()));
+    }
+    found.sort();
+    Ok(found)
+}
+
+#[test]
+fn the_first_document_declares_the_classes_of_the_plan_only_when_asked() -> Test {
+    let catalog = engine(ENGINE)?;
+    let plan = with_classes(&catalog)?;
+    let asked = plan.initial();
+    assert!(asked.workspace && asked.skeletons);
+
+    let wanted = [("Door", "Node3D"), ("Hero", "Node2D")];
+    let wanted = wanted.map(|(name, base)| (name.to_owned(), base.to_owned()));
+    let written = first_document(&plan, asked, Some(&catalog))?;
+    assert_eq!(declared(&written)?, wanted);
+
+    let without = Options {
+        skeletons: false,
+        ..asked
+    };
+    let written = first_document(&plan, without, Some(&catalog))?;
+    assert!(declared(&written)?.is_empty());
+    let written = first_document(&plan, asked, None)?;
+    assert!(declared(&written)?.is_empty());
+    Ok(())
+}
 
 /// The disk, with one name refused, taken by someone else first, or never
 /// read back.

@@ -205,8 +205,12 @@ mod with_engine {
         ];
         // Asking twice at once is refused too.
         let said = run("states_asked_project", &scene, mode, &refused)?;
-        let told = "STATES: the runner could not look for a place: query \"Flank\": no node is in its target group \"foes\".";
-        assert!(said.contains(told), "not said: {told}");
+        for told in [
+            "STATES: the runner could not look for a place: query \"Flank\": no node is in its target group \"foes\".",
+            "STATES: the runner could not look for a place: query \"Flank\": the query service takes no more requests or cannot place the asker.",
+        ] {
+            assert!(said.contains(told), "not said: {told}");
+        }
         Ok(())
     }
 
