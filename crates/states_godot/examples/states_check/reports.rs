@@ -2,11 +2,11 @@
 //! and that one frame advances it once.
 
 use crate::drive::{frame, junk, listen, refusal, tick};
-use crate::{active, check, written};
+use crate::{active, check, replaced, written};
 use godot::classes::Node;
 use godot::prelude::*;
 use states_core::{
-    Board, Compiled, Facts, Failed, Level, Move, Priority, Selection, StateId, TreeCode,
+    Board, Compiled, Duty, Facts, Failed, Level, Move, Priority, Selection, StateId, TreeCode,
 };
 use states_godot::StateTreeRunner;
 use std::cell::Cell;
@@ -65,10 +65,70 @@ impl TreeCode for Doomed {
     }
 }
 
+/// One state that asks two queries the game does not have: by the time the state
+/// is told, both tasks have ended and both answers wait to be said.
+struct Asking;
+
+impl TreeCode for Asking {
+    fn name(&self) -> &'static str {
+        "Asking"
+    }
+    fn hash(&self) -> u64 {
+        1
+    }
+    fn state_names(&self) -> &'static [&'static str] {
+        &["Asking"]
+    }
+    fn tag_names(&self) -> &'static [&'static str] {
+        &[]
+    }
+    fn event_names(&self) -> &'static [&'static str] {
+        &[]
+    }
+    fn task_names(&self) -> &'static [&'static str] {
+        &[]
+    }
+    fn held(&self, _: StateId) -> &'static [u16] {
+        &[]
+    }
+    fn path(&self, leaf: StateId) -> Option<&'static [StateId]> {
+        (leaf.0 == 0).then_some(ROOT)
+    }
+    fn start(&self, select: &mut Selection<'_, Compiled>, _: &Facts<'_>) -> Option<Move<StateId>> {
+        select.go(ROOT, 0)
+    }
+    fn transition(
+        &self,
+        _: Priority,
+        _: &mut Selection<'_, Compiled>,
+        _: &Facts<'_>,
+    ) -> Option<Move<StateId>> {
+        None
+    }
+    fn tasks(&self, _: StateId) -> usize {
+        2
+    }
+    fn duty(&self, _: StateId, task: u8) -> Option<Duty> {
+        let query = ["Nowhere", "Nothing"].get(usize::from(task))?;
+        Some(Duty::Query(query, None))
+    }
+    fn enter(&self, state: StateId, board: &mut Board) {
+        board.open_duty(state, 0);
+        board.open_duty(state, 1);
+    }
+    fn tick(&self, state: StateId, level: &mut Level<'_, Failed>, board: &mut Board) {
+        for task in [0, 1] {
+            let said = board.status(state, task);
+            level.required(usize::from(task), || said);
+        }
+    }
+}
+
 static WRITTEN: &[&dyn TreeCode] = &[
     &written::tree_guard::Tree,
     &written::tree_timer::Tree,
     &Doomed(1),
+    &Asking,
 ];
 /// The same game after the tree changed.
 static CHANGED: &[&dyn TreeCode] = &[&Doomed(2)];
@@ -83,10 +143,14 @@ pub(crate) async fn drive(root: &Gd<Node>) -> bool {
     held &= waited(root).await;
     held &= doomed(root).await;
     held &= stopped_by_a_listener(root);
-    held & restarted_by_a_listener(root).await
+    held &= silenced_by_a_listener(root);
+    held &= restarted_by_a_listener(root).await;
+    held &= replaced::given_before_a_restore(root).await;
+    held &= replaced::gone_run(root).await;
+    held & replaced::refused_queries(root)
 }
 
-fn runner(root: &Gd<Node>, name: &str) -> Gd<StateTreeRunner> {
+pub(crate) fn runner(root: &Gd<Node>, name: &str) -> Gd<StateTreeRunner> {
     root.get_node_as::<StateTreeRunner>(&["Hero/", name].concat())
 }
 
@@ -199,6 +263,64 @@ fn stopped_by_a_listener(root: &Gd<Node>) -> bool {
     );
     doomed.disconnect("state_changed", &again);
     doomed.bind_mut().stop();
+    held
+}
+
+/// Neither a task's end nor a query's answer is said once a listener has
+/// stopped or replaced the run it came from.
+fn silenced_by_a_listener(root: &Gd<Node>) -> bool {
+    let mut asking = runner(root, "Asking");
+    let ended = listen(&mut asking, "task_ended");
+    let answered = listen(&mut asking, "query_answered");
+    let said = || (ended.borrow().len(), answered.borrow().len());
+    let began = asking.bind_mut().start();
+    let mut held = check("both_are_said_when_nobody_stops", began && said() == (2, 2));
+    let saved = asking.bind().save_state();
+    held &= check("an_asking_run_is_saved", !saved.is_empty());
+    let mut inside = asking.clone();
+    let stop = Callable::from_fn("stop", move |_| inside.bind_mut().stop());
+    let mut inside = asking.clone();
+    let restore = Callable::from_fn("restore", move |_| {
+        inside.bind_mut().restore_state(saved.clone());
+    });
+    // The listener, the signal it acts from, and what was said by then.
+    for (name, signal, act, expected) in [
+        ("a_stop_says_nothing_more", "state_changed", &stop, (0, 0)),
+        (
+            "a_restore_says_nothing_of_the_run_it_replaced",
+            "state_changed",
+            &restore,
+            (0, 0),
+        ),
+        ("a_stop_at_a_task_end_is_final", "task_ended", &stop, (1, 0)),
+        (
+            "a_restore_at_a_task_end_is_final",
+            "task_ended",
+            &restore,
+            (1, 0),
+        ),
+        (
+            "a_stop_at_an_answer_is_final",
+            "query_answered",
+            &stop,
+            (2, 1),
+        ),
+        (
+            "a_restore_at_an_answer_is_final",
+            "query_answered",
+            &restore,
+            (2, 1),
+        ),
+    ] {
+        asking.bind_mut().stop();
+        ended.borrow_mut().clear();
+        answered.borrow_mut().clear();
+        asking.connect(signal, act);
+        asking.bind_mut().start();
+        asking.disconnect(signal, act);
+        held &= check(name, said() == expected);
+    }
+    asking.bind_mut().stop();
     held
 }
 

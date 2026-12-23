@@ -2,6 +2,7 @@
 //! when the answer comes, and dropped with the state.
 
 use crate::probe::Place;
+use crate::queries::Unseen;
 use crate::runner::StateTreeRunner;
 use crate::show::{self, Mark};
 use crate::{fail, queries};
@@ -61,8 +62,8 @@ impl StateTreeRunner {
     }
 
     pub(crate) fn seek(&mut self, state: StateId, task: u8, name: &'static str, into: Option<u16>) {
-        if !self.look(Some((state, task)), name, into) {
-            fail("STATES: a state could not look for a place.");
+        if let Err(why) = self.look(Some((state, task)), name, into) {
+            why.tell("a state", name);
             self.answer(state, task, false);
             self.keep(name, None, None);
             self.heard.push((name, false));
@@ -79,11 +80,11 @@ impl StateTreeRunner {
         if asked.any(|seek| seek.code.name() == name) {
             return false;
         }
-        let looking = self.look(None, name, None);
-        if !looking {
-            fail("STATES: the runner could not look for a place.");
+        let looked = self.look(None, name, None);
+        if let Err(why) = looked {
+            why.tell("the runner", name);
         }
-        looking
+        looked.is_ok()
     }
 
     pub(crate) fn drop_ask(&mut self, name: &str) -> bool {
@@ -104,31 +105,33 @@ impl StateTreeRunner {
         kept.map_or("", |held| told(held.outcome))
     }
 
-    fn look(&mut self, asker: Option<(StateId, u8)>, name: &str, into: Option<u16>) -> bool {
-        let Some(code) = queries::find(name) else {
-            return false;
-        };
-        let Some(handle) = self.admit(code, asker) else {
-            return false;
-        };
+    fn look(
+        &mut self,
+        asker: Option<(StateId, u8)>,
+        name: &str,
+        into: Option<u16>,
+    ) -> Result<(), Unseen> {
+        let code = queries::find(name).ok_or(Unseen::Unknown)?;
+        let handle = self.admit(code, asker)?;
         self.seeking.push(Seek {
             asker,
             handle,
             code,
             into,
         });
-        true
+        Ok(())
     }
 
     fn admit(
         &mut self,
         code: &'static dyn QueryCode,
         asker: Option<(StateId, u8)>,
-    ) -> Option<Handle> {
+    ) -> Result<Handle, Unseen> {
         let volume = code.space() == Space::Volume;
         let node = self.base().clone().upcast::<Node>();
+        let body = Place::body(node, volume).ok_or(Unseen::NoBody(code.space()))?;
         let place = Place {
-            actor: Place::body(node, volume)?,
+            actor: body,
             group: StringName::from(code.about()),
             volume,
         };
@@ -139,7 +142,7 @@ impl StateTreeRunner {
         let seed = request_seed(self.replay.seed, self.tree_id, task, ordinal);
         let handle = queries::request(self.number(), code, place, seed)?;
         self.replay.requests = ordinal;
-        Some(handle)
+        Ok(handle)
     }
 
     /// Spend the frame's budget and give the tree the answers that are ready.
@@ -249,6 +252,7 @@ impl StateTreeRunner {
 
     pub(crate) fn drop_seeks(&mut self) {
         self.seeking.clear();
+        self.heard.clear();
         queries::release(self.number());
     }
 
@@ -265,8 +269,13 @@ impl StateTreeRunner {
     }
 
     pub(crate) fn say_answered(&mut self) {
+        let turn = self.turn;
         let mut heard = std::mem::take(&mut self.heard);
         for (name, found) in heard.drain(..) {
+            // A listener stopped or replaced the run the rest belong to.
+            if self.turn != turn {
+                break;
+            }
             self.signals()
                 .query_answered()
                 .emit(&GString::from(name), found);

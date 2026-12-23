@@ -14,7 +14,7 @@ mod with_engine {
     const COST: &str = "STATES_CHECK_COST";
     const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"StatesCheck\"\nrun/main_scene=\"res://main.tscn\"\n";
     const EXTENSION: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = 4.8\n\n[libraries]\nwindows.x86_64 = \"res://states_check.dll\"\n";
-    const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n\n[node name=\"Hero\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Guard\"\nauto_start = false\nauto_tick = false\n\n[node name=\"Timer\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Timer\"\nauto_start = false\nauto_tick = false\n\n[node name=\"Doomed\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Doomed\"\nauto_start = false\nauto_tick = false\n";
+    const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n\n[node name=\"Hero\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Guard\"\nauto_start = false\nauto_tick = false\n\n[node name=\"Timer\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Timer\"\nauto_start = false\nauto_tick = false\n\n[node name=\"Doomed\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Doomed\"\nauto_start = false\nauto_tick = false\n\n[node name=\"Asking\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Asking\"\nauto_start = false\nauto_tick = false\n\n[node name=\"Watch\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Guard\"\nauto_start = false\nauto_tick = false\n";
     const TRADE: &str = "[gd_scene format=3]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n\n[node name=\"Hero\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\n[node name=\"Bag\" type=\"ItemBag\" parent=\"Hero\"]\n\n[node name=\"Journal\" type=\"QuestJournal\" parent=\"Hero\"]\n\n[node name=\"Dialogue\" type=\"DialogueRunner\" parent=\"Hero\"]\nbag = NodePath(\"../Bag\")\njournal = NodePath(\"../Journal\")\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Stall\"\nauto_start = false\nauto_tick = false\nbag = NodePath(\"../Bag\")\njournal = NodePath(\"../Journal\")\ndialogue = NodePath(\"../Dialogue\")\n";
     const LOOK: &str = "[gd_scene load_steps=3 format=3]\n\n[sub_resource type=\"BoxShape3D\" id=\"wall\"]\nsize = Vector3(0.2, 4, 5.5)\n\n[sub_resource type=\"NavigationMesh\" id=\"ground\"]\nvertices = PackedVector3Array(-20, 0, -20, 20, 0, -20, 20, 0, 20, -20, 0, 20)\npolygons = [PackedInt32Array(0, 1, 2, 3)]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n\n[node name=\"Ground\" type=\"NavigationRegion3D\" parent=\".\"]\nnavigation_mesh = SubResource(\"ground\")\n\n[node name=\"Wall\" type=\"StaticBody3D\" parent=\".\"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1, -3.75)\ncollision_layer = 2\n\n[node name=\"Shape\" type=\"CollisionShape3D\" parent=\"Wall\"]\nshape = SubResource(\"wall\")\n\n[node name=\"Foe\" type=\"Node3D\" parent=\".\" groups=[\"foes\"]]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, -5)\n\n[node name=\"Hero\" type=\"Node3D\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Scout\"\nauto_start = false\nshow_queries = true\n";
     /// A look that is also offered a damaged record.
@@ -114,8 +114,18 @@ mod with_engine {
             "this frame has advanced the tree",
             "the saved state was refused",
             "there is no running tree to save",
+            "a state could not look for a place",
+            "the runner could not look for a place",
         ];
-        run("states_check_project", SCENE, None, &refused)?;
+        let said = run("states_check_project", SCENE, None, &refused)?;
+        for told in [
+            "STATES: a state could not look for a place: query \"Nowhere\": no query has that name.",
+            "STATES: the runner could not look for a place: query \"Nowhere\": no query has that name.",
+            "STATES: the runner could not look for a place: query \"Flank\": no 3D node is the runner or above it.",
+            "STATES: the runner could not look for a place: query \"Surround\": no 2D node is the runner or above it.",
+        ] {
+            assert!(said.contains(told), "not said: {told}");
+        }
         Ok(())
     }
 
@@ -191,10 +201,13 @@ mod with_engine {
             "a runner looks only while its tree runs",
             "a query is still looking",
             "the saved state was refused",
+            "the runner could not look for a place",
         ];
         // Asking twice at once is refused too.
-        let said = run("states_asked_project", &scene, mode, &refused);
-        said.map(|_| ())
+        let said = run("states_asked_project", &scene, mode, &refused)?;
+        let told = "STATES: the runner could not look for a place: query \"Flank\": no node is in its target group \"foes\".";
+        assert!(said.contains(told), "not said: {told}");
+        Ok(())
     }
 
     #[test]

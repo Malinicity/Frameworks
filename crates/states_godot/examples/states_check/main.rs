@@ -6,6 +6,7 @@
 mod cost;
 mod drive;
 mod look;
+mod replaced;
 mod reports;
 mod seeded;
 mod trade;

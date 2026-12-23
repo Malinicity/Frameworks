@@ -149,6 +149,11 @@ impl Look {
             .query_answered()
             .connect(move |_, found| heard.borrow_mut().push((String::from("Hero"), found)));
         self.held &= check("the_tree_starts", runner.bind_mut().start());
+        let mut foe = root.get_node_as::<Node>("Foe");
+        foe.remove_from_group("foes");
+        let unseen = !runner.bind_mut().request_query("Flank".into());
+        self.held &= check("a_query_with_no_target_is_refused", unseen);
+        foe.add_to_group("foes");
         let asked = runner.bind_mut().request_query("Flank".into());
         self.held &= check("a_query_is_asked_by_name", asked);
         let again = runner.bind_mut().request_query("Flank".into());

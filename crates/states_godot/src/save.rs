@@ -53,15 +53,21 @@ impl StateTreeRunner {
         let held = live.or(stopped).or_else(|| self.bound());
         let mut run = held.ok_or(Refusal::Refused)?;
         let before = run.active().last().copied();
+        // What waits now was given to the live run; what arrives while this
+        // restore is lent is for the restored one.
+        let posted = self.posted.split_off(0);
+        let answered = self.answered.split_off(0);
         let restored = self.lend(&mut run, |run, actor| run.restore(record, actor));
         match restored {
             Some(Ok(dropped)) => {
                 self.run = Some(run);
                 self.land(replay, before);
-                self.say_cancelled(dropped);
+                self.say_cancelled(dropped.chain(posted));
                 Ok(())
             }
             refused => {
+                self.posted.splice(0..0, posted);
+                self.answered.splice(0..0, answered);
                 if was_kept {
                     self.keep_run(run);
                 } else if was_live {
@@ -78,8 +84,10 @@ impl StateTreeRunner {
 
     /// Take up the run a record put in place.
     fn land(&mut self, replay: Replay, before: Option<states_core::StateId>) {
-        // The queries of the states that were left.
+        // The queries of the states that were left, and what was not yet said
+        // of the run being replaced.
         self.drop_seeks();
+        self.ended.clear();
         self.turn = self.turn.wrapping_add(1);
         self.replay = replay;
         let name = self.tree_name.to_string();

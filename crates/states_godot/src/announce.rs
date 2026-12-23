@@ -80,8 +80,13 @@ impl StateTreeRunner {
 
     /// Say how the tasks that ended went.
     pub(crate) fn say_ended(&mut self) {
+        let turn = self.turn;
         let mut ended = std::mem::take(&mut self.ended);
         for (state, ok) in ended.drain(..) {
+            // A listener stopped or replaced the run the rest belong to.
+            if self.turn != turn {
+                break;
+            }
             let name = self.name_of(Some(state));
             self.signals().task_ended().emit(&name, ok);
         }
@@ -93,7 +98,9 @@ impl StateTreeRunner {
 
     /// What a tick found: an event nobody took, or the end of the tree.
     fn said(&mut self, report: Report<EventId, states_core::Failed>) {
-        // Taken before any listener may start another run.
+        // Taken before any listener may start another run. Of a run one has
+        // stopped or replaced, only its unexamined events are still told.
+        let turn = self.turn;
         let finished = report.finished;
         let left = finished.and_then(|_| self.run.as_mut().map(|run| run.cancel_events()));
         if let Some(event) = report.unhandled {
@@ -107,16 +114,22 @@ impl StateTreeRunner {
         let Some(finished) = finished else {
             return;
         };
-        if let Some(why) = report.kept {
+        if let Some(why) = report.kept
+            && self.turn == turn
+        {
             self.say_release_refused(why);
         }
         self.say_cancelled(left.into_iter().flatten());
-        if let Finished::Failed(cause) = finished {
+        if let Finished::Failed(cause) = finished
+            && self.turn == turn
+        {
             let state = self.name_of(Some(cause.state));
             let task = i64::from(cause.task);
             self.signals().failed().emit(&state, task);
         }
-        let succeeded = finished == Finished::Succeeded;
-        self.signals().finished().emit(succeeded);
+        if self.turn == turn {
+            let succeeded = finished == Finished::Succeeded;
+            self.signals().finished().emit(succeeded);
+        }
     }
 }

@@ -5,7 +5,7 @@ use crate::probe::{Asking, Place, Stage, nearest};
 use godot::classes::Engine;
 use godot::obj::Singleton;
 use states_core::query::{
-    Asked, Candidate, Costs, Handle, Point, Poll, Profile, Queries, QueryCode, TakeError,
+    Asked, Candidate, Costs, Handle, Point, Poll, Profile, Queries, QueryCode, Space, TakeError,
 };
 use std::cell::{Cell, RefCell};
 
@@ -77,20 +77,48 @@ fn with<R>(work: impl FnOnce(&mut Service) -> R) -> Option<R> {
     })
 }
 
-/// Admit a request for `owner`. None when the actor cannot be read or the
-/// service cannot take it.
+/// Why a query could not look.
+#[derive(Clone, Copy)]
+pub(crate) enum Unseen {
+    Unknown,
+    /// No node with a place in the query's space.
+    NoBody(Space),
+    /// Nothing of the query's target group.
+    NoTarget(&'static str),
+    Service,
+}
+
+impl Unseen {
+    pub(crate) fn tell(self, who: &str, name: &str) {
+        let why = match self {
+            Unseen::Unknown => ["no query has that name", "", ""],
+            Unseen::NoBody(Space::Volume) => ["no 3D node is the runner or above it", "", ""],
+            Unseen::NoBody(Space::Plane) => ["no 2D node is the runner or above it", "", ""],
+            Unseen::NoTarget(group) => ["no node is in its target group \"", group, "\""],
+            Unseen::Service => [
+                "the query service takes no more requests or cannot place the asker",
+                "",
+                "",
+            ],
+        };
+        let asked = [who, " could not look for a place: query \"", name, "\": "];
+        crate::fail(&["STATES: ", &asked.concat(), &why.concat(), "."].concat());
+    }
+}
+
+/// Admit a request for `owner`.
 pub(crate) fn request(
     owner: u64,
     code: &'static dyn QueryCode,
     place: Place,
     seed: u64,
-) -> Option<Handle> {
-    with(|service| {
-        let (origin, yaw) = place.facing()?;
+) -> Result<Handle, Unseen> {
+    let admitted = with(|service| {
+        let (origin, yaw) = place.facing().ok_or(Unseen::Service)?;
         let target = if place.group.is_empty() {
             origin
         } else {
-            nearest(&place, origin, &mut service.found)?
+            nearest(&place, origin, &mut service.found).ok_or(Unseen::NoTarget(code.about()))?
         };
         let asked = Asked {
             owner,
@@ -99,15 +127,19 @@ pub(crate) fn request(
             target,
             seed,
         };
-        let handle = service.queries.request(code, asked).ok()?;
+        let admitted = service.queries.request(code, asked);
+        let handle = admitted.map_err(|_| Unseen::Service)?;
         let name = code.name();
         service
             .places
             .retain(|held| (held.0, held.1) != (owner, name));
         service.places.push((owner, name, place));
-        Some(handle)
-    })
-    .flatten()
+        Ok(handle)
+    });
+    match admitted {
+        Some(admitted) => admitted,
+        None => Err(Unseen::Service),
+    }
 }
 
 /// Spend the budget of this physics frame, once however many runners ask.

@@ -5338,3 +5338,21 @@ This closes "queries asked from outside and the active path, by hand" of the ope
 | `cargo test --locked -p compiler` | `PASS`, 189 |
 | `cargo test --locked -p editor -- graph:: studio::` | `PASS`, 671; `graph::gesture` 39 again after the second placement test |
 | `cargo test --locked -p builder --test network_graph` | `PASS` |
+
+## A query that answers, from a graph, and stale news of a gone run (2026-12-23, base `d3eb756` with local changes)
+
+Same environment. The owner committed the previous round as `d3eb756` (state_core 6). Implementation was delegated to subagents (CLAUDE.md §4 override: Claude Sonnet 5.6, high effort, same worktree, one at a time); the session reviewed each diff and drove the PC.
+
+**PC, positive case.** A query `Flank` was made in the Query tab (ring, distance from the asker), the trial graph was rewired to read the answer before asking again, and the trial scene got a 3D actor and one node in group `targets`. First press: an empty answer, and the query is asked. Second press: `ranked`. No errors. `PASS`.
+
+The same run without a node in group `targets` refused with "the runner could not look for a place", which does not say what is missing. The refusal itself follows the ADR (a missing target is a typed error). Difference with Unreal, not changed: its tests and generators measure from the querier unless told otherwise, so a new query there needs no other actor.
+
+**Stale news after `stop()` or `restore_state()` from a listener.** `stop()` kept the query answers not yet announced, `land()` kept them and the ended tasks, and both announcers went on with the rest after a listener had stopped the run. Fixed, with six engine checks that failed first; `cargo test --locked -p states_godot --test engine` 10 passed, 1 ignored (measurement).
+
+**Second pass on the same class of fault**, each with an engine check that failed first:
+
+- `restore_state()` from a listener let the answers and events queued for the replaced run reach the restored one. A restore that succeeds now drops those answers and tells the events by `event_cancelled`; a refused one keeps both.
+- After an `event_unhandled` or `failed` listener stopped or restarted the run, `failed` and `finished` of the old run were still emitted. They are not; its unexamined events are still told cancelled.
+- A refused query now says which and why: unknown name, no 2D or 3D node on the runner or above it, no node in the target group, or the service is full. Seen on the PC: `query "Flank": no node is in its target group "targets"`. `PASS`.
+
+`release_refused` of a gone run and the full-service message have no test. Unchanged: after a refused restore outside a tick, what arrived during it waits for the next tick. The editor carries its own copy of the cores, so a change under `crates/` reaches a game only after the editor is rebuilt.
