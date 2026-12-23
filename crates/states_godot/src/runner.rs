@@ -60,6 +60,9 @@ pub struct StateTreeRunner {
     pub(crate) show_queries: bool,
     pub(crate) shown: Option<Gd<Node>>,
     pub(crate) run: Option<CompiledTree>,
+    /// Counts the runs stopped or replaced, so what was collected for one is
+    /// not said once it is gone.
+    pub(crate) turn: u32,
     /// A stopped run that still holds what could not be given up.
     pub(crate) kept: Rc<RefCell<Option<Kept>>>,
     pub(crate) code: Option<&'static dyn TreeCode>,

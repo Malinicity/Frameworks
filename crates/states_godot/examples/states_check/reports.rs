@@ -9,6 +9,8 @@ use states_core::{
     Board, Compiled, Facts, Failed, Level, Move, Priority, Selection, StateId, TreeCode,
 };
 use states_godot::StateTreeRunner;
+use std::cell::Cell;
+use std::rc::Rc;
 
 const ROOT: &[StateId] = &[StateId(0)];
 
@@ -29,7 +31,7 @@ impl TreeCode for Doomed {
         &[]
     }
     fn event_names(&self) -> &'static [&'static str] {
-        &[]
+        &["Nobody"]
     }
     fn task_names(&self) -> &'static [&'static str] {
         &["Try"]
@@ -79,7 +81,9 @@ pub(crate) async fn drive(root: &Gd<Node>) -> bool {
     let mut held = cancelled(root);
     held &= once_a_frame(root).await;
     held &= waited(root).await;
-    held & doomed(root).await
+    held &= doomed(root).await;
+    held &= stopped_by_a_listener(root);
+    held & restarted_by_a_listener(root).await
 }
 
 fn runner(root: &Gd<Node>, name: &str) -> Gd<StateTreeRunner> {
@@ -162,4 +166,64 @@ async fn doomed(root: &Gd<Node>) -> bool {
         "a_restore_clears_the_refusal",
         landed && refusal(&doomed).is_empty(),
     )
+}
+
+/// What was collected for a run is not said once a listener has stopped it.
+fn stopped_by_a_listener(root: &Gd<Node>) -> bool {
+    let mut doomed = runner(root, "Doomed");
+    doomed.bind_mut().stop();
+    let started = listen(&mut doomed, "task_started");
+    let mut inside = doomed.clone();
+    let stop = Callable::from_fn("stop", move |_| inside.bind_mut().stop());
+    doomed.connect("state_changed", &stop);
+    let began = doomed.bind_mut().start();
+    let mut held = check(
+        "a_stopped_run_starts_no_task",
+        began && started.borrow().is_empty(),
+    );
+    doomed.disconnect("state_changed", &stop);
+    // Stopped and started again from the listener: the new run is told once.
+    let done = Rc::new(Cell::new(false));
+    let (once, mut inside) = (Rc::clone(&done), doomed.clone());
+    let again = Callable::from_fn("again", move |_| {
+        if !once.replace(true) {
+            inside.bind_mut().stop();
+            inside.bind_mut().start();
+        }
+    });
+    doomed.connect("state_changed", &again);
+    doomed.bind_mut().start();
+    held &= check(
+        "a_run_started_again_is_told_once",
+        *started.borrow() == ["Try"],
+    );
+    doomed.disconnect("state_changed", &again);
+    doomed.bind_mut().stop();
+    held
+}
+
+/// A listener that starts the tree again as it ends keeps what it posts.
+async fn restarted_by_a_listener(root: &Gd<Node>) -> bool {
+    let mut doomed = runner(root, "Doomed");
+    doomed.bind_mut().start();
+    let cancelled = listen(&mut doomed, "event_cancelled");
+    let unhandled = listen(&mut doomed, "event_unhandled");
+    let mut inside = doomed.clone();
+    let again = Callable::from_fn("again", move |_| {
+        inside.bind_mut().stop();
+        inside.bind_mut().start();
+        inside.bind_mut().post_event("Nobody".into());
+    });
+    doomed.connect("event_unhandled", &again);
+    doomed.bind_mut().complete_task("Try".into(), false);
+    tick(&mut doomed, 1).await;
+    doomed.bind_mut().post_event("Nobody".into());
+    tick(&mut doomed, 1).await;
+    doomed.disconnect("event_unhandled", &again);
+    let held = check(
+        "an_event_posted_to_the_next_run_is_kept",
+        unhandled.borrow().len() == 1 && cancelled.borrow().is_empty(),
+    );
+    doomed.bind_mut().stop();
+    held
 }

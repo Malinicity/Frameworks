@@ -68,6 +68,7 @@ impl StateTreeRunner {
             self.say_cancelled(posted);
             return;
         };
+        self.turn = self.turn.wrapping_add(1);
         self.cancel_left();
         self.hide_queries();
         self.drop_seeks();

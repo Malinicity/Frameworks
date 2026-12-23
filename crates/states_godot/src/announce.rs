@@ -49,6 +49,7 @@ impl StateTreeRunner {
             }
         }
         self.lent = false;
+        let turn = self.turn;
         let after = self.leaf();
         if after.is_some() && after != before {
             let name = self.name_of(after);
@@ -56,6 +57,10 @@ impl StateTreeRunner {
         }
         let code = self.code;
         for (_, _, task) in news.into_iter().flatten() {
+            // A listener stopped or replaced the run these were collected for.
+            if self.turn != turn {
+                break;
+            }
             let names = code.map(TreeCode::task_names);
             let name = task.and_then(|task| names?.get(usize::from(task)));
             if let Some(name) = name {
@@ -85,6 +90,9 @@ impl StateTreeRunner {
 
     /// What a tick found: an event nobody took, or the end of the tree.
     fn said(&mut self, report: Report<EventId, states_core::Failed>) {
+        // Taken before any listener may start another run.
+        let finished = report.finished;
+        let left = finished.and_then(|_| self.run.as_mut().map(|run| run.cancel_events()));
         if let Some(event) = report.unhandled {
             let name = self
                 .code
@@ -93,11 +101,9 @@ impl StateTreeRunner {
                 self.signals().event_unhandled().emit(&GString::from(*name));
             }
         }
-        let Some(finished) = report.finished else {
+        let Some(finished) = finished else {
             return;
         };
-        // Taken before any listener may start another run.
-        let left = self.run.as_mut().map(|run| run.cancel_events());
         if let Some(why) = report.kept {
             self.say_release_refused(why);
         }

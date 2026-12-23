@@ -5293,5 +5293,6 @@ The owner allowed subagents in chat for this task (CLAUDE.md §4 override): Clau
 | Restore accepted any running dialogue and left the replaced one talking | Only its own dialogue is rebound; the one it replaces is cancelled. |
 | A query in the first frames answered empty before navigation was made | It stays pending until the map holds its regions; a world with nothing to walk on still answers. |
 | Deleting a query or tree the other branch started to use merged silently | Reported as `DeletedAndUsed`. |
+| A listener that stopped or restarted the runner still heard the old run start tasks, and an event it posted to the new run could be cancelled | Nothing collected for a run is said once it is gone. |
 
 Records saved before this change are refused.

@@ -80,6 +80,7 @@ impl StateTreeRunner {
     fn land(&mut self, replay: Replay, before: Option<states_core::StateId>) {
         // The queries of the states that were left.
         self.drop_seeks();
+        self.turn = self.turn.wrapping_add(1);
         self.replay = replay;
         let name = self.tree_name.to_string();
         self.wait_for_restored(&name);
