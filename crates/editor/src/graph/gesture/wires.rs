@@ -1,15 +1,20 @@
 //! What the end of a drag from a pin amounts to, and what a double click asks
 //! for.
 
-use super::super::context::hit_wire;
+use super::super::context::{hit_wire, kept_over};
 use super::super::geometry::{Minimap, NodeHit, hit_node};
 use super::super::shapes::{FULL_DETAIL, values};
 use super::{GraphView, Interaction};
 use crate::studio::{Asked, Command, Message, Place, Slot, ValueMsg, WireAct};
 use iced::advanced::Shell;
 use iced::advanced::mouse::{Click, click};
-use iced::{Point, Rectangle, mouse};
+use iced::{Point, Rectangle, Size, mouse};
 use visual::graph::{Edit, Endpoint, GraphError, Node, Position, Revision};
+
+/// The most room a list of nodes takes, with its title and search field.
+const NODES: Size = Size::new(264.0, 362.0);
+/// The room the few conversions between two types take.
+const CONVERSIONS: Size = Size::new(264.0, 200.0);
 
 /// A drag that began on a pin, at the moment it is released.
 pub(super) struct Drop {
@@ -22,10 +27,10 @@ pub(super) struct Drop {
 }
 
 impl Drop {
-    fn place(&self, cursor: mouse::Cursor) -> Option<Place> {
+    fn place(&self, bounds: Rectangle, cursor: mouse::Cursor, room: Size) -> Option<Place> {
         Some(Place {
             position: Position::new(self.point.x.round() as i32, self.point.y.round() as i32),
-            screen: cursor.position()?,
+            screen: kept_over(cursor.position()?, bounds, room),
         })
     }
 
@@ -48,7 +53,10 @@ impl Drop {
                 } else {
                     (other, self.endpoint)
                 };
-                match (view.graph.connection_type(from, to), self.place(cursor)) {
+                match (
+                    view.graph.connection_type(from, to),
+                    self.place(bounds, cursor, CONVERSIONS),
+                ) {
                     (Err(GraphError::NeedsConversion), Some(place)) => {
                         Message::Wire(WireAct::Refused {
                             tab,
@@ -64,7 +72,7 @@ impl Drop {
             Some(NodeHit::Pin(..)) => Message::Reject(GraphError::InvalidPin),
             Some(NodeHit::Body(_)) => return,
             None => {
-                let Some(place) = self.place(cursor) else {
+                let Some(place) = self.place(bounds, cursor, NODES) else {
                     return;
                 };
                 Message::Wire(WireAct::Released {

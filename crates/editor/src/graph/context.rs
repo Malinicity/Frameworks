@@ -2,7 +2,7 @@ use super::GraphView;
 use super::geometry::{NodeHit, hit_node};
 use super::shapes::WireShape;
 use crate::studio::GraphTab;
-use iced::{Point, Rectangle};
+use iced::{Point, Rectangle, Size};
 use visual::graph::{Endpoint, FrameId, Graph, Link, NodeId, Position, Revision};
 
 #[derive(Clone, Copy, Debug)]
@@ -58,11 +58,21 @@ pub(super) fn request(
         revision: view.revision,
         target,
         position: Position::new(world.x.round() as i32, world.y.round() as i32),
-        screen: Point::new(
-            screen.x.min(bounds.x + (bounds.width - 264.0).max(0.0)),
-            screen.y.min(bounds.y + (bounds.height - 292.0).max(0.0)),
-        ),
+        screen: kept_over(screen, bounds, Size::new(264.0, 292.0)),
     }
+}
+
+/// Where a popup of this size opens for a pointer at `screen`: there, or as
+/// near as keeps it over the canvas.
+pub(super) fn kept_over(screen: Point, bounds: Rectangle, size: Size) -> Point {
+    Point::new(
+        screen
+            .x
+            .min(bounds.x + (bounds.width - size.width).max(0.0)),
+        screen
+            .y
+            .min(bounds.y + (bounds.height - size.height).max(0.0)),
+    )
 }
 
 pub(super) fn hit_wire(graph: &Graph, point: Point, radius: f32) -> Option<Link> {

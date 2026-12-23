@@ -46,6 +46,7 @@ dependencies = [
  "inventory_core",
  "quest_core",
  "rpg_godot",
+ "states_godot",
 ]
 
 [[package]]

@@ -48,6 +48,7 @@ unsafe impl ExtensionLibrary for Sample {
     fn on_stage_deinit(stage: InitStage) {
         if stage == InitStage::Scene {
             rpg_godot::forget_game();
+            states_godot::forget();
         }
     }
 }

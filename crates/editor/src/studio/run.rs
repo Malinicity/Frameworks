@@ -106,7 +106,7 @@ pub struct State {
     built: Option<Source>,
     pub(in crate::studio) stopped: Option<Place>,
     pub(in crate::studio) held: Held,
-    /// What execution passed through lately.
+    /// What execution has passed through in this run.
     pub(in crate::studio) lit: Lit,
     /// The values followed from stop to stop.
     pub(in crate::studio) watches: Vec<(Target, compiler::Label)>,
@@ -229,7 +229,7 @@ impl State {
         self.ended.store(true, Ordering::Release);
         self.token += 1;
         self.standing = Standing::Idle;
-        self.lit.hold(None);
+        self.lit.clear();
         self.held = Held::default();
         self.stopped = None;
         self.instances.clear();

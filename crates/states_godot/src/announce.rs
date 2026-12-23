@@ -34,6 +34,8 @@ impl StateTreeRunner {
         before: Option<StateId>,
         report: Option<Report<EventId, states_core::Failed>>,
     ) {
+        // A listener may stop or replace the run while it is being told.
+        let turn = self.turn;
         self.cancel_left();
         self.cancel_seeks_left();
         let mut news = [None; MAX_TASKS];
@@ -49,7 +51,6 @@ impl StateTreeRunner {
             }
         }
         self.lent = false;
-        let turn = self.turn;
         let after = self.leaf();
         if after.is_some() && after != before {
             let name = self.name_of(after);
@@ -67,7 +68,9 @@ impl StateTreeRunner {
                 self.signals().task_started().emit(&GString::from(*name));
             }
         }
-        if let Some(report) = report {
+        if let Some(report) = report
+            && self.turn == turn
+        {
             self.said(report);
         }
         self.say_ended();

@@ -35,7 +35,8 @@ impl Favorite {
     }
 }
 
-/// How long what execution passed through stays lit while the game runs.
+/// How long what execution has just passed through stays brighter than the
+/// rest of the run.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Fade {
     Off,

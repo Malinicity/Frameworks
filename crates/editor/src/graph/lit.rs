@@ -1,5 +1,5 @@
-//! What execution has been through lately, drawn on the graph while the game
-//! runs and held still while it is stopped.
+//! What execution has been through in this run, drawn on the graph while the
+//! game runs, held still while it is stopped and put out when it ends.
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -10,6 +10,10 @@ use visual::graph::{EdgeId, NodeId};
 pub(crate) type Spot = (u128, GraphId, NodeId);
 /// A wire of an open document.
 type Strand = (u128, GraphId, EdgeId);
+
+/// The brightness a mark keeps once execution has moved on, which tells what
+/// the run has been through from what it is going through now.
+const RESTING: f32 = 0.625;
 
 #[derive(Default)]
 pub(crate) struct Lit {
@@ -27,7 +31,7 @@ pub(crate) struct Lit {
 }
 
 impl Lit {
-    /// Marks that fade out in `fade` once execution has moved on.
+    /// Marks that dim over `fade` once execution has moved on.
     pub(crate) fn new(fade: Duration) -> Self {
         Self {
             fade,
@@ -42,6 +46,14 @@ impl Lit {
     /// Keep what is lit as it is at `at`, or let it fade again.
     pub(crate) fn hold(&mut self, at: Option<Instant>) {
         self.held = at;
+    }
+
+    /// Put everything out, as when the game that lit it is over.
+    pub(crate) fn clear(&mut self) {
+        self.nodes.clear();
+        self.wires.clear();
+        self.born = None;
+        self.held = None;
     }
 
     /// Execution arrived at `spot`, which the wires of `feeds` lead into,
@@ -64,15 +76,20 @@ impl Lit {
         self.nodes.insert(spot, (self.arrivals, at));
     }
 
-    /// How brightly something last passed through at `heard` still shows at
-    /// `now`, from one down to nothing.
+    /// How brightly something last passed through at `heard` shows at `now`,
+    /// from one while it is new down to what it stays at for the rest of the
+    /// run. A fade of nothing shows nothing.
     fn strength(&self, heard: Instant, now: Instant) -> Option<f32> {
+        if self.fade.is_zero() {
+            return None;
+        }
         let seen = match self.held {
             Some(held) => held,
             None => now,
         };
         let age = seen.saturating_duration_since(heard);
-        (age < self.fade).then(|| 1.0 - age.as_secs_f32() / self.fade.as_secs_f32())
+        let new = (1.0 - age.as_secs_f32() / self.fade.as_secs_f32()).max(0.0);
+        Some(RESTING + (1.0 - RESTING) * new)
     }
 
     /// How far along its way to the next place a travelling dot is at `now`,

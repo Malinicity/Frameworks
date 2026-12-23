@@ -98,7 +98,8 @@ impl Studio {
 }
 
 impl Studio {
-    /// How long the wires and nodes execution passed through stay lit.
+    /// How long the wires and nodes execution has just passed through stay
+    /// bright. They stay lit until the run ends; "Off" shows none of them.
     fn highlight_view(&self) -> Column<'_, Message> {
         let mut choices = row![text("Execution highlight").size(12)]
             .spacing(6)

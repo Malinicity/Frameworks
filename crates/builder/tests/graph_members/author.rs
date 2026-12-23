@@ -7,7 +7,8 @@ use visual::authoring::{Inherited, Refactor};
 use visual::catalog::{Catalog, Form, Offer};
 use visual::document::GraphId;
 use visual::graph::{
-    DataType, Kind, Listen, Literal, NodeId, Parts, Pin, Refer, Service, SymbolId, Tie, ValueType,
+    DataType, Flow, Kind, Listen, Literal, NodeId, Parts, Pin, Refer, Service, SymbolId, Tie,
+    ValueType,
 };
 use visual::semantic::Shape;
 
@@ -16,13 +17,14 @@ use visual::semantic::Shape;
 #[allow(dead_code, reason = "only the network test writes this game")]
 pub mod network;
 
-const NODES: [(&str, &str); 8] = [
+const NODES: [(&str, &str); 9] = [
     ("AbilitySystemComponent", "Hero/AbilitySystemComponent"),
     ("CueNotify", "Cue"),
     ("DialogueRunner", "Talk"),
     ("GasOverlay", "Overlay"),
     ("ItemBag", "Hero/Bag"),
     ("QuestJournal", "Hero/Journal"),
+    ("StateTreeRunner", "Tree"),
     ("TargetReticle2D", "Flat"),
     ("TargetReticle3D", "Deep"),
 ];
@@ -45,9 +47,9 @@ pub struct Author<'c> {
     catalog: &'c Catalog,
     probe: SymbolId,
     members: BTreeMap<String, SymbolId>,
-    /// The body being written and its last step.
+    /// The body being written and the pin its next step follows.
     graph: GraphId,
-    last: NodeId,
+    last: Value,
     bodies: usize,
     /// The bodies the root runs, in order.
     runs: Vec<SymbolId>,
@@ -90,7 +92,7 @@ impl<'c> Author<'c> {
             probe,
             members: BTreeMap::new(),
             graph: body.graph,
-            last: body.entry,
+            last: (body.entry, Pin::Next),
             bodies: 0,
             runs: Vec::new(),
         };
@@ -149,8 +151,8 @@ impl<'c> Author<'c> {
     }
 
     fn then(&mut self, node: NodeId) -> Outcome {
-        self.wire((self.last, Pin::Next), (node, Pin::Enter))?;
-        self.last = node;
+        self.wire(self.last, (node, Pin::Enter))?;
+        self.last = (node, Pin::Next);
         Ok(())
     }
 
@@ -201,7 +203,7 @@ impl<'c> Author<'c> {
         let body = self
             .fixture
             .method(self.probe, &name, Vec::new(), Vec::new())?;
-        (self.graph, self.last) = (body.graph, body.entry);
+        (self.graph, self.last) = (body.graph, (body.entry, Pin::Next));
         Ok(body)
     }
 
@@ -244,7 +246,9 @@ impl<'c> Author<'c> {
                 )
             })
             .collect();
-        let output = outputs.first().map(|held| Pin::Port(held.port.id));
+        let output = outputs
+            .first()
+            .map(|held| (Pin::Port(held.port.id), held.port.default.data_type()));
         let named = [class, ".", name].concat();
         self.says(&["CALLING ", &named].concat())?;
         let node = self.put(Kind::Call(id))?;
@@ -267,8 +271,20 @@ impl<'c> Author<'c> {
             }
         }
         self.then(node)?;
+        if let Some((pin, ty @ DataType::List(_))) = output {
+            self.walks((node, pin), ty)?;
+        }
         self.says(&["RETURNED ", &named].concat())?;
-        Ok(output.map(|pin| (node, pin)))
+        Ok(output.map(|(pin, _)| (node, pin)))
+    }
+
+    /// Walk the list a call gave, which takes it as a value of the program.
+    fn walks(&mut self, list: Value, ty: DataType) -> Outcome {
+        let each = self.put(Kind::Flow(Flow::Each(ty)))?;
+        self.wire(list, (each, Pin::In))?;
+        self.then(each)?;
+        self.last = (each, Pin::Completed);
+        Ok(())
     }
 
     fn source(&self, of: SymbolId, given: &Given) -> Option<Value> {
@@ -314,6 +330,9 @@ impl<'c> Author<'c> {
                 let held = self.data(node, true)?;
                 self.class(GRANT)?;
                 given.insert(GRANT, held);
+            }
+            if class == "StateTreeRunner" {
+                given.insert("Node", self.find("Node", "Hero")?);
             }
             if class == "CueNotify" {
                 given.insert(ARGS, self.cue_args()?);
@@ -370,7 +389,7 @@ impl<'c> Author<'c> {
         let body = self
             .fixture
             .method(self.probe, "heard", takes, Vec::new())?;
-        (self.graph, self.last) = (body.graph, body.entry);
+        (self.graph, self.last) = (body.graph, (body.entry, Pin::Next));
         let held = (body.entry, self.fixture.port_of(body.id, true, 0)?);
         self.says("HEARD ability_granted")?;
         for name in names {
@@ -389,7 +408,7 @@ impl<'c> Author<'c> {
             .commit(&Refactor::Override { class, inherited })?;
         let (graph, id) = made.graph.zip(made.symbol).ok_or("no function")?;
         self.graph = graph;
-        self.last = self.entry(id)?;
+        self.last = (self.entry(id)?, Pin::Next);
         if let Some(heard) = heard {
             let offer = self.offer(ASC, "ability_granted", true)?;
             let signal = self.fixture.declare(&Refactor::Take(Box::new(offer)))?;

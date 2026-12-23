@@ -256,14 +256,42 @@ pub fn map<K: Clone + Eq + Hash, V, E: Element, F: Element>(
     Ok(OrderedMap::from_entries(entries?))
 }
 
-/// A list of values of any type, read item by item.
+/// A list of values of any type, read item by item. The engine gives one as an
+/// array or as one of its packed arrays, and does not take one for the other.
 pub fn loose_list<T>(
     items: &Variant,
     convert: impl Fn(Variant) -> Outcome<T>,
     site: u32,
 ) -> Outcome<Vec<T>> {
-    let items = typed::<AnyArray>(items, site)?;
-    items.iter_shared().map(convert).collect()
+    match items.get_type() {
+        VariantType::PACKED_BYTE_ARRAY => spread::<u8, T>(items, &convert, site),
+        VariantType::PACKED_INT32_ARRAY => spread::<i32, T>(items, &convert, site),
+        VariantType::PACKED_INT64_ARRAY => spread::<i64, T>(items, &convert, site),
+        VariantType::PACKED_FLOAT32_ARRAY => spread::<f32, T>(items, &convert, site),
+        VariantType::PACKED_FLOAT64_ARRAY => spread::<f64, T>(items, &convert, site),
+        VariantType::PACKED_STRING_ARRAY => spread::<GString, T>(items, &convert, site),
+        VariantType::PACKED_VECTOR2_ARRAY => spread::<Vector2, T>(items, &convert, site),
+        VariantType::PACKED_VECTOR3_ARRAY => spread::<Vector3, T>(items, &convert, site),
+        VariantType::PACKED_VECTOR4_ARRAY => spread::<Vector4, T>(items, &convert, site),
+        VariantType::PACKED_COLOR_ARRAY => spread::<Color, T>(items, &convert, site),
+        _ => typed::<AnyArray>(items, site)?
+            .iter_shared()
+            .map(convert)
+            .collect(),
+    }
+}
+
+/// The items of a packed array, each read as a value of its own.
+fn spread<E: PackedElement + ToGodot, T>(
+    held: &Variant,
+    convert: impl Fn(Variant) -> Outcome<T>,
+    site: u32,
+) -> Outcome<Vec<T>> {
+    let held = typed::<PackedArray<E>>(held, site)?;
+    held.as_slice()
+        .iter()
+        .map(|item| convert(item.to_variant()))
+        .collect()
 }
 
 pub fn loose_map<K: Clone + Eq + Hash, V>(

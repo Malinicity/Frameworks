@@ -42,6 +42,45 @@ fn a_wire_released_on_empty_canvas_asks_for_a_node() -> Result<(), GraphError> {
 }
 
 #[test]
+fn a_wire_released_low_on_the_canvas_keeps_the_choices_in_view() -> Result<(), GraphError> {
+    let mut session = Session::new(8, 16)?;
+    let id = node(&mut session, Kind::Health, 100)?;
+    let from = pin(&session, id, true, 0)?;
+    let low = at(Point::new(300.0, BOUNDS.height - 10.0));
+    let messages = drag(&mut interaction(), &session, from, low);
+    let room = at(Point::new(300.0, BOUNDS.height - 362.0));
+    let asked = messages.iter().any(|message| {
+        matches!(
+            message,
+            Message::Wire(WireAct::Released { place, .. }) if place.screen == room
+        )
+    });
+    assert!(asked, "{messages:?}");
+    Ok(())
+}
+
+#[test]
+fn the_conversions_of_a_low_pin_open_near_it() -> Result<(), GraphError> {
+    let mut session = Session::new(8, 16)?;
+    let whole = node(&mut session, Kind::Literal(DataType::Integer), 40)?;
+    let edit = Edit::Add(Kind::Add, Position::new(460, 440));
+    let sum = session.apply(session.revision(), edit)?;
+    let sum = sum.ok_or(GraphError::MissingNode)?;
+    let from = pin(&session, whole, true, 0)?;
+    let to = pin(&session, sum, false, 0)?;
+    let messages = drag(&mut interaction(), &session, from, to);
+    let room = Point::new(to.x, at(Point::new(0.0, BOUNDS.height - 200.0)).y);
+    let asked = messages.iter().any(|message| {
+        matches!(
+            message,
+            Message::Wire(WireAct::Refused { place, .. }) if place.screen == room
+        )
+    });
+    assert!(asked, "{messages:?}");
+    Ok(())
+}
+
+#[test]
 fn a_wire_released_outside_the_canvas_asks_for_nothing() -> Result<(), GraphError> {
     let mut session = Session::new(8, 16)?;
     let id = node(&mut session, Kind::Health, 100)?;

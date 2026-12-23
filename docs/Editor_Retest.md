@@ -5296,3 +5296,45 @@ The owner allowed subagents in chat for this task (CLAUDE.md §4 override): Clau
 | A listener that stopped or restarted the runner still heard the old run start tasks, and an event it posted to the new run could be cancelled | Nothing collected for a run is said once it is gone. |
 
 Records saved before this change are refused.
+
+## Execution highlight lasts the run (2026-12-22, base `ae614c9` with local changes)
+
+Owner decision: the highlight runs while the game runs and goes out when it stops. Before, each mark faded to nothing after the chosen time (3 s by default), so the path was gone while the game was still running.
+
+Reference (§2.5): Unreal 5.9.0 rev `3eff6772`, `Engine/Source/Editor/GraphEditor/Private/BlueprintConnectionDrawingPolicy.cpp` (`BuildExecutionRoadmap`, `CalculateEnvelopeAlphas`, `DetermineStyleOfExecWire`) and the defaults in `GraphEditorSettings.cpp`. Unreal highlights only while an object is being debugged and lets the trail fade out after 0.3 + 0.4 + 0.4 + 1.5 s. Difference: Frameworks keeps what the run has passed through lit until the run ends. What execution has just passed through is brighter and dims over the preference (1, 3 or 10 s) to a resting brightness, which keeps recent activity apart from the rest (DBG-04). "Off" shows nothing, as before.
+
+| Case | Result |
+|---|---|
+| `studio::run::passed` (both failed first), `studio::run` and `graph::` filters | `PASS`, 116 |
+| `cargo fmt --all -- --check`, `cargo clippy -p editor --all-targets` | `PASS` |
+| PC: run the trial project, "Graph accepts", wait 20 s | `PASS`: path lit, dots still moving |
+| PC: Stop | `PASS`: nothing lit 1 s later |
+| PC: breakpoint on the last node | `PASS`: the path holds lit; capture in `artifacts/retest/states/graph-lit-held-at-breakpoint.jpg` (taken before this change) |
+
+## PC trial of States_Core, second round (2026-12-23, base `ae614c9` with local changes)
+
+Windows x86_64 MSVC, Rust 1.100.1, Godot 4.8.stable.steam, RTX 4080 SUPER. Driven on the owner's screen on the trial projects under `target/walk`.
+
+| Scenario | Result |
+|---|---|
+| Dialogue tree: start, continue, goodbye, back to idle | `PASS` |
+| Quest and items: accept, three herbs, linked `Count` tree stopped at its breakpoint, resume, tally | `PASS` |
+| Lever: off and on, break, refusal of an event the state does not take, finished tree ignores input | `PASS` |
+| Authoring: reorder a rule and undo, refused broken reference (FC0033), `ready` with cost, tag match, actor variable with "Aim ability" from a graph | `PASS` |
+| A graph asks `active_path`, `request_query`, `query_answer` | `PASS` after the fix below (first run: `FAIL`) |
+
+This closes "queries asked from outside and the active path, by hand" of the open table above. No query of that name exists in the trial project, so the request was refused, as expected; a query that answers is covered by the engine tests.
+
+**Faults found and fixed**, each with a test that failed first.
+
+- A graph call that returned a packed array (`active_path`, `pending_tasks`, `query_points`, `save_state`, and the same kind of member on other classes) stopped the run with `Frameworks fault WrongType`. The generated list reader took only an engine array. It now reads the packed arrays as well (`compiler/src/emit/templates/cross.rs.tmpl`).
+- The list of choices opened by releasing a wire low on the canvas was cut off by the window. It now stays over the canvas, like the context menu. The shorter list of conversions is moved only as far as it needs.
+
+**Audit gap closed.** The test that calls every declared member from a graph (`builder --test graph_members`) took its classes from the GAS matrix, so `StateTreeRunner` was never called and row 8 of the parity list rested on the PC scenarios alone. It now calls the 23 members of the runner too, walks every list a call returns, and fails on any `Frameworks fault` line: declared 152, offered 152, returned 152. `examples/action_sample` links `states_godot` for this, which adds that one internal edge to `Cargo.lock`.
+
+| Check | Result |
+|---|---|
+| `cargo test --locked -p builder --test graph_members` (Godot headless) | `PASS` |
+| `cargo test --locked -p compiler` | `PASS`, 189 |
+| `cargo test --locked -p editor -- graph:: studio::` | `PASS`, 671; `graph::gesture` 39 again after the second placement test |
+| `cargo test --locked -p builder --test network_graph` | `PASS` |

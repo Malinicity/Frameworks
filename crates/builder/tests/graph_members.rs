@@ -34,11 +34,16 @@ bag = NodePath(\"../Bag\")\n\n\
 attribute_sets = Array[String]([\"combatant\"])\n\n\
 [node name=\"Chest\" type=\"ItemBag\" parent=\"Foe\"]\n\n\
 [node name=\"Talk\" type=\"DialogueRunner\" parent=\".\"]\n\n\
+[node name=\"Tree\" type=\"StateTreeRunner\" parent=\".\"]\n\n\
 [node name=\"Overlay\" type=\"GasOverlay\" parent=\".\"]\n\n\
 [node name=\"Flat\" type=\"TargetReticle2D\" parent=\".\"]\n\n\
 [node name=\"Deep\" type=\"TargetReticle3D\" parent=\".\"]\n\n\
 [node name=\"Cue\" type=\"CueNotify\" parent=\".\"]\n\
 auto_destroy = false\n";
+
+/// Adapter classes the matrix has no row for: every method of theirs is
+/// called like the others.
+const ALSO: [&str; 1] = ["StateTreeRunner"];
 
 /// A declared function: its class and its name.
 type Declared = (String, String);
@@ -84,14 +89,15 @@ fn is_accessor(owner: &Owner, name: &str) -> bool {
 
 /// The methods of the classes of the matrix that it has no row for.
 fn unlisted(catalog: &Catalog, rows: &[Declared]) -> Vec<Declared> {
-    let classes: BTreeSet<&String> = rows.iter().map(|(class, _)| class).collect();
+    let listed = rows.iter().map(|(class, _)| class.as_str());
+    let classes: BTreeSet<&str> = listed.chain(ALSO).collect();
     let mut found = Vec::new();
     for class in classes {
         let Some(owner) = catalog.owner(class) else {
             continue;
         };
         for entry in &owner.members {
-            let row = (class.clone(), String::from(&*entry.name));
+            let row = (String::from(class), String::from(&*entry.name));
             let method = matches!(entry.form, Form::Method { .. });
             if method && !rows.contains(&row) && !is_accessor(owner, &entry.name) {
                 found.push(row);
@@ -223,5 +229,10 @@ fn every_declared_function_is_called_from_a_graph_or_says_why_not() -> Outcome {
     fs::write(out.join("coverage-matrix.tsv"), filled(&states, heard))?;
     fs::write(out.join("engine.log"), &said)?;
     assert!(failed.is_empty(), "{totals}{failed:?}\n{said}");
+    let faults: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains("Frameworks fault"))
+        .collect();
+    assert!(faults.is_empty(), "{faults:?}");
     Ok(())
 }

@@ -102,7 +102,7 @@ impl<'c> Author<'c> {
             .collect();
         let empty = takes.is_empty();
         let body = self.fixture.method(self.probe, name, takes, Vec::new())?;
-        (self.graph, self.last) = (body.graph, body.entry);
+        (self.graph, self.last) = (body.graph, (body.entry, Pin::Next));
         let given = if empty {
             (body.entry, Pin::Next)
         } else {
@@ -121,7 +121,7 @@ impl<'c> Author<'c> {
             .commit(&Refactor::Override { class, inherited })?;
         let (graph, id) = made.graph.zip(made.symbol).ok_or("no function")?;
         self.graph = graph;
-        self.last = self.entry(id)?;
+        self.last = (self.entry(id)?, Pin::Next);
         for (path, signal, handler) in joins {
             let held = match self.members.get(*signal) {
                 Some(held) => *held,

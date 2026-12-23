@@ -85,7 +85,31 @@ mod tests {
     use visual::graph::{Kind, Pin};
 
     #[test]
-    fn the_wire_lit_is_the_one_execution_came_through_and_both_fade() -> Outcome {
+    fn the_path_of_a_run_stays_lit_until_the_run_ends() -> Outcome {
+        let mut draft = Draft::new(9)?;
+        let (_, graph, entry) = draft.function("said")?;
+        let start = Instant::now();
+        let second = Duration::from_secs(1);
+        let mut run = crate::studio::run::State::new();
+        run.lit = Lit::new(second * 4);
+        run.lit.arrive((9, graph, entry), &[], start);
+        let later = start + second * 600;
+        let kept: Vec<_> = run.lit.nodes(9, graph, later).collect();
+        assert_eq!(kept, [(entry, 0.625)]);
+        assert!(run.lit.animating(later));
+        run.end();
+        assert_eq!(run.lit.nodes(9, graph, later).count(), 0);
+        assert!(!run.lit.animating(later));
+        // With the highlight off nothing is shown at all.
+        let mut off = Lit::new(Duration::ZERO);
+        off.arrive((9, graph, entry), &[], start);
+        assert_eq!(off.nodes(9, graph, start).count(), 0);
+        assert!(!off.animating(start));
+        Ok(())
+    }
+
+    #[test]
+    fn the_wire_lit_is_the_one_execution_came_through_and_both_dim() -> Outcome {
         // Two prints that lead into the same return.
         let mut draft = Draft::new(9)?;
         let (id, graph, entry) = draft.function("said")?;
@@ -109,17 +133,19 @@ mod tests {
         lit.arrive((9, graph, branch), &[], start);
         lit.arrive((9, graph, joined), &feeds, start);
         let wires: Vec<_> = lit.wires(9, graph, start + second).collect();
-        assert_eq!(wires, [(came, 0.75)]);
+        assert_eq!(wires, [(came, 0.90625)]);
         assert_eq!(lit.nodes(9, graph, start + second).count(), 3);
         assert_eq!(lit.nodes(8, graph, start).count(), 0);
         assert!(lit.animating(start + second));
         // While the game is stopped nothing fades.
         lit.hold(Some(start + second));
-        assert_eq!(lit.nodes(9, graph, start + second * 60).count(), 3);
+        let held: Vec<_> = lit.wires(9, graph, start + second * 60).collect();
+        assert_eq!(held, [(came, 0.90625)]);
         assert!(!lit.animating(start + second * 60));
         lit.hold(None);
-        assert_eq!(lit.wires(9, graph, start + second * 5).count(), 0);
-        assert!(!lit.animating(start + second * 5));
+        let dimmed: Vec<_> = lit.wires(9, graph, start + second * 5).collect();
+        assert_eq!(dimmed, [(came, 0.625)]);
+        assert!(lit.animating(start + second * 5));
         Ok(())
     }
 }
