@@ -187,6 +187,8 @@ pub enum Message {
     Undo,
     Redo,
     Search(String),
+    /// `Enter` in the palette's search.
+    AddFirst,
     Seek(String),
     Name(String),
     Rename,

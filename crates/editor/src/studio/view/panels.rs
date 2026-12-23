@@ -23,6 +23,7 @@ use explorer::document_row;
 use crate::access::button;
 use crate::storage::preferences::Favorite;
 use crate::studio::files::{Action, FileCommand, GraphCommand};
+use crate::studio::reference::Msg;
 use crate::studio::resize::Edge;
 use crate::studio::symbols::Group;
 use crate::studio::{Message, RightTab, Studio};
@@ -162,13 +163,7 @@ fn catalog_item(
 impl Studio {
     pub(in crate::studio) fn catalog(&self, add: bool) -> Element<'_, Message> {
         let mut items = column![].spacing(4);
-        let kinds = || Kind::OFFERED.into_iter().chain(Kind::GENERAL);
-        let shown = |kind: &Kind| answers(kind.title(), kind.category(), &self.search);
-        let kept = |kind: &Kind| {
-            let entry = Favorite::new("", kind.title());
-            self.prefs.favorites.contains(&entry)
-        };
-        for kind in kinds().filter(kept).filter(shown) {
+        for kind in self.plain_kinds(true) {
             items = items.push(self.kind_item(kind, add, true));
         }
         if answers("Comment", "Layout", &self.search) {
@@ -178,13 +173,44 @@ impl Studio {
                 add.then_some(Message::AddFrame),
             ));
         }
-        for kind in kinds().filter(|kind| !kept(kind)).filter(shown) {
+        for kind in self.plain_kinds(false) {
             items = items.push(self.kind_item(kind, add, false));
         }
         items
             .push(self.declared_catalog(add))
             .push(self.engine_catalog(add))
             .into()
+    }
+
+    /// The nodes of the language the palette shows, the favorite ones or the others.
+    fn plain_kinds(&self, kept: bool) -> impl Iterator<Item = Kind> + '_ {
+        let kinds = Kind::OFFERED.into_iter().chain(Kind::GENERAL);
+        kinds.filter(move |kind| {
+            let entry = Favorite::new("", kind.title());
+            self.prefs.favorites.contains(&entry) == kept
+                && answers(kind.title(), kind.category(), &self.search)
+        })
+    }
+
+    /// What `Enter` in the palette's search adds: the first entry it shows for it.
+    pub(in crate::studio) fn first_in_palette(&self) -> Option<Message> {
+        if self.search.trim().is_empty() {
+            return None;
+        }
+        let comment = answers("Comment", "Layout", &self.search).then_some(Message::AddFrame);
+        let declared = || self.declared_shown().next();
+        let engine = || {
+            let mut picks = self.reference.picks.iter();
+            let at = picks.position(|pick| pick.is_usable());
+            at.map(|at| Message::Reference(Msg::Pick(at)))
+        };
+        self.plain_kinds(true)
+            .next()
+            .map(Message::Add)
+            .or(comment)
+            .or_else(|| self.plain_kinds(false).next().map(Message::Add))
+            .or_else(|| declared().map(|(_, kind)| Message::Add(kind)))
+            .or_else(engine)
     }
 
     fn kind_item(&self, kind: Kind, add: bool, kept: bool) -> Element<'static, Message> {

@@ -51,9 +51,9 @@ impl Declarations {
     }
 
     /// Whether picking `next` drops edits that were typed and never applied.
-    pub(in crate::studio) fn loses(&self, symbols: &Symbols, next: SymbolId) -> bool {
+    pub(in crate::studio) fn loses(&self, symbols: &Symbols, next: Option<SymbolId>) -> bool {
         let held = self.selected.zip(self.form.as_ref());
-        held.is_some_and(|(id, form)| id != next && form.unapplied(symbols, id))
+        held.is_some_and(|(id, form)| Some(id) != next && form.unapplied(symbols, id))
     }
 
     pub fn select(&mut self, symbol: Option<SymbolId>) {

@@ -21,7 +21,7 @@ pub(super) use shape::{Held, PortRow};
 pub(super) use state::{Declarations, declared_name, full_name};
 
 use super::files::Dialog;
-use super::{DockTab, Message, RightTab, Studio};
+use super::{DockTab, Message, Studio};
 use crate::graph::CameraAction;
 use iced::Task;
 use visual::authoring::{Diagnostic, Extraction, Refactor, StructureError};
@@ -30,6 +30,9 @@ use visual::graph::{
     DataType, Edit, Endpoint, GraphError, Kind, Literal, NodeId, Position, SymbolId,
 };
 use visual::semantic::{Access, Purity, Visibility};
+
+/// Said when a form is dropped with edits that were never applied.
+pub(super) const EDITS_GONE: &str = "Edits that were not applied are gone";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NewSymbol {
@@ -264,20 +267,6 @@ impl Studio {
             | Act::Replace => return self.structural(act),
         }
         Task::none()
-    }
-
-    fn inspect_symbol(&mut self, id: SymbolId) {
-        let lost = self.workspace.document().is_some_and(|document| {
-            let symbols = document.authoring().symbols();
-            self.declarations.loses(symbols, id)
-        });
-        self.select(None);
-        self.declarations.select(Some(id));
-        self.right = RightTab::Inspector;
-        self.inspector = true;
-        if lost {
-            self.status = "Edits that were not applied are gone";
-        }
     }
 
     /// Commit `refactor`, or ask first if it takes anything away. Returns the

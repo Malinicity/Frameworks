@@ -112,9 +112,12 @@ fn tidy(folder: &Path, prefix: &str, files: &BTreeMap<&str, &str>) -> Result<boo
 }
 
 /// Whether the crate at `directory` holds nothing but files a generated crate
-/// has. One that has something else was altered by someone.
+/// has, and a lock this installation approves. One that has something else was
+/// altered by someone, or written by another version of the installation.
 pub(super) fn ours(directory: &Path, files: &BTreeMap<&str, &str>) -> Result<bool, StoreError> {
-    tidy(directory, "", files)
+    let lock = directory.join("Cargo.lock");
+    Ok(tidy(directory, "", files)?
+        && (!managed(&lock, false)? || super::approved(&fs::read(&lock)?)))
 }
 
 /// Make the sources about to be built the newest files there are: Cargo tells
@@ -147,7 +150,26 @@ pub(super) fn place(directory: &Path, name: &str) -> Result<PathBuf, StoreError>
 
 #[cfg(test)]
 mod tests {
-    use super::{allowed, allowed_core};
+    use super::{allowed, allowed_core, ours};
+    use crate::store::APPROVED_LOCK;
+    use std::collections::BTreeMap;
+    use std::fs;
+    use std::path::Path;
+
+    #[test]
+    fn a_crate_with_the_lock_of_another_installation_is_not_ours()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/crate-lock");
+        fs::create_dir_all(&folder)?;
+        let lock = folder.join("Cargo.lock");
+        fs::write(&lock, APPROVED_LOCK)?;
+        assert!(ours(&folder, &BTreeMap::new())?);
+        fs::write(&lock, "version = 4")?;
+        assert!(!ours(&folder, &BTreeMap::new())?);
+        fs::remove_file(&lock)?;
+        assert!(ours(&folder, &BTreeMap::new())?);
+        Ok(())
+    }
 
     #[test]
     fn a_core_may_hold_its_manifest_and_its_sources_only() {

@@ -44,9 +44,18 @@ impl Authoring {
     }
 
     pub(super) fn construct(&self, class: SymbolId) -> Result<Draft, StructureError> {
+        self.create_member_function(class, CONSTRUCTION)
+    }
+
+    /// A new function that `class` owns, its graph named `Class.name`.
+    pub(super) fn create_member_function(
+        &self,
+        class: SymbolId,
+        name: &str,
+    ) -> Result<Draft, StructureError> {
         let owner = self.symbols.class(class);
         let owner = owner.ok_or(StructureError::MissingSymbol)?;
-        let name = [&owner.name, ".", CONSTRUCTION].concat();
+        let name = [&owner.name, ".", name].concat();
         let mut draft = self.create_function()?;
         let created = draft.outcome.symbol;
         let mut functions = draft.symbols.functions.iter_mut();

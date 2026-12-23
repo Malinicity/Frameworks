@@ -80,6 +80,8 @@ pub enum Refactor {
     DeleteVariable(SymbolId),
     DuplicateVariable(SymbolId),
     CreateFunction,
+    /// A new function of a class, made where the class's code is open.
+    CreateMethod(SymbolId),
     /// Give a class the function that makes it what it is.
     Construct(SymbolId),
     DeleteFunction(SymbolId),

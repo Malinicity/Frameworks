@@ -27,6 +27,29 @@ fn a_function_of_a_class_is_renamed_by_its_own_name() -> Outcome {
 }
 
 #[test]
+fn what_is_made_while_the_code_of_a_class_is_open_is_of_that_class() -> Outcome {
+    let mut studio = studio()?;
+    act(&mut studio, Act::Create(NewSymbol::Class));
+    let class = selected(&studio)?;
+    act(&mut studio, Act::Create(NewSymbol::Function));
+    // The new function's graph is in front; it has no class yet.
+    act(&mut studio, Act::Owner(Some(class)));
+    act(&mut studio, Act::Create(NewSymbol::Function));
+    let method = selected(&studio)?;
+    act(&mut studio, Act::Create(NewSymbol::Signal(None)));
+    let signal = selected(&studio)?;
+    let document = studio.workspace.document().ok_or(GraphError::Unresolved)?;
+    let symbols = document.authoring().symbols();
+    let held = symbols.function(method).ok_or(GraphError::Unresolved)?;
+    assert_eq!(held.owner, Some(class));
+    let name = document.authoring().name(held.graph);
+    assert!(name.is_some_and(|name| name.contains('.')), "{name:?}");
+    let owner = symbols.signals.iter().find(|item| item.id == signal);
+    assert_eq!(owner.and_then(|item| item.owner), Some(class));
+    Ok(())
+}
+
+#[test]
 fn leaving_a_form_with_edits_that_were_not_applied_says_so() -> Outcome {
     const GONE: &str = "Edits that were not applied are gone";
     let mut studio = studio()?;
@@ -40,6 +63,12 @@ fn leaving_a_form_with_edits_that_were_not_applied_says_so() -> Outcome {
     assert_ne!(studio.status, GONE);
     act(&mut studio, Act::Port(false, PortEdit::Add));
     act(&mut studio, Act::Select(first));
+    assert_eq!(studio.status, GONE);
+    // Looking at the graph instead drops the form as well, and says so too.
+    act(&mut studio, Act::Select(second));
+    act(&mut studio, Act::Port(false, PortEdit::Add));
+    studio.status = "";
+    studio.select(None);
     assert_eq!(studio.status, GONE);
     Ok(())
 }

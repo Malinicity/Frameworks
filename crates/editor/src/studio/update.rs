@@ -396,6 +396,11 @@ impl Studio {
                     Err(error) => error.message(),
                 };
             }
+            Message::AddFirst => {
+                if let Some(first) = self.first_in_palette() {
+                    return self.update(first);
+                }
+            }
             Message::Search(value) => {
                 self.search = value;
                 self.seek_palette();

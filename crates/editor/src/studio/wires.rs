@@ -2,7 +2,7 @@
 //! change: each is performed as a single step, after a choice where there is
 //! one to make.
 
-use super::reference::{Pick, Seen, picks};
+use super::reference::{Deed, Pick, Seen, picks};
 use super::view::panels::{answers, value_kinds};
 use super::{GraphTab, RightTab, Studio};
 use iced::Point;
@@ -271,7 +271,17 @@ impl Studio {
             pick: None,
         };
         let mut choices: Vec<Choice> = kinds.map(choice).collect();
-        let picks = self.wired_picks(&offer).into_iter().map(|mut pick| Choice {
+        // A member the document already declares is offered once, by that declaration.
+        let listed = |pick: &Pick| match &pick.deed {
+            Deed::Use(member, usage) => self
+                .authoring()
+                .and_then(|authoring| authoring.held_use(member, *usage))
+                .is_some_and(|kind| choices.iter().any(|held| held.kind == Some(kind))),
+            _ => false,
+        };
+        let mut picks = self.wired_picks(&offer);
+        picks.retain(|pick| !listed(pick));
+        let picks = picks.into_iter().map(|mut pick| Choice {
             label: std::mem::take(&mut pick.label),
             note: std::mem::take(&mut pick.owner),
             kind: None,

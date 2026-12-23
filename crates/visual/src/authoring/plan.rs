@@ -116,6 +116,9 @@ impl Authoring {
             Refactor::DeleteVariable(id) => self.delete_variable(*id)?,
             Refactor::DuplicateVariable(id) => self.duplicate_variable(*id)?,
             Refactor::CreateFunction => self.create_function()?,
+            Refactor::CreateMethod(class) => {
+                self.create_member_function(*class, &self.free_symbol_name("function"))?
+            }
             Refactor::Construct(class) => self.construct(*class)?,
             Refactor::DeleteFunction(id) => self.delete_function(*id)?,
             Refactor::DuplicateFunction(id) => self.duplicate_function(*id)?,

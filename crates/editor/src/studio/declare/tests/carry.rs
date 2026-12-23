@@ -7,10 +7,12 @@ use iced::Point;
 use iced::keyboard::Modifiers;
 use visual::graph::{DataType, Endpoint, GraphError, Kind, Position, SymbolId};
 
-/// A studio with one Boolean member variable.
+/// A studio with one Boolean member variable of a class.
 fn with_variable() -> Result<(Studio, SymbolId), GraphError> {
     let mut studio = studio()?;
-    act(&mut studio, Act::Create(NewSymbol::Member));
+    act(&mut studio, Act::Create(NewSymbol::Class));
+    let class = selected(&studio)?;
+    act(&mut studio, Act::Create(NewSymbol::ClassMember(class)));
     let variable = selected(&studio)?;
     act(&mut studio, Act::Retype(DataType::Boolean));
     Ok((studio, variable))
@@ -34,6 +36,20 @@ fn land(
         modifiers,
     };
     act(studio, Act::Land(Some(landing)));
+}
+
+#[test]
+fn a_value_that_is_only_read_is_never_offered_a_write() -> Outcome {
+    let mut studio = studio()?;
+    act(&mut studio, Act::Create(NewSymbol::Member));
+    let constant = selected(&studio)?;
+    land(&mut studio, constant, None, Modifiers::ALT);
+    assert!(!kinds(&studio).contains(&Kind::Set(constant)));
+    let authoring = studio.authoring().ok_or(GraphError::Unresolved)?;
+    let offered = studio.declared_kinds(authoring);
+    assert!(offered.iter().any(|(_, kind)| *kind == Kind::Get(constant)));
+    assert!(!offered.iter().any(|(_, kind)| *kind == Kind::Set(constant)));
+    Ok(())
 }
 
 fn kinds(studio: &Studio) -> Vec<Kind> {

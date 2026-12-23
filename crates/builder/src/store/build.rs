@@ -68,7 +68,7 @@ impl Store {
     /// Write the generated files in the one directory of their profile, in the
     /// place of those of the last build. The compiler of Rust keeps what it
     /// worked out for a crate by where the crate is: one that moved is compiled
-    /// whole again. A directory with files of others is set aside.
+    /// whole again. A directory that is not ours is set aside, as it was.
     fn write(&self, generated: &Generated, profile: Profile) -> Result<PathBuf, StoreError> {
         let crates = self.root.join("crates");
         if !managed(&crates, true)? {
@@ -86,22 +86,10 @@ impl Store {
         }
         let lock = directory.join("Cargo.lock");
         let approved = lock_of(generated);
-        let held = if managed(&directory, true)? && managed(&lock, false)? {
-            Some(fs::read(&lock)?)
-        } else {
-            None
-        };
         // The other approved lock is a crate that gained or lost the cores: its
-        // lock is put right. Any other is not ours.
-        if let Some(held) = held.filter(|held| held != approved.as_bytes()) {
-            if super::approved(&held) {
-                fs::remove_file(&lock)?;
-            } else {
-                fs::rename(&directory, paths::sibling(&directory)?)?;
-                return Err(StoreError::Refused(
-                    "the generated crate held a lockfile that is not the approved one; it was set aside",
-                ));
-            }
+        // lock is put right.
+        if managed(&lock, false)? && fs::read(&lock)? != approved.as_bytes() {
+            fs::remove_file(&lock)?;
         }
         paths::descend(&crates, profile.name())?;
         paths::descend(&directory, "src")?;

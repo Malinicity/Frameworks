@@ -6,6 +6,9 @@ use crate::studio::wires::{Choice, Offer, Place};
 use crate::studio::{GraphTab, Studio};
 use iced::keyboard::Modifiers;
 use visual::graph::{End, Endpoint, GraphError, Kind, Revision, Rewire, SymbolId};
+use visual::semantic::Access;
+
+const READ_ONLY: &str = "This value is only read";
 
 /// Where on the graph a carried variable was let go.
 #[derive(Clone, Copy, Debug)]
@@ -33,9 +36,11 @@ impl Studio {
             return;
         }
         let at = landing.place.position;
+        let writable = self.writable(variable);
         match landing.pin {
             // A pin decides: an output gives the value to be written, an
             // input asks for the value to be read.
+            Some((_, true)) if !writable => self.status = READ_ONLY,
             Some((pin, output)) => {
                 let end = End::At(pin);
                 let (kind, link) = if output {
@@ -52,9 +57,16 @@ impl Studio {
                 }
             }
             None if landing.modifiers.control() => self.place(Kind::Get(variable), at),
-            None if landing.modifiers.alt() => self.place(Kind::Set(variable), at),
+            None if landing.modifiers.alt() && writable => self.place(Kind::Set(variable), at),
+            None if landing.modifiers.alt() => self.status = READ_ONLY,
             None => self.offer_access(variable, landing.place),
         }
+    }
+
+    /// Whether a graph of this document may write `variable`.
+    pub(in crate::studio) fn writable(&self, variable: SymbolId) -> bool {
+        self.authoring()
+            .is_some_and(|authoring| authoring.symbols().access(variable) != Some(Access::ReadOnly))
     }
 
     fn offer_access(&mut self, variable: SymbolId, place: Place) {
@@ -69,10 +81,10 @@ impl Studio {
             return;
         };
         let choice = |verb: &str, kind| Choice::of([verb, name.as_str()].concat(), kind);
-        let choices = Vec::from([
-            choice("Get ", Kind::Get(variable)),
-            choice("Set ", Kind::Set(variable)),
-        ]);
+        let mut choices = Vec::from([choice("Get ", Kind::Get(variable))]);
+        if self.writable(variable) {
+            choices.push(choice("Set ", Kind::Set(variable)));
+        }
         let tab = self.workspace.active;
         let revision = self.session().revision();
         self.offer = Some(Offer::settled(tab, revision, place, "Variable", choices));

@@ -325,6 +325,7 @@ impl Studio {
                     text_input("Search nodes…", &self.search)
                         .id(crate::studio::keys::PALETTE_ID)
                         .on_input(Message::Search)
+                        .on_submit(Message::AddFirst)
                         .padding(6)
                 ),
                 self.catalog(true),

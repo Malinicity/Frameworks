@@ -210,26 +210,34 @@ impl Studio {
         add: bool,
     ) -> Element<'_, Message> {
         let mut items = column![].spacing(4);
-        let Some(authoring) = self.authoring() else {
-            return items.into();
-        };
-        let graph = self.workspace.active.graph();
-        let mut kinds = self.declared_kinds(authoring);
-        // They are many, so they wait for a search.
-        if !self.search.is_empty() {
-            kinds.extend(value_kinds(authoring.symbols()));
-        }
-        for (label, kind) in kinds {
-            let searched = answers(&label, kind.category(), &self.search);
-            if searched && authoring.symbols().visible(kind, graph).is_ok() {
-                items = items.push(catalog_item(
-                    label,
-                    kind.category(),
-                    add.then_some(Message::Add(kind)),
-                ));
-            }
+        for (label, kind) in self.declared_shown() {
+            items = items.push(catalog_item(
+                label,
+                kind.category(),
+                add.then_some(Message::Add(kind)),
+            ));
         }
         items.into()
+    }
+
+    /// The declared entries the palette shows for what is searched.
+    pub(in crate::studio::view::panels) fn declared_shown(
+        &self,
+    ) -> impl Iterator<Item = (String, Kind)> + '_ {
+        let graph = self.workspace.active.graph();
+        let held = self.authoring().map(|authoring| {
+            let mut kinds = self.declared_kinds(authoring);
+            // They are many, so they wait for a search.
+            if !self.search.is_empty() {
+                kinds.extend(value_kinds(authoring.symbols()));
+            }
+            kinds.retain(|(label, kind)| {
+                answers(label, kind.category(), &self.search)
+                    && authoring.symbols().visible(*kind, graph).is_ok()
+            });
+            kinds
+        });
+        held.into_iter().flatten()
     }
 
     pub(in crate::studio) fn declared_kinds(&self, authoring: &Authoring) -> Vec<(String, Kind)> {
@@ -238,7 +246,9 @@ impl Studio {
         let mut kinds = titled(symbols, flows);
         for variable in self.visible_variables() {
             kinds.push((labelled("Get ", &variable.name), Kind::Get(variable.id)));
-            kinds.push((labelled("Set ", &variable.name), Kind::Set(variable.id)));
+            if variable.access != Access::ReadOnly {
+                kinds.push((labelled("Set ", &variable.name), Kind::Set(variable.id)));
+            }
         }
         for function in &symbols.functions {
             let Some(name) = authoring.name(function.graph) else {

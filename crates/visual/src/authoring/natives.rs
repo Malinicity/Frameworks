@@ -73,6 +73,16 @@ impl Authoring {
         Ok(draft)
     }
 
+    /// The node `usage` of `offer` would place, if the document already holds that member.
+    pub fn held_use(&self, offer: &Offer, usage: Usage) -> Option<Kind> {
+        let (name, ..) = offer.member.as_ref()?;
+        let mut natives = self.symbols.natives.iter();
+        let native = natives.find(|held| held.name == offer.owner.name)?;
+        let mut members = native.members.iter();
+        let member = members.find(|held| held.name == *name && held.route != Route::Stated)?;
+        Some(usage.kind(member.id))
+    }
+
     /// Take a member and place a node that uses it, connected, as one step.
     pub(super) fn use_native(&self, wanted: &Use) -> Result<Draft, StructureError> {
         let mut draft = self.draft();

@@ -1,3 +1,4 @@
+use super::declare::EDITS_GONE;
 use super::files::Dialog;
 use super::welcome::{self, Screen};
 use super::{Command, DOCK_SCROLL_ID, GraphTab, Message, RightTab, SIDE_SCROLL_ID, Studio, keys};
@@ -136,8 +137,12 @@ impl Studio {
             .filter(|id| self.workspace.session().graph().frame(*id).is_some());
         self.selection
             .retain(|id| self.workspace.session().graph().node(*id).is_some());
+        let lost = self.drops_edits(None);
         self.declarations.select(None);
         self.clear_name_error();
+        if lost {
+            self.status = EDITS_GONE;
+        }
         self.name.clear();
         if let Some(node) = self
             .selected()

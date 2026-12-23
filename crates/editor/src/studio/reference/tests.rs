@@ -9,6 +9,8 @@ use visual::semantic::{Holding, NativeSort, Passing, Receiver};
 
 type Outcome = Result<(), Box<dyn Error>>;
 
+mod project;
+
 pub(in crate::studio) const fn plain(ty: DataType) -> Slot {
     Slot {
         ty: Type::Plain(ty),
@@ -200,6 +202,20 @@ fn what_the_palette_shows_follows_the_class_that_is_looked_at() -> Outcome {
 }
 
 #[test]
+fn enter_in_the_palette_adds_the_first_entry_it_shows() -> Outcome {
+    let mut studio = editor()?;
+    drop(studio.update(Message::AddFirst));
+    assert!(kinds(&studio).is_empty(), "nothing is searched for");
+    search(&mut studio, "branch");
+    drop(studio.update(Message::AddFirst));
+    assert_eq!(kinds(&studio), [Kind::Branch]);
+    search(&mut studio, "add_child");
+    drop(studio.update(Message::AddFirst));
+    assert_eq!(kinds(&studio).len(), 2);
+    Ok(())
+}
+
+#[test]
 fn a_wire_of_an_object_offers_what_that_object_has() -> Outcome {
     let mut studio = editor()?;
     search(&mut studio, "parent");
@@ -228,6 +244,22 @@ fn a_wire_of_an_object_offers_what_that_object_has() -> Outcome {
     let links: Vec<Endpoint> = graph.edges().map(|link| link.from).collect();
     assert_eq!(links, [endpoint]);
     assert!(graph.edges().all(|link| link.to.pin == Pin::Target));
+    // Once the document declares it, it is offered once, by that declaration.
+    let again = WireAct::Released {
+        tab: studio.workspace.active,
+        revision: studio.session().revision(),
+        endpoint,
+        output: true,
+        place: Place {
+            position: Position::new(900, 0),
+            screen: Point::ORIGIN,
+        },
+    };
+    drop(studio.update(Message::Wire(again)));
+    drop(studio.update(Message::Reference(Msg::Seek(String::from("add_child")))));
+    let offer = studio.offer.as_ref().ok_or("nothing is offered")?;
+    let labels: Vec<&str> = offer.choices.iter().map(|held| &*held.label).collect();
+    assert_eq!(labels.len(), 1, "{labels:?}");
     Ok(())
 }
 
@@ -300,6 +332,10 @@ fn an_operator_is_found_by_what_is_typed_for_its_sign() {
     for (name, typed) in [("A ≤ B", "<="), ("A ≥ B", ">="), ("A ≠ B", "!=")] {
         assert!(answers(name, "Logic", typed), "{typed}");
     }
+    // A sign is typed whole: ">" is not a piece of "<>" or of ">=".
+    assert!(!answers("A ≠ B", "Logic", "A > B"));
+    assert!(!answers("A ≥ B", "Logic", "A > B"));
+    assert!(answers("Vector2 × Float", "Math", "mul"));
 }
 
 #[test]
@@ -399,46 +435,5 @@ fn a_favorite_of_the_palette_is_there_without_searching() -> Outcome {
     drop(studio.update(Message::Reference(Msg::Favorite(favorite))));
     assert!(studio.prefs.favorites.is_empty());
     assert!(search(&mut studio, "").is_empty());
-    Ok(())
-}
-
-#[test]
-fn a_sync_whose_grant_is_gone_reads_nothing_of_the_project() -> Outcome {
-    let scratch = crate::storage::tests::Scratch::new()?;
-    std::fs::write(scratch.file("project.godot"), "config_version=5\n")?;
-    let mut studio = Studio::new().map_err(|error| error.message())?;
-    studio.choose_project(Some(scratch.path().to_path_buf()));
-    studio.allow_project()?;
-    let warrant = studio.admitted().ok_or("not allowed")?;
-    let folder = studio.project_folder().ok_or("no folder")?;
-    // Withdrawn while the engine was describing itself.
-    std::fs::remove_file(studio.preferences.clone().ok_or("no preferences")?)?;
-    let catalog = Catalog::new("engine", Vec::new(), Vec::new()).ok_or("not well formed")?;
-    let asked = (Some(&warrant), &folder, super::scripts::Ours::default());
-    let cancel = std::sync::atomic::AtomicBool::new(false);
-    let read = super::fetch::of_project((scratch.path(), None), asked, catalog, &cancel);
-    assert_eq!(read.err().as_deref(), Some(crate::studio::trust::SAFE_MODE));
-    Ok(())
-}
-
-#[test]
-fn opening_reads_the_stored_catalog_and_starts_no_engine() -> Outcome {
-    use crate::studio::welcome::document::tests::{ENGINE, keep};
-    let scratch = crate::storage::tests::Scratch::new()?;
-    let store = scratch.file("builds");
-    // Asking for the engine in use would take the newest snapshot of any
-    // version once no engine answers; a passive read takes only a 4.8.
-    keep(&store, "0a", ENGINE, 100)?;
-    keep(&store, "0b", "Godot Engine v4.9.stable.test", 0)?;
-    let settings = "config_version=5\n\n[input]\n\njump={\n\"events\": []\n}\n";
-    std::fs::write(scratch.file("project.godot"), settings)?;
-    let folder = crate::studio::build::project::Folder::of(scratch.path()).ok_or("no folder")?;
-    let idle = std::sync::atomic::AtomicBool::new(false);
-    let held = super::fetch::passive(&store, Some(&folder), &idle).ok_or("nothing was read")?;
-    assert_eq!(held.catalog().engine(), ENGINE);
-    assert!(held.exact().is_none(), "no engine vouched for it");
-    assert!(!held.holds_classes());
-    assert_eq!(held.0.reading, super::Reading::Alone);
-    assert!(held.0.actions.iter().any(|action| action == "jump"));
     Ok(())
 }

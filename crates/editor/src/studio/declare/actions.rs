@@ -1,8 +1,8 @@
 //! Creating, naming, copying and deleting declarations of every kind, and the
 //! changes that start from a selection of nodes.
 
-use super::{Act, NewSymbol};
-use crate::studio::{Message, Studio};
+use super::{Act, EDITS_GONE, NewSymbol};
+use crate::studio::{Message, RightTab, Studio};
 use iced::Task;
 use visual::authoring::{Refactor, StructureError};
 use visual::document::GraphId;
@@ -60,6 +60,25 @@ impl NewSymbol {
 }
 
 impl Studio {
+    pub(super) fn inspect_symbol(&mut self, id: SymbolId) {
+        let lost = self.drops_edits(Some(id));
+        self.select(None);
+        self.declarations.select(Some(id));
+        self.right = RightTab::Inspector;
+        self.inspector = true;
+        if lost {
+            self.status = EDITS_GONE;
+        }
+    }
+
+    /// Whether inspecting `next` drops what was typed in a form and never applied.
+    pub(in crate::studio) fn drops_edits(&self, next: Option<SymbolId>) -> bool {
+        self.workspace.document().is_some_and(|document| {
+            let symbols = document.authoring().symbols();
+            self.declarations.loses(symbols, next)
+        })
+    }
+
     /// Change what the document states about itself.
     /// Say of the inspected member what `note` says: nothing takes it back.
     pub(super) fn deprecate(&mut self, note: Option<Box<str>>) {
@@ -95,7 +114,18 @@ impl Studio {
     }
 
     pub(super) fn create_symbol(&mut self, kind: NewSymbol) -> Task<Message> {
-        let (refactor, status) = kind.refactor();
+        // What is made while the code of a class is open is that class's, as in a Blueprint.
+        let open = self.workspace.document().and_then(|document| {
+            let symbols = document.authoring().symbols();
+            symbols.context(symbols.home(self.workspace.active.graph()))
+        });
+        let (refactor, status) = match (kind, open) {
+            (NewSymbol::Function, Some(class)) => {
+                (Refactor::CreateMethod(class), "Function created")
+            }
+            (NewSymbol::Signal(None), Some(class)) => NewSymbol::Signal(Some(class)).refactor(),
+            (kind, _) => kind.refactor(),
+        };
         let Some(symbol) = self.refactor(&refactor, status) else {
             return Task::none();
         };
