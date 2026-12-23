@@ -111,6 +111,7 @@ pub enum Act {
     /// Change what calls a function and what it runs for.
     Function(Box<Refactor>),
     Delete(SymbolId),
+    DeletePicked,
     Duplicate(SymbolId),
     Place(Kind),
     OpenBody(SymbolId),
@@ -208,6 +209,7 @@ impl Studio {
                 }
             }
             Act::Delete(id) => self.delete_symbol(id),
+            Act::DeletePicked => self.delete_picked(),
             Act::Duplicate(id) => return self.duplicate_symbol(id),
             Act::Carry(id) => self.declarations.carried = Some(id),
             Act::Land(landing) => self.land(landing),
@@ -265,10 +267,17 @@ impl Studio {
     }
 
     fn inspect_symbol(&mut self, id: SymbolId) {
+        let lost = self.workspace.document().is_some_and(|document| {
+            let symbols = document.authoring().symbols();
+            self.declarations.loses(symbols, id)
+        });
         self.select(None);
         self.declarations.select(Some(id));
         self.right = RightTab::Inspector;
         self.inspector = true;
+        if lost {
+            self.status = "Edits that were not applied are gone";
+        }
     }
 
     /// Commit `refactor`, or ask first if it takes anything away. Returns the

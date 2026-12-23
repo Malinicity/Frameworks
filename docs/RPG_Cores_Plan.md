@@ -296,9 +296,9 @@ portrait scenes and settings panel (presentation, phase 8); QuestSystem's transl
 - Canon: a chapter for the three cores and a place in the roadmap; the "excluded" row for the
   bridges stays true for GAS_Core.
 
-Status: `EventData::origin` and the capacity reading (`World::room`) are in. `gas_core` has no byte
-snapshot and no item-skipping persistence; it does not depend on `snapshot`, whose users are
-`inventory_core`, `quest_core`, `dialogue_core` and `states_core`.
+Status: `EventData::origin` and the capacity reading (`World::room`) are in. Since 2026-12-23 `gas_core`
+writes and reads its own byte record (`World::save`/`restore`, through `snapshot`) and leaves out what
+worn items give (`Equipment::derived`); see "Save and load" in `GAS_Core_API.md`.
 
 ## 10. Decisions for the owner
 
@@ -382,3 +382,5 @@ Reading `compiler::compile`, `builder::store` and the sample showed the work is 
 - Status 2026-12-21: persistent counters, waits, event waits, calls between dialogues (by identity), marks in lines, the listener signals and every member of the three cores called from the sample game are done and recorded in `docs/Editor_Retest.md`. What remains is what the plan names as future: World, Sound and AI cores.
 
 - Status 2026-12-22: the linked cores (`compiler/build.rs`) now include `states_core` and `states_godot`, added with States_Core, which is outside this plan.
+
+- Status 2026-12-23: a graph exchanges several items at once through `ItemBag.can_exchange_bundle` and `ItemBag.exchange_bundle`, each taking the names and the counts of what is taken and of what is given, paired by position. Both go to the one atomic `Inventory::exchange`; the preview reserves nothing and the commit judges the whole bundle again, and `items_changed` is told once. They answer 0 or why the bag was left as it was: 1 not ready, 2 names and counts differ in length, 3 both sides empty, 4 more than 64 lines on a side, 5 a count of zero or less or past `u32`, 6 unknown item, 7 no such item, 8 incompatible, 9 no room, 10 bad place, 11 too heavy, 12 full, 13 no grid, 14 not enough, 15 bad record. An unknown name is also reported as an error, as for the other methods. Lines of one item are taken together; a need takes units of an item without choosing their state, and an offer has the state the catalog starts with. This is one bag only: no trade between bags, no money, no transaction with quests or effects.

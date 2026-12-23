@@ -133,6 +133,81 @@ pub(super) fn is_required(class: &str, method: &str, name: &str) -> bool {
     )
 }
 
+/// The methods of the Frameworks runtime that only read, so that a graph asks
+/// them without an execution wire.
+pub(super) fn asks(class: &str, method: &str) -> bool {
+    let asked: &[&str] = match class {
+        "AbilitySystemComponent" => &[
+            "can_activate_ability",
+            "get_attribute",
+            "get_base_attribute",
+            "has_ability",
+            "has_effect",
+            "has_tag",
+            "tag_count",
+        ],
+        "DialogueRunner" => &[
+            "choice_count",
+            "choice_enabled",
+            "choice_text",
+            "cue_at",
+            "cue_count",
+            "cue_kind",
+            "cue_value",
+            "current_line",
+            "current_speaker",
+            "get_saved_int",
+            "get_session_int",
+            "has_visited",
+            "history_count",
+            "is_running",
+            "line_cues",
+        ],
+        "GasNotice" => &[
+            "activation_number",
+            "application_succeeded",
+            "commit_succeeded",
+            "event_tag",
+            "notice_kind",
+            "number",
+            "was_cancelled",
+        ],
+        "ItemBag" => &[
+            "carried_mass",
+            "count_of",
+            "find_item",
+            "has_item",
+            "item_index_at",
+            "item_name",
+            "item_total",
+            "item_units",
+            "occupied_cells",
+            "revision",
+        ],
+        "QuestJournal" => &[
+            "count_in_state",
+            "get_level",
+            "is_quest_ready",
+            "objective_done",
+            "quest_progress",
+            "quest_state",
+        ],
+        "StateTreeRunner" => &[
+            "active_path",
+            "active_state",
+            "is_running",
+            "number_variable",
+            "pending_tasks",
+            "place_variable",
+            "query_answer",
+            "query_points",
+            "state_time",
+        ],
+        _ => &[],
+    };
+    asked.contains(&method)
+}
+
 /// Methods that look like questions and change something: they read on, or
 /// build what they give.
 pub(super) fn advances(class: &str, method: &str) -> bool {

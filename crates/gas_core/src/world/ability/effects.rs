@@ -34,14 +34,24 @@ impl World {
         target: EntityId,
         spec: &EffectSpec,
     ) -> Option<Vec<PreparedGrant>> {
-        let mut prepared = Vec::new();
         if authored(spec).next().is_none() {
-            return Some(prepared);
+            return Some(Vec::new());
         }
         let held = self.entity(target)?;
-        let room = usize::from(self.limits.abilities).saturating_sub(held.abilities.grants.len());
+        let room = usize::from(self.limits.abilities).saturating_sub(held.abilities.taken());
+        self.prepare_grants_within(spec, room, held.suppress_grants)
+    }
+
+    /// The same, for a holder that will have `room` abilities left when it takes them.
+    pub(crate) fn prepare_grants_within(
+        &self,
+        spec: &EffectSpec,
+        room: usize,
+        suppressed: bool,
+    ) -> Option<Vec<PreparedGrant>> {
+        let mut prepared = Vec::new();
         for grant in authored(spec) {
-            if held.suppress_grants || prepared.len() >= room {
+            if suppressed || prepared.len() >= room {
                 return None;
             }
             let definition = self.ability_definition(grant.ability)?;
@@ -92,7 +102,12 @@ impl World {
         }
     }
 
-    fn give_prepared(&mut self, target: EntityId, effect: EffectHandle, grant: PreparedGrant) {
+    pub(crate) fn give_prepared(
+        &mut self,
+        target: EntityId,
+        effect: EffectHandle,
+        grant: PreparedGrant,
+    ) {
         // The effect may have left while an earlier grant was being given.
         if self.effect(effect).is_none() {
             return;

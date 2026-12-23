@@ -137,17 +137,7 @@ impl World {
             }
             spec.source_tags = Some(tags);
         }
-        let definition = Rc::clone(&spec.definition);
-        for execution in &definition.executions {
-            for &capture in execution.required_captures() {
-                spec.captures.register(capture);
-            }
-        }
-        for modifier in &definition.modifiers {
-            modifier
-                .magnitude
-                .required_captures(|capture| spec.captures.register(capture));
-        }
+        spec.register_captures();
         spec.captures
             .snapshot(CaptureActor::Source, source.map(|held| &held.attributes))
     }

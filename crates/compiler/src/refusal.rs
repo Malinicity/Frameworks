@@ -201,7 +201,7 @@ impl Reason {
                 "Nodes that are not part of a function or macro never run. Move them into a function."
             }
             Self::Unsupported(Unsupported::EngineName) => {
-                "The engine sees this name twice, or it is not made of ASCII letters, digits and _. Rename it."
+                "The engine already has this name, would see it twice, or it is not made of ASCII letters, digits and _. Rename it; to change what an engine member does, use its Override action."
             }
             Self::Unsupported(Unsupported::NativeUse) => {
                 "The engine has no way to use this member like this. Update the native members of the document."

@@ -81,7 +81,7 @@ impl World {
         self.answers
             .reserve_settled(&self.limits, definition.custom_costs.len());
         let held = self.entity_mut(entity).ok_or(GrantError::Stale)?;
-        if held.abilities.grants.len() >= limit {
+        if held.abilities.taken() >= limit {
             return Err(GrantError::Capacity);
         }
         let handle = held.handles.ability().ok_or(GrantError::Stale)?;

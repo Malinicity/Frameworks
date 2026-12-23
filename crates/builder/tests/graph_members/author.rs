@@ -7,10 +7,12 @@ use visual::authoring::{Inherited, Refactor};
 use visual::catalog::{Catalog, Form, Offer};
 use visual::document::GraphId;
 use visual::graph::{
-    DataType, Flow, Kind, Listen, Literal, NodeId, Parts, Pin, Refer, Service, SymbolId, Tie,
-    ValueType,
+    DataType, Kind, Listen, Literal, NodeId, Parts, Pin, Refer, Service, SymbolId, Tie, ValueType,
 };
 use visual::semantic::Shape;
+
+#[path = "author/results.rs"]
+mod results;
 
 /// Where the node of each class is, from the root.
 #[path = "author/network.rs"]
@@ -51,6 +53,8 @@ pub struct Author<'c> {
     graph: GraphId,
     last: Value,
     bodies: usize,
+    /// How many answers have been kept, which names their locals.
+    kept: usize,
     /// The bodies the root runs, in order.
     runs: Vec<SymbolId>,
 }
@@ -94,6 +98,7 @@ impl<'c> Author<'c> {
             graph: body.graph,
             last: (body.entry, Pin::Next),
             bodies: 0,
+            kept: 0,
             runs: Vec::new(),
         };
         author.reparented()?;
@@ -270,21 +275,17 @@ impl<'c> Author<'c> {
                 self.wire(value, (node, pin))?;
             }
         }
-        self.then(node)?;
-        if let Some((pin, ty @ DataType::List(_))) = output {
-            self.walks((node, pin), ty)?;
+        let runs = self.runs(node)?;
+        if runs {
+            self.then(node)?;
+        }
+        match output {
+            Some((pin, ty @ DataType::List(_))) => self.walks((node, pin), ty)?,
+            Some((pin, ty)) if !runs => self.keeps((node, pin), ty)?,
+            _ => {}
         }
         self.says(&["RETURNED ", &named].concat())?;
         Ok(output.map(|(pin, _)| (node, pin)))
-    }
-
-    /// Walk the list a call gave, which takes it as a value of the program.
-    fn walks(&mut self, list: Value, ty: DataType) -> Outcome {
-        let each = self.put(Kind::Flow(Flow::Each(ty)))?;
-        self.wire(list, (each, Pin::In))?;
-        self.then(each)?;
-        self.last = (each, Pin::Completed);
-        Ok(())
     }
 
     fn source(&self, of: SymbolId, given: &Given) -> Option<Value> {
@@ -348,38 +349,6 @@ impl<'c> Author<'c> {
             self.runs.push(body.id);
         }
         Ok(())
-    }
-
-    /// Arguments of a cue, which only the engine's `ClassDB` makes for a graph.
-    fn cue_args(&mut self) -> Made<Value> {
-        let args = self.class(ARGS)?;
-        let key = "ClassDB.instantiate";
-        let id = match self.members.get(key) {
-            Some(id) => *id,
-            None => {
-                let mut offer = self.offer("ClassDB", "instantiate", false)?;
-                offer.open = DataType::Object(args);
-                let id = self.fixture.declare(&Refactor::Take(Box::new(offer)))?;
-                self.members.insert(key.into(), id);
-                id
-            }
-        };
-        let node = self.put(Kind::Call(id))?;
-        let name = self.data(node, false)?;
-        let ty = DataType::Builtin(visual::graph::Builtin::StringName);
-        let class = self.literal(text(ty, ARGS))?;
-        self.wire(class, name)?;
-        let session = self
-            .fixture
-            .authoring
-            .session(self.graph)
-            .ok_or("no body")?;
-        let held = session.graph().node(node).ok_or("no node")?;
-        let mut pins = held.inputs().iter();
-        if pins.any(|spec| spec.pin == Pin::Enter) {
-            self.then(node)?;
-        }
-        self.data(node, true)
     }
 
     /// The handler of `ability_granted`, which reads the notice it is given.

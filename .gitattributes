@@ -4,6 +4,7 @@
 *.toml text eol=lf
 Cargo.lock text eol=lf
 approved.lock text eol=lf
+approved_cores.lock text eol=lf
 *.fwdoc text eol=lf
 *.gd text eol=lf
 *.gdextension text eol=lf

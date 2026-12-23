@@ -72,6 +72,23 @@ impl CaptureLedger {
         }
     }
 
+    /// The snapshots, in the order their captures were registered.
+    pub(crate) fn taken(&self) -> impl Iterator<Item = Option<f64>> + '_ {
+        self.entries.iter().map(|entry| entry.1)
+    }
+
+    /// Give back snapshots taken before. False, with nothing changed, when their number is not
+    /// that of the registered captures.
+    pub(crate) fn put_back(&mut self, taken: &[Option<f64>]) -> bool {
+        if taken.len() != self.entries.len() {
+            return false;
+        }
+        for (entry, value) in self.entries.iter_mut().zip(taken) {
+            entry.1 = *value;
+        }
+        true
+    }
+
     /// Freeze the snapshots of one actor not frozen yet. False when one of
     /// them could not be read.
     pub fn snapshot(&mut self, actor: CaptureActor, reader: Option<&Attributes>) -> bool {

@@ -205,6 +205,12 @@ pub(super) fn unhandled(
             _ => Message::Shortcut(command),
         });
     }
+    // The canvas takes this key while it has the keyboard, and so does a field.
+    if let Event::Keyboard(key_event) = &event
+        && matches!(shortcut(key_event), Some(Command::Delete))
+    {
+        return Some(Message::Declare(super::declare::Act::DeletePicked));
+    }
     match event {
         Event::Keyboard(keyboard::Event::KeyPressed {
             key: keyboard::Key::Named(Named::Tab),

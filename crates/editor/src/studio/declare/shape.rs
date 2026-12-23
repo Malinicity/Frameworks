@@ -12,7 +12,7 @@ use visual::semantic::{
 use super::PortEdit;
 
 /// One row as it is being typed.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PortRow {
     pub id: Option<SymbolId>,
     pub name: String,
@@ -136,6 +136,13 @@ pub struct Form {
 }
 
 impl Form {
+    /// Whether what was typed differs from what `id` declares.
+    pub fn unapplied(&self, symbols: &Symbols, id: SymbolId) -> bool {
+        Self::of(symbols, id).is_some_and(|declared| {
+            declared.inputs != self.inputs || declared.outputs != self.outputs
+        })
+    }
+
     /// The form of `id`, or `None` if that declaration has no ports to edit.
     pub fn of(symbols: &Symbols, id: SymbolId) -> Option<Self> {
         let source = source_of(symbols, id)?;

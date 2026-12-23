@@ -764,6 +764,7 @@ name = "gas_core"
 version = "0.1.0"
 dependencies = [
  "allocation-counter",
+ "snapshot",
 ]
 
 [[package]]

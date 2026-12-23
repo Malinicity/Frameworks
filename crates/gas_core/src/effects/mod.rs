@@ -14,8 +14,8 @@ mod rules;
 mod spec;
 
 pub use crate::signals::{Actor, EffectContext};
-pub(crate) use active::TICK_EPSILON_SECONDS;
 pub use active::{ActiveEffect, RemovalReason};
+pub(crate) use active::{Clock, TICK_EPSILON_SECONDS};
 pub use capture::{
     CaptureActor, CaptureDefinition, CaptureError, CaptureLedger, CapturePolicy, CaptureValue,
 };

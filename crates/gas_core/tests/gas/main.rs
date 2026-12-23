@@ -9,6 +9,7 @@ mod library;
 mod magnitudes;
 mod net;
 mod observe;
+mod persist;
 mod signals;
 mod tag_counts;
 mod tags;

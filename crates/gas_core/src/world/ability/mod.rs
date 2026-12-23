@@ -38,7 +38,7 @@ pub use definition::{
     NetExecutionPolicy, NetSecurityPolicy, TriggerSource,
 };
 pub(crate) use effects::PreparedGrant;
-pub(crate) use grant::Abilities;
+pub(crate) use grant::{Abilities, Instance};
 pub use grant::{
     AbilityReading, ActivationError, GrantError, GrantOptions, GrantSource, TagRelationship,
 };

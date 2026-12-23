@@ -14,6 +14,7 @@ mod inhibition;
 mod live;
 mod mutations;
 mod notice;
+mod persist;
 mod predicted;
 mod publish;
 mod removal;
@@ -40,6 +41,7 @@ pub use command::{Command, CommandKind, CommandRecord, CommandStatus, DeliveryOr
 pub use entity::{EntitySetup, Limits, SetSetup, SpawnError};
 pub use hooks::EffectHooks;
 pub use notice::{CuePhase, Listener, ListenerId, Notice};
+pub use persist::{Derived, MAX_SNAPSHOT, RestoreError, SaveError};
 pub use room::Room;
 pub use scope::{ScopeChange, ScopeHold, ScopeRefusal, ScopeSet, holdable};
 

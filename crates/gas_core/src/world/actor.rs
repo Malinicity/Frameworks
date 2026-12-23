@@ -124,6 +124,12 @@ impl World {
         true
     }
 
+    /// Which life of the entity this is. It moves at every reset, which takes away everything
+    /// that was put on the entity before it.
+    pub fn life(&self, entity: EntityId) -> Option<u64> {
+        self.entity(entity).map(|held| held.epoch)
+    }
+
     /// Cancel, remove and forget everything, leaving the entity to start over.
     pub fn reset(&mut self, entity: EntityId) -> Result<(), Stale> {
         let held = self.entity_mut(entity).ok_or(Stale)?;

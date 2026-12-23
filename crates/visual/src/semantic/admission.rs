@@ -55,7 +55,9 @@ impl SymbolError {
             Self::InvalidName => {
                 "A name starts with a letter or _ and continues with letters, digits or _ (64 at most)."
             }
-            Self::NameTaken => "That name is already declared where it would be visible.",
+            Self::NameTaken => {
+                "That name is already declared where it would be visible; case is ignored."
+            }
             Self::FunctionName => {
                 "A function graph is named like the function: letters, digits and _, not starting with a digit. A class function is named Class.function."
             }

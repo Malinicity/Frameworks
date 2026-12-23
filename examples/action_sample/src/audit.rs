@@ -2,6 +2,7 @@
 //! ability told apart, the bags, the journal and the trade of the smith.
 
 mod bags;
+mod bundles;
 mod journals;
 pub mod lost;
 mod rebag;
@@ -58,6 +59,7 @@ pub fn all(
     receipts.extend(journals::lifecycle(hero.clone(), foe, owner.clone()));
     receipts.extend(rebag::rebag(owner.clone()));
     receipts.extend(sessions::sessions(owner.clone()));
+    receipts.extend(bundles::bundles(owner.clone()));
     receipts.extend(trade::trade(owner));
     receipts
 }

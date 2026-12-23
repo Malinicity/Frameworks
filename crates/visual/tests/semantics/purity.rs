@@ -93,6 +93,34 @@ fn making_a_function_pure_states_the_execution_connections_it_removes() -> Outco
 }
 
 #[test]
+fn execution_goes_on_past_calls_that_become_pure() -> Outcome {
+    let mut made = declared()?;
+    let before = made.fixture.place(Kind::Print)?;
+    let first = made.fixture.place(Kind::Call(made.function))?;
+    let second = made.fixture.place(Kind::Call(made.function))?;
+    let after = made.fixture.place(Kind::Print)?;
+    for (from, to) in [(before, first), (first, second), (second, after)] {
+        made.fixture.connect((from, Pin::Next), (to, Pin::Enter))?;
+    }
+    // Three connections go and one takes their place: two are lost.
+    let change = Refactor::SetPurity {
+        id: made.function,
+        purity: Purity::Pure,
+    };
+    let planned = made.fixture.authoring.plan(&change);
+    assert_eq!(planned.map_err(|error| error.message())?.impact().links, 2);
+    made.make(Purity::Pure)?;
+    let session = made.fixture.authoring.session(made.fixture.main);
+    let graph = session.ok_or("no graph")?.graph();
+    let ends = |link: visual::graph::Link| (link.from.node, link.to.node);
+    let links: Vec<_> = graph.edges().map(ends).collect();
+    assert_eq!(links, [(before, after)]);
+    made.fixture.undo()?;
+    assert_eq!(made.fixture.links(), 3);
+    Ok(())
+}
+
+#[test]
 fn declaring_the_purity_a_function_already_has_is_not_a_change() -> Outcome {
     let made = pure()?;
     let again = Refactor::SetPurity {

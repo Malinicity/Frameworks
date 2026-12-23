@@ -6,7 +6,9 @@ use crate::error::InventoryError;
 use crate::ids::{ItemId, SlotId, SlotSet};
 use crate::inventory::{Inventory, Item, Offer};
 use gas_core::identity::EntityId;
-use gas_core::world::{ActivationContext, GrantOptions, GrantSource, RemovalPolicy, World};
+use gas_core::world::{
+    ActivationContext, Derived, GrantOptions, GrantSource, RemovalPolicy, World,
+};
 
 /// Why an equipment operation was refused. The inventory and the entity are as they were.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -76,6 +78,15 @@ impl Equipment {
     #[must_use]
     pub fn owner(&self) -> EntityId {
         self.owner
+    }
+
+    /// Name what the worn items put on the owner, so that a save leaves it out: restoring the
+    /// bag brings it again.
+    pub fn derived(&self, world: &World, into: &mut Derived) {
+        let worn = self.worn.iter().map(|worn| &worn.receipt);
+        for receipt in worn.chain(&self.orphans) {
+            receipt.report(world, into);
+        }
     }
 
     /// The item worn in a slot, if any.

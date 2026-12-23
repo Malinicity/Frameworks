@@ -66,6 +66,23 @@ effects as one detached value; `observe::AttributeHistory` keeps the last change
 `World::cooldown(handle)` is a diagnostic snapshot: its `CooldownState` returns the tags in a `Vec`,
 which allocates.
 
+## Save and load
+
+`World::save(entity, catalog, derived)` returns one versioned, checksummed record of at most `MAX_SNAPSHOT` bytes, and `World::restore(entity, catalog, record)` puts it back in place of all the entity holds. The catalog names the attributes (`Library::catalog`), tags are named by the tag table and definitions by their published identity, so an ability or a lasting effect that is not in the library cannot be saved (`SaveError::UnknownAbility`, `UnknownEffect`).
+
+| Kept | Left out, because someone brings it again |
+| --- | --- |
+| Base values (not meta values) | Current values: they follow from the bases and the effects |
+| Loose tag holds | Tags granted by effects, owned by running abilities, held by scopes, or named in `Derived` |
+| Effects with level, duration, period, turns, stacks, clock, inhibition, captures, callers, tags and modifiers | Effects of a scope (a state tree) and those named in `Derived` |
+| Granted abilities with level, input, dynamic tags and a named source | Abilities named in `Derived` and those an effect that still holds grants |
+
+Also not kept: running abilities and their tasks, queued commands, cues started by hand, cooldown predictions and a source that is another entity or a runtime object (a restored effect applied by another one reads no live source).
+
+`Derived` is how a system says what it puts again itself; `inventory_core::equipment::Equipment::derived` fills it with what worn items give. So a game saves the entity with it and the bag beside it, and loads in that order: the entity, then `Equipment::restore_bag`, then its state trees.
+
+A restore resolves and checks the whole record and builds what it needs before it touches anything, so a refusal (`RestoreError`) leaves the entity as it was. Then it resets the entity and installs: effects are not applied again (no execution, chain, event, or on-application cue; their lasting cues play), no saved ability is woken by the returning tags, and abilities are granted last, so one that activates when granted or while a tag is owned starts as it would when granted. `World::life(entity)` moves at every reset; a receipt taken before it takes nothing back after it.
+
 ## Network
 
 `net::Session` replicates entities with an authority: `attach`, `poll`, `receive`, `flush`. A
@@ -80,6 +97,7 @@ passes time and nonces.
 | `install(world, library)` / `shutdown()` | The one world of the process. A game library calls it in the scene stage of its extension entry. |
 | `with_world(\|world\| ..)` | Work on the world from any handler; a nested call gets `WorldUnavailable::Busy`, never a second world. |
 | `AbilitySystemComponent` | Node. Exports `attribute_sets`; its signals mirror the notices. Granting is done on the world. |
+| `save_state()` / `load_state(record)` | The record of "Save and load" as a `PackedByteArray`, from a graph or from code. An `ItemBag` on the same node is left out of it (`AbilitySystemComponent::brought_by`), so save `ItemBag.save_bytes()` beside it and load the state first. |
 | `bind_cue`, `bind_handler`, `CueNotify`, `CueEffectSet` | Cue presentation: scenes, sounds, camera shake and haptic requests, pooling. |
 | targeting, tasks, animation | `TargetingService`-style requests and reticles; `MoveTo`, `SpawnActor`, `PlayAnimation` and the other engine waits. |
 | `open_net`, `bind_net`, `with_net`, `recent_net_traffic` | A `SceneMultiplayer` carries one `Session`; `bind_net` makes a component a net entity. |

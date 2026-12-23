@@ -11,6 +11,10 @@ const DUMP: &str = r#"{"frameworks": 2, "broken": [], "classes": [
     {"name": "Extension", "path": "", "inherits": "Node", "methods": [
         {"name": "shared", "is_static": true},
         {"name": "own"}
+    ]},
+    {"name": "DialogueRunner", "path": "", "inherits": "Node", "methods": [
+        {"name": "choice_count", "return_value": {"type": "int"}},
+        {"name": "choose", "return_value": {"type": "bool"}}
     ]}
 ]}"#;
 
@@ -68,7 +72,14 @@ fn a_function_of_a_project_is_offered_only_as_it_can_be_called() -> Result<(), &
     };
     let (availability, form) = said("Enemy", "twice").ok_or("no static method")?;
     assert_eq!(availability, Availability::Available);
-    // Nothing of a project is taken to change nothing.
+    // Of the runtime, what only reads is asked without an execution wire.
+    let reads = |name| match said("DialogueRunner", name) {
+        Some((_, Form::Method { reads, .. })) => Some(*reads),
+        _ => None,
+    };
+    assert_eq!(reads("choice_count"), Some(true));
+    assert_eq!(reads("choose"), Some(false));
+    // Nothing else of a project is taken to change nothing.
     assert!(matches!(
         form,
         Form::Method {

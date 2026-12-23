@@ -11,8 +11,10 @@ use godot::classes::{INode, Node};
 use godot::prelude::*;
 use inventory_core::equipment::Equipment;
 use inventory_core::{Inventory, ItemId, Need, Placement};
+use std::cell::RefCell;
 use std::rc::Rc;
 
+mod bundle;
 mod reads;
 
 #[derive(GodotClass)]
@@ -20,7 +22,8 @@ mod reads;
 pub struct ItemBag {
     base: Base<Node>,
     pub(crate) inventory: Option<Inventory>,
-    pub(crate) gear: Option<Equipment>,
+    /// Shared only to be read by a save of the entity that wears it.
+    pub(crate) gear: Option<Rc<RefCell<Equipment>>>,
     pub(crate) content: Option<Rc<Content>>,
 }
 
@@ -75,12 +78,16 @@ impl ItemBag {
             let held = &mut *held;
             let content = current(&held.content);
             let (Some(inventory), Some(gear), Some(content)) =
-                (held.inventory.as_mut(), held.gear.as_mut(), content)
+                (held.inventory.as_mut(), held.gear.as_ref(), content)
             else {
                 fail(&["RPG: the bag is not ready, or no content is installed."]);
                 return false;
             };
-            with_world(|world| work(gear, world, inventory, &content)).is_ok_and(|done| done)
+            let Ok(mut gear) = gear.try_borrow_mut() else {
+                fail(&["RPG: the bag is already at work."]);
+                return false;
+            };
+            with_world(|world| work(&mut gear, world, inventory, &content)).is_ok_and(|done| done)
         };
         if done {
             this.signals().items_changed().emit();
@@ -360,7 +367,18 @@ impl INode for ItemBag {
         };
         self.inventory = Inventory::new(Rc::clone(&content.catalog), content.rules);
         let entity = self.entity_node().and_then(|node| node.bind().entity());
-        self.gear = entity.map(Equipment::new);
+        self.gear = entity.map(|entity| Rc::new(RefCell::new(Equipment::new(entity))));
+        if let (Some(node), Some(gear)) = (self.entity_node(), self.gear.as_ref()) {
+            let gear = Rc::downgrade(gear);
+            node.bind().brought_by(Box::new(move |world, into| {
+                // A bag that is gone took back what it had brought.
+                gear.upgrade().is_none_or(|gear| {
+                    gear.try_borrow()
+                        .map(|gear| gear.derived(world, into))
+                        .is_ok()
+                })
+            }));
+        }
         self.content = Some(content);
         if self.inventory.is_none() || self.gear.is_none() {
             fail(&["RPG: the bag found no valid rules, or no AbilitySystemComponent to stand on."]);
@@ -373,9 +391,12 @@ impl INode for ItemBag {
         }
         // What the worn items brought leaves with the bag. The entity may outlive it, and the
         // world may be at work: then the removal waits for it.
-        if let Some(mut gear) = self.gear.take() {
+        if let Some(gear) = self.gear.take() {
             with_world_or_later(move |world| {
-                if gear.detach(world).is_err() {
+                let taken = gear
+                    .try_borrow_mut()
+                    .is_ok_and(|mut gear| gear.detach(world).is_ok());
+                if !taken {
                     fail(&["RPG: what a bag brought could not all be taken away."]);
                 }
             });

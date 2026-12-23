@@ -133,6 +133,15 @@ impl Studio {
         task
     }
 
+    /// The `Delete` key where no widget took it: it is for what was picked in the Explorer,
+    /// never for the nodes selected behind it.
+    pub(super) fn delete_picked(&mut self) {
+        let picked = self.declarations.explored;
+        if let Some(id) = self.declarations.selected().filter(|_| picked) {
+            self.delete_symbol(id);
+        }
+    }
+
     pub(super) fn delete_symbol(&mut self, id: SymbolId) {
         let Some(document) = self.workspace.document() else {
             return;
@@ -163,6 +172,13 @@ impl Studio {
             };
             self.refactor(&refactor, "Declaration renamed");
             return;
+        };
+        // A function of a class is kept under the name of its class.
+        let symbols = self.workspace.document().map(|d| d.authoring().symbols());
+        let class = symbols.and_then(|symbols| symbols.class(symbols.function(id)?.owner?));
+        let name = match class {
+            Some(class) if !name.contains('.') => [&class.name, ".", &name].concat(),
+            _ => name,
         };
         let tab = self.workspace.active.with_graph(graph);
         match self.workspace.rename_graph(tab, &name) {

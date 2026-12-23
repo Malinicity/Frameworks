@@ -87,6 +87,21 @@ impl EffectSpec {
         true
     }
 
+    /// Note what the executions and magnitudes of the definition read, in the order authored.
+    pub(crate) fn register_captures(&mut self) {
+        let definition = Rc::clone(&self.definition);
+        for execution in &definition.executions {
+            for &capture in execution.required_captures() {
+                self.captures.register(capture);
+            }
+        }
+        for modifier in &definition.modifiers {
+            modifier
+                .magnitude
+                .required_captures(|capture| self.captures.register(capture));
+        }
+    }
+
     pub(crate) fn overridden(&self, modifier: usize) -> Option<f64> {
         self.overrides
             .iter()

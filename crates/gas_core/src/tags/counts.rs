@@ -103,6 +103,11 @@ impl TagCounts {
         held(&self.exact, tag).saturating_sub(held(&self.protected, tag))
     }
 
+    /// Holds of the tag that only their holder gives up.
+    pub(crate) fn protected_count(&self, tag: TagId) -> u32 {
+        held(&self.protected, tag)
+    }
+
     pub(crate) fn protect(&mut self, tag: TagId) {
         match self.protected.iter_mut().find(|entry| entry.0 == tag) {
             Some(entry) => entry.1 = entry.1.saturating_add(1),

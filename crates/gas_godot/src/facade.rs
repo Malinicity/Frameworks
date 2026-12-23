@@ -19,6 +19,7 @@ use std::rc::Rc;
 
 mod grants;
 mod net;
+mod save;
 
 fn tag_of(world: &World, name: &StringName) -> Option<TagId> {
     let text = name.to_string();

@@ -8,11 +8,12 @@ use crate::{GasGrant, GasNotice, actor, library, with_world};
 use gas_core::attributes::Profile;
 use gas_core::identity::EntityId;
 use gas_core::library::Library;
-use gas_core::world::{ActorInfo, EntitySetup, SpawnError};
+use gas_core::world::{ActorInfo, Derived, EntitySetup, SpawnError, World};
 use godot::classes::node::InternalMode;
 use godot::classes::notify::NodeNotification;
 use godot::classes::{Engine, INode, Node};
 use godot::prelude::*;
+use std::cell::RefCell;
 use std::rc::Rc;
 
 fn refusal(error: SpawnError) -> &'static str {
@@ -53,7 +54,13 @@ pub struct AbilitySystemComponent {
     #[export]
     compatibility_profile: CompatibilityProfile,
     entity: Option<EntityId>,
+    /// Who puts things on the entity that it brings again by itself.
+    brought: RefCell<Vec<Brought>>,
 }
+
+/// Names what one system has put on an entity and brings again after a load, so that a save
+/// leaves it out. It answers `false` when it cannot tell now.
+pub type Brought = Box<dyn Fn(&World, &mut Derived) -> bool>;
 
 #[godot_api]
 impl AbilitySystemComponent {
@@ -141,6 +148,23 @@ impl AbilitySystemComponent {
     /// The entity this node stands for, once it is ready.
     pub fn entity(&self) -> Option<EntityId> {
         self.entity
+    }
+
+    /// Leave out of this entity's saves what `source` names.
+    pub fn brought_by(&self, source: Brought) {
+        self.brought.borrow_mut().push(source);
+    }
+
+    /// Everything on the entity that somebody else brings again, or `None` when one of them
+    /// cannot tell now.
+    pub(crate) fn derived(&self, world: &World) -> Option<Derived> {
+        let mut derived = Derived::default();
+        let told = self
+            .brought
+            .borrow()
+            .iter()
+            .all(|source| source(world, &mut derived));
+        told.then_some(derived)
     }
 
     /// What the exports ask of a new entity. A name nobody registered is

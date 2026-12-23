@@ -5,7 +5,10 @@
 use super::{Cell, Draft, Impact, Plan};
 use crate::authoring::{Authoring, Slot, StructureError};
 use crate::document::{GraphId, same_name, valid_graph_name};
-use crate::graph::{Literal, Node, NodeId, Nominals, Rewrite, SymbolId, ValueType};
+use crate::graph::{
+    Contract, Endpoint, Graph, Literal, Node, NodeId, Nominals, PinSpec, Rewrite, SymbolId,
+    ValueType, Wire,
+};
 use crate::semantic::{Carries, Content, Symbols};
 use std::sync::Arc;
 
@@ -199,7 +202,59 @@ impl Authoring {
             }
         }
         rewrite.disconnect.append(&mut disconnect);
+        // Each bridge is a connection that goes on elsewhere, not one lost.
+        let bridged = bridges(graph, resolved, gone);
+        impact.links = impact.links.saturating_sub(bridged.len());
+        rewrite.moved.extend(bridged);
     }
+}
+
+/// What keeps execution going past nodes that stop taking part in it, such as
+/// a call that became pure: what led into one now leads to where it went on to.
+fn bridges(
+    graph: &Graph,
+    resolved: impl Fn(&Node) -> Option<Arc<Contract>>,
+    gone: impl Fn(NodeId) -> bool,
+) -> Vec<(Wire, Wire)> {
+    let executes = |spec: &PinSpec| spec.ty == ValueType::Execution;
+    let stops = |node: &&Node| {
+        node.is_passable()
+            && resolved(node)
+                .is_some_and(|now| !now.inputs().iter().chain(now.outputs()).any(executes))
+    };
+    // In the order of their identities, as the graph holds them.
+    let passed: Vec<NodeId> = graph.nodes().filter(stops).map(Node::id).collect();
+    let passes = |id: NodeId| passed.binary_search(&id).is_ok();
+    let onward = |id: NodeId| {
+        let way = graph.node(id)?.way_out()?;
+        let mut links = graph.edges();
+        let taken = links.find(|link| link.from == Endpoint { node: id, pin: way });
+        taken.map(|link| link.to)
+    };
+    let mut made = Vec::new();
+    for link in graph.edges() {
+        let source = graph.node(link.from.node);
+        let execution = source.and_then(|node| node.output_type(link.from.pin));
+        if execution != Some(ValueType::Execution)
+            || !passes(link.to.node)
+            || passes(link.from.node)
+            || gone(link.from.node)
+        {
+            continue;
+        }
+        // A run of them can close on itself: it is walked once at most.
+        let mut reached = onward(link.to.node);
+        for _ in 0..passed.len() {
+            match reached {
+                Some(end) if passes(end.node) => reached = onward(end.node),
+                _ => break,
+            }
+        }
+        if let Some(end) = reached.filter(|end| !passes(end.node) && !gone(end.node)) {
+            made.push((Wire::Existing(link.from), Wire::Existing(end)));
+        }
+    }
+    made
 }
 
 /// Let go of what no longer stands of how Godot shows the members: all of it

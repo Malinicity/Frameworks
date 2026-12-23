@@ -20,6 +20,16 @@ pub enum RemovalReason {
     GrantFailed,
 }
 
+/// Where the clocks of an active effect stand.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Clock {
+    pub time_remaining: f64,
+    pub turns_remaining: u32,
+    pub elapsed: f64,
+    pub completed_ticks: u64,
+    pub period_origin: f64,
+}
+
 #[derive(Clone, Debug)]
 pub struct ActiveEffect {
     pub(crate) handle: Option<EffectHandle>,
@@ -132,6 +142,24 @@ impl ActiveEffect {
         let since = self.elapsed - self.period_origin;
         let due = ((since + TICK_EPSILON_SECONDS) / self.spec.period).floor();
         (due.max(0.0) as u64).saturating_sub(self.completed_ticks)
+    }
+
+    pub(crate) fn clock(&self) -> Clock {
+        Clock {
+            time_remaining: self.time_remaining,
+            turns_remaining: self.turns_remaining,
+            elapsed: self.elapsed,
+            completed_ticks: self.completed_ticks,
+            period_origin: self.period_origin,
+        }
+    }
+
+    pub(crate) fn set_clock(&mut self, clock: Clock) {
+        self.time_remaining = clock.time_remaining;
+        self.turns_remaining = clock.turns_remaining;
+        self.elapsed = clock.elapsed;
+        self.completed_ticks = clock.completed_ticks;
+        self.period_origin = clock.period_origin;
     }
 
     pub(crate) fn consume_ticks(&mut self, count: u64) {

@@ -38,9 +38,10 @@ impl ItemBag {
         let (Some(gear), Some(content)) = (self.gear.as_ref(), current(&self.content)) else {
             return false;
         };
-        content
-            .slot(&slot.to_string())
-            .is_some_and(|slot| gear.worn_in(slot).is_some())
+        content.slot(&slot.to_string()).is_some_and(|slot| {
+            gear.try_borrow()
+                .is_ok_and(|gear| gear.worn_in(slot).is_some())
+        })
     }
 
     /// Uses up an item made to be used: its effects apply and a unit goes.
@@ -56,7 +57,10 @@ impl ItemBag {
     #[func]
     pub fn save_bytes(&self) -> PackedByteArray {
         let bytes = match (self.gear.as_ref(), self.inventory.as_ref()) {
-            (Some(gear), Some(bag)) => gear.save_bag(bag).ok(),
+            (Some(gear), Some(bag)) => gear
+                .try_borrow()
+                .ok()
+                .and_then(|gear| gear.save_bag(bag).ok()),
             _ => None,
         };
         bytes.map_or_else(PackedByteArray::new, PackedByteArray::from)

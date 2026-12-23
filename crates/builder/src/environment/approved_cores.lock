@@ -39,6 +39,9 @@ dependencies = [
 [[package]]
 name = "gas_core"
 version = "0.1.0"
+dependencies = [
+ "snapshot",
+]
 
 [[package]]
 name = "gas_godot"

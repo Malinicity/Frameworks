@@ -83,7 +83,7 @@ impl World {
         self.reevaluate(entity, list);
     }
 
-    fn forget_what_moved(&mut self, entity: EntityId) {
+    pub(super) fn forget_what_moved(&mut self, entity: EntityId) {
         if let Some(held) = self.entity_mut(entity) {
             held.reevaluation.dirty = false;
             held.reevaluation.all = false;
@@ -314,7 +314,7 @@ impl World {
     }
 
     /// Start or stop the persistent cues of an effect.
-    fn set_cues(&mut self, entity: EntityId, handle: EffectHandle, phase: CuePhase) {
+    pub(super) fn set_cues(&mut self, entity: EntityId, handle: EffectHandle, phase: CuePhase) {
         let adding = phase == CuePhase::Add;
         let Some(active) = self.effect_mut(handle) else {
             return;

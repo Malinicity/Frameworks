@@ -8,7 +8,7 @@ use crate::studio::Studio;
 use crate::studio::workspace::Document;
 use visual::authoring::{Authoring, Diagnostic, Reference};
 use visual::graph::{Literal, NodeId, SymbolId};
-use visual::semantic::unqualified;
+use visual::semantic::{Symbols, unqualified};
 
 #[derive(Default)]
 pub struct Declarations {
@@ -48,6 +48,12 @@ pub struct Declarations {
 impl Declarations {
     pub const fn selected(&self) -> Option<SymbolId> {
         self.selected
+    }
+
+    /// Whether picking `next` drops edits that were typed and never applied.
+    pub(in crate::studio) fn loses(&self, symbols: &Symbols, next: SymbolId) -> bool {
+        let held = self.selected.zip(self.form.as_ref());
+        held.is_some_and(|(id, form)| id != next && form.unapplied(symbols, id))
     }
 
     pub fn select(&mut self, symbol: Option<SymbolId>) {

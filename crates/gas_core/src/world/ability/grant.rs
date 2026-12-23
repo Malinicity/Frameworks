@@ -200,9 +200,16 @@ pub(crate) struct Abilities {
     pub draining: bool,
     pub reevaluating: bool,
     pub dirty: bool,
+    /// Places a restore keeps for the grants it has yet to give.
+    pub kept: usize,
 }
 
 impl Abilities {
+    /// How many grants are held or spoken for.
+    pub fn taken(&self) -> usize {
+        self.grants.len().saturating_add(self.kept)
+    }
+
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
             tasks: Vec::new(),
@@ -220,6 +227,7 @@ impl Abilities {
             draining: false,
             reevaluating: false,
             dirty: false,
+            kept: 0,
         }
     }
 

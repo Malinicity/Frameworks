@@ -2,6 +2,7 @@
 
 use super::members::Of;
 use super::{Names, Reader, is, items, named};
+use crate::catalog::binding;
 use crate::catalog::notes::Notes;
 use crate::json::Json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -85,9 +86,10 @@ impl Reader<'_> {
                 None
             };
             let mut entry = self.method(name, held, unavailable);
-            // Nothing says that a function of a project changes nothing.
-            if let Form::Method { reads, .. } = &mut entry.form {
-                *reads = false;
+            // Nothing says that a function of a project changes nothing, save
+            // for those of the runtime that only read.
+            if let Form::Method { reads, output, .. } = &mut entry.form {
+                *reads = output.is_some() && binding::asks(name, named(held, "name"));
             }
             if unreachable {
                 entry.help =

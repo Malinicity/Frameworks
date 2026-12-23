@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 
 /// In the order a manifest may depend on the ones before it.
 const CORES: [&str; 9] = [
-    "gas_core",
     "snapshot",
+    "gas_core",
     "inventory_core",
     "quest_core",
     "dialogue_core",

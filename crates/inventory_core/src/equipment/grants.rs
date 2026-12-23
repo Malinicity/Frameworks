@@ -7,7 +7,7 @@ use gas_core::effects::{Component, DurationPolicy, EffectDefinition, EffectRefus
 use gas_core::identity::{AbilityHandle, EffectHandle, EntityId};
 use gas_core::tags::{TagChange, TagId};
 use gas_core::world::{
-    AbilityDefinition, ActivationPolicy, GrantOptions, GrantSource, RemovalPolicy, World,
+    AbilityDefinition, ActivationPolicy, Derived, GrantOptions, GrantSource, RemovalPolicy, World,
 };
 use std::rc::Rc;
 
@@ -15,6 +15,8 @@ use std::rc::Rc;
 #[derive(Debug)]
 pub struct Grants {
     owner: EntityId,
+    /// The life of the entity they were put on: a reset takes them all.
+    life: Option<u64>,
     abilities: Vec<AbilityHandle>,
     effects: Vec<EffectHandle>,
     tags: Vec<TagId>,
@@ -110,9 +112,35 @@ impl Grants {
     fn empty(owner: EntityId) -> Self {
         Self {
             owner,
+            life: None,
             abilities: Vec::new(),
             effects: Vec::new(),
             tags: Vec::new(),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.abilities.is_empty() && self.effects.is_empty() && self.tags.is_empty()
+    }
+
+    /// Whether the entity still is the one it was when this was brought, not one reset since.
+    fn current(&self, world: &World) -> bool {
+        world.life(self.owner) == self.life
+    }
+
+    /// Tell a save what this receipt brought, which is brought again after a load.
+    pub(super) fn report(&self, world: &World, into: &mut Derived) {
+        if !self.current(world) {
+            return;
+        }
+        for &handle in &self.abilities {
+            into.ability(handle);
+        }
+        for &handle in &self.effects {
+            into.effect(handle);
+        }
+        for &tag in &self.tags {
+            into.tag(tag);
         }
     }
 
@@ -144,9 +172,11 @@ impl Grants {
 
     /// Whether every effect and ability it brought is still on the entity.
     pub(super) fn standing(&self, world: &World) -> bool {
-        self.effects
-            .iter()
-            .all(|handle| world.effect(*handle).is_some())
+        (self.is_empty() || self.current(world))
+            && self
+                .effects
+                .iter()
+                .all(|handle| world.effect(*handle).is_some())
             && self
                 .abilities
                 .iter()
@@ -162,13 +192,23 @@ impl Grants {
             .filter_map(|handle| world.effect(*handle))
             .filter(|effect| !effect.inhibited())
             .flat_map(|effect| effect.granted_tags());
-        self.tags.iter().chain(granted).copied()
+        let held = if self.current(world) {
+            &self.tags[..]
+        } else {
+            &[]
+        };
+        held.iter().chain(granted).copied()
     }
 
     /// Takes away exactly what was added, last first. What is already gone is
     /// as good; what is still there and stays is an error that holds its receipt.
     pub fn undo(mut self, world: &mut World) -> Result<(), UndoError> {
+        // A reset took it all. A tag of the same name that is there now is someone else's.
+        if !self.current(world) {
+            return Ok(());
+        }
         let mut left = Self::empty(self.owner);
+        left.life = self.life;
         while let Some(handle) = self.effects.pop() {
             match world.remove_effect(handle, None) {
                 Ok(()) | Err(EffectRefusal::HandleNotFound) => {}
@@ -213,6 +253,7 @@ impl Grants {
     ) -> Result<Self, GrantRefusal> {
         Self::validate(bundle)?;
         let mut done = Self::empty(owner);
+        done.life = world.life(owner);
         for tag in bundle.tags {
             match world.add_tag(owner, *tag) {
                 TagChange::Refused => return done.fail(world),
