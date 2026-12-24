@@ -1,6 +1,6 @@
 //! What a program declares: its types, its classes and all of it together.
 
-use super::{Callee, Const, Function, Qual, Table, Timeline, Ty, Variant};
+use super::{Callee, Const, Function, Machine, Qual, Table, Timeline, Ty, Variant, Widget};
 use crate::native::NativeClass;
 use crate::origin::{SiteId, Sites};
 use visual::graph::SymbolId;
@@ -110,6 +110,10 @@ pub struct Class {
     pub members: Vec<Member>,
     pub signals: Vec<Signal>,
     pub timelines: Vec<Timeline>,
+    /// The tree of controls its instances make, its own or inherited.
+    pub widget: Option<Box<Widget>>,
+    /// The state machine its instances animate by, its own or inherited.
+    pub machine: Option<Box<Machine>>,
     pub site: SiteId,
 }
 

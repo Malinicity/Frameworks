@@ -1,17 +1,46 @@
-//! The debugger tab: the state of the running game and where it is stopped.
+//! The debugger tab: the state of the running game and where it is stopped,
+//! what its waits did and what its nodes cost.
+
+mod breakpoints;
+mod instances;
+mod profiler;
+mod recorded;
+mod trace;
+mod values;
 
 use crate::storage::preferences::Fade;
 use crate::studio::build::Target;
 use crate::studio::menu::Command;
-use crate::studio::run::Msg;
+use crate::studio::run::{DebugView, Msg};
 use crate::studio::view::{action, flat};
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{Column, column, container, row, scrollable, text};
 use iced::{Element, Fill};
+use visual::graph::Kind;
 
 impl Studio {
     pub(in crate::studio) fn debugger_view(&self) -> Element<'_, Message> {
+        let mut views = row![text("Debugger").size(14)]
+            .spacing(6)
+            .align_y(iced::alignment::Vertical::Center);
+        for view in DebugView::ALL {
+            let choose = Message::Run(Msg::View(view));
+            views = views.push(flat(view.label(), Some(choose), view == self.run.view));
+        }
+        let shown = match self.run.view {
+            DebugView::Execution => return self.execution_view(views.into()),
+            DebugView::Trace => self.trace_view(),
+            DebugView::Profiler => self.profiler_view(),
+            DebugView::Breakpoints => self.breakpoints_view(),
+        };
+        column![container(views).padding([6, 12]), shown]
+            .height(Fill)
+            .into()
+    }
+
+    /// Where the game is stopped and what it holds, under `views`.
+    fn execution_view<'a>(&'a self, views: Element<'a, Message>) -> Element<'a, Message> {
         let controls = row![
             action(
                 "Run",
@@ -27,12 +56,7 @@ impl Studio {
         .spacing(6)
         .wrap()
         .vertical_spacing(6);
-        let mut body = column![
-            text("Debugger").size(14),
-            controls,
-            fact("State", self.run.label()),
-        ]
-        .spacing(8);
+        let mut body = column![views, controls, fact("State", self.run.label())].spacing(8);
         if self.run.stale(&self.workspace) {
             body = body.push(
                 text("The running game was built from an earlier revision of the document.")
@@ -50,7 +74,7 @@ impl Studio {
                     body = body.push(fact("Generated source", position));
                 }
                 if let Some(instance) = place.instance {
-                    body = body.push(fact_owned("Instance", instance.to_string()));
+                    body = body.push(fact_owned("Instance", self.instance_name(instance)));
                 }
                 // A line written for two nodes offers both.
                 let one = place.targets.len() == 1;
@@ -63,6 +87,13 @@ impl Studio {
                         (_, false) => "Show node",
                     };
                     body = body.push(flat(label, Some(target.message()), false));
+                }
+                if place.targets.iter().any(|held| self.run.edited(*held)) {
+                    body = body.push(
+                        text("It changed since the running game was built.")
+                            .size(12)
+                            .color(theme::colors().accent),
+                    );
                 }
                 if place.targets.is_empty() {
                     body = body.push(
@@ -118,6 +149,31 @@ impl Studio {
         body
     }
 
+    /// What a row of the stack says before the title of `target`: that it is
+    /// a use of a macro or collapsed graph the row above was expanded from,
+    /// which is no call, or that the document no longer holds the node.
+    fn row_mark(&self, target: Target) -> &'static str {
+        let Target::Node {
+            document,
+            graph,
+            node,
+        } = target
+        else {
+            return "";
+        };
+        let mut open = self.workspace.documents().iter();
+        let Some(open) = open.find(|held| held.id().number() == document) else {
+            return "";
+        };
+        let session = open.authoring().session(graph);
+        match session.and_then(|session| session.graph().node(node)) {
+            None => "Removed since this build · ",
+            Some(_) if self.run.edited(target) => "Changed since this build · ",
+            Some(found) if matches!(found.kind(), Kind::Expand(_)) => "Expanded from ",
+            Some(_) => "",
+        }
+    }
+
     /// The calls the game is stopped inside of, the innermost first.
     fn stack_view(&self) -> Column<'_, Message> {
         let mut body = column![text("Call Stack").size(13)].spacing(4);
@@ -128,7 +184,8 @@ impl Studio {
             let graph = held.and_then(|held| self.graph_title(*held));
             let generated = call.function.as_deref();
             let mut within = graph.or(generated.and_then(|name| name.rsplit("::").next()));
-            let mut said = String::from(node.map_or("Node", |title| title));
+            let mut said = String::from(held.map_or("", |held| self.row_mark(*held)));
+            said.push_str(node.map_or("Node", |title| title));
             // A state is named with its tree already.
             if let Some(state) = held.and_then(|held| self.state_title(*held)) {
                 (said, within) = (state, None);
@@ -137,6 +194,14 @@ impl Studio {
             if let Some(within) = within.filter(|within| *within != said) {
                 said.push_str(" · ");
                 said.push_str(within);
+            }
+            // What goes on after a wait is no call of what armed it.
+            if let Some(wait) = call.continuation {
+                said.insert_str(0, "Continuation · ");
+                let armed = self.node_title(wait).map_or("a wait", |title| title);
+                said.push_str("\nResumed by ");
+                said.push_str(armed);
+                said.push_str(", whose call has returned");
             }
             body = body.push(
                 crate::access::button(text(said).size(12))
@@ -155,124 +220,10 @@ impl Studio {
         }
         body
     }
-
-    /// What the shown call holds, and the values followed from stop to stop.
-    fn values_view(&self) -> Column<'_, Message> {
-        let shown = self.run.held.levels.get(self.run.held.shown);
-        let readings = shown.into_iter().flat_map(|held| &held.readings);
-        let mut body = column![text("Values").size(13)].spacing(4);
-        let mut any = false;
-        for reading in readings {
-            let Some(name) = self.reading_name(reading) else {
-                continue;
-            };
-            any = true;
-            let watched = (reading.target, reading.label);
-            let label = match self.run.watches.contains(&watched) {
-                true => "Unwatch",
-                false => "Watch",
-            };
-            let value = match &reading.value {
-                Some(value) => value.as_str(),
-                None => "not readable",
-            };
-            body = body.push(value_row(name, value, label, watched));
-        }
-        if !any {
-            body = body.push(note(
-                "Numbers and booleans worked out before the stop appear here and on their pins.",
-            ));
-        }
-        if self.run.watches.is_empty() {
-            return body;
-        }
-        body = body.push(text("Watches").size(13));
-        for watched in &self.run.watches {
-            let held = shown.into_iter().flat_map(|held| &held.readings);
-            let mut held = held.filter(|reading| (reading.target, reading.label) == *watched);
-            let found = held.next();
-            let value = match found {
-                Some(crate::studio::run::Reading {
-                    value: Some(value), ..
-                }) => value.as_str(),
-                _ => "not held here",
-            };
-            let reading = crate::studio::run::Reading {
-                target: watched.0,
-                label: watched.1,
-                value: None,
-            };
-            let name = match self.reading_name(&reading) {
-                Some(name) => name,
-                None => String::from("A node that is gone"),
-            };
-            body = body.push(value_row(name, value, "Remove", *watched));
-        }
-        body
-    }
 }
 
 fn note(said: &str) -> Element<'_, Message> {
     text(said).size(12).color(theme::colors().muted).into()
-}
-
-fn value_row<'a>(
-    name: String,
-    value: &'a str,
-    label: &'a str,
-    (target, of): (Target, compiler::Label),
-) -> Element<'a, Message> {
-    row![
-        text(name).size(12).width(Fill),
-        text(value).size(12),
-        flat(label, Some(Message::Run(Msg::Watch(target, of))), false),
-    ]
-    .spacing(8)
-    .align_y(iced::alignment::Vertical::Center)
-    .into()
-}
-
-impl Studio {
-    /// The instances that reached a breakpoint, and the choice of the one the
-    /// breakpoints stop for.
-    fn instances_view(&self) -> Element<'_, Message> {
-        let mut body = column![text("Instances").size(13)].spacing(6);
-        if self.run.instances.is_empty() {
-            return body
-                .push(
-                    text("An instance appears here when it reaches a breakpoint.")
-                        .size(12)
-                        .color(theme::colors().muted),
-                )
-                .into();
-        }
-        let mut choices = row![flat(
-            "All",
-            Some(Message::Run(Msg::Instance(None))),
-            self.run.only.is_none()
-        )]
-        .spacing(6);
-        for instance in &self.run.instances {
-            let chosen = self.run.only == Some(*instance);
-            choices = choices.push(
-                crate::access::button(text(instance.to_string()).size(13))
-                    .padding([5, 8])
-                    .style(if chosen {
-                        theme::selected
-                    } else {
-                        theme::control
-                    })
-                    .on_press(Message::Run(Msg::Instance(Some(*instance)))),
-            );
-        }
-        body = body.push(choices);
-        body.push(
-            text("A breakpoint stops the game only for the selected instance; the others run on.")
-                .size(12)
-                .color(theme::colors().muted),
-        )
-        .into()
-    }
 }
 
 const LABEL: u32 = 130;

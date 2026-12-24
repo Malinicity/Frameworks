@@ -11,7 +11,7 @@ use visual::semantic::{Scope, Settings};
 
 impl NewSymbol {
     /// What the types group offers to create, in order.
-    pub const TYPES: [(&'static str, Self); 11] = [
+    pub const TYPES: [(&'static str, Self); 13] = [
         ("+  New structure", Self::Structure),
         ("+  New enumeration", Self::Enumeration),
         ("+  New class", Self::Class),
@@ -19,6 +19,8 @@ impl NewSymbol {
         ("+  New dialogue", Self::Dialogue),
         ("+  New state tree", Self::StateTree),
         ("+  New spatial query", Self::Query),
+        ("+  New widget", Self::Widget),
+        ("+  New state machine", Self::Animation),
         ("+  New item table", Self::Items),
         ("+  New quest tables", Self::Quests),
         ("+  New rule tables", Self::Rules),
@@ -48,6 +50,8 @@ impl NewSymbol {
             Self::Dialogue => (Refactor::CreateDialogue, "Dialogue created"),
             Self::StateTree => (Refactor::CreateStateTree, "State tree created"),
             Self::Query => (Refactor::CreateQuery, "Query created"),
+            Self::Widget => (Refactor::CreateWidget, "Widget created"),
+            Self::Animation => (Refactor::CreateAnimation, "State machine created"),
             Self::Items => (Refactor::CreateItems, "Item table created"),
             Self::Quests => (Refactor::CreateQuests, "Quest tables created"),
             Self::Rules => (Refactor::CreateRules, "Rule tables created"),

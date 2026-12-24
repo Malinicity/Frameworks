@@ -14,6 +14,8 @@ pub enum GraphError {
     Inaccessible,
     Recursive,
     InvalidLiteral,
+    /// What a breakpoint was asked to do cannot be done.
+    InvalidBreakpoint,
     SelfConnection,
     DataCycle,
     SeveralConnections,
@@ -49,6 +51,9 @@ impl GraphError {
             Self::Inaccessible => "That member is not accessible from this graph.",
             Self::Recursive => "A macro cannot contain a use of itself.",
             Self::InvalidLiteral => "That value does not match the node's type.",
+            Self::InvalidBreakpoint => {
+                "A breakpoint reads whole numbers, decimals and booleans of its function, compared with a value of the same type."
+            }
             Self::SelfConnection => "Connect pins on different nodes.",
             Self::DataCycle => "Data dependencies cannot form a cycle.",
             Self::SeveralConnections => {

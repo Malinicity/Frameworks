@@ -1,5 +1,6 @@
 //! What the answers of the workers lead to: accept, activate, install, run.
 
+use super::publish::Assets;
 use super::request::{Decision, Destination, decide};
 use super::timing::{End, Timed};
 use super::tools::Kit;
@@ -290,6 +291,13 @@ impl Studio {
         let (Some(state), Some(product)) = (state, &self.build.product) else {
             return Next::Nothing;
         };
+        let assets = match game {
+            Game::Preview(_) => Assets {
+                project: self.project_folder().map(|held| held.path().to_path_buf()),
+                files: self.preview_files(&product.generated),
+            },
+            Game::Own(_) | Game::Sandbox(_) => Assets::default(),
+        };
         Next::Install(Installation {
             token,
             game,
@@ -297,6 +305,7 @@ impl Studio {
             generated: Arc::clone(&product.generated),
             state: state.to_path_buf(),
             allowed,
+            assets,
             warrant: self.warrant(),
         })
     }

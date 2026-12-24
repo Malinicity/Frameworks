@@ -9,8 +9,9 @@ use super::history::Step;
 use crate::document::GraphId;
 use crate::graph::{
     Edit, FrameId, FrameRect, GraphError, Kind, MembershipEdit, NodeId, NodeTemplate, Position,
-    Revision, Rewire, Session,
+    Revision, Rewire, Session, Trigger, Watched, can_be_read,
 };
+use crate::semantic::Variable;
 
 /// The right to perform one operation on one graph of a document.
 #[must_use = "an edit does nothing until one operation is performed with it"]
@@ -97,7 +98,11 @@ impl Authoring {
     /// title and a breakpoint only change how it is shown or debugged.
     fn means(&self, graph: GraphId, edit: &Edit) -> bool {
         match edit {
-            Edit::Move(..) | Edit::Rename(..) => false,
+            Edit::Move(..)
+            | Edit::Rename(..)
+            | Edit::Trigger(..)
+            | Edit::ClearBreakpoints
+            | Edit::SwitchBreakpoints(_) => false,
             Edit::Properties(id, wanted) => self
                 .session(graph)
                 .and_then(|session| session.graph().node(*id))
@@ -107,6 +112,33 @@ impl Authoring {
                 }),
             _ => true,
         }
+    }
+
+    /// The variables a breakpoint of `graph` reads are locals of its function,
+    /// of a type that can be read and that of what each is compared with.
+    fn admit_variables(&self, graph: GraphId, trigger: &Trigger) -> Result<(), GraphError> {
+        for watched in trigger.reads() {
+            let Watched::Variable(id) = watched else {
+                continue;
+            };
+            let mut held = self.locals_of(graph);
+            let held = held.find(|held| held.id == id);
+            let asked = trigger.condition.filter(|held| held.value == watched);
+            let admitted = held.is_some_and(|held| {
+                can_be_read(held.ty()) && asked.is_none_or(|asked| asked.against.ty() == held.ty())
+            });
+            if !admitted {
+                return Err(GraphError::InvalidBreakpoint);
+            }
+        }
+        Ok(())
+    }
+
+    /// The local variables of the function whose body is `graph`.
+    pub fn locals_of(&self, graph: GraphId) -> impl Iterator<Item = &Variable> {
+        let functions = self.symbols.functions.iter();
+        let owner = functions.filter(move |held| held.graph == graph);
+        owner.flat_map(|held| self.symbols.locals(held.id))
     }
 
     /// An edit as the document admits it. A node that refers to a declaration
@@ -128,6 +160,11 @@ impl Authoring {
                     .admit_value(&value)
                     .map_err(|_| GraphError::InvalidLiteral)?;
                 Ok(Edit::Literal(id, value))
+            }
+            // The graph judges its outputs; only the document knows variables.
+            Edit::Trigger(id, trigger) => {
+                self.admit_variables(graph, &trigger)?;
+                Ok(Edit::Trigger(id, trigger))
             }
             Edit::Give(input, Some(value)) => {
                 self.symbols

@@ -7,7 +7,7 @@ pub use history::{AttributeHistory, Change, DEFAULT_LIMIT};
 
 use crate::attributes::Reading;
 use crate::effects::EffectDefinition;
-use crate::identity::{AbilityHandle, AttributeId, EffectHandle, EntityId};
+use crate::identity::{AbilityHandle, ActivationId, AttributeId, EffectHandle, EntityId};
 use crate::tags::TagId;
 use crate::world::{AbilityDefinition, CooldownState, World};
 use std::rc::Rc;
@@ -56,6 +56,18 @@ pub struct EffectRow {
     pub seconds_left: f64,
     pub turns_left: u32,
     pub inhibited: bool,
+}
+
+/// The activation scope of one run that has not ended, read through
+/// [`World::activation_scopes`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScopeRow {
+    pub handle: AbilityHandle,
+    pub activation: ActivationId,
+    /// Whether this run has paid.
+    pub committed: bool,
+    /// The tasks waiting for this run, a group counted beside its members.
+    pub tasks: usize,
 }
 
 #[derive(Clone, Default)]

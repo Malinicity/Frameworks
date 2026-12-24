@@ -12,6 +12,7 @@ use std::sync::atomic::AtomicBool;
 
 const USAGE: &str = "editor compile --project DIR --godot EXE --profile debug|release [--trust] [--accept-changes]
 editor export  --project DIR --godot EXE --profile debug|release --preset NAME --output FILE [--replace] [--trust] [--accept-changes]
+editor mcp     --project DIR [the permission flags of editor api]
 
 editor [PROJECT.fwks]
 
@@ -20,27 +21,29 @@ runs the engine and code of the project, so it has to be a project that was
 allowed to run in the editor, or --trust has to say so. Scenes that use
 something a new library calls another way are only changed with
 --accept-changes; what they said before is kept.
+
 ";
 
-const STRANGER: &str = "This project has not been allowed to run. Allow it in the editor, or pass --trust if you know where it comes from.";
+pub(crate) const STRANGER: &str = "This project has not been allowed to run. Allow it in the editor, or pass --trust if you know where it comes from.";
 
 #[derive(Debug, Default, Eq, PartialEq)]
-struct Asked {
-    export: bool,
-    project: Option<PathBuf>,
-    godot: Option<PathBuf>,
-    profile: Option<Profile>,
-    preset: Option<String>,
-    output: Option<PathBuf>,
-    replace: bool,
-    trust: bool,
-    accept_changes: bool,
+pub(crate) struct Asked {
+    pub(crate) export: bool,
+    pub(crate) project: Option<PathBuf>,
+    pub(crate) godot: Option<PathBuf>,
+    pub(crate) profile: Option<Profile>,
+    pub(crate) preset: Option<String>,
+    pub(crate) output: Option<PathBuf>,
+    pub(crate) replace: bool,
+    pub(crate) trust: bool,
+    pub(crate) accept_changes: bool,
 }
 
 fn wrong(parts: &[&str]) -> String {
     let mut text = parts.concat();
     text.push_str("\n\n");
     text.push_str(USAGE);
+    text.push_str(crate::api::USAGE);
     text
 }
 
@@ -108,28 +111,37 @@ fn absolute(path: Option<PathBuf>, name: &str) -> Result<PathBuf, String> {
     std::path::absolute(path).map_err(|error| error.to_string())
 }
 
-fn work(asked: Asked) -> Result<Vec<String>, String> {
-    let project = absolute(asked.project, "--project")?;
-    let engine = absolute(asked.godot, "--godot")?;
+/// What the command admits to be built. `preferences` is where grants are kept.
+pub(crate) fn making(asked: &Asked, preferences: Option<PathBuf>) -> Result<Making, String> {
+    let project = absolute(asked.project.clone(), "--project")?;
+    let engine = absolute(asked.godot.clone(), "--godot")?;
     let profile = asked
         .profile
         .ok_or_else(|| wrong(&["--profile is missing"]))?;
     if !engine.is_file() {
         return Err(String::from("--godot does not name a file"));
     }
-    if !asked.trust && !studio::may_run(&project) {
-        return Err(String::from(STRANGER));
-    }
+    // --trust is of this invocation alone, so there is nothing to ask again. A
+    // stored grant can be taken back while the build runs.
+    let warrant = if asked.trust {
+        None
+    } else {
+        Some(studio::granted(preferences, &project).ok_or(STRANGER)?)
+    };
     let state = crate::storage::draft::directory();
     let state = state.and_then(|held| held.parent().map(PathBuf::from));
-    let making = Making {
+    Ok(Making {
         state: state.ok_or("There is no state folder to build in")?,
         project,
         engine,
         profile,
         accept_changes: asked.accept_changes,
-        warrant: None,
-    };
+        warrant,
+    })
+}
+
+fn work(asked: Asked) -> Result<Vec<String>, String> {
+    let making = making(&asked, crate::storage::preferences::file())?;
     let cancel = Arc::new(AtomicBool::new(false));
     if !asked.export {
         let made = making.run(&cancel)?;
@@ -172,9 +184,10 @@ pub fn run(words: Vec<OsString>) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{Asked, STRANGER, read, work};
+    use super::{Asked, STRANGER, making, read, work};
     use builder::Profile;
     use std::ffi::OsString;
+    use std::sync::Arc;
 
     fn words(text: &str) -> Vec<OsString> {
         text.split(' ').map(OsString::from).collect()
@@ -203,14 +216,53 @@ mod tests {
         assert_eq!(done, ["The project has no documents"]);
         // The flag is of this process: nothing was written and nothing allowed.
         assert_eq!(preferences().and_then(Result::ok), before);
-        assert!(!crate::studio::may_run(&project));
+        assert!(crate::studio::granted(crate::storage::preferences::file(), &project).is_none());
         assert_eq!(work(asked(false)), Err(String::from(STRANGER)));
         Ok(())
     }
 
     #[test]
+    fn a_grant_taken_back_after_admission_stops_the_build_before_it_runs_anything()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let scratch = crate::storage::tests::Scratch::new()?;
+        let project = scratch.path().to_path_buf();
+        std::fs::write(scratch.file("project.godot"), "config_version=5\n")?;
+        std::fs::write(scratch.file("held.fwdoc"), "not read before the grant")?;
+        let engine = scratch.file("engine.cmd");
+        std::fs::write(&engine, "@exit /b 1\r\n")?;
+        let preferences = scratch.file("preferences.txt");
+        let root = std::fs::canonicalize(&project)?;
+        let root = root.to_str().ok_or("not text")?;
+        let granted = ["frameworks-preferences 1\ntrusted ", root, "\n"].concat();
+        std::fs::write(&preferences, &granted)?;
+        let asked = Asked {
+            project: Some(project.clone()),
+            godot: Some(engine),
+            profile: Some(Profile::Debug),
+            ..Asked::default()
+        };
+        let mut admitted = making(&asked, Some(preferences.clone()))?;
+        admitted.state = scratch.file("state");
+        std::fs::write(&preferences, "frameworks-preferences 1\n")?;
+        let refused = |held: &crate::studio::Making| {
+            let why = held.run(&Arc::default()).err();
+            why.is_some_and(|why| why.starts_with("Safe Mode"))
+        };
+        assert!(refused(&admitted));
+        assert!(!admitted.state.exists());
+        // With the grant in force the build goes on, to the engine that fails.
+        std::fs::write(&preferences, &granted)?;
+        let mut admitted = making(&asked, Some(preferences.clone()))?;
+        admitted.state = scratch.file("state");
+        assert!(!refused(&admitted));
+        Ok(())
+    }
+
+    #[test]
     fn arguments_say_what_to_do_or_why_they_do_not() {
-        assert!(read(Vec::new()).is_err());
+        // The usage lists the interface too, as that states it.
+        let why = read(Vec::new()).err();
+        assert!(why.is_some_and(|why| why.contains(crate::api::USAGE)));
         let text = "export --project a --godot g.exe --profile release --preset Win --output o.exe --trust --accept-changes";
         let asked = Asked {
             export: true,

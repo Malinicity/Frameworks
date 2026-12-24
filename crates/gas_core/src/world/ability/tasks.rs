@@ -3,7 +3,7 @@
 
 use super::{
     Ability, AbilityCx, CancelReason, Flow, GroupMode, Outcome, Payload, Task, TaskCx, TaskError,
-    Wait, Wake,
+    Wait, WaitProgress, Wake,
 };
 use crate::identity::{AbilityHandle, ActivationId, EntityId, TaskId};
 use crate::signals::TargetData;
@@ -156,14 +156,7 @@ impl World {
         activation: Option<ActivationId>,
         wait: Wait,
     ) -> Result<TaskId, TaskError> {
-        let kind = Kind::Wait {
-            wait,
-            elapsed: 0.0,
-            count: 0,
-        };
-        let id = self.register(handle, index, activation, kind)?;
-        self.ask_at_start(id);
-        Ok(id)
+        self.resume_wait(handle, index, activation, wait, WaitProgress::default())
     }
 
     pub(crate) fn start_custom(

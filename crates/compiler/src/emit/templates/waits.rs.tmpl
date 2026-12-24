@@ -54,6 +54,9 @@ struct Slot<T, P> {
     end: Option<End<P>>,
     order: i64,
     value: T,
+    /// What the debugger is told of it.
+    #[cfg(debug_assertions)]
+    mark: crate::trace::Mark,
 }
 
 /// The pending continuations of one wait. What they hold is kept in places
@@ -80,6 +83,8 @@ impl<T, P> Waits<T, P> {
                 end,
                 order,
                 value,
+                #[cfg(debug_assertions)]
+                mark: Default::default(),
             },
             site,
         )
@@ -104,6 +109,8 @@ impl<T, P> Waits<T, P> {
                 end,
                 order,
                 value,
+                #[cfg(debug_assertions)]
+                mark: Default::default(),
             },
             site,
         )
@@ -124,6 +131,8 @@ impl<T, P> Waits<T, P> {
                 end,
                 order,
                 value,
+                #[cfg(debug_assertions)]
+                mark: Default::default(),
             },
             site,
         )
@@ -174,14 +183,29 @@ impl<T, P> Waits<T, P> {
             .iter_mut()
             .find(|slot| slot.as_ref().is_some_and(|held| held.order == first))?;
         let held = found.take()?;
-        Some((held.value, held.end?))
+        let end = held.end?;
+        // The time of a wait that only counts it running out is its arrival,
+        // not a limit passed.
+        #[cfg(debug_assertions)]
+        crate::trace::resumed(
+            held.mark,
+            match &end {
+                End::Late if held.tie.is_some() => crate::trace::TIMED_OUT,
+                End::Done(_) | End::Late => crate::trace::RESUMED,
+                End::Lost => crate::trace::LOST,
+            },
+        );
+        Some((held.value, end))
     }
 
     /// Drop every pending continuation. A slot is free again at once and a
     /// stale resumption cannot match it: creation orders are never reused.
     pub fn cancel(&mut self) {
         for slot in &mut self.slots {
-            if let Some(tie) = slot.take().and_then(|held| held.tie) {
+            let Some(held) = slot.take() else { continue };
+            #[cfg(debug_assertions)]
+            crate::trace::cancelled(held.mark);
+            if let Some(tie) = held.tie {
                 tie.cut();
             }
         }
@@ -189,6 +213,8 @@ impl<T, P> Waits<T, P> {
 
     fn place(&mut self, slot: Slot<T, P>, site: u32) -> Outcome<()> {
         let Some(free) = self.slots.iter_mut().find(|held| held.is_none()) else {
+            #[cfg(debug_assertions)]
+            crate::trace::refused(site, slot.order);
             if let Some(tie) = slot.tie {
                 tie.cut();
             }
@@ -197,8 +223,23 @@ impl<T, P> Waits<T, P> {
                 kind: FaultKind::Capacity,
             });
         };
+        #[cfg(debug_assertions)]
+        let slot = Slot {
+            mark: crate::trace::armed(site, slot.order),
+            ..slot
+        };
         *free = Some(slot);
         Ok(())
+    }
+}
+
+/// What still waits when its instance is freed is told as it goes.
+#[cfg(debug_assertions)]
+impl<T, P> Drop for Waits<T, P> {
+    fn drop(&mut self) {
+        for held in self.slots.iter().flatten() {
+            crate::trace::released(held.mark);
+        }
     }
 }
 

@@ -55,7 +55,8 @@ pub enum Origin {
         graph: GraphId,
         node: NodeId,
         through: Box<[Use]>,
-        /// The input that is to blame, where the operation knows it.
+        /// The pin that is to blame, where it is known: the input a fault
+        /// came through, or the pin a finding names.
         pin: Option<Pin>,
     },
     /// A declaration: a function signature, a structure, a class.
@@ -102,7 +103,7 @@ impl Origin {
         }
     }
 
-    /// The input `pin` of the node, if it is one.
+    /// The pin `pin` of the node, if it is one.
     #[must_use]
     pub fn input(&self, wanted: Pin) -> Self {
         let mut held = self.clone();
@@ -212,6 +213,19 @@ pub struct Map {
     pub spans: Vec<Span>,
     /// What a debugger can read in each function body.
     pub readable: Vec<crate::readable::Readable>,
+    /// Which line continues each wait.
+    pub continued: Vec<Continued>,
+    /// The classes of the program, by the number a Debug build says an
+    /// instance is of.
+    pub classes: Vec<crate::readable::Instanced>,
+}
+
+/// The line that arms a wait, and the first and last line of what continues it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Continued {
+    pub wait: Span,
+    pub resume: Span,
+    pub end: Span,
 }
 
 pub type Site = (SiteId, Origin);

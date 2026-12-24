@@ -1,0 +1,438 @@
+//! What a debugger cannot read from the frame of a stopped game: values, written
+//! as text into a table of this library, and the instances that ran. A Debug
+//! build only: a Release build has no module, no table and no call. Nothing is
+//! written, and nothing allocates, until a debugger says in the first word of
+//! the table that it is there. The engine is asked through its interface; none
+//! of its memory is read.
+
+use crate::collections::{OrderedMap, OrderedSet};
+use crate::refs::{Held, Ref, Reference, Stored};
+use godot::builtin::{
+    Aabb, Basis, Callable, Color, NodePath, Plane, Projection, Quaternion, Rect2, Rect2i, Rid,
+    StringName, Transform2D, Transform3D, Vector2, Vector2i, Vector3, Vector3i, Vector4, Vector4i,
+};
+use godot::classes::Object;
+use godot::obj::{Gd, InstanceId};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+
+/// How many values are kept at once, and the bytes of each.
+const SLOTS: usize = 256;
+const BYTES: usize = 768;
+/// How many instances are kept.
+const LIVES: usize = 64;
+/// How far inside one another values are written, how many items of one
+/// collection and how many characters of one text.
+const DEEP: u32 = 4;
+const ITEMS: usize = 32;
+const LETTERS: usize = 200;
+/// What stands for what was left out.
+const CUT: &str = "…";
+
+/// One value of one activation.
+#[repr(C)]
+pub struct Slot {
+    /// The activation it is of; 0 for a place that holds nothing.
+    frame: AtomicU64,
+    index: AtomicU64,
+    /// How many nodes execution had arrived at when it was written.
+    step: AtomicU64,
+    length: AtomicU64,
+    text: [AtomicU8; BYTES],
+}
+
+#[repr(C)]
+pub struct Table {
+    /// Written by the debugger; 0 keeps the game from writing anything.
+    pub attached: AtomicU64,
+    pub slots: u64,
+    pub bytes: u64,
+    pub instances: u64,
+    pub next: AtomicU64,
+    /// The identity of an instance, and its class with whether it lives.
+    pub lives: [[AtomicU64; 2]; LIVES],
+    pub held: [Slot; SLOTS],
+}
+
+pub static SHOWN: Table = Table {
+    attached: AtomicU64::new(0),
+    slots: SLOTS as u64,
+    bytes: BYTES as u64,
+    instances: LIVES as u64,
+    next: AtomicU64::new(0),
+    lives: [const { [const { AtomicU64::new(0) }; 2] }; LIVES],
+    held: [const { Slot::new() }; SLOTS],
+};
+
+impl Slot {
+    const fn new() -> Self {
+        Self {
+            frame: AtomicU64::new(0),
+            index: AtomicU64::new(0),
+            step: AtomicU64::new(0),
+            length: AtomicU64::new(0),
+            text: [const { AtomicU8::new(0) }; BYTES],
+        }
+    }
+}
+
+fn attached() -> bool {
+    SHOWN.attached.load(Ordering::Relaxed) != 0
+}
+
+/// The number of one activation; what it wrote goes with it.
+#[must_use]
+pub struct Frame {
+    id: u64,
+}
+
+pub fn frame() -> Frame {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    Frame {
+        id: NEXT.fetch_add(1, Ordering::Relaxed),
+    }
+}
+
+impl Drop for Frame {
+    fn drop(&mut self) {
+        if !attached() {
+            return;
+        }
+        for slot in &SHOWN.held {
+            if slot.frame.load(Ordering::Relaxed) == self.id {
+                slot.frame.store(0, Ordering::Release);
+            }
+        }
+    }
+}
+
+/// The place of value `index` of the activation `frame`: its own, a free one,
+/// or the next in turn.
+fn slot(frame: u64, index: u64) -> Option<&'static Slot> {
+    let own = |slot: &&Slot| {
+        slot.frame.load(Ordering::Relaxed) == frame && slot.index.load(Ordering::Relaxed) == index
+    };
+    let free = |slot: &&Slot| slot.frame.load(Ordering::Relaxed) == 0;
+    let found = SHOWN.held.iter().find(own);
+    found.or_else(|| SHOWN.held.iter().find(free)).or_else(|| {
+        let turn = SHOWN.next.fetch_add(1, Ordering::Relaxed) % SHOWN.slots;
+        usize::try_from(turn).ok().and_then(|at| SHOWN.held.get(at))
+    })
+}
+
+/// Value `index` of the activation `frame` is now `held`.
+pub fn value<T: Shows + ?Sized>(frame: &Frame, index: u32, held: &T) {
+    if !attached() {
+        return;
+    }
+    swept();
+    let mut out = Out::default();
+    held.show(&mut out);
+    let Some(slot) = slot(frame.id, u64::from(index)) else {
+        return;
+    };
+    slot.frame.store(0, Ordering::Release);
+    for (to, byte) in slot.text.iter().zip(out.text.bytes()) {
+        to.store(byte, Ordering::Relaxed);
+    }
+    slot.length.store(out.text.len() as u64, Ordering::Relaxed);
+    slot.index.store(u64::from(index), Ordering::Relaxed);
+    slot.step.store(crate::trace::steps(), Ordering::Relaxed);
+    slot.frame.store(frame.id, Ordering::Release);
+}
+
+/// Whether an instance may have been freed since the last look.
+static FREED: AtomicBool = AtomicBool::new(false);
+
+/// A field of each class: what drops it was freed.
+pub struct Gone;
+
+impl Drop for Gone {
+    fn drop(&mut self) {
+        FREED.store(true, Ordering::Release);
+    }
+}
+
+/// Ask the engine which instances are still there, when one may be gone.
+pub fn swept() {
+    if !FREED.load(Ordering::Relaxed) || !attached() {
+        return;
+    }
+    FREED.store(false, Ordering::Relaxed);
+    for [id, what] in &SHOWN.lives {
+        let id = id.load(Ordering::Relaxed).cast_signed();
+        let found = InstanceId::try_from_i64(id);
+        if id != 0 && !found.is_some_and(InstanceId::lookup_validity) {
+            what.fetch_and(!1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// The instance `id` of class number `class` runs.
+pub fn instance(id: i64, class: u32) {
+    if !attached() {
+        return;
+    }
+    swept();
+    let id = id.cast_unsigned();
+    let lives = &SHOWN.lives;
+    if lives
+        .iter()
+        .any(|[held, _]| held.load(Ordering::Relaxed) == id)
+    {
+        return;
+    }
+    let free = lives
+        .iter()
+        .find(|[held, _]| held.load(Ordering::Relaxed) == 0);
+    let gone = || {
+        lives
+            .iter()
+            .find(|[_, what]| what.load(Ordering::Relaxed) & 1 == 0)
+    };
+    let place = free.or_else(gone).or_else(|| {
+        let turn = SHOWN.next.fetch_add(1, Ordering::Relaxed) % SHOWN.instances;
+        usize::try_from(turn).ok().and_then(|at| lives.get(at))
+    });
+    if let Some([held, what]) = place {
+        what.store((u64::from(class) << 1) | 1, Ordering::Relaxed);
+        held.store(id, Ordering::Release);
+    }
+}
+
+/// The text of one value, never longer than its place.
+#[derive(Default)]
+pub struct Out {
+    text: String,
+    depth: u32,
+    full: bool,
+}
+
+impl Out {
+    fn push(&mut self, held: char) {
+        if self.full {
+            return;
+        }
+        if self.text.len() + held.len_utf8() + CUT.len() > BYTES {
+            self.text.push_str(CUT);
+            self.full = true;
+            return;
+        }
+        self.text.push(held);
+    }
+
+    fn put(&mut self, said: &str) {
+        for held in said.chars() {
+            self.push(held);
+        }
+    }
+
+    fn quoted(&mut self, said: &str) {
+        self.push('"');
+        for held in said.chars().take(LETTERS) {
+            if held.is_control() {
+                for escaped in held.escape_default() {
+                    self.push(escaped);
+                }
+            } else {
+                if held == '"' || held == '\\' {
+                    self.push('\\');
+                }
+                self.push(held);
+            }
+        }
+        if said.chars().nth(LETTERS).is_some() {
+            self.put(CUT);
+        }
+        self.push('"');
+    }
+
+    fn nested(&mut self, open: &str, close: &str, inside: impl FnOnce(&mut Self)) {
+        self.put(open);
+        if self.depth >= DEEP {
+            self.put(CUT);
+        } else {
+            self.depth += 1;
+            inside(self);
+            self.depth -= 1;
+        }
+        self.put(close);
+    }
+
+    /// The first items of a collection of `len`, and how many are left out.
+    fn items<T>(
+        &mut self,
+        len: usize,
+        items: impl Iterator<Item = T>,
+        each: impl Fn(&mut Self, T),
+    ) {
+        for (at, held) in items.take(ITEMS).enumerate() {
+            if self.full {
+                return;
+            }
+            if at > 0 {
+                self.put(", ");
+            }
+            each(self, held);
+        }
+        if len > ITEMS {
+            self.put(", … ");
+            self.put(&(len - ITEMS).to_string());
+            self.put(" more");
+        }
+    }
+
+    pub fn record(&mut self, name: &str, fields: &[(&str, &dyn Shows)]) {
+        self.put(name);
+        self.nested(" { ", " }", |out| {
+            out.items(fields.len(), fields.iter(), |out, (name, held)| {
+                out.put(name);
+                out.put(": ");
+                held.show(out);
+            });
+        });
+    }
+
+    pub fn case(&mut self, of: &str, case: &str) {
+        self.put(of);
+        self.push('.');
+        self.put(case);
+    }
+
+    fn object(&mut self, id: Option<InstanceId>) {
+        let Some(id) = id else {
+            self.put("null");
+            return;
+        };
+        match Gd::<Object>::try_from_instance_id(id) {
+            Ok(held) => self.put(&held.get_class().to_string()),
+            Err(_) => self.put("freed"),
+        }
+        self.put(" #");
+        self.put(&id.to_i64().to_string());
+    }
+}
+
+/// A value a debugger can be told as text.
+pub trait Shows {
+    fn show(&self, out: &mut Out);
+}
+
+macro_rules! displayed {
+    ($($held:ty),*) => {$(
+        impl Shows for $held {
+            fn show(&self, out: &mut Out) {
+                out.put(&self.to_string());
+            }
+        }
+    )*};
+}
+
+displayed!(
+    i64,
+    f64,
+    bool,
+    Rid,
+    Vector2,
+    Vector2i,
+    Vector3,
+    Vector3i,
+    Vector4,
+    Vector4i,
+    Rect2,
+    Rect2i,
+    Transform2D,
+    Transform3D,
+    Basis,
+    Quaternion,
+    Aabb,
+    Plane,
+    Projection,
+    Color,
+    Callable
+);
+
+impl Shows for String {
+    fn show(&self, out: &mut Out) {
+        out.quoted(self);
+    }
+}
+
+impl Shows for StringName {
+    fn show(&self, out: &mut Out) {
+        out.push('&');
+        out.quoted(&self.to_string());
+    }
+}
+
+impl Shows for NodePath {
+    fn show(&self, out: &mut Out) {
+        out.push('^');
+        out.quoted(&self.to_string());
+    }
+}
+
+impl Shows for Ref {
+    fn show(&self, out: &mut Out) {
+        out.object(self.id());
+    }
+}
+
+impl Shows for Held {
+    fn show(&self, out: &mut Out) {
+        out.object(self.id());
+    }
+}
+
+impl Shows for Stored {
+    fn show(&self, out: &mut Out) {
+        let named = if self.uid.is_empty() {
+            &self.path
+        } else {
+            &self.uid
+        };
+        if named.is_empty() {
+            out.put("none");
+        } else {
+            out.quoted(named);
+        }
+    }
+}
+
+impl<T: Shows> Shows for Option<T> {
+    fn show(&self, out: &mut Out) {
+        match self {
+            Some(held) => held.show(out),
+            None => out.put("null"),
+        }
+    }
+}
+
+impl<T: Shows> Shows for Vec<T> {
+    fn show(&self, out: &mut Out) {
+        out.nested("[", "]", |out| {
+            out.items(self.len(), self.iter(), |out, held| held.show(out));
+        });
+    }
+}
+
+impl<K: Shows + Clone + Eq + std::hash::Hash> Shows for OrderedSet<K> {
+    fn show(&self, out: &mut Out) {
+        out.nested("{", "}", |out| {
+            let items = self.items();
+            out.items(items.len(), items.iter(), |out, held| held.show(out));
+        });
+    }
+}
+
+impl<K: Shows + Clone + Eq + std::hash::Hash, V: Shows + Clone> Shows for OrderedMap<K, V> {
+    fn show(&self, out: &mut Out) {
+        out.nested("{", "}", |out| {
+            let len = self.entries().count();
+            out.items(len, self.entries(), |out, (key, held)| {
+                key.show(out);
+                out.put(": ");
+                held.show(out);
+            });
+        });
+    }
+}

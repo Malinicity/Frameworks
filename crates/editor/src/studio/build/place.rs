@@ -3,12 +3,13 @@
 
 use super::compile::Part;
 use super::{Line, Target};
-use crate::studio::contents::query_title;
+use crate::studio::contents::{machine_part, query_title};
 use crate::studio::declare::full_name;
-use compiler::{Origin, PartKind};
+use compiler::{Origin, PartKind, Warning};
 use visual::authoring::Authoring;
 use visual::document::GraphId;
 use visual::graph::{NodeId, Pin, SymbolId};
+use visual::semantic::PartId;
 
 /// Say in words where each of `lines` that leads to a node or a declaration of
 /// `parts` leads, as what the compiler refuses already does.
@@ -17,6 +18,17 @@ pub(super) fn placed(parts: &[Part], lines: &mut [Line]) {
         if let Some(origin) = line.target.and_then(Target::origin) {
             line.text.push_str(&place(parts, &origin));
         }
+    }
+}
+
+/// [`placed`], where `lines` start with those of `warnings`: each of those says
+/// its place from its own origin, which names the pin that a target does not.
+pub(super) fn placed_after(parts: &[Part], warnings: &[Warning], lines: &mut [Line]) {
+    for (line, warning) in lines.iter_mut().zip(warnings) {
+        line.text.push_str(&place(parts, &warning.origin));
+    }
+    if let Some(rest) = lines.get_mut(warnings.len()..) {
+        placed(parts, rest);
     }
 }
 
@@ -30,9 +42,9 @@ fn stated(authoring: &Authoring, id: SymbolId) -> Option<String> {
     Some(String::from(&*owner.name))
 }
 
-/// Add the graph and the node to `text`, and `pin` when an input of it is to
+/// Add the graph and the node to `text`, and `pin` when one of its pins is to
 /// blame.
-fn node(
+pub(in crate::studio) fn node(
     text: &mut String,
     authoring: &Authoring,
     (graph, id): (GraphId, NodeId),
@@ -48,15 +60,19 @@ fn node(
     let number = id.number().to_string();
     text.extend([" · ", held.title(), " (node ", &number, ")"]);
     if let Some(pin) = pin {
-        let spec = held.inputs().iter().find(|spec| spec.pin == pin);
+        let input = held.inputs().iter().find(|spec| spec.pin == pin);
+        let output = held.outputs().iter().find(|spec| spec.pin == pin);
+        let (side, spec) = match (input, output) {
+            (None, Some(output)) => (" · output ", Some(output)),
+            _ => (" · input ", input),
+        };
         let label = spec
             .map(|spec| spec.label())
             .filter(|held| !held.is_empty());
-        text.extend([" · input ", label.map_or(pin.label(), |held| held)]);
+        text.extend([side, label.map_or(pin.label(), |held| held)]);
     }
 }
 
-/// Where `origin` is.
 /// The name of the state at `at` of the tree `origin` declares.
 pub(super) fn state_named<'a>(parts: &'a [Part], origin: &Origin, at: u32) -> Option<&'a str> {
     let Origin::Declaration { document, symbol } = origin else {
@@ -73,6 +89,18 @@ pub(super) fn state_named<'a>(parts: &'a [Part], origin: &Origin, at: u32) -> Op
     Some(&state.name)
 }
 
+/// What the part `id` of the state machine `origin` declares is called.
+pub(super) fn machine_part_named(parts: &[Part], origin: &Origin, id: u32) -> Option<String> {
+    let Origin::Declaration { document, symbol } = origin else {
+        return None;
+    };
+    let same = |part: &&Part| part.authoring.id().number() == *document;
+    let symbols = parts.iter().find(same)?.authoring.symbols();
+    let machine = symbols.content(*symbol)?.animation()?;
+    machine_part(machine, PartId(id))
+}
+
+/// Where `origin` is.
 pub(super) fn place(parts: &[Part], origin: &Origin) -> String {
     let same = |part: &&Part| part.authoring.id().number() == origin.document();
     let mut held = parts.iter().filter(same);

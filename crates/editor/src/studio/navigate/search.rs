@@ -5,9 +5,9 @@ use super::Place;
 use crate::studio::Studio;
 use crate::studio::build::Target;
 use std::collections::BTreeMap;
-use visual::authoring::{Authoring, Reference, Role};
+use visual::authoring::{Authoring, Reference, Referent, Role};
 use visual::graph::{Graph, Literal, NodeId, Parts, SymbolId};
-use visual::semantic::{Origin, Scope, Symbols};
+use visual::semantic::Scope;
 
 /// Results kept of one search.
 pub(super) const HITS: usize = 500;
@@ -22,10 +22,8 @@ pub struct Hit {
 /// Something whose uses are looked for.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Subject {
-    /// What a document of the project declares, by its identity there.
-    Declared(Origin),
-    /// A class of the engine, or a member of one after a dot.
-    Engine(String),
+    /// A declaration of a document, or something of the engine.
+    Symbol(Referent),
     /// A file of the project.
     File(String),
 }
@@ -102,50 +100,25 @@ fn files(value: &Literal, found: &mut Vec<String>) {
     }
 }
 
-/// What `authoring` calls what the engine calls `name`.
-fn engine(symbols: &Symbols, name: &str) -> Vec<SymbolId> {
-    let (class, member) = match name.split_once('.') {
-        Some((class, member)) => (class, Some(member)),
-        None => (name, None),
-    };
-    let natives = symbols.natives.iter().filter(|held| *held.name == *class);
-    let ids = natives.flat_map(|held| match member {
-        None => Vec::from([held.id]),
-        Some(member) => {
-            let members = held.members.iter().filter(|held| *held.name == *member);
-            members.map(|held| held.id).collect()
-        }
-    });
-    ids.collect()
-}
-
 impl Subject {
     /// What the symbol `id` of a document is for the whole project.
     pub(super) fn of(authoring: &Authoring, id: SymbolId) -> Self {
-        let symbols = authoring.symbols();
-        if let Some(native) = symbols.native(id) {
-            return Self::Engine(native.name.to_string());
-        }
-        if let Some((native, member)) = symbols.native_member(id) {
-            return Self::Engine([&*native.name, ".", &*member.name].concat());
-        }
-        let mut borrowed = symbols.borrowed().into_iter();
-        let origin = borrowed.find(|(held, _)| *held == id);
-        Self::Declared(origin.map_or(
-            Origin {
-                document: authoring.id(),
-                symbol: id,
-            },
-            |(_, origin)| origin,
-        ))
+        Self::Symbol(authoring.referent(id))
     }
 
     /// What it is called where it is held as `id`.
     pub(super) fn name(authoring: &Authoring, id: SymbolId) -> String {
         let symbols = authoring.symbols();
-        match Self::of(authoring, id) {
-            Self::Engine(name) | Self::File(name) => name,
-            Self::Declared(_) => {
+        match authoring.referent(id) {
+            Referent::Engine {
+                class,
+                member: None,
+            } => class,
+            Referent::Engine {
+                class,
+                member: Some(member),
+            } => [&class, ".", &member].concat(),
+            Referent::Declared(_) => {
                 let mut own = declared(authoring).into_iter();
                 let own = own.find(|(held, ..)| *held == id).map(|(.., name)| name);
                 let taken = || symbols.class_name(id);
@@ -158,17 +131,8 @@ impl Subject {
 
     /// Where `authoring` uses it, apart from where it is declared.
     fn uses(&self, authoring: &Authoring) -> Vec<(&'static str, Option<Reference>)> {
-        let symbols = authoring.symbols();
         let ids = match self {
-            Self::Declared(origin) if origin.document == authoring.id() => {
-                Vec::from([origin.symbol])
-            }
-            Self::Declared(origin) => {
-                let held = symbols.borrowed().into_iter();
-                let held = held.filter(|(_, held)| held == origin);
-                held.map(|(id, _)| id).collect()
-            }
-            Self::Engine(name) => engine(symbols, name),
+            Self::Symbol(referent) => authoring.identities(referent),
             Self::File(path) => return self::named(authoring, path),
         };
         let all = ids.into_iter().flat_map(|id| authoring.references(id));
@@ -218,7 +182,7 @@ fn depends(authoring: &Authoring, found: &mut BTreeMap<Subject, String>) {
     for id in own.chain(taken.map(|held| held.id)).chain(natives) {
         let subject = Subject::of(authoring, id);
         let sort = match subject {
-            Subject::Engine(_) => "Godot · ",
+            Subject::Symbol(Referent::Engine { .. }) => "Godot · ",
             _ => "Class · ",
         };
         let name = [sort, &Subject::name(authoring, id)].concat();
@@ -330,10 +294,12 @@ impl Studio {
             let uses = self.uses(&subject);
             let count = uses.len().to_string();
             let place = match &subject {
-                Subject::Declared(origin) => Some(Place::Far(Target::Declaration {
-                    document: origin.document.number(),
-                    symbol: origin.symbol,
-                })),
+                Subject::Symbol(Referent::Declared(origin)) => {
+                    Some(Place::Far(Target::Declaration {
+                        document: origin.document.number(),
+                        symbol: origin.symbol,
+                    }))
+                }
                 _ => None,
             };
             hits.push(Hit {

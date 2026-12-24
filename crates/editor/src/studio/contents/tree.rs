@@ -141,7 +141,12 @@ impl Studio {
     ) -> bool {
         self.alter(status, |held| match held {
             Held::StateTree(tree) => change(tree),
-            Held::Table(_) | Held::Timeline(_) | Held::Dialogue(_) | Held::Query(_) => Ok(()),
+            Held::Table(_)
+            | Held::Timeline(_)
+            | Held::Dialogue(_)
+            | Held::Query(_)
+            | Held::Widget(_)
+            | Held::Animation(_) => Ok(()),
         })
     }
 

@@ -1,6 +1,6 @@
 //! What the process of a tool answered, admitted row by row against what it was given.
 
-use super::{Proposal, Replace, SetRow, VERSION, containers, moves, scratch};
+use super::{Proposal, Replace, SetRow, VERSION, containers, moves, scratch, uids};
 use crate::json::Json;
 use crate::paths;
 use crate::store::StoreError;
@@ -12,7 +12,7 @@ const FILE: u64 = 256 << 20;
 const ROWS: usize = 512;
 const TEXT: usize = 4096;
 
-fn bounded(held: &Json, key: &str) -> Result<String, StoreError> {
+pub(super) fn bounded(held: &Json, key: &str) -> Result<String, StoreError> {
     let text = held.get(key).and_then(Json::text);
     let text = text.ok_or(StoreError::Refused(
         "the answer of the tool is not well formed",
@@ -52,7 +52,7 @@ pub(super) fn read(
         return Err(StoreError::Rejected(said));
     }
     let sets = sets_of(held)?;
-    let files = files_of(held, &sets, scratch, &inputs)?;
+    let files = files_of(held, &sets, (project, scratch), &inputs)?;
     let mut pairs = Vec::new();
     for row in list(held, "moves")? {
         let malformed = || StoreError::Refused("the answer of the tool is not well formed");
@@ -94,7 +94,7 @@ pub(super) fn read(
 }
 
 /// A list the answer must have, however empty.
-fn list<'a>(held: &'a Json, key: &str) -> Result<&'a [Json], StoreError> {
+pub(super) fn list<'a>(held: &'a Json, key: &str) -> Result<&'a [Json], StoreError> {
     let Some(Json::List(rows)) = held.get(key) else {
         return Err(StoreError::Refused(
             "the answer of the tool is not well formed",
@@ -108,17 +108,21 @@ fn list<'a>(held: &'a Json, key: &str) -> Result<&'a [Json], StoreError> {
     Ok(rows)
 }
 
+pub(super) fn set_row(row: &Json) -> Result<SetRow, StoreError> {
+    Ok(SetRow {
+        file: bounded(row, "file")?,
+        node: bounded(row, "node")?,
+        property: bounded(row, "property")?,
+        before: bounded(row, "before")?,
+        after: bounded(row, "after")?,
+    })
+}
+
 fn sets_of(held: &Json) -> Result<Vec<SetRow>, StoreError> {
     let mut sets = Vec::new();
     let mut seen = BTreeSet::new();
     for row in list(held, "sets")? {
-        let row = SetRow {
-            file: bounded(row, "file")?,
-            node: bounded(row, "node")?,
-            property: bounded(row, "property")?,
-            before: bounded(row, "before")?,
-            after: bounded(row, "after")?,
-        };
+        let row = set_row(row)?;
         if !seen.insert((row.file.clone(), row.node.clone(), row.property.clone())) {
             return Err(StoreError::Rejected(
                 ["The tool sets a property twice: ", &row.property].concat(),
@@ -130,11 +134,11 @@ fn sets_of(held: &Json) -> Result<Vec<SetRow>, StoreError> {
 }
 
 /// The saved files, each one the tool was given and each explained by the sets: a change a file
-/// does not hold is refused, after what the engine added to it was left out.
+/// does not hold is refused, after what the engine added to it or left out of it was put right.
 fn files_of(
     held: &Json,
     sets: &[SetRow],
-    scratch: &Path,
+    (project, scratch): (&Path, &Path),
     inputs: &scratch::Inventory,
 ) -> Result<Vec<Replace>, StoreError> {
     let mut named = BTreeSet::new();
@@ -158,7 +162,7 @@ fn files_of(
         let after = paths::read(&scratch.join(&relative), FILE)?.ok_or(StoreError::Refused(
             "the tool did not leave a file it said it changed",
         ))?;
-        let after = without_new_ids(before, after);
+        let after = proposed(project, before, after);
         if before != after {
             files.push(Replace {
                 before: before.to_vec(),
@@ -175,6 +179,11 @@ fn files_of(
         ));
     }
     Ok(files)
+}
+
+/// The bytes a file the engine saved is proposed with, in place of `before`.
+pub(super) fn proposed(project: &Path, before: &[u8], after: Vec<u8>) -> Vec<u8> {
+    uids::kept(project, before, without_new_ids(before, after))
 }
 
 /// Saving a scene makes the engine number every node it did not number before, with a number it

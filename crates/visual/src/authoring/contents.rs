@@ -1,11 +1,12 @@
-//! Drafts of the changes that concern tables and timelines.
+//! Drafts of the changes that concern what a document holds as data.
 
 use super::plan::Draft;
 use super::retarget::Moved;
 use super::{Authoring, StructureError};
 use crate::graph::{GraphError, SymbolId};
 use crate::semantic::{
-    Content, ContentError, Dialogue, Held, Query, StateTree, SymbolError, Table, Timeline,
+    Animation, AnimationEdit, Content, ContentError, Dialogue, Held, PartId, Query, StateTree,
+    SymbolError, Table, Timeline, Widget, WidgetEdit, WidgetProperty,
 };
 
 impl Authoring {
@@ -35,6 +36,66 @@ impl Authoring {
         self.create_content("Query", Held::Query(Query::default()))
     }
 
+    pub(super) fn create_widget(&self) -> Result<Draft, StructureError> {
+        self.create_content("Widget", Held::Widget(Widget::default()))
+    }
+
+    pub(super) fn create_animation(&self) -> Result<Draft, StructureError> {
+        self.create_content("Animation", Held::Animation(Animation::default()))
+    }
+
+    pub(super) fn edit_widget(
+        &self,
+        id: SymbolId,
+        edit: &WidgetEdit,
+    ) -> Result<Draft, StructureError> {
+        // A connection is made to a function there is; what is deleted later
+        // is told by the diagnostics.
+        if let WidgetEdit::Set {
+            property: WidgetProperty::Handler(_, Some(function)),
+            ..
+        } = edit
+        {
+            let held = self.symbols.function(*function);
+            held.ok_or(StructureError::MissingSymbol)?;
+        }
+        let held = self.symbols.content(id).and_then(Content::widget);
+        let mut widget = held.ok_or(SymbolError::WrongKind)?.clone();
+        let made = widget.apply(edit).map_err(SymbolError::Content)?;
+        self.edited(id, &Held::Widget(widget), made)
+    }
+
+    pub(super) fn edit_animation(
+        &self,
+        id: SymbolId,
+        edit: &AnimationEdit,
+    ) -> Result<Draft, StructureError> {
+        // A machine is bound to a class there is; one deleted later is told
+        // by the compiler.
+        if let AnimationEdit::Bind {
+            class: Some(class), ..
+        } = edit
+        {
+            let held = self.symbols.class(*class);
+            held.ok_or(StructureError::MissingSymbol)?;
+        }
+        let held = self.symbols.content(id).and_then(Content::animation);
+        let mut animation = held.ok_or(SymbolError::WrongKind)?.clone();
+        let made = animation.apply(edit).map_err(SymbolError::Content)?;
+        self.edited(id, &Held::Animation(animation), made)
+    }
+
+    fn edited(
+        &self,
+        id: SymbolId,
+        what: &Held,
+        made: Option<PartId>,
+    ) -> Result<Draft, StructureError> {
+        let mut draft = self.set_content(id, what)?;
+        draft.outcome.part = made;
+        Ok(draft)
+    }
+
     fn create_content(&self, name: &str, what: Held) -> Result<Draft, StructureError> {
         let what = numbered(what, None)?;
         let mut draft = self.draft();
@@ -60,6 +121,8 @@ impl Authoring {
             (Held::Dialogue(_), Held::Dialogue(_)) => true,
             (Held::StateTree(_), Held::StateTree(_)) => true,
             (Held::Query(_), Held::Query(_)) => true,
+            (Held::Widget(_), Held::Widget(_)) => true,
+            (Held::Animation(_), Held::Animation(_)) => true,
             _ => false,
         };
         if !alike {
@@ -120,6 +183,18 @@ fn numbered(mut what: Held, before: Option<&Held>) -> Result<Held, StructureErro
                 query.issued = query.issued.max(now.issued);
             }
             (!query.number()).then_some(ContentError::QueryId)
+        }
+        Held::Widget(widget) => {
+            if let Some(Held::Widget(now)) = before {
+                widget.issued = widget.issued.max(now.issued);
+            }
+            None
+        }
+        Held::Animation(animation) => {
+            if let Some(Held::Animation(now)) = before {
+                animation.issued = animation.issued.max(now.issued);
+            }
+            None
         }
         Held::Table(_) | Held::Timeline(_) | Held::Dialogue(_) => None,
     };

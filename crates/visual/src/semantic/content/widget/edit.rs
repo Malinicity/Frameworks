@@ -1,0 +1,272 @@
+//! The commands on a widget: each leaves it whole, or changes nothing.
+
+use super::{
+    Edges, Extent, MAX_WIDGET_NODES, SizeFlags, TextureFile, ValueRange, Widget, WidgetClass,
+    WidgetError, WidgetNode, WidgetSide, WidgetSignal,
+};
+use crate::graph::{Float, SymbolId};
+use crate::semantic::content::{ContentError, PartId};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Room left in a name for the number that tells it from another.
+const STEM: usize = 60;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum WidgetEdit {
+    /// A new control under `parent`, at `at` among those there or after them.
+    Add {
+        parent: PartId,
+        at: Option<usize>,
+        class: WidgetClass,
+    },
+    /// Take a control and what is under it away.
+    Remove {
+        node: PartId,
+    },
+    Reparent {
+        node: PartId,
+        parent: PartId,
+        at: Option<usize>,
+    },
+    /// Move a control to the place `to` among those under its parent.
+    Reorder {
+        node: PartId,
+        to: usize,
+    },
+    Rename {
+        node: PartId,
+        name: Box<str>,
+    },
+    /// Copy a control and what is under it, after it, with new identities.
+    Duplicate {
+        node: PartId,
+    },
+    Set {
+        node: PartId,
+        property: WidgetProperty,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum WidgetProperty {
+    Anchors(Edges),
+    Offsets(Edges),
+    Horizontal(SizeFlags),
+    Vertical(SizeFlags),
+    /// Width and height.
+    MinimumSize(Float, Float),
+    Text(Box<str>),
+    Visible(bool),
+    /// Whether a button stays down when it is pressed.
+    Toggle(bool),
+    Texture(Option<TextureFile>),
+    Values(ValueRange),
+    Variation(Box<str>),
+    Focus(WidgetSide, Option<PartId>),
+    /// The function a signal calls, or none.
+    Handler(WidgetSignal, Option<SymbolId>),
+}
+
+impl Widget {
+    /// Carry `edit` out and return the control it made, if it made one.
+    pub fn apply(&mut self, edit: &WidgetEdit) -> Result<Option<PartId>, ContentError> {
+        let mut next = self.clone();
+        let made = next.change(edit).map_err(ContentError::Widget)?;
+        next.admit().map_err(ContentError::Widget)?;
+        *self = next;
+        Ok(made)
+    }
+
+    fn change(&mut self, edit: &WidgetEdit) -> Result<Option<PartId>, WidgetError> {
+        match edit {
+            WidgetEdit::Add { parent, at, class } => {
+                return self.add(*parent, *at, *class).map(Some);
+            }
+            WidgetEdit::Remove { node } => {
+                let run = self.below_root(*node)?;
+                self.nodes.drain(run);
+            }
+            WidgetEdit::Reparent { node, parent, at } => self.put(*node, *parent, *at)?,
+            WidgetEdit::Reorder { node, to } => {
+                let parent = self.node(*node).ok_or(WidgetError::MissingNode)?.parent;
+                self.put(*node, parent.ok_or(WidgetError::Root)?, Some(*to))?;
+            }
+            WidgetEdit::Rename { node, name } => self.node_mut(*node)?.name = name.clone(),
+            WidgetEdit::Duplicate { node } => return self.duplicate(*node).map(Some),
+            WidgetEdit::Set { node, property } => self.set(*node, property)?,
+        }
+        Ok(None)
+    }
+
+    fn index(&self, id: PartId) -> Result<usize, WidgetError> {
+        let found = self.nodes.iter().position(|node| node.id == id);
+        found.ok_or(WidgetError::MissingNode)
+    }
+
+    fn node_mut(&mut self, id: PartId) -> Result<&mut WidgetNode, WidgetError> {
+        let found = self.nodes.iter_mut().find(|node| node.id == id);
+        found.ok_or(WidgetError::MissingNode)
+    }
+
+    /// Where the control at `at` and what is under it are.
+    fn run(&self, at: usize) -> std::ops::Range<usize> {
+        let mut held = BTreeSet::new();
+        let mut end = at;
+        while let Some(node) = self.nodes.get(end) {
+            if end != at && !node.parent.is_some_and(|parent| held.contains(&parent)) {
+                break;
+            }
+            held.insert(node.id);
+            end += 1;
+        }
+        at..end
+    }
+
+    /// The same of a control that is not the root.
+    fn below_root(&self, id: PartId) -> Result<std::ops::Range<usize>, WidgetError> {
+        match self.index(id)? {
+            0 => Err(WidgetError::Root),
+            at => Ok(self.run(at)),
+        }
+    }
+
+    /// Where a control put at `at` under `parent` goes.
+    fn place(&self, parent: PartId, at: Option<usize>) -> Result<usize, WidgetError> {
+        let end = self.run(self.index(parent)?).end;
+        let Some(at) = at else {
+            return Ok(end);
+        };
+        let mut under = self.nodes.iter().enumerate();
+        let mut under = under
+            .by_ref()
+            .filter(|(_, node)| node.parent == Some(parent));
+        match under.nth(at) {
+            Some((place, _)) => Ok(place),
+            None if at == self.children(parent).count() => Ok(end),
+            None => Err(WidgetError::Place),
+        }
+    }
+
+    fn put(&mut self, id: PartId, parent: PartId, at: Option<usize>) -> Result<(), WidgetError> {
+        let run = self.below_root(id)?;
+        let target = self.index(parent)?;
+        if run.contains(&target) {
+            return Err(WidgetError::Cycle);
+        }
+        let mut moved: Vec<WidgetNode> = self.nodes.drain(run).collect();
+        if let Some(first) = moved.first_mut() {
+            first.parent = Some(parent);
+        }
+        let place = self.place(parent, at)?;
+        self.nodes.splice(place..place, moved);
+        Ok(())
+    }
+
+    fn issue(&mut self) -> Result<PartId, WidgetError> {
+        let next = self.issued.checked_add(1).ok_or(WidgetError::Identity)?;
+        self.issued = next;
+        Ok(PartId(next))
+    }
+
+    /// A name no control under `parent` has, from `base`.
+    fn free_name(&self, parent: PartId, base: &str) -> Box<str> {
+        let taken = |name: &str| self.children(parent).any(|node| *node.name == *name);
+        if !taken(base) {
+            return base.into();
+        }
+        let stem = base.trim_end_matches(|held: char| held.is_ascii_digit());
+        let stem: String = stem.chars().take(STEM).collect();
+        let mut name = String::from(base);
+        let mut number = 2u32;
+        while taken(&name) {
+            name = [&stem, number.to_string().as_str()].concat();
+            number += 1;
+        }
+        name.into()
+    }
+
+    fn add(
+        &mut self,
+        parent: PartId,
+        at: Option<usize>,
+        class: WidgetClass,
+    ) -> Result<PartId, WidgetError> {
+        let place = self.place(parent, at)?;
+        let name = self.free_name(parent, class.engine_class());
+        let id = self.issue()?;
+        let node = WidgetNode::new(id, Some(parent), class, name);
+        self.nodes.insert(place, node);
+        Ok(id)
+    }
+
+    fn duplicate(&mut self, id: PartId) -> Result<PartId, WidgetError> {
+        let run = self.below_root(id)?;
+        let end = run.end;
+        let held = self.nodes.get(run).ok_or(WidgetError::MissingNode)?;
+        if self.nodes.len() + held.len() > MAX_WIDGET_NODES {
+            return Err(WidgetError::Size);
+        }
+        let mut copies = held.to_vec();
+        let mut renamed = BTreeMap::new();
+        for node in &copies {
+            renamed.insert(node.id, self.issue()?);
+        }
+        let new = |id: PartId| match renamed.get(&id) {
+            Some(new) => *new,
+            None => id,
+        };
+        for node in &mut copies {
+            node.id = new(node.id);
+            node.parent = node.parent.map(new);
+            for side in WidgetSide::ALL {
+                let slot = node.focus.slot(side);
+                *slot = slot.map(new);
+            }
+        }
+        let first = copies.first_mut().ok_or(WidgetError::MissingNode)?;
+        let made = first.id;
+        let parent = first.parent.ok_or(WidgetError::Root)?;
+        first.name = self.free_name(parent, &first.name);
+        self.nodes.splice(end..end, copies);
+        Ok(made)
+    }
+
+    fn set(&mut self, id: PartId, property: &WidgetProperty) -> Result<(), WidgetError> {
+        if let WidgetProperty::Focus(side, to) = property {
+            let kept = self.node(id).and_then(|node| node.focus.get(*side));
+            if let Some(to) = to.filter(|to| Some(*to) != kept) {
+                self.index(to)?;
+            }
+        }
+        let node = self.node_mut(id)?;
+        match property {
+            WidgetProperty::Anchors(edges) => node.anchors = *edges,
+            WidgetProperty::Offsets(edges) => node.offsets = *edges,
+            WidgetProperty::Horizontal(flags) => node.horizontal = *flags,
+            WidgetProperty::Vertical(flags) => node.vertical = *flags,
+            WidgetProperty::MinimumSize(width, height) => {
+                node.minimum = Extent {
+                    width: *width,
+                    height: *height,
+                };
+            }
+            WidgetProperty::Text(text) => node.text = text.clone(),
+            WidgetProperty::Visible(visible) => node.visible = *visible,
+            WidgetProperty::Toggle(toggle) => node.toggle = *toggle,
+            WidgetProperty::Texture(texture) => node.texture = texture.clone(),
+            WidgetProperty::Values(values) => node.values = *values,
+            WidgetProperty::Variation(variation) => node.variation = variation.clone(),
+            WidgetProperty::Focus(side, to) => *node.focus.slot(*side) = *to,
+            WidgetProperty::Handler(signal, function) => {
+                if !node.class.emits(*signal) {
+                    return Err(WidgetError::Signal);
+                }
+                match function {
+                    Some(function) => node.handlers.insert(*signal, *function),
+                    None => node.handlers.remove(signal),
+                };
+            }
+        }
+        Ok(())
+    }
+}

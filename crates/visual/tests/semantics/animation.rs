@@ -1,0 +1,375 @@
+//! Animation state machines: edits as history steps, the winner rule,
+//! references and persistence.
+
+use super::support::{Fixture, Made, Outcome};
+use visual::authoring::{Code, Refactor};
+use visual::document::{decode, encode};
+use visual::graph::{Float, SymbolId};
+use visual::semantic::{
+    Animation, AnimationCondition, AnimationEdit, AnimationError, AnimationFault, PartId,
+    TransitionDraft,
+};
+
+fn machine(fixture: &Fixture, id: SymbolId) -> Made<Animation> {
+    let held = fixture.authoring.symbols().content(id);
+    let held = held.and_then(|held| held.animation());
+    Ok(held.ok_or("no animation")?.clone())
+}
+
+fn edit(fixture: &mut Fixture, id: SymbolId, edit: AnimationEdit) -> Made<Option<PartId>> {
+    let outcome = fixture.plan_commit(&Refactor::EditAnimation { id, edit })?;
+    Ok(outcome.part)
+}
+
+fn made(fixture: &mut Fixture, id: SymbolId, what: AnimationEdit) -> Made<PartId> {
+    Ok(edit(fixture, id, what)?.ok_or("nothing was added")?)
+}
+
+fn state(fixture: &mut Fixture, id: SymbolId, name: &str) -> Made<PartId> {
+    let what = AnimationEdit::AddState {
+        name: name.into(),
+        clip: name.to_lowercase().into(),
+    };
+    made(fixture, id, what)
+}
+
+fn refused(fixture: &Fixture, id: SymbolId, edit: AnimationEdit) -> Option<&'static str> {
+    let planned = fixture
+        .authoring
+        .plan(&Refactor::EditAnimation { id, edit });
+    planned.err().map(|error| error.message())
+}
+
+fn draft(
+    from: PartId,
+    to: PartId,
+    priority: u8,
+    condition: AnimationCondition,
+) -> Made<TransitionDraft> {
+    Ok(TransitionDraft {
+        from,
+        to,
+        fade: Float::new(0.25).ok_or("not finite")?,
+        priority,
+        condition,
+    })
+}
+
+fn written(fixture: &Fixture) -> Made<String> {
+    let data = fixture.snapshot()?;
+    let text = encode(&data).map_err(|error| error.problem.message())?;
+    let back = decode(&text).map_err(|error| error.problem.message())?;
+    assert_eq!(back, data);
+    let again = encode(&back).map_err(|error| error.problem.message())?;
+    assert_eq!(again, text, "a repeat serialization is byte for byte");
+    Ok(text)
+}
+
+struct Walker {
+    id: SymbolId,
+    idle: PartId,
+    walk: PartId,
+    run: PartId,
+    moving: PartId,
+}
+
+fn walker(fixture: &mut Fixture) -> Made<Walker> {
+    let id = fixture.declare(&Refactor::CreateAnimation)?;
+    let idle = machine(fixture, id)?.entry;
+    let clip = AnimationEdit::SetClip {
+        state: idle,
+        clip: "idle".into(),
+    };
+    edit(fixture, id, clip)?;
+    let walk = state(fixture, id, "Walk")?;
+    let run = state(fixture, id, "Run")?;
+    let parameter = AnimationEdit::AddParameter {
+        name: "moving".into(),
+        start: false,
+    };
+    let moving = made(fixture, id, parameter)?;
+    Ok(Walker {
+        id,
+        idle,
+        walk,
+        run,
+        moving,
+    })
+}
+
+#[test]
+fn every_edit_of_a_machine_is_one_step_of_history() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let held = walker(&mut fixture)?;
+    let id = held.id;
+    let asks = AnimationCondition::Parameter(held.moving);
+    let what = AnimationEdit::AddTransition(draft(held.idle, held.walk, 1, asks)?);
+    let transition = made(&mut fixture, id, what)?;
+    let before = machine(&fixture, id)?;
+
+    let changed = draft(held.idle, held.run, 0, AnimationCondition::AtEnd)?;
+    let what = AnimationEdit::SetTransition {
+        transition,
+        draft: changed,
+    };
+    edit(&mut fixture, id, what)?;
+    let after = machine(&fixture, id)?;
+    assert_eq!(after.transition(transition).map(|t| t.to), Some(held.run));
+    fixture.undo()?;
+    assert_eq!(machine(&fixture, id)?, before);
+    fixture.redo()?;
+    assert_eq!(machine(&fixture, id)?, after);
+
+    edit(
+        &mut fixture,
+        id,
+        AnimationEdit::RemoveTransition(transition),
+    )?;
+    assert!(machine(&fixture, id)?.transitions.is_empty());
+    let rename = AnimationEdit::RenameState {
+        state: held.walk,
+        name: "Stroll".into(),
+    };
+    edit(&mut fixture, id, rename)?;
+    edit(&mut fixture, id, AnimationEdit::SetEntry(held.walk))?;
+    let now = machine(&fixture, id)?;
+    assert_eq!(now.entry, held.walk);
+    assert_eq!(now.state(held.walk).map(|s| &*s.name), Some("Stroll"));
+    Ok(())
+}
+
+#[test]
+fn an_edit_that_would_leave_it_wrong_is_refused() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let held = walker(&mut fixture)?;
+    let id = held.id;
+    let gone = PartId(999);
+    let ends = AnimationCondition::AtEnd;
+    let mut slow = draft(held.idle, held.walk, 0, ends)?;
+    slow.fade = Float::new(61.0).ok_or("not finite")?;
+    let cases = [
+        (AnimationEdit::DeleteState(held.idle), AnimationError::Entry),
+        (AnimationEdit::DeleteState(gone), AnimationError::Missing),
+        (AnimationEdit::SetEntry(gone), AnimationError::Missing),
+        (
+            AnimationEdit::AddState {
+                name: "Walk".into(),
+                clip: "x".into(),
+            },
+            AnimationError::RepeatedName,
+        ),
+        (
+            AnimationEdit::AddParameter {
+                name: "moving".into(),
+                start: true,
+            },
+            AnimationError::RepeatedName,
+        ),
+        (
+            AnimationEdit::AddParameter {
+                name: "is moving".into(),
+                start: true,
+            },
+            AnimationError::Name,
+        ),
+        (
+            AnimationEdit::AddTransition(draft(held.idle, gone, 0, ends)?),
+            AnimationError::Missing,
+        ),
+        (
+            AnimationEdit::AddTransition(draft(
+                held.idle,
+                held.walk,
+                0,
+                AnimationCondition::Parameter(held.walk),
+            )?),
+            AnimationError::Missing,
+        ),
+        (
+            AnimationEdit::AddTransition(draft(held.idle, held.idle, 0, ends)?),
+            AnimationError::Transition,
+        ),
+        (
+            AnimationEdit::AddTransition(slow),
+            AnimationError::Transition,
+        ),
+    ];
+    for (what, why) in cases {
+        let said = refused(&fixture, id, what.clone());
+        assert_eq!(said, Some(why.message()), "{what:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn one_transition_wins_and_always_the_same_one() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let held = walker(&mut fixture)?;
+    let id = held.id;
+    let asks = AnimationCondition::Parameter(held.moving);
+    let ends = AnimationCondition::AtEnd;
+    let mut add = |to, priority, condition| {
+        let what = AnimationEdit::AddTransition(draft(held.idle, to, priority, condition)?);
+        made(&mut fixture, id, what)
+    };
+    let late = add(held.walk, 2, asks)?;
+    let first = add(held.run, 1, asks)?;
+    let tied = add(held.walk, 1, asks)?;
+    let ended = add(held.walk, 0, ends)?;
+    let now = machine(&fixture, id)?;
+    let winner = |moving: bool, done: bool| {
+        let won = now.winner(
+            held.idle,
+            |parameter| parameter == held.moving && moving,
+            done,
+        );
+        won.map(|transition| transition.id)
+    };
+    assert_eq!(winner(false, false), None);
+    assert_eq!(
+        winner(true, false),
+        Some(first),
+        "lowest number, then oldest"
+    );
+    assert_eq!(winner(true, true), Some(ended));
+    assert_eq!(winner(false, true), Some(ended));
+    assert!(first < tied && late < first);
+    assert_eq!(now.winner(held.walk, |_| true, true), None);
+    Ok(())
+}
+
+#[test]
+fn what_names_something_gone_is_told_and_kept() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let held = walker(&mut fixture)?;
+    let id = held.id;
+    let asks = AnimationCondition::Parameter(held.moving);
+    let what = AnimationEdit::AddTransition(draft(held.idle, held.walk, 0, asks)?);
+    let transition = made(&mut fixture, id, what)?;
+    let what = AnimationEdit::AddTransition(draft(held.walk, held.idle, 0, asks)?);
+    let back = made(&mut fixture, id, what)?;
+    assert!(machine(&fixture, id)?.faults().is_empty());
+
+    edit(&mut fixture, id, AnimationEdit::DeleteState(held.walk))?;
+    edit(
+        &mut fixture,
+        id,
+        AnimationEdit::RemoveParameter(held.moving),
+    )?;
+    let now = machine(&fixture, id)?;
+    assert_eq!(now.transitions.len(), 2, "nothing is dropped unsaid");
+    assert_eq!(
+        now.faults(),
+        [
+            AnimationFault::Target(transition),
+            AnimationFault::Parameter(transition),
+            AnimationFault::Source(back),
+            AnimationFault::Parameter(back),
+        ]
+    );
+    assert_eq!(now.winner(held.idle, |_| true, true), None);
+    let found = fixture.authoring.diagnostics();
+    for code in [Code::MissingAnimationState, Code::MissingAnimationParameter] {
+        assert!(
+            found
+                .iter()
+                .any(|held| held.code == code && held.symbol == Some(id)),
+            "{code:?}"
+        );
+    }
+    written(&fixture)?;
+
+    // What was removed leaves its identity spent.
+    let fresh = state(&mut fixture, id, "Jump")?;
+    assert!(fresh > back);
+
+    // A dangling end does not keep the rest of its transition from being changed.
+    let kept = draft(held.idle, held.walk, 7, asks)?;
+    let what = AnimationEdit::SetTransition {
+        transition,
+        draft: kept,
+    };
+    edit(&mut fixture, id, what)?;
+    Ok(())
+}
+
+#[test]
+fn a_state_without_a_clip_is_told() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let id = fixture.declare(&Refactor::CreateAnimation)?;
+    let now = machine(&fixture, id)?;
+    assert_eq!(now.faults(), [AnimationFault::Clip(now.entry)]);
+    let found = fixture.authoring.diagnostics();
+    assert!(found.iter().any(|held| held.code == Code::MissingClip));
+    Ok(())
+}
+
+#[test]
+fn a_machine_names_its_class_and_player_and_keeps_them() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let held = walker(&mut fixture)?;
+    let class = fixture.declare(&Refactor::CreateClass)?;
+    let bind = |class, player: &str| AnimationEdit::Bind {
+        class,
+        player: player.into(),
+    };
+    let before = machine(&fixture, held.id)?;
+    edit(&mut fixture, held.id, bind(Some(class), "Model/Player"))?;
+    let after = machine(&fixture, held.id)?;
+    assert_eq!(after.class, Some(class));
+    assert_eq!(&*after.player, "Model/Player");
+    fixture.undo()?;
+    assert_eq!(machine(&fixture, held.id)?, before);
+    fixture.redo()?;
+
+    let text = written(&fixture)?;
+    assert!(text.contains("\nplayer \"Model/Player\"\n"), "{text}");
+    let twice = "\nplayer \"Model/Player\"\nplayer \"Other\"\n";
+    let twice = text.replacen("\nplayer \"Model/Player\"\n", twice, 1);
+    assert!(decode(&twice).is_err(), "a player said twice");
+
+    // What names no class is refused, and so is a path that is not one line.
+    let gone = bind(Some(held.id), "Player");
+    assert!(refused(&fixture, held.id, gone).is_some());
+    let broken = bind(Some(class), "a\nb");
+    let said = refused(&fixture, held.id, broken);
+    assert_eq!(said, Some(AnimationError::Player.message()));
+    let users = fixture.authoring.references(class);
+    assert!(
+        users.len() > 1,
+        "the machine is a user of its class: {users:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_machine_is_written_whole_and_only_under_its_schema() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let held = walker(&mut fixture)?;
+    let asks = AnimationCondition::Parameter(held.moving);
+    for what in [
+        draft(held.idle, held.walk, 0, asks)?,
+        draft(held.walk, held.run, 3, AnimationCondition::AtEnd)?,
+    ] {
+        edit(&mut fixture, held.id, AnimationEdit::AddTransition(what))?;
+    }
+    let text = written(&fixture)?;
+    assert!(text.starts_with("frameworks-document 15\n"), "{text}");
+    let older = text.replacen("frameworks-document 15", "frameworks-document 14", 1);
+    assert!(decode(&older).is_err(), "a machine under an older header");
+
+    let repeated = "\nparameter 4 false \"moving\"\n";
+    assert!(text.contains(repeated), "{text}");
+    for (from, to) in [
+        (repeated, "\nparameter 1 false \"moving\"\n"),
+        ("fade=0.25", "fade=NaN"),
+        ("fade=0.25", "fade=-1"),
+        ("entry=1", "entry=99"),
+        ("\nids 6\n", "\nids 2\n"),
+        ("\nids 6\n", "\n"),
+    ] {
+        assert!(text.contains(from), "{from}: {text}");
+        assert!(decode(&text.replacen(from, to, 1)).is_err(), "{to}");
+    }
+    Ok(())
+}

@@ -17,6 +17,7 @@ mod settings;
 mod spread;
 
 pub(in crate::studio) use authoring::section as environment;
+pub(in crate::studio) use resource_tools::proposed;
 pub(in crate::studio) use settings::reopen;
 
 use super::{action, line};

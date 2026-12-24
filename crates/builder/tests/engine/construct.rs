@@ -3,12 +3,20 @@
 
 use crate::support::{Fixture, Function, Made, Outcome};
 use crate::{TURN, catalog, expect, launch, repository, run, store_of};
-use builder::{Profile, install};
-use compiler::{Input, Origin, compile};
+use builder::{
+    LayoutError, LayoutRefusal, PreviewControl, Profile, ViewSize, install, preview_layout,
+};
+use compiler::{Input, Origin, SourceFile, compile};
+use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use visual::authoring::Refactor;
 use visual::catalog::{Catalog, Form, GLOBAL};
-use visual::graph::{Kind, Literal, NodeId, Pin, Refer, Service, SymbolId, ValueType};
+use visual::graph::{
+    Builtin, Float, Kind, Literal, NodeId, Parts, Pin, Refer, Service, SymbolId, ValueType,
+};
+use visual::semantic::{Edges, PartId, SizeFlags, Sizing, WidgetClass, WidgetEdit, WidgetProperty};
+
+const PREVIEW: &str = "[gd_scene format=3]\n\n[node name=\"Preview\" type=\"FrameworksPreview\"]\n";
 
 /// A node that a construction may not have, and whether it works on an object.
 type Reaching<'c> = &'c dyn Fn(&mut Maker<'_>) -> Made<(Kind, Option<SymbolId>)>;
@@ -56,6 +64,16 @@ impl Maker<'_> {
             entry,
             ret: None,
         })
+    }
+
+    /// Every value a node takes besides the object it works on, in order.
+    fn takes(&self, body: &Function, node: NodeId) -> Made<Vec<Pin>> {
+        let held = self.fixture.authoring.session(body.graph);
+        let node = held.and_then(|held| held.graph().node(node));
+        let pins = node.ok_or("no node")?.inputs().iter();
+        let found =
+            pins.filter(|spec| matches!(spec.ty, ValueType::Data(_)) && spec.pin != Pin::Target);
+        Ok(found.map(|spec| spec.pin).collect())
     }
 
     /// Put `kind` after `last`.
@@ -139,8 +157,7 @@ fn broken(make: &mut Maker<'_>, base: SymbolId) -> Made<()> {
 /// printed.
 fn shown(project: &std::path::Path, class: &str) -> Made<(bool, String, String)> {
     builder::add_development(project, &[])?;
-    let scene = "[gd_scene format=3]\n\n[node name=\"Preview\" type=\"FrameworksPreview\"]\n";
-    std::fs::write(project.join("preview.tscn"), scene)?;
+    std::fs::write(project.join("preview.tscn"), PREVIEW)?;
     let shown = std::process::Command::new(launch::godot()?)
         .args(["--headless", "--quit-after", "5", "--path"])
         .arg(project)
@@ -266,7 +283,336 @@ fn a_class_makes_itself_before_it_is_ready_and_again_without_leftovers() -> Outc
     assert!(!ended, "{told}{errors}");
     assert!(errors.contains("it faulted"), "{told}{errors}");
     assert!(!told.contains("Construction of Broken made"), "{told}");
+    // A layout that cannot be told is refused by its kind.
+    for (class, expected) in [
+        ("Broken", LayoutRefusal::Faulted),
+        ("Maker", LayoutRefusal::NotAControl),
+        ("NoSuchClass", LayoutRefusal::NoInstances),
+        ("Object", LayoutRefusal::NoConstruction),
+    ] {
+        match laid(&project, class, (800, 600)) {
+            Err(LayoutError::Refused { refusal, .. }) => assert_eq!(refusal, expected, "{class}"),
+            other => panic!("{class}: {other:?}"),
+        }
+    }
     expect(&printed, &["BEFORE [\"Node:Mine\"]", "LEFT 0"]);
+    Ok(())
+}
+
+/// The layout the preview of `class` tells for a view of `width` by `height`.
+fn laid(
+    project: &Path,
+    class: &str,
+    (width, height): (u32, u32),
+) -> Result<Vec<PreviewControl>, LayoutError> {
+    let engine = launch::godot().map_err(|why| LayoutError::Failed(why.to_string()))?;
+    let view = ViewSize { width, height };
+    preview_layout(&engine, project, class, view, &AtomicBool::new(false))
+}
+
+fn edges(held: [f64; 4]) -> Made<Edges> {
+    let real = |value| Float::new(value).ok_or("not finite");
+    let [left, top, right, bottom] = held;
+    Ok(Edges {
+        left: real(left)?,
+        top: real(top)?,
+        right: real(right)?,
+        bottom: real(bottom)?,
+    })
+}
+
+/// `Card`: one of every control a widget has, under anchors, offsets, size
+/// flags and a theme type variation.
+fn card(fixture: &mut Fixture) -> Outcome {
+    let id = fixture.declare(&Refactor::CreateWidget)?;
+    fixture.commit(&Refactor::Rename {
+        id,
+        name: "Card".into(),
+    })?;
+    let held = fixture.authoring.symbols().content(id);
+    let held = held.and_then(|held| held.widget()).ok_or("no widget")?;
+    let root = held.nodes.first().ok_or("no root")?.id;
+    let full = WidgetProperty::Anchors(edges([0.0, 0.0, 1.0, 1.0])?);
+    let mut add = |parent: PartId, class, name: &str, held: Vec<WidgetProperty>| -> Made<PartId> {
+        let edit = WidgetEdit::Add {
+            parent,
+            at: None,
+            class,
+        };
+        let made = fixture.commit(&Refactor::EditWidget { id, edit })?;
+        let node = made.part.ok_or("nothing was added")?;
+        let name = name.into();
+        let edit = WidgetEdit::Rename { node, name };
+        fixture.commit(&Refactor::EditWidget { id, edit })?;
+        for property in held {
+            let edit = WidgetEdit::Set { node, property };
+            fixture.commit(&Refactor::EditWidget { id, edit })?;
+        }
+        Ok(node)
+    };
+    let text = |held: &str| WidgetProperty::Text(held.into());
+    add(root, WidgetClass::Panel, "Back", vec![full.clone()])?;
+    let inset = WidgetProperty::Offsets(edges([10.0, 10.0, -10.0, -10.0])?);
+    let pad = add(root, WidgetClass::Margin, "Pad", vec![full.clone(), inset])?;
+    let rows = add(pad, WidgetClass::VBox, "Rows", Vec::new())?;
+    let large = WidgetProperty::Variation("HeaderLarge".into());
+    add(rows, WidgetClass::Label, "Title", vec![text("Menu"), large])?;
+    let bar = add(rows, WidgetClass::HBox, "Bar", Vec::new())?;
+    let grows = SizeFlags {
+        sizing: Sizing::Fill,
+        expand: true,
+    };
+    let wide = WidgetProperty::Horizontal(grows);
+    add(bar, WidgetClass::Button, "Play", vec![text("Play"), wide])?;
+    add(bar, WidgetClass::Button, "Quit", vec![text("Quit")])?;
+    let side = Float::new(32.0).ok_or("not finite")?;
+    let small = WidgetProperty::MinimumSize(side, side);
+    add(rows, WidgetClass::TextureRect, "Art", vec![small])?;
+    let tall = WidgetProperty::Vertical(grows);
+    add(rows, WidgetClass::ProgressBar, "Load", vec![tall])?;
+    let hidden = WidgetProperty::Visible(false);
+    add(
+        rows,
+        WidgetClass::Button,
+        "Secret",
+        vec![text("No"), hidden],
+    )?;
+    let corner = WidgetProperty::Anchors(edges([1.0, 1.0, 1.0, 1.0])?);
+    let inside = WidgetProperty::Offsets(edges([-100.0, -30.0, 0.0, 0.0])?);
+    add(
+        root,
+        WidgetClass::Label,
+        "Corner",
+        vec![corner, inside, text("v1")],
+    )?;
+    Ok(())
+}
+
+/// `Padded`, a class whose own construction overrides a constant of its theme
+/// and makes a button: the button ends up where the constant leaves it.
+fn padded(fixture: &mut Fixture, engine: &Catalog) -> Outcome {
+    let mut make = Maker { fixture, engine };
+    let base = make.taken("MarginContainer")?;
+    let button = make.taken("Button")?;
+    let add = make.method("Node", "add_child")?;
+    let constant = make.method("Control", "add_theme_constant_override")?;
+    let class = make.fixture.class("Padded")?;
+    make.fixture.commit(&Refactor::Reparent {
+        class,
+        base: Some(base),
+    })?;
+    let mut body = make.construction(class)?;
+    let set = make.then(&body, body.entry, Kind::Call(constant))?;
+    let made = make.then(&body, set, Kind::Service(Service::Create, Some(button)))?;
+    let added = make.then(&body, made, Kind::Call(add))?;
+    let this = make
+        .fixture
+        .place_in(body.graph, Kind::Refer(Refer::Itself(class)))?;
+    let [name, value] = make.takes(&body, set)?[..] else {
+        return Err("a name and a constant were expected".into());
+    };
+    let word = Literal::Builtin(Builtin::StringName, Parts::Text("margin_left".into()));
+    let word = make.fixture.literal_in(body.graph, word)?;
+    let wide = make.fixture.literal_in(body.graph, Literal::Integer(24))?;
+    let child = make.given(&body, added)?;
+    for (from, to) in [
+        ((this, Pin::Value), (set, Pin::Target)),
+        ((word, Pin::Value), (set, name)),
+        ((wide, Pin::Value), (set, value)),
+        ((this, Pin::Value), (added, Pin::Target)),
+        ((made, Pin::Slot(0)), (added, child)),
+    ] {
+        make.fixture.connect_in(body.graph, from, to)?;
+    }
+    let ret = make.fixture.returns(&mut body)?;
+    make.fixture
+        .connect_in(body.graph, (added, Pin::Next), (ret, Pin::Enter))?;
+    Ok(())
+}
+
+/// Tells where the controls of the running game end up, at two sizes.
+const INSPECTOR: &str = r#"//! Tells where the controls of the generated classes end up.
+use godot::classes::{Button, ClassDb, Control, INode, Label, Node, ProgressBar};
+use godot::prelude::*;
+
+#[derive(GodotClass)]
+#[class(init, base=Node)]
+pub struct LayoutInspector {
+    base: Base<Node>,
+    frame: i64,
+    holders: Vec<(&'static str, Gd<Control>, Gd<Control>)>,
+}
+
+fn walk(at: &str, root: &Gd<Control>, node: &Gd<Node>) {
+    if let Ok(control) = node.clone().try_cast::<Control>() {
+        let held = control.get_global_rect();
+        let text = if let Ok(button) = control.clone().try_cast::<Button>() {
+            button.get_text()
+        } else if let Ok(label) = control.clone().try_cast::<Label>() {
+            label.get_text()
+        } else if let Ok(bar) = control.clone().try_cast::<ProgressBar>()
+            && bar.is_percentage_shown()
+        {
+            let part = (bar.get_as_ratio() * 100.0).round();
+            GString::from(&[&part.to_string(), "%"].concat())
+        } else {
+            GString::new()
+        };
+        let line = [
+            at.to_string(),
+            root.get_path_to(&control).to_string(),
+            control.get_class().to_string(),
+            held.position.x.to_string(),
+            held.position.y.to_string(),
+            held.size.x.to_string(),
+            held.size.y.to_string(),
+            control.is_visible_in_tree().to_string(),
+            text.to_string(),
+        ]
+        .join("|");
+        godot::global::print(&[line.to_variant()]);
+    }
+    for child in node.get_children().iter_shared() {
+        walk(at, root, &child);
+    }
+}
+
+#[godot_api]
+impl INode for LayoutInspector {
+    fn process(&mut self, _delta: f64) {
+        self.frame += 1;
+        if self.frame == 1 {
+            for class in ["Card", "Padded"] {
+                let held = ClassDb::singleton().instantiate(class);
+                let Ok(mut made) = held.try_to::<Gd<Control>>() else {
+                    godot::global::print(&[["MISSING ", class].concat().to_variant()]);
+                    continue;
+                };
+                made.call("Construction", &[]);
+                let mut holder = Control::new_alloc();
+                holder.set_size(Vector2::new(800.0, 600.0));
+                self.base_mut().add_child(&holder);
+                holder.add_child(&made);
+                self.holders.push((class, holder, made));
+            }
+            return;
+        }
+        if self.frame != 4 && self.frame != 7 {
+            return;
+        }
+        for (class, holder, made) in &mut self.holders {
+            let size = holder.get_size();
+            walk(&[*class, &size.x.to_string()].concat(), made, &made.clone().upcast());
+            holder.set_size(Vector2::new(400.0, 300.0));
+        }
+        if self.frame == 7 {
+            self.base().get_tree().quit();
+        }
+    }
+}
+"#;
+
+/// What the preview tells of `class` is what the running game `said` of it.
+fn same(said: &str, class: &str, view: (u32, u32), told: &[PreviewControl]) -> Outcome {
+    let at = [class, &view.0.to_string()].concat();
+    let lines: Vec<Vec<&str>> = said
+        .lines()
+        .map(|line| line.split('|').collect::<Vec<_>>())
+        .filter(|held| held.first() == Some(&at.as_str()))
+        .collect();
+    assert!(!lines.is_empty(), "nothing of {at} in:\n{said}");
+    assert_eq!(lines.len(), told.len(), "{at}: {told:#?}\n{said}");
+    for (line, control) in lines.iter().zip(told) {
+        let [_, path, kind, x, y, width, height, visible, text] = line[..] else {
+            panic!("not a line: {line:?}");
+        };
+        // A node nobody named is numbered by the run it is in.
+        if !path.starts_with('@') {
+            assert_eq!(control.path, path, "{at}");
+        }
+        // The root of the game is of the generated class, its copy of the engine's.
+        if path != "." {
+            assert_eq!(control.class, kind, "{at} {path}");
+        }
+        let rect = control.rect;
+        let held = [rect.x, rect.y, rect.width, rect.height];
+        for (held, expected) in held.into_iter().zip([x, y, width, height]) {
+            let expected: f64 = expected.parse()?;
+            assert!(
+                (held - expected).abs() < 0.01,
+                "{at} {path}: {control:?} {line:?}"
+            );
+        }
+        assert_eq!(control.visible, visible == "true", "{at} {path}");
+        assert_eq!(control.text, text, "{at} {path}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_preview_of_a_widget_tells_the_layout_the_game_makes() -> Outcome {
+    let engine = catalog::catalog()?;
+    let mut fixture = Fixture::new(0xc08)?;
+    card(&mut fixture)?;
+    padded(&mut fixture, &engine)?;
+    let input = Input::capture(&fixture.authoring, |_| None)?;
+    let mut made = compile(&input.against(Some(&engine)))?;
+    made.files.push(SourceFile {
+        path: String::from("src/inspector.rs"),
+        text: String::from(INSPECTOR),
+    });
+    let lib = made.files.iter_mut().find(|file| file.path == "src/lib.rs");
+    let lib = lib.ok_or("no lib.rs")?;
+    lib.text = lib
+        .text
+        .replace("mod functions;\n", "mod functions;\nmod inspector;\n");
+    let project = repository().join("target/game-project-layout");
+    {
+        let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+        let store = store_of(Profile::Debug)?;
+        let built = store.build(&made, Profile::Debug, &AtomicBool::new(false))?;
+        launch::clear(&project)?;
+        install(&built.generation, &project)?;
+    }
+    std::fs::write(
+        project.join("project.godot"),
+        "config_version=5\n\n[application]\nrun/main_scene=\"res://main.tscn\"\n",
+    )?;
+    std::fs::write(
+        project.join("main.tscn"),
+        "[gd_scene format=3]\n\n[node name=\"Main\" type=\"LayoutInspector\"]\n",
+    )?;
+    let game = std::process::Command::new(launch::godot()?)
+        .args(["--headless", "--quit-after", "600", "--path"])
+        .arg(&project)
+        .output()?;
+    let said = String::from_utf8_lossy(&game.stdout).replace("\r\n", "\n");
+    let errors = String::from_utf8_lossy(&game.stderr);
+    assert!(game.status.success(), "{said}{errors}");
+    assert!(!errors.contains("ERROR"), "{errors}");
+
+    builder::add_development(&project, &[])?;
+    std::fs::write(project.join("preview.tscn"), PREVIEW)?;
+    for class in ["Card", "Padded"] {
+        for view in [(800, 600), (400, 300)] {
+            same(&said, class, view, &laid(&project, class, view)?)?;
+        }
+    }
+    // The override of the theme reached the copy.
+    let padded = laid(&project, "Padded", (800, 600))?;
+    let button = padded.iter().find(|held| held.class == "Button");
+    assert_eq!(button.map(|held| held.rect.x), Some(24.0), "{padded:#?}");
+    let empty = laid(&project, "Card", (0, 300));
+    assert!(
+        matches!(
+            empty,
+            Err(LayoutError::Refused {
+                refusal: LayoutRefusal::Arguments,
+                ..
+            })
+        ),
+        "{empty:?}"
+    );
     Ok(())
 }
 

@@ -68,6 +68,8 @@ impl DocumentData {
             Held::Dialogue(_) => ("dialogue", &*held.name),
             Held::StateTree(_) => ("state tree", &*held.name),
             Held::Query(_) => ("query", &*held.name),
+            Held::Widget(_) => ("widget", &*held.name),
+            Held::Animation(_) => ("animation", &*held.name),
         });
         let signals = symbols.signals.iter();
         let structures = symbols.structures.iter();

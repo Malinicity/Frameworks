@@ -39,7 +39,12 @@ impl Studio {
     ) -> bool {
         self.alter(status, |held| match held {
             Held::Query(query) => change(query).map_err(ContentError::message),
-            Held::Table(_) | Held::Timeline(_) | Held::Dialogue(_) | Held::StateTree(_) => Ok(()),
+            Held::Table(_)
+            | Held::Timeline(_)
+            | Held::Dialogue(_)
+            | Held::StateTree(_)
+            | Held::Widget(_)
+            | Held::Animation(_) => Ok(()),
         })
     }
 

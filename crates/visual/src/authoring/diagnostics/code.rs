@@ -66,6 +66,16 @@ pub enum Code {
     CountedCycle,
     /// A node uses a member its author marked as no longer to be used.
     DeprecatedUse,
+    /// A control moves the focus to one that is not in its widget.
+    MissingFocusTarget,
+    /// A control calls a function the document does not have.
+    MissingHandler,
+    /// A transition leads from or to a state that was removed.
+    MissingAnimationState,
+    /// A transition waits for a parameter that was removed.
+    MissingAnimationParameter,
+    /// An animation state has no clip.
+    MissingClip,
 }
 
 impl Code {
@@ -131,6 +141,11 @@ impl Code {
             Self::MisplacedRoot => "FW0025",
             Self::MissingValue => "FW0026",
             Self::SuspendingFunction => "FW0027",
+            Self::MissingFocusTarget => "FW0047",
+            Self::MissingHandler => "FW0048",
+            Self::MissingAnimationState => "FW0049",
+            Self::MissingAnimationParameter => "FW0050",
+            Self::MissingClip => "FW0051",
         }
     }
 
@@ -235,6 +250,19 @@ impl Code {
             Self::RecursiveMacro => {
                 "This macro or waiting function contains a use of itself and would have no end."
             }
+            Self::MissingFocusTarget => {
+                "A control moves the focus to one that was removed. Choose another neighbor or none."
+            }
+            Self::MissingHandler => {
+                "A control connects a signal to a function the document no longer has."
+            }
+            Self::MissingAnimationState => {
+                "A transition leads from or to a state that was removed. Change it or remove it."
+            }
+            Self::MissingAnimationParameter => {
+                "A transition waits for a parameter that was removed. Change what it waits for."
+            }
+            Self::MissingClip => "An animation state has no clip to play.",
             Self::UnconnectedTunnel => "Connect a value to this output of the macro.",
             Self::MissingOutputs => "The macro declares outputs but has no Outputs node.",
             Self::MisplacedRoot => {

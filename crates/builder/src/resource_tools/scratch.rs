@@ -28,6 +28,8 @@ const GAME: [&str; 2] = [
     "frameworks_game.gdextension",
     "frameworks_tools.gdextension",
 ];
+/// Composing a scene runs no tool: the game's library gives the classes its nodes are of.
+const TOOLS: [&str; 1] = ["frameworks_tools.gdextension"];
 
 fn rejected(why: &str, what: &str) -> StoreError {
     StoreError::Rejected([why, ": ", what].concat())
@@ -67,14 +69,21 @@ fn sum_of(bytes: &[u8]) -> u64 {
 
 /// Everything a run read of the project, as it was.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(super) struct Inventory {
+pub(crate) struct Inventory {
     files: BTreeMap<String, Held>,
-    /// The digest of the descriptors and libraries of the project's extensions.
-    extensions: Option<u64>,
+    /// The digest of the descriptors and libraries of the project's extensions, and which
+    /// descriptors were left out of them.
+    extensions: Option<(u64, &'static [&'static str])>,
     bytes: u64,
 }
 
 impl Inventory {
+    /// The files that were there and were copied, as `a/b`.
+    pub(crate) fn copied(&self) -> impl Iterator<Item = &str> {
+        let there = self.files.iter().filter(|(_, held)| **held != Held::Absent);
+        there.map(|(name, _)| name.as_str())
+    }
+
     /// The bytes the tool was given of a resource it may change.
     pub(super) fn editable(&self, relative: &str) -> Option<&[u8]> {
         match self.files.get(relative) {
@@ -111,12 +120,27 @@ impl Inventory {
                 return Err(changed(name));
             }
         }
-        if let Some(digest) = self.extensions {
-            let now = extensions::gather(project, cancel, &GAME).map(|held| held.digest());
+        if let Some((digest, skip)) = self.extensions {
+            let now = extensions::gather(project, cancel, skip).map(|held| held.digest());
             if now.ok() != Some(digest) {
                 return Err(changed("An extension of the project"));
             }
         }
+        Ok(())
+    }
+
+    /// Remember a file that was read and not copied, when it is not already held.
+    pub(super) fn note(&mut self, project: &Path, relative: &str) -> Result<(), StoreError> {
+        if self.files.contains_key(relative) {
+            return Ok(());
+        }
+        let bytes = paths::read(&project.join(relative), BYTES)?
+            .ok_or_else(|| rejected("A scene of the project is missing", relative))?;
+        let held = Held::Read {
+            size: bytes.len() as u64,
+            sum: sum_of(&bytes),
+        };
+        self.files.insert(relative.to_owned(), held);
         Ok(())
     }
 
@@ -189,7 +213,7 @@ fn named(from: &str, source: &str) -> Result<Vec<String>, StoreError> {
 }
 
 /// The files the engine made of an imported one, which the `.import` record names.
-fn imported(text: &str) -> Vec<String> {
+pub(crate) fn imported(text: &str) -> Vec<String> {
     let mut found = Vec::new();
     for part in text.split('"').skip(1).step_by(2) {
         if let Some(inside) = part.strip_prefix("res://.godot/") {
@@ -208,7 +232,7 @@ pub(super) fn scene(project: &Path, scratch: &Path, scene: &str) -> Result<Inven
 
 /// Copy the files a tool names and what they name. One that is not there is left
 /// for the tool to find missing.
-pub(super) fn loads(
+pub(crate) fn loads(
     project: &Path,
     scratch: &Path,
     read: &mut Inventory,
@@ -269,10 +293,31 @@ pub(super) fn lay(
     }
     paths::new_file(&scratch.join(LIBRARY), &bytes)?;
     paths::new_file(&scratch.join(DESCRIPTOR), DESCRIPTION.as_bytes())?;
-    let inputs = extensions::gather(project, cancel, &GAME)?;
+    let lines = vec!["res://frameworks_tools.gdextension"];
+    extended(project, scratch, read, (&GAME, lines), cancel)
+}
+
+/// The extensions of the project, the installed library of its game among them, laid out in
+/// `scratch` with the development library.
+pub(super) fn lay_scene(
+    project: &Path,
+    scratch: &Path,
+    read: &mut Inventory,
+    cancel: &AtomicBool,
+) -> Result<(), StoreError> {
+    extended(project, scratch, read, (&TOOLS, Vec::new()), cancel)
+}
+
+fn extended(
+    project: &Path,
+    scratch: &Path,
+    read: &mut Inventory,
+    (skip, mut lines): (&'static [&'static str], Vec<&str>),
+    cancel: &AtomicBool,
+) -> Result<(), StoreError> {
+    let inputs = extensions::gather(project, cancel, skip)?;
     inputs.place(scratch)?;
-    read.extensions = Some(inputs.digest());
-    let mut lines = vec!["res://frameworks_tools.gdextension"];
+    read.extensions = Some((inputs.digest(), skip));
     lines.extend(inputs.descriptors());
     development::lay_out(scratch, &lines)
 }

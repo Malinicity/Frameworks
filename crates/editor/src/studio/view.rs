@@ -19,7 +19,7 @@ use iced::{Element, Fill};
 
 const TITLE_HEIGHT: u32 = 39;
 
-pub(in crate::studio) use dialog::{environment, reopen};
+pub(in crate::studio) use dialog::{environment, proposed, reopen};
 pub(in crate::studio) use footer::FOOT_HEIGHT;
 
 pub(super) fn flat<'a>(

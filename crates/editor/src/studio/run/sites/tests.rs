@@ -131,7 +131,8 @@ impl Built {
 
     fn groups(&self, held: (GraphId, NodeId)) -> Vec<super::Group> {
         let wanted = self.target(held);
-        self.sites.groups(|target| target == wanted)
+        let found = self.sites.groups(|target| target == wanted);
+        found.into_iter().map(|(_, group)| group).collect()
     }
 }
 
@@ -167,6 +168,40 @@ fn a_node_of_a_macro_stops_in_every_expansion_and_a_use_in_its_own() -> Outcome 
         lines.push(point.map(|held| held.line).ok_or("no line")?);
     }
     assert_ne!(lines.first(), lines.get(1), "two uses are not one");
+    Ok(())
+}
+
+#[test]
+fn a_stop_at_a_use_shows_the_use_and_none_of_what_is_inside() -> Outcome {
+    let built = built()?;
+    let used = built.groups(built.uses[0]);
+    let point = used.iter().flatten().flatten().next();
+    let point = point.ok_or("the use has no line")?;
+    // The use is stopped at, and the node inside it at the same line.
+    assert_eq!(point.use_depth, Some(0));
+    let inside = built.groups(built.inside);
+    let mut inner = inside.iter().flatten().flatten();
+    assert!(inner.all(|held| held.use_depth.is_none()));
+
+    let operations = built.sites.operations();
+    let lines = operations.values().next().ok_or("no file")?;
+    let held = lines.get(&point.line).ok_or("no operation")?;
+    assert_eq!(held.through.len(), 1);
+
+    let at = Some((point.file.as_str(), point.line));
+    let shown = || built.sites.targets(&point.file, point.line);
+    let around = || built.sites.uses_around(&point.file, point.line);
+    let (used, node) = (built.target(built.uses[0]), built.target(built.inside));
+    built.sites.viewing(at, None);
+    assert!(
+        shown().contains(&node) && around() == [used],
+        "{:?}",
+        shown()
+    );
+    built.sites.viewing(at, Some(0));
+    assert_eq!((shown(), around()), (vec![used], Vec::new()));
+    built.sites.viewing(None, None);
+    assert_eq!(around(), [used]);
     Ok(())
 }
 
@@ -228,21 +263,25 @@ fn a_line_offers_the_values_held_when_execution_reaches_it() -> Outcome {
         node: print,
     };
     let group = sites.groups(|held| held == target);
-    let point = group.iter().flatten().flatten().next().ok_or("no line")?;
+    let mut points = group.iter().flat_map(|(_, held)| held).flatten();
+    let point = points.next().ok_or("no line")?;
     let asked = sites.asked(&point.file, point.line);
     let entry = Target::Node {
         document: 6,
         graph,
         node: entry,
     };
-    let parameter = asked.iter().find(|(site, label, ..)| {
-        sites.target(*site) == Some(entry) && *label == Label::Output(number)
+    let parameter = asked.iter().find(|asked| {
+        sites.target(asked.site) == Some(entry) && asked.label == Label::Output(number)
     });
-    let (.., name, scalar) = parameter.ok_or("the parameter is not offered")?;
+    let parameter = parameter.ok_or("the parameter is not offered")?;
     // Nothing reads it, so it is named as one that is not.
-    assert_eq!((*name, *scalar), ("_p0", Scalar::Integer));
     assert_eq!(
-        written(*scalar, debugger::Local::Known(u64::MAX)).as_deref(),
+        (parameter.local, parameter.scalar, parameter.ty),
+        ("_p0", Some(Scalar::Integer), "int")
+    );
+    assert_eq!(
+        written(Scalar::Integer, debugger::Local::Known(u64::MAX)).as_deref(),
         Some("-1")
     );
     assert_eq!(written(Scalar::Boolean, debugger::Local::Unavailable), None);

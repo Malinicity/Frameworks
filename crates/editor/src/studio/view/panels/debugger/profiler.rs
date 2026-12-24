@@ -1,0 +1,125 @@
+//! The profiler: what each node, function or graph cost since the game
+//! started, the costliest first.
+
+use super::recorded::{cell, said};
+use crate::studio::run::{Msg, Scope};
+use crate::studio::view::{action, flat};
+use crate::studio::{Message, Studio};
+use crate::theme;
+use debugger::Profile;
+use iced::widget::{column, row, space, text};
+use iced::{Element, Fill};
+
+const CALLS: u32 = 70;
+const TIME: u32 = 80;
+
+/// A time in the largest unit it has one of, to the hundredth.
+fn duration(ns: u64) -> String {
+    let (unit, name) = match ns {
+        0..1_000 => return [&ns.to_string(), " ns"].concat(),
+        1_000..1_000_000 => (1_000, " µs"),
+        1_000_000..1_000_000_000 => (1_000_000, " ms"),
+        _ => (1_000_000_000, " s"),
+    };
+    let hundredths = (ns % unit) * 100 / unit;
+    let zero = if hundredths < 10 { "0" } else { "" };
+    let whole = (ns / unit).to_string();
+    [&whole, ".", zero, &hundredths.to_string(), name].concat()
+}
+
+/// What measuring took and what it could not.
+fn sampling(profile: &Profile) -> String {
+    [
+        "Sampling overhead ",
+        &duration(profile.overhead_ns()),
+        " · ",
+        &profile.probes.to_string(),
+        " probes of ",
+        &duration(profile.probe_ns),
+        " · ",
+        &profile.lost.to_string(),
+        " activations dropped as too deep to time",
+    ]
+    .concat()
+}
+
+impl Studio {
+    pub(super) fn profiler_view(&self) -> Element<'_, Message> {
+        let traced = &self.run.traced;
+        let mut scopes = row![].spacing(6).align_y(iced::alignment::Vertical::Center);
+        for scope in Scope::ALL {
+            let choose = Message::Run(Msg::Scope(scope));
+            scopes = scopes.push(flat(scope.label(), Some(choose), scope == self.run.scope));
+        }
+        let export = traced.profile.as_ref();
+        scopes = scopes.push(space::horizontal()).push(action(
+            "Export CSV…",
+            export.map(|_| Message::Run(Msg::Export)),
+        ));
+        let mut heading = column![scopes].spacing(4);
+        match &traced.profile {
+            Some(profile) => {
+                heading = heading.push(said(sampling(profile))).push(
+                    row![
+                        text("Name").size(12).width(Fill),
+                        cell("Calls", CALLS),
+                        cell("Total", TIME),
+                        cell("p50", TIME),
+                        cell("p95", TIME),
+                        cell("p99", TIME),
+                    ]
+                    .spacing(8),
+                );
+            }
+            None => {
+                heading = heading.push(self.nothing_recorded("Nothing has been counted yet."));
+            }
+        }
+        let rows = traced.rows(self.run.scope);
+        self.recorded_list(heading.into(), rows.len(), move |line| {
+            let held = rows.get(line)?;
+            let mut name = self.recorded_name(held.target);
+            if held.continuation {
+                name.push_str(" · after its wait");
+            }
+            if held
+                .target
+                .is_some_and(|target| self.run.since.stale(target))
+            {
+                name.push_str(" · changed since the build");
+            }
+            let open = held.target.map(crate::studio::build::Target::message);
+            let name = crate::access::button(text(name).size(12))
+                .padding([3, 8])
+                .width(Fill)
+                .style(theme::flat)
+                .on_press_maybe(open);
+            let cost = &held.cost;
+            let line = row![
+                name,
+                cell(cost.calls.to_string(), CALLS),
+                cell(duration(cost.total_ns), TIME),
+                cell(duration(cost.percentile(50)), TIME),
+                cell(duration(cost.percentile(95)), TIME),
+                cell(duration(cost.percentile(99)), TIME),
+            ]
+            .spacing(8)
+            .align_y(iced::alignment::Vertical::Center);
+            Some(line.into())
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::duration;
+
+    #[test]
+    fn a_duration_is_told_in_the_unit_it_has_one_of() {
+        assert_eq!(duration(999), "999 ns");
+        assert_eq!(duration(1_005), "1.00 µs");
+        assert_eq!(duration(1_050), "1.05 µs");
+        assert_eq!(duration(2_500_000), "2.50 ms");
+        assert_eq!(duration(61_000_000_000), "61.00 s");
+    }
+}

@@ -1,6 +1,6 @@
 //! What an ability does, and what it is given to do it with.
 
-use super::{GroupMode, Task, TaskError, Wait, Wake};
+use super::{GroupMode, Task, TaskError, Wait, WaitProgress, Wake};
 use crate::identity::CueHandle;
 use crate::identity::{AbilityHandle, ActivationId, EntityId, TaskId};
 use crate::signals::CueParams;
@@ -100,6 +100,23 @@ pub trait Ability {
 
     /// Become fresh again before a pooled instance is reused.
     fn renew(&mut self) {}
+
+    /// What a running instance holds that a load cannot work out, such as which step it is at
+    /// and how far its waits have come (`World::wait_progress`). `None`, the default, says its
+    /// runs cannot be resumed, and `World::save` refuses while one is going.
+    fn save_run(&self, _world: &World) -> Option<Vec<u8>> {
+        None
+    }
+
+    /// Take back what `save_run` wrote, into a fresh instance and before the entity is touched.
+    /// False refuses the record. `granted` is called after it.
+    fn load_run(&self, _state: &[u8]) -> bool {
+        false
+    }
+
+    /// A run came back from a record. Neither `activate` nor `commit` was called for it: arm its
+    /// waits again with `AbilityCx::resume_wait` and find its cues with `AbilityCx::cues`.
+    fn restored(&self, _cx: &mut AbilityCx<'_>) {}
 }
 
 /// One call into an instance.
@@ -177,6 +194,13 @@ impl AbilityCx<'_> {
             .start_wait(self.handle, index, self.activation, wait)
     }
 
+    /// Wait again for what a restored run had been waiting for, already `progress` along.
+    pub fn resume_wait(&mut self, wait: Wait, progress: WaitProgress) -> Result<TaskId, TaskError> {
+        let index = self.index()?;
+        self.world
+            .resume_wait(self.handle, index, self.activation, wait, progress)
+    }
+
     /// Run a task of the game's own.
     pub fn run(&mut self, task: Rc<dyn Task>) -> Result<TaskId, TaskError> {
         let index = self.index()?;
@@ -223,6 +247,14 @@ impl AbilityCx<'_> {
         let run = self.activation.filter(|_| self.is_current())?;
         let started = Some((self.handle, run));
         self.world.start_cue(self.handle.entity(), params, started)
+    }
+
+    /// The cues this run started that still play, the oldest first, each with the handle that
+    /// removes it.
+    pub fn cues(&self) -> impl Iterator<Item = (CueHandle, &CueParams)> {
+        self.activation
+            .into_iter()
+            .flat_map(|run| self.world.run_cues(self.handle, run))
     }
 
     /// Stop a cue this run started.

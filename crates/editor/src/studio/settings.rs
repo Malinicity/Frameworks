@@ -405,6 +405,7 @@ impl Studio {
         if project.as_deref() != self.project_path() {
             self.reference.discard();
             self.hub.leave_bare();
+            self.resources.close_composition();
         }
         self.project_active = !closed;
         self.prefs.project = project;

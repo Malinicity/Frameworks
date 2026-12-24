@@ -4,8 +4,10 @@
 //! Pausing and ending are flags, because the thread is busy while the game
 //! runs.
 
+use super::judge::{Rules, judge};
 use super::report::Marks;
 use super::sites::{Group, Sites};
+use super::traced::Feed;
 use super::values::Call;
 use crate::studio::build::Library;
 use crate::studio::trust::{self, Warrant};
@@ -17,7 +19,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 
 /// A run has no time limit of its own: only a stop, an exit or a pause ends it.
@@ -42,6 +44,8 @@ pub enum Event {
         instance: Option<u64>,
         /// The calls it is inside of, innermost first, with what each holds.
         levels: Vec<Call>,
+        /// The instances the game says ran.
+        lived: Vec<debugger::Lived>,
         /// Instances that reached a breakpoint during this run and were passed
         /// over because another one was selected.
         passed: Vec<u64>,
@@ -74,8 +78,7 @@ impl Handle {
         sites: Arc<Sites>,
         installed: Option<Arc<Library>>,
         before: Before,
-        heard: Option<stream::Sender<Passage>>,
-        changes: Option<mpsc::Receiver<Vec<Group>>>,
+        records: Option<Records>,
     ) -> io::Result<Self> {
         let pause = Arc::new(AtomicBool::new(false));
         launch.pause = Arc::clone(&pause);
@@ -91,8 +94,7 @@ impl Handle {
                     launch,
                     installed,
                     before,
-                    heard,
-                    changes,
+                    records,
                     points,
                     sites,
                     requests: receive,
@@ -141,12 +143,68 @@ pub(super) struct Before {
     pub(super) warrant: Option<Warrant>,
 }
 
+/// What a Debug build records and takes while it runs. A Release build has
+/// none of it.
+pub(super) struct Records {
+    /// Where what the game passes through is told.
+    pub(super) heard: stream::Sender<Passage>,
+    /// Where later breakpoints come from.
+    pub(super) changes: mpsc::Receiver<Vec<Group>>,
+    /// Where its waits and costs are left, and who is told of them.
+    pub(super) feed: Arc<Feed>,
+    pub(super) notice: stream::Sender<()>,
+    /// What its breakpoints do when they are reached.
+    pub(super) rules: Arc<Mutex<Rules>>,
+}
+
+/// Follow what `records` takes of the game of `session`.
+fn follow(
+    session: &mut Session,
+    sites: &Arc<Sites>,
+    records: Records,
+) -> Result<(), debugger::Error> {
+    let Records {
+        mut heard,
+        changes,
+        feed,
+        notice,
+        rules,
+    } = records;
+    session.take_points_from(changes);
+    session.judge_with(judge(rules, Arc::clone(sites), notice.clone()));
+    let sink = move |passage: &mut Passage| {
+        // The interface is busy: what arrived waits for it.
+        if let Err(full) = heard.try_send(std::mem::take(passage)) {
+            *passage = full.into_inner();
+        }
+    };
+    session.follow(compiler::PASSED_SYMBOL, Box::new(sink));
+    session.follow_values(compiler::VALUES_SYMBOL, compiler::PASSED_SYMBOL);
+    session.link_waits(compiler::WAITS_SYMBOL, sites.links());
+    let (into, mut told) = (Arc::clone(&feed), notice.clone());
+    session.follow_waits(
+        compiler::WAITS_SYMBOL,
+        Box::new(move |found| {
+            if into.waited(found) {
+                // A full channel has a notice on its way already.
+                drop(told.try_send(()));
+            }
+        }),
+    );
+    let mut told = notice;
+    session.follow_profile(
+        compiler::PROFILE_SYMBOL,
+        Box::new(move |profile| {
+            feed.costed(profile);
+            drop(told.try_send(()));
+        }),
+    );
+    session.last_look_at(compiler::CLOSING_SYMBOL)
+}
+
 /// What the thread of a session is given when it starts.
 struct Work {
-    /// Where what the game passes through is told, when it records it.
-    heard: Option<stream::Sender<Passage>>,
-    /// Where later breakpoints come from.
-    changes: Option<mpsc::Receiver<Vec<Group>>>,
+    records: Option<Records>,
     installed: Option<Arc<Library>>,
     before: Before,
     launch: Launch,
@@ -158,19 +216,52 @@ struct Work {
     only: Arc<AtomicU64>,
 }
 
-/// The instance the code at the stop runs for, judged by where the stop is
-/// and not by any breakpoint that was reached before.
-fn instance_of(session: &Session, sites: &Sites, stop: &Stop) -> Option<u64> {
+/// The generated file and line a stop is at.
+fn place_of(stop: &Stop) -> Option<(&str, u32)> {
     let frame = match stop {
         Stop::Breakpoint { frame, .. } | Stop::Stepped { frame } | Stop::Paused { frame } => frame,
         Stop::Exited(_) => return None,
     };
-    let (file, line) = frame.file.as_deref().zip(frame.line)?;
+    frame.file.as_deref().zip(frame.line)
+}
+
+/// The instance the code at the stop runs for, judged by where the stop is
+/// and not by any breakpoint that was reached before.
+fn instance_of(session: &Session, sites: &Sites, stop: &Stop) -> Option<u64> {
+    let (file, line) = place_of(stop)?;
     session.instance(sites.role(file, line))
 }
 
+/// The calls, each followed by the uses of macros and collapsed graphs its node
+/// was expanded through, the innermost first. They are no calls of the machine:
+/// each holds what the frame it is part of holds.
+fn with_uses(session: &mut Session, sites: &Sites, calls: Vec<Call>) -> Vec<Call> {
+    let Ok(frames) = session.stack() else {
+        return calls;
+    };
+    // The frames `calls` were made of, in the same order.
+    let places = frames.iter().filter_map(|frame| {
+        let at = frame.file.as_deref().zip(frame.line)?;
+        (!sites.targets(at.0, at.1).is_empty()).then_some(at)
+    });
+    let mut found = Vec::with_capacity(calls.len());
+    for (call, (file, line)) in calls.into_iter().zip(places) {
+        let uses = sites.uses_around(file, line);
+        let held = uses.into_iter().rev().map(|used| Call {
+            function: call.function.clone(),
+            targets: vec![used],
+            readings: call.readings.clone(),
+            continuation: None,
+        });
+        let held: Vec<Call> = held.collect();
+        found.push(call);
+        found.extend(held);
+    }
+    found
+}
+
 fn work(mut job: Work) {
-    let changes = job.changes.take();
+    let records = job.records.take();
     let validated = match (&job.installed, &job.launch.library) {
         (Some(ready), Some(path)) if ready.installed.library() == path => ready.installed.check(),
         (None, None) => Ok(()),
@@ -203,17 +294,10 @@ fn work(mut job: Work) {
         for group in &job.points {
             session.add_group(group.clone())?;
         }
-        if let Some(changes) = changes {
-            session.take_points_from(changes);
-        }
-        if let Some(mut heard) = job.heard.clone() {
-            let sink = move |passage: &mut Passage| {
-                // The interface is busy: what arrived waits for it.
-                if let Err(full) = heard.try_send(std::mem::take(passage)) {
-                    *passage = full.into_inner();
-                }
-            };
-            session.follow(compiler::PASSED_SYMBOL, Box::new(sink));
+        // A step goes from node to node, however a node was written.
+        session.step_by(job.sites.operations());
+        if let Some(records) = records {
+            follow(&mut session, &job.sites, records)?;
         }
         Ok(session)
     });
@@ -258,19 +342,25 @@ fn work(mut job: Work) {
                     stop: Stop::Exited(code),
                     instance: None,
                     levels: Vec::new(),
+                    lived: Vec::new(),
                     passed,
                     unresolved,
                 },
                 true,
             ),
             Ok(stop) => {
+                job.sites.viewing(place_of(&stop), session.use_depth());
                 let instance = instance_of(&session, &job.sites, &stop);
-                let levels = super::values::levels(&mut session, &job.sites);
+                let shown = session.shown();
+                let levels = super::values::levels(&mut session, &job.sites, shown.as_ref());
+                let levels = with_uses(&mut session, &job.sites, levels);
+                let lived = shown.map(|shown| shown.instances);
                 (
                     Event::Stopped {
                         stop,
                         instance,
                         levels,
+                        lived: lived.into_iter().flatten().collect(),
                         passed,
                         unresolved,
                     },

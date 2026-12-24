@@ -2,7 +2,7 @@
 
 use super::support::*;
 use compiler::{Generated, Input, Label, Origin, Readable, compile};
-use visual::graph::{DataType, Kind, Literal, NodeId, Pin};
+use visual::graph::{DataType, Element, Kind, Literal, NodeId, Pin};
 
 /// The values the stop at `node` offers, as the node and pin each is of.
 fn offered(generated: &Generated, node: NodeId) -> Vec<(NodeId, Label)> {
@@ -64,6 +64,55 @@ fn a_stop_offers_what_was_worked_out_before_it() -> Outcome {
         let body = text.get(range).ok_or("outside the file")?;
         assert!(body.trim_start().starts_with("pub fn "), "{body}");
     }
+    Ok(())
+}
+
+#[test]
+fn what_the_frame_cannot_give_is_written_by_the_game_in_a_debug_build_only() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let text = port("said", Literal::Text("".into()));
+    let items = port(
+        "items",
+        Literal::default_of(DataType::List(Element::Integer)),
+    );
+    let count = port("count", Literal::Integer(0));
+    let f = fixture.function("say", vec![text, items, count], Vec::new())?;
+    let said = fixture.port_of(f.id, true, 0)?;
+    let print = fixture.place_in(f.graph, Kind::Print)?;
+    fixture.connect_in(f.graph, (f.entry, said), (print, Pin::Message))?;
+    fixture.connect_in(f.graph, (f.entry, Pin::Next), (print, Pin::Enter))?;
+    let generated = compile(&Input::capture(&fixture.authoring, |_| None)?)?;
+    let readable = generated.map.readable.first().ok_or("nothing to read")?;
+    let typed: Vec<(&str, bool)> = readable
+        .values
+        .iter()
+        .map(|held| (held.ty.as_str(), held.scalar.is_some()))
+        .collect();
+    for wanted in [("String", false), ("Array[int]", false), ("int", true)] {
+        assert!(typed.contains(&wanted), "{wanted:?} in {typed:?}");
+    }
+    let file = generated
+        .files
+        .iter()
+        .find(|file| file.path == "src/functions.rs");
+    let text = &file.ok_or("functions.rs was not generated")?.text;
+    let written: Vec<&str> = text
+        .lines()
+        .filter(|line| line.contains("crate::shows::"))
+        .collect();
+    assert!(!written.is_empty(), "{text}");
+    // Release compiles none of it: every statement is behind the profile.
+    for line in written {
+        let statements = line.matches("crate::shows::").count();
+        let gated = line.matches("#[cfg(debug_assertions)]").count();
+        assert!(gated >= statements, "{line}");
+    }
+    let library = generated
+        .files
+        .iter()
+        .find(|file| file.path == "src/lib.rs");
+    let library = &library.ok_or("no root")?.text;
+    assert!(library.contains("#[cfg(debug_assertions)]\npub mod shows;"));
     Ok(())
 }
 

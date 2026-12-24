@@ -8,14 +8,16 @@
 //! the continuations of their waits are advanced by the instance's own
 //! processing step, so they follow its scene time.
 
+use super::animations;
 use super::contract::{Auxiliary, auxiliaries, callable};
 use super::cross::{Cross, Edge};
 use super::exported;
-use super::facade::{Given, called, method};
+use super::facade::{Given, called, method, method_after};
 use super::imports::Need;
 use super::lifecycle;
 use super::names::{ident, is_snake};
 use super::ty;
+use super::widgets;
 use super::writer::Writer;
 use crate::ir::{Class, Function, Program, Variant};
 use crate::refusal::Refusal;
@@ -75,6 +77,24 @@ pub(super) fn is_node(class: &Class) -> bool {
 }
 
 /// The engine class `class` extends.
+/// The field by which a Debug build hears that an instance was freed, and what
+/// an initializer of its own, where `begins`, gives it.
+fn noted(w: &mut Writer, begins: bool) -> Vec<String> {
+    const DEBUG: &str = "#[cfg(debug_assertions)]";
+    w.line(DEBUG);
+    if !begins {
+        w.line("#[init(val = crate::shows::Gone)]");
+    }
+    w.line("_gone: crate::shows::Gone,");
+    if !begins {
+        return Vec::new();
+    }
+    vec![
+        String::from(DEBUG),
+        String::from("_gone: crate::shows::Gone,"),
+    ]
+}
+
 pub(super) fn base_of(class: &Class) -> String {
     let base = class.engine.first();
     crate::native::class(base.map_or("Node", String::as_str))
@@ -157,10 +177,22 @@ fn one(w: &mut Writer, held: Given<'_>, class: &Class) -> Result<(), Refusal> {
         starts(w, &field, ["support::Player::new(", &playing, ")"].concat());
         w.line(&["pub ", &field, ": support::Player,"].concat());
     }
+    if class.widget.is_some() {
+        starts(w, widgets::MADE, String::from("false"));
+        w.line(&[widgets::MADE, ": bool,"].concat());
+    }
+    if class.machine.is_some() {
+        starts(w, animations::TREE, String::from("None"));
+        let held = ": Option<Gd<godot::classes::AnimationTree>>,";
+        w.line(&[animations::TREE, held].concat());
+    }
     let shown = exported::fields(w, held, class);
     fields.extend(shown);
+    fields.extend(noted(w, begins));
     w.close("}");
     w.line("");
+    widgets::write(w, (program, names), class);
+    animations::write(w, names, class);
     w.open(&["impl ", &name, " {"].concat());
     w.open(&["pub fn ", &Auxiliary::Cancel.name(), "(&mut self) {"].concat());
     for part in &waiting {
@@ -196,13 +228,16 @@ fn one(w: &mut Writer, held: Given<'_>, class: &Class) -> Result<(), Refusal> {
     }
     for function in callable(program, class) {
         let [engine, rust] = called(names, function);
-        method(w, held, function, [&engine, &rust])?;
+        let constructs = class.widget.is_some() && crate::construct::is_named(&function.name);
+        let first = constructs.then(|| widgets::call(names, class));
+        method_after(w, held, function, [&engine, &rust], first.as_deref())?;
     }
     for auxiliary in auxiliaries(program, class) {
         match auxiliary {
-            Auxiliary::Handler(_, function) => {
+            Auxiliary::Handler(_, function) | Auxiliary::Widget(_, function) => {
                 method(w, held, function, [&auxiliary.name(); 2])?;
             }
+            Auxiliary::Construction => widgets::construction(w, names, class),
             Auxiliary::Wake(_, part) => {
                 lifecycle::wake(w, held, part, &auxiliary.name());
             }

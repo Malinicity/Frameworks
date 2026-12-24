@@ -1,5 +1,6 @@
 use crate::studio::menu::Command;
 use crate::studio::resize::Edge;
+use crate::studio::run::DebugView;
 use crate::studio::view::{action, flat, icon_action, line};
 use crate::studio::{DOCK_SCROLL_ID, DockTab, GraphTab, Message, Studio};
 use crate::{icons::Icon, theme};
@@ -54,6 +55,9 @@ impl Studio {
             (DockTab::Dialogue, "Dialogue", Icon::Book),
             (DockTab::StateTree, "State Tree", Icon::Graph),
             (DockTab::Query, "Query", Icon::Search),
+            (DockTab::Widget, "Widget", Icon::Frame),
+            (DockTab::Animation, "State Machine", Icon::Graph),
+            (DockTab::Scene, "Scene", Icon::Layers),
             (DockTab::Output, "Output", Icon::File),
         ] {
             tabs = tabs.push(icon_action(
@@ -167,6 +171,9 @@ impl Studio {
             DockTab::Dialogue => self.dialogue_view(),
             DockTab::StateTree => self.state_tree_view(),
             DockTab::Query => self.query_view(),
+            DockTab::Widget => self.widget_view(),
+            DockTab::Animation => self.machine_view(),
+            DockTab::Scene => self.scene_view(),
         };
         container(column![
             container(tabs)
@@ -181,8 +188,14 @@ impl Studio {
             Edge::Bottom,
             if matches!(
                 self.dock,
-                DockTab::Dialogue | DockTab::StateTree | DockTab::Query
-            ) {
+                DockTab::Dialogue
+                    | DockTab::StateTree
+                    | DockTab::Query
+                    | DockTab::Widget
+                    | DockTab::Animation
+                    | DockTab::Scene
+            ) || (self.dock == DockTab::Debugger && self.run.view != DebugView::Execution)
+            {
                 DIALOGUE_HEIGHT
             } else {
                 BOTTOM_HEIGHT

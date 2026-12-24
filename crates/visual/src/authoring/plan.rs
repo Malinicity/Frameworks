@@ -16,7 +16,7 @@ use super::{Authoring, HISTORY_RESERVE, NODE_RESERVE, Slot, StructureError};
 use crate::document::Problem;
 use crate::document::{GraphId, MAX_GRAPHS, NamedGraph};
 use crate::graph::{GraphError, Literal, NodeId, Session, Staged, SymbolId};
-use crate::semantic::Symbols;
+use crate::semantic::{PartId, Symbols};
 use std::sync::Arc;
 
 /// What committing a plan takes away.
@@ -68,6 +68,8 @@ pub struct Outcome {
     pub symbol: Option<SymbolId>,
     pub graph: Option<GraphId>,
     pub node: Option<NodeId>,
+    /// The control, state, transition or parameter made inside a content.
+    pub part: Option<PartId>,
 }
 
 #[derive(Clone, Debug)]
@@ -139,6 +141,10 @@ impl Authoring {
             Refactor::CreateDialogue => self.create_dialogue()?,
             Refactor::CreateStateTree => self.create_state_tree()?,
             Refactor::CreateQuery => self.create_query()?,
+            Refactor::CreateWidget => self.create_widget()?,
+            Refactor::CreateAnimation => self.create_animation()?,
+            Refactor::EditWidget { id, edit } => self.edit_widget(*id, edit)?,
+            Refactor::EditAnimation { id, edit } => self.edit_animation(*id, edit)?,
             Refactor::CreateItems => self.create_items()?,
             Refactor::CreateQuests => self.create_quests()?,
             Refactor::CreateRules => self.create_rules()?,

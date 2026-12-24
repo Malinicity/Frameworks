@@ -10,7 +10,7 @@ use visual::graph::Kind;
 /// line with.
 fn code_of(line: &str) -> &str {
     let mut code = line.trim_start();
-    while let Some(rest) = code.strip_prefix("crate::support::passed(") {
+    while let Some(rest) = code.strip_prefix("#[cfg(debug_assertions)] crate::trace::passed(") {
         match rest.split_once("; ") {
             Some((_, next)) => code = next,
             None => break,

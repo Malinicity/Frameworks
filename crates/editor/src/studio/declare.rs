@@ -24,7 +24,7 @@ use super::files::Dialog;
 use super::{DockTab, Message, Studio};
 use crate::graph::CameraAction;
 use iced::Task;
-use visual::authoring::{Diagnostic, Extraction, Refactor, StructureError};
+use visual::authoring::{Diagnostic, Extraction, Outcome, Refactor, StructureError};
 use visual::document::{DocumentId, GraphId};
 use visual::graph::{
     DataType, Edit, Endpoint, GraphError, Kind, Literal, NodeId, Position, SymbolId,
@@ -51,6 +51,8 @@ pub enum NewSymbol {
     Dialogue,
     StateTree,
     Query,
+    Widget,
+    Animation,
     /// The table of the items of the game, with the structure the compiler reads.
     Items,
     /// The tables of the quests of the game.
@@ -276,6 +278,15 @@ impl Studio {
         refactor: &Refactor,
         status: &'static str,
     ) -> Option<SymbolId> {
+        self.refactored(refactor, status)?.symbol
+    }
+
+    /// The same, with everything the commit says it made.
+    pub(super) fn refactored(
+        &mut self,
+        refactor: &Refactor,
+        status: &'static str,
+    ) -> Option<Outcome> {
         let key = self.workspace.active.document();
         let planned = self.workspace.document()?.plan(refactor);
         let plan = match planned {
@@ -301,7 +312,7 @@ impl Studio {
                 self.status = status;
                 self.declarations.forget_buffers();
                 self.refresh_selection_keeping_symbol();
-                outcome.symbol
+                Some(outcome)
             }
             Err(error) => {
                 self.refuse(error.message());

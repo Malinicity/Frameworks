@@ -1,0 +1,96 @@
+//! The hierarchy and the staged edits in words.
+
+use crate::studio::resource_tools::compose::{Node, Origin};
+use builder::SceneEdit;
+
+/// A node in the outline, marked when it is an instance or comes from one.
+pub(super) fn node_label(node: &Node) -> String {
+    let root = node.parent.is_none();
+    let name = if root { "Scene root" } else { &node.name };
+    let class = if node.class.is_empty() {
+        String::new()
+    } else {
+        ["  · ", &node.class].concat()
+    };
+    let mark = match &node.origin {
+        Origin::Here => String::new(),
+        Origin::Instance(scene) if root => ["  · inherits ", scene].concat(),
+        Origin::Instance(scene) => ["  · instance of ", scene].concat(),
+        Origin::Within => String::from("  · from an instanced scene"),
+    };
+    [name, &class, &mark].concat()
+}
+
+/// A node by its place, in words.
+fn named(node: &str) -> &str {
+    if node == "." { "the scene root" } else { node }
+}
+
+/// Numbers as they are typed, without the noise of a change of unit.
+fn listed(numbers: &[f64]) -> String {
+    let numbers = numbers.iter();
+    let numbers = numbers.map(|held| ((held * 10_000.0).round() / 10_000.0).to_string());
+    numbers.collect::<Vec<_>>().join(", ")
+}
+
+fn degrees(radians: &[f64]) -> String {
+    let held: Vec<f64> = radians.iter().map(|held| held.to_degrees()).collect();
+    [&listed(&held), "°"].concat()
+}
+
+/// What an edit does.
+pub(super) fn described(edit: &SceneEdit) -> String {
+    match edit {
+        SceneEdit::Add {
+            parent,
+            name,
+            class,
+        } => ["Add ", class, " “", name, "” under ", named(parent)].concat(),
+        SceneEdit::Instance {
+            parent,
+            name,
+            scene,
+        } => ["Instance ", scene, " as “", name, "” under ", named(parent)].concat(),
+        SceneEdit::Remove { node } => ["Delete ", named(node)].concat(),
+        SceneEdit::Rename { node, name } => ["Rename ", named(node), " to “", name, "”"].concat(),
+        SceneEdit::Reparent { node, parent } => {
+            ["Move ", named(node), " under ", named(parent)].concat()
+        }
+        SceneEdit::Reorder { node, index } => {
+            let place = index.saturating_add(1).to_string();
+            ["Move ", named(node), " to place ", &place].concat()
+        }
+        SceneEdit::Transform2D {
+            node,
+            position,
+            rotation,
+            scale,
+            skew,
+        } => {
+            let parts = [
+                position.map(|held| ["position ", &listed(&held)].concat()),
+                rotation.map(|held| ["rotation ", &degrees(&[held])].concat()),
+                scale.map(|held| ["scale ", &listed(&held)].concat()),
+                skew.map(|held| ["skew ", &degrees(&[held])].concat()),
+            ];
+            transformed(node, parts.into_iter().flatten().collect())
+        }
+        SceneEdit::Transform3D {
+            node,
+            position,
+            rotation,
+            scale,
+        } => {
+            let parts = [
+                position.map(|held| ["position ", &listed(&held)].concat()),
+                rotation.map(|held| ["rotation ", &degrees(&held)].concat()),
+                scale.map(|held| ["scale ", &listed(&held)].concat()),
+            ];
+            transformed(node, parts.into_iter().flatten().collect())
+        }
+    }
+}
+
+fn transformed(node: &str, parts: Vec<String>) -> String {
+    ["Set on ", named(node), ": ", &parts.join(" · ")].concat()
+}

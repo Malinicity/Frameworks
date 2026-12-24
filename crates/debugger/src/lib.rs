@@ -19,13 +19,27 @@ mod session;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[allow(unsafe_code)]
 mod sys;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod watch;
+
+#[cfg_attr(not(all(windows, target_arch = "x86_64")), allow(dead_code))]
+mod profile;
+#[cfg_attr(not(all(windows, target_arch = "x86_64")), allow(dead_code))]
+mod waits;
+
+#[cfg_attr(not(all(windows, target_arch = "x86_64")), allow(dead_code))]
+mod shown;
+
+pub use profile::{Cost, FunctionCost, NodeCost, Profile, ProfileSink, merged};
+pub use shown::{Lived, Recorded, Shown};
+pub use waits::{Continuation, WaitEvent, WaitKind, WaitSink, Waiting};
 
 pub use session::Session;
 
 mod types;
 pub use types::{
-    Breakpoint, Error, Frame, Launch, Local, Pass, Passage, ReceiverRole, Sink, Step, Stop,
-    Writings,
+    Breakpoint, Error, Frame, Judge, Launch, Local, Operation, Operations, Pass, Passage,
+    ReceiverRole, Sink, Step, Stop, Writings,
 };
 
 #[cfg(not(all(windows, target_arch = "x86_64")))]

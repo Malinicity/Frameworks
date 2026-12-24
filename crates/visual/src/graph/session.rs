@@ -1,3 +1,4 @@
+mod breakpoints;
 mod compound;
 mod error;
 mod frame;
@@ -17,7 +18,9 @@ pub use import::{Broken, Cause, ImportError, RING, Ring};
 pub use snapshot::{Counters, EdgeRecord, FrameRecord, GraphData, NodeRecord};
 
 use super::history::{Change, SlotChange};
-use super::{Endpoint, Graph, Kind, Literal, Node, NodeId, NodeTemplate, Position, Properties};
+use super::{
+    Endpoint, Graph, Kind, Literal, Node, NodeId, NodeTemplate, Position, Properties, Trigger,
+};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Revision(u64);
@@ -56,8 +59,12 @@ pub enum Edit {
     /// Say what an input takes while nothing is connected to it, or leave it
     /// to what its declaration or its type says.
     Give(Endpoint, Option<Literal>),
+    /// What the breakpoint of a node does; a plain one stops every time.
+    Trigger(NodeId, Box<Trigger>),
     /// Take the breakpoint out of every node.
     ClearBreakpoints,
+    /// Turn every breakpoint on, or off without taking it out.
+    SwitchBreakpoints(bool),
     Delete(NodeId),
     Duplicate(NodeId),
     Paste(NodeTemplate, Position),
@@ -320,32 +327,10 @@ impl Session {
                 let alternate = Some(Box::<str>::from(title));
                 (Change::Rename { id, alternate }, Some(id))
             }
-            Edit::Properties(id, alternate) => {
-                let node = self.known(id)?;
-                if node.properties() == alternate {
-                    return Err(GraphError::NoChange);
-                }
-                (Change::Properties { id, alternate }, Some(id))
-            }
-            Edit::ClearBreakpoints => {
-                let marked = self
-                    .graph
-                    .nodes()
-                    .filter(|node| node.properties().breakpoint);
-                let steps: Vec<Change> = marked
-                    .map(|node| Change::Properties {
-                        id: node.id(),
-                        alternate: Properties {
-                            breakpoint: false,
-                            ..node.properties()
-                        },
-                    })
-                    .collect();
-                if steps.is_empty() {
-                    return Err(GraphError::NoChange);
-                }
-                (Change::Batch { steps, done: false }, None)
-            }
+            Edit::Properties(id, alternate) => (self.set_properties(id, alternate)?, Some(id)),
+            Edit::Trigger(id, trigger) => (self.set_trigger(id, &trigger)?, Some(id)),
+            Edit::ClearBreakpoints => (self.clear_breakpoints()?, None),
+            Edit::SwitchBreakpoints(on) => (self.switch_breakpoints(on)?, None),
             Edit::Literal(id, value) => {
                 let node = self.graph.node(id).ok_or(GraphError::MissingNode)?;
                 let held = node.literal().ok_or(GraphError::InvalidLiteral)?;

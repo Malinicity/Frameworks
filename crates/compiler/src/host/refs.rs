@@ -73,7 +73,14 @@ pub(super) fn admit(symbols: &Symbols, held: &Tables<'_>) -> Result<(), Wrong> {
                         .map_err(|lack| Wrong::beat(lack.of_dialogue(), content.id, at))?;
                 }
             }
-            Held::Table(_) | Held::Timeline(_) | Held::Query(_) | Held::StateTree(_) => {}
+            // Widgets use no numbers, and animations are refused by the analysis
+            // as not built yet.
+            Held::Table(_)
+            | Held::Timeline(_)
+            | Held::Query(_)
+            | Held::StateTree(_)
+            | Held::Widget(_)
+            | Held::Animation(_) => {}
         }
     }
     Ok(())

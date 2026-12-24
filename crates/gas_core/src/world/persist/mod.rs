@@ -1,23 +1,34 @@
 //! One entity as a byte record, and back.
 //!
 //! The record holds what only the entity knows: base values, loose tags, the abilities granted to
-//! it and the effects that hold, with their clocks. What someone else brought is not written,
-//! because whoever brought it brings it again: what [`Derived`] names, what a holder of scopes
-//! put on it, what an effect grants and the tags a running ability owns. Runs, tasks, queued
-//! commands and cues started by hand are not kept either. As in Unreal, where an effect that
-//! reaches a client is added with its modifiers and tags and is not executed again.
+//! it, the effects that hold, with their clocks, the cues started by hand, the runs that are going
+//! and the queued commands. What someone else brought is not written, because whoever brought it
+//! brings it again: what [`Derived`] names, what a holder of scopes put on it, what an effect
+//! grants and the tags a running ability owns. An effect is added again and not applied, and a
+//! run is put back and not activated, so nothing is executed or paid twice.
+//!
+//! A run is written only if its behaviour says how (`Ability::save_run`): what it was waiting for
+//! is not kept by the world, the behaviour arms it again when it is told it was `restored`. A run
+//! that says nothing refuses the save.
 
 mod load;
+mod pending;
 mod restore;
+mod runs;
 mod save;
+mod scholar;
+mod scribe;
 
 use crate::attributes::ModifierOp;
-use crate::identity::{AbilityHandle, AttributeId, EffectHandle};
+use crate::effects::Component;
+use crate::identity::{AbilityHandle, AttributeId, CueHandle, EffectHandle};
 use crate::tags::TagId;
 use snapshot::SnapshotError;
 
 const KIND: u32 = u32::from_le_bytes(*b"GAS1");
-const VERSION: u16 = 1;
+const VERSION: u16 = 2;
+/// The first version that holds cues and commands, after the abilities.
+const WITH_PENDING: u16 = 2;
 /// The most a record of one entity may weigh.
 pub const MAX_SNAPSHOT: usize = 1 << 20;
 const MAX_NAME: usize = 256;
@@ -25,6 +36,31 @@ const MAX_NAME: usize = 256;
 /// Where a saved effect finds its definition again.
 const PUBLISHED: u8 = 0;
 const COOLDOWN: u8 = 1;
+
+/// How a command or a cue holds a handle: see `scholar::AbilityRef`.
+const GONE: u8 = 0;
+const DIRECT: u8 = 1;
+const GRANTED: u8 = 2;
+
+/// Who a cue or a context names: nobody, the entity saved or the body it acts from.
+const NOBODY: u8 = 0;
+const ITSELF: u8 = 1;
+const BODY: u8 = 2;
+
+/// The two kinds of place of a hit.
+const PLANE: u8 = 0;
+const SPACE: u8 = 1;
+
+/// How many abilities an effect of these components grants.
+fn authored(components: &[Component]) -> usize {
+    components
+        .iter()
+        .map(|component| match component {
+            Component::GrantAbilities(grants) => grants.len(),
+            _ => 0,
+        })
+        .sum()
+}
 
 const OPERATIONS: [ModifierOp; 8] = [
     ModifierOp::Add,
@@ -66,6 +102,8 @@ impl Derived {
 pub enum SaveError {
     /// The entity is gone or is being reset.
     Gone,
+    /// A restore of the entity is not over: what is half back would be written as all it holds.
+    Restoring,
     /// The catalog has no name for an attribute the entity holds.
     UnnamedAttribute(AttributeId),
     /// The table has no name for a tag the entity holds.
@@ -74,6 +112,16 @@ pub enum SaveError {
     UnknownAbility(AbilityHandle),
     /// No load could find the definition of this effect: register it in the library.
     UnknownEffect(EffectHandle),
+    /// The queued command of this sequence number names what no load could give back: a run
+    /// that is not going, another entity, a thing of the running game, something brought by
+    /// another system or a number that is not finite.
+    UnsavedCommand(u64),
+    /// The same, for a cue started by hand or by a run.
+    UnsavedCue(CueHandle),
+    /// A run of this ability cannot go on after a load: its behaviour does not write it
+    /// (`Ability::save_run`), it is in the middle of a call, its grant is leaving or is brought by
+    /// another system, or what started it names what no load could give back.
+    NotResumable(AbilityHandle),
     /// The record would not fit.
     TooLarge,
 }
@@ -93,6 +141,10 @@ pub enum RestoreError {
     Suppressed,
     /// An ability could not be built.
     Instantiation,
+    /// An ability would not take back the state of one of its runs.
+    NotResumable,
+    /// A restore of the entity is not over: a listener of it may not start another.
+    Restoring,
 }
 
 impl From<SnapshotError> for RestoreError {

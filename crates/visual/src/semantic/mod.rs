@@ -37,8 +37,19 @@ pub use content::{
     VARIABLE_KINDS, VariablePart, WHENS, Weight, is_row_name,
 };
 pub use content::{
+    Animation, AnimationCondition, AnimationEdit, AnimationError, AnimationFault,
+    AnimationParameter, AnimationState, AnimationTransition, MAX_ANIMATION_PARAMETERS,
+    MAX_ANIMATION_STATES, MAX_ANIMATION_TRANSITIONS, MAX_CROSSFADE, MAX_PLAYER_PATH, PartId,
+    TransitionDraft,
+};
+pub use content::{
     CURVES, FROM, GENERATORS, MAX_QUERY_POINTS, MAX_QUERY_TESTS, MEASURES, Measure, PICKS, Query,
     QueryCurve, QueryField, QueryGenerator, QueryPick, QueryTest, SPACES, TestPart,
+};
+pub use content::{
+    Edges, Extent, Focus, MAX_WIDGET_DEPTH, MAX_WIDGET_NODES, SizeFlags, Sizing, TextureFile,
+    ValueRange, Widget, WidgetClass, WidgetEdit, WidgetError, WidgetFault, WidgetNode,
+    WidgetProperty, WidgetSide, WidgetSignal,
 };
 pub use exported::{Accessors, Exported, Hint, Layers, MAX_FLAGS, Range};
 pub use interface::{Origin, Shape, Taken, TakenPort};

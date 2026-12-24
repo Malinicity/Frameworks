@@ -54,7 +54,7 @@ pub use place::{Asset, Placing, Whose};
 pub use plan::{
     CaseDraft, Cell, Extraction, Impact, Outcome, Plan, PortDraft, Refactor, TunnelDraft,
 };
-pub use references::{Reference, Role};
+pub use references::{Reference, Referent, Role};
 pub use replacing::replacements;
 
 use crate::document::{DocumentData, DocumentId, GraphId, MAX_GRAPHS, NamedGraph};

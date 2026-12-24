@@ -1,7 +1,8 @@
-//! The JSON that Cargo and the engine write.
+//! The JSON that Cargo and the engine write, and that the machine interface of
+//! the editor reads and writes.
 //!
-//! Reading it needs objects, arrays, strings, numbers and the three literals,
-//! and nothing else, so the reader is that small instead of a dependency. A
+//! It needs objects, arrays, strings, numbers and the three literals, and
+//! nothing else, so reader and writer are that small instead of a dependency. A
 //! number keeps the digits it was written with until someone asks for it as a
 //! type: the engine has 64-bit ones that a float would round.
 
@@ -62,6 +63,92 @@ impl Json {
         let signed = held.parse::<i64>().ok();
         signed.or_else(|| held.parse::<u64>().ok().map(u64::cast_signed))
     }
+
+    /// The value as compact JSON, or `None` when `parse` would not take it
+    /// back: a number that is not written as one, or nesting too deep.
+    pub fn write(&self) -> Option<String> {
+        let mut out = String::new();
+        self.write_into(&mut out, 0)?;
+        Some(out)
+    }
+
+    fn write_into(&self, out: &mut String, depth: usize) -> Option<()> {
+        if depth > DEPTH {
+            return None;
+        }
+        match self {
+            Self::Null => out.push_str("null"),
+            Self::Bool(true) => out.push_str("true"),
+            Self::Bool(false) => out.push_str("false"),
+            Self::Number(held) => out.push_str(is_number(held).then_some(held)?),
+            Self::Text(text) => quote(text, out),
+            Self::List(items) => {
+                out.push('[');
+                for (index, item) in items.iter().enumerate() {
+                    if index > 0 {
+                        out.push(',');
+                    }
+                    item.write_into(out, depth + 1)?;
+                }
+                out.push(']');
+            }
+            Self::Object(members) => {
+                out.push('{');
+                for (index, (name, value)) in members.iter().enumerate() {
+                    if index > 0 {
+                        out.push(',');
+                    }
+                    quote(name, out);
+                    out.push(':');
+                    value.write_into(out, depth + 1)?;
+                }
+                out.push('}');
+            }
+        }
+        Some(())
+    }
+}
+
+/// Whether `text` is one number as JSON writes it.
+fn is_number(text: &str) -> bool {
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    let text = text.strip_prefix('-').map_or(text, |rest| rest);
+    let (mantissa, exponent) = match text.split_once(['e', 'E']) {
+        Some((mantissa, exponent)) => (mantissa, Some(exponent)),
+        None => (text, None),
+    };
+    let (whole, fraction) = match mantissa.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (mantissa, None),
+    };
+    let signless = |part: &str| digits(part.strip_prefix(['+', '-']).map_or(part, |rest| rest));
+    digits(whole)
+        && (whole == "0" || !whole.starts_with('0'))
+        && fraction.is_none_or(digits)
+        && exponent.is_none_or(signless)
+}
+
+fn quote(text: &str, out: &mut String) {
+    out.push('"');
+    for character in text.chars() {
+        match character {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            control if control < ' ' => {
+                let code = u32::from(control);
+                out.push_str("\\u00");
+                out.extend(char::from_digit(code / 16, 16));
+                out.extend(char::from_digit(code % 16, 16));
+            }
+            other => out.push(other),
+        }
+    }
+    out.push('"');
 }
 
 struct Reader<'a> {
@@ -247,7 +334,69 @@ impl Reader<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse;
+    use super::{Json, parse};
+
+    #[test]
+    fn what_is_written_is_compact_and_reads_back_the_same() -> Result<(), &'static str> {
+        let held = Json::Object(vec![
+            (String::from("n"), Json::Null),
+            (String::from("yes"), Json::Bool(true)),
+            (String::from("no"), Json::Bool(false)),
+            (
+                String::from("big"),
+                Json::Number("9223372036854775808".into()),
+            ),
+            (
+                String::from("a \"key\""),
+                Json::List(vec![
+                    Json::Number("-0.5e+3".into()),
+                    Json::Text(String::from("\\ / \" \n\r\t\u{8}\u{c}\u{0}\u{1f}\u{7f}")),
+                    Json::Text(String::from("jard\u{ed}n \u{5ead} \u{1f331} \u{2028}")),
+                    Json::List(Vec::new()),
+                    Json::Object(Vec::new()),
+                ]),
+            ),
+        ]);
+        let text = held.write().ok_or("not written")?;
+        assert_eq!(
+            text,
+            concat!(
+                r#"{"n":null,"yes":true,"no":false,"big":9223372036854775808,"#,
+                r#""a \"key\"":[-0.5e+3,"\\ / \" \n\r\t\b\f\u0000\u001f"#,
+                "\u{7f}",
+                "\",\"jard\u{ed}n \u{5ead} \u{1f331} \u{2028}\",[],{}]}",
+            )
+        );
+        assert_eq!(parse(&text), Some(held));
+        Ok(())
+    }
+
+    #[test]
+    fn what_could_not_be_read_back_is_not_written() -> Result<(), &'static str> {
+        for digits in [
+            "", "-", "+1", "01", "1.", ".5", "1e", "NaN", "inf", "1 ", "1,2", "true",
+        ] {
+            assert_eq!(Json::Number(digits.into()).write(), None, "{digits:?}");
+        }
+        for digits in [
+            "0",
+            "-0",
+            "10",
+            "1.25",
+            "1E5",
+            "1e-5",
+            "18446744073709551616",
+        ] {
+            let written = Json::Number(digits.into()).write();
+            assert_eq!(written.as_deref(), Some(digits));
+        }
+        let nested = |depth| (0..depth).fold(Json::Null, |held, _| Json::List(vec![held]));
+        let deepest = nested(super::DEPTH).write().ok_or("not written")?;
+        assert!(parse(&deepest).is_some());
+        assert_eq!(nested(super::DEPTH + 1).write(), None);
+        assert_eq!(parse(&["[", &deepest, "]"].concat()), None);
+        Ok(())
+    }
 
     #[test]
     fn whole_numbers_keep_every_digit() {

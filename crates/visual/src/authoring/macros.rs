@@ -20,6 +20,7 @@ fn tunnel_node(id: usize, kind: Kind, x: i32) -> NodeRecord {
         title: None,
         position: Position::new(x, 120),
         properties: Properties::default(),
+        trigger: None,
         literal: None,
         given: Given::default(),
     }

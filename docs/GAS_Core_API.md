@@ -76,12 +76,33 @@ which allocates.
 | Loose tag holds | Tags granted by effects, owned by running abilities, held by scopes, or named in `Derived` |
 | Effects with level, duration, period, turns, stacks, clock, inhibition, captures, callers, tags and modifiers | Effects of a scope (a state tree) and those named in `Derived` |
 | Granted abilities with level, input, dynamic tags and a named source | Abilities named in `Derived` and those an effect that still holds grants |
+| Cues started with `add_cue`, with all their parameters | Cues of effects (their effects play them) and one-shot cues, which are not state |
+| Queued commands in order, with what is left of each delay, and the delivery order | The record of settled commands, sequence numbers and the parent of a command |
+| Running abilities that write their state: context, event, cancelable and committed flags, the state and the cues the run started | Their tasks, which the behaviour arms again |
 
-Also not kept: running abilities and their tasks, queued commands, cues started by hand, cooldown predictions and a source that is another entity or a runtime object (a restored effect applied by another one reads no live source).
+Also not kept: cooldown predictions, a source that is another entity or a runtime object (a restored effect applied by another one reads no live source), and waits started outside a run.
+
+A run, a command or a cue is written whole or the save is refused (`SaveError::NotResumable` with the ability, `UnsavedCommand` with its sequence number, `UnsavedCue` with its handle): an engine object (`Actor::Object`) other than the body the entity acts from, another entity, a number that is not finite or an ability or effect that another system brings. A `Cancel` or `TargetData` command must name a run that is going. Handles are written as places in the record; one that had already left restores as a handle that names nothing.
+
+A running ability is kept only if its behaviour opts in:
+
+| `Ability` | Called | Default |
+| --- | --- | --- |
+| `save_run(&World) -> Option<Vec<u8>>` | at save: what the run holds, such as `World::wait_progress` of each of its waits | `None`: the save is refused |
+| `load_run(&[u8]) -> bool` | on a fresh instance, before the entity is reset; `granted` follows | `false`: `RestoreError::NotResumable` |
+| `restored(&mut AbilityCx)` | once every run is back | nothing |
+
+`restored` arms the waits again with `AbilityCx::resume_wait(wait, progress)`, rebuilds closures, `Task`s and groups, and finds its cues, which have new handles, with `AbilityCx::cues` (adding them again would play them twice). A `Task` of the game's own writes its progress in the state. Neither `activate` nor `commit` is called, so nothing is paid twice, `AbilityActivated` is not told again and activation and task numbers are new. The save is also refused while a run is inside a call or still starting (so a save asked from inside the ability itself fails), when its grant is leaving (`AfterActiveEnd`, as `give_and_activate_once` sets) and when another system brings the grant (`Derived`, a scope).
+
+The body the entity acts from (`World::effect_target`: the bound avatar, which `AbilitySystemComponent` sets to its parent node) needs no reference. A cue, context or hit that names it is written as a marker and restores as the body bound at restore; with none bound it names the entity (`Actor::Entity`), as for an entity that never had a body. So bind the body before restoring.
+
+A restore queues the saved commands once, ahead of any queued while it runs, and none of them runs before it ends. It tells `CuePhase::Add` once for each saved cue (not where cues are suppressed, though the cue is kept). Old `CueHandle`s are dead: `World::added_cues(entity)` lists the cues started by hand with their new ones. Until the restore returns, a save of that entity (from a listener or a behaviour) is refused with `SaveError::Restoring`, and another restore of it with `RestoreError::Restoring`.
+
+The record is version 2. A version 1 record still restores, with no cues, runs or commands, and leaves the delivery order as it is set.
 
 `Derived` is how a system says what it puts again itself; `inventory_core::equipment::Equipment::derived` fills it with what worn items give. So a game saves the entity with it and the bag beside it, and loads in that order: the entity, then `Equipment::restore_bag`, then its state trees.
 
-A restore resolves and checks the whole record and builds what it needs before it touches anything, so a refusal (`RestoreError`) leaves the entity as it was. Then it resets the entity and installs: effects are not applied again (no execution, chain, event, or on-application cue; their lasting cues play), no saved ability is woken by the returning tags, and abilities are granted last, so one that activates when granted or while a tag is owned starts as it would when granted. `World::life(entity)` moves at every reset; a receipt taken before it takes nothing back after it.
+A restore resolves and checks the whole record and builds what it needs before it touches anything, so a refusal (`RestoreError`) leaves the entity as it was. Then it resets the entity and installs: effects are not applied again (no execution, chain, event, or on-application cue; their lasting cues play), no saved ability is woken by the returning tags, and abilities are granted last. Runs are put on them before any ability starts by itself, so one that activates when granted, while a tag is owned or while passive starts as it would when granted only if the record holds no run of it. A restore that puts runs back cancels no passive run for its conditions, such as a required tag that worn items give, until the entity's first `advance` or `advance_turns` after it; from then on they are judged as usual. So restore the bag and the state trees before the entity's next step (in Godot, in the same handler as `load_state`). If the bag is never restored, or comes later, that step cancels the run (`CancelReason::CancelledByTag`). Until that step a restored run also stands for what its `OwnedTagAdded` and `OwnedTagPresent` triggers start, so a tag the load brings back starts no second one; a tag removed in between, or one that returns after the step, is new. `World::life(entity)` moves at every reset; a receipt taken before it takes nothing back after it.
 
 ## Network
 

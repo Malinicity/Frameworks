@@ -13,7 +13,6 @@ use crate::ir::{Atom, Callee, Const, Function, LocalId, Program, Qual, Stmt, Ty}
 use crate::live::{Set, atoms_of};
 use crate::origin::SiteId;
 use crate::refusal::Refusal;
-use std::cell::Cell;
 use std::collections::BTreeMap;
 use visual::graph::Pin;
 
@@ -27,8 +26,6 @@ pub(super) struct Cx<'p> {
     pub texts: BTreeMap<LocalId, super::fold::Text>,
     /// What entering each function needs.
     pub needs: &'p Needs,
-    /// Whether anything written asks for the instance the method runs for.
-    pub own: Cell<bool>,
 }
 
 impl Cx<'_> {
@@ -114,10 +111,7 @@ impl Cx<'_> {
     /// so that nothing has to look for it and ask what it is.
     pub fn own(&self, class: Qual, atoms: &[Atom]) -> Option<&'static str> {
         let same = self.function.owner == Some(class) && self.is_own(atoms.first().copied());
-        same.then(|| {
-            self.own.set(true);
-            "own"
-        })
+        same.then_some("own")
     }
 
     /// The object the first of `atoms` refers to, which is of `class` and of

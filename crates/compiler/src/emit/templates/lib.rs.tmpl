@@ -20,11 +20,15 @@ mod refs;
 mod save_files;
 mod saves;
 mod scenes;
+#[cfg(debug_assertions)]
+pub mod shows;
 mod space;
 pub mod support;
 mod types;
 mod ties;
 mod timelines;
+#[cfg(debug_assertions)]
+pub mod trace;
 mod waits;
 
 // @exports
@@ -43,9 +47,15 @@ mod entry {
         fn on_stage_deinit(stage: InitStage) {
             if stage == InitStage::Scene {
                 // @forget
+                #[cfg(debug_assertions)]
+                crate::trace::closing();
                 crate::support::forget_words();
                 crate::scenes::forget();
                 crate::space::forget();
+                // The engine has freed the players and stops its audio thread only
+                // after this, so a playback that thread has not seen since is
+                // reported as leaked (godotengine/godot#76745). Give it a step.
+                std::thread::sleep(std::time::Duration::from_millis(100));
             }
         }
     }

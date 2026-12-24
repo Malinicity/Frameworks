@@ -1,7 +1,7 @@
 use super::slots::{Held, Slot};
 use super::{
     CommentFrame, FrameId, FrameRect, Given, Graph, GraphError, Literal, Node, NodeId, Position,
-    Properties, Revision,
+    Properties, Revision, Trigger,
 };
 
 #[derive(Debug)]
@@ -48,6 +48,10 @@ pub(super) enum Change {
     Properties {
         id: NodeId,
         alternate: Properties,
+    },
+    Trigger {
+        id: NodeId,
+        alternate: Option<Box<Trigger>>,
     },
     Literal {
         id: NodeId,
@@ -123,6 +127,11 @@ impl Change {
             Self::Properties { id, alternate } => {
                 let node = graph.node_mut(*id)?;
                 std::mem::swap(&mut node.properties, alternate);
+                node.appearance = revision;
+            }
+            Self::Trigger { id, alternate } => {
+                let node = graph.node_mut(*id)?;
+                std::mem::swap(&mut node.trigger, alternate);
                 node.appearance = revision;
             }
             Self::Literal { id, alternate } => {

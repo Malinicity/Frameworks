@@ -1,9 +1,11 @@
 //! From the typed program to Rust source and the map that explains it.
 
+mod animations;
 mod body;
 mod classes;
 mod collect;
 mod contents;
+mod continued;
 mod contract;
 mod cross;
 pub(crate) use cross::crosses;
@@ -31,22 +33,24 @@ mod surface;
 mod timelines;
 pub(crate) mod ty;
 mod values;
+mod widgets;
 mod writer;
 
 pub use contract::{BoundaryType, Export};
-pub use positions::Position;
+pub use positions::{Position, Resumption};
 pub use relied::{Contract, Declared, Kept, Relied, Seen, Sort};
 pub(crate) use ty::quoted;
 
 use crate::ir::Program;
 use crate::limits::OUTPUT;
 use crate::origin::{Map, Origin};
+use crate::readable::Instanced;
 use crate::refusal::Refusal;
 use names::Names;
 use writer::Writer;
 
 /// The files every generated crate has.
-pub const SOURCES: [&str; 25] = [
+pub const SOURCES: [&str; 27] = [
     "Cargo.toml",
     "src/classes.rs",
     "src/collections.rs",
@@ -65,11 +69,13 @@ pub const SOURCES: [&str; 25] = [
     "src/saves.rs",
     "src/save_files.rs",
     "src/scenes.rs",
+    "src/shows.rs",
     "src/space.rs",
     "src/support.rs",
     "src/texts.rs",
     "src/ties.rs",
     "src/timelines.rs",
+    "src/trace.rs",
     "src/types.rs",
     "src/waits.rs",
 ];
@@ -91,6 +97,8 @@ const SPACE: &str = include_str!("templates/space.rs.tmpl");
 const TIMELINES: &str = include_str!("templates/timelines.rs.tmpl");
 const TIES: &str = include_str!("templates/ties.rs.tmpl");
 const WAITING: &str = include_str!("templates/waits.rs.tmpl");
+const TRACE: &str = include_str!("templates/trace.rs.tmpl");
+const SHOWS: &str = include_str!("templates/shows.rs.tmpl");
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SourceFile {
@@ -133,6 +141,8 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
         sites: program.sites.clone(),
         spans: Vec::new(),
         readable: Vec::new(),
+        continued: Vec::new(),
+        classes: instanced(program),
     };
     let mut files = vec![
         file("src/support.rs", SUPPORT),
@@ -164,6 +174,7 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
         types.close("}");
         types.line("");
         numbered(&mut types, &names, item);
+        shown::enumeration(&mut types, &names, item);
     }
     for item in &program.structures {
         types.block("#[derive(Clone, Debug, PartialEq)]");
@@ -183,6 +194,7 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
         }
         types.close("}");
         types.line("");
+        shown::structure(&mut types, &names, item);
     }
     saves::write(&mut types, (program, &names))?;
     types.head("Structures and enumerations of the documents.");
@@ -196,13 +208,24 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
     let index = files.len() as u32;
     let mut functions = Writer::new(index, room);
     let (prepared, needs) = frame::prepare(program, &names)?;
-    for (item, held) in program.functions.iter().zip(prepared) {
-        body::function(&mut functions, program, &names, item, held, &needs)?;
+    let mut bodies = Vec::new();
+    for (number, (item, held)) in program.functions.iter().zip(prepared).enumerate() {
+        let before = functions.spans.len();
+        body::function(
+            &mut functions,
+            program,
+            &names,
+            (number, item),
+            held,
+            &needs,
+        )?;
+        bodies.push(before..functions.spans.len());
         let at = program.sites.get(item.site);
         functions.check().map_err(|refusal| refusal.found_at(at))?;
     }
     functions.head("Function bodies of the documents.");
     room = written(&functions, room, &whole)?;
+    map.continued = continued::links(program, &names, &functions.spans, &bodies);
     files.push(SourceFile {
         path: String::from("src/functions.rs"),
         text: functions.text,
@@ -243,6 +266,8 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
     files.push(file("src/ties.rs", TIES));
     files.push(file("src/timelines.rs", TIMELINES));
     files.push(file("src/waits.rs", WAITING));
+    files.push(file("src/trace.rs", &traced(program)));
+    files.push(file("src/shows.rs", SHOWS));
     files.push(file("src/cross.rs", CROSS));
     files.push(file("src/numbers.rs", NUMBERS));
     files.push(file("src/network.rs", NETWORK));
@@ -271,6 +296,31 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
         declarations: declarations(program),
         cores: Vec::new(),
     })
+}
+
+/// The classes a Debug build numbers its instances by.
+fn instanced(program: &Program) -> Vec<Instanced> {
+    let classes = program.classes.iter().map(|class| Instanced {
+        document: class.id.document,
+        name: class.name.clone(),
+    });
+    classes.collect()
+}
+
+/// What a Debug build records where execution has been, with a place for
+/// each site and function of this program.
+fn traced(program: &Program) -> String {
+    let sizes = [
+        ("pub const SITES: usize = 64;", program.sites.len()),
+        ("pub const FUNCTIONS: usize = 16;", program.functions.len()),
+    ];
+    sizes
+        .iter()
+        .fold(String::from(TRACE), |text, (line, count)| {
+            let name = line.split_once('=').map_or(*line, |(name, _)| name);
+            let sized = [name, "= ", &count.to_string(), ";"].concat();
+            text.replacen(line, &sized, 1)
+        })
 }
 
 /// The number of each case, for the enumerations that cross to the engine.

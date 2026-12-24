@@ -1,0 +1,232 @@
+//! The edits of a batch of `edit_document`: what each takes, and whether it
+//! makes something that a later one can name.
+
+use super::tools::{Kind, Param, needed, optional};
+
+const NODE: Param = needed("node", Kind::Reference);
+const IN: Param = needed("graph", Kind::Reference);
+const WHICH: Param = needed("symbol", Kind::Reference);
+const NAME: Param = needed("name", Kind::Text);
+const NAMED: Param = optional("name", Kind::Text);
+const X: Param = optional("x", Kind::Whole);
+const Y: Param = optional("y", Kind::Whole);
+const WIDTH: Param = optional("width", Kind::Count);
+const HEIGHT: Param = optional("height", Kind::Count);
+const TITLE: Param = optional("title", Kind::Text);
+const FRAME: Param = needed("frame", Kind::Reference);
+const PIN: Param = needed("pin", Kind::Text);
+const OUTPUT: Param = needed("output", Kind::Flag);
+
+/// The sorts of declaration that can be added.
+const SORTS: Kind = Kind::OneOf(&[
+    "variable",
+    "function",
+    "signal",
+    "class",
+    "interface",
+    "structure",
+    "enumeration",
+    "macro",
+    "table",
+    "timeline",
+    "dialogue",
+    "state_tree",
+    "query",
+    "widget",
+    "animation",
+    "items",
+    "quests",
+    "rules",
+    "host",
+    "stated",
+    "construction",
+]);
+
+pub(super) type Edit = (&'static str, bool, &'static [Param]);
+
+pub(super) const EDITS: [Edit; 33] = [
+    ("create_graph", true, &[NAME]),
+    ("rename_graph", false, &[IN, NAME]),
+    ("delete_graph", false, &[IN]),
+    ("add_node", true, &[IN, needed("kind", Kind::Text), X, Y]),
+    (
+        "move_node",
+        false,
+        &[IN, NODE, needed("x", Kind::Whole), needed("y", Kind::Whole)],
+    ),
+    ("remove_node", false, &[IN, NODE]),
+    (
+        "set_node",
+        false,
+        &[
+            IN,
+            NODE,
+            TITLE,
+            optional("value", Kind::Text),
+            optional("enabled", Kind::Flag),
+            optional("breakpoint", Kind::Flag),
+            optional("development", Kind::Flag),
+        ],
+    ),
+    (
+        "set_input",
+        false,
+        &[IN, NODE, PIN, needed("value", Kind::TextOrNull)],
+    ),
+    (
+        "connect",
+        false,
+        &[IN, needed("from", Kind::End), needed("to", Kind::End)],
+    ),
+    (
+        "disconnect",
+        false,
+        &[IN, optional("from", Kind::End), optional("to", Kind::End)],
+    ),
+    (
+        "add_frame",
+        true,
+        &[
+            IN,
+            TITLE,
+            optional("nodes", Kind::References),
+            X,
+            Y,
+            WIDTH,
+            HEIGHT,
+        ],
+    ),
+    (
+        "set_frame",
+        false,
+        &[
+            IN,
+            FRAME,
+            TITLE,
+            X,
+            Y,
+            WIDTH,
+            HEIGHT,
+            optional("attach", Kind::References),
+            optional("detach", Kind::References),
+        ],
+    ),
+    ("remove_frame", false, &[IN, FRAME]),
+    (
+        "extract",
+        true,
+        &[
+            IN,
+            needed("nodes", Kind::References),
+            needed("into", Kind::OneOf(&["function", "macro", "collapsed"])),
+            NAMED,
+        ],
+    ),
+    ("expand_node", true, &[IN, NODE]),
+    (
+        "replace_node",
+        true,
+        &[IN, NODE, needed("kind", Kind::Text)],
+    ),
+    ("split", true, &[IN, NODE, PIN, OUTPUT]),
+    ("recombine", false, &[IN, NODE]),
+    ("promote", true, &[IN, NODE, PIN, OUTPUT, NAMED]),
+    (
+        "add_symbol",
+        true,
+        &[
+            needed("sort", SORTS),
+            NAMED,
+            optional("owner", Kind::Reference),
+            optional("type", Kind::Text),
+            optional("value", Kind::Text),
+        ],
+    ),
+    (
+        "set_symbol",
+        false,
+        &[
+            WHICH,
+            optional("type", Kind::Text),
+            optional("value", Kind::Text),
+            optional("owner", Kind::ReferenceOrNull),
+            optional("base", Kind::ReferenceOrNull),
+            optional(
+                "visibility",
+                Kind::OneOf(&["public", "protected", "private"]),
+            ),
+            optional("access", Kind::OneOf(&["read_write", "read_only"])),
+            optional("purity", Kind::OneOf(&["impure", "pure", "waits"])),
+            optional("receiver", Kind::OneOf(&["instance", "static"])),
+            optional("abstract", Kind::Flag),
+            optional("deprecated", Kind::TextOrNull),
+        ],
+    ),
+    (
+        "set_signature",
+        false,
+        &[
+            WHICH,
+            optional("inputs", Kind::Ports),
+            optional("outputs", Kind::Ports),
+        ],
+    ),
+    (
+        "implement",
+        false,
+        &[
+            WHICH,
+            needed("interface", Kind::Reference),
+            optional("has", Kind::Flag),
+        ],
+    ),
+    (
+        "set_override",
+        false,
+        &[WHICH, needed("target", Kind::ReferenceOrNull)],
+    ),
+    (
+        "set_start",
+        false,
+        &[
+            WHICH,
+            needed("member", Kind::Reference),
+            needed("value", Kind::TextOrNull),
+        ],
+    ),
+    (
+        "duplicate",
+        true,
+        &[
+            optional("symbol", Kind::Reference),
+            optional("graph", Kind::Reference),
+        ],
+    ),
+    (
+        "set_content",
+        false,
+        &[WHICH, needed("records", Kind::Lines)],
+    ),
+    (
+        "configure",
+        false,
+        &[
+            optional("library", Kind::TextOrNull),
+            optional("tool", Kind::Flag),
+            optional("excluded", Kind::Flag),
+        ],
+    ),
+    (
+        "import",
+        true,
+        &[needed("path", Kind::Text), optional("symbol", Kind::Count)],
+    ),
+    (
+        "update_import",
+        false,
+        &[WHICH, optional("types", Kind::Flag)],
+    ),
+    ("rename", false, &[WHICH, NAME]),
+    ("remove_symbol", false, &[WHICH]),
+    ("restore", false, &[needed("document", Kind::Text)]),
+];

@@ -153,7 +153,11 @@ impl<'a> Moved<'a> {
                     self.value(&mut held.start)?;
                 }
             }
-            Held::Table(_) | Held::Timeline(_) | Held::Query(_) => {}
+            Held::Table(_)
+            | Held::Timeline(_)
+            | Held::Query(_)
+            | Held::Widget(_)
+            | Held::Animation(_) => {}
         }
         Ok(())
     }

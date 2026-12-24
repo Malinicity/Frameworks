@@ -1,0 +1,274 @@
+//! Animation state machines as the `AnimationTree` a class makes of itself.
+
+use super::support::{Fixture, Made, Outcome};
+use compiler::{Generated, Input, Origin, Reason, Refusal, compile};
+use visual::authoring::Refactor;
+use visual::catalog::{Availability, Catalog, Owner};
+use visual::graph::{DataType, Float, Literal, SymbolId};
+use visual::semantic::{
+    AnimationCondition, AnimationEdit, Holding, NativeSort, PartId, TransitionDraft,
+};
+
+fn engine() -> Made<Catalog> {
+    let owners = Vec::from([Owner {
+        name: "Node".into(),
+        sort: NativeSort::Class,
+        holding: Holding::Identity,
+        lineage: Vec::from(["Object".into()]),
+        required: Vec::new(),
+        creatable: true,
+        availability: Availability::Available,
+        help: "".into(),
+        members: Vec::new(),
+    }]);
+    Ok(Catalog::new("4.8", owners, Vec::new()).ok_or("the catalog is not well formed")?)
+}
+
+fn edit(fixture: &mut Fixture, id: SymbolId, edit: AnimationEdit) -> Made<Option<PartId>> {
+    let made = fixture.commit(&Refactor::EditAnimation { id, edit })?;
+    Ok(made.part)
+}
+
+fn made(fixture: &mut Fixture, id: SymbolId, what: AnimationEdit) -> Made<PartId> {
+    Ok(edit(fixture, id, what)?.ok_or("nothing was added")?)
+}
+
+struct Machine {
+    id: SymbolId,
+    class: SymbolId,
+    walk: PartId,
+    run: PartId,
+}
+
+fn clip(fixture: &mut Fixture, id: SymbolId, state: PartId, clip: &str) -> Outcome {
+    let what = AnimationEdit::SetClip {
+        state,
+        clip: clip.into(),
+    };
+    edit(fixture, id, what)?;
+    Ok(())
+}
+
+fn state(fixture: &mut Fixture, id: SymbolId, name: &str) -> Made<PartId> {
+    let what = AnimationEdit::AddState {
+        name: name.into(),
+        clip: name.to_lowercase().into(),
+    };
+    made(fixture, id, what)
+}
+
+fn join(
+    fixture: &mut Fixture,
+    id: SymbolId,
+    (from, to): (PartId, PartId),
+    priority: u8,
+    condition: AnimationCondition,
+) -> Made<PartId> {
+    let draft = TransitionDraft {
+        from,
+        to,
+        fade: Float::new(0.25).ok_or("not finite")?,
+        priority,
+        condition,
+    };
+    made(fixture, id, AnimationEdit::AddTransition(draft))
+}
+
+/// `Hero` with the flag `moving`, and a machine of three states bound to it.
+fn machine(fixture: &mut Fixture) -> Made<Machine> {
+    let class = fixture.class("Hero")?;
+    fixture.member(class, "moving", DataType::Boolean, Literal::Boolean(false))?;
+    let id = fixture.declare(&Refactor::CreateAnimation)?;
+    let held = fixture.authoring.symbols().content(id);
+    let held = held.and_then(|held| held.animation());
+    let idle = held.ok_or("no animation")?.entry;
+    clip(fixture, id, idle, "idle")?;
+    let walk = state(fixture, id, "Walk")?;
+    let run = state(fixture, id, "Run")?;
+    let parameter = AnimationEdit::AddParameter {
+        name: "moving".into(),
+        start: false,
+    };
+    let moving = made(fixture, id, parameter)?;
+    let bound = AnimationEdit::Bind {
+        class: Some(class),
+        player: "Model/Player".into(),
+    };
+    edit(fixture, id, bound)?;
+    let asks = AnimationCondition::Parameter(moving);
+    join(fixture, id, (idle, walk), 1, asks)?;
+    join(fixture, id, (idle, run), 1, asks)?;
+    join(fixture, id, (walk, idle), 0, AnimationCondition::AtEnd)?;
+    Ok(Machine {
+        id,
+        class,
+        walk,
+        run,
+    })
+}
+
+fn compiled(fixture: &Fixture) -> Made<Generated> {
+    let catalog = engine()?;
+    let input = Input::capture(&fixture.authoring, |_| None)?;
+    Ok(compile(&input.against(Some(&catalog)))?)
+}
+
+fn refused(fixture: &Fixture) -> Made<Refusal> {
+    let catalog = engine()?;
+    let input = Input::capture(&fixture.authoring, |_| None)?;
+    let Err(told) = compile(&input.against(Some(&catalog))) else {
+        return Err("it was accepted".into());
+    };
+    Ok(told.all().first().ok_or("nothing was said")?.clone())
+}
+
+fn position(text: &str, held: &str) -> Made<usize> {
+    let found = text.find(held);
+    Ok(found.ok_or_else(|| ["missing `", held, "` in:\n", text].concat())?)
+}
+
+#[test]
+fn a_class_builds_the_tree_of_its_machine_with_direct_calls() -> Outcome {
+    let mut fixture = Fixture::new(0xa0)?;
+    machine(&mut fixture)?;
+    let generated = compiled(&fixture)?;
+    let classes = generated.files.iter();
+    let classes = { classes }.find(|file| file.path == "src/classes.rs");
+    let classes = &classes.ok_or("no classes.rs")?.text;
+    for held in [
+        "godot::classes::AnimationTree::new_alloc()",
+        "godot::classes::AnimationNodeStateMachine::new_gd()",
+        "try_get_node_as::<godot::classes::AnimationPlayer>(\"Model/Player\")",
+        "has_animation(\"idle\")",
+        "set_animation(\"walk\")",
+        "add_transition(\"Start\", \"Idle\"",
+        "set_advance_condition(\"moving\")",
+        "SwitchMode::AT_END",
+        "set_xfade_time(",
+        "support::name(\"parameters/conditions/moving\")",
+        "set_process(true)",
+    ] {
+        position(classes, held)?;
+    }
+    assert!(!classes.contains("tres"), "{classes}");
+    // The engine takes the last added of those with the same priority, and the
+    // model the oldest: they are added newest first.
+    let older = position(classes, "add_transition(\"Idle\", \"Walk\"")?;
+    let newer = position(classes, "add_transition(\"Idle\", \"Run\"")?;
+    assert!(newer < older, "{classes}");
+    // One that waits for the end never keeps a flag from being heard.
+    position(classes, "set_priority(256)")?;
+    Ok(())
+}
+
+#[test]
+fn a_parameter_is_a_boolean_variable_of_the_class_by_its_name() -> Outcome {
+    let mut fixture = Fixture::new(0xa1)?;
+    let held = machine(&mut fixture)?;
+    let parameter = AnimationEdit::AddParameter {
+        name: "jumping".into(),
+        start: false,
+    };
+    let part = made(&mut fixture, held.id, parameter)?;
+    let refusal = refused(&fixture)?;
+    assert!(
+        matches!(refusal.reason, Reason::Animation { part: at, .. } if at == part.0),
+        "{refusal}"
+    );
+    assert_eq!(refusal.reason.id(), "FC0036");
+    let at = Origin::declaration(fixture.authoring.id(), held.id);
+    assert_eq!(refusal.origin, Some(at));
+
+    // One of another type is not it.
+    fixture.member(
+        held.class,
+        "jumping",
+        DataType::Integer,
+        Literal::Integer(0),
+    )?;
+    assert!(matches!(
+        refused(&fixture)?.reason,
+        Reason::Animation { .. }
+    ));
+
+    // Nor is one that starts otherwise: the start is said once.
+    let mut fixture = Fixture::new(0xa2)?;
+    let held = machine(&mut fixture)?;
+    let parameter = AnimationEdit::AddParameter {
+        name: "armed".into(),
+        start: true,
+    };
+    made(&mut fixture, held.id, parameter)?;
+    fixture.member(
+        held.class,
+        "armed",
+        DataType::Boolean,
+        Literal::Boolean(false),
+    )?;
+    assert!(matches!(
+        refused(&fixture)?.reason,
+        Reason::Animation { .. }
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_machine_that_cannot_be_built_is_refused() -> Outcome {
+    // Without a class or a player there is nothing to build it on.
+    for (class, player) in [(false, "Player"), (true, "")] {
+        let mut fixture = Fixture::new(0xa3)?;
+        let held = machine(&mut fixture)?;
+        let bound = AnimationEdit::Bind {
+            class: class.then_some(held.class),
+            player: player.into(),
+        };
+        edit(&mut fixture, held.id, bound)?;
+        let refusal = refused(&fixture)?;
+        assert!(
+            matches!(refusal.reason, Reason::Animation { .. }),
+            "{refusal}"
+        );
+    }
+
+    // The engine's machine has states of its own of these names.
+    let mut fixture = Fixture::new(0xa4)?;
+    let held = machine(&mut fixture)?;
+    let rename = AnimationEdit::RenameState {
+        state: held.run,
+        name: "End".into(),
+    };
+    edit(&mut fixture, held.id, rename)?;
+    let refusal = refused(&fixture)?;
+    assert!(
+        matches!(refusal.reason, Reason::Animation { part, .. } if part == held.run.0),
+        "{refusal}"
+    );
+
+    // A state without a clip is told by the findings, before anything is made.
+    let mut fixture = Fixture::new(0xa5)?;
+    let held = machine(&mut fixture)?;
+    clip(&mut fixture, held.id, held.walk, "")?;
+    let Err(told) = Input::capture(&fixture.authoring, |_| None) else {
+        return Err("it was accepted".into());
+    };
+    let first = told.all().first().ok_or("nothing was said")?;
+    assert!(matches!(first.reason, Reason::Finding(_)), "{first}");
+
+    // A class builds one machine.
+    let mut fixture = Fixture::new(0xa6)?;
+    let held = machine(&mut fixture)?;
+    let second = fixture.declare(&Refactor::CreateAnimation)?;
+    let now = fixture.authoring.symbols().content(second);
+    let entry = now.and_then(|held| held.animation()).ok_or("none")?.entry;
+    clip(&mut fixture, second, entry, "idle")?;
+    let bound = AnimationEdit::Bind {
+        class: Some(held.class),
+        player: "Player".into(),
+    };
+    edit(&mut fixture, second, bound)?;
+    assert!(matches!(
+        refused(&fixture)?.reason,
+        Reason::Animation { .. }
+    ));
+    Ok(())
+}

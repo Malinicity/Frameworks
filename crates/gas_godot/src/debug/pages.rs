@@ -1,8 +1,14 @@
-//! The four pages a person reads about one entity, as rows of words.
+//! The pages a person reads about one entity, as rows of words.
 
 use gas_core::library::Library;
 use gas_core::observe::{Change, Observed};
-use gas_core::world::World;
+use gas_core::world::{ActivationError, ActivationResult, World};
+
+/// What was heard of the entity since it was first watched.
+#[derive(Default)]
+pub struct Watched<'a> {
+    pub changes: &'a [Change],
+}
 
 pub struct Row {
     pub cells: Vec<String>,
@@ -22,9 +28,16 @@ pub enum Page {
     Effects,
     Abilities,
     Tags,
+    Scopes,
 }
 
-pub const ALL: [Page; 4] = [Page::Attributes, Page::Effects, Page::Abilities, Page::Tags];
+pub const ALL: [Page; 5] = [
+    Page::Attributes,
+    Page::Effects,
+    Page::Abilities,
+    Page::Tags,
+    Page::Scopes,
+];
 
 pub fn number(value: f64) -> String {
     let rounded = (value * 100.0).round() / 100.0;
@@ -59,6 +72,7 @@ impl Page {
             Self::Effects => "effects",
             Self::Abilities => "abilities",
             Self::Tags => "tags",
+            Self::Scopes => "scopes",
         }
     }
 
@@ -68,6 +82,7 @@ impl Page {
             Self::Effects => "Active effects",
             Self::Abilities => "Abilities",
             Self::Tags => "Tags",
+            Self::Scopes => "Activation scopes",
         }
     }
 
@@ -88,13 +103,14 @@ impl Page {
         seen: &Observed,
         world: &World,
         library: Option<&Library>,
-        changes: &[Change],
+        watched: &Watched,
     ) -> Vec<Row> {
         match self {
-            Self::Attributes => attributes(seen, library, changes),
+            Self::Attributes => attributes(seen, library, watched.changes),
             Self::Effects => effects(seen, library),
-            Self::Abilities => abilities(seen),
+            Self::Abilities => abilities(seen, world),
             Self::Tags => tags(seen, world),
+            Self::Scopes => scopes(seen, world),
         }
     }
 }
@@ -154,7 +170,50 @@ fn effects(seen: &Observed, library: Option<&Library>) -> Vec<Row> {
     drawn
 }
 
-fn abilities(seen: &Observed) -> Vec<Row> {
+/// The words of the original's receipt statuses.
+fn answered(result: ActivationResult) -> &'static str {
+    let Err(error) = result else {
+        return "SUCCESS";
+    };
+    match error {
+        ActivationError::AlreadyActive => "ALREADY_ACTIVE",
+        ActivationError::OnCooldown => "ON_COOLDOWN",
+        ActivationError::BlockedTag => "BLOCKED_BY_TAGS",
+        ActivationError::MissingTag => "MISSING_REQUIRED_TAGS",
+        ActivationError::InsufficientResources => "INSUFFICIENT_RESOURCES",
+        ActivationError::InternalError => "ACTIVATION_FAILED",
+        ActivationError::PendingRemoval => "PENDING_REMOVAL",
+        ActivationError::BlockedByActiveAbility => "BLOCKED_BY_ACTIVE_ABILITY",
+        ActivationError::BlockedExternally => "BLOCKED_EXTERNALLY",
+        ActivationError::CapacityExceeded => "CAPACITY_EXCEEDED",
+        ActivationError::NotFound => "SPEC_NOT_FOUND",
+        ActivationError::MissingTarget => "MISSING_TARGET",
+    }
+}
+
+/// One row for each run that has not ended.
+fn scopes(seen: &Observed, world: &World) -> Vec<Row> {
+    let mut drawn = Vec::new();
+    for ability in &seen.abilities {
+        for scope in world.activation_scopes(ability.handle) {
+            let paid = if scope.committed {
+                "committed"
+            } else {
+                "not committed"
+            };
+            let cells = vec![
+                ability.definition.name.clone(),
+                ["run ", scope.activation.value().to_string().as_str()].concat(),
+                paid.to_owned(),
+                [scope.tasks.to_string().as_str(), " waiting"].concat(),
+            ];
+            drawn.push(row(cells, false));
+        }
+    }
+    drawn
+}
+
+fn abilities(seen: &Observed, world: &World) -> Vec<Row> {
     let mut drawn = Vec::with_capacity(seen.abilities.len());
     for ability in &seen.abilities {
         let state = if ability.is_running() {
@@ -181,13 +240,16 @@ fn abilities(seen: &Observed) -> Vec<Row> {
                 said.join(", ")
             }
         };
+        let last = world.last_activation(ability.handle);
+        let refused = last.is_some_and(|result| result.is_err());
         let cells = vec![
             ability.definition.name.clone(),
             number(ability.level),
             state,
             waiting,
+            last.map_or("-", answered).to_owned(),
         ];
-        drawn.push(row(cells, cooldown.active));
+        drawn.push(row(cells, cooldown.active || refused));
     }
     drawn
 }

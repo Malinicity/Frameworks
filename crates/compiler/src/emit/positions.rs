@@ -1,7 +1,18 @@
 //! Where in the generated text the sites are.
 
 use super::Generated;
-use crate::origin::{Origin, ReceiverRole, SiteId, Span};
+use crate::origin::{Continued, Origin, ReceiverRole, SiteId, Span};
+
+/// A wait and what continues it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Resumption<'g> {
+    /// The line that arms the wait, whose site is the wait's.
+    pub wait: Position<'g>,
+    /// The first line of its continuation.
+    pub resume: Position<'g>,
+    /// The last line of it.
+    pub end: Position<'g>,
+}
 
 /// One span as a line of a generated file.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -38,24 +49,41 @@ impl Generated {
     /// Every span of the map, in the order they were written, each with its
     /// line. Each file is read once however many spans it holds.
     pub fn positions(&self) -> Vec<Position<'_>> {
-        let starts: Vec<Vec<usize>> = self
-            .files
-            .iter()
-            .map(|file| line_starts(&file.text))
-            .collect();
-        let held = |span: &Span| {
-            let at = usize::try_from(span.file).ok()?;
-            let file = self.files.get(at)?;
-            Some(Position {
-                file: &file.path,
-                line: line_for(&file.text, starts.get(at)?, span)?,
-                site: span.site,
-                role: span.role,
-                stop: span.stop,
-                occurrence: span.occurrence,
+        let starts = self.starts();
+        let held = |span: &Span| self.position(&starts, span);
+        self.map.spans.iter().filter_map(held).collect()
+    }
+
+    /// The line that arms each wait with the first line of what continues it:
+    /// where a step over the wait ends.
+    pub fn continuations(&self) -> Vec<Resumption<'_>> {
+        let starts = self.starts();
+        let held = |held: &Continued| {
+            Some(Resumption {
+                wait: self.position(&starts, &held.wait)?,
+                resume: self.position(&starts, &held.resume)?,
+                end: self.position(&starts, &held.end)?,
             })
         };
-        self.map.spans.iter().filter_map(held).collect()
+        self.map.continued.iter().filter_map(held).collect()
+    }
+
+    fn starts(&self) -> Vec<Vec<usize>> {
+        let files = self.files.iter();
+        files.map(|file| line_starts(&file.text)).collect()
+    }
+
+    fn position(&self, starts: &[Vec<usize>], span: &Span) -> Option<Position<'_>> {
+        let at = usize::try_from(span.file).ok()?;
+        let file = self.files.get(at)?;
+        Some(Position {
+            file: &file.path,
+            line: line_for(&file.text, starts.get(at)?, span)?,
+            site: span.site,
+            role: span.role,
+            stop: span.stop,
+            occurrence: span.occurrence,
+        })
     }
 
     /// The origin of what rustc points at: byte `offset` of the generated

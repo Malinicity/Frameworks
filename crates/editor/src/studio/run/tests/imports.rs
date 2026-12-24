@@ -61,7 +61,6 @@ fn played_to(
             warrant: None,
         },
         None,
-        None,
     )?;
     Ok(answer(&handle, Command::Resume))
 }
@@ -120,7 +119,6 @@ fn a_project_that_cannot_be_imported_is_reported_and_its_game_does_not_start() -
             import: Some(project.clone()),
             warrant: None,
         },
-        None,
         None,
     )?;
     let event = answer(&handle, Command::Resume);
@@ -186,7 +184,6 @@ fn a_broken_picture_stops_every_run_until_it_is_repaired() -> Outcome {
         Arc::<Sites>::default(),
         None,
         Before::default(),
-        None,
         None,
     )?;
     answer(&handle, Command::Resume);

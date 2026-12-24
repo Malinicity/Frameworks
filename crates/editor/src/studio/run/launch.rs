@@ -2,7 +2,8 @@
 
 use super::report::Marks;
 use super::sites::Sites;
-use super::worker::{Before, Command, Handle};
+use super::traced::Traced;
+use super::worker::{Before, Command, Handle, Records};
 use super::{Msg, PREPARING, project, tail};
 use crate::graph::Lit;
 use crate::studio::build::{Destination, End, Library, Line, Timed};
@@ -63,6 +64,10 @@ impl Studio {
             .map(std::path::Path::to_path_buf)
             .ok_or("There is no state folder to run in")?;
         self.run.sites = Arc::new(Sites::new(&product.generated, &product.crate_dir));
+        self.run.generated = Some(Arc::clone(&product.generated));
+        // Hit counts and log lines are of one run.
+        self.run.rules = Arc::default();
+        self.run.logged.clear();
         // A release library keeps public symbols only: no line can be resolved.
         let debug = settings.profile == builder::Profile::Debug;
         let points = if debug {
@@ -127,18 +132,30 @@ impl Studio {
             && builder::import_due(game.dir(), &AtomicBool::new(false))
                 .map_err(|error| error.to_string())?;
         let import = unimported.then(|| game.dir().to_path_buf());
-        // A release build records nowhere it has been.
+        // A release build records nowhere it has been, no wait and no cost.
         let (heard, passed) = mpsc::channel(4);
-        let heard = debug.then_some(heard);
+        let (notice, noticed) = mpsc::channel(1);
         let (marks, changes) = std::sync::mpsc::channel();
         let given = debug.then(|| Marks::new(marks, points.clone()));
-        let changes = debug.then_some(changes);
+        let token = self.run.token + 1;
+        let traced = Traced::new(token, debug);
+        let records = debug.then(|| Records {
+            heard,
+            changes,
+            feed: Arc::clone(&traced.feed),
+            notice,
+            rules: Arc::clone(&self.run.rules),
+        });
         let before = Before { import, warrant };
-        let mut worker =
-            Handle::start(launch, points, sites, Some(library), before, heard, changes)
-                .map_err(|error| error.to_string())?;
+        let mut worker = Handle::start(launch, points, sites, Some(library), before, records)
+            .map_err(|error| error.to_string())?;
         worker.marks = given;
-        self.run.token += 1;
+        self.run.traced = traced;
+        let closed = product.source.unopened();
+        let keys = product.source.keys();
+        self.run.since.capture(&self.workspace, keys, closed);
+        self.run.token = token;
+        self.run.runs += 1;
         self.run.worker = Some(worker);
         self.run.built = Some(product.source.clone());
         self.run.stopped = None;
@@ -148,7 +165,8 @@ impl Studio {
         let lit = Task::run(passed, move |passage| {
             Message::Run(Msg::Passed(token, passage))
         });
-        let follow = Task::batch([self.follow_log()?, lit]);
+        let traced = Task::run(noticed, move |()| Message::Run(Msg::Traced(token)));
+        let follow = Task::batch([self.follow_log()?, lit, traced]);
         if preview.is_some() {
             self.status = "Showing what the class makes · see Output";
             let kept = match kept {

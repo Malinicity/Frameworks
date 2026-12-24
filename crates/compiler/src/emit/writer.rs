@@ -181,22 +181,6 @@ impl Writer {
         self.spans.last().map_or(0, |span| span.start as usize)
     }
 
-    /// Put `more` into what was written at `at`, moving the spans after it.
-    pub fn insert(&mut self, at: usize, more: &str) {
-        if !self.fits(more.len()) {
-            return;
-        }
-        self.text.insert_str(at, more);
-        let shift = crate::origin::number(more.len());
-        let at = crate::origin::number(at);
-        for span in self.spans.iter_mut().rev().take_while(|span| span.end > at) {
-            span.end += shift;
-            if span.start > at {
-                span.start += shift;
-            }
-        }
-    }
-
     pub fn close(&mut self, text: &str) {
         self.depth = self.depth.saturating_sub(1);
         self.line(text);

@@ -1,6 +1,8 @@
 //! Targets without a supported native debugger.
 
-use crate::{Breakpoint, Error, Frame, Launch, Local, ReceiverRole, Sink, Stop, Writings};
+use crate::{
+    Breakpoint, Error, Frame, Launch, Local, Operations, ReceiverRole, Sink, Stop, Writings,
+};
 use std::sync::atomic::AtomicU64;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
@@ -23,6 +25,30 @@ impl Session {
     pub fn take_points_from(&mut self, _changes: Receiver<Vec<Writings>>) {}
 
     pub fn follow(&mut self, _symbol: &str, _sink: Sink) {}
+
+    pub fn follow_values(&mut self, _table: &str, _arrivals: &str) {}
+
+    pub fn shown(&mut self) -> Option<crate::Shown> {
+        None
+    }
+
+    pub fn judge_with(&mut self, _judge: crate::Judge) {}
+
+    pub fn step_by(&mut self, _operations: Operations) {}
+
+    pub fn link_waits(&mut self, _table: &str, _links: Vec<crate::Continuation>) {}
+
+    pub fn follow_waits(&mut self, _symbol: &str, _sink: crate::WaitSink) {}
+
+    pub fn follow_profile(&mut self, _symbol: &str, _sink: crate::ProfileSink) {}
+
+    pub fn last_look_at(&mut self, _symbol: &str) -> Result<(), Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub fn use_depth(&self) -> Option<usize> {
+        None
+    }
 
     pub fn take_unresolved(&mut self) -> Vec<Breakpoint> {
         Vec::new()

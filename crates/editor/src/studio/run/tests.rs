@@ -12,8 +12,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+mod debugged;
 mod imports;
+mod recorded;
 mod states;
+mod with_engine;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -45,7 +48,6 @@ fn a_game_that_ends_is_reported_with_its_exit_code_and_the_session_closes() -> O
         Arc::<Sites>::default(),
         None,
         Before::default(),
-        None,
         None,
     )?;
     let event = answer(&handle, Command::Resume);
@@ -88,7 +90,6 @@ fn a_session_whose_grant_is_gone_starts_no_import_and_no_game() -> Outcome {
             None,
             before,
             None,
-            None,
         )?;
         let event = answer(&handle, Command::Resume);
         assert!(
@@ -107,7 +108,6 @@ fn a_program_that_cannot_start_is_reported_as_a_failure() -> Outcome {
         Arc::<Sites>::default(),
         None,
         Before::default(),
-        None,
         None,
     )?;
     let event = answer(&handle, Command::Resume);
@@ -268,7 +268,6 @@ fn a_game_that_goes_on_is_no_longer_reported_as_held() -> Outcome {
             None,
             Before::default(),
             None,
-            None,
         )?);
         studio.run.standing = Standing::Stopped;
         studio.status = held;
@@ -292,7 +291,6 @@ fn a_breakpoint_toggled_while_the_game_runs_is_sent_to_it() -> Outcome {
         Arc::<Sites>::default(),
         None,
         Before::default(),
-        None,
         None,
     )?;
     let (send, sent) = std::sync::mpsc::channel();

@@ -78,7 +78,7 @@ impl Fragment {
             let node = graph.node(*id).ok_or(GraphError::MissingNode)?;
             x = x.min(node.position().x());
             y = y.min(node.position().y());
-            nodes.push(node.template());
+            nodes.push(node.template().portable());
         }
         let internal = |link: &super::Link| {
             ids.binary_search(&link.from.node).is_ok() && ids.binary_search(&link.to.node).is_ok()

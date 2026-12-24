@@ -3,9 +3,9 @@
 //! game knows the node, and the input, that the number stands for.
 
 use crate::studio::Studio;
-use crate::studio::build::{Line, Target, target_of};
+use crate::studio::build::{Line, Target, node_place, target_of};
 use builder::Level;
-use compiler::Origin;
+use compiler::{Generated, Origin, Position};
 use std::collections::BTreeMap;
 
 const MARK: &str = "Frameworks fault ";
@@ -75,6 +75,20 @@ fn told(kind: &str) -> &'static str {
     }
 }
 
+/// Where in the generated source the code of `origin` begins. A pin has no
+/// text of its own: it is in that of its node. `None` when none was written.
+fn written(generated: &Generated, positions: &[Position<'_>], origin: &Origin) -> Option<String> {
+    let mut whole = origin.clone();
+    if let Origin::Node { pin, .. } = &mut whole {
+        *pin = None;
+    }
+    let held = positions.iter();
+    let held = held.filter(|at| generated.map.sites.get(at.site) == Some(&whole));
+    let first = held.min_by_key(|at| (at.file, at.line))?;
+    let line = first.line.to_string();
+    Some([" · generated ", first.file, ":", &line].concat())
+}
+
 impl Studio {
     /// The node whose message `line` is: a warning or an error of the author
     /// ends with the number of its place.
@@ -92,23 +106,20 @@ impl Studio {
         };
         let mut text = [" · ", open.name()].concat();
         let Origin::Node {
-            graph, node, pin, ..
+            graph,
+            node,
+            through,
+            pin,
+            ..
         } = origin
         else {
             return text;
         };
-        let authoring = open.authoring();
-        if let Some(name) = authoring.name(*graph) {
-            text.extend([" · ", name]);
+        // The uses it was reached through come first, as the author reads them.
+        for used in through {
+            node_place(&mut text, open.authoring(), (used.graph, used.node), None);
         }
-        let session = authoring.session(*graph);
-        if let Some(held) = session.and_then(|session| session.graph().node(*node)) {
-            text.extend([" · ", held.title()]);
-            let mut inputs = held.inputs().iter();
-            if let Some(input) = inputs.find(|held| Some(held.pin) == *pin) {
-                text.extend([", input ", input.label()]);
-            }
-        }
+        node_place(&mut text, open.authoring(), (*graph, *node), *pin);
         text
     }
 
@@ -123,6 +134,9 @@ impl Studio {
             }
             *count += 1;
         }
+        // Every line of the source is found once, and only when something faulted.
+        let source = self.run.generated.as_deref().filter(|_| !order.is_empty());
+        let source = source.map(|held| (held, held.positions()));
         let each = order.into_iter().map(|fault| {
             let origin = self.run.sites.origin(fault.site);
             let mut text = String::from(told(fault.kind));
@@ -130,6 +144,10 @@ impl Studio {
                 text = [fault.said, " · ", &text].concat();
             }
             text.extend(origin.map(|origin| self.named(origin)));
+            let held = source.as_ref().zip(origin);
+            text.extend(held.and_then(|((generated, positions), origin)| {
+                written(generated, positions, origin)
+            }));
             if let Some(count) = times.get(&fault).filter(|count| **count > 1) {
                 text.extend([" · ", &count.to_string(), " times"]);
             }
@@ -159,6 +177,93 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::{Fault, read, told};
+    use crate::studio::Studio;
+    use crate::studio::draft::{Draft, Made};
+    use crate::studio::run::sites::Sites;
+    use compiler::{Input, Origin, compile};
+    use std::path::Path;
+    use std::sync::Arc;
+    use visual::authoring::{PortDraft, Refactor};
+    use visual::graph::{DataType, Kind, Literal, Pin};
+    use visual::semantic::Scope;
+
+    #[test]
+    fn a_fault_says_the_node_the_input_and_the_generated_line() -> Made<()> {
+        let mut draft = Draft::new(9)?;
+        let (id, graph, entry) = draft.function("share")?;
+        let part = PortDraft {
+            id: None,
+            name: "part".into(),
+            default: Literal::Integer(0),
+        };
+        draft.commit(&Refactor::SetSignature {
+            id,
+            inputs: Vec::new(),
+            outputs: vec![part],
+        })?;
+        let held = draft.authoring.symbols().function(id);
+        let part = held.and_then(|held| held.outputs.first());
+        let part = Pin::Port(part.ok_or("no output")?.id);
+        let scope = Scope::Local(id);
+        let ty = DataType::Integer;
+        let made = draft.commit(&Refactor::CreateVariable { scope, ty })?;
+        let parts = made.symbol.ok_or("no variable")?;
+        let get = draft.place(graph, Kind::Get(parts))?;
+        let divide = draft.place(graph, Kind::DivideInteger)?;
+        let ret = draft.place(graph, Kind::Return(id))?;
+        draft.connect(graph, (get, Pin::Value), (divide, Pin::Right))?;
+        draft.connect(graph, (divide, Pin::Result), (ret, part))?;
+        draft.connect(graph, (entry, Pin::Next), (ret, Pin::Enter))?;
+        let generated = Arc::new(compile(&Input::capture(&draft.authoring, |_| None)?)?);
+        let mut sites = generated.map.sites.iter();
+        let divisor = sites.find(|(_, origin)| {
+            matches!(origin, Origin::Node { node, pin, .. }
+                if *node == divide && *pin == Some(Pin::Right))
+        });
+        let (site, _) = divisor.ok_or("the divisor has no place")?;
+        let mut files = generated.files.iter();
+        let file = files.find(|held| held.path == "src/functions.rs");
+        let mut lines = file.ok_or("no functions")?.text.lines();
+        let line = lines.position(|line| line.contains("support::divide("));
+        let line = (line.ok_or("no division")? + 1).to_string();
+
+        let mut studio = Studio::new().map_err(|error| error.message())?;
+        let data = draft.authoring.snapshot();
+        let data = data.map_err(|_| "it did not save")?;
+        studio
+            .workspace
+            .adopt(&data, String::from("sums"), None)
+            .map_err(|_| "it was not opened")?;
+        studio.run.sites = Arc::new(Sites::new(&generated, Path::new(r"C:\Work\crate")));
+        studio.run.generated = Some(Arc::clone(&generated));
+        let number = site.number().to_string();
+        let log = ["Frameworks fault DivideByZero at site ", &number].concat();
+        let said = studio.faults(&log);
+        let fault = said.get(1).ok_or("no fault was told")?;
+        let held = draft.authoring.session(graph).ok_or("no graph")?;
+        let title = held.graph().node(divide).ok_or("no node")?.title();
+        let inputs = held.graph().node(divide).ok_or("no node")?.inputs();
+        let input = inputs.iter().find(|spec| spec.pin == Pin::Right);
+        let input = input.ok_or("no divisor")?.label();
+        let node = divide.number().to_string();
+        let expected = [
+            " · sums · share · ",
+            title,
+            " (node ",
+            &node,
+            ") · input ",
+            input,
+            " · generated src/functions.rs:",
+            &line,
+        ]
+        .concat();
+        assert!(
+            fault.text.ends_with(&expected),
+            "{} · {expected}",
+            fault.text
+        );
+        Ok(())
+    }
 
     #[test]
     fn a_fault_is_read_out_of_what_the_engine_writes() {

@@ -35,7 +35,7 @@ pub fn never_imported(root: &Path) -> bool {
 
 /// The source files Godot 4.8 imports, each keeping a `.import` record beside it.
 /// `.blend` is left out: it imports only where Blender is set up.
-const SOURCES: [&str; 23] = [
+pub(crate) const SOURCES: [&str; 23] = [
     "png", "jpg", "jpeg", "webp", "svg", "bmp", "tga", "exr", "hdr", "wav", "ogg", "mp3", "ttf",
     "otf", "woff", "woff2", "fnt", "font", "glb", "gltf", "fbx", "dae", "obj",
 ];

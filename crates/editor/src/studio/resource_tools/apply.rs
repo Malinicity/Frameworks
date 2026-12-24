@@ -24,7 +24,7 @@ fn primaries(proposal: &Proposal) -> Vec<(String, String)> {
         .collect()
 }
 
-fn batch_of(proposal: &Proposal) -> Batch {
+pub(super) fn batch_of(proposal: &Proposal) -> Batch {
     Batch {
         files: proposal.files.clone(),
         moves: proposal.moves.clone(),
@@ -68,7 +68,7 @@ pub(super) fn publish(
     (published, import(warrant, state, engine, project))
 }
 
-fn answered(operation: u64, answer: Result<Done, &'static str>) -> Message {
+pub(super) fn answered(operation: u64, answer: Result<Done, &'static str>) -> Message {
     let (published, imported) = match answer {
         Ok(done) => done,
         Err(why) => (Err(why.to_owned()), Ok(())),
@@ -274,12 +274,11 @@ impl Studio {
             }
         }
         let failed = published.is_err() || imported.is_err();
-        if !self.told_of(&project, &told, failed) {
-            return Task::none();
-        }
+        let shown = self.told_of(&project, &told, failed);
+        let composed = self.composed_after_write(operation, &project, &published);
         match self.resource_form() {
-            Some(form) => Self::read_scenes(form.open, project),
-            None => Task::none(),
+            Some(form) if shown => Task::batch([composed, Self::read_scenes(form.open, project)]),
+            _ => composed,
         }
     }
 

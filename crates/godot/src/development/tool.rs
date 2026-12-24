@@ -4,14 +4,17 @@
 //! question is in `request.json` and the answer goes to `response.json`, both in the temporary
 //! project, with a token that must come back as it went.
 
+mod compose;
 mod depends;
 mod owners;
+mod refs;
 mod sets;
 
 use self::sets::{Set, apply, planned};
 use super::dict::{plain_list, text};
 use godot::classes::ResourceLoader;
 use godot::classes::file_access::ModeFlags;
+use godot::classes::packed_scene::GenEditState;
 use godot::classes::resource_loader::CacheMode;
 use godot::classes::{ClassDb, FileAccess, Json, Node, PackedScene, Resource};
 use godot::global::var_to_str;
@@ -30,6 +33,8 @@ struct Asked {
     scene: Option<(String, Vec<(String, String)>)>,
     /// The binary models whose dependencies are wanted when files are to move.
     containers: VarArray,
+    /// A scene to compose, and the edits in the order to make them: no function is run then.
+    composed: Option<(String, VarArray)>,
 }
 
 fn read() -> Result<(String, Asked), String> {
@@ -70,6 +75,12 @@ fn read() -> Result<(String, Asked), String> {
         function: text(&dictionary, "function"),
         scene,
         containers: plain_list(&dictionary, "containers"),
+        composed: dictionary.get("edits").map(|_| {
+            (
+                text(&dictionary, "composed"),
+                plain_list(&dictionary, "edits"),
+            )
+        }),
     };
     Ok((text(&dictionary, "token"), asked))
 }
@@ -91,11 +102,18 @@ fn load(path: &str) -> Result<Gd<Resource>, String> {
 }
 
 fn instance(path: &str) -> Result<Gd<Node>, String> {
+    instance_as(path, GenEditState::DISABLED)
+}
+
+/// The scene at `path` made into nodes, keeping as much of where they come from as `state` says.
+fn instance_as(path: &str, state: GenEditState) -> Result<Gd<Node>, String> {
     let scene = load(path)?
         .try_cast::<PackedScene>()
         .map_err(|_| ["tool: ", path, " is not a scene"].concat())?;
     scene
-        .instantiate()
+        .instantiate_ex()
+        .edit_state(state)
+        .done()
         .ok_or_else(|| ["tool: ", path, " cannot be made"].concat())
 }
 
@@ -187,7 +205,7 @@ fn execute(asked: &Asked) -> Result<VarDictionary, (String, i64)> {
             let owners = owners::resolve(&plan.sets, root.as_ref(), &scene);
             let owners = owners.map_err(|why| (why, -1))?;
             apply(&plan.sets).map_err(|why| (why, -1))?;
-            owners::save(&owners).map_err(|why| (why, -1))?;
+            owners::save(&owners, GenEditState::DISABLED).map_err(|why| (why, -1))?;
             Ok((plan, owners.into_keys().collect::<Vec<_>>()))
         })
     } else {
@@ -222,24 +240,47 @@ fn execute(asked: &Asked) -> Result<VarDictionary, (String, i64)> {
     Ok(answer)
 }
 
+fn done(mut answer: VarDictionary) -> VarDictionary {
+    answer.set("status", &"ok".to_variant());
+    answer.set("why", &"".to_variant());
+    answer.set("site", &(-1_i64).to_variant());
+    answer
+}
+
+fn failed(why: &str, site: i64) -> VarDictionary {
+    let mut answer = VarDictionary::new();
+    answer.set("status", &"failed".to_variant());
+    answer.set("why", &why.to_variant());
+    answer.set("site", &site.to_variant());
+    answer
+}
+
+fn composed(scene: &str, edits: &VarArray) -> VarDictionary {
+    match compose::run(scene, edits) {
+        Ok(answer) => done(answer),
+        Err(compose::Stop::Failed(why)) => failed(&why, -1),
+        Err(compose::Stop::Refused(refused)) => {
+            let mut answer = VarDictionary::new();
+            answer.set("status", &"refused".to_variant());
+            answer.set("code", &refused.code.to_variant());
+            for (name, value) in &refused.fields {
+                answer.set(*name, &value.to_variant());
+            }
+            answer
+        }
+    }
+}
+
 /// Read the question, run the tool and write the answer. The process ends well when the answer
 /// is written, whatever it says.
 pub(super) fn run() -> Result<String, String> {
     let (token, asked) = read()?;
-    let mut answer = match execute(&asked) {
-        Ok(mut done) => {
-            done.set("status", &"ok".to_variant());
-            done.set("why", &"".to_variant());
-            done.set("site", &(-1_i64).to_variant());
-            done
-        }
-        Err((why, site)) => {
-            let mut failed = VarDictionary::new();
-            failed.set("status", &"failed".to_variant());
-            failed.set("why", &why.to_variant());
-            failed.set("site", &site.to_variant());
-            failed
-        }
+    let mut answer = match &asked.composed {
+        Some((scene, edits)) => composed(scene, edits),
+        None => match execute(&asked) {
+            Ok(answer) => done(answer),
+            Err((why, site)) => failed(&why, site),
+        },
     };
     answer.set("version", &VERSION.to_variant());
     answer.set("token", &token.to_variant());

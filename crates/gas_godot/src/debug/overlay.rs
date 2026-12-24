@@ -1,10 +1,11 @@
 //! A label that shows one page of one entity, kept fresh while it is visible.
 
-use super::{pages::Page, rows_of, run};
+use super::pages::{Page, Watched};
+use super::{rows_of, run};
 use crate::{AbilitySystemComponent, with_world};
 use gas_core::identity::EntityId;
 use gas_core::observe::{AttributeHistory, DEFAULT_LIMIT};
-use gas_core::world::ListenerId;
+use gas_core::world::{ListenerId, World};
 use godot::classes::{ILabel, Label};
 use godot::prelude::*;
 use std::rc::Rc;
@@ -17,13 +18,24 @@ struct Watch {
     listener: ListenerId,
 }
 
+impl Watch {
+    fn start(world: &mut World, entity: EntityId) -> Option<Self> {
+        let (history, listener) = AttributeHistory::watch(world, entity, DEFAULT_LIMIT)?;
+        Some(Self {
+            entity,
+            history,
+            listener,
+        })
+    }
+}
+
 #[derive(GodotClass)]
 #[class(base = Label)]
 pub struct GasOverlay {
     /// The owner name of the entity shown; the first one found when empty.
     #[export]
     entity: GString,
-    /// One of attributes, effects, abilities, tags.
+    /// One of attributes, effects, abilities, tags, scopes.
     #[export]
     page: GString,
     since: f64,
@@ -75,7 +87,8 @@ impl GasOverlay {
         let Some(held) = self.watch.take() else {
             return;
         };
-        if with_world(|world| world.unlisten(held.entity, held.listener)).is_err() {
+        let stopped = with_world(|world| world.unlisten(held.entity, held.listener));
+        if stopped.is_err() {
             crate::report::report(&["GAS_Core: the overlay could not stop watching."]);
         }
     }
@@ -99,22 +112,18 @@ impl GasOverlay {
         };
         if self.watch.as_ref().is_none_or(|held| held.entity != entity) {
             self.unwatch();
-            let started = with_world(|world| AttributeHistory::watch(world, entity, DEFAULT_LIMIT));
-            if let Ok(Some((history, listener))) = started {
-                self.watch = Some(Watch {
-                    entity,
-                    history,
-                    listener,
-                });
+            if let Ok(started) = with_world(|world| Watch::start(world, entity)) {
+                self.watch = started;
             }
         }
         let changes = match &self.watch {
             Some(held) => held.history.recent(0),
             None => Vec::new(),
         };
+        let watched = Watched { changes: &changes };
         let wanted = self.page.to_string();
         let page = Page::parse_or_first(&wanted);
-        let rows = rows_of(&component, page, &changes);
+        let rows = rows_of(&component, page, &watched);
         let mut lines = vec![page.title().to_owned()];
         lines.extend(rows.iter().map(|row| {
             let mark = if row.notable { "! " } else { "  " };

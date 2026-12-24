@@ -2,7 +2,7 @@
 //! for the engine, from the record it keeps beside them.
 
 use super::files::{place, project_files};
-use super::scenes::{Asset, Held, SceneNode};
+use super::scenes::{Asset, Held, Origin, SceneNode};
 use super::text::{Text, unquoted};
 use crate::paths;
 use std::io;
@@ -25,6 +25,7 @@ fn asset(path: String, source: Vec<u8>) -> Option<Asset> {
             class: String::from("Node3D"),
             script: None,
         }),
+        origin: Origin::Here,
     });
     Some(Asset {
         path,

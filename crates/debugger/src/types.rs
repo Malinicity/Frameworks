@@ -1,5 +1,6 @@
 //! What a debugging session accepts and reports.
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
 use std::io;
@@ -55,7 +56,24 @@ pub struct Breakpoint {
     pub file: String,
     pub line: u32,
     pub role: ReceiverRole,
+    /// For a breakpoint on a use of a macro or collapsed graph, how many uses
+    /// that use is itself inside of: the stop is at it and not inside it.
+    pub use_depth: Option<usize>,
 }
+
+/// What of the authored program a generated line is code of.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Operation {
+    /// The uses of macros and collapsed graphs it was written through,
+    /// outermost first.
+    pub through: Vec<u32>,
+    /// The nodes written on the line. One number names one node on every line.
+    pub nodes: Vec<u32>,
+}
+
+/// The operation of each line that has one, by the file as the scope of a step
+/// names it and then by line.
+pub type Operations = BTreeMap<String, BTreeMap<u32, Operation>>;
 
 /// The instance a frame at a position of `role` runs for, when the position
 /// proves there is one and `read` finds it in the frame.
@@ -195,3 +213,9 @@ pub struct Passage {
 
 /// What takes the arrivals; it leaves them when it cannot take them yet.
 pub type Sink = Box<dyn FnMut(&mut Passage) + Send>;
+
+/// What a host says of a place that is reached: whether the game is held there.
+/// It is given the breakpoints that stand at it, reads the parameters and
+/// locals of the stopped frame by name and size in bytes, and runs nothing of
+/// the game.
+pub type Judge = Box<dyn FnMut(&Frame, &[&Writings], &dyn Fn(&str, u64) -> Local) -> bool + Send>;

@@ -291,3 +291,68 @@ fn a_tool_that_moves_a_file_and_also_reads_it_keeps_it() -> Outcome {
     assert!(refused.is_err_and(|why| why.contains("res://own.fwdoc refers to")));
     Ok(())
 }
+
+const KEPT_SCENE: &str = "[gd_scene format=3 uid=\"uid://bkeep1scene\"]\n\n[ext_resource type=\"Material\" uid=\"uid://bkeep1mat\" path=\"res://mat.tres\" id=\"1\"]\n[sub_resource type=\"StandardMaterial3D\" id=\"StandardMaterial3D_s\"]\nrender_priority = 1\n\n[node name=\"Top\" type=\"Node3D\"]\n\n[node name=\"Shared\" type=\"MeshInstance3D\" parent=\".\"]\nmaterial_override = ExtResource(\"1\")\n\n[node name=\"Own\" type=\"MeshInstance3D\" parent=\".\"]\nmaterial_override = SubResource(\"StandardMaterial3D_s\")\n";
+const KEPT_MATERIAL: &str = "[gd_resource type=\"StandardMaterial3D\" format=3 uid=\"uid://bkeep1mat\"]\n\n[ext_resource type=\"Material\" uid=\"uid://bkeep1base\" path=\"res://base.tres\" id=\"1\"]\n\n[resource]\nrender_priority = 1\nnext_pass = ExtResource(\"1\")\n";
+const KEPT_BASE: &str =
+    "[gd_resource type=\"StandardMaterial3D\" format=3 uid=\"uid://bkeep1base\"]\n\n[resource]\n";
+
+#[test]
+fn what_a_tool_saves_keeps_every_unique_id() -> Outcome {
+    let mut desk = tool_document(0x193)?;
+    let mesh = desk.taken("MeshInstance3D")?;
+    painting(&mut desk, mesh, "own", &[0])?;
+    let catalog = catalog::catalog()?;
+    let input = Input::tools([&desk.fixture.authoring]).ok_or("no tools")??;
+    let made = compile(&input.against(Some(&catalog)))?;
+    let project = repository().join("target/game-project-kept-ids");
+    launch::clear(&project)?;
+    fs::create_dir_all(&project)?;
+    let built = {
+        let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+        store_of(Profile::Debug)?.build(&made, Profile::Debug, &AtomicBool::new(false))?
+    };
+    let settings = "config_version=5\n\n[application]\n\nconfig/name=\"kept\"\n";
+    for (name, text) in [
+        ("project.godot", settings),
+        ("top.tscn", KEPT_SCENE),
+        ("mat.tres", KEPT_MATERIAL),
+        ("base.tres", KEPT_BASE),
+    ] {
+        fs::write(project.join(name), text)?;
+    }
+    let state = repository().join("target/game-project-kept-ids-state");
+    let engine = launch::godot()?;
+    let run = |node: &str| {
+        let chosen = [Chosen {
+            node: node.into(),
+            class: "MeshInstance3D".into(),
+        }];
+        let request = Request {
+            root: &state,
+            engine: Some(&engine),
+            project: &project,
+            generation: &built.generation,
+            class: "Paint",
+            function: "own",
+            scene: Some(("res://top.tscn", &chosen)),
+            loads: &made.loads,
+        };
+        preview(&request, &AtomicBool::new(false))
+    };
+    // The scene's own id and that of what it names; then the same of a resource it shares.
+    let mut lost = Vec::new();
+    for (node, path, kept) in [
+        ("Own", "top.tscn", ["bkeep1scene", "bkeep1mat"]),
+        ("Shared", "mat.tres", ["bkeep1mat", "bkeep1base"]),
+    ] {
+        let after = text_of(&run(node)?, path)?;
+        for uid in kept {
+            if !after.contains(&["uid=\"uid://", uid, "\""].concat()) {
+                lost.push([path, " lost ", uid, "\n", &after].concat());
+            }
+        }
+    }
+    assert!(lost.is_empty(), "{lost:#?}");
+    Ok(())
+}

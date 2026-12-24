@@ -80,6 +80,8 @@ pub enum Command {
     Inspector,
     ResetWorkspace,
     Dock(DockTab),
+    /// The debugger tab, on one of what it shows.
+    Debugger(run::DebugView),
     Minimap,
     Focus,
     Camera(CameraAction),
@@ -241,6 +243,7 @@ impl Command {
             Self::ResetWorkspace => Some(Message::ResetWorkspace),
             Self::Inspector => Some(Message::Inspector),
             Self::Dock(tab) => Some(Message::Dock(tab)),
+            Self::Debugger(view) => Some(Message::Run(run::Msg::View(view))),
             Self::Minimap => Some(Message::Minimap),
             Self::Focus => Some(Message::Focus),
             Self::Camera(action) => Some(Message::Camera(action)),

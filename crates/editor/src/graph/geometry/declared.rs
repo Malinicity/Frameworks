@@ -153,6 +153,7 @@ fn a_connection_to_a_missing_declaration_still_has_a_projection() -> Outcome {
         title: None,
         position: Position::new(0, i32::try_from(id).map_or(0, |row| row * 300)),
         properties: Properties::default(),
+        trigger: None,
         literal: None,
         given: visual::graph::Given::default(),
     };

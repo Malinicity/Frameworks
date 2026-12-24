@@ -1,13 +1,28 @@
-//! What a document holds as data: tables of rows and timelines of keys.
+//! What a document holds as data: tables of rows, timelines of keys,
+//! dialogues, state trees, queries, widget trees and animation state machines.
 //!
-//! Neither is taken from another document: what one of them gives crosses as
+//! None is taken from another document: what one of them gives crosses as
 //! the result of a function.
 
+mod animation;
 mod dialogue;
 mod query;
 mod sheet;
 mod timeline;
 mod tree;
+mod widget;
+
+pub use animation::{
+    Animation, AnimationCondition, AnimationEdit, AnimationError, AnimationFault,
+    AnimationParameter, AnimationState, AnimationTransition, MAX_ANIMATION_PARAMETERS,
+    MAX_ANIMATION_STATES, MAX_ANIMATION_TRANSITIONS, MAX_CROSSFADE, MAX_PLAYER_PATH,
+    TransitionDraft,
+};
+pub use widget::{
+    Edges, Extent, Focus, MAX_WIDGET_DEPTH, MAX_WIDGET_NODES, SizeFlags, Sizing, TextureFile,
+    ValueRange, Widget, WidgetClass, WidgetEdit, WidgetError, WidgetFault, WidgetNode,
+    WidgetProperty, WidgetSide, WidgetSignal,
+};
 
 pub use dialogue::{
     ACTS, Act, Answer, Beat, CHECKS, Check, Dialogue, Field, MAX_ASKED, MAX_BEATS, MAX_LINE,
@@ -49,7 +64,13 @@ pub enum Held {
     Dialogue(Dialogue),
     StateTree(StateTree),
     Query(Query),
+    Widget(Widget),
+    Animation(Animation),
 }
+
+/// Which part of one content something is, for as long as it is in it.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+pub struct PartId(pub u32);
 
 /// Rows of one structure, each found by its name.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -114,6 +135,8 @@ pub enum ContentError {
     QueryTest,
     QueryPick,
     QueryId,
+    Widget(WidgetError),
+    Animation(AnimationError),
 }
 
 impl ContentError {
@@ -174,6 +197,8 @@ impl ContentError {
             Self::QueryId => {
                 "The tests of the query cannot be told apart: identities ran out or repeat."
             }
+            Self::Widget(error) => error.message(),
+            Self::Animation(error) => error.message(),
         }
     }
 }
@@ -212,35 +237,49 @@ impl Content {
     pub const fn table(&self) -> Option<&Table> {
         match &self.what {
             Held::Table(table) => Some(table),
-            Held::Timeline(_) | Held::Dialogue(_) | Held::StateTree(_) | Held::Query(_) => None,
+            _ => None,
         }
     }
 
     pub const fn dialogue(&self) -> Option<&Dialogue> {
         match &self.what {
             Held::Dialogue(dialogue) => Some(dialogue),
-            Held::Table(_) | Held::Timeline(_) | Held::StateTree(_) | Held::Query(_) => None,
+            _ => None,
         }
     }
 
     pub const fn state_tree(&self) -> Option<&StateTree> {
         match &self.what {
             Held::StateTree(tree) => Some(tree),
-            Held::Table(_) | Held::Timeline(_) | Held::Dialogue(_) | Held::Query(_) => None,
+            _ => None,
         }
     }
 
     pub const fn query(&self) -> Option<&Query> {
         match &self.what {
             Held::Query(query) => Some(query),
-            Held::Table(_) | Held::Timeline(_) | Held::Dialogue(_) | Held::StateTree(_) => None,
+            _ => None,
         }
     }
 
     pub const fn timeline(&self) -> Option<&Timeline> {
         match &self.what {
             Held::Timeline(timeline) => Some(timeline),
-            Held::Table(_) | Held::Dialogue(_) | Held::StateTree(_) | Held::Query(_) => None,
+            _ => None,
+        }
+    }
+
+    pub const fn widget(&self) -> Option<&Widget> {
+        match &self.what {
+            Held::Widget(widget) => Some(widget),
+            _ => None,
+        }
+    }
+
+    pub const fn animation(&self) -> Option<&Animation> {
+        match &self.what {
+            Held::Animation(animation) => Some(animation),
+            _ => None,
         }
     }
 
@@ -249,16 +288,26 @@ impl Content {
         match &self.what {
             Held::Table(table) => Some(table.of),
             Held::Timeline(timeline) => Some(timeline.owner),
-            Held::Dialogue(_) | Held::StateTree(_) | Held::Query(_) => None,
+            Held::Dialogue(_)
+            | Held::StateTree(_)
+            | Held::Query(_)
+            | Held::Widget(_)
+            | Held::Animation(_) => None,
         }
     }
 
-    /// Whether it names this declaration: its structure or class, or a dialogue
-    /// it calls or runs.
+    /// Whether it names this declaration: its structure or class, a dialogue
+    /// it calls or runs, or a function a control calls.
     pub fn mentions(&self, symbol: SymbolId) -> bool {
         self.refers() == Some(symbol)
             || self.dialogue().is_some_and(|held| held.calls(symbol))
             || self.state_tree().is_some_and(|held| held.names(symbol))
+            || self
+                .widget()
+                .is_some_and(|held| held.functions().any(|used| used == symbol))
+            || self
+                .animation()
+                .is_some_and(|held| held.class == Some(symbol))
     }
 
     /// The class it belongs to.
@@ -274,7 +323,7 @@ impl Content {
     pub fn values_mut(&mut self) -> impl Iterator<Item = &mut Literal> {
         let rows = match &mut self.what {
             Held::Table(table) => table.rows.as_mut_slice(),
-            Held::Timeline(_) | Held::Dialogue(_) | Held::StateTree(_) | Held::Query(_) => &mut [],
+            _ => &mut [],
         };
         rows.iter_mut().map(|row| &mut row.value)
     }
@@ -303,6 +352,8 @@ impl Content {
             Held::Timeline(timeline) => timeline.owner = symbol(timeline.owner),
             Held::Dialogue(dialogue) => dialogue.renamed(symbol),
             Held::StateTree(tree) => tree.renamed(symbol),
+            Held::Widget(widget) => widget.renamed(symbol),
+            Held::Animation(animation) => animation.class = animation.class.map(symbol),
             Held::Query(_) => {}
         }
         for value in self.values_mut() {
@@ -317,6 +368,8 @@ impl Content {
             Held::Dialogue(dialogue) => dialogue.admit(),
             Held::StateTree(tree) => tree.admit(),
             Held::Query(query) => query.admit(),
+            Held::Widget(widget) => widget.admit().map_err(ContentError::Widget),
+            Held::Animation(animation) => animation.admit().map_err(ContentError::Animation),
         }
     }
 }

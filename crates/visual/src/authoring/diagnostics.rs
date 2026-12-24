@@ -16,6 +16,7 @@ mod code;
 mod cycles;
 mod declarations;
 mod flow;
+mod screens;
 
 use calls::Calls;
 pub use code::{Code, Severity};
@@ -96,6 +97,7 @@ impl Authoring {
             self.check_flow(graph, session.graph(), &mut found);
         }
         self.check_declarations(&open, &mut found);
+        self.check_screens(&mut found);
         found
     }
 

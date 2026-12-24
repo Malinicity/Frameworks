@@ -3,6 +3,7 @@
 use super::frame::{LARGE, Needs, Prepared};
 use super::imports::Need;
 use super::names::Names;
+use super::shown::Planned;
 use super::stmt::{Cx, statement};
 use super::stores::Plan;
 use super::ty;
@@ -12,7 +13,6 @@ use crate::ir::{Atom, Awaited, Function, LocalId, Program, Qual, Rvalue, Stmt, T
 use crate::origin::{ReceiverRole, SiteId};
 use crate::refusal::Refusal;
 use crate::structure::{Tree, tree};
-use std::cell::Cell;
 
 fn returns(names: &Names<'_>, results: &[Ty]) -> String {
     match results {
@@ -74,7 +74,7 @@ pub(super) fn function(
     w: &mut Writer,
     program: &Program,
     names: &Names<'_>,
-    function: &Function,
+    (number, function): (usize, &Function),
     prepared: Prepared,
     needs: &Needs,
 ) -> Result<(), Refusal> {
@@ -91,7 +91,6 @@ pub(super) fn function(
         folded,
         texts,
         needs,
-        own: Cell::new(false),
     };
     let own = function.owner.map(|class| {
         let held = ["own: &godot::obj::Gd<", &names.own_path(class), ">"];
@@ -131,12 +130,16 @@ pub(super) fn function(
     });
     let place = w.open_at(function.site, &head);
     w.enter_body(receiver_role(&cx));
-    // What works on the instance takes it as `own`.
+    // What works on the instance takes it as `own`; in a Release build what
+    // tells the debugger of it is all that may.
     if function.owner.is_some()
         && let Some(first) = function.params.first()
     {
-        w.line(&["let _ = &", &cx.local(*first), ";"].concat());
+        w.line(&["let _ = (&", &cx.local(*first), ", &own);"].concat());
     }
+    timed(w, &cx, number);
+    let shown = super::shown::plan(&cx, &plan);
+    shown.begin(w, &cx);
     if !leaf(function) {
         let site = function.site.number().to_string();
         w.require(Need::Support);
@@ -164,16 +167,10 @@ pub(super) fn function(
         w.line(&line);
     }
     let body = tree(function).map_err(found_at)?;
-    emit_tree(w, &cx, &plan, &body)?;
-    if function.owner.is_some()
-        && !cx.own.get()
-        && let Some(name) = head.find("own: ")
-    {
-        w.insert(place + name, "_");
-    }
+    emit_tree(w, &cx, (&plan, &shown), &body)?;
     w.leave_body();
     w.close("}");
-    super::shown::record(w, &cx, &plan, place);
+    super::shown::record(w, &cx, &plan, shown, place);
     w.line("");
     Ok(())
 }
@@ -192,18 +189,46 @@ fn receiver_role(cx: &Cx<'_>) -> ReceiverRole {
     }
 }
 
-/// Tell that execution arrived at the node of `site`, for the instance the
-/// body runs for.
-fn arrived(w: &mut Writer, cx: &Cx<'_>, site: SiteId) {
-    let instance = match cx.function.owner {
-        Some(_) => {
-            cx.own.set(true);
-            "own.instance_id_unchecked().to_i64()"
-        }
+/// The instance the body runs for, as the debugger is told it.
+fn instance(cx: &Cx<'_>) -> &'static str {
+    match cx.function.owner {
+        Some(_) => "own.instance_id_unchecked().to_i64()",
         None => "0",
-    };
+    }
+}
+
+/// Tell that execution arrived at the node of `site`. A Release build does
+/// not compile it.
+fn arrived(w: &mut Writer, cx: &Cx<'_>, site: SiteId) {
     let site = site.number().to_string();
-    w.before_next(&["crate::support::passed(", &site, ", ", instance, ");"].concat());
+    let told = [
+        "#[cfg(debug_assertions)] crate::trace::passed(",
+        &site,
+        ", ",
+        instance(cx),
+        ");",
+    ];
+    w.before_next(&told.concat());
+}
+
+/// Time the activation of the function, which is the one numbered `number`,
+/// from here to its end. A Release build does not compile it.
+fn timed(w: &mut Writer, cx: &Cx<'_>, number: usize) {
+    let function = cx.function;
+    let first = function.block(function.entry);
+    let first = first.map_or(function.site, |block| block.site);
+    let told = [
+        "#[cfg(debug_assertions)] let _timed = crate::trace::enter(",
+        &number.to_string(),
+        ", ",
+        &function.site.number().to_string(),
+        ", ",
+        &first.number().to_string(),
+        ", ",
+        instance(cx),
+        ");",
+    ];
+    w.before_next(&told.concat());
 }
 
 fn label(number: u32) -> String {
@@ -231,7 +256,13 @@ fn forgotten(cx: &Cx<'_>, class: Qual, awaited: &Awaited, site: SiteId) -> Strin
     out
 }
 
-fn emit_tree(w: &mut Writer, cx: &Cx<'_>, plan: &Plan, node: &Tree) -> Result<(), Refusal> {
+fn emit_tree(
+    w: &mut Writer,
+    cx: &Cx<'_>,
+    held: (&Plan, &Planned),
+    node: &Tree,
+) -> Result<(), Refusal> {
+    let (plan, shown) = held;
     match node {
         Tree::Run(block) => {
             let found = cx.function.block(*block);
@@ -247,18 +278,26 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, plan: &Plan, node: &Tree) -> Result<()
                 };
                 if let Some(push) = plan.pushes.get(&(*block, index)) {
                     super::fuse::write(w, cx, stmt, push, after_of(index + 1))?;
+                    shown.stored(w, push.list);
                     index += 2;
                     continue;
                 }
                 if !plan.skip.contains(&(*block, index)) {
-                    statement(w, cx, stmt, after_of(index))?;
+                    let live = after_of(index);
+                    statement(w, cx, stmt, live)?;
+                    // A local nothing reads again was not assigned.
+                    for local in crate::live::defs_of(stmt) {
+                        if live.contains(&local) {
+                            shown.stored(w, local);
+                        }
+                    }
                 }
                 index += 1;
             }
         }
         Tree::Seq(items) => {
             for item in items {
-                emit_tree(w, cx, plan, item)?;
+                emit_tree(w, cx, held, item)?;
             }
         }
         Tree::If {
@@ -269,10 +308,10 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, plan: &Plan, node: &Tree) -> Result<()
         } => {
             let test = cx.read(&[*condition], 0, &crate::live::Set::new());
             w.open_at(*site, &["if ", &test, " {"].concat());
-            emit_tree(w, cx, plan, then)?;
+            emit_tree(w, cx, held, then)?;
             w.close("} else {");
             w.open("");
-            emit_tree(w, cx, plan, otherwise)?;
+            emit_tree(w, cx, held, otherwise)?;
             w.close("}");
         }
         Tree::Match { site, value, arms } => {
@@ -282,19 +321,19 @@ fn emit_tree(w: &mut Writer, cx: &Cx<'_>, plan: &Plan, node: &Tree) -> Result<()
                 let name = cx.names.enumeration_path(*of);
                 let pattern = [&name, "::", &cx.names.case(*of, *case)];
                 w.open(&[&pattern.concat(), " => {"].concat());
-                emit_tree(w, cx, plan, arm)?;
+                emit_tree(w, cx, held, arm)?;
                 w.close("}");
             }
             w.close("}");
         }
         Tree::Labelled { label: id, body } => {
             w.open(&[&label(*id), ": {"].concat());
-            emit_tree(w, cx, plan, body)?;
+            emit_tree(w, cx, held, body)?;
             w.close("}");
         }
         Tree::Loop { label: id, body } => {
             w.open(&[&label(*id), ": loop {"].concat());
-            emit_tree(w, cx, plan, body)?;
+            emit_tree(w, cx, held, body)?;
             w.close("}");
         }
         Tree::Break(id) => w.line(&["break ", &label(*id), ";"].concat()),

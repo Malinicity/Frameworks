@@ -1,9 +1,11 @@
 #![forbid(unsafe_code)]
 
 mod access;
+mod api;
 mod graph;
 mod headless;
 mod icons;
+mod mcp;
 mod storage;
 mod studio;
 mod theme;
@@ -29,6 +31,10 @@ enum Launch {
     Project(PathBuf),
     /// Work without a window.
     Command(Vec<OsString>),
+    /// The machine interface, with what follows its name.
+    Api(Vec<OsString>),
+    /// The same interface as a protocol server, with what follows its name.
+    Mcp(Vec<OsString>),
 }
 
 fn route(args: Vec<OsString>) -> Launch {
@@ -42,12 +48,18 @@ fn route(args: Vec<OsString>) -> Launch {
     {
         return Launch::Project(PathBuf::from(only));
     }
-    Launch::Command(args)
+    match args.split_first() {
+        Some((first, rest)) if first == "api" => Launch::Api(rest.to_vec()),
+        Some((first, rest)) if first == "mcp" => Launch::Mcp(rest.to_vec()),
+        _ => Launch::Command(args),
+    }
 }
 
 fn main() -> ExitCode {
     let shown = match route(std::env::args_os().skip(1).collect()) {
         Launch::Command(words) => return headless::run(words),
+        Launch::Api(words) => return api::run(words),
+        Launch::Mcp(words) => return mcp::run(words),
         Launch::Hub => window(studio::App::new),
         Launch::Project(path) => window(move || studio::App::start(Some(path.clone()))),
     };
@@ -98,6 +110,10 @@ mod tests {
         ] {
             assert_eq!(route(words(args)), Launch::Command(words(args)));
         }
+        let api = words(&["api", "--project", "a"]);
+        assert_eq!(route(api), Launch::Api(words(&["--project", "a"])));
+        let mcp = words(&["mcp", "--project", "a"]);
+        assert_eq!(route(mcp), Launch::Mcp(words(&["--project", "a"])));
     }
 
     /// The shell hands a quoted path over as one argument, and it stays whole.

@@ -129,7 +129,8 @@ fn scenes(form: &Form) -> Element<'_, Message> {
     list.into()
 }
 
-fn proposed(proposal: &Proposal) -> Column<'_, Message> {
+/// What a proposal would change, row by row.
+pub(in crate::studio) fn proposed(proposal: &Proposal) -> Column<'_, Message> {
     let colors = theme::colors();
     let mut shown = column![text(&proposal.title).size(13).color(colors.accent)].spacing(2);
     for held in &proposal.sets {

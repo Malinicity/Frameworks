@@ -12,9 +12,10 @@ use crate::studio::reference::{self, Reading, Shared};
 use builder::StoreError;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
+use visual::authoring::Refactor;
 use visual::catalog::{Catalog, Form};
 use visual::graph::{Edit, Endpoint, Kind, Pin};
-use visual::semantic::Receiver;
+use visual::semantic::{PartId, Receiver, TextureFile, WidgetClass, WidgetEdit, WidgetProperty};
 
 /// The whole admission with a real library: built and loaded by the engine,
 /// activated, installed, and only then launched.
@@ -151,6 +152,10 @@ fn a_preview_runs_in_a_project_of_its_own_and_leaves_nothing() -> Outcome {
     studio.build.store = Some(state.join("build"));
     studio.choose_project(Some(own.clone()));
     studio.allow_project()?;
+    // What the class shows of the project goes with the preview.
+    let gradient = "[gd_resource type=\"GradientTexture1D\" format=3]\n\n[resource]\n";
+    std::fs::write(own.join("face.tres"), gradient).map_err(|_| "no texture")?;
+    textured(&mut studio, &["res://face.tres", "res://gone.png"])?;
 
     studio.run.preview_waiting("Nothing");
     let work = studio.admit(true).ok_or("no request was taken")?;
@@ -174,6 +179,14 @@ fn a_preview_runs_in_a_project_of_its_own_and_leaves_nothing() -> Outcome {
         .ok_or("the preview is not in the state folder")?;
     assert_ne!(folder, own);
     assert!(folder.join("preview.tscn").is_file());
+    assert!(folder.join("face.tres").is_file(), "no texture");
+    let lines = studio.build.lines.iter();
+    let said: Vec<_> = lines
+        .filter(|line| line.text.starts_with("Not in the preview"))
+        .map(|line| line.text.as_str())
+        .collect();
+    let missing = "Not in the preview: res://gone.png · the project has no such file";
+    assert_eq!(said, [missing]);
     let engine = std::env::var_os("GDRUST_GODOT_BIN").ok_or("GDRUST_GODOT_BIN is not set")?;
     let shown = std::process::Command::new(&engine)
         .args(["--headless", "--path"])
@@ -264,6 +277,33 @@ fn a_call_to_the_editor_is_refused_before_any_sync() -> Outcome {
             .any(|line| line.contains("only the Godot editor has")),
         "{said:?}"
     );
+    Ok(())
+}
+
+/// A widget in the document in front, with a `TextureRect` for each of `paths`.
+fn textured(studio: &mut crate::studio::Studio, paths: &[&str]) -> Outcome {
+    let id = studio.refactor(&Refactor::CreateWidget, "");
+    let id = id.ok_or("no widget")?;
+    for path in paths {
+        let add = WidgetEdit::Add {
+            parent: PartId(1),
+            at: None,
+            class: WidgetClass::TextureRect,
+        };
+        studio.refactor(&Refactor::EditWidget { id, edit: add }, "");
+        let symbols = studio.authoring().ok_or("no document")?.symbols();
+        let widget = symbols.content(id).and_then(|held| held.widget());
+        let node = widget.and_then(|held| held.nodes.last()).ok_or("none")?;
+        let texture = TextureFile {
+            uid: "".into(),
+            path: (*path).into(),
+        };
+        let set = WidgetEdit::Set {
+            node: node.id,
+            property: WidgetProperty::Texture(Some(texture)),
+        };
+        studio.refactor(&Refactor::EditWidget { id, edit: set }, "");
+    }
     Ok(())
 }
 

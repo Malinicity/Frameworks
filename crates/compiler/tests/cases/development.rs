@@ -47,7 +47,7 @@ fn three_prints(fixture: &mut Fixture) -> Made<(GraphId, Vec<NodeId>)> {
 fn a_development_node_is_left_to_the_debug_build() -> Outcome {
     let mut fixture = Fixture::new(3)?;
     let (graph, prints) = three_prints(&mut fixture)?;
-    assert!(!functions(&fixture)?.contains("debug_assertions"));
+    assert!(!functions(&fixture)?.contains("cfg!(debug_assertions)"));
     only_in_development(&mut fixture, graph, prints[1])?;
     let text = functions(&fixture)?;
     let found = |said: &str| text.find(said).ok_or(["missing: ", &text].concat());

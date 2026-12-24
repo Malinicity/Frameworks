@@ -1,0 +1,169 @@
+//! The panel of a state machine of animations: its states, transitions and
+//! parameters as an outline, and the fields of the chosen one. What is wrong
+//! is marked and said at the part it is about.
+
+use super::choices::muted;
+use crate::access::button;
+use crate::studio::contents::{
+    MachineChosen, MachineMsg, MachinePick, Msg, machine_issues, machine_state, machine_when,
+};
+use crate::studio::view::action;
+use crate::studio::{Message, Studio};
+use crate::theme;
+use iced::widget::{column, container, row, scrollable, space, text};
+use iced::{Element, Fill};
+use visual::semantic::{Animation, PartId, Symbols};
+
+mod fields;
+
+const OUTLINE: u32 = 300;
+
+const fn say(message: MachineMsg) -> Message {
+    Message::Content(Msg::Machine(message))
+}
+
+/// A line of the outline, marked when something is wrong with its part.
+fn line_of(broken: bool, parts: &[&str]) -> String {
+    let mark = if broken { "! " } else { "" };
+    [mark, &parts.concat()].concat()
+}
+
+fn entry<'a>(name: String, part: Option<PartId>, chosen: Option<PartId>) -> Element<'a, Message> {
+    let style = if part == chosen {
+        theme::selected
+    } else {
+        theme::flat
+    };
+    button(text(name).size(12))
+        .padding([4, 8])
+        .width(Fill)
+        .style(style)
+        .on_press(say(MachineMsg::Open(part)))
+        .into()
+}
+
+impl Studio {
+    pub(in crate::studio) fn machine_view(&self) -> Element<'_, Message> {
+        let held = self.content().and_then(|held| held.animation());
+        let symbols = self.workspace.document();
+        let symbols = symbols.map(|held| held.authoring().symbols());
+        let Some((machine, symbols)) = held.zip(symbols) else {
+            let hint = text("Choose a state machine to see its states.").size(12);
+            return container(hint).padding(14).into();
+        };
+        crate::access::reachable(|| self.machine_panel(symbols, machine))
+    }
+
+    fn machine_panel<'a>(
+        &'a self,
+        symbols: &'a Symbols,
+        machine: &'a Animation,
+    ) -> Element<'a, Message> {
+        let chosen = self.contents.animation.chosen(machine);
+        let body = row![
+            scrollable(self.machine_outline(symbols, machine, chosen.id()))
+                .height(Fill)
+                .width(OUTLINE),
+            scrollable(self.part_fields(symbols, machine, chosen))
+                .height(Fill)
+                .width(Fill),
+        ];
+        column![
+            self.machine_tools(machine, chosen),
+            self.refusal_line(),
+            body
+        ]
+        .into()
+    }
+
+    fn machine_tools<'a>(
+        &self,
+        machine: &Animation,
+        chosen: MachineChosen<'_>,
+    ) -> Element<'a, Message> {
+        let joins = (machine.states.len() > 1).then(|| say(MachineMsg::AddTransition));
+        let open = MachinePick::NewParameter;
+        let (delete, deletes) = match chosen {
+            MachineChosen::Machine => ("Delete", false),
+            MachineChosen::State(held) => ("Delete state", held.id != machine.entry),
+            MachineChosen::Transition(_) => ("Delete transition", true),
+            MachineChosen::Parameter(_) => ("Delete parameter", true),
+        };
+        row![
+            action("+  State", Some(say(MachineMsg::AddState))),
+            action("+  Transition", joins),
+            action("+  Parameter…", Some(say(MachineMsg::Pick(open)))),
+            action(delete, deletes.then(|| say(MachineMsg::Delete))),
+            space::horizontal(),
+            muted("The game builds an AnimationTree of these; there is no preview here yet."),
+        ]
+        .spacing(6)
+        .padding([4, 10])
+        .align_y(iced::alignment::Vertical::Center)
+        .into()
+    }
+
+    fn machine_outline<'a>(
+        &self,
+        symbols: &Symbols,
+        machine: &Animation,
+        chosen: Option<PartId>,
+    ) -> Element<'a, Message> {
+        let issues = machine_issues(symbols, machine);
+        let broken = |part: Option<PartId>| issues.iter().any(|issue| issue.part == part);
+        let class = machine.class.and_then(|class| symbols.class(class));
+        let class = class.map_or("no class", |class| &*class.name);
+        let whole = line_of(broken(None), &["Machine  · ", class]);
+        let mut outline = column![entry(whole, None, chosen), muted("States")]
+            .spacing(2)
+            .padding([4, 10]);
+        for state in &machine.states {
+            let starts = if state.id == machine.entry {
+                "  · starts here"
+            } else {
+                ""
+            };
+            let name = line_of(broken(Some(state.id)), &[&state.name, starts]);
+            outline = outline.push(entry(name, Some(state.id), chosen));
+        }
+        outline = outline.push(muted("Transitions"));
+        for held in &machine.transitions {
+            let name = line_of(
+                broken(Some(held.id)),
+                &[
+                    machine_state(machine, held.from),
+                    " → ",
+                    machine_state(machine, held.to),
+                    "  · ",
+                    machine_when(machine, held.condition),
+                ],
+            );
+            outline = outline.push(entry(name, Some(held.id), chosen));
+        }
+        outline = outline.push(muted("Parameters"));
+        for held in &machine.parameters {
+            let starts = if held.start {
+                "  · starts true"
+            } else {
+                "  · starts false"
+            };
+            let name = line_of(broken(Some(held.id)), &[&held.name, starts]);
+            outline = outline.push(entry(name, Some(held.id), chosen));
+        }
+        outline.into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_of_a_part_with_something_wrong_is_marked() {
+        assert_eq!(
+            line_of(false, &["Idle", "  · starts here"]),
+            "Idle  · starts here"
+        );
+        assert_eq!(line_of(true, &["Run"]), "! Run");
+    }
+}

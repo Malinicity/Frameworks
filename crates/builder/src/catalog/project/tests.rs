@@ -35,6 +35,15 @@ fn another_engine_or_other_extensions_do_not_take_what_was_kept() -> Outcome {
 }
 
 #[test]
+fn what_was_kept_without_saying_its_native_code_is_not_taken() -> Outcome {
+    // The library of the game holds the classes of the cores and is not among the inputs.
+    let unsaid = [HEAD, PROJECT_READER, "engine", BINDING, READER, "7"].join(" ");
+    let held = entry(&unsaid, &catalog("4.8")?);
+    assert!(opened(&held, &identity("engine", 7)).is_none());
+    Ok(())
+}
+
+#[test]
 fn two_writers_leave_one_whole_answer_with_its_own_identity() -> Outcome {
     let root = folder("writers")?;
     let kept = root.join("kept");

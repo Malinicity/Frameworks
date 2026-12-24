@@ -15,6 +15,8 @@ pub enum Aid {
     Node,
     Environment,
     ClearBreakpoints,
+    /// Every node breakpoint on, or off without letting go of it.
+    SwitchBreakpoints(bool),
     /// The commands of the menus, found by name.
     Commands,
     Shortcuts,
@@ -146,23 +148,19 @@ impl Studio {
             Aid::About => {
                 self.status = "Frameworks · Rust / Iced 0.14.0 · Godot 4.8 target";
             }
-            Aid::ClearBreakpoints => {
-                self.status = match self.workspace.clear_breakpoints() {
-                    Ok(0) => "The open documents have no breakpoints",
-                    Ok(_) => "Breakpoints cleared in the open documents",
-                    Err(error) => error.message(),
-                };
-            }
+            Aid::ClearBreakpoints => self.remove_every_point(),
+            Aid::SwitchBreakpoints(on) => self.switch_every_point(on),
         }
         Task::none()
     }
 }
 
 impl super::workspace::Workspace {
-    /// Take the breakpoints out of every graph that is open, as one step of
-    /// history in each. How many graphs had one.
-    fn clear_breakpoints(&mut self) -> Result<usize, GraphError> {
-        let mut cleared = 0;
+    /// Turn the node breakpoints of every open graph on or off, or take them
+    /// out with `None`, as one step of history in each. How many graphs
+    /// changed.
+    pub(super) fn every_breakpoint(&mut self, on: Option<bool>) -> Result<usize, GraphError> {
+        let mut changed = 0;
         for (key, graph) in self.with_breakpoints() {
             let tab = self.tab(key, graph.number());
             let revision = self
@@ -170,10 +168,15 @@ impl super::workspace::Workspace {
                 .and_then(|held| held.authoring().session(graph))
                 .map(Session::revision)
                 .ok_or(GraphError::StaleRevision)?;
-            self.edit_in(tab)?.apply(revision, Edit::ClearBreakpoints)?;
-            cleared += 1;
+            let edit = on.map_or(Edit::ClearBreakpoints, Edit::SwitchBreakpoints);
+            match self.edit_in(tab)?.apply(revision, edit) {
+                Ok(_) => changed += 1,
+                // A graph already as asked.
+                Err(GraphError::NoChange) => {}
+                Err(error) => return Err(error),
+            }
         }
-        Ok(cleared)
+        Ok(changed)
     }
 
     fn with_breakpoints(&self) -> Vec<(u64, GraphId)> {

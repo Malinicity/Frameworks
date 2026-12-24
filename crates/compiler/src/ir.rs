@@ -12,7 +12,7 @@ mod contents;
 mod program;
 
 pub use constant::Const;
-pub use contents::{Moment, Table, Timeline};
+pub use contents::{Flag, Machine, Moment, Table, Timeline, Widget, WidgetCall};
 
 pub use program::{
     Case, Class, Enumeration, Field, Library, Member, Program, Saved, Shown, Signal, SignalId,

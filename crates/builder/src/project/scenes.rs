@@ -1,5 +1,7 @@
 //! The scenes and resources of a project: what each holds and of which class.
 
+mod named;
+
 use super::files::{place, project_files};
 use super::text::{Section, Text, called, unquoted};
 use crate::paths;
@@ -61,6 +63,18 @@ pub struct Held {
     pub script: Option<String>,
 }
 
+/// How a scene writes one of its nodes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Origin {
+    /// Whole, in this scene.
+    Here,
+    /// In this scene, as an instance of the scene at this `res://` path. On the root, that is
+    /// the scene it inherits.
+    Instance(String),
+    /// In a scene this one instances or inherits; this one at most changes it.
+    Within,
+}
+
 /// One node of a scene.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SceneNode {
@@ -68,6 +82,7 @@ pub struct SceneNode {
     pub path: String,
     /// Nothing where the file it comes from could not be read.
     pub held: Option<Held>,
+    pub origin: Origin,
 }
 
 /// A scene or resource of the project.
@@ -299,6 +314,11 @@ impl Scenes {
         let each = file.nodes.iter().map(|node| SceneNode {
             path: node.path.clone(),
             held: self.held(file, &node.path),
+            origin: match &node.of {
+                Of::Class(_) => Origin::Here,
+                Of::Scene(place) => Origin::Instance(place.clone()),
+                Of::Within => Origin::Within,
+            },
         });
         each.collect()
     }

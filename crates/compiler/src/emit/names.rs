@@ -203,6 +203,16 @@ impl<'p> Names<'p> {
         self.placed("TIMELINE_", id)
     }
 
+    /// What makes the `AnimationTree` of a class.
+    pub fn machine(&self, class: Qual) -> String {
+        self.placed("animation_", class)
+    }
+
+    /// What makes the tree of controls of a class.
+    pub fn widget(&self, class: Qual) -> String {
+        self.placed("widget_", class)
+    }
+
     /// Where the timeline of an object is.
     pub fn player(&self, id: Qual) -> String {
         self.placed("timeline_", id)

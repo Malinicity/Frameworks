@@ -1,0 +1,185 @@
+//! The panel of a widget: its controls as an outline, the picture Godot made of
+//! them, and the properties of the chosen one.
+
+use super::choices::{Offer, offers};
+use crate::access::button;
+use crate::studio::contents::{Msg, WidgetMsg, WidgetPick};
+use crate::studio::view::action;
+use crate::studio::{Message, Studio};
+use crate::theme;
+use iced::widget::{column, container, row, scrollable, space, text};
+use iced::{Element, Fill, FillPortion};
+use std::collections::BTreeSet;
+use visual::semantic::{PartId, Widget, WidgetClass, WidgetFault, WidgetNode};
+
+mod picture;
+mod preview;
+mod properties;
+
+const OUTLINE: u32 = 200;
+const INDENT: u32 = 16;
+
+const fn say(message: WidgetMsg) -> Message {
+    Message::Content(Msg::Widget(message))
+}
+
+/// The classes a new child can be of.
+fn classes() -> Vec<Offer> {
+    let offered = WidgetClass::ALL.into_iter();
+    let offered = offered.map(|class| Offer {
+        name: class.engine_class().to_string(),
+        chosen: false,
+        take: say(WidgetMsg::Add(class)),
+    });
+    offered.collect()
+}
+
+/// The controls `node` can be moved under: all but itself, what it holds, and
+/// the one it is under already.
+fn parents<'a>(widget: &'a Widget, node: &WidgetNode) -> Vec<&'a WidgetNode> {
+    if node.parent.is_none() {
+        return Vec::new();
+    }
+    let mut held = BTreeSet::from([node.id]);
+    for other in &widget.nodes {
+        if other.parent.is_some_and(|parent| held.contains(&parent)) {
+            held.insert(other.id);
+        }
+    }
+    let others = widget.nodes.iter();
+    let others = others.filter(|other| !held.contains(&other.id));
+    others
+        .filter(|other| Some(other.id) != node.parent)
+        .collect()
+}
+
+/// The name of a control in the outline, marked when it names what is gone.
+fn outline_name(node: &WidgetNode, broken: bool) -> String {
+    let mark = if broken { "! " } else { "" };
+    [mark, &node.name, "  · ", node.class.engine_class()].concat()
+}
+
+impl Studio {
+    pub(in crate::studio) fn widget_view(&self) -> Element<'_, Message> {
+        let held = self.content().and_then(|held| held.widget());
+        let chosen = held.and_then(|widget| {
+            let node = self.contents.widget.chosen(widget)?;
+            Some((widget, node))
+        });
+        let Some((widget, node)) = chosen else {
+            let hint = text("Choose a widget to see its controls.").size(12);
+            return container(hint).padding(14).into();
+        };
+        crate::access::reachable(|| self.widget_panel(widget, node))
+    }
+
+    fn widget_panel<'a>(
+        &'a self,
+        widget: &'a Widget,
+        node: &'a WidgetNode,
+    ) -> Element<'a, Message> {
+        let picking = self.contents.widget.picking;
+        let list: Option<Element<'_, Message>> = match picking {
+            Some(WidgetPick::Class) => Some(offers(classes())),
+            Some(WidgetPick::Parent) => {
+                let entries = parents(widget, node).into_iter();
+                let entries = entries.map(|parent| Offer {
+                    name: outline_name(parent, false),
+                    chosen: false,
+                    take: say(WidgetMsg::Reparent(parent.id)),
+                });
+                Some(offers(entries.collect()))
+            }
+            _ => None,
+        };
+        let body = row![
+            scrollable(self.widget_outline(widget, node.id))
+                .height(Fill)
+                .width(OUTLINE),
+            container(self.widget_preview(widget, node.id))
+                .height(Fill)
+                .width(FillPortion(3)),
+            scrollable(self.control_fields(widget, node))
+                .height(Fill)
+                .width(FillPortion(2)),
+        ];
+        column![
+            self.widget_tools(widget, node),
+            container(column(list)).padding([0, 10]),
+            self.refusal_line(),
+            body
+        ]
+        .into()
+    }
+
+    fn widget_tools<'a>(&self, widget: &Widget, node: &WidgetNode) -> Element<'a, Message> {
+        let below = node.parent;
+        let siblings = below.map(|parent| {
+            let held = widget.children(parent);
+            held.map(|held| held.id).collect::<Vec<PartId>>()
+        });
+        let first = siblings.as_ref().and_then(|held| held.first());
+        let last = siblings.as_ref().and_then(|held| held.last());
+        let when = |is: bool, message: WidgetMsg| is.then(|| say(message));
+        let up = when(
+            below.is_some() && first != Some(&node.id),
+            WidgetMsg::Shift(true),
+        );
+        let down = when(
+            below.is_some() && last != Some(&node.id),
+            WidgetMsg::Shift(false),
+        );
+        let movable = !parents(widget, node).is_empty();
+        row![
+            action(
+                "+  Child control…",
+                Some(say(WidgetMsg::Pick(WidgetPick::Class)))
+            ),
+            action("Duplicate", when(below.is_some(), WidgetMsg::Duplicate)),
+            action("Delete control", when(below.is_some(), WidgetMsg::Remove)),
+            action("Move up", up),
+            action("Move down", down),
+            action(
+                "Move under…",
+                when(movable, WidgetMsg::Pick(WidgetPick::Parent))
+            ),
+        ]
+        .spacing(6)
+        .padding([4, 10])
+        .align_y(iced::alignment::Vertical::Center)
+        .into()
+    }
+
+    fn widget_outline<'a>(&self, widget: &Widget, chosen: PartId) -> Element<'a, Message> {
+        let symbols = self.workspace.document();
+        let symbols = symbols.map(|held| held.authoring().symbols());
+        let faults = widget.faults(|id| symbols.is_some_and(|held| held.function(id).is_some()));
+        let broken: BTreeSet<PartId> = faults
+            .into_iter()
+            .map(|fault| match fault {
+                WidgetFault::Focus { node, .. } | WidgetFault::Handler { node, .. } => node,
+            })
+            .collect();
+        let mut outline = column![].spacing(2).padding([4, 10]);
+        for node in &widget.nodes {
+            let levels = u32::try_from(widget.depth(node.id).saturating_sub(1));
+            let indent = levels.map_or(0, |levels| levels * INDENT);
+            let style = if node.id == chosen {
+                theme::selected
+            } else {
+                theme::flat
+            };
+            let name = outline_name(node, broken.contains(&node.id));
+            let entry = button(text(name).size(12))
+                .padding([4, 8])
+                .width(Fill)
+                .style(style)
+                .on_press(say(WidgetMsg::Open(node.id)));
+            outline = outline.push(row![space::horizontal().width(indent), entry]);
+        }
+        outline.into()
+    }
+}
+
+#[cfg(test)]
+mod tests;

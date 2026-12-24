@@ -45,20 +45,30 @@ mod verify;
 mod written;
 
 pub use browse::browse;
+pub use cores::cores_digest;
 pub use dialogue::WRITTEN;
 pub use emit::{
-    BoundaryType, Contract, Declared, Export, Generated, Kept, Position, Relied, SOURCES, Seen,
-    Sort, SourceFile,
+    BoundaryType, Contract, Declared, Export, Generated, Kept, Position, Relied, Resumption,
+    SOURCES, Seen, Sort, SourceFile,
 };
 pub use fnv::Fnv;
 pub use identity::{CATALOG, SCHEMA, VERSION};
 pub use input::Input;
-pub use origin::{Map, Origin, Part, PartKind, ReceiverRole, Site, SiteId, Span, Use};
-pub use readable::{Label, Readable, Scalar, Value};
+pub use origin::{Continued, Map, Origin, Part, PartKind, ReceiverRole, Site, SiteId, Span, Use};
+pub use readable::{Instanced, Label, Readable, Scalar, Value};
 pub use written::content;
-/// The name, in the symbols of a Debug build of the game, of the table that
-/// records where execution has been.
-pub const PASSED_SYMBOL: &str = "frameworks_game::support::PASSED";
+/// The names, in the symbols of a Debug build of the game, of the tables that
+/// record where execution has been, what its waits did and what each node and
+/// function cost.
+pub const PASSED_SYMBOL: &str = "frameworks_game::trace::PASSED";
+pub const WAITS_SYMBOL: &str = "frameworks_game::trace::WAITED";
+pub const PROFILE_SYMBOL: &str = "frameworks_game::trace::PROFILE";
+/// The table of a Debug build where the values its frames cannot give are
+/// written, once a debugger says in its first word that it is there.
+pub const VALUES_SYMBOL: &str = "frameworks_game::shows::SHOWN";
+/// The function a Debug build calls as its library closes, the last time
+/// those tables can be read.
+pub const CLOSING_SYMBOL: &str = "frameworks_game::trace::closing";
 pub use refusal::{Reason, Refusal, Refusals, Warning};
 
 /// The stack the compilation works on. Lowering follows chains of nodes by

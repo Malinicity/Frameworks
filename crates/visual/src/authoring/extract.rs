@@ -316,9 +316,13 @@ fn body_data(
     let mut nodes: Vec<NodeRecord> = records
         .iter()
         .enumerate()
-        .map(|(id, record)| NodeRecord {
-            id,
-            ..(*record).clone()
+        .map(|(id, record)| {
+            let mut held = NodeRecord {
+                id,
+                ..(*record).clone()
+            };
+            held.renumber(&index);
+            held
         })
         .collect();
     let left = records.iter().map(|record| record.position.x()).min();
@@ -341,6 +345,7 @@ fn body_data(
             title: None,
             position,
             properties: Properties::default(),
+            trigger: None,
             literal: None,
             given: Given::default(),
         });

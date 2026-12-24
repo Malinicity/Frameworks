@@ -2,6 +2,7 @@
 //! interface shows them.
 
 use super::Place;
+use super::judge::Rule;
 use super::sites::Group;
 use crate::studio::Studio;
 use crate::studio::build::{Line, Target};
@@ -90,18 +91,20 @@ impl Studio {
     }
 
     /// Show what the engine said until the game `ended`, in place of what the
-    /// build said but for its warnings.
+    /// build said but for its warnings, after what the logpoints wrote.
     pub(super) fn said(&mut self, ended: &str) {
+        self.take_logged();
         let output = self.engine_lines(ended);
         self.run.live.clear();
         self.build
             .lines
             .retain(|line| matches!(line.level, Level::Warning));
+        self.build.lines.extend(self.run.logged.drain(..));
         self.build.lines.extend(output);
     }
 
     /// Whether the document marks a breakpoint on the node or state of
-    /// `target`.
+    /// `target` that is on.
     fn marked(&self, target: Target) -> bool {
         let (document, graph, node) = match target {
             Target::Node {
@@ -119,18 +122,27 @@ impl Studio {
             }
             Target::Declaration { .. }
             | Target::Beat { .. }
+            | Target::Machine { .. }
             | Target::Part { .. }
             | Target::Graph { .. } => {
                 return false;
             }
         };
-        self.workspace
-            .documents()
-            .iter()
-            .find(|held| held.id().number() == document)
-            .and_then(|held| held.authoring().session(graph))
-            .and_then(|session| session.graph().node(node))
-            .is_some_and(|held| held.properties().breakpoint)
+        let node = self.node_at(document, graph, node);
+        node.is_some_and(|held| held.properties().breakpoint && !held.trigger().off)
+    }
+
+    /// The node an open document holds there.
+    pub(in crate::studio) fn node_at(
+        &self,
+        document: u128,
+        graph: GraphId,
+        node: NodeId,
+    ) -> Option<&visual::graph::Node> {
+        let documents = self.workspace.documents().iter();
+        let mut held = documents.filter(|held| held.id().number() == document);
+        let session = held.next()?.authoring().session(graph)?;
+        session.graph().node(node)
     }
 
     /// Whether the tree `symbol` of `document` marks a breakpoint on the state
@@ -184,7 +196,10 @@ impl Studio {
                     continue;
                 };
                 let nodes = session.graph().nodes();
-                for held in nodes.filter(|node| node.properties().breakpoint) {
+                let on = |node: &&visual::graph::Node| {
+                    node.properties().breakpoint && !node.trigger().off
+                };
+                for held in nodes.filter(on) {
                     let at = (document, graph, held.id());
                     if !mapped.contains(&at) {
                         uncoded.push(at);
@@ -198,6 +213,7 @@ impl Studio {
     /// What follows every message, whatever it changed.
     pub(in crate::studio) fn settle(&mut self) -> iced::Task<crate::studio::Message> {
         self.arm_breakpoints();
+        self.run.follow_edits(&self.workspace);
         self.watch_drafts()
     }
 
@@ -252,10 +268,32 @@ impl Studio {
         }
     }
 
-    /// The breakpoints the documents hold, each as the lines of generated
-    /// source its node became.
+    /// The breakpoints the documents hold that are on, each as the lines of
+    /// generated source its node became. What each node's does when reached
+    /// is told to the judge of the run first.
     pub(super) fn breakpoints(&self) -> Vec<Group> {
-        let mut groups = self.run.sites.groups(|target| self.marked(target));
+        let nodes = self.run.sites.groups(|target| self.marked(target));
+        let mut groups = Vec::with_capacity(nodes.len());
+        let mut rules = Vec::with_capacity(nodes.len());
+        for (target, group) in nodes {
+            let Target::Node {
+                document,
+                graph,
+                node,
+            } = target
+            else {
+                continue;
+            };
+            let held = self.node_at(document, graph, node);
+            let trigger = held.map(|held| held.trigger().clone());
+            let trigger = trigger.into_iter();
+            rules.extend(trigger.map(|held| Rule::new(target, group.clone(), held)));
+            groups.push(group);
+        }
+        // A table nobody can take holds the game at every breakpoint.
+        if let Ok(mut held) = self.run.rules.lock() {
+            held.replace(rules);
+        }
         groups.extend(self.run.sites.state_groups(|entered| {
             let named = |state: &TreeState, _| state.name == entered.name;
             self.stops_at(entered.document, entered.symbol, named)

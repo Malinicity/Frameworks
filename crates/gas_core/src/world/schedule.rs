@@ -110,6 +110,7 @@ impl World {
         }
         held.schedule.advancing = true;
         let (epoch, rotation) = (held.epoch, held.schedule.rotation);
+        self.judge_restored(entity);
         self.advance_commands(entity, delta, frame);
         let list = self.all_effects(entity);
         let count = list.len();
@@ -273,6 +274,7 @@ impl World {
         }
         held.schedule.advancing = true;
         let epoch = held.epoch;
+        self.judge_restored(entity);
         for _ in 0..turns {
             if self.entity(entity).is_none_or(|held| held.epoch != epoch) {
                 break;

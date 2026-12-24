@@ -8,26 +8,28 @@ mod exports;
 mod interfaces;
 mod lines;
 mod natives;
+mod node;
 mod query;
 mod remote;
+mod screens;
 mod settings;
 mod state_tree;
 mod symbols;
 
 pub(in crate::document) use lines::{Line, Lines};
 
-use super::names::{KINDS, TARGETS, kind, pin, value};
-use super::values::{read_body, read_typed};
+use super::names::pin;
 use super::{
     CATALOG_VERSION, Dialect, DocumentData, DocumentId, FormatError, GraphId,
     IMPLIED_COUNTER_SCHEMA, MAX_BYTES, MAX_EDGES, MAX_GRAPHS, MAX_NODES, NamedGraph, Problem,
     SCHEMA_VERSION, connections, same_name, valid_graph_name,
 };
 use crate::graph::{
-    Counters, EdgeRecord, FrameRecord, FrameRect, Given, GraphData, ImportError, Kind, MAX_PORTS,
-    NodeRecord, Pin, Position, Properties,
+    Counters, EdgeRecord, FrameRecord, FrameRect, Given, GraphData, ImportError, Kind, NodeRecord,
+    Pin, Position, Properties,
 };
-use crate::semantic::{Keeper, MAX_UNKNOWN, Symbols};
+use crate::semantic::{Content, Keeper, MAX_UNKNOWN, Symbols};
+use node::node;
 use std::collections::BTreeMap;
 
 pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
@@ -37,6 +39,31 @@ pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
         .map_err(|problem| FormatError::new(0, problem))?;
     connections::admit(&document, text)?;
     Ok(document)
+}
+
+/// The content that `records` state, when they state one and nothing else.
+pub(super) fn content(records: &str) -> Result<Content, FormatError> {
+    if records.len() > MAX_BYTES {
+        return Err(FormatError::new(0, Problem::TooLarge));
+    }
+    let mut lines = Lines::over(records);
+    let mut head = lines.required()?;
+    let word = head.word()?;
+    let mut declared = Symbols::default();
+    symbols::declaration(
+        word,
+        head,
+        &mut lines,
+        &mut declared,
+        Dialect(SCHEMA_VERSION),
+    )?;
+    while let Some(line) = lines.next()? {
+        if !line.rest().trim().is_empty() {
+            return Err(line.fail(Problem::TrailingContent));
+        }
+    }
+    let content = declared.contents.pop();
+    content.ok_or(FormatError::new(1, Problem::UnknownRecord))
 }
 
 /// The document as its records state it, before its declarations are admitted.
@@ -73,7 +100,7 @@ pub(super) fn parse(text: &str) -> Result<DocumentData, FormatError> {
         match line.word()? {
             word @ ("variable" | "function" | "struct" | "enum" | "signal" | "class" | "start"
             | "implements" | "import" | "macro" | "native" | "table" | "timeline"
-            | "dialogue" | "statetree" | "query")
+            | "dialogue" | "statetree" | "query" | "widget" | "animation")
                 if dialect.semantic() && graphs.is_empty() =>
             {
                 symbols::declaration(word, line, &mut lines, &mut declared, dialect)?;
@@ -286,65 +313,6 @@ fn counters(lines: &mut Lines<'_>) -> Result<Counters, FormatError> {
     Ok(counters)
 }
 
-fn node(line: &mut Line<'_>, dialect: Dialect) -> Result<NodeRecord, FormatError> {
-    let id = line.parse()?;
-    let word = line.word()?;
-    let named = if dialect.semantic() {
-        kind(word, dialect)
-    } else {
-        value(&KINDS, word)
-    };
-    let kind = named.ok_or(line.fail(Problem::UnknownName))?;
-    let mut properties = Properties {
-        target: value(&TARGETS, line.word()?).ok_or(line.fail(Problem::UnknownName))?,
-        ..Properties::default()
-    };
-    let mut title = None;
-    let mut literal = None;
-    let mut given = Vec::new();
-    while !line.is_done() {
-        if line.at_text() {
-            title = Some(line.text()?.into_boxed_str());
-            line.finish()?;
-            break;
-        }
-        match line.word()? {
-            "disabled" if properties.enabled && !properties.breakpoint => {
-                properties.enabled = false;
-            }
-            "breakpoint" if !properties.breakpoint => properties.breakpoint = true,
-            "development" if dialect.development() && !properties.development => {
-                properties.development = true;
-            }
-            "value" if literal.is_none() => {
-                let Kind::Literal(ty) = kind else {
-                    return Err(line.fail(Problem::Malformed));
-                };
-                literal = Some(read_body(line, ty, dialect)?);
-            }
-            "with" if dialect.keeps() && given.len() < MAX_PORTS => {
-                let word = line.word()?;
-                let pin = self::pin(word).ok_or(line.fail(Problem::UnknownName))?;
-                given.push((pin, read_typed(line, dialect)?));
-            }
-            _ => return Err(line.fail(Problem::Malformed)),
-        }
-    }
-    let given = Given::new(given).ok_or(line.fail(Problem::Malformed))?;
-    if matches!(kind, Kind::Literal(_)) != literal.is_some() {
-        return Err(line.fail(Problem::Malformed));
-    }
-    Ok(NodeRecord {
-        id,
-        kind,
-        title,
-        position: Position::new(0, 0),
-        properties,
-        literal,
-        given,
-    })
-}
-
 /// A node whose kind, pin or type this version does not know, as it is
 /// written. Its size is checked before anything of it is kept.
 fn kept(
@@ -365,6 +333,7 @@ fn kept(
         title: None,
         position: Position::new(0, 0),
         properties: Properties::default(),
+        trigger: None,
         literal: None,
         given: Given::default(),
     })

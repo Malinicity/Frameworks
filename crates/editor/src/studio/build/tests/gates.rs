@@ -227,6 +227,7 @@ fn activation_and_installation_ask_the_grant_again() -> Outcome {
         generated,
         state: scratch.file("state"),
         allowed: None,
+        assets: Default::default(),
         warrant: Some(warrant),
     };
     assert_eq!(installation.run().err().as_deref(), Some(SAFE_MODE));

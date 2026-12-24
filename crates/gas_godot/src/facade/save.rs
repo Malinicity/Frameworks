@@ -9,10 +9,14 @@ use godot::prelude::*;
 fn unsaved(error: SaveError) -> &'static str {
     match error {
         SaveError::Gone => "the entity is gone",
+        SaveError::Restoring => "a restore of it is not over",
         SaveError::UnnamedAttribute(_) => "an attribute of it has no name in the library",
         SaveError::UnnamedTag(_) => "a tag of it has no name",
         SaveError::UnknownAbility(_) => "an ability of it is not one of the library",
         SaveError::UnknownEffect(_) => "an effect on it is not one of the library",
+        SaveError::UnsavedCommand(_) => "a queued command of it names what a load cannot give back",
+        SaveError::UnsavedCue(_) => "a cue on it names what a load cannot give back",
+        SaveError::NotResumable(_) => "an ability of it is running and cannot be resumed",
         SaveError::TooLarge => "it holds more than a record can",
     }
 }
@@ -25,14 +29,17 @@ fn refused(error: RestoreError) -> &'static str {
         RestoreError::Capacity => "it holds more than the entity has room for",
         RestoreError::Suppressed => "it holds abilities and the entity takes no grants",
         RestoreError::Instantiation => "an ability of it could not be built",
+        RestoreError::NotResumable => "a running ability of it did not take its state back",
+        RestoreError::Restoring => "another restore of it is not over",
     }
 }
 
 #[godot_api(secondary)]
 impl AbilitySystemComponent {
-    /// The entity as a record to keep: base values, loose tags, granted abilities and active
-    /// effects with their clocks. What worn items give is left out, so save the bag too. Empty
-    /// when it could not be written.
+    /// The entity as a record to keep: base values, loose tags, granted abilities, active effects
+    /// with their clocks, cues started by hand, running abilities that write their state and
+    /// queued commands. What worn items give is left out, so save the bag too. Empty when it could
+    /// not be written.
     #[func]
     pub fn save_state(&self) -> PackedByteArray {
         let mut record = PackedByteArray::new();

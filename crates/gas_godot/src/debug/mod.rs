@@ -3,16 +3,18 @@
 
 mod overlay;
 pub mod pages;
+#[cfg(test)]
+mod tests;
 
 pub use overlay::GasOverlay;
 
 use crate::{AbilitySystemComponent, failure_tag, library, with_world};
 use gas_core::identity::{AbilityHandle, EntityId};
-use gas_core::observe::{Change, Observed};
+use gas_core::observe::Observed;
 use gas_core::world::{ActivationContext, Debug, World};
 use godot::classes::{Os, SceneTree};
 use godot::prelude::*;
-use pages::Page;
+use pages::{Page, Watched};
 
 const PREFIX: &str = "gas.";
 const IGNORE_COSTS: &str = "ignore_costs";
@@ -195,15 +197,16 @@ pub fn read<R>(
     .flatten()
 }
 
-/// The rows of a page for one entity; the changes only matter to attributes.
+/// The rows of a page for one entity; what was watched only matters to the
+/// attributes.
 pub fn rows_of(
     component: &Gd<AbilitySystemComponent>,
     page: Page,
-    changes: &[Change],
+    watched: &Watched,
 ) -> Vec<pages::Row> {
     let held = library();
     let rows = read(component, |seen, world, _| {
-        page.rows(seen, world, held.as_deref(), changes)
+        page.rows(seen, world, held.as_deref(), watched)
     });
     let Some(rows) = rows else {
         return Vec::new();
@@ -219,7 +222,7 @@ fn page_of(page: Page, within: &Gd<Node>, rest: &[&str], command: &str) -> Strin
         Ok(component) => component,
         Err(said) => return said,
     };
-    let rows = rows_of(&component, page, &[]);
+    let rows = rows_of(&component, page, &Watched::default());
     if rows.is_empty() {
         let title = page.title().to_lowercase();
         return say(&["GAS_Core: ", named, " has no ", &title, "."]);

@@ -95,6 +95,8 @@ pub(super) fn lower(
         members,
         signals,
         timelines,
+        widget: None,
+        machine: None,
         site: sites.intern(origin),
     })
 }

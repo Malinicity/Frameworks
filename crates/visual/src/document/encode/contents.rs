@@ -36,6 +36,16 @@ impl Writer {
                 self.word(" ").text(&content.name);
                 self.query(held);
             }
+            Held::Widget(held) => {
+                self.word("widget ").number(content.id.number());
+                self.word(" ").text(&content.name);
+                self.widget(held);
+            }
+            Held::Animation(held) => {
+                self.word("animation ").number(content.id.number());
+                self.word(" ").text(&content.name);
+                self.animation(held);
+            }
         }
     }
 

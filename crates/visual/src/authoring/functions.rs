@@ -21,6 +21,7 @@ impl Authoring {
             title: None,
             position: Position::new(80, 120),
             properties: Properties::default(),
+            trigger: None,
             literal: None,
             given: Given::default(),
         };

@@ -1,0 +1,247 @@
+//! Widget trees: which class makes each, and which function hears each signal.
+//!
+//! A widget whose handlers are methods is made by their class, the most
+//! derived of them, and by its heirs. One that calls no method is made by a
+//! class of its own, named as the widget is and extending the class of its
+//! root control.
+
+use super::doc::Doc;
+use super::family::Family;
+use super::natives::Natives;
+use crate::input::Input;
+use crate::ir::{Class, Program, Qual, Ty, Widget, WidgetCall};
+use crate::origin::{Origin, SiteId};
+use crate::refusal::{Gathered, Reason, Refusal, Refusals, Unsupported};
+use visual::graph::SymbolId;
+use visual::semantic::{Content, Holding, PartId, Purity, WidgetSignal};
+
+/// What every control is besides its own class.
+const CONTROL: [&str; 4] = ["Control", "CanvasItem", "Node", "Object"];
+
+/// Give each widget of the documents to the classes that make it.
+pub(super) fn gather(
+    input: &Input<'_>,
+    natives: &Natives,
+    family: &Family<'_>,
+    program: &mut Program,
+    found: &mut Gathered,
+) -> Result<(), Refusals> {
+    for authoring in input.documents() {
+        let doc = Doc::new(authoring, natives);
+        for content in &doc.symbols().contents {
+            let Some(held) = content.widget() else {
+                continue;
+            };
+            let tree = Tree {
+                doc,
+                content,
+                held,
+                origin: Origin::declaration(authoring.id(), content.id),
+            };
+            found.keep(tree.place(input, family, program))?;
+        }
+    }
+    Ok(())
+}
+
+struct Tree<'a> {
+    doc: Doc<'a>,
+    content: &'a Content,
+    held: &'a visual::semantic::Widget,
+    origin: Origin,
+}
+
+/// A connection, before it is known which classes make the tree.
+struct Heard {
+    node: PartId,
+    signal: WidgetSignal,
+    function: Qual,
+    /// The class that declares it, for a method.
+    owner: Option<Qual>,
+}
+
+/// Whether a function that takes `params` and gives nothing hears `signal`.
+fn hears(program: &Program, signal: WidgetSignal, params: &[Ty]) -> bool {
+    match signal {
+        WidgetSignal::Toggled => matches!(params, [Ty::Bool]),
+        WidgetSignal::ValueChanged => matches!(params, [Ty::Float]),
+        WidgetSignal::GuiInput => matches!(params, [Ty::Object(of, _)]
+            if program.native(*of).is_some_and(|held| held.name == "InputEvent")),
+        _ => params.is_empty(),
+    }
+}
+
+/// What the function of `signal` has to be.
+const fn wanted(signal: WidgetSignal) -> &'static str {
+    match signal {
+        WidgetSignal::Toggled => {
+            "The function of toggled takes one boolean and gives back nothing."
+        }
+        WidgetSignal::ValueChanged => {
+            "The function of value_changed takes one float and gives back nothing."
+        }
+        WidgetSignal::GuiInput => {
+            "The function of gui_input takes one InputEvent and gives back nothing."
+        }
+        _ => "The function of this signal takes nothing and gives back nothing.",
+    }
+}
+
+impl Tree<'_> {
+    fn refuse(&self, node: PartId, why: &'static str) -> Refusal {
+        let reason = Reason::Widget { why, node: node.0 };
+        Refusal::at(reason, self.origin.clone())
+    }
+
+    fn heard(
+        &self,
+        program: &Program,
+        (node, signal, symbol): (PartId, WidgetSignal, SymbolId),
+    ) -> Result<Heard, Refusal> {
+        let symbols = self.doc.symbols();
+        let declared = symbols.function(symbol);
+        let declared = declared.ok_or(Refusal::internal("a handler without its function"))?;
+        let owner = declared.owner;
+        if owner.is_some_and(|owner| symbols.is_interface(owner)) {
+            let why = "A function of an interface has no body: connect one of a class.";
+            return Err(self.refuse(node, why));
+        }
+        if declared.purity == Purity::Waits {
+            let why = "A function that waits cannot be connected to a signal.";
+            return Err(self.refuse(node, why));
+        }
+        if declared.remote.is_some() {
+            let why = "A function that other games ask for cannot be connected to a signal.";
+            return Err(self.refuse(node, why));
+        }
+        let params = declared.inputs.iter().map(|port| self.doc.ty(port.ty()));
+        let params: Vec<Ty> = params.collect();
+        if !declared.outputs.is_empty() || !hears(program, signal, &params) {
+            return Err(self.refuse(node, wanted(signal)));
+        }
+        Ok(Heard {
+            node,
+            signal,
+            function: self.doc.qual(symbol),
+            owner: declared.runs_for().map(|owner| self.doc.qual(owner)),
+        })
+    }
+
+    /// The most derived class of the methods that are connected, all of which
+    /// are its own or inherited by it.
+    fn class(&self, family: &Family<'_>, calls: &[Heard]) -> Result<Option<Qual>, Refusal> {
+        let mut found: Option<Qual> = None;
+        for call in calls {
+            let Some(owner) = call.owner else {
+                continue;
+            };
+            match found {
+                Some(class) if family.lineage(class).contains(&owner) => {}
+                Some(class) if !family.lineage(owner).contains(&class) => {
+                    let why =
+                        "The functions of a widget are of one class or of those it inherits from.";
+                    return Err(self.refuse(call.node, why));
+                }
+                _ => found = Some(owner),
+            }
+        }
+        Ok(found)
+    }
+
+    /// The class of its own of a widget that calls no method.
+    fn own(&self, input: &Input<'_>, site: SiteId, root: &'static str) -> Result<Class, Refusal> {
+        if input.is_of_engine(&self.content.name) {
+            let why = Reason::Unsupported(Unsupported::EngineClass);
+            return Err(Refusal::at(why, self.origin.clone()));
+        }
+        let id = self.doc.qual(self.content.id);
+        let above = CONTROL.into_iter().filter(|name| *name != root);
+        let engine = std::iter::once(root).chain(above);
+        Ok(Class {
+            id,
+            name: String::from(&*self.content.name),
+            base: None,
+            is_abstract: false,
+            implements: Vec::new(),
+            among: Vec::from([id]),
+            engine: engine.map(String::from).collect(),
+            required: Vec::new(),
+            holding: Holding::Identity,
+            members: Vec::new(),
+            signals: Vec::new(),
+            timelines: Vec::new(),
+            widget: None,
+            machine: None,
+            site,
+        })
+    }
+
+    fn place(
+        &self,
+        input: &Input<'_>,
+        family: &Family<'_>,
+        program: &mut Program,
+    ) -> Result<(), Refusal> {
+        let mut heard = Vec::new();
+        for node in &self.held.nodes {
+            for (signal, function) in &node.handlers {
+                heard.push(self.heard(program, (node.id, *signal, *function))?);
+            }
+        }
+        let site = program.sites.intern(self.origin.clone());
+        let root = self.held.nodes.first();
+        let root = root.ok_or(Refusal::internal("a widget without a root"))?;
+        let engine_root = root.class.engine_class();
+        let targets: Vec<Qual> = match self.class(family, &heard)? {
+            Some(class) => {
+                let held = program.class(class);
+                let held = held.ok_or(Refusal::internal("a widget of a class that is gone"))?;
+                if !held.engine.iter().any(|name| name == engine_root) {
+                    let why = "The class whose functions the widget calls does not extend the class of its root control.";
+                    return Err(self.refuse(root.id, why));
+                }
+                let built = program.built().map(|held| held.id);
+                let heirs = built.filter(|held| family.lineage(*held).contains(&class));
+                heirs.collect()
+            }
+            None => {
+                let own = self.own(input, site, engine_root)?;
+                let id = own.id;
+                program.classes.push(own);
+                Vec::from([id])
+            }
+        };
+        for target in targets {
+            let mut calls = Vec::new();
+            for call in &heard {
+                let of = call.owner.map(|_| target);
+                let function = match of {
+                    Some(class) => family.runs(class, call.function),
+                    None => call.function,
+                };
+                if program.function(function, of).is_none() {
+                    return Err(Refusal::internal("a handler that was not lowered"));
+                }
+                calls.push(WidgetCall {
+                    node: call.node,
+                    signal: call.signal,
+                    function,
+                    of,
+                });
+            }
+            let class = program.classes.iter_mut().find(|held| held.id == target);
+            let class = class.ok_or(Refusal::internal("a widget without its class"))?;
+            if class.widget.is_some() {
+                let why =
+                    "A class makes one widget: it or a class it inherits from already has one.";
+                return Err(self.refuse(root.id, why));
+            }
+            class.widget = Some(Box::new(Widget {
+                nodes: self.held.nodes.clone(),
+                calls,
+                site,
+            }));
+        }
+        Ok(())
+    }
+}

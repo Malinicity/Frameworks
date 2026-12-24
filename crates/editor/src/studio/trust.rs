@@ -49,9 +49,16 @@ pub(in crate::studio) fn kept(file: Option<&Path>, root: &Path) -> bool {
     held.is_some_and(|held| held.trusted.iter().any(|place| folder.is_at(place)))
 }
 
-/// Whether the author allowed the project in `folder` to run.
-pub(crate) fn may_run(folder: &Path) -> bool {
-    kept(preferences::file().as_deref(), folder)
+/// The warrant of work without a window, when `file` keeps the project in
+/// `folder` as one that may run. It is of the folder found now, and is asked
+/// again before every step that runs code of it.
+pub(crate) fn granted(file: Option<PathBuf>, folder: &Path) -> Option<Warrant> {
+    let root = Folder::of(folder)?.path().to_path_buf();
+    kept(file.as_deref(), &root).then(|| Warrant {
+        file,
+        root,
+        withheld: Arc::default(),
+    })
 }
 
 /// What a worker asks again, right before a step that runs code of a project,
@@ -75,7 +82,7 @@ impl Warrant {
     }
 
     /// Whether this is about the project at `root`.
-    pub(in crate::studio) fn is_for(&self, root: &Path) -> bool {
+    pub(crate) fn is_for(&self, root: &Path) -> bool {
         Folder::of(root).is_some_and(|folder| folder.is_at(&self.root))
     }
 }

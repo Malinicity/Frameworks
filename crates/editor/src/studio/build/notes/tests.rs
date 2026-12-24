@@ -1,5 +1,7 @@
 use super::notes;
 use crate::storage::tests::Scratch;
+use crate::studio::build::compile::part;
+use crate::studio::build::place::placed;
 use crate::studio::build::project::Folder;
 use crate::studio::reference::tests::{class, entry, method, plain};
 use crate::studio::{Message, Studio};
@@ -9,7 +11,51 @@ use std::sync::atomic::AtomicBool;
 use visual::authoring::{Asset, Placing, Refactor, Usage, Use, Whose};
 use visual::catalog::Catalog;
 use visual::graph::{Builtin, DataType, Edit, Endpoint, Kind, Literal, Parts, Pin, Position};
-use visual::semantic::{Held, Row, Table};
+use visual::semantic::{
+    Held, PartId, Row, Table, TextureFile, WidgetClass, WidgetEdit, WidgetProperty,
+};
+
+#[test]
+fn a_missing_texture_of_a_widget_is_warned_of() -> Result<(), Box<dyn Error>> {
+    let scratch = Scratch::new()?;
+    fs::write(scratch.file("project.godot"), "config_version=5\n")?;
+    fs::write(scratch.file("there.svg"), "<svg/>")?;
+    let folder = Folder::of(scratch.path()).ok_or("not a project")?;
+    let mut studio = Studio::new().map_err(|error| error.message())?;
+    studio.workspace.create().map_err(|error| error.message())?;
+    let id = studio.refactor(&Refactor::CreateWidget, "");
+    let id = id.ok_or("no widget")?;
+    for path in ["res://there.svg", "res://gone.png"] {
+        let add = WidgetEdit::Add {
+            parent: PartId(1),
+            at: None,
+            class: WidgetClass::TextureRect,
+        };
+        studio.refactor(&Refactor::EditWidget { id, edit: add }, "");
+        let symbols = studio.authoring().ok_or("no document")?.symbols();
+        let widget = symbols.content(id).and_then(|held| held.widget());
+        let node = widget.and_then(|held| held.nodes.last()).ok_or("none")?;
+        let texture = TextureFile {
+            uid: "".into(),
+            path: path.into(),
+        };
+        let set = WidgetEdit::Set {
+            node: node.id,
+            property: WidgetProperty::Texture(Some(texture)),
+        };
+        studio.refactor(&Refactor::EditWidget { id, edit: set }, "");
+    }
+    let held = studio.authoring().into_iter();
+    let mut lines = notes(&folder, held, &AtomicBool::new(false));
+    let data = studio.authoring().ok_or("no document")?.snapshot();
+    let data = data.map_err(|_| "it did not save")?;
+    let document = part(None, String::from("menu.fwdoc"), &data);
+    placed(&[document.map_err(|_| "not restored")?], &mut lines);
+    let said: Vec<_> = lines.iter().map(|line| line.text.as_str()).collect();
+    let missing = "Control TextureRect2: The project has no res://gone.png · menu.fwdoc · Widget";
+    assert_eq!(said, [missing]);
+    Ok(())
+}
 
 #[test]
 fn an_unknown_action_and_a_reference_to_two_files_are_warned_of() -> Result<(), Box<dyn Error>> {

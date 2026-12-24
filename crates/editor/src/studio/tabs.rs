@@ -14,4 +14,9 @@ pub enum DockTab {
     Dialogue,
     StateTree,
     Query,
+    Widget,
+    /// The states and transitions of a state machine of animations.
+    Animation,
+    /// The hierarchy of a scene of the project.
+    Scene,
 }

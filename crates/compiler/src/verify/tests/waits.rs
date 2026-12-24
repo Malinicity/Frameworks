@@ -54,6 +54,8 @@ fn declared(functions: Vec<Function>) -> Program {
             holding: Holding::Identity,
             members: Vec::new(),
             timelines: Vec::new(),
+            widget: None,
+            machine: None,
             signals: vec![
                 signal(DONE, vec![(String::from("amount"), Ty::Int)]),
                 signal(PING, Vec::new()),

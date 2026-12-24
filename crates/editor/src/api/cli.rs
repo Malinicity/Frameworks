@@ -1,0 +1,212 @@
+//! The command line as an adapter of the interface: one request on the input,
+//! one answer on the output, and an exit code that says which kind it is.
+
+use super::access::{Limits, Permission, Permissions, Toolchain, Workspace};
+use super::contract::{Request, Response};
+use std::ffi::OsString;
+use std::io::{self, Read, Write};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+/// The request was done, and the answer is its receipt.
+pub(crate) const DONE: u8 = 0;
+/// The answer is a refusal, or it could not be delivered.
+pub(crate) const REFUSED: u8 = 1;
+/// The command line is wrong. Nothing was read.
+pub(crate) const MISUSED: u8 = 2;
+
+const PROJECT: &str = "--project";
+const GODOT: &str = "--godot";
+const TRUST: &str = "--trust";
+/// Each flag that grants one permission, for the invocation it is given to.
+const GRANTS: [(&str, Permission); 4] = [
+    ("--allow-edit", Permission::Edit),
+    ("--allow-compile", Permission::Compile),
+    ("--allow-execute", Permission::Execute),
+    ("--allow-artifact-write", Permission::WriteArtifact),
+];
+
+#[cfg(test)]
+pub(super) fn flags() -> impl Iterator<Item = &'static str> {
+    let granting = GRANTS.iter().map(|(flag, _)| *flag);
+    [PROJECT, GODOT, TRUST].into_iter().chain(granting)
+}
+
+/// What the interface takes, said here and nowhere else.
+pub(crate) const USAGE: &str = r#"editor api --project DIR [--allow-edit] [--allow-compile] [--allow-execute]
+           [--allow-artifact-write] [--godot EXE] [--trust]
+
+Reads one request from its input and writes one answer, both as JSON:
+  {"version":1,"id":"1","verb":"describe_project"}
+  {"version":1,"id":"2","verb":"list_nodes","params":{"path":"a.fwdoc","graph":0}}
+Verbs and their params, besides "path" and an optional "revision" for all but
+the first; those that list also take "offset" and "limit":
+  describe_project
+  list_graphs, list_symbols, read_diagnostics, validate
+  list_nodes, list_edges      graph
+  list_pins                   graph, optional node
+  describe_node               graph, node
+  describe_symbol             symbol
+  find_references             symbol
+These write, and take --allow-edit:
+  create_document             optional graph, dry_run. The class for its
+                              functions is named like the file
+  edit_document               revision, edits; optional dry_run, confirm,
+                              upgrade
+Each edit is an object with "op" and what it takes; "as" names what it makes,
+and a later edit refers to that as "@name":
+  create_graph                name
+  rename_graph                graph, name
+  delete_graph                graph; the body of a function takes its function
+  add_node                    graph, kind; optional x, y
+  move_node                   graph, node, x, y
+  remove_node                 graph, node
+  set_node                    graph, node; title, value, enabled, breakpoint,
+                              development
+  set_input                   graph, node, pin, value or null
+  connect                     graph, from {node, pin}, to {node, pin}
+  disconnect                  graph, from, to, or one of them
+  add_frame                   graph; optional title, nodes, x, y, width, height
+  set_frame                   graph, frame; title, x, y, width, height, attach,
+                              detach. list_graphs tells the frames of a graph
+  remove_frame                graph, frame
+  extract                     graph, nodes, into (function, macro, collapsed);
+                              optional name
+  expand_node                 graph, node
+  replace_node                graph, node, kind
+  split, promote              graph, node, pin, output; promote takes a name
+  recombine                   graph, node
+  add_symbol                  sort (variable, function, signal, class,
+                              interface, structure, enumeration, macro, table,
+                              timeline, dialogue, state_tree, query, widget,
+                              animation, items, quests, rules, host, stated,
+                              construction); optional name, owner; type and
+                              value of a variable. A variable without an owner
+                              is a constant. A table takes its structure as
+                              owner
+  set_symbol                  symbol; type, value, owner or null, base or null,
+                              visibility (public, protected, private), access
+                              (read_write, read_only), purity (impure, pure,
+                              waits), receiver (instance, static), abstract,
+                              deprecated or null
+  set_signature               symbol; inputs, outputs: all the ports of a side,
+                              each {symbol to keep one, name, type, value,
+                              execution}. Parameters, results, fields, cases
+                              and tunnels
+  implement                   symbol, interface; has false takes it away
+  set_override                symbol, target or null
+  set_start                   symbol (a class), member, value or null
+  duplicate                   symbol or graph
+  set_content                 symbol, records as describe_symbol answers them
+  configure                   library or null, tool, excluded
+  import                      path of another document; symbol there, or none
+                              for its functions outside classes
+  update_import               symbol; types true takes the types it needs
+  rename                      symbol, name
+  remove_symbol               symbol
+  restore                     document
+These compile the whole project; their answers end in "failed" when it does not:
+  compile                     optional target (game, tools), offset, limit of
+                              the source map; takes --allow-compile
+  build                       profile (debug, release); takes --allow-compile,
+                              --allow-execute and --godot. Publishes nothing
+  publish                     profile; optional accept_changes, for scenes the
+                              new library changes; takes what build takes and
+                              --allow-artifact-write. Writes into the project
+build and publish run code of the project: it has to be one that was allowed to
+run in the editor, or --trust has to say so, for this invocation alone. Ctrl+C
+stops the command and what it started.
+Without an --allow flag the command only reads the project. It ends with 0 for a
+receipt, 1 for a refusal or a failure and 2 for a wrong command line.
+"#;
+
+/// What the command line says. Every adapter that is started from one takes
+/// these flags.
+pub(crate) struct Asked {
+    pub(crate) root: PathBuf,
+    pub(crate) given: Vec<Permission>,
+    godot: Option<PathBuf>,
+    trust: bool,
+}
+
+impl Asked {
+    /// What the flags say to build with. Each invocation says it for itself;
+    /// nothing remembers it.
+    pub(crate) fn toolchain(&self) -> Toolchain {
+        Toolchain {
+            godot: self.godot.clone(),
+            trust: self.trust,
+            preferences: crate::storage::preferences::file(),
+            ..Toolchain::default()
+        }
+    }
+}
+
+pub(crate) fn asked(words: Vec<OsString>) -> Option<Asked> {
+    let mut words = words.into_iter();
+    let (mut root, mut godot, mut trust) = (None, None, false);
+    let mut given = Vec::from([Permission::Read]);
+    while let Some(word) = words.next() {
+        let grant = GRANTS.iter().find(|(flag, _)| word == *flag);
+        if let Some((_, permission)) = grant.filter(|(_, held)| !given.contains(held)) {
+            given.push(*permission);
+        } else if word == PROJECT && root.is_none() {
+            root = Some(PathBuf::from(words.next()?));
+        } else if word == GODOT && godot.is_none() {
+            godot = Some(PathBuf::from(words.next()?));
+        } else if word == TRUST && !trust {
+            trust = true;
+        } else {
+            return None;
+        }
+    }
+    Some(Asked {
+        root: root?,
+        given,
+        godot,
+        trust,
+    })
+}
+
+pub(crate) fn serve(
+    words: Vec<OsString>,
+    input: impl Read,
+    mut out: impl Write,
+    mut errors: impl Write,
+) -> u8 {
+    let Some(asked) = asked(words) else {
+        let said = errors.write_all(USAGE.as_bytes());
+        return if said.is_ok() { MISUSED } else { REFUSED };
+    };
+    let limits = Limits::default();
+    let mut request = Vec::new();
+    // One byte more than the limit tells a request that is over it.
+    let most = limits.request as u64 + 1;
+    if let Err(error) = input.take(most).read_to_end(&mut request) {
+        let why = ["The request could not be read: ", &error.to_string(), "\n"].concat();
+        // The exit code says it failed even when this cannot be said.
+        let _told = errors.write_all(why.as_bytes());
+        return REFUSED;
+    }
+    let response = match Workspace::open(&asked.root, Permissions::of(&asked.given)) {
+        Ok(workspace) => super::answer(&workspace.with(asked.toolchain()), &request),
+        Err(why) => Response {
+            id: Request::read(&request, limits).ok().map(|held| held.id),
+            outcome: Err(why),
+        },
+    };
+    let written = response.write(limits.response);
+    let told = out
+        .write_all(written.text.as_bytes())
+        .and_then(|()| out.write_all(b"\n"))
+        .and_then(|()| out.flush());
+    if written.done && told.is_ok() {
+        DONE
+    } else {
+        REFUSED
+    }
+}
+
+pub(crate) fn run(words: Vec<OsString>) -> ExitCode {
+    ExitCode::from(serve(words, io::stdin().lock(), io::stdout(), io::stderr()))
+}

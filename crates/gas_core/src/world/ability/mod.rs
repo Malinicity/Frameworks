@@ -13,7 +13,9 @@ mod end;
 mod grant;
 mod group;
 mod input;
+mod reading;
 mod registry;
+mod resume;
 mod set;
 mod sync;
 mod tags;
@@ -38,10 +40,12 @@ pub use definition::{
     NetExecutionPolicy, NetSecurityPolicy, TriggerSource,
 };
 pub(crate) use effects::PreparedGrant;
-pub(crate) use grant::{Abilities, Instance};
+pub(crate) use grant::{Abilities, Instance, Run};
 pub use grant::{
-    AbilityReading, ActivationError, GrantError, GrantOptions, GrantSource, TagRelationship,
+    AbilityReading, ActivationError, ActivationResult, GrantError, GrantOptions, GrantSource,
+    TagRelationship,
 };
+pub use resume::WaitProgress;
 pub use set::{AbilitySet, AbilitySetEntry, AbilitySetHandles};
 pub use task::{
     Comparison, Condition, Direction, Edge, GroupMode, InputKey, Outcome, Payload, Removal,

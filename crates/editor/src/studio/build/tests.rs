@@ -1,6 +1,7 @@
 mod answers;
 pub(in crate::studio) mod gates;
 mod iteration;
+mod pins;
 mod refusals;
 mod with_engine;
 
@@ -309,7 +310,7 @@ fn the_panel_lists_the_first_of_each_level_and_says_how_many_it_leaves_out() {
     let warnings = (0..300).map(|_| line(builder::Level::Warning));
     let mut lines: Vec<_> = warnings.collect();
     lines.push(line(builder::Level::Error));
-    let (shown, left) = listed(&lines);
+    let (shown, left) = listed(&lines, Default::default());
     let shown: Vec<_> = shown.collect();
     assert_eq!((shown.len(), left), (129, 172));
     let last = shown.last().map(|held| held.level);

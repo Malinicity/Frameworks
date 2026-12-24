@@ -1,9 +1,15 @@
 //! Generated libraries, built by Cargo and loaded by the real engine.
 
+#[path = "engine/animation.rs"]
+mod animation;
+#[path = "engine/audio.rs"]
+mod audio;
 #[path = "../../compiler/tests/cases/below.rs"]
 mod below;
 #[path = "engine/catalog.rs"]
 mod catalog;
+#[path = "engine/compose.rs"]
+mod compose;
 #[path = "engine/construct.rs"]
 mod construct;
 #[path = "../../compiler/tests/cases/corpus.rs"]
@@ -67,6 +73,8 @@ mod terms;
 mod tools;
 #[path = "engine/travel.rs"]
 mod travel;
+#[path = "engine/widget.rs"]
+mod widget;
 #[path = "engine/words.rs"]
 mod words;
 #[path = "engine/wrap.rs"]

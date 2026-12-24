@@ -100,7 +100,18 @@ pub(super) fn method(
     w: &mut Writer,
     given: Given<'_>,
     function: &Function,
+    names: [&str; 2],
+) -> Result<(), Refusal> {
+    method_after(w, given, function, names, None)
+}
+
+/// The same, with `first` written before the function runs.
+pub(super) fn method_after(
+    w: &mut Writer,
+    given: Given<'_>,
+    function: &Function,
     [engine, rust]: [&str; 2],
+    first: Option<&str>,
 ) -> Result<(), Refusal> {
     let own = function.owner.map(|_| "gd_self");
     let renamed = (engine != rust).then(|| ["rename = ", engine].concat());
@@ -128,6 +139,9 @@ pub(super) fn method(
         .map(|(ty, passing)| cross.spelled((ty, *passing)));
     let rust = ["fn ", rust].concat();
     head(w, function, &rust, (spelled, &returns));
+    if let Some(first) = first {
+        w.line(first);
+    }
     run(w, given, function, (&params, &results), [Edge::Own; 2])?;
     w.close("}");
     Ok(())

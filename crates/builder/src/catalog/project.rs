@@ -54,9 +54,11 @@ fn place(root: &Path, project: &Path) -> PathBuf {
     root.join(FOLDER).join(name)
 }
 
-/// What an answer is good for: this reader, this engine and binding, these extensions.
+/// What an answer is good for: this reader, this engine and binding, these extensions and the
+/// native code of the cores, whose library is not among the inputs.
 fn identity(engine: &str, inputs: u64) -> String {
     let inputs = inputs.to_string();
+    let cores = compiler::cores_digest().to_string();
     [
         HEAD,
         PROJECT_READER,
@@ -64,6 +66,7 @@ fn identity(engine: &str, inputs: u64) -> String {
         BINDING,
         READER,
         inputs.as_str(),
+        cores.as_str(),
     ]
     .join(" ")
 }

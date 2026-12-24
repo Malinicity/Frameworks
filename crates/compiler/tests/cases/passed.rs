@@ -21,7 +21,7 @@ fn each_node_execution_reaches_is_told_as_it_is_reached() -> Outcome {
     };
     let functions = file("src/functions.rs").ok_or("functions.rs was not generated")?;
     // The function has no instance. Its entry is told before the print.
-    let told: Vec<&str> = functions.split("crate::support::passed(").skip(1).collect();
+    let told: Vec<&str> = functions.split("crate::trace::passed(").skip(1).collect();
     assert_eq!(told.len(), 3, "{functions}");
     let none = |call: &&str| {
         call.split_once(';')
@@ -31,17 +31,13 @@ fn each_node_execution_reaches_is_told_as_it_is_reached() -> Outcome {
     // It shares its line with what follows, so no new line can be stopped at.
     let alone = |line: &str| line.trim().ends_with(", 0);") && line.contains("passed(");
     assert!(!functions.lines().any(alone), "{functions}");
-    let first = functions
-        .find("support::passed(")
-        .ok_or("nothing is told")?;
+    let first = functions.find("trace::passed(").ok_or("nothing is told")?;
     let said = functions
         .find("support::print(")
         .ok_or("nothing is printed")?;
     assert!(first < said, "{functions}");
-    // A release build records nothing.
-    let support = file("src/support.rs").ok_or("support.rs was not generated")?;
-    let body = support.split("pub fn passed(").nth(1);
-    let body = body.ok_or("there is no recorder")?;
-    assert!(body.contains("if cfg!(debug_assertions)"), "{body}");
+    // Every call is one only a Debug build compiles.
+    let gated = "#[cfg(debug_assertions)] crate::trace::passed(";
+    assert_eq!(functions.matches(gated).count(), told.len(), "{functions}");
     Ok(())
 }

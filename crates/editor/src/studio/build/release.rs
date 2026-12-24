@@ -3,7 +3,7 @@
 
 use super::compile::Asked;
 use super::project::{Closed, Folder};
-use super::publish::{Library, Outcome};
+use super::publish::{Assets, Library, Outcome};
 use super::worker::{Finished, Installation, Native, Work};
 use super::{Line, summary};
 use crate::studio::reference;
@@ -25,8 +25,9 @@ pub(crate) struct Making {
     /// Whether the changes the scenes need for a new library are made: the
     /// answer of their author, given before being asked.
     pub accept_changes: bool,
-    /// What the editor asks again before each step that runs the project. The
-    /// command line has none: `--trust` or the stored grant admitted it whole.
+    /// What is asked again before each step that runs the project: the grant
+    /// of the session or the stored one. None only when `--trust` admits the
+    /// one invocation it was passed to.
     pub warrant: Option<Warrant>,
 }
 
@@ -48,7 +49,7 @@ const LEFT: &str = "The project has no documents, and still has a library made o
 const CHANGED: &str = "A document of the project changed while it was building. Try again.";
 const SUPERSEDED: &str =
     "The project changed while the game was being made, so nothing was replaced. Try again.";
-const BROKEN: &str = "Scenes of the project use something this library changes. Build the project in the editor, which shows what would change and asks, or pass --accept-changes to make those changes. They are:";
+pub(crate) const SCENES_BROKEN: &str = "Scenes of the project use something this library changes. Build the project in the editor, which shows what would change and asks, or pass --accept-changes to make those changes. They are:";
 const UNSEEN: &str = "Some files that may use what this library changes could not be read, so nothing is changed. Fix them and build again. These are:";
 
 fn said(lines: Vec<Line>) -> String {
@@ -58,7 +59,11 @@ fn said(lines: Vec<Line>) -> String {
 }
 
 impl Making {
-    fn built(&self, folder: &Folder, cancel: &Arc<AtomicBool>) -> Result<Finished, String> {
+    pub(crate) fn built(
+        &self,
+        folder: &Folder,
+        cancel: &Arc<AtomicBool>,
+    ) -> Result<Finished, String> {
         let store = self.state.join("build");
         let work = Work {
             token: 0,
@@ -90,6 +95,11 @@ impl Making {
             return Err(String::from(NO_PROJECT));
         };
         let folder = Folder::of(game.dir()).ok_or("The folder of the project cannot be read")?;
+        // A grant is of a place: the name may lead elsewhere by now.
+        let admitted = self.warrant.as_ref();
+        if admitted.is_some_and(|warrant| !warrant.is_for(folder.path())) {
+            return Err(String::from(trust::SAFE_MODE));
+        }
         if folder.files(cancel)?.is_empty() {
             if folder.path().join("frameworks_generated").exists() {
                 return Err(String::from(LEFT));
@@ -113,6 +123,8 @@ impl Making {
         if !folder.unchanged(&[], &finished.closed, cancel)? {
             return Err(String::from(CHANGED));
         }
+        // Activating loads the library in the engine.
+        trust::check(self.warrant.as_ref())?;
         Store::open(&self.state.join("build"))
             .map(|store| store.with_engine(self.engine.clone()))
             .and_then(|store| {
@@ -126,6 +138,7 @@ impl Making {
             generated,
             state: self.state.clone(),
             allowed: None,
+            assets: Assets::default(),
             warrant: self.warrant.clone(),
         };
         let mut outcome = installation.run()?;
@@ -165,7 +178,11 @@ impl Making {
                 })
             }
             Outcome::Asks(made) => {
-                let why = if made.blocked() { UNSEEN } else { BROKEN };
+                let why = if made.blocked() {
+                    UNSEEN
+                } else {
+                    SCENES_BROKEN
+                };
                 let mut text = String::from(why);
                 for held in &made.uses {
                     text.extend(["\n", &held.file, " · ", &held.place, " · ", &held.held]);

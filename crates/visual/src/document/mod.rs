@@ -10,6 +10,9 @@ mod explain;
 mod merge;
 mod names;
 mod values;
+mod words;
+
+pub use words::{read_content, read_kind, read_pin, read_type};
 
 pub use merge::{
     Conflict, Difference, Edited, Loss, MergeError, Proposal, Reason, Side, Subject, differences,
@@ -17,18 +20,44 @@ pub use merge::{
 
 pub use decode::decode;
 pub use dialect::SCHEMA_VERSION;
-pub use encode::encode;
+pub use encode::{declaration_records, encode};
 pub use explain::explain;
 
 /// A typed value as a document writes it, on its own.
-pub(crate) fn literal_text(value: &crate::graph::Literal) -> String {
+pub fn literal_text(value: &crate::graph::Literal) -> String {
     let mut out = String::new();
     values::write_typed(value, &mut out);
     out
 }
 
+/// The word a document names the kind of a node with. Unlike a title it does
+/// not change. `kept` holds the words of what this version does not know.
+pub fn kind_word(kind: crate::graph::Kind, kept: &crate::semantic::Unknown) -> Option<String> {
+    if let crate::graph::Kind::Unknown(id) = kind {
+        return kept.word(id).map(String::from);
+    }
+    let mut out = String::new();
+    names::write_kind(kind, &mut out).then_some(out)
+}
+
+/// The word a document names a pin with.
+pub fn pin_word(pin: Pin, kept: &crate::semantic::Unknown) -> Option<String> {
+    if let Pin::Word(id) = pin {
+        return kept.pin(id).map(String::from);
+    }
+    let mut out = String::new();
+    names::write_pin(pin, &mut out).then_some(out)
+}
+
+/// The word a document names a data type with.
+pub fn type_word(ty: crate::graph::DataType) -> String {
+    let mut out = String::new();
+    values::write_type(ty, &mut out);
+    out
+}
+
 /// The typed value written as `text`.
-pub(crate) fn read_literal(text: &str) -> Option<crate::graph::Literal> {
+pub fn read_literal(text: &str) -> Option<crate::graph::Literal> {
     let mut line = decode::Lines::over(text).required().ok()?;
     let value = values::read_typed(&mut line, Dialect(SCHEMA_VERSION)).ok()?;
     line.finish().ok()?;

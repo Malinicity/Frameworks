@@ -21,6 +21,7 @@ mod compile;
 mod destined;
 mod diagnostics;
 mod export;
+mod filter;
 mod notes;
 mod place;
 pub(super) mod project;
@@ -34,9 +35,11 @@ pub(in crate::studio) use timing::{End, Timed};
 mod worker;
 
 pub use export::{Event, Form};
-pub(in crate::studio) use place::part_named;
+pub use filter::Group;
+pub(in crate::studio) use filter::{Filter, listed};
+pub(in crate::studio) use place::{node as node_place, part_named};
 pub use publish::{Library, Outcome};
-pub(crate) use release::{Making, told};
+pub(crate) use release::{Making, SCENES_BROKEN, told};
 pub use request::{Request, Source};
 pub use target::Target;
 pub(super) use target::target_of;
@@ -54,6 +57,10 @@ pub enum Msg {
     Cancel,
     Profile,
     File(usize),
+    /// List the lines of these levels in the output, or leave them out.
+    Show(Group),
+    /// The same of the findings in Diagnostics, which has switches of its own.
+    ShowFinding(Group),
     /// Show what a line of output, or a stop of the game, points at.
     Goto(Target),
     JumpToErrors,
@@ -86,9 +93,9 @@ enum Progress {
 
 #[derive(Clone, Debug)]
 pub struct Line {
-    pub(in crate::studio) level: Level,
-    pub(in crate::studio) text: String,
-    pub(in crate::studio) target: Option<Target>,
+    pub(crate) level: Level,
+    pub(crate) text: String,
+    pub(crate) target: Option<Target>,
 }
 
 /// What an admitted build left: the library and what it was made from.
@@ -134,31 +141,6 @@ impl Job {
     }
 }
 
-/// How many lines of each level the Output panel lists. It makes a row of
-/// each, and fixing the first ones brings the rest.
-const LISTED: usize = 128;
-
-/// The lines the panel lists, in their order, and how many it leaves out. What
-/// is counted and what marks the nodes is every line.
-pub(in crate::studio) fn listed(lines: &[Line]) -> (impl Iterator<Item = &Line>, usize) {
-    let listed = |level| lines.iter().filter(move |line| line.level == level).count();
-    let levels = [Level::Error, Level::Warning, Level::Note, Level::Help];
-    let left = levels.map(|level| listed(level).saturating_sub(LISTED));
-    let mut taken = [0; 4];
-    let shown = lines.iter().filter(move |line| {
-        let [errors, warnings, notes, helps] = &mut taken;
-        let held = match line.level {
-            Level::Error => errors,
-            Level::Warning => warnings,
-            Level::Note => notes,
-            Level::Help => helps,
-        };
-        *held += 1;
-        *held <= LISTED
-    });
-    (shown, left.into_iter().sum())
-}
-
 /// How many errors and warnings `lines` hold, as the window and the command
 /// line both say it. Nothing where there is neither.
 pub(in crate::studio) fn summary(lines: &[Line]) -> Option<String> {
@@ -200,6 +182,8 @@ pub struct State {
     pub(in crate::studio) product: Option<Product>,
     pub(in crate::studio) file: usize,
     pub(in crate::studio) lines: Vec<Line>,
+    pub(in crate::studio) filter: Filter,
+    pub(in crate::studio) finding_filter: Filter,
     /// Where generations are kept, when there is a state folder.
     pub(in crate::studio) store: Option<PathBuf>,
     token: u64,
@@ -224,6 +208,8 @@ impl State {
             product: None,
             file: 0,
             lines: Vec::new(),
+            filter: Filter::default(),
+            finding_filter: Filter::default(),
             store: store_root(),
             token: 0,
             epoch: 0,
@@ -398,6 +384,14 @@ impl Studio {
             }
             Msg::File(index) => {
                 self.build.file = index;
+                Next::Nothing
+            }
+            Msg::Show(group) => {
+                self.build.filter.toggle(group);
+                Next::Nothing
+            }
+            Msg::ShowFinding(group) => {
+                self.build.finding_filter.toggle(group);
                 Next::Nothing
             }
             Msg::Goto(target) => return self.goto(target),

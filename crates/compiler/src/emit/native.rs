@@ -129,10 +129,7 @@ fn subject(cx: &Cx<'_>, owner: &NativeClass, held: &Use<'_>) -> String {
         NativeSort::Utility => String::from("godot::global::"),
         NativeSort::Singleton if !free => [&path, "::singleton()."].concat(),
         _ if free => [&path, "::"].concat(),
-        _ if is_base(cx, owner, held) => {
-            cx.own.set(true);
-            ["own.clone().upcast_mut::<", &path, ">()."].concat()
-        }
+        _ if is_base(cx, owner, held) => ["own.clone().upcast_mut::<", &path, ">()."].concat(),
         _ => {
             let place = held.receiver.map_or_else(String::new, |atom| cx.seen(atom));
             [

@@ -4,6 +4,7 @@
 
 use super::place;
 use super::sets::Set;
+use godot::classes::packed_scene::GenEditState;
 use godot::classes::resource_loader::CacheMode;
 use godot::classes::{
     FileAccess, Node, Object, PackedScene, Resource, ResourceLoader, ResourceSaver, ResourceUid,
@@ -66,6 +67,7 @@ impl Said {
             let owner = owner.map_or_else(String::new, |held| place(root, &held));
             self.set(&at, "#owner", owner);
             if node != *root {
+                self.set(&at, "#index", node.get_index().to_string());
                 self.set(&at, "#instance", node.get_scene_file_path().to_string());
                 self.set(
                     &at,
@@ -222,21 +224,32 @@ fn fresh(file: &str) -> Result<Gd<Resource>, String> {
         .ok_or_else(|| ["tool: ", file, " cannot be read again"].concat())
 }
 
-/// What `file` holds on disk, read with nothing cached.
-fn on_disk(file: &str, scene: bool) -> Result<Said, String> {
+/// What `file` holds on disk, read with nothing cached. A scene is made as `scene` says, so that
+/// it is compared with one made the same way.
+fn on_disk(file: &str, scene: Option<GenEditState>) -> Result<Said, String> {
     let held = fresh(file)?;
-    if !scene {
+    let Some(state) = scene else {
         return Ok(Said::of(&Owner::Resource(held), file));
-    }
+    };
     let root = held
         .try_cast::<PackedScene>()
         .ok()
-        .and_then(|held| held.instantiate())
+        .and_then(|held| held.instantiate_ex().edit_state(state).done())
         .ok_or_else(|| ["tool: ", file, " cannot be made"].concat())?;
     let owner = Owner::Scene(root.clone());
     let said = Said::of(&owner, file);
     root.free();
     Ok(said)
+}
+
+/// Whether the scene held under `root` says what its file says, so that saving it changes only
+/// what is then changed.
+pub(super) fn faithful(file: &str, root: &Gd<Node>) -> Result<(), String> {
+    let said = Said::of(&Owner::Scene(root.clone()), file);
+    match said.differs(&on_disk(file, Some(GenEditState::MAIN))?) {
+        Some(what) => Err([file, " is not as the tool holds it: ", &what].concat()),
+        None => Ok(()),
+    }
 }
 
 /// The owner of each file the sets change. A change whose object is not held by that owner is
@@ -283,7 +296,8 @@ pub(super) fn resolve(
             ]
             .concat());
         }
-        let disk = on_disk(file, matches!(owner, Owner::Scene(_)))?;
+        let made = matches!(owner, Owner::Scene(_)).then_some(GenEditState::DISABLED);
+        let disk = on_disk(file, made)?;
         if let Some(what) = said.differs(&disk) {
             return Err([file, " is not as the tool holds it: ", &what].concat());
         }
@@ -309,8 +323,9 @@ fn keep_uid(file: &str, uid: &str) -> bool {
         && header_uid(file).as_deref() == Some(uid)
 }
 
-/// Save each owner once and check that the file says what the objects hold.
-pub(super) fn save(owners: &BTreeMap<String, Owner>) -> Result<(), String> {
+/// Save each owner once and check that the file says what the objects hold. `state` is how the
+/// scenes among them were made.
+pub(super) fn save(owners: &BTreeMap<String, Owner>, state: GenEditState) -> Result<(), String> {
     for (file, owner) in owners {
         let expected = Said::of(owner, file);
         let uid = header_uid(file);
@@ -331,7 +346,7 @@ pub(super) fn save(owners: &BTreeMap<String, Owner>) -> Result<(), String> {
         if saved != Error::OK {
             return Err([file, " cannot be saved"].concat());
         }
-        let again = on_disk(file, scene)?;
+        let again = on_disk(file, scene.then_some(state))?;
         let kept = uid.is_none_or(|uid| keep_uid(file, &uid));
         let lost = expected.differs(&again);
         let lost = lost.or_else(|| (!kept).then(|| String::from("its uid")));

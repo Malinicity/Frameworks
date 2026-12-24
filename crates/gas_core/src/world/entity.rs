@@ -157,6 +157,8 @@ pub(super) struct Entity {
     pub confirm_input: Option<u32>,
     pub cancel_input: Option<u32>,
     pub resetting: bool,
+    /// A restore is filling it, through any reset made meanwhile: nothing of it is saved.
+    pub loading: bool,
     /// Disposed while it was being reset.
     pub leaving: bool,
 }
@@ -194,6 +196,7 @@ impl Entity {
             confirm_input: None,
             cancel_input: None,
             resetting: false,
+            loading: false,
             leaving: false,
         }
     }

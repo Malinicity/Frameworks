@@ -2,6 +2,7 @@
 //! beside its sources, so the one library of a game holds the one world.
 
 use crate::emit::SourceFile;
+use crate::fnv::Fnv;
 
 include!(concat!(env!("OUT_DIR"), "/cores.rs"));
 
@@ -15,6 +16,17 @@ quest_core = { path = \"cores/quest_core\", features = [\"inventory\"] }
 states_core = { path = \"cores/states_core\", features = [\"gas\"] }
 states_godot = { path = \"cores/states_godot\" }
 ";
+
+/// Another number when the native code of the cores, which registers their
+/// classes in the engine, is another.
+pub fn cores_digest() -> u64 {
+    let mut hash = Fnv::new();
+    for (path, text) in CORES {
+        hash.blob(path.as_bytes());
+        hash.blob(text.as_bytes());
+    }
+    hash.finish()
+}
 
 pub(crate) fn files() -> Vec<SourceFile> {
     CORES

@@ -193,6 +193,7 @@ fn an_unresolved_reference_takes_no_new_connection() -> Outcome {
         title: None,
         position: ORIGIN,
         properties: Properties::default(),
+        trigger: None,
         literal: None,
         given: visual::graph::Given::default(),
     };

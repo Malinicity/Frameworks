@@ -1,14 +1,18 @@
 //! Canonical serialization: the same content always yields the same bytes.
 
+mod breakpoint;
 mod contents;
+mod declaration;
 mod deprecated;
 mod dialogue;
 mod exports;
 mod interfaces;
 mod query;
 mod remote;
+mod screens;
 mod state_tree;
 
+pub use declaration::declaration_records;
 pub(super) use remote::{CALLERS, TRANSFERS};
 
 use super::names::{TARGETS, name, write_kind, write_pin};
@@ -381,6 +385,10 @@ impl Writer {
             }
             if node.properties.breakpoint {
                 self.word(" breakpoint");
+                let held = node.trigger.as_deref();
+                if held.is_some_and(|held| !self.trigger(held)) {
+                    return Err(unknown);
+                }
             }
             if node.properties.development {
                 self.word(" development");

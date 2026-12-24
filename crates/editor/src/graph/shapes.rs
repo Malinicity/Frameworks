@@ -130,8 +130,15 @@ pub(super) fn node_geometry(
     );
     if node.properties().breakpoint {
         let dot = Path::circle(point + Vector::new(1.0, 5.0), 5.0);
-        frame.fill(&dot, theme::colors().red);
-        frame.stroke(&dot, Stroke::default().with_color(Color::WHITE));
+        // A disabled one is hollow.
+        let colors = theme::colors();
+        let (fill, edge) = if node.trigger().off {
+            (colors.node, colors.red)
+        } else {
+            (colors.red, Color::WHITE)
+        };
+        frame.fill(&dot, fill);
+        frame.stroke(&dot, Stroke::default().with_color(edge));
     }
     let text = detail != Detail::Bare;
     let mut title = String::new();

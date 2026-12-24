@@ -5,7 +5,7 @@
 use crate::component_of;
 use crate::report::report;
 use gas_core::signals::{Actor, EventData};
-use gas_core::world::{Ability, AbilityCx, AbilityFactory, Flow, Wake};
+use gas_core::world::{Ability, AbilityCx, AbilityFactory, Flow, Wake, World};
 use godot::classes::{Node, PackedScene};
 use godot::obj::DynGd;
 use godot::prelude::*;
@@ -105,6 +105,19 @@ impl Ability for SceneAbility {
         if self.node.is_instance_valid() {
             self.node.dyn_bind_mut().renew();
         }
+    }
+
+    fn save_run(&self, world: &World) -> Option<Vec<u8>> {
+        self.ask(None, |node| node.save_run(world))
+    }
+
+    fn load_run(&self, state: &[u8]) -> bool {
+        self.ask(false, |node| node.load_run(state))
+    }
+
+    fn restored(&self, cx: &mut AbilityCx<'_>) {
+        self.seat(cx);
+        self.ask((), |node| node.restored(cx));
     }
 }
 

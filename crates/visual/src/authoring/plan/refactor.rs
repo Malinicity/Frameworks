@@ -4,7 +4,9 @@ use crate::authoring::{Loans, Placing, Use, Whose};
 use crate::catalog::Offer;
 use crate::document::{DocumentData, DocumentId, GraphId};
 use crate::graph::{DataType, Endpoint, Kind, Literal, NodeId, Position, SymbolId};
-use crate::semantic::{Access, Carries, Exported, Held, Scope, Settings, Visibility};
+use crate::semantic::{
+    Access, AnimationEdit, Carries, Exported, Held, Scope, Settings, Visibility, WidgetEdit,
+};
 
 /// A parameter, result or field as an editor proposes it. `id` names the port
 /// it continues; `None` declares a new one.
@@ -108,6 +110,20 @@ pub enum Refactor {
     /// A state tree of one root state.
     CreateStateTree,
     CreateQuery,
+    /// A widget of one root control.
+    CreateWidget,
+    /// A state machine of one state.
+    CreateAnimation,
+    /// One command on a widget.
+    EditWidget {
+        id: SymbolId,
+        edit: WidgetEdit,
+    },
+    /// One command on a state machine.
+    EditAnimation {
+        id: SymbolId,
+        edit: AnimationEdit,
+    },
     /// The table of the items of the game, with the structure whose fields the compiler reads.
     CreateItems,
     /// The tables of the quests of the game, with the structures the compiler reads.

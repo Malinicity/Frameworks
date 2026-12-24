@@ -2,7 +2,11 @@
 
 use crate::passes::Tap;
 use crate::sys::{self, Registers};
-use crate::{Breakpoint, Error, Frame, Launch, Local, ReceiverRole, Sink, Stop, Writings};
+use crate::watch::Watch;
+use crate::{
+    Breakpoint, Continuation, Error, Frame, Judge, Launch, Local, Operations, ReceiverRole, Sink,
+    Stop, Writings,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::os::windows::io::AsRawHandle;
@@ -10,13 +14,17 @@ use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 mod events;
+mod judge;
+mod shown;
 mod stepping;
 mod traps;
+mod waits;
+mod walk;
 
 use traps::Trap;
 
@@ -66,6 +74,11 @@ pub struct Session {
     unresolved: Vec<Breakpoint>,
     traps: BTreeMap<u64, Trap>,
     held: Option<Held>,
+    /// What each line is code of, when steps go by the program's operations.
+    operations: Operations,
+    /// At a stop that is at a use of a macro and not inside it, how many uses
+    /// that use is inside of.
+    use_depth: Option<usize>,
     /// The registers of each frame of the last stack that was asked for.
     walked: Vec<Registers>,
     /// A trap lifted to run the instruction it covers.
@@ -76,8 +89,16 @@ pub struct Session {
     pause: Arc<AtomicBool>,
     /// The table of arrivals that is read while the game runs.
     tap: Option<Tap>,
+    /// Those of waits and costs.
+    watch: Watch,
+    /// Those of the values the frames cannot give.
+    values: Option<shown::Values>,
+    /// The waits a step goes over to their continuation.
+    links: Vec<Continuation>,
     /// Where the breakpoints to hold from now on arrive.
     changes: Option<Receiver<Vec<Writings>>>,
+    /// What the host says of each breakpoint that is reached.
+    judge: Option<Judge>,
     /// Addresses that held a trap: a thread may still report one it had
     /// already run when the byte was put back.
     lifted: BTreeSet<u64>,
@@ -115,6 +136,8 @@ impl Session {
             unresolved: Vec::new(),
             traps: BTreeMap::new(),
             held: None,
+            operations: Operations::new(),
+            use_depth: None,
             walked: Vec::new(),
             rearm: None,
             breaking: false,
@@ -122,7 +145,11 @@ impl Session {
             ended: None,
             pause: Arc::clone(&launch.pause),
             tap: None,
+            watch: Watch::default(),
+            values: None,
+            links: Vec::new(),
             changes: None,
+            judge: None,
             lifted: BTreeSet::new(),
         })
     }
@@ -177,45 +204,6 @@ impl Session {
                 return Ok(stop);
             }
         }
-    }
-
-    /// Whether the game is to be held at `stop`: a breakpoint reached by an
-    /// instance other than `only` (0 is every instance) is passed over, and
-    /// the game runs on to its next stop, which is judged the same way. Only
-    /// a position that proves which instance it runs for is filtered. The
-    /// instances passed over are added to `passed`. Any other stop is
-    /// returned as it is.
-    pub fn only_instance(
-        &mut self,
-        mut stop: Stop,
-        limit: Duration,
-        only: &AtomicU64,
-        passed: &mut Vec<u64>,
-    ) -> Result<Stop, Error> {
-        while let Stop::Breakpoint { frame, .. } = &stop {
-            if !self.skip_hit(frame.address, only, passed) {
-                break;
-            }
-            stop = self.run(limit)?;
-        }
-        Ok(stop)
-    }
-
-    fn skip_hit(&self, at: u64, only: &AtomicU64, passed: &mut Vec<u64>) -> bool {
-        let wanted = only.load(Ordering::Acquire);
-        if wanted == 0 {
-            return false;
-        }
-        let Some(id) = self.instance(self.role_at(at)) else {
-            return false;
-        };
-        if id == wanted {
-            return false;
-        }
-        if !passed.contains(&id) {
-            passed.push(id);
-        }
-        true
     }
 
     /// The instance the stopped frame runs for, when its position is one that
@@ -326,6 +314,7 @@ impl Session {
             return Err(Error::Ended);
         }
         self.take_points()?;
+        self.use_depth = None;
         if self.started {
             self.walked.clear();
             let held = self.held.take().ok_or(Error::NotStopped)?;
@@ -358,10 +347,7 @@ impl Session {
         Ok(match event {
             // A trap that is only the step's own stops nobody.
             Ev::Hit(address) => match self.asked_at(address) {
-                Some(index) => Some(Stop::Breakpoint {
-                    index,
-                    frame: self.frame()?,
-                }),
+                Some(index) => Some(self.breakpoint_stop(address, index)?),
                 None => None,
             },
             Ev::Interrupted => Some(Stop::Paused {
@@ -375,11 +361,26 @@ impl Session {
         })
     }
 
+    /// The stop of breakpoint `index`, reached at `address`.
+    fn breakpoint_stop(&mut self, address: u64, index: usize) -> Result<Stop, Error> {
+        self.use_depth = self.use_depth_at(address);
+        Ok(Stop::Breakpoint {
+            index,
+            frame: self.frame()?,
+        })
+    }
+
+    /// Read the tables of the game when it is time to, or `now`.
+    fn look(&mut self, now: bool) {
+        if let Some(tap) = &mut self.tap {
+            tap.look(self.process, now);
+        }
+        self.watch.look(self.process, now);
+    }
+
     fn wait_event(&mut self, deadline: Instant) -> Result<Ev, Error> {
         loop {
-            if let Some(tap) = &mut self.tap {
-                tap.look(self.process, false);
-            }
+            self.look(false);
             self.take_points()?;
             let asked = self.pause.swap(false, Ordering::AcqRel);
             if !self.breaking && (asked || Instant::now() >= deadline) {
@@ -391,9 +392,7 @@ impl Session {
             };
             if let Some(found) = self.handle(&event)? {
                 // What led to the stop is handed on with it.
-                if let Some(tap) = &mut self.tap {
-                    tap.look(self.process, true);
-                }
+                self.look(true);
                 return Ok(found);
             }
         }

@@ -124,6 +124,23 @@ fn declared(authoring: &Authoring) -> impl Iterator<Item = Named<'_>> {
         })
 }
 
+/// The textures that the controls of the widgets of a document show.
+fn textured(authoring: &Authoring) -> impl Iterator<Item = Named<'_>> {
+    let contents = authoring.symbols().contents.iter();
+    contents.flat_map(move |held| {
+        let nodes = held.widget().into_iter().flat_map(|widget| &widget.nodes);
+        nodes.filter_map(move |node| {
+            let texture = node.texture.as_ref()?;
+            Some(Named {
+                origin: Origin::declaration(authoring.id(), held.id),
+                inside: ["Control ", &node.name, ": "].concat(),
+                uid: &texture.uid,
+                path: &texture.path,
+            })
+        })
+    })
+}
+
 /// The references to files that the graphs of a document write.
 fn stored(authoring: &Authoring) -> impl Iterator<Item = Named<'_>> {
     let sessions = authoring.graphs();
@@ -172,7 +189,7 @@ pub(super) fn notes<'a>(
         }
     }
     let mut references = documents
-        .flat_map(|held| stored(held).chain(declared(held)))
+        .flat_map(|held| stored(held).chain(declared(held)).chain(textured(held)))
         .peekable();
     if references.peek().is_some() {
         match Places::read(folder, cancel) {

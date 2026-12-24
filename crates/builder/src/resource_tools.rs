@@ -4,9 +4,11 @@
 //! say why. Nothing of the project changes until the author applies exactly what was shown.
 
 mod answer;
+mod compose;
 mod containers;
 mod moves;
-mod scratch;
+pub(crate) mod scratch;
+mod uids;
 
 use crate::development::{self, Operation};
 use crate::environment::{Engine, Private, last_words};
@@ -21,6 +23,7 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+pub use compose::{ComposeError, Composition, Refusal, SceneEdit, compose};
 pub use moves::{Row, expand, ready};
 
 const FOLDER: &str = "tools";
@@ -213,9 +216,21 @@ fn run(request: &Request<'_>, cancel: &AtomicBool) -> Result<Proposal, StoreErro
         &scratch.join("request.json"),
         asked(&token, request, &models).as_bytes(),
     )?;
+    let held = answered(&engine, private.path(), &scratch, cancel)?;
+    let asked = (request.project, request.function);
+    answer::read(&held, &token, asked, &scratch, inputs, cancel)
+}
+
+/// Start the engine on the temporary project laid out in `scratch` and read what it answered.
+fn answered(
+    engine: &Engine,
+    folder: &Path,
+    scratch: &Path,
+    cancel: &AtomicBool,
+) -> Result<json::Json, StoreError> {
     let mut command = Command::new(&engine.path);
-    command.current_dir(private.path());
-    command.args(development::arguments(&scratch, Operation::Tool));
+    command.current_dir(folder);
+    command.args(development::arguments(scratch, Operation::Tool));
     let said = capture(command, cancel, PATIENCE).map_err(|error| match error {
         Failure::Cancelled => StoreError::from(Failure::Cancelled),
         Failure::Process(error) => StoreError::Io(error),
@@ -240,9 +255,7 @@ fn run(request: &Request<'_>, cancel: &AtomicBool) -> Result<Proposal, StoreErro
     let bytes = bytes.ok_or(StoreError::Refused("the tool ended without an answer"))?;
     let text = String::from_utf8(bytes)
         .map_err(|_| StoreError::Refused("the answer of the tool is not text"))?;
-    let held = json::parse(&text).ok_or(StoreError::Refused(
+    json::parse(&text).ok_or(StoreError::Refused(
         "the answer of the tool is not well formed",
-    ))?;
-    let asked = (request.project, request.function);
-    answer::read(&held, &token, asked, &scratch, inputs, cancel)
+    ))
 }

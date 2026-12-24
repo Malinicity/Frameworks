@@ -57,6 +57,11 @@ impl Source {
         &self.closed
     }
 
+    /// The numbers of its documents that were not open.
+    pub(in crate::studio) fn unopened(&self) -> impl Iterator<Item = u128> {
+        self.closed.iter().map(|held| held.document)
+    }
+
     pub(super) fn read(&mut self, closed: Vec<Closed>) {
         self.closed = closed;
     }

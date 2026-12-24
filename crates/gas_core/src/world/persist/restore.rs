@@ -3,8 +3,10 @@
 
 use super::RestoreError;
 use super::load::{Saved, SavedEffect};
+use super::pending::Placed;
+use super::runs::keep_instances;
 use crate::effects::{ActiveEffect, Component, EffectSpec};
-use crate::identity::{AttributeId, EntityId};
+use crate::identity::{AttributeId, EffectHandle, EntityId};
 use crate::net::Catalog;
 use crate::tags::TagId;
 use crate::values::is_equal_approx;
@@ -17,6 +19,8 @@ use std::rc::Rc;
 struct Built {
     direct: Vec<(Rc<AbilityDefinition>, Vec<Instance>, GrantOptions)>,
     granted: Vec<Vec<PreparedGrant>>,
+    /// The instance of its grant that each saved run goes to.
+    runs: Vec<usize>,
 }
 
 impl World {
@@ -30,20 +34,37 @@ impl World {
         catalog: &Catalog,
         bytes: &[u8],
     ) -> Result<(), RestoreError> {
-        self.accepting(entity).ok_or(RestoreError::Gone)?;
+        if self.accepting(entity).ok_or(RestoreError::Gone)?.loading {
+            return Err(RestoreError::Restoring);
+        }
         let mut saved = self.decode(entity, catalog, bytes)?;
         let built = self.prepare_restore(entity, &mut saved)?;
         self.reset(entity).map_err(|_| RestoreError::Gone)?;
+        self.set_loading(entity, true);
         self.install(entity, saved, built);
+        self.set_loading(entity, false);
         Ok(())
     }
 
+    fn set_loading(&mut self, entity: EntityId, loading: bool) {
+        if let Some(held) = self.entity_mut(entity) {
+            held.loading = loading;
+        }
+    }
+
     fn prepare_restore(&self, entity: EntityId, saved: &mut Saved) -> Result<Built, RestoreError> {
-        self.fits(saved)?;
-        let suppressed = self
-            .accepting(entity)
-            .ok_or(RestoreError::Gone)?
-            .suppress_grants;
+        let held = self.accepting(entity).ok_or(RestoreError::Gone)?;
+        if let Some(queue) = &saved.queue {
+            let fits = queue.commands.len() <= usize::from(self.limits.commands)
+                && queue
+                    .commands
+                    .iter()
+                    .all(|(delay, _)| held.commands.can_wait(*delay));
+            if !fits {
+                return Err(RestoreError::Capacity);
+            }
+        }
+        let suppressed = held.suppress_grants;
         let mut room = usize::from(self.limits.abilities);
         let mut direct = Vec::with_capacity(saved.abilities.len());
         for (definition, options) in std::mem::take(&mut saved.abilities) {
@@ -64,17 +85,23 @@ impl World {
             room = room.saturating_sub(grants.len());
             granted.push(grants);
         }
-        Ok(Built { direct, granted })
+        let (runs, owned) = keep_instances(&saved.runs, &mut direct, &mut granted)?;
+        self.fits(saved, owned)?;
+        Ok(Built {
+            direct,
+            granted,
+            runs,
+        })
     }
 
-    /// Whether the record fits the capacities an entity has.
-    fn fits(&self, saved: &Saved) -> Result<(), RestoreError> {
+    /// Whether the record fits the capacities an entity has, with the tags its runs own.
+    fn fits(&self, saved: &Saved, mut tags: Vec<TagId>) -> Result<(), RestoreError> {
         let modifiers: usize = saved
             .effects
             .iter()
             .map(|effect| effect.contributions.len())
             .sum();
-        let mut tags: Vec<TagId> = saved.tags.iter().map(|(tag, _)| *tag).collect();
+        tags.extend(saved.tags.iter().map(|(tag, _)| *tag));
         for effect in &saved.effects {
             tags.extend(effect.spec.definition.granted_tags());
         }
@@ -96,6 +123,19 @@ impl World {
         let Some(life) = self.life(entity) else {
             return;
         };
+        // The queue is held still until what it names is back. What is queued meanwhile goes
+        // behind the saved commands.
+        let reserved = saved.queue.as_ref().and_then(|queue| {
+            let commands = self.commands_mut(entity)?;
+            Some(commands.reserve(queue.order, queue.commands.len()))
+        });
+        let mut placed = Placed {
+            effects: Vec::with_capacity(saved.effects.len()),
+            abilities: Vec::with_capacity(built.direct.len()),
+            runs: Vec::with_capacity(saved.runs.len()),
+        };
+        // Grants start nothing and nothing is judged again until every run is back on them.
+        let was_restoring = self.set_restoring(entity, true);
         // The abilities come last, so that no tag coming back wakes one. Their places are kept.
         let mut left = built.direct.len();
         self.keep_places(entity, left);
@@ -111,7 +151,9 @@ impl World {
             if self.life(entity) != Some(life) {
                 break;
             }
-            self.install_effect(entity, effect, grants);
+            placed
+                .effects
+                .push(self.install_effect(entity, effect, grants));
         }
         if self.life(entity) == Some(life) {
             self.install_bases(entity, &saved.bases);
@@ -127,14 +169,70 @@ impl World {
             left = left.saturating_sub(1);
             self.keep_places(entity, left);
             // The place was counted and kept: only an entity that is gone refuses.
-            if self
-                .commit_grant(entity, definition, instances, options)
-                .is_err()
-            {
+            let Ok(handle) = self.commit_grant(entity, definition, instances, options) else {
                 break;
-            }
+            };
+            placed.abilities.push(Some(handle));
         }
         self.keep_places(entity, 0);
+        for cue in saved.cues {
+            if self.life(entity) != Some(life) {
+                break;
+            }
+            self.place_cue(entity, cue, &placed, None);
+        }
+        let mut resumed = Vec::new();
+        if self.life(entity) == Some(life) {
+            resumed = self.resume_runs(entity, saved.runs, &built.runs, &mut placed);
+        }
+        // The tags the runs brought back wake nobody, as the loose ones did not.
+        // A new life has none of them to be lenient with.
+        if self.life(entity) == Some(life)
+            && let Some(held) = self.entity_mut(entity)
+        {
+            held.abilities.woken.clear();
+            // What a run requires may still be on its way, with the bag or a state tree.
+            held.abilities.unjudged = !resumed.is_empty();
+            for (handle, ..) in &resumed {
+                if let Some(grant) = held.abilities.grant_mut(*handle) {
+                    grant.restored_start = true;
+                }
+            }
+        }
+        self.set_restoring(entity, was_restoring);
+        for (handle, index, activation) in resumed {
+            self.call_restored(handle, index, activation);
+        }
+        if self.life(entity) == Some(life) {
+            let granted = self.granted_list(entity);
+            for &handle in &granted {
+                self.granted_policy(handle);
+            }
+            self.recycle_abilities(granted);
+        }
+        let Some(reserved) = reserved else {
+            return;
+        };
+        // A new life takes none of them, and still lets its queue go.
+        let mut commands = Vec::new();
+        if let Some(queue) = saved.queue
+            && self.life(entity) == Some(life)
+        {
+            for (delay, command) in queue.commands {
+                if let Some(command) = self.placed_command(entity, command, &placed) {
+                    commands.push((delay, command));
+                }
+            }
+        }
+        if let Some(queue) = self.commands_mut(entity) {
+            queue.put_back(reserved, commands);
+        }
+    }
+
+    /// Says what it was before.
+    fn set_restoring(&mut self, entity: EntityId, restoring: bool) -> bool {
+        self.entity_mut(entity)
+            .is_some_and(|held| std::mem::replace(&mut held.abilities.restoring, restoring))
     }
 
     fn keep_places(&mut self, entity: EntityId, places: usize) {
@@ -145,7 +243,12 @@ impl World {
 
     /// Put one effect back without applying it: no execution, no chain, no event and no cue of
     /// its application. Its persistent cues play again.
-    fn install_effect(&mut self, entity: EntityId, saved: SavedEffect, grants: Vec<PreparedGrant>) {
+    fn install_effect(
+        &mut self,
+        entity: EntityId,
+        saved: SavedEffect,
+        grants: Vec<PreparedGrant>,
+    ) -> Option<EffectHandle> {
         let SavedEffect {
             spec,
             stack_count,
@@ -154,12 +257,8 @@ impl World {
             contributions,
         } = saved;
         let spec: Rc<EffectSpec> = Rc::new(spec);
-        let Some(held) = self.entity_mut(entity) else {
-            return;
-        };
-        let Some(handle) = held.handles.effect() else {
-            return;
-        };
+        let held = self.entity_mut(entity)?;
+        let handle = held.handles.effect()?;
         held.orders += 1;
         let order = held.orders;
         let mut active = ActiveEffect::new(Rc::clone(&spec), order, Some(handle));
@@ -193,6 +292,7 @@ impl World {
             self.request_reevaluation(entity);
         }
         self.emit(entity, Notice::EffectAdded(handle));
+        Some(handle)
     }
 
     fn install_bases(&mut self, entity: EntityId, bases: &[(AttributeId, f64)]) {

@@ -3,6 +3,7 @@
 mod absence;
 mod adoption;
 mod analysis;
+mod animation;
 mod assignment;
 mod branch;
 mod classes;
@@ -53,3 +54,4 @@ mod suspension;
 mod travel;
 mod unknown;
 mod waiting;
+mod widget;

@@ -2,7 +2,7 @@
 
 use super::dock::{scroll, visible_rows};
 use super::property;
-use crate::studio::build::{Line, Msg, Target, listed, summary};
+use crate::studio::build::{Group, Line, Msg, Target, listed, summary};
 use crate::studio::view::{action, flat, icon_action};
 use crate::studio::{DOCK_SCROLL_ID, DockTab, Message, Studio};
 use crate::{icons::Icon, theme};
@@ -115,14 +115,13 @@ impl Studio {
             ),
         ]
         .spacing(6);
-        if let Some(counted) = summary(&self.build.lines) {
-            entries = entries.push(text(counted).size(12));
-        }
+        entries = entries.push(self.output_filters());
         if self.authoring.blocked.is_some() {
             let open = Some(Message::Authoring(crate::studio::authoring::Msg::Open));
             entries = entries.push(action("Set up authoring", open).padding([4, 10]));
         }
-        let (shown, left) = listed(&self.build.lines);
+        let filter = self.build.filter;
+        let (shown, left) = listed(&self.build.lines, filter);
         for held in shown {
             entries = entries.push(output_line(held));
         }
@@ -130,7 +129,8 @@ impl Studio {
             let many = [&left.to_string(), " more lines are not listed"].concat();
             entries = entries.push(text(many).size(12).color(theme::colors().muted));
         }
-        for held in &self.run.live {
+        let live = self.run.live.iter();
+        for held in live.filter(|held| filter.shows(Group::of(held.level))) {
             entries = entries.push(output_line(held));
         }
         let lines = scrollable(container(entries).padding([4, 10]))
@@ -142,6 +142,24 @@ impl Studio {
         } else {
             lines.anchor_bottom().into()
         }
+    }
+
+    /// What the output counts, and a switch for each group of levels it holds.
+    /// One that is off stays, so that it can be turned on again.
+    fn output_filters(&self) -> Element<'_, Message> {
+        let mut held = row![].spacing(8).align_y(iced::alignment::Vertical::Center);
+        if let Some(counted) = summary(&self.build.lines) {
+            held = held.push(text(counted).size(12));
+        }
+        for group in Group::ALL {
+            let shown = self.build.filter.shows(group);
+            let mut lines = self.build.lines.iter().chain(&self.run.live);
+            if !shown || lines.any(|line| Group::of(line.level) == group) {
+                let toggle = Some(Message::Build(Msg::Show(group)));
+                held = held.push(flat(group.label(), toggle, shown));
+            }
+        }
+        held.into()
     }
 }
 

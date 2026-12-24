@@ -217,7 +217,10 @@ impl<'a> Input<'a> {
             for found in document.diagnostics_with(|id| input.document(id)) {
                 let stale = found.code == Code::StaleImport;
                 let origin = match (found.node, found.symbol) {
-                    (Some(node), _) => Origin::node(document.id(), found.graph, node, &[]),
+                    (Some(node), _) => {
+                        let at = Origin::node(document.id(), found.graph, node, &[]);
+                        found.pin.map_or_else(|| at.clone(), |pin| at.input(pin))
+                    }
                     (None, Some(symbol)) => Origin::declaration(document.id(), symbol),
                     (None, None) => Origin::glue(document.id(), "finding"),
                 };

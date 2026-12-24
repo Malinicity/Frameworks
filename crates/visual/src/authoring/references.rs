@@ -3,7 +3,20 @@
 use super::Authoring;
 use crate::document::GraphId;
 use crate::graph::{Kind, Literal, Node, NodeId, SymbolId};
-use crate::semantic::{Scope, Symbols};
+use crate::semantic::{Origin, Scope, Symbols};
+
+/// What a symbol of a document is for a whole project, by which its uses are
+/// found in every document of it.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Referent {
+    /// What a document declares, by its identity there.
+    Declared(Origin),
+    /// A class of the engine, or a member of one.
+    Engine {
+        class: String,
+        member: Option<String>,
+    },
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Role {
@@ -113,6 +126,59 @@ fn role_of(symbols: &Symbols, node: &Node, symbol: SymbolId) -> Option<Role> {
 }
 
 impl Authoring {
+    /// What the symbol `id` of this document is for the project.
+    pub fn referent(&self, id: SymbolId) -> Referent {
+        let symbols = &self.symbols;
+        if let Some(native) = symbols.native(id) {
+            let class = native.name.to_string();
+            return Referent::Engine {
+                class,
+                member: None,
+            };
+        }
+        if let Some((native, member)) = symbols.native_member(id) {
+            return Referent::Engine {
+                class: native.name.to_string(),
+                member: Some(member.name.to_string()),
+            };
+        }
+        let mut borrowed = symbols.borrowed().into_iter();
+        let origin = borrowed.find(|(held, _)| *held == id);
+        let here = Origin {
+            document: self.id(),
+            symbol: id,
+        };
+        Referent::Declared(origin.map_or(here, |(_, origin)| origin))
+    }
+
+    /// The identities this document has for `referent`.
+    pub fn identities(&self, referent: &Referent) -> Vec<SymbolId> {
+        let symbols = &self.symbols;
+        match referent {
+            Referent::Declared(origin) if origin.document == self.id() => {
+                Vec::from([origin.symbol])
+            }
+            Referent::Declared(origin) => {
+                let borrowed = symbols.borrowed().into_iter();
+                let borrowed = borrowed.filter(|(_, held)| held == origin);
+                borrowed.map(|(id, _)| id).collect()
+            }
+            Referent::Engine { class, member } => {
+                let classes = symbols.natives.iter();
+                let classes = classes.filter(|held| *held.name == **class);
+                let ids = classes.flat_map(|held| match member {
+                    None => Vec::from([held.id]),
+                    Some(member) => {
+                        let members = held.members.iter();
+                        let members = members.filter(|held| *held.name == **member);
+                        members.map(|held| held.id).collect()
+                    }
+                });
+                ids.collect()
+            }
+        }
+    }
+
     /// The declaration of `symbol` followed by everything that refers to it:
     /// other declarations first, then nodes in graph order and node order.
     /// Empty if nothing is declared as it.

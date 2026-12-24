@@ -1,5 +1,5 @@
 use super::migrate::{mentions, migration};
-use super::scenes::Scenes;
+use super::scenes::{Origin, Scenes};
 use super::text::{Text, unquoted};
 use compiler::{Contract, Kept, Relied, Seen, Sort};
 use std::fs;
@@ -160,6 +160,43 @@ fn a_scene_says_the_class_of_every_node_through_those_it_is_made_of() -> Outcome
     assert_eq!(scenes.using("Hero").len(), 2);
     assert_eq!(scenes.broken.len(), 1);
     assert_eq!(scenes.binary, ["res://old.scn"]);
+    Ok(())
+}
+
+#[test]
+fn a_scene_says_which_nodes_it_writes_whole_instances_or_only_changes() -> Outcome {
+    let root = folder("origins")?;
+    fs::write(root.join("hero.tscn"), HERO)?;
+    fs::write(root.join("level.tscn"), LEVEL)?;
+    // Its root inherits a scene, and one node is left to be loaded later.
+    let heir = "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://level.tscn\" id=\"1\"]\n\n[node name=\"Heir\" instance=ExtResource(\"1\")]\n\n[node name=\"First\" parent=\".\" index=\"0\"]\n\n[node name=\"Later\" parent=\".\" instance_placeholder=\"res://hero.tscn\"]\n";
+    fs::write(root.join("heir.tscn"), heir)?;
+    let assets = Scenes::read(&root, &AtomicBool::new(false))?.assets();
+    let written = |file: &str| {
+        let held = assets.iter().find(|held| held.path == file);
+        let nodes = held.into_iter().flat_map(|held| held.nodes.iter());
+        nodes
+            .map(|node| (node.path.as_str(), node.origin.clone()))
+            .collect::<Vec<_>>()
+    };
+    let instance = |scene: &str| Origin::Instance(scene.into());
+    assert_eq!(
+        written("res://level.tscn"),
+        [
+            (".", Origin::Here),
+            // The scene was moved: its identity leads to where it is.
+            ("First", instance("res://hero.tscn")),
+            ("First/Hat", Origin::Within),
+        ]
+    );
+    assert_eq!(
+        written("res://heir.tscn"),
+        [
+            (".", instance("res://level.tscn")),
+            ("First", Origin::Within),
+            ("Later", instance("res://hero.tscn")),
+        ]
+    );
     Ok(())
 }
 

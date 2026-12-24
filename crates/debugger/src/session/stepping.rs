@@ -1,13 +1,14 @@
-//! Moving through generated code a line at a time: to the next line, into a
-//! call, or out of the function.
+//! Moving through generated code: to the next operation of the program, or
+//! line where no operations are given, into a call, or out of the function.
 //!
 //! Everything is built from single steps of the processor. A call that is not
 //! being entered is run to its return, and what is called is never assumed
 //! to be generated code: code the PDB has no line for is not stepped through.
 
+use super::walk::Walk;
 use super::{Ev, Session, same_directory};
 use crate::sys::{self, Registers};
-use crate::{Error, Step, Stop};
+use crate::{Error, Operation, Operations, Step, Stop};
 use std::sync::atomic::AtomicU64;
 use std::time::{Duration, Instant};
 
@@ -17,9 +18,9 @@ const RET: u8 = 0xc3;
 const RET_POP: u8 = 0xc2;
 const REPEAT: u8 = 0xf3;
 
-struct Selection<'a> {
-    only: &'a AtomicU64,
-    passed: &'a mut Vec<u64>,
+pub(super) struct Selection<'a> {
+    pub(super) only: &'a AtomicU64,
+    pub(super) passed: &'a mut Vec<u64>,
 }
 
 fn normal(path: &str) -> String {
@@ -32,19 +33,42 @@ fn wanted(file: &str, from: &str, scope: &[String]) -> bool {
     if scope.is_empty() {
         return same_directory(file, from);
     }
-    // Whole names only: `functions.rs` is not the end of `my_functions.rs`.
+    scope.iter().any(|name| ends(file, name))
+}
+
+/// Whether `name` ends the path `file`, by whole names only: `functions.rs` is
+/// not the end of `my_functions.rs`.
+pub(super) fn ends(file: &str, name: &str) -> bool {
     let held = normal(file);
-    scope.iter().any(|name| {
-        let rest = held.strip_suffix(&normal(name));
-        rest.is_some_and(|rest| rest.is_empty() || rest.ends_with('/'))
-    })
+    let rest = held.strip_suffix(&normal(name));
+    rest.is_some_and(|rest| rest.is_empty() || rest.ends_with('/'))
 }
 
 impl Session {
-    /// Run to the next source line. Calls are stepped over; arriving in code
-    /// that is out of `scope` (the generated files a stop is wanted in, as the
-    /// sites name them, e.g. `src/functions.rs`; none means any file of the
-    /// directory the step started in) continues until the next stop.
+    /// Step from one operation of the program to the next, as `operations`
+    /// tells them apart, however many lines each was written as. Without this
+    /// a step goes to the next line.
+    pub fn step_by(&mut self, operations: Operations) {
+        self.operations = operations;
+    }
+
+    /// At a stop that is at a use of a macro or collapsed graph and not inside
+    /// it, how many uses that use is itself inside of.
+    pub fn use_depth(&self) -> Option<usize> {
+        self.use_depth
+    }
+
+    fn operation(&self, file: &str, line: u32) -> Option<&Operation> {
+        let mut files = self.operations.iter();
+        let (_, lines) = files.find(|(name, _)| ends(file, name))?;
+        lines.get(&line)
+    }
+
+    /// Run to the next operation, or line. Calls are stepped over; arriving in
+    /// code that is out of `scope` (the generated files a stop is wanted in, as
+    /// the sites name them, e.g. `src/functions.rs`; none means any file of the
+    /// directory the step started in) continues until the next stop. From a
+    /// stop that no line describes there is nothing to step: the game stays.
     pub fn step(&mut self, scope: &[String]) -> Result<Stop, Error> {
         self.advance(Step::Over, scope)
     }
@@ -78,11 +102,36 @@ impl Session {
         let deadline = Instant::now() + PATIENCE;
         let focus = self.held.ok_or(Error::NotStopped)?.focus;
         let regs = sys::registers(focus)?;
-        let mut start = sys::line_at(self.process, regs.rip)
-            .ok_or_else(|| Error::NoSymbols(String::from("the stop is not in generated code")))?;
+        // A pause lands anywhere, the engine's own code included.
+        let Some(mut start) = sys::line_at(self.process, regs.rip) else {
+            let frame = self.frame()?;
+            return Ok(Stop::Paused { frame });
+        };
+        let from = self.operation(&start.0, start.1).cloned();
+        let depth = self.use_depth;
+        // Going into a use runs nothing: the game is already before its first
+        // node.
+        if let (Step::Into, Some(depth), Some(from)) = (how, depth, &from)
+            && depth < from.through.len()
+        {
+            self.use_depth = (depth + 1 < from.through.len()).then_some(depth + 1);
+            let frame = self.frame()?;
+            return Ok(Stop::Stepped { frame });
+        }
+        // Nothing of the activation follows a wait: the step goes on where
+        // its continuation does.
+        if matches!(how, Step::Over | Step::Into)
+            && depth.is_none()
+            && let Some(link) = self.wait_at(&start.0, start.1)
+        {
+            return self.step_over_wait(link, &mut selection);
+        }
+        let by_operation = !self.operations.is_empty();
+        let mut walk = by_operation.then(|| Walk::new(how, from.as_ref(), depth));
         for _ in 0..STEP_LIMIT {
             let before = self.registers()?;
-            let leaving = matches!(how, Step::Out) && self.is_return(before.rip)?;
+            let asked = by_operation || matches!(how, Step::Out);
+            let leaving = asked && self.is_return(before.rip)?;
             let event = self.go(true, deadline)?;
             if let Ev::Hit(hit) = &event
                 && self.asked_at(*hit).is_some()
@@ -100,6 +149,9 @@ impl Session {
                 {
                     // Inside the callee: the step ends at its first line.
                     start = entry;
+                    if let Some(walk) = &mut walk {
+                        walk.entered();
+                    }
                     continue;
                 }
                 match self.run_to(back, before.rsp, deadline, &mut selection)? {
@@ -107,24 +159,30 @@ impl Session {
                     Some(stop) => return Ok(stop),
                 }
             }
+            if let Some(walk) = walk.as_mut().filter(|_| leaving) {
+                walk.returned();
+            }
             if let Some(index) = self.asked_at(after.rip)
                 && !self.skip_hit(after.rip, selection.only, selection.passed)
             {
-                return Ok(Stop::Breakpoint {
-                    index,
-                    frame: self.frame()?,
-                });
+                return self.breakpoint_stop(after.rip, index);
             }
             match sys::line_at(self.process, after.rip) {
                 Some((file, line)) if wanted(&file, &start.0, scope) => {
-                    let done = match how {
-                        Step::Out => leaving,
-                        Step::Over | Step::Into => line != start.1 || file != start.0,
+                    let end = match &mut walk {
+                        Some(walk) => walk.arrive(self.operation(&file, line)),
+                        None => {
+                            let done = match how {
+                                Step::Out => leaving,
+                                Step::Over | Step::Into => line != start.1 || file != start.0,
+                            };
+                            done.then_some(None)
+                        }
                     };
-                    if done {
-                        return Ok(Stop::Stepped {
-                            frame: self.frame()?,
-                        });
+                    if let Some(depth) = end {
+                        self.use_depth = depth;
+                        let frame = self.frame()?;
+                        return Ok(Stop::Stepped { frame });
                     }
                 }
                 _ => return self.continue_selected(deadline, &mut selection),
@@ -206,10 +264,7 @@ impl Session {
                     if let Some(index) = self.asked_at(hit)
                         && !self.skip_hit(hit, selection.only, selection.passed)
                     {
-                        return Ok(Some(Stop::Breakpoint {
-                            index,
-                            frame: self.frame()?,
-                        }));
+                        return self.breakpoint_stop(hit, index).map(Some);
                     }
                     if hit == address && self.registers()?.rsp == sp {
                         return Ok(None);

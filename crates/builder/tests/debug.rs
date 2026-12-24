@@ -12,10 +12,16 @@ mod fixture;
 mod fixtures;
 #[path = "engine/launch.rs"]
 mod launch;
+#[path = "debug/operations.rs"]
+mod operations;
 #[path = "debug/stepping.rs"]
 mod stepping;
 #[path = "../../compiler/tests/cases/support.rs"]
 mod support;
+#[path = "debug/trace.rs"]
+mod trace;
+#[path = "debug/values.rs"]
+mod values;
 
 use debugger::{Error, Local, ReceiverRole, Session, Stop};
 use fixture::{SAY, TWINS, installed, launch_of, lines_with, log, session};
@@ -85,6 +91,45 @@ fn a_breakpoint_stops_before_the_node_acts_and_step_and_continue_follow() -> Out
         all.contains("hello from the graph") && all.contains("AFTER_SAY"),
         "{all}"
     );
+    Ok(())
+}
+
+/// What the frame holds of a number, without running anything to get it.
+fn number(debug: &Session, name: &str) -> Option<f64> {
+    match debug.local(name) {
+        Local::Known(word) => Some(f64::from_bits(word)),
+        Local::Unavailable => None,
+    }
+}
+
+/// A write of state is stopped before it is made. What it is about to write is
+/// read from the frame, and continuing makes it once.
+#[test]
+fn pause_before_write() -> Outcome {
+    let held = installed("before-write", "strike_twice")?;
+    let writes = lines_with(&held, "object.bind_mut().m_health_");
+    let point = writes.first().cloned().ok_or("the write has no line")?;
+    let mut debug = session(&held, None)?;
+    debug.add_breakpoint(point.clone())?;
+    let wait = Duration::from_secs(90);
+    // What the health is and what it is to be, at each of the two writes: the
+    // second reads what the first one wrote, and it was written once.
+    for (health, left) in [(10.0, 8.0), (8.0, 6.0)] {
+        let stop = debug.run(wait)?;
+        let Stop::Breakpoint { frame, .. } = &stop else {
+            return Err("expected a breakpoint".into());
+        };
+        assert_eq!(frame.line, Some(point.line));
+        for _ in 0..2 {
+            assert_eq!(number(&debug, "t2"), Some(health));
+            assert_eq!(number(&debug, "t3"), Some(left));
+        }
+        assert!(!log(&held.project)?.contains(&["LEFT ", &left.to_string()].concat()));
+    }
+    assert_eq!(debug.run(wait)?, Stop::Exited(0));
+    let seen = log(&held.project)?;
+    assert_eq!(seen.matches("LEFT 8.0").count(), 1, "{seen}");
+    assert_eq!(seen.matches("LEFT 6.0").count(), 1, "{seen}");
     Ok(())
 }
 

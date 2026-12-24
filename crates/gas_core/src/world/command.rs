@@ -96,9 +96,18 @@ pub struct CommandRecord {
 struct Queued {
     sequence: u64,
     due: f64,
+    /// As it was asked for, so that what is left of it is exact while no time passes.
+    delay: f64,
     admitted_at: f64,
     parent: Option<u64>,
     command: Command,
+}
+
+/// A queue held still while a record is put back.
+pub(super) struct Reserved {
+    /// The number of the first saved command.
+    first: u64,
+    was_flushing: bool,
 }
 
 /// The queue of one entity.
@@ -114,6 +123,8 @@ pub(super) struct Commands {
     /// Moves when what is pending is cancelled.
     epoch: u64,
     flushing: bool,
+    /// Places kept for the saved commands a restore is still to put back.
+    kept: usize,
     /// Its share of the current frame, and whether it took it.
     pub reserved: usize,
     pub claimed: bool,
@@ -157,6 +168,56 @@ impl Commands {
         }
     }
 
+    pub(super) fn order(&self) -> DeliveryOrder {
+        self.order
+    }
+
+    /// Each waiting command in order: its number, what is left of its delay, and itself.
+    pub(super) fn pending(&self) -> impl ExactSizeIterator<Item = (u64, f64, &Command)> {
+        self.waiting.iter().map(|queued| {
+            let left = if queued.due <= self.clock {
+                0.0
+            } else {
+                (queued.delay - (self.clock - queued.admitted_at)).max(0.0)
+            };
+            (queued.sequence, left, &queued.command)
+        })
+    }
+
+    /// Whether a delay can be counted from now.
+    pub(super) fn can_wait(&self, delay: f64) -> bool {
+        (self.clock + delay).is_finite()
+    }
+
+    /// Hold the queue still, keeping the next numbers and `count` places for saved commands.
+    pub(super) fn reserve(&mut self, order: DeliveryOrder, count: usize) -> Reserved {
+        let reserved = Reserved {
+            first: self.sequence + 1,
+            was_flushing: self.flushing,
+        };
+        self.order = order;
+        self.sequence += count as u64;
+        self.kept = count;
+        self.flushing = true;
+        reserved
+    }
+
+    /// Put saved commands ahead of any queued meanwhile, and let the queue go.
+    pub(super) fn put_back(&mut self, reserved: Reserved, saved: Vec<(f64, Command)>) {
+        for (at, (delay, command)) in saved.into_iter().enumerate().rev() {
+            self.waiting.push_front(Queued {
+                sequence: reserved.first + at as u64,
+                due: self.clock + delay,
+                delay,
+                admitted_at: self.clock,
+                parent: None,
+                command,
+            });
+        }
+        self.kept = 0;
+        self.flushing = reserved.was_flushing;
+    }
+
     fn record(&mut self, record: CommandRecord) {
         if self.records.len() == RECORDS {
             self.records.pop_front();
@@ -195,7 +256,7 @@ impl World {
         if !(delay >= 0.0 && due.is_finite() && magnitude_is_finite) {
             return Err(QueueError::Invalid);
         }
-        if commands.waiting.len() >= limit {
+        if commands.waiting.len() + commands.kept >= limit {
             return Err(QueueError::Full);
         }
         commands.sequence += 1;
@@ -203,6 +264,7 @@ impl World {
         commands.waiting.push_back(Queued {
             sequence,
             due,
+            delay,
             admitted_at: commands.clock,
             parent: commands.executing,
             command,

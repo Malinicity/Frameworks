@@ -14,6 +14,7 @@ mod environment;
 mod export;
 mod install;
 mod json;
+mod layout;
 mod legacy;
 mod manifest;
 mod paths;
@@ -39,17 +40,23 @@ pub use install::{
     Installed, Project, RESOURCE, discard, has_legacy_tools, install, install_for_run,
     offered_tools, published, remove_legacy_tools, sandbox,
 };
+pub use json::{Json, parse as parse_json};
+pub use layout::{
+    Gap, LayoutError, LayoutRefusal, PreviewControl, PreviewFile, ViewRect, ViewSize, Withheld,
+    preview_assets, preview_layout,
+};
 pub use legacy::{Leftover, Legacy, admit, find, remove, scan};
 pub use paths::{contained, identity as file_identity};
 pub use project::{
     AdoptError, AdoptionReport, Asset, Autoload, DeclaredVersion, Edit, Held, IGNORED, Layer,
-    Migration, Preset, Problem, SceneNode, Scenes, ScriptLink, ScriptUse, Use, actions, import,
-    import_due, imported, is_scene, is_skipped, migration, never_imported, presets, project_files,
-    summary,
+    Migration, Origin, Preset, Problem, SceneNode, Scenes, ScriptLink, ScriptUse, Use, actions,
+    import, import_due, imported, is_scene, is_skipped, migration, never_imported, presets,
+    project_files, summary,
 };
 pub use report::{Diagnostic, Level, Located, Place, Report};
 pub use resource_tools::{
-    Chosen, Proposal, Replace, Request, Row, SetRow, ToolError, expand, preview, ready,
+    Chosen, ComposeError, Composition, Proposal, Refusal, Replace, Request, Row, SceneEdit, SetRow,
+    ToolError, compose, expand, preview, ready,
 };
 pub use run::{Failure, Output};
 pub use store::{Built, CommitGate, Generation, Profile, Recovery, Spent, Store, StoreError};

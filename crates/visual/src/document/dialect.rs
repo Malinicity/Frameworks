@@ -17,9 +17,12 @@ use crate::semantic::{
 /// schema 11 the dialogue act that trades two items in one exchange, and
 /// schema 12 state trees, and schema 13 what a state tree says beyond its first
 /// form, or the identities of a query that its places do not tell, and schema 14
-/// the dialogue branch and the condition that holds a tag.
+/// the dialogue branch and the condition that holds a tag, and schema 15 widget
+/// trees and animation state machines, and what a breakpoint does beyond
+/// stopping.
 /// Content is written in the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 14;
+pub const SCHEMA_VERSION: u32 = 15;
+pub(super) const SCREEN_SCHEMA: u32 = 15;
 pub(super) const BRANCH_SCHEMA: u32 = 14;
 pub(super) const WIDER_STATES_SCHEMA: u32 = 13;
 pub(super) const STATES_SCHEMA: u32 = 12;
@@ -60,6 +63,16 @@ impl Dialect {
     /// Whether content may be a state tree.
     pub(super) const fn states(self) -> bool {
         self.0 >= STATES_SCHEMA
+    }
+
+    /// Whether content may be a widget or a state machine of animations.
+    pub(super) const fn screens(self) -> bool {
+        self.0 >= SCREEN_SCHEMA
+    }
+
+    /// Whether a breakpoint may say more than that it stops.
+    pub(super) const fn triggers(self) -> bool {
+        self.0 >= SCREEN_SCHEMA
     }
 
     /// Whether a node may say that only a Debug build runs it.
@@ -103,7 +116,9 @@ impl Dialect {
 impl DocumentData {
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if self.uses_branches() {
+        if self.uses_screens() || self.uses_triggers() {
+            SCREEN_SCHEMA
+        } else if self.uses_branches() {
             BRANCH_SCHEMA
         } else if self.widens_states() {
             WIDER_STATES_SCHEMA
@@ -227,15 +242,29 @@ impl DocumentData {
         contents.any(|held| match &held.what {
             Held::StateTree(tree) => tree.widened(),
             Held::Query(query) => query.renumbered(),
-            Held::Table(_) | Held::Timeline(_) | Held::Dialogue(_) => false,
+            _ => false,
         })
+    }
+
+    /// Whether the document holds a widget or a state machine of animations.
+    fn uses_screens(&self) -> bool {
+        let mut contents = self.symbols.contents.iter();
+        contents.any(|held| matches!(held.what, Held::Widget(_) | Held::Animation(_)))
     }
 
     /// Whether it holds what a document of this schema could not say.
     pub(super) fn outgrows(&self, schema: u32) -> bool {
-        (schema < BRANCH_SCHEMA && self.uses_branches())
+        (schema < SCREEN_SCHEMA && (self.uses_screens() || self.uses_triggers()))
+            || (schema < BRANCH_SCHEMA && self.uses_branches())
             || (schema < WIDER_STATES_SCHEMA && self.widens_states())
             || (schema < TRADE_SCHEMA && self.uses_trade())
+    }
+
+    fn uses_triggers(&self) -> bool {
+        self.graphs.iter().any(|graph| {
+            let mut nodes = graph.data.nodes.iter();
+            nodes.any(|node| node.properties.breakpoint && node.trigger.is_some())
+        })
     }
 
     /// Whether a dialogue branches, or asks whether a tag is held.

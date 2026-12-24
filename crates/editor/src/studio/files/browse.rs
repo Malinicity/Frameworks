@@ -61,6 +61,8 @@ pub enum Purpose {
     Content {
         key: u64,
     },
+    /// Where the profile of the last run is written.
+    Profile,
 }
 
 impl Purpose {
@@ -72,6 +74,7 @@ impl Purpose {
             Self::Manifest | Self::Locate => &[PROJECT_EXTENSION],
             Self::Rows { .. } => &SHEETS,
             Self::Content { .. } => &["rs"],
+            Self::Profile => &["csv"],
             Self::Open
             | Self::Compare { .. }
             | Self::Save { .. }
@@ -239,7 +242,10 @@ impl Browser {
         }
         let saving = matches!(
             self.purpose,
-            Purpose::Content { .. } | Purpose::Save { .. } | Purpose::SaveTemplate
+            Purpose::Content { .. }
+                | Purpose::Profile
+                | Purpose::Save { .. }
+                | Purpose::SaveTemplate
         );
         if name.trim().is_empty() || (saving && !creatable(name)) {
             return Err(StoreError::InvalidPath);
@@ -302,6 +308,7 @@ impl Studio {
                 (folder, String::new())
             }
             Purpose::Content { .. } => (self.files.folder.clone(), String::from("content.rs")),
+            Purpose::Profile => (self.files.folder.clone(), String::from("profile.csv")),
             Purpose::Save { key, .. } => {
                 let Some(document) = self.workspace.get(key) else {
                     return Task::none();

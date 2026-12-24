@@ -8,6 +8,9 @@
 use crate::origin::Origin;
 use visual::authoring::Code;
 
+mod gathered;
+pub(crate) use gathered::Gathered;
+
 /// A node family that exists for authoring and has no executable meaning.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Unsupported {
@@ -98,6 +101,17 @@ pub enum Reason {
         why: &'static str,
         state: u32,
     },
+    /// What is wrong with one control of a widget, by its identity in the widget.
+    Widget {
+        why: &'static str,
+        node: u32,
+    },
+    /// What is wrong with a state machine of animations, and the identity in
+    /// it of the state or parameter concerned; zero for the machine whole.
+    Animation {
+        why: &'static str,
+        part: u32,
+    },
     /// The compiler's own invariants failed. This is a defect of the
     /// compiler, never of the document.
     Internal(&'static str),
@@ -141,6 +155,8 @@ impl Reason {
             Self::AlwaysFaults => "FC0016",
             Self::TooLarge => "FC0009",
             Self::GameContent(_) | Self::BeatContent { .. } | Self::StateContent { .. } => "FC0033",
+            Self::Widget { .. } => "FC0035",
+            Self::Animation { .. } => "FC0036",
             Self::Internal(_) => "FC0099",
         }
     }
@@ -240,6 +256,8 @@ impl Reason {
             Self::GameContent(_) | Self::BeatContent { .. } | Self::StateContent { .. } => {
                 "The tables of the rules of the game cannot become its content."
             }
+            Self::Widget { .. } => "A widget cannot be built as it is.",
+            Self::Animation { .. } => "An animation state machine cannot be built as it is.",
             Self::Internal(_) => {
                 "The compiler failed an internal check. This is a compiler defect."
             }
@@ -304,7 +322,9 @@ impl std::fmt::Display for Refusal {
         if let Reason::Internal(what)
         | Reason::GameContent(what)
         | Reason::BeatContent { why: what, .. }
-        | Reason::StateContent { why: what, .. } = self.reason
+        | Reason::StateContent { why: what, .. }
+        | Reason::Widget { why: what, .. }
+        | Reason::Animation { why: what, .. } = self.reason
         {
             formatter.write_str(" (")?;
             formatter.write_str(what)?;
@@ -317,6 +337,16 @@ impl std::fmt::Display for Refusal {
         if let Reason::StateContent { state, .. } = self.reason {
             formatter.write_str(" at state ")?;
             std::fmt::Display::fmt(&state, formatter)?;
+        }
+        if let Reason::Widget { node, .. } = self.reason {
+            formatter.write_str(" at control ")?;
+            std::fmt::Display::fmt(&node, formatter)?;
+        }
+        if let Reason::Animation { part, .. } = self.reason
+            && part != 0
+        {
+            formatter.write_str(" at part ")?;
+            std::fmt::Display::fmt(&part, formatter)?;
         }
         Ok(())
     }
@@ -370,49 +400,6 @@ impl std::fmt::Display for Refusals {
 }
 
 impl std::error::Error for Refusals {}
-
-/// What a stage finds while it goes on, so that one compilation tells all it
-/// can. A stage that found something is the last one.
-#[derive(Default)]
-pub(crate) struct Gathered(Vec<Refusal>);
-
-impl Gathered {
-    /// Keep `refusal`, unless it was already found: a body is read once for
-    /// each class that has it.
-    pub fn add(&mut self, refusal: Refusal) {
-        if !self.0.contains(&refusal) {
-            self.0.push(refusal);
-        }
-    }
-
-    /// What `done` gave. A refusal is kept and the stage goes on, except one
-    /// that leaves nothing else to be checked.
-    pub fn keep<T>(&mut self, done: Result<T, Refusal>) -> Result<Option<T>, Refusals> {
-        match done {
-            Ok(value) => Ok(Some(value)),
-            Err(refusal) => {
-                let stops = matches!(refusal.reason, Reason::Internal(_) | Reason::TooLarge);
-                self.add(refusal);
-                if stops {
-                    self.finish()?;
-                }
-                Ok(None)
-            }
-        }
-    }
-
-    /// Whether the stage may be followed by the next.
-    pub fn finish(&mut self) -> Result<(), Refusals> {
-        if self.0.is_empty() {
-            Ok(())
-        } else {
-            Err(Refusals {
-                errors: std::mem::take(&mut self.0),
-                warnings: Vec::new(),
-            })
-        }
-    }
-}
 
 /// Something the compiler accepts and the author should look at.
 #[derive(Clone, Debug, Eq, PartialEq)]

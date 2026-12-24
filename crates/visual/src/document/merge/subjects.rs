@@ -11,7 +11,7 @@ use super::MergeError;
 use crate::document::{DocumentData, GraphId, NamedGraph};
 use crate::graph::{
     Contract, Counters, EdgeRecord, FrameRecord, Given, GraphData, Kind, Literal, NodeRecord, Pin,
-    Position, Properties, SymbolId, ValueType,
+    Position, Properties, SymbolId, Trigger, ValueType,
 };
 use crate::semantic::{
     Class, Content, Enumeration, Function, Import, Macro, Native, Settings, Signal, Structure,
@@ -72,6 +72,7 @@ pub(super) enum Value {
         kind: Kind,
         title: Option<Box<str>>,
         properties: Properties,
+        trigger: Option<Box<Trigger>>,
         literal: Option<Literal>,
         given: Given,
     },
@@ -163,6 +164,7 @@ pub(super) fn take_apart(data: &DocumentData) -> Parts {
                 kind: node.kind,
                 title: node.title.clone(),
                 properties: node.properties,
+                trigger: node.trigger.clone(),
                 literal: node.literal.clone(),
                 given: node.given.clone(),
             };
@@ -296,6 +298,7 @@ fn graph_data(
                     kind,
                     title,
                     properties,
+                    trigger,
                     literal,
                     given,
                 },
@@ -310,6 +313,7 @@ fn graph_data(
                     title: title.clone(),
                     position,
                     properties: *properties,
+                    trigger: trigger.clone(),
                     literal: literal.clone(),
                     given: given.clone(),
                 });

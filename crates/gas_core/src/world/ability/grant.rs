@@ -71,6 +71,9 @@ pub enum ActivationError {
     MissingTarget,
 }
 
+/// What a try to start a grant answered.
+pub type ActivationResult = Result<ActivationId, ActivationError>;
+
 /// Abilities that carry some tags block, cancel or require others.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TagRelationship {
@@ -102,6 +105,8 @@ pub(crate) struct Run {
     pub context: ActivationContext,
     /// What the run said about being cancelled, over what the ability says.
     pub cancelable: Option<bool>,
+    /// Whether `activate` has been called for it.
+    pub activated: bool,
 }
 
 pub(crate) struct Instance {
@@ -154,6 +159,12 @@ pub(crate) struct Grant {
     pub retiring: bool,
     /// Whether a passive reevaluation has already tried it.
     pub attempted: bool,
+    /// A restored run stands for what a tag would start, until that tag is removed or time
+    /// passes: a tag the load has yet to bring back is not a new one.
+    pub restored_start: bool,
+    /// What `try_activate` answered last, for a debugger alone: nothing reads it to decide,
+    /// and it is not saved.
+    pub last_answer: Option<ActivationResult>,
 }
 
 impl Grant {
@@ -202,6 +213,10 @@ pub(crate) struct Abilities {
     pub dirty: bool,
     /// Places a restore keeps for the grants it has yet to give.
     pub kept: usize,
+    /// A restore is putting grants and runs back: nothing starts by itself until it is done.
+    pub restoring: bool,
+    /// A restore put runs back and no time has passed since: no passive is cancelled yet.
+    pub unjudged: bool,
 }
 
 impl Abilities {
@@ -228,6 +243,8 @@ impl Abilities {
             reevaluating: false,
             dirty: false,
             kept: 0,
+            restoring: false,
+            unjudged: false,
         }
     }
 

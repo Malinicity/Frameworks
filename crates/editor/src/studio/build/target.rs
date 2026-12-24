@@ -36,6 +36,13 @@ pub enum Target {
         symbol: SymbolId,
         state: u32,
     },
+    /// A state, transition or parameter of a state machine of animations, by
+    /// its identity; zero for the machine itself.
+    Machine {
+        document: u128,
+        symbol: SymbolId,
+        part: u32,
+    },
     /// A rule or a task of a state tree, or a test of a query.
     Part {
         document: u128,
@@ -134,6 +141,18 @@ impl Target {
         }
     }
 
+    /// The same, at the part `part` when it leads to a state machine.
+    pub(super) const fn at_part(self, part: u32) -> Self {
+        match self {
+            Self::Declaration { document, symbol } => Self::Machine {
+                document,
+                symbol,
+                part,
+            },
+            other => other,
+        }
+    }
+
     /// The node or the declaration it leads to, as the compiler names it.
     pub(super) fn origin(self) -> Option<Origin> {
         match self {
@@ -147,6 +166,9 @@ impl Target {
                 document, symbol, ..
             }
             | Self::State {
+                document, symbol, ..
+            }
+            | Self::Machine {
                 document, symbol, ..
             } => Some(Origin::declaration(DocumentId::new(document), symbol)),
             Self::Part {
@@ -168,6 +190,7 @@ impl Target {
             | Self::Declaration { document, .. }
             | Self::Beat { document, .. }
             | Self::State { document, .. }
+            | Self::Machine { document, .. }
             | Self::Part { document, .. }
             | Self::Graph { document, .. } => document,
         }
@@ -229,6 +252,11 @@ impl Studio {
                 self.show_state(state);
                 shown
             }
+            Target::Machine { symbol, part, .. } => {
+                let shown = self.update(Message::Declare(Act::Select(symbol)));
+                self.show_part(part);
+                shown
+            }
             Target::Part { symbol, part, .. } => {
                 let shown = self.update(Message::Declare(Act::Select(symbol)));
                 let held = self.workspace.document();
@@ -242,6 +270,8 @@ impl Studio {
         }
     }
 }
+
+const EDITED: &str = "Changed since the running game was built";
 
 /// What marks the nodes of one graph: for each that the output says something
 /// about, all it says, the worst first. Read from the output each time it is
@@ -282,9 +312,25 @@ impl Studio {
     /// [`flags`] of the graph in front.
     pub(in crate::studio) fn flags(&self) -> Vec<Flag<'_>> {
         let graph = self.workspace.active.graph();
-        let document = self.authoring().map(|held| held.id().number());
-        document.map_or_else(Vec::new, |document| {
-            flags(&self.build.lines, document, graph)
-        })
+        let Some(document) = self.authoring().map(|held| held.id().number()) else {
+            return Vec::new();
+        };
+        let mut found = flags(&self.build.lines, document, graph);
+        // Each node edited since the running game was built says so.
+        for node in self.session().graph().nodes() {
+            let node = node.id();
+            if !self.run.edited(Target::graph(document, graph, Some(node))) {
+                continue;
+            }
+            match found.iter_mut().find(|flag| flag.node == node) {
+                Some(flag) => flag.said.push(EDITED),
+                None => found.push(Flag {
+                    node,
+                    level: Level::Note,
+                    said: vec![EDITED],
+                }),
+            }
+        }
+        found
     }
 }

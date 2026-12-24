@@ -8,14 +8,21 @@ use crate::world::fixture::{
 use gas_core::effects::{
     AbilityGrant, Component, CueBinding, CueKind, EffectDefinition, GrantRemoval,
 };
-use gas_core::identity::{AttributeId, DefinitionId, EntityId};
+use gas_core::identity::{
+    AbilityHandle, ActivationId, AttributeId, CueHandle, DefinitionId, EntityId,
+};
 use gas_core::library::Library;
 use gas_core::net::Catalog;
+use gas_core::signals::{
+    Actor, CueParams, EffectContext, EventData, Origin, Place, TargetData, TargetHit,
+};
 use gas_core::tags::TagId;
 use gas_core::world::{
-    AbilityDefinition, Derived, GrantOptions, GrantSource, Listener, Notice, RestoreError, World,
+    AbilityDefinition, ActivationContext, ActorInfo, Command, CommandKind, CommandStatus, CuePhase,
+    DeliveryOrder, Derived, GrantOptions, GrantSource, Listener, Notice, RemovalPolicy,
+    RestoreError, SaveError, World,
 };
-use snapshot::SnapshotError;
+use snapshot::{SnapshotError, Writer};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -189,6 +196,31 @@ fn a_saved_entity_comes_back_and_goes_on_as_it_was() -> Outcome {
 }
 
 #[test]
+fn a_restored_ability_starts_with_no_activation_answer() -> Outcome {
+    let (mut rig, library) = busy()?;
+    let held: Vec<AbilityHandle> = rig.world.abilities(rig.actor).collect();
+    for handle in held {
+        // Answered one way or the other; either is kept on the grant.
+        let answer = rig.world.try_activate(handle, ActivationContext::default());
+        assert_eq!(rig.world.last_activation(handle), Some(answer));
+        // These runs cannot be saved: only the answer stays behind.
+        rig.world.end_ability(handle, true);
+    }
+    let saved = named(
+        rig.world
+            .save(rig.actor, library.catalog(), &Derived::default()),
+    )?;
+    let other = spawn(&mut rig.world)?;
+    assert_eq!(rig.world.restore(other, library.catalog(), &saved), Ok(()));
+    let restored: Vec<AbilityHandle> = rig.world.abilities(other).collect();
+    assert!(!restored.is_empty());
+    for handle in restored {
+        assert_eq!(rig.world.last_activation(handle), None);
+    }
+    Ok(())
+}
+
+#[test]
 fn restoring_applies_nothing_again() -> Outcome {
     let (mut rig, library) = busy()?;
     let saved = named(
@@ -332,6 +364,399 @@ fn an_entity_reset_while_it_is_restored_stays_empty() -> Outcome {
     assert_eq!(rig.world.abilities(other).count(), 0);
     let tags = rig.world.tags(other).ok_or(Fail::Missing)?;
     assert_eq!(tags.tags().count(), 0);
+    Ok(())
+}
+
+/// The handle of the ability of `entity` named `name`.
+fn granted(world: &World, entity: EntityId, name: &str) -> Result<AbilityHandle, Fail> {
+    world
+        .abilities(entity)
+        .find(|&handle| {
+            world
+                .ability(handle)
+                .is_some_and(|held| &*held.definition.name == name)
+        })
+        .ok_or(Fail::Missing)
+}
+
+fn activation(handle: AbilityHandle) -> Command {
+    Command::Activate {
+        handle,
+        context: ActivationContext::default(),
+    }
+}
+
+fn settled(heard: &Heard) -> Vec<(CommandKind, CommandStatus)> {
+    heard
+        .0
+        .borrow()
+        .iter()
+        .filter_map(|notice| match notice {
+            Notice::CommandSettled(record) => Some((record.kind, record.status)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn queued_commands_come_back_in_order_with_their_delay_and_run_once() -> Outcome {
+    use CommandKind::{Activate, Event, SelfEvent};
+    use CommandStatus::{Refused, Succeeded};
+    // Dash is cooling down and the gone ability is nobody's. Shout is what the aura grants.
+    let ready = [
+        (Activate, Refused),
+        (Activate, Succeeded),
+        (Activate, Refused),
+        (CommandKind::Remove, Succeeded),
+    ];
+    let delayed = [(SelfEvent, Succeeded), (Event, Succeeded)];
+    for order in [DeliveryOrder::StrictFifo, DeliveryOrder::ReadyFirst] {
+        let (mut rig, library) = busy()?;
+        let actor = rig.actor;
+        assert!(rig.world.set_delivery_order(actor, order));
+        let shout = Rc::clone(library.find_ability("Shout").ok_or(Fail::Missing)?);
+        let gone = named(rig.world.grant(actor, &shout, GrantOptions::default()))?;
+        let dash = granted(&rig.world, actor, "Dash")?;
+        let aura = granted(&rig.world, actor, "Shout")?;
+        named(
+            rig.world
+                .remove_ability(gone, RemovalPolicy::CancelImmediately),
+        )?;
+        let said = Command::SelfEvent {
+            tag: rig.tags.marked,
+            magnitude: 4.0,
+        };
+        named(rig.world.enqueue_after(actor, 2.5, said))?;
+        let mut hits = TargetData::new();
+        hits.push(TargetHit::on(actor).at(Place::Space {
+            position: [1.0, 2.0, 3.0],
+            normal: [0.0, 1.0, 0.0],
+        }));
+        let mut event = EventData::new(rig.tags.marked);
+        event.instigator = Some(actor);
+        event.context = Some(EffectContext {
+            ability: Some(dash),
+            ..EffectContext::from(Actor::Entity(actor))
+        });
+        event.instigator_tags = Some(vec![rig.tags.stunned]);
+        event.target_data = Some(Rc::new(hits));
+        event.origin = Some(Origin(7));
+        named(rig.world.enqueue_after(actor, 2.5, Command::Event(event)))?;
+        // Half a second of the delay is served before the save.
+        rig.world.advance(actor, 0.5, None);
+        for handle in [dash, aura, gone] {
+            named(rig.world.enqueue(actor, activation(handle)))?;
+        }
+        let remove = Command::Remove {
+            handle: dash,
+            policy: RemovalPolicy::CancelImmediately,
+        };
+        named(rig.world.enqueue(actor, remove))?;
+        let saved = named(
+            rig.world
+                .save(actor, library.catalog(), &Derived::default()),
+        )?;
+        let other = spawn(&mut rig.world)?;
+        let heard = Rc::new(Heard::default());
+        rig.world
+            .listen(other, heard.clone())
+            .ok_or(Fail::Missing)?;
+        assert_eq!(rig.world.restore(other, library.catalog(), &saved), Ok(()));
+        assert_eq!(rig.world.pending_commands(other), 6);
+        assert!(settled(&heard).is_empty());
+        let again = named(
+            rig.world
+                .save(other, library.catalog(), &Derived::default()),
+        )?;
+        assert_eq!(again, saved);
+        rig.world.advance(other, 0.0, None);
+        let at_once: &[_] = match order {
+            DeliveryOrder::StrictFifo => &[],
+            DeliveryOrder::ReadyFirst => &ready,
+        };
+        assert_eq!(settled(&heard), at_once);
+        rig.world.advance(other, 1.9, None);
+        assert_eq!(settled(&heard), at_once);
+        rig.world.advance(other, 0.2, None);
+        let all: Vec<_> = match order {
+            DeliveryOrder::StrictFifo => delayed.iter().chain(&ready).copied().collect(),
+            DeliveryOrder::ReadyFirst => ready.iter().chain(&delayed).copied().collect(),
+        };
+        assert_eq!(settled(&heard), all);
+        rig.world.advance(other, 5.0, None);
+        assert_eq!(settled(&heard), all);
+        assert_eq!(rig.world.pending_commands(other), 0);
+    }
+    Ok(())
+}
+
+/// Queues one command of its own the first time it hears of an effect, and tries to run it.
+struct Eager(Cell<bool>, TagId);
+
+impl Listener for Eager {
+    fn notify(&self, world: &mut World, entity: EntityId, notice: &Notice) {
+        if matches!(notice, Notice::EffectAdded(_)) && !self.0.replace(true) {
+            let said = Command::SelfEvent {
+                tag: self.1,
+                magnitude: 1.0,
+            };
+            assert!(world.enqueue(entity, said).is_ok());
+            assert_eq!(world.flush_commands(entity), 0);
+        }
+    }
+}
+
+#[test]
+fn what_is_queued_while_restoring_goes_behind_the_saved_commands() -> Outcome {
+    let (mut rig, library) = busy()?;
+    let aura = granted(&rig.world, rig.actor, "Shout")?;
+    named(rig.world.enqueue(rig.actor, activation(aura)))?;
+    let saved = named(
+        rig.world
+            .save(rig.actor, library.catalog(), &Derived::default()),
+    )?;
+    let other = spawn(&mut rig.world)?;
+    let heard = Rc::new(Heard::default());
+    rig.world
+        .listen(other, heard.clone())
+        .ok_or(Fail::Missing)?;
+    rig.world
+        .listen(other, Rc::new(Eager(Cell::new(false), rig.tags.marked)))
+        .ok_or(Fail::Missing)?;
+    assert_eq!(rig.world.restore(other, library.catalog(), &saved), Ok(()));
+    assert_eq!(rig.world.flush_commands(other), 2);
+    let ran = [
+        (CommandKind::Activate, CommandStatus::Succeeded),
+        (CommandKind::SelfEvent, CommandStatus::Succeeded),
+    ];
+    assert_eq!(settled(&heard), ran);
+    Ok(())
+}
+
+/// The cues told of as `wanted`, with their handles.
+fn told(heard: &Heard, wanted: CuePhase) -> Vec<(Option<CueHandle>, CueParams)> {
+    heard
+        .0
+        .borrow()
+        .iter()
+        .filter_map(|notice| match notice {
+            Notice::DirectCue {
+                phase,
+                handle,
+                params,
+            } if *phase == wanted => Some((*handle, (**params).clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_lasting_cue_started_by_hand_is_added_once_and_can_be_removed() -> Outcome {
+    let (mut rig, library) = busy()?;
+    let actor = rig.actor;
+    let rage = |world: &World, entity| {
+        world.effects(entity).iter().find_map(|active| {
+            (active.spec().definition.id == DefinitionId::from_path("Rage"))
+                .then(|| active.handle())
+                .flatten()
+        })
+    };
+    let mut params = CueParams::for_target(
+        rig.tags.marked,
+        Some(Actor::Entity(actor)),
+        Some(actor),
+        3.0,
+    )
+    .at([1.0, 2.0, 3.0]);
+    params.matched_tag = Some(rig.tags.marked);
+    params.source_tags = vec![rig.tags.stunned];
+    params.target_tags = vec![rig.tags.burning];
+    params.hit = Some(TargetHit::on(actor));
+    params.stack_count = 4;
+    params.effect = rage(&rig.world, actor);
+    rig.world.execute_cue(actor, params.clone());
+    let old = rig
+        .world
+        .add_cue(actor, params.clone())
+        .ok_or(Fail::Missing)?;
+    let saved = named(
+        rig.world
+            .save(actor, library.catalog(), &Derived::default()),
+    )?;
+    let other = spawn(&mut rig.world)?;
+    let heard = Rc::new(Heard::default());
+    rig.world
+        .listen(other, heard.clone())
+        .ok_or(Fail::Missing)?;
+    assert_eq!(rig.world.restore(other, library.catalog(), &saved), Ok(()));
+    let listed: Vec<_> = rig
+        .world
+        .added_cues(other)
+        .map(|(handle, held)| (Some(handle), held.clone()))
+        .collect();
+    params.instigator = Some(Actor::Entity(other));
+    params.target = Some(other);
+    params.hit = Some(TargetHit::on(other));
+    params.effect = rage(&rig.world, other);
+    let new = listed
+        .first()
+        .and_then(|held| held.0)
+        .ok_or(Fail::Missing)?;
+    assert_eq!(listed, [(Some(new), params)]);
+    assert_eq!(told(&heard, CuePhase::Add), listed);
+    assert!(told(&heard, CuePhase::Execute).is_empty());
+    let again = named(
+        rig.world
+            .save(other, library.catalog(), &Derived::default()),
+    )?;
+    assert_eq!(again, saved);
+    assert!(!rig.world.remove_cue(other, old));
+    assert!(rig.world.remove_cue(other, new));
+    assert_eq!(rig.world.added_cues(other).count(), 0);
+    assert_eq!(told(&heard, CuePhase::Remove).len(), 1);
+    Ok(())
+}
+
+#[test]
+fn what_cannot_be_written_refuses_the_save_and_changes_nothing() -> Outcome {
+    let (mut rig, library) = busy()?;
+    let actor = rig.actor;
+    let other = spawn(&mut rig.world)?;
+    let before = reading(&rig.world, actor)?;
+    let tag = rig.tags.marked;
+    let shout = Rc::clone(library.find_ability("Shout").ok_or(Fail::Missing)?);
+    let worn = named(rig.world.grant(actor, &shout, GrantOptions::default()))?;
+    let mut derived = Derived::default();
+    derived.ability(worn);
+    let dash = granted(&rig.world, actor, "Dash")?;
+    let from_object = ActivationContext {
+        effect: Some(EffectContext::from(Actor::Object(9))),
+        event: None,
+    };
+    let mut from_other = EventData::new(tag);
+    from_other.instigator = Some(other);
+    let mut endless = EventData::new(tag);
+    endless.magnitude = f64::INFINITY;
+    let commands = [
+        Command::Activate {
+            handle: dash,
+            context: from_object,
+        },
+        Command::Event(from_other),
+        Command::Event(endless),
+        Command::Cancel {
+            handle: dash,
+            activation: ActivationId::new(1),
+        },
+        Command::TargetData {
+            handle: dash,
+            activation: ActivationId::new(1),
+            data: Rc::default(),
+        },
+        activation(worn),
+    ];
+    for command in commands {
+        let sequence = named(rig.world.enqueue(actor, command))?;
+        let refused = rig.world.save(actor, library.catalog(), &derived);
+        assert_eq!(refused, Err(SaveError::UnsavedCommand(sequence)));
+        assert_eq!(rig.world.pending_commands(actor), 1);
+        rig.world.cancel_commands(actor);
+    }
+    let object = CueParams::for_target(tag, Some(Actor::Object(9)), None, 1.0);
+    let elsewhere = CueParams::for_target(tag, None, Some(other), 1.0);
+    for params in [object, elsewhere] {
+        let cue = rig.world.add_cue(actor, params).ok_or(Fail::Missing)?;
+        let refused = rig.world.save(actor, library.catalog(), &derived);
+        assert_eq!(refused, Err(SaveError::UnsavedCue(cue)));
+        assert!(rig.world.remove_cue(actor, cue));
+    }
+    named(
+        rig.world
+            .remove_ability(worn, RemovalPolicy::CancelImmediately),
+    )?;
+    assert_eq!(reading(&rig.world, actor)?, before);
+    Ok(())
+}
+
+/// A component binds its body as the avatar, so what the entity does names it.
+#[test]
+fn the_bound_avatar_is_saved_as_whatever_body_is_bound_at_restore() -> Outcome {
+    let (mut rig, library) = busy()?;
+    let actor = rig.actor;
+    let tag = rig.tags.marked;
+    let body = |id| ActorInfo::new(Some(Actor::Object(id)), None, None);
+    named(rig.world.bind_actor(actor, body(7)))?;
+    let from = Some(Actor::Object(7));
+    let mut params = CueParams::for_target(tag, from, None, 1.0);
+    params.causer = from;
+    params.source_object = from;
+    params.hit = Some(TargetHit {
+        collider: from,
+        entity: Some(actor),
+        place: None,
+    });
+    rig.world.add_cue(actor, params).ok_or(Fail::Missing)?;
+    let context = ActivationContext {
+        effect: Some(EffectContext::from(Actor::Object(7))),
+        event: None,
+    };
+    let handle = granted(&rig.world, actor, "Dash")?;
+    named(
+        rig.world
+            .enqueue(actor, Command::Activate { handle, context }),
+    )?;
+    let saved = named(
+        rig.world
+            .save(actor, library.catalog(), &Derived::default()),
+    )?;
+    // Another body, and none: then it is what an entity with no body acts from.
+    for bound in [Some(8), None] {
+        let other = spawn(&mut rig.world)?;
+        if let Some(id) = bound {
+            named(rig.world.bind_actor(other, body(id)))?;
+        }
+        assert_eq!(rig.world.restore(other, library.catalog(), &saved), Ok(()));
+        let found = Some(bound.map_or(Actor::Entity(other), Actor::Object));
+        let (_, told) = rig.world.added_cues(other).next().ok_or(Fail::Missing)?;
+        let named_in_it = [told.instigator, told.causer, told.source_object];
+        assert_eq!(named_in_it, [found; 3]);
+        assert_eq!(told.hit.and_then(|hit| hit.collider), found);
+        assert_eq!(rig.world.pending_commands(other), 1);
+    }
+    // Any other object of the running game is still refused.
+    let foreign = CueParams::for_target(tag, Some(Actor::Object(9)), None, 1.0);
+    let cue = rig.world.add_cue(actor, foreign).ok_or(Fail::Missing)?;
+    let refused = rig
+        .world
+        .save(actor, library.catalog(), &Derived::default());
+    assert_eq!(refused, Err(SaveError::UnsavedCue(cue)));
+    Ok(())
+}
+
+#[test]
+fn a_record_of_the_first_version_restores() -> Outcome {
+    let (mut rig, library) = busy()?;
+    // Two holds of a tag, no effects, one base value and no abilities.
+    let mut writer = Writer::new(u32::from_le_bytes(*b"GAS1"), 1);
+    writer.u16(1);
+    named(writer.bytes(b"State.Stunned"))?;
+    writer.u32(2);
+    writer.u16(0);
+    writer.u16(1);
+    named(writer.bytes(b"Health"))?;
+    writer.u64(70.0_f64.to_bits());
+    writer.u16(0);
+    let saved = named(writer.finish())?;
+    let cue = CueParams::new(rig.tags.marked);
+    rig.world.add_cue(rig.actor, cue).ok_or(Fail::Missing)?;
+    let catalog = library.catalog();
+    assert_eq!(rig.world.restore(rig.actor, catalog, &saved), Ok(()));
+    let tags = rig.world.tags(rig.actor).ok_or(Fail::Missing)?;
+    assert_eq!(tags.count_exact(rig.tags.stunned), 2);
+    let attributes = rig.world.attributes(rig.actor).ok_or(Fail::Missing)?;
+    assert_eq!(attributes.base(HEALTH), Some(70.0));
+    assert_eq!(rig.world.added_cues(rig.actor).count(), 0);
+    assert_eq!(rig.world.pending_commands(rig.actor), 0);
     Ok(())
 }
 

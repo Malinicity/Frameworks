@@ -21,17 +21,24 @@ impl World {
         })
     }
 
-    /// What a grant sets going by being made.
+    /// What a grant sets going by being made. A restore asks it once every run is back: a grant
+    /// that got one is not started a second time.
     pub(crate) fn granted_policy(&mut self, handle: AbilityHandle) {
         let entity = handle.entity();
-        let Some(policy) = self
+        if self
+            .entity(entity)
+            .is_none_or(|held| held.abilities.restoring)
+        {
+            return;
+        }
+        let Some((policy, resumed)) = self
             .grant_ref(handle)
-            .map(|grant| grant.definition.activation_policy)
+            .map(|grant| (grant.definition.activation_policy, grant.active > 0))
         else {
             return;
         };
         match policy {
-            ActivationPolicy::OnGranted => {
+            ActivationPolicy::OnGranted if !resumed => {
                 // The refusal is announced to the listeners.
                 let _refused = self.try_activate(handle, ActivationContext::default());
             }
@@ -46,7 +53,7 @@ impl World {
                 })
             })
         });
-        if present {
+        if present && !resumed {
             self.wake(handle);
             self.drain(entity);
         }
@@ -60,7 +67,7 @@ impl World {
                 .grant_ref(handle)
                 .is_some_and(|grant| self.has_trigger(grant, TriggerSource::OwnedTagAdded, tag))
             {
-                self.wake(handle);
+                self.wake_on_tag(handle);
             }
         }
         self.recycle_abilities(granted);
@@ -71,20 +78,38 @@ impl World {
     pub(crate) fn tag_presence_triggers(&mut self, entity: EntityId, tag: TagId, present: bool) {
         let granted = self.granted_list(entity);
         for &handle in &granted {
-            if !self
-                .grant_ref(handle)
-                .is_some_and(|grant| self.has_trigger(grant, TriggerSource::OwnedTagPresent, tag))
+            let Some(grant) = self.grant_ref(handle) else {
+                continue;
+            };
+            let levelled = self.has_trigger(grant, TriggerSource::OwnedTagPresent, tag);
+            // A tag that leaves is new when it returns.
+            if !present
+                && (levelled || self.has_trigger(grant, TriggerSource::OwnedTagAdded, tag))
+                && let Some(grant) = self.grant_mut(handle)
             {
+                grant.restored_start = false;
+            }
+            if !levelled {
                 continue;
             }
             if present {
-                self.wake(handle);
+                self.wake_on_tag(handle);
             } else {
                 self.abort_runs(handle, CancelReason::CancelledByTag);
             }
         }
         self.recycle_abilities(granted);
         self.drain(entity);
+    }
+
+    /// Wake for a tag, unless a restored run already stands for what it starts.
+    fn wake_on_tag(&mut self, handle: AbilityHandle) {
+        if self
+            .grant_ref(handle)
+            .is_some_and(|grant| !grant.restored_start)
+        {
+            self.wake(handle);
+        }
     }
 
     fn wake(&mut self, handle: AbilityHandle) {
@@ -100,7 +125,8 @@ impl World {
         let Some(held) = self.entity_mut(entity) else {
             return;
         };
-        if held.abilities.draining || held.abilities.suspended > 0 {
+        let abilities = &held.abilities;
+        if abilities.draining || abilities.restoring || abilities.suspended > 0 {
             return;
         }
         held.abilities.draining = true;
@@ -149,7 +175,8 @@ impl World {
             return;
         };
         held.abilities.dirty = true;
-        if held.abilities.reevaluating || held.abilities.suspended > 0 {
+        let abilities = &held.abilities;
+        if abilities.reevaluating || abilities.restoring || abilities.suspended > 0 {
             return;
         }
         held.abilities.reevaluating = true;
@@ -172,7 +199,24 @@ impl World {
         });
     }
 
+    /// The first time step after a restore: whoever brings the tags has had its turn, so the
+    /// passive runs that were put back are judged as any other.
+    pub(crate) fn judge_restored(&mut self, entity: EntityId) {
+        if let Some(held) = self.entity_mut(entity)
+            && !held.abilities.restoring
+            && std::mem::take(&mut held.abilities.unjudged)
+        {
+            for grant in &mut held.abilities.grants {
+                grant.restored_start = false;
+            }
+            self.request_reevaluation(entity);
+        }
+    }
+
     fn reevaluate_passives(&mut self, entity: EntityId) {
+        let unjudged = self
+            .entity(entity)
+            .is_some_and(|held| held.abilities.unjudged);
         let granted = self.granted_list(entity);
         for &handle in &granted {
             let Some(grant) = self.grant_ref(handle) else {
@@ -183,7 +227,7 @@ impl World {
             }
             let (running, attempted) = (grant.active > 0, grant.attempted);
             if running {
-                if !self.passive_holds(handle) {
+                if !unjudged && !self.passive_holds(handle) {
                     self.abort_runs(handle, CancelReason::CancelledByTag);
                 }
             } else if !attempted && self.can_activate(handle).is_ok() {

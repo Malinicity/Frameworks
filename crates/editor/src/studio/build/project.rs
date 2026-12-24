@@ -57,11 +57,11 @@ impl Folder {
         storage::display(path.strip_prefix(&self.0).map_or(path, |inside| inside))
     }
 
-    pub(in crate::studio) fn of(dir: &Path) -> Option<Self> {
+    pub(crate) fn of(dir: &Path) -> Option<Self> {
         storage::resolve(dir).ok().map(Self)
     }
 
-    pub(in crate::studio) fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.0
     }
 
@@ -103,7 +103,7 @@ impl Folder {
 
     /// Every document file of the project, in a stable order. Links are not
     /// followed: what they lead to inside the project is found where it is.
-    pub(in crate::studio) fn files(&self, cancel: &AtomicBool) -> Result<Vec<PathBuf>, String> {
+    pub(crate) fn files(&self, cancel: &AtomicBool) -> Result<Vec<PathBuf>, String> {
         let mut files = Vec::new();
         let mut folders = Vec::from([(self.0.clone(), 0)]);
         let mut listed = 0;
@@ -273,7 +273,7 @@ impl Studio {
 }
 
 /// A class named like the words of `text`.
-pub(in crate::studio) fn class_name(text: &str) -> String {
+pub(crate) fn class_name(text: &str) -> String {
     let mut name = String::new();
     for word in text.split(|held: char| !held.is_ascii_alphanumeric()) {
         let mut letters = word.chars();

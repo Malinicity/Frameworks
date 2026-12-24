@@ -3,9 +3,9 @@
 
 use super::compile::{Asked, Part, warned};
 use super::destined::Destined;
-use super::place::placed;
+use super::place::placed_after;
 use super::project::Closed;
-use super::publish::{Outcome, Publication};
+use super::publish::{Assets, Outcome, Publication};
 use super::tools::{ALONE, Kit};
 use super::{Line, Msg, Source, Target, diagnostics};
 use crate::studio::Message;
@@ -69,8 +69,8 @@ pub(in crate::studio) struct Work {
 
 /// A library Cargo built and the engine loaded, not yet the active one.
 #[derive(Clone, Debug)]
-pub(super) struct Candidate {
-    pub(super) generation: Generation,
+pub(crate) struct Candidate {
+    pub(crate) generation: Generation,
     pub(super) crate_dir: PathBuf,
 }
 
@@ -85,10 +85,10 @@ pub(super) struct Durations {
 pub struct Finished {
     pub(super) spent: Durations,
     /// The source that was emitted, when the compiler accepted the document.
-    pub(super) generated: Option<Arc<Generated>>,
-    pub(super) candidate: Option<Candidate>,
+    pub(crate) generated: Option<Arc<Generated>>,
+    pub(crate) candidate: Option<Candidate>,
     pub(super) tools: Kit,
-    pub(super) lines: Vec<Line>,
+    pub(crate) lines: Vec<Line>,
     /// The documents of the project that were read from their files.
     pub(super) closed: Vec<Closed>,
     /// The project of the preferences is made of other documents, so this
@@ -193,7 +193,9 @@ impl Work {
 
     pub(in crate::studio) fn run(self) -> Finished {
         let (mut done, parts) = self.finished();
-        placed(&parts, &mut done.lines);
+        let generated = done.generated.as_deref();
+        let warnings = generated.map_or(&[][..], |held| held.warnings.as_slice());
+        placed_after(&parts, warnings, &mut done.lines);
         done
     }
 
@@ -375,7 +377,7 @@ pub(in crate::studio) struct Committal {
 }
 
 impl Committal {
-    pub(super) fn run(&self) -> Result<(), String> {
+    pub(in crate::studio) fn run(&self) -> Result<(), String> {
         trust::check(self.warrant.as_ref())?;
         if let Some(folder) = self.source.folder() {
             let closed = self.source.closed();
@@ -411,11 +413,13 @@ pub(in crate::studio) struct Installation {
     pub(super) state: PathBuf,
     /// What its author allowed to be changed in the scenes.
     pub(super) allowed: Option<Arc<Migration>>,
+    /// What a preview takes from the project.
+    pub(super) assets: Assets,
     pub(super) warrant: Option<Warrant>,
 }
 
 impl Installation {
-    pub(super) fn run(&self) -> Result<Outcome, String> {
+    pub(in crate::studio) fn run(&self) -> Result<Outcome, String> {
         // Nothing is installed in a project whose files are not settled.
         crate::storage::resource_tools::settled(&self.state, self.game.dir())?;
         trust::check(self.warrant.as_ref())?;
@@ -425,6 +429,7 @@ impl Installation {
             contract: &self.generated.contract,
             state: &self.state,
             allowed: self.allowed.as_deref(),
+            assets: &self.assets,
             cancel: &AtomicBool::new(false),
         };
         publication.run()

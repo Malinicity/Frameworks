@@ -11,6 +11,7 @@ use super::{Message, Studio};
 use crate::storage::resource_tools::{Aside, Batch};
 use builder::{Chosen, Proposal, Request, ToolError, preview};
 mod apply;
+pub(in crate::studio) mod compose;
 mod legacy;
 mod selection;
 #[cfg(test)]
@@ -95,6 +96,8 @@ pub struct History {
     busy: bool,
     /// Projects whose files moved and were not imported again.
     unimported: Vec<PathBuf>,
+    /// The scene being composed; its edits are applied and undone through this history.
+    composing: compose::State,
 }
 
 impl History {
@@ -108,6 +111,11 @@ impl History {
 
     pub fn can_redo(&self) -> bool {
         !self.busy && self.at < self.done.len()
+    }
+
+    /// Drop the scene being composed and stop what was asked about it.
+    pub(in crate::studio) fn close_composition(&mut self) {
+        self.composing = compose::State::default();
     }
 
     /// Whether the project of this history waits for its import.
@@ -143,6 +151,8 @@ pub enum Msg {
     /// What was found in a project, for one opening of the dialog.
     Looked(u64, PathBuf, Box<Looked>),
     Removed(u64, Result<Vec<String>, String>),
+    /// The panel that composes a scene.
+    Compose(compose::Msg),
 }
 
 /// What the worker of a preview runs: the tool of the project, only while its
@@ -265,8 +275,21 @@ impl Studio {
             Msg::Removed(operation, done) => return self.removed(operation, done),
             Msg::Undo => return self.replay(false),
             Msg::Redo => return self.replay(true),
+            Msg::Compose(msg) => return self.compose_message(msg),
         }
         Task::none()
+    }
+
+    /// Take the history of the project in `root`. What belongs to another project is not undone
+    /// in this one; a change that is being written keeps its history until it settles.
+    fn history_for(&mut self, root: &std::path::Path) {
+        if self.resources.project.as_deref() != Some(root) && !self.resources.busy {
+            self.resources = History {
+                project: Some(root.to_path_buf()),
+                unimported: std::mem::take(&mut self.resources.unimported),
+                ..History::default()
+            };
+        }
     }
 
     fn read_scenes(open: u64, root: PathBuf) -> Task<Message> {
@@ -288,15 +311,7 @@ impl Studio {
             self.status = NO_PROJECT;
             return Task::none();
         };
-        // What belongs to another project is not undone in this one; a change that is being
-        // written keeps its history until it settles.
-        if self.resources.project.as_ref() != Some(&root) && !self.resources.busy {
-            self.resources = History {
-                project: Some(root.clone()),
-                unimported: std::mem::take(&mut self.resources.unimported),
-                ..History::default()
-            };
-        }
+        self.history_for(&root);
         let tools = match self.build.product.as_ref() {
             Some(product) => product.tools.offered(),
             None => Vec::new(),

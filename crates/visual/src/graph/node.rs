@@ -1,5 +1,5 @@
 use super::slots::{self, Side, Slots};
-use super::{Contract, Given, Kind, Literal, Pin, PinSpec, ValueType};
+use super::{Contract, Given, Kind, Literal, Pin, PinSpec, Trigger, ValueType};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -91,6 +91,7 @@ pub struct NodeTemplate {
     pub(super) title: Option<Box<str>>,
     pub(super) position: Position,
     pub(super) properties: Properties,
+    pub(super) trigger: Option<Box<Trigger>>,
     pub(super) literal: Option<Literal>,
     pub(super) given: Given,
     pub(super) resolved: Option<Arc<Contract>>,
@@ -103,6 +104,7 @@ impl NodeTemplate {
             title: None,
             position,
             properties: Properties::default(),
+            trigger: None,
             literal: match kind {
                 Kind::Literal(ty) => Some(Literal::default_of(ty)),
                 _ => None,
@@ -129,6 +131,7 @@ impl NodeTemplate {
     /// What `old` says besides its meaning, on the node that replaces it.
     pub(crate) fn keep(&mut self, old: &Node) {
         self.properties = old.properties();
+        self.trigger.clone_from(&old.trigger);
         self.title.clone_from(&old.title);
         self.given = old.given.clone();
     }
@@ -140,6 +143,10 @@ impl NodeTemplate {
             title: record.title.clone(),
             position,
             properties: record.properties,
+            trigger: record
+                .trigger
+                .as_deref()
+                .and_then(|held| held.clone().portable().boxed()),
             literal: record.literal.clone(),
             given: record.given.clone(),
             resolved: None,
@@ -175,6 +182,13 @@ impl NodeTemplate {
     pub(crate) fn revalued(mut self, rename: &impl Fn(super::SymbolId) -> super::SymbolId) -> Self {
         self.literal = self.literal.map(|held| held.renamed(rename));
         self.given = self.given.renamed(rename);
+        self.trigger = self.trigger.and_then(|held| held.renamed(rename).boxed());
+        self
+    }
+
+    /// The same node data without what of its breakpoint names other nodes.
+    pub(super) fn portable(mut self) -> Self {
+        self.trigger = self.trigger.and_then(|held| held.portable().boxed());
         self
     }
 
@@ -203,6 +217,9 @@ pub struct Node {
     pub(super) appearance: super::Revision,
     pub(super) position: Position,
     pub(super) properties: Properties,
+    /// Held apart, as the literal is: few nodes have a breakpoint that does
+    /// more than stop.
+    pub(super) trigger: Option<Box<Trigger>>,
     /// Held apart: only literal nodes have one, and every node would pay for its size.
     pub(super) literal: Option<Box<Literal>>,
     /// What its own inputs take while nothing is connected to them.
@@ -237,6 +254,7 @@ impl Node {
             appearance,
             position,
             properties: template.properties,
+            trigger: template.trigger,
             literal: template.literal.map(Box::new),
             given,
             resolved: template.resolved,
@@ -362,6 +380,7 @@ impl Node {
             title: self.title.clone(),
             position: self.position,
             properties: self.properties,
+            trigger: self.trigger.clone(),
             literal: self.literal().cloned(),
             given: self.kept(),
             resolved: self.resolved.clone(),
@@ -370,6 +389,15 @@ impl Node {
 
     pub const fn properties(&self) -> Properties {
         self.properties
+    }
+
+    /// What its breakpoint does, when `properties().breakpoint` says it has
+    /// one.
+    pub fn trigger(&self) -> &Trigger {
+        match &self.trigger {
+            Some(held) => held,
+            None => &super::trigger::PLAIN,
+        }
     }
 
     pub const fn position(&self) -> Position {

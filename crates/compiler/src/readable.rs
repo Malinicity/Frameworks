@@ -1,10 +1,11 @@
 //! What a debugger can read while it is stopped in the generated code.
 //!
-//! A value an output gave is kept in a local of the generated function, so it
-//! is read from the frame of the stopped process: nothing is added to the game
-//! and nothing is worked out again. A local is offered at a stop only when
-//! every path to it assigns it, so what a stop shows is never left over
-//! memory.
+//! A value an output gave is kept in a local of the generated function, and
+//! nothing is worked out again to show it. A number or a boolean is read from
+//! the frame of the stopped process; a Debug build writes any other value as
+//! text when the local is assigned, so that nothing of the engine's memory is
+//! read from outside. A local is offered at a stop only when every path to it
+//! assigns it, so what a stop shows is never left over memory.
 
 use crate::ir::{BlockId, Function, LocalId};
 use crate::live::{Skip, defs_of};
@@ -20,6 +21,13 @@ pub enum Label {
     Output(Pin),
     /// A local variable of the function.
     Variable(SymbolId),
+}
+
+/// A class of the program, as a debugger names the instances of it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Instanced {
+    pub document: u128,
+    pub name: String,
 }
 
 /// The values that are read as the one word, or byte, they are.
@@ -44,7 +52,11 @@ pub struct Value {
     pub label: Label,
     /// The name the debug information gives the local.
     pub local: String,
-    pub scalar: Scalar,
+    /// How the frame holds it; none for what the game writes for the debugger,
+    /// under the place of this value among those of its function.
+    pub scalar: Option<Scalar>,
+    /// Its type, as the graph names it.
+    pub ty: String,
 }
 
 /// What can be read inside the text of one generated function.

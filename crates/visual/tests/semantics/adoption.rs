@@ -16,6 +16,7 @@ fn node(id: usize, kind: Kind) -> NodeRecord {
         title: None,
         position: Position::new(0, 0),
         properties: Properties::default(),
+        trigger: None,
         literal: None,
         given: visual::graph::Given::default(),
     }

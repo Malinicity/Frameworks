@@ -1,7 +1,8 @@
 //! Whether an ability may start, and starting it.
 
 use super::{
-    ActivationContext, ActivationError, CostStatus, Flow, InstancingPolicy, ResolvedCost,
+    ActivationContext, ActivationError, ActivationResult, CostStatus, Flow, InstancingPolicy,
+    ResolvedCost,
     grant::{Grant, Run},
 };
 use crate::identity::{AbilityHandle, ActivationId, EntityId};
@@ -127,14 +128,25 @@ impl World {
             verdict = self.source_gate(grant, event);
         }
         if let Err(error) = verdict {
+            self.keep_answer(handle, Err(error));
             if error != ActivationError::NotFound {
                 self.emit(entity, Notice::ActivationFailed { handle, error });
             }
             return Err(error);
         }
         self.restart(handle)?;
-        let index = self.take_instance(handle)?;
+        let index = self
+            .take_instance(handle)
+            .inspect_err(|&error| self.keep_answer(handle, Err(error)))?;
         self.start(handle, index, context)
+    }
+
+    /// Kept on the grant for a debugger, before anyone is told: what a listener or the run
+    /// tries in turn is the newer answer.
+    fn keep_answer(&mut self, handle: AbilityHandle, answer: ActivationResult) {
+        if let Some(grant) = self.grant_mut(handle) {
+            grant.last_answer = Some(answer);
+        }
     }
 
     /// End the running instance of an ability that starts over.
@@ -213,6 +225,7 @@ impl World {
             id: activation,
             context,
             cancelable: None,
+            activated: false,
         });
         instance.busy += 1;
         instance.used = true;
@@ -228,6 +241,7 @@ impl World {
             self.cancel_conflicting(handle);
         }
         self.settle_instance(handle, index);
+        self.keep_answer(handle, Ok(activation));
         if self.is_activation_current(handle, activation) {
             self.emit(entity, Notice::AbilityActivated { handle, activation });
         }
@@ -260,6 +274,13 @@ impl World {
         auto_end: bool,
     ) {
         let mut flow = Flow::Waiting;
+        if let Some(run) = self
+            .grant_mut(handle)
+            .and_then(|grant| grant.instances.get_mut(index))
+            .and_then(|instance| instance.run.as_mut())
+        {
+            run.activated = true;
+        }
         self.invoke_instance(handle, index, |ability, cx| flow = ability.activate(cx));
         if flow == Flow::Returned && auto_end && self.is_activation_current(handle, activation) {
             self.finish(handle, activation, false, super::CancelReason::Ended);

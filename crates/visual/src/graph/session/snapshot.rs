@@ -5,7 +5,7 @@ use crate::graph::Nominals;
 use crate::graph::slots::{self, Slots};
 use crate::graph::{
     CommentFrame, Contract, DataType, FrameId, FrameRect, Given, Kind, Literal, MAX_EDGES, Node,
-    NodeId, Pin, Position, Properties, SymbolId,
+    NodeId, Pin, Position, Properties, SymbolId, Trigger, Watched,
 };
 use std::sync::Arc;
 
@@ -23,6 +23,8 @@ pub struct NodeRecord {
     pub title: Option<Box<str>>,
     pub position: Position,
     pub properties: Properties,
+    /// What its breakpoint does, when that is more than stopping.
+    pub trigger: Option<Box<Trigger>>,
     /// Present exactly on literal nodes.
     pub literal: Option<Literal>,
     /// What its inputs take while nothing is connected to them.
@@ -41,6 +43,19 @@ impl NodeRecord {
         self.kind = self.kind.renamed(rename);
         self.literal = self.literal.as_ref().map(|held| held.renamed(rename));
         self.given = std::mem::take(&mut self.given).renamed(rename);
+        let trigger = self.trigger.take();
+        self.trigger = trigger.and_then(|held| held.renamed(rename).boxed());
+    }
+
+    /// Replace the numbers of the nodes its breakpoint reads; one that `number`
+    /// does not know is let go.
+    pub(crate) fn renumber(&mut self, number: &impl Fn(usize) -> Option<usize>) {
+        let held = |watched| match watched {
+            Watched::Output { node, pin } => number(node).map(|node| Watched::Output { node, pin }),
+            other => Some(other),
+        };
+        let trigger = self.trigger.take();
+        self.trigger = trigger.and_then(|trigger| trigger.mapped(held).boxed());
     }
 }
 
@@ -151,6 +166,7 @@ impl Session {
             title: node.title.clone(),
             position: node.position(),
             properties: node.properties(),
+            trigger: node.trigger.clone(),
             literal: node.literal().cloned(),
             given: node.kept(),
         }));
@@ -243,6 +259,7 @@ impl Session {
                 appearance: Revision::default(),
                 position: record.position,
                 properties: record.properties,
+                trigger: record.trigger.clone(),
                 literal: record.literal.clone().map(Box::new),
                 given: record.given.clone(),
                 resolved: if record.kind.is_resolved() {

@@ -8,6 +8,7 @@ use crate::support::Made;
 use builder::{Profile, Store, install};
 use compiler::{Generated, Origin};
 use debugger::{Breakpoint, Launch, ReceiverRole, Session, Stop};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -28,7 +29,11 @@ pub(crate) struct Installed {
 
 /// Build the corpus with symbols and install it in a project of its own.
 pub(crate) fn installed(name: &str, script: &str) -> Made<Installed> {
-    let generated = generated()?;
+    installed_of(generated()?, name, script)
+}
+
+/// The same of a program of the test's own.
+pub(crate) fn installed_of(generated: Generated, name: &str, script: &str) -> Made<Installed> {
     let store = Store::open(&repository().join("target/game-store-debug"))?;
     let built = store.build(&generated, Profile::Debug, &AtomicBool::new(false))?;
     let project = repository().join(["target/game-project-", name].concat());
@@ -111,12 +116,122 @@ pub(crate) fn lines_with(installed: &Installed, needle: &str) -> Vec<Breakpoint>
                 file: full.to_string_lossy().into_owned(),
                 line: position.line,
                 role: role(position.role),
+                use_depth: None,
             });
         }
     }
     found.sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
     found.dedup();
     found
+}
+
+fn placed(installed: &Installed, position: compiler::Position<'_>) -> Breakpoint {
+    let full = installed.root.join(position.file.replace('/', "\\"));
+    Breakpoint {
+        file: full.to_string_lossy().into_owned(),
+        line: position.line,
+        role: role(position.role),
+        use_depth: None,
+    }
+}
+
+/// Each wait with what continues it, as the editor tells the debugger.
+pub(crate) fn continuations(installed: &Installed) -> Vec<debugger::Continuation> {
+    let linked = installed.generated.continuations().into_iter();
+    linked
+        .map(|held| debugger::Continuation {
+            wait: placed(installed, held.wait),
+            resume: placed(installed, held.resume),
+            site: held.wait.site.number(),
+        })
+        .collect()
+}
+
+/// The nodes whose code is at the line of `frame`.
+pub(crate) fn nodes_at(installed: &Installed, frame: &debugger::Frame) -> Made<Nodes> {
+    let generated = &installed.generated;
+    let file = frame.file.as_deref().ok_or("no file")?.replace('\\', "/");
+    let line = frame.line.ok_or("no line")?;
+    let held = generated
+        .positions()
+        .into_iter()
+        .filter(|position| position.stop && position.line == line && file.ends_with(position.file));
+    let found = held.filter_map(|position| match generated.map.sites.get(position.site) {
+        Some(Origin::Node { graph, node, .. }) => Some((*graph, *node)),
+        _ => None,
+    });
+    let found: Nodes = found.collect();
+    if found.is_empty() {
+        return Err("no node at the line".into());
+    }
+    Ok(found)
+}
+
+type Nodes = BTreeSet<(visual::document::GraphId, visual::graph::NodeId)>;
+
+/// What each generated line is code of, as the editor tells the debugger.
+pub(crate) fn operations(installed: &Installed) -> debugger::Operations {
+    let generated = &installed.generated;
+    let mut numbers = BTreeMap::new();
+    let mut next = 0u32;
+    let mut number = move |node| {
+        *numbers.entry(node).or_insert_with(|| {
+            next += 1;
+            next
+        })
+    };
+    let mut found = debugger::Operations::new();
+    for position in generated.positions() {
+        let Some(Origin::Node {
+            graph,
+            node,
+            through,
+            ..
+        }) = generated.map.sites.get(position.site)
+        else {
+            continue;
+        };
+        if !position.stop {
+            continue;
+        }
+        let lines = found.entry(position.file.to_owned()).or_default();
+        let held = lines.entry(position.line).or_insert_with(|| {
+            let uses = through.iter().map(|used| number((used.graph, used.node)));
+            debugger::Operation {
+                through: uses.collect(),
+                nodes: Vec::new(),
+            }
+        });
+        let node = number((*graph, *node));
+        if !held.nodes.contains(&node) {
+            held.nodes.push(node);
+        }
+    }
+    found
+}
+
+/// The positions of `points` that are inside the function whose head holds
+/// `head`.
+pub(crate) fn within(
+    installed: &Installed,
+    points: Vec<Breakpoint>,
+    head: &str,
+) -> Made<Vec<Breakpoint>> {
+    let files = &installed.generated.files;
+    let file = files.iter().find(|file| file.path == "src/functions.rs");
+    let lines: Vec<&str> = file.ok_or("no functions")?.text.lines().collect();
+    let begins = lines.iter().position(|line| line.contains(head));
+    let begins = begins.ok_or("no such function")?;
+    let after = lines.iter().skip(begins + 1);
+    let length = after
+        .take_while(|line| !line.starts_with("pub fn "))
+        .count();
+    let held = begins + 1..=begins + 1 + length;
+    let inside = |point: &Breakpoint| {
+        point.file.ends_with("functions.rs")
+            && usize::try_from(point.line).is_ok_and(|line| held.contains(&line))
+    };
+    Ok(points.into_iter().filter(inside).collect())
 }
 
 pub(crate) fn log(project: &Path) -> Made<String> {

@@ -151,6 +151,8 @@ impl Studio {
                         Held::Dialogue(_) => "  · dialogue",
                         Held::StateTree(_) => "  · state tree",
                         Held::Query(_) => "  · spatial query",
+                        Held::Widget(_) => "  · widget",
+                        Held::Animation(_) => "  · state machine",
                         // Listed with the variables, beside its class.
                         Held::Timeline(_) => continue,
                     };

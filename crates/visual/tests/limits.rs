@@ -164,6 +164,7 @@ fn predecessors_of_one_input_share_the_connection_budget() -> Result<(), ImportE
         title: None,
         position: Position::new(0, 0),
         properties: Properties::default(),
+        trigger: None,
         literal: None,
         given: visual::graph::Given::default(),
     };

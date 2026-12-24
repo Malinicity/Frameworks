@@ -1,6 +1,9 @@
 //! Reading a record whole, and finding everything it names, before anything is touched.
 
-use super::{COOLDOWN, KIND, MAX_NAME, MAX_SNAPSHOT, OPERATIONS, PUBLISHED, RestoreError, VERSION};
+use super::pending::SavedQueue;
+use super::scholar::{SavedCue, SavedRun, Scholar};
+use super::{COOLDOWN, KIND, MAX_NAME, MAX_SNAPSHOT, OPERATIONS, PUBLISHED, RestoreError};
+use super::{VERSION, WITH_PENDING};
 use crate::attributes::Contribution;
 use crate::effects::{Clock, EffectContext, EffectDefinition, EffectSpec};
 use crate::identity::{AttributeId, DefinitionId, EntityId};
@@ -16,6 +19,11 @@ pub(super) struct Saved {
     pub effects: Vec<SavedEffect>,
     pub bases: Vec<(AttributeId, f64)>,
     pub abilities: Vec<(Rc<AbilityDefinition>, GrantOptions)>,
+    pub cues: Vec<SavedCue>,
+    /// The runs that were going, the oldest first.
+    pub runs: Vec<SavedRun>,
+    /// None in a record of the first version, which leaves the queue as it is set.
+    pub queue: Option<SavedQueue>,
 }
 
 /// One effect that held.
@@ -27,7 +35,7 @@ pub(super) struct SavedEffect {
     pub contributions: Vec<Contribution>,
 }
 
-fn number(reader: &mut Reader<'_>) -> Result<f64, SnapshotError> {
+pub(super) fn number(reader: &mut Reader<'_>) -> Result<f64, SnapshotError> {
     let value = f64::from_bits(reader.u64()?);
     if value.is_finite() {
         Ok(value)
@@ -36,7 +44,7 @@ fn number(reader: &mut Reader<'_>) -> Result<f64, SnapshotError> {
     }
 }
 
-fn count(reader: &mut Reader<'_>) -> Result<usize, SnapshotError> {
+pub(super) fn count(reader: &mut Reader<'_>) -> Result<usize, SnapshotError> {
     Ok(usize::from(reader.u16()?))
 }
 
@@ -45,7 +53,7 @@ fn text<'a>(reader: &mut Reader<'a>) -> Result<&'a str, SnapshotError> {
 }
 
 /// What `read` makes, if the record says there is one.
-fn maybe<'a, T>(
+pub(super) fn maybe<'a, T>(
     reader: &mut Reader<'a>,
     read: impl FnOnce(&mut Reader<'a>) -> Result<T, SnapshotError>,
 ) -> Result<Option<T>, SnapshotError> {
@@ -84,22 +92,45 @@ impl World {
             bases.push((id, number(&mut reader)?));
         }
         let abilities = self.read_abilities(&mut reader)?;
+        let mut cues = Vec::new();
+        let mut runs = Vec::new();
+        let mut queue = None;
+        if reader.version() >= WITH_PENDING {
+            let components: Vec<_> = effects
+                .iter()
+                .map(|effect| effect.spec.definition.components.as_slice())
+                .collect();
+            let (read, going, waiting) = Self::read_pending(&mut Scholar {
+                world: self,
+                reader: &mut reader,
+                entity,
+                effects: &components,
+                abilities: abilities.len(),
+                runs: 0,
+            })?;
+            cues = read;
+            runs = going;
+            queue = Some(waiting);
+        }
         reader.end()?;
         Ok(Saved {
             tags,
             effects,
             bases,
             abilities,
+            cues,
+            runs,
+            queue,
         })
     }
 
-    fn tag(&self, reader: &mut Reader<'_>) -> Result<TagId, RestoreError> {
+    pub(super) fn tag(&self, reader: &mut Reader<'_>) -> Result<TagId, RestoreError> {
         self.table
             .find(text(reader)?)
             .ok_or(RestoreError::UnknownName)
     }
 
-    fn names(&self, reader: &mut Reader<'_>) -> Result<Vec<TagId>, RestoreError> {
+    pub(super) fn names(&self, reader: &mut Reader<'_>) -> Result<Vec<TagId>, RestoreError> {
         let mut tags = Vec::new();
         for _ in 0..count(reader)? {
             tags.push(self.tag(reader)?);

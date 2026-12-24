@@ -1,8 +1,10 @@
 //! The panels of a timeline and of a table through the messages they send.
 
+mod animations;
 mod branches;
 mod chosen;
 mod trees;
+mod widgets;
 
 use super::{Bend, Move, Msg, RowMsg, TimeMsg, TimePart};
 use crate::studio::declare::{Act, NewSymbol};

@@ -15,6 +15,7 @@ use super::declare::NewSymbol;
 use super::files::{FileCommand as F, GraphCommand as GC};
 use super::help::Aid;
 use super::navigate::Go;
+use super::run::DebugView;
 use super::{DockTab, Menu, Message, Studio};
 use crate::access::button;
 use crate::{graph::CameraAction, theme};
@@ -196,11 +197,27 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Step Out", "Shift+F11", Some(C::StepOut)),
             A("Toggle Breakpoint", "F9", Some(C::ToggleBreakpoint)),
             A("Clear Breakpoints", "", Some(C::Aid(Aid::ClearBreakpoints))),
+            A(
+                "Enable All Breakpoints",
+                "",
+                Some(C::Aid(Aid::SwitchBreakpoints(true))),
+            ),
+            A(
+                "Disable All Breakpoints",
+                "",
+                Some(C::Aid(Aid::SwitchBreakpoints(false))),
+            ),
+            A(
+                "Breakpoints…",
+                "",
+                Some(C::Debugger(DebugView::Breakpoints)),
+            ),
             D,
-            A("Watches…", "", Some(C::Dock(DockTab::Debugger))),
-            A("Instances…", "", Some(C::Dock(DockTab::Debugger))),
-            A("Call Stack", "", Some(C::Dock(DockTab::Debugger))),
-            A("Profiler…", "", None),
+            A("Watches…", "", Some(C::Debugger(DebugView::Execution))),
+            A("Instances…", "", Some(C::Debugger(DebugView::Execution))),
+            A("Call Stack", "", Some(C::Debugger(DebugView::Execution))),
+            A("Async Trace…", "", Some(C::Debugger(DebugView::Trace))),
+            A("Profiler…", "", Some(C::Debugger(DebugView::Profiler))),
         ],
         Menu::View => &[
             A("Project Explorer", "", Some(C::Explorer)),
@@ -214,6 +231,9 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Dialogue", "", Some(C::Dock(DockTab::Dialogue))),
             A("State Tree", "", Some(C::Dock(DockTab::StateTree))),
             A("Spatial Query", "", Some(C::Dock(DockTab::Query))),
+            A("Widget", "", Some(C::Dock(DockTab::Widget))),
+            A("State Machine", "", Some(C::Dock(DockTab::Animation))),
+            A("Scene Composition", "", Some(C::Dock(DockTab::Scene))),
             A("Data Table", "", Some(C::Dock(DockTab::Table))),
             A("Bookmarks", "", Some(C::Go(Go::Marks))),
             A("Add Bookmark…", "", Some(C::Go(Go::Mark(None)))),

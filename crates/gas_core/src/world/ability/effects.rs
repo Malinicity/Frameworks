@@ -16,6 +16,16 @@ pub(crate) struct PreparedGrant {
     removal: GrantRemoval,
 }
 
+impl PreparedGrant {
+    pub(crate) fn definition(&self) -> &AbilityDefinition {
+        &self.definition
+    }
+
+    pub(crate) fn instance_mut(&mut self, index: usize) -> Option<&mut Instance> {
+        self.instances.get_mut(index)
+    }
+}
+
 /// The abilities the components of a spec grant, in order.
 fn authored(spec: &EffectSpec) -> impl Iterator<Item = &AbilityGrant> {
     spec.definition

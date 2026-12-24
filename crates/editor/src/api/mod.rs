@@ -1,0 +1,73 @@
+//! The machine interface of the editor: versioned requests and typed answers
+//! over its own use cases. The command line is one adapter of it, and a server
+//! of another protocol is to be another: neither reads, edits or builds by
+//! itself.
+
+mod access;
+mod check;
+mod cli;
+mod compile;
+mod contract;
+mod edit;
+mod params;
+mod project;
+mod query;
+#[cfg(test)]
+mod tests;
+
+pub(crate) use access::{Permissions, Workspace};
+pub(crate) use cli::{USAGE, asked, run};
+pub(crate) use contract::{VERSION, Verb, members, number, object, text};
+
+use contract::{Receipt, Refusal, Request, Response};
+use params::Params;
+use query::Ask;
+
+/// Do what one request asks in `workspace`. The permission of its verb is asked
+/// before anything is looked at.
+pub(crate) fn answer(workspace: &Workspace, request: &[u8]) -> Response {
+    match Request::read(request, workspace.limits()) {
+        Ok(request) => Response {
+            outcome: done(workspace, &request),
+            id: Some(request.id),
+        },
+        Err((id, why)) => Response {
+            id,
+            outcome: Err(why),
+        },
+    }
+}
+
+fn done(workspace: &Workspace, request: &Request) -> Result<Receipt, Refusal> {
+    for needed in request.verb.permissions() {
+        workspace.require(*needed)?;
+    }
+    // Every parameter is read before anything of the project is.
+    let mut params = Params::of(request);
+    let most = workspace.limits().items;
+    let ask = match request.verb {
+        Verb::DescribeProject => {
+            params.end()?;
+            return project::describe(workspace).map(Receipt::Project);
+        }
+        Verb::ListGraphs => Ask::Graphs(params.window(most)?),
+        Verb::ListSymbols => Ask::Symbols(params.window(most)?),
+        Verb::ListNodes => Ask::Nodes(params.graph()?, params.window(most)?),
+        Verb::ListPins => Ask::Pins(params.graph()?, params.node()?, params.window(most)?),
+        Verb::ListEdges => Ask::Edges(params.graph()?, params.window(most)?),
+        Verb::DescribeNode => Ask::Node(params.graph()?, params.number("node")?),
+        Verb::DescribeSymbol => Ask::Symbol(params.symbol()?),
+        Verb::FindReferences => Ask::References(params.symbol()?, params.window(most)?),
+        Verb::ReadDiagnostics => Ask::Diagnostics(params.window(most)?),
+        Verb::Validate => return check::validate(workspace, params).map(Receipt::Validated),
+        Verb::CreateDocument => return edit::create(workspace, params).map(Receipt::Edited),
+        Verb::EditDocument => return edit::edit(workspace, params).map(Receipt::Edited),
+        Verb::Compile => return compile::compile(workspace, params).map(Receipt::Compiled),
+        Verb::Build => return compile::build(workspace, params).map(Receipt::Compiled),
+        Verb::Publish => return compile::publish(workspace, params).map(Receipt::Compiled),
+    };
+    let path = params.text("path")?;
+    let expected = params.revision()?;
+    params.end()?;
+    query::answer(workspace, request.verb, &path, expected, ask).map(Receipt::Query)
+}

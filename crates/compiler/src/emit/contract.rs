@@ -68,6 +68,11 @@ pub(super) enum Auxiliary<'p> {
     /// The methods that read and write the property at this place.
     Read(usize, &'p Member),
     Write(usize, &'p Member),
+    /// The method signals of the controls of a widget call, at this place
+    /// among those it connects.
+    Widget(usize, &'p Function),
+    /// The `Construction` that makes the widget, where the author wrote none.
+    Construction,
     /// The method that runs the continuations that are due.
     Resume,
     /// The Rust method that drops every pending continuation.
@@ -81,6 +86,8 @@ impl Auxiliary<'_> {
             Self::Wake(at, _) => ["wake_", &at.to_string()].concat(),
             Self::Read(at, _) => ["read_", &at.to_string()].concat(),
             Self::Write(at, _) => ["write_", &at.to_string()].concat(),
+            Self::Widget(at, _) => ["widget_", &at.to_string()].concat(),
+            Self::Construction => String::from(visual::semantic::CONSTRUCTION),
             Self::Resume => String::from("resume_due"),
             Self::Cancel => String::from("cancel_waits"),
         }
@@ -103,6 +110,15 @@ pub(super) fn auxiliaries<'p>(program: &'p Program, class: &'p Class) -> Vec<Aux
     );
     for (at, member, _) in shown(class) {
         out.extend([Auxiliary::Read(at, member), Auxiliary::Write(at, member)]);
+    }
+    let heard = super::widgets::connected(program, class).into_iter();
+    out.extend(
+        heard
+            .enumerate()
+            .map(|(at, held)| Auxiliary::Widget(at, held)),
+    );
+    if class.widget.is_some() && crate::construct::of(program, class.id).is_none() {
+        out.push(Auxiliary::Construction);
     }
     if !waiting.is_empty() {
         out.push(Auxiliary::Resume);
@@ -215,8 +231,11 @@ fn of_class(out: &mut Vec<Export>, program: &Program, names: &Names<'_>, class: 
     }
     for auxiliary in auxiliaries(program, class) {
         match auxiliary {
-            Auxiliary::Handler(_, function) => {
+            Auxiliary::Handler(_, function) | Auxiliary::Widget(_, function) => {
                 out.push(method(&name, auxiliary.name(), function));
+            }
+            Auxiliary::Construction => {
+                out.push(silent(&name, auxiliary.name(), Vec::new()));
             }
             Auxiliary::Read(_, member) => out.push(Export::Method {
                 class: name.clone(),

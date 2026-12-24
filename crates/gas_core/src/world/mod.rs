@@ -29,12 +29,12 @@ mod targeting;
 pub use ability::{
     Ability, AbilityCx, AbilityDefinition, AbilityFactory, AbilityReading, AbilitySet,
     AbilitySetEntry, AbilitySetHandles, ActivationContext, ActivationError, ActivationPolicy,
-    CancelReason, CommitOutcome, CommitResult, CommitStatus, Comparison, Condition, CooldownState,
-    Cost, CostCheck, CostEntry, CostMode, CostStatus, CustomCheck, CustomCost, Direction, Edge,
-    EventTrigger, Flow, GrantError, GrantOptions, GrantSource, GroupMode, InputKey,
-    InstancingPolicy, NetExecutionPolicy, NetSecurityPolicy, Outcome, Payload, PreparedCost,
-    Removal, RemovalPolicy, ResolvedCost, SyncNeeds, SyncSide, TagRelationship, Task, TaskCx,
-    TaskError, TaskStep, TriggerSource, Wait, Wake, Which,
+    ActivationResult, CancelReason, CommitOutcome, CommitResult, CommitStatus, Comparison,
+    Condition, CooldownState, Cost, CostCheck, CostEntry, CostMode, CostStatus, CustomCheck,
+    CustomCost, Direction, Edge, EventTrigger, Flow, GrantError, GrantOptions, GrantSource,
+    GroupMode, InputKey, InstancingPolicy, NetExecutionPolicy, NetSecurityPolicy, Outcome, Payload,
+    PreparedCost, Removal, RemovalPolicy, ResolvedCost, SyncNeeds, SyncSide, TagRelationship, Task,
+    TaskCx, TaskError, TaskStep, TriggerSource, Wait, WaitProgress, Wake, Which,
 };
 pub use actor::{ActorInfo, EntityReading, Stale};
 pub use command::{Command, CommandKind, CommandRecord, CommandStatus, DeliveryOrder, QueueError};

@@ -55,8 +55,23 @@ mod support {
     }
 }
 
+/// What the trace takes from the module that shows values, which needs an
+/// engine.
+mod shows {
+    /// The module of the generated crate asks the trace how far it got.
+    pub fn swept() {
+        let _ = super::trace::steps();
+    }
+}
+
 #[path = "../src/emit/templates/waits.rs.tmpl"]
 mod waits;
+
+#[path = "../src/emit/templates/trace.rs.tmpl"]
+mod trace;
+
+#[path = "waits/trace.rs"]
+mod traced;
 
 use support::{Fault, FaultKind, Outcome, Tie};
 use waits::{End, WAITS, Waits, horizon};

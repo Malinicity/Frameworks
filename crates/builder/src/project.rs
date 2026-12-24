@@ -16,9 +16,10 @@ pub use adopt::{
     AdoptError, AdoptionReport, Autoload, DeclaredVersion, Layer, Problem, ScriptLink, ScriptUse,
 };
 pub use files::{IGNORED, is_skipped, project_files};
+pub(crate) use import::SOURCES;
 pub use import::{import, import_due, never_imported};
 pub use imported::imported;
 pub use migrate::{Edit, Migration, Use, migration};
-pub use scenes::{Asset, Held, SceneNode, Scenes, is_scene};
+pub use scenes::{Asset, Held, Origin, SceneNode, Scenes, is_scene};
 pub use settings::{Preset, actions, presets, summary};
 pub(crate) use text::{Entry, Section, Span, Text, dependencies, library, listed, unquoted};

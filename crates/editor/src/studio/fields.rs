@@ -2,7 +2,8 @@
 //! when its author goes on to something else, and Escape takes it back.
 
 use super::contents::{
-    Msg as Content, QueryMsg, RowMsg, RowPart, TalkMsg, TimeMsg, TimePart, TreeMsg,
+    MachineMsg, MachineTyped, Msg as Content, QueryMsg, RowMsg, RowPart, TalkMsg, TimeMsg,
+    TimePart, TreeMsg, WidgetMsg, WidgetTyped,
 };
 use super::declare::{Act, Change, ClassChange, Part};
 use super::files::Action;
@@ -34,6 +35,8 @@ pub enum Field {
     State(TreeField),
     Variable(usize, VariablePart),
     Query(QueryField),
+    Control(WidgetTyped),
+    Machine(MachineTyped),
 }
 
 impl Field {
@@ -92,6 +95,18 @@ impl Field {
                 (Self::Query(*part), false)
             }
             Message::Content(Content::Query(QueryMsg::Commit(part))) => (Self::Query(*part), true),
+            Message::Content(Content::Widget(WidgetMsg::Type(part, _))) => {
+                (Self::Control(*part), false)
+            }
+            Message::Content(Content::Widget(WidgetMsg::Commit(part))) => {
+                (Self::Control(*part), true)
+            }
+            Message::Content(Content::Machine(MachineMsg::Type(part, _))) => {
+                (Self::Machine(*part), false)
+            }
+            Message::Content(Content::Machine(MachineMsg::Commit(part))) => {
+                (Self::Machine(*part), true)
+            }
             _ => return None,
         })
     }
@@ -116,6 +131,8 @@ impl Field {
                 Message::Content(Content::Tree(TreeMsg::CommitVariable(at, part)))
             }
             Self::Query(part) => Message::Content(Content::Query(QueryMsg::Commit(part))),
+            Self::Control(part) => Message::Content(Content::Widget(WidgetMsg::Commit(part))),
+            Self::Machine(part) => Message::Content(Content::Machine(MachineMsg::Commit(part))),
         }
     }
 }
@@ -127,6 +144,7 @@ pub(super) const fn arrives(message: &Message) -> bool {
         | Message::Assets(_)
         | Message::Authoring(_)
         | Message::ResourceTools(_)
+        | Message::Designer(super::designer::Msg::Laid(..))
         | Message::DismissPopup
         | Message::DockScroll(..)
         | Message::Reference(Msg::Taken(..))

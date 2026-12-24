@@ -6,35 +6,72 @@
 //! the node. Nothing here interprets the graph: the game is the compiled
 //! library, and the debugger reads its real frames.
 
+mod control;
 mod faults;
+pub(in crate::studio) mod form;
+mod instances;
+mod judge;
 mod launch;
 mod passed;
+pub(in crate::studio) mod points;
+mod profiled;
 pub(super) mod project;
 mod report;
+mod since;
 mod sites;
 mod tail;
 #[cfg(test)]
 mod tests;
+mod traced;
 mod values;
 mod worker;
 
 use super::build::{Line, Source, Target};
 use super::workspace::Workspace;
-use super::{Message, Studio};
 use crate::graph::{Bubble, Lit};
 use crate::storage::preferences::Fade;
-use builder::Level;
-use debugger::Stop;
-use iced::Task;
-use iced::futures::channel::oneshot;
+use since::Since;
 use sites::Sites;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::sync::{Arc, Mutex};
+pub use traced::Scope;
+use traced::Traced;
 pub(in crate::studio) use values::{Call, Reading};
-use worker::{Command, Event, Handle};
+use worker::{Event, Handle};
+
+/// What the debugger tab shows.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum DebugView {
+    /// Where the game is stopped and what it holds.
+    #[default]
+    Execution,
+    /// What its waits did.
+    Trace,
+    /// What its nodes and functions cost.
+    Profiler,
+    /// Every breakpoint of the open documents.
+    Breakpoints,
+}
+
+impl DebugView {
+    pub(in crate::studio) const ALL: [Self; 4] = [
+        Self::Execution,
+        Self::Breakpoints,
+        Self::Trace,
+        Self::Profiler,
+    ];
+
+    pub(in crate::studio) const fn label(self) -> &'static str {
+        match self {
+            Self::Execution => "Execution",
+            Self::Trace => "Async Trace",
+            Self::Profiler => "Profiler",
+            Self::Breakpoints => "Breakpoints",
+        }
+    }
+}
 
 /// Shows the construction of a class in a scene of its own.
 
@@ -53,6 +90,8 @@ pub enum Msg {
     StepOut,
     /// Stop only for breakpoints that this instance reaches; none is all.
     Instance(Option<u64>),
+    /// List the instances whose row holds this.
+    InstanceFilter(String),
     /// Show what this call of the stack holds.
     Level(usize),
     /// Keep showing a value from stop to stop, or no longer.
@@ -65,6 +104,18 @@ pub enum Msg {
     Passed(u64, debugger::Passage),
     /// How long what execution passed through stays lit.
     Fade(Fade),
+    /// Show this of the debugger.
+    View(DebugView),
+    /// The run with this token has more of its waits or costs to take.
+    Traced(u64),
+    /// Mark the lines of this continuation and go to the wait that armed it.
+    Follow(u64),
+    /// What the rows of the profiler are.
+    Scope(Scope),
+    /// Write the profile to a file the user chooses.
+    Export,
+    /// Something asked of the list of breakpoints.
+    Points(form::Msg),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -102,6 +153,7 @@ pub struct State {
     token: u64,
     worker: Option<Handle>,
     sites: Arc<Sites>,
+    generated: Option<Arc<compiler::Generated>>,
     /// What the running game was built from.
     built: Option<Source>,
     pub(in crate::studio) stopped: Option<Place>,
@@ -110,13 +162,27 @@ pub struct State {
     pub(in crate::studio) lit: Lit,
     /// The values followed from stop to stop.
     pub(in crate::studio) watches: Vec<(Target, compiler::Label)>,
-    /// Instances that reached a breakpoint of this run, oldest first.
+    /// Instances of this run that ran or reached a breakpoint, oldest first.
     pub(in crate::studio) instances: Vec<u64>,
+    /// What the game said of them.
+    known: BTreeMap<u64, instances::Known>,
+    /// How many games were started, which numbers the one that runs.
+    pub(in crate::studio) runs: u64,
+    /// What the list of instances is narrowed by.
+    pub(in crate::studio) filter: String,
     /// The instance whose breakpoints are the only ones that stop the game.
     pub(in crate::studio) only: Option<u64>,
     log: PathBuf,
     /// What the running game has printed, newest last.
     pub(in crate::studio) live: VecDeque<Line>,
+    /// What the breakpoints of this run do, shared with its session.
+    rules: Arc<Mutex<judge::Rules>>,
+    /// What its logpoints wrote, kept to be shown once the game is over.
+    logged: VecDeque<Line>,
+    /// The breakpoint of the list last gone to.
+    pub(in crate::studio) visited: Option<Target>,
+    /// What the breakpoint being written is to do.
+    pub(in crate::studio) form: Option<form::Form>,
     /// Tells the reader of the log that its game is over.
     ended: Arc<AtomicBool>,
     /// The class the next run shows instead of the game.
@@ -124,13 +190,19 @@ pub struct State {
     /// What the status says once the game prints: it does not start while
     /// Godot prepares the files of its project.
     waited: Option<&'static str>,
+    pub(in crate::studio) view: DebugView,
+    pub(in crate::studio) scope: Scope,
+    /// The waits and costs of the last run.
+    pub(in crate::studio) traced: Traced,
+    /// What was edited since that run was built.
+    pub(in crate::studio) since: Since,
 }
 
 const PREPARING: &str = "Running your project · Godot is preparing its files";
 const NOT_STARTED: &str = "Stopped · the game had not started";
 
-/// More than this many are not a list anyone chooses from.
-const INSTANCES: usize = 24;
+/// As many as the game tells of at once; the list is narrowed by its filter.
+const INSTANCES: usize = 64;
 
 impl State {
     pub(super) fn new() -> Self {
@@ -139,18 +211,30 @@ impl State {
             token: 0,
             worker: None,
             sites: Arc::default(),
+            generated: None,
             built: None,
             stopped: None,
             instances: Vec::new(),
+            known: BTreeMap::new(),
+            runs: 0,
+            filter: String::new(),
             held: Held::default(),
             lit: Lit::default(),
             watches: Vec::new(),
             only: None,
             log: PathBuf::new(),
             live: VecDeque::new(),
+            rules: Arc::default(),
+            logged: VecDeque::new(),
+            visited: None,
+            form: None,
             ended: Arc::default(),
             preview: None,
             waited: None,
+            view: DebugView::default(),
+            scope: Scope::default(),
+            traced: Traced::default(),
+            since: Since::default(),
         }
     }
 
@@ -233,216 +317,25 @@ impl State {
         self.held = Held::default();
         self.stopped = None;
         self.instances.clear();
+        self.known.clear();
         self.only = None;
+        // What was read last is what the game did as it closed.
+        self.traced.take(&self.sites);
     }
 
-    fn saw(&mut self, instance: u64) {
-        if !self.instances.contains(&instance) {
-            if self.instances.len() == INSTANCES {
-                self.instances.remove(0);
-            }
-            self.instances.push(instance);
-        }
-    }
-}
-
-impl Studio {
-    pub(super) fn run_message(&mut self, message: Msg) -> Task<Message> {
-        match message {
-            Msg::Preview(class) => {
-                if self.run.active() || self.build.building() {
-                    self.status = "Stop the game to preview a construction";
-                    return Task::none();
-                }
-                self.run.preview = Some(class);
-                self.run_message(Msg::Start)
-            }
-            Msg::Kept(dir) => {
-                self.status = "A preview folder could not be removed · see Output";
-                let held = crate::storage::display(&dir);
-                self.said(&["A preview folder was left at ", &held].concat());
-                Task::none()
-            }
-            Msg::Start => match self.run.standing {
-                Standing::Idle if self.build.building() => {
-                    self.status = "A build is running · press Run when it is done";
-                    Task::none()
-                }
-                Standing::Idle => {
-                    self.run.standing = Standing::Building;
-                    self.status = "Building to run…";
-                    self.build_front()
-                }
-                Standing::Stopped => self.ask(Command::Resume),
-                Standing::Building | Standing::Running => Task::none(),
-            },
-            Msg::Stop => {
-                if self.run.waiting() {
-                    self.run.give_up();
-                    return self.build_message(super::build::Msg::Cancel);
-                }
-                if self.run.active() {
-                    self.run.end();
-                    let (status, note) = match self.run.waited.take() {
-                        Some(_) => (NOT_STARTED, "The run was stopped before the game started"),
-                        None => (
-                            "Stopped · the game was ended · see Output",
-                            "The game was stopped",
-                        ),
-                    };
-                    self.status = status;
-                    self.said(note);
-                }
-                Task::none()
-            }
-            Msg::Pause => {
-                if let Some(worker) = self.run.worker.as_ref().filter(|_| self.run.running()) {
-                    worker.pause();
-                }
-                Task::none()
-            }
-            Msg::Resume => self.ask(Command::Resume),
-            Msg::StepOver => self.ask(Command::Over),
-            Msg::StepInto => self.ask(Command::Into),
-            Msg::StepOut => self.ask(Command::Out),
-            Msg::Instance(chosen) => {
-                self.run.only = chosen;
-                if let Some(worker) = &self.run.worker {
-                    worker.select(chosen);
-                }
-                self.status = match chosen {
-                    Some(_) => "Breakpoints stop only for the selected instance",
-                    None => "Breakpoints stop for every instance",
-                };
-                Task::none()
-            }
-            Msg::Level(level) => self.show_level(level),
-            Msg::Watch(target, label) => {
-                let watched = (target, label);
-                match self.run.watches.iter().position(|held| *held == watched) {
-                    Some(at) => drop(self.run.watches.remove(at)),
-                    None => self.run.watches.push(watched),
-                }
-                Task::none()
-            }
-            Msg::Event(token, event) => {
-                if token == self.run.token && self.run.worker.is_some() {
-                    return self.heard(*event);
-                }
-                Task::none()
-            }
-            Msg::Printed(token, printed) => {
-                if token == self.run.token {
-                    let held = self.run.waited.take();
-                    if let Some(status) = held.filter(|_| self.status == PREPARING) {
-                        self.status = status;
-                    }
-                    self.printed(printed);
-                }
-                Task::none()
-            }
-            Msg::Passed(token, passage) => {
-                if token == self.run.token {
-                    self.lit_by(&passage);
-                }
-                Task::none()
-            }
-            Msg::Fade(fade) => {
-                self.prefs.fade = fade;
-                self.run.lit.set_fade(fade.duration());
-                self.store_preferences();
-                Task::none()
-            }
-        }
+    /// Where the site `site` of the last run leads.
+    pub(in crate::studio) fn target_at(&self, site: u32) -> Option<Target> {
+        self.sites.target_at(site)
     }
 
-    /// Ask the session for its next stop.
-    fn ask(&mut self, command: Command) -> Task<Message> {
-        let allowed = match command {
-            Command::Resume => self.run.worker.is_some() && !self.run.running(),
-            Command::Over | Command::Into | Command::Out => self.run.stopped_now(),
-        };
-        let Some(worker) = self.run.worker.as_ref().filter(|_| allowed) else {
-            return Task::none();
-        };
-        let (send, receive) = oneshot::channel();
-        if !worker.ask(command, send) {
-            self.run.end();
-            return Task::none();
-        }
-        // A start says what it started; only going on from a stop replaces it.
-        if self.run.stopped_now() {
-            self.status = "Running · the game was resumed";
-        }
-        self.run.standing = Standing::Running;
-        self.run.stopped = None;
-        self.run.held = Held::default();
-        self.run.lit.hold(None);
-        let token = self.run.token;
-        Task::perform(receive, move |result| {
-            let event = match result {
-                Ok(event) => event,
-                Err(_gone) => Event::Failed(String::from("The debugging session ended")),
-            };
-            Message::Run(Msg::Event(token, Box::new(event)))
-        })
+    /// Compare the documents with what the running game was built from.
+    pub(super) fn follow_edits(&mut self, workspace: &Workspace) {
+        self.since.refresh(workspace);
     }
 
-    fn heard(&mut self, event: Event) -> Task<Message> {
-        match event {
-            Event::Stopped {
-                stop: Stop::Exited(code),
-                unresolved,
-                ..
-            } => {
-                self.run.end();
-                self.status = "The game ended · see Output";
-                self.said(&["The game ended with exit code ", &code.to_string()].concat());
-                self.unresolved_lines(unresolved);
-                Task::none()
-            }
-            Event::Stopped {
-                stop,
-                instance,
-                levels,
-                passed,
-                unresolved,
-            } => {
-                self.unresolved_lines(unresolved);
-                for other in passed.into_iter().chain(instance) {
-                    self.run.saw(other);
-                }
-                let (reason, frame) = match stop {
-                    Stop::Breakpoint { frame, .. } => ("Breakpoint", frame),
-                    Stop::Stepped { frame } => ("Step", frame),
-                    Stop::Paused { frame } => ("Paused", frame),
-                    Stop::Exited(_) => return Task::none(),
-                };
-                let place = self.place_of(reason, &frame, instance);
-                let go = place.targets.first().copied().map(Target::message);
-                self.run.standing = Standing::Stopped;
-                self.status = place.held();
-                self.dock = super::DockTab::Debugger;
-                self.run.stopped = Some(place);
-                self.run.lit.hold(Some(Instant::now()));
-                self.run.held = Held {
-                    bubbles: self.bubbles(levels.first()),
-                    levels,
-                    shown: 0,
-                };
-                go.filter(|_| self.files.dialog.is_none())
-                    .map_or_else(Task::none, Task::done)
-            }
-            Event::Failed(text) => {
-                self.run.end();
-                self.status = "The debugging session failed · see Output";
-                self.build.lines = vec![Line {
-                    level: Level::Error,
-                    text,
-                    target: None,
-                }];
-                Task::none()
-            }
-        }
+    /// Whether the node of `target` was edited since the game that runs now
+    /// was built.
+    pub(in crate::studio) fn edited(&self, target: Target) -> bool {
+        matches!(self.standing, Standing::Running | Standing::Stopped) && self.since.stale(target)
     }
 }

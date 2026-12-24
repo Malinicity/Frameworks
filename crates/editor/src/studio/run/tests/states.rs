@@ -60,6 +60,7 @@ fn a_breakpoint_on_a_state_is_set_wherever_the_state_was_written() -> Outcome {
         stop: Stop::Breakpoint { index: 0, frame },
         instance: None,
         levels: Vec::new(),
+        lived: Vec::new(),
         passed: Vec::new(),
         unresolved: Vec::new(),
     }));

@@ -1,9 +1,11 @@
 //! Writing the record of one entity.
 
+use super::runs::running;
+use super::scribe::Scribe;
 use super::{COOLDOWN, Derived, KIND, MAX_SNAPSHOT, OPERATIONS, PUBLISHED, SaveError, VERSION};
 use crate::attributes::Contribution;
-use crate::effects::{ActiveEffect, EffectDefinition};
-use crate::identity::{AttributeId, DefinitionId, EntityId};
+use crate::effects::EffectDefinition;
+use crate::identity::{AbilityHandle, AttributeId, DefinitionId, EffectHandle, EntityId};
 use crate::net::Catalog;
 use crate::tags::TagId;
 use crate::world::entity::Entity;
@@ -17,16 +19,16 @@ enum Found {
     Cooldown(DefinitionId, u8),
 }
 
-fn number(writer: &mut Writer, value: f64) {
+pub(super) fn number(writer: &mut Writer, value: f64) {
     writer.u64(value.to_bits());
 }
 
-fn count(writer: &mut Writer, length: usize) -> Result<(), SaveError> {
+pub(super) fn count(writer: &mut Writer, length: usize) -> Result<(), SaveError> {
     writer.u16(u16::try_from(length).map_err(|_| SaveError::TooLarge)?);
     Ok(())
 }
 
-fn text(writer: &mut Writer, value: &str) -> Result<(), SaveError> {
+pub(super) fn text(writer: &mut Writer, value: &str) -> Result<(), SaveError> {
     writer
         .bytes(value.as_bytes())
         .map_err(|_| SaveError::TooLarge)
@@ -42,11 +44,27 @@ impl World {
         derived: &Derived,
     ) -> Result<Vec<u8>, SaveError> {
         let held = self.accepting(entity).ok_or(SaveError::Gone)?;
+        if held.loading {
+            return Err(SaveError::Restoring);
+        }
+        let effects = kept_effects(held, derived);
+        let abilities = kept_abilities(held, derived);
+        let runs = running(held);
         let mut writer = Writer::new(KIND, VERSION);
         self.write_tags(&mut writer, held, derived)?;
-        self.write_effects(&mut writer, entity, held, catalog, derived)?;
+        self.write_effects(&mut writer, entity, held, catalog, &effects)?;
         write_attributes(&mut writer, held, catalog)?;
-        self.write_abilities(&mut writer, held, derived)?;
+        self.write_abilities(&mut writer, held, &abilities)?;
+        self.write_pending(&mut Scribe {
+            world: self,
+            writer: &mut writer,
+            entity,
+            held,
+            effects: &effects,
+            abilities: &abilities,
+            runs: &runs,
+            unsaved: SaveError::Gone,
+        })?;
         let bytes = writer.finish().map_err(|_| SaveError::TooLarge)?;
         if bytes.len() > MAX_SNAPSHOT {
             return Err(SaveError::TooLarge);
@@ -54,11 +72,11 @@ impl World {
         Ok(bytes)
     }
 
-    fn name_of(&self, tag: TagId) -> Result<&str, SaveError> {
+    pub(super) fn name_of(&self, tag: TagId) -> Result<&str, SaveError> {
         self.table.name(tag).ok_or(SaveError::UnnamedTag(tag))
     }
 
-    fn write_names(&self, writer: &mut Writer, tags: &[TagId]) -> Result<(), SaveError> {
+    pub(super) fn write_names(&self, writer: &mut Writer, tags: &[TagId]) -> Result<(), SaveError> {
         count(writer, tags.len())?;
         for &tag in tags {
             text(writer, self.name_of(tag)?)?;
@@ -130,23 +148,11 @@ impl World {
         entity: EntityId,
         held: &Entity,
         catalog: &Catalog,
-        derived: &Derived,
+        kept: &[EffectHandle],
     ) -> Result<(), SaveError> {
-        let kept: Vec<&ActiveEffect> = held
-            .effects
-            .iter()
-            .filter(|active| !active.scoped)
-            .filter(|active| {
-                active
-                    .handle()
-                    .is_some_and(|handle| !derived.effects.contains(&handle))
-            })
-            .collect();
         count(writer, kept.len())?;
-        for active in kept {
-            let Some(handle) = active.handle() else {
-                return Err(SaveError::Gone);
-            };
+        for &handle in kept {
+            let active = held.effect(handle).ok_or(SaveError::Gone)?;
             let spec = &active.spec;
             match self.found(&spec.definition) {
                 Some(Found::Published(id)) => {
@@ -213,27 +219,16 @@ impl World {
         &self,
         writer: &mut Writer,
         held: &Entity,
-        derived: &Derived,
+        kept: &[AbilityHandle],
     ) -> Result<(), SaveError> {
-        let kept: Vec<_> = held
-            .abilities
-            .grants
-            .iter()
-            .filter(|grant| !grant.pending_remove && !grant.retiring)
-            .filter(|grant| !derived.abilities.contains(&grant.handle))
-            // An effect that still holds gives again what it granted.
-            .filter(|grant| match grant.source {
-                Some(GrantSource::Effect(effect)) => !held.effect(effect).is_some_and(|active| {
-                    active
-                        .granted_abilities
-                        .iter()
-                        .any(|entry| entry.0 == grant.handle)
-                }),
-                _ => true,
-            })
-            .collect();
         count(writer, kept.len())?;
-        for grant in kept {
+        for &handle in kept {
+            let grant = held
+                .abilities
+                .grants
+                .iter()
+                .find(|grant| grant.handle == handle)
+                .ok_or(SaveError::Gone)?;
             let id = self
                 .known(&grant.definition)
                 .ok_or(SaveError::UnknownAbility(grant.handle))?;
@@ -260,6 +255,36 @@ impl World {
         }
         Ok(())
     }
+}
+
+/// The effects the record holds, in their order.
+fn kept_effects(held: &Entity, derived: &Derived) -> Vec<EffectHandle> {
+    held.effects
+        .iter()
+        .filter(|active| !active.scoped)
+        .filter_map(|active| active.handle())
+        .filter(|handle| !derived.effects.contains(handle))
+        .collect()
+}
+
+/// The abilities the record holds, in their order.
+fn kept_abilities(held: &Entity, derived: &Derived) -> Vec<AbilityHandle> {
+    held.abilities
+        .grants
+        .iter()
+        .filter(|grant| !grant.pending_remove && !grant.retiring)
+        .filter(|grant| !derived.abilities.contains(&grant.handle))
+        // An effect that still holds gives again what it granted.
+        .filter(|grant| match grant.source {
+            Some(GrantSource::Effect(effect)) => !held.effect(effect).is_some_and(|active| {
+                active
+                    .granted_abilities()
+                    .any(|granted| granted == grant.handle)
+            }),
+            _ => true,
+        })
+        .map(|grant| grant.handle)
+        .collect()
 }
 
 fn attribute_name(catalog: &Catalog, wanted: AttributeId) -> Result<&str, SaveError> {

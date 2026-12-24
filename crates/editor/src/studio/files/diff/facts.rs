@@ -2,7 +2,7 @@
 
 use super::{Fact, Side};
 use visual::document::{GraphId, Subject};
-use visual::graph::{Node, Pin, SymbolId, ValueType};
+use visual::graph::{Hits, Node, Pin, SymbolId, Trigger, ValueType};
 use visual::semantic::{Port, Symbols};
 
 type Said = Vec<(String, String)>;
@@ -13,6 +13,27 @@ fn say(said: &mut Said, name: impl Into<String>, value: impl Into<String>) {
 
 const fn yes(held: bool) -> &'static str {
     if held { "Yes" } else { "No" }
+}
+
+fn breakpoint_facts(trigger: &Trigger, said: &mut Said) {
+    say(said, "Breakpoint enabled", yes(!trigger.off));
+    if let Some(held) = trigger.condition {
+        let written = held.against.written();
+        let value = [held.compare.sign(), " ", &written].concat();
+        say(said, "Breakpoint condition", value);
+    }
+    if let Some(held) = trigger.hits {
+        let rule = match held {
+            Hits::Exactly(_) => "only hit ",
+            Hits::From(_) => "from hit ",
+            Hits::Every(_) => "every ",
+        };
+        let value = [rule, &held.number().to_string()].concat();
+        say(said, "Breakpoint hits", value);
+    }
+    if let Some(log) = &trigger.log {
+        say(said, "Breakpoint message", &*log.text);
+    }
 }
 
 fn place(x: i32, y: i32) -> String {
@@ -118,6 +139,9 @@ fn node_facts(side: &Side, graph: GraphId, node: &Node, said: &mut Said) {
     let properties = node.properties();
     say(said, "Enabled", yes(properties.enabled));
     say(said, "Breakpoint", yes(properties.breakpoint));
+    if properties.breakpoint {
+        breakpoint_facts(node.trigger(), said);
+    }
     say(said, "Development only", yes(properties.development));
     let at = node.position();
     say(said, "Position", place(at.x(), at.y()));

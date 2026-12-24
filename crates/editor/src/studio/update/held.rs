@@ -9,7 +9,7 @@ use crate::studio::{Message, build};
 pub(super) fn leaves_the_build_alone(message: &Message) -> bool {
     matches!(
         message,
-        Message::Build(build::Msg::File(_))
+        Message::Build(build::Msg::File(_) | build::Msg::Show(_) | build::Msg::ShowFinding(_))
             | Message::Menu(_)
             | Message::Submenu(_)
             | Message::MenuKey(_)

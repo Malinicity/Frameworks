@@ -34,7 +34,35 @@ impl Studio {
             Held::Dialogue(_) => self.dialogue_form(content),
             Held::StateTree(_) => self.tree_form(content),
             Held::Query(_) => self.query_form(content),
+            Held::Widget(_) => self.widget_form(content),
+            Held::Animation(_) => self.machine_form(content),
         })
+    }
+
+    fn machine_form<'a>(&'a self, content: &'a Content) -> Element<'a, Message> {
+        let form = column![
+            section("⌄  State machine"),
+            self.name_field(),
+            row![action(
+                "Open panel",
+                Some(Message::Dock(DockTab::Animation))
+            )]
+            .spacing(6),
+            muted(
+                "Its states and transitions are in the panel below the graph. The compiler builds an AnimationTree of them; its parameters are boolean variables of the class."
+            ),
+        ];
+        self.finish(form, content.id)
+    }
+
+    fn widget_form<'a>(&'a self, content: &'a Content) -> Element<'a, Message> {
+        let form = column![
+            section("⌄  Widget"),
+            self.name_field(),
+            row![action("Open panel", Some(Message::Dock(DockTab::Widget)))].spacing(6),
+            muted("Its controls and their properties are in the panel below the graph."),
+        ];
+        self.finish(form, content.id)
     }
 
     fn dialogue_form<'a>(&'a self, content: &'a Content) -> Element<'a, Message> {

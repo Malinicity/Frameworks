@@ -128,6 +128,11 @@ impl Studio {
                 self.write_content(key, &path);
                 Task::none()
             }
+            Purpose::Profile => {
+                self.files.dialog = None;
+                self.write_profile(&path);
+                Task::none()
+            }
             Purpose::Open | Purpose::InsertTemplate => {
                 let generation = browser.wait();
                 let lost = Action::Loaded(generation, Err(StoreError::Interrupted));

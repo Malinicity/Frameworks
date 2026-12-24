@@ -3,8 +3,11 @@
 
 use super::{INT3, Session};
 use crate::sys;
-use crate::{Breakpoint, Error, ReceiverRole};
+use crate::{Breakpoint, Error, ReceiverRole, Writings};
 use std::ops::Range;
+
+/// What a breakpoint's place says of the instruction it stands at.
+type Position = (ReceiverRole, Option<usize>);
 
 /// One patched instruction.
 pub(super) struct Trap {
@@ -17,6 +20,8 @@ pub(super) struct Trap {
     borrowed: u32,
     /// What the positions that stand here agree the frame keeps.
     role: ReceiverRole,
+    /// The outermost use of a macro a breakpoint here was put on.
+    use_depth: Option<usize>,
 }
 
 impl Session {
@@ -29,6 +34,13 @@ impl Session {
     pub(super) fn asked_at(&self, address: u64) -> Option<usize> {
         let trap = self.traps.get(&address).filter(|trap| trap.armed)?;
         trap.logical.first().copied()
+    }
+
+    /// The breakpoints that stand at the trap at `address`.
+    pub(super) fn points_at(&self, address: u64) -> Vec<&Writings> {
+        let held = self.traps.get(&address).into_iter();
+        let indices = held.flat_map(|trap| &trap.logical);
+        indices.filter_map(|at| self.points.get(*at)).collect()
     }
 
     /// The byte a trap at `address` hides.
@@ -44,10 +56,14 @@ impl Session {
         }
     }
 
+    pub(super) fn use_depth_at(&self, address: u64) -> Option<usize> {
+        self.traps.get(&address).and_then(|trap| trap.use_depth)
+    }
+
     /// Put the breakpoints of `indices` into the code. Every address is found
     /// before any is patched, and a failure lifts what was patched here.
     pub(super) fn resolve(&mut self, indices: Range<usize>) -> Result<(), Error> {
-        let mut found: Vec<(u64, usize, ReceiverRole)> = Vec::new();
+        let mut found: Vec<(u64, usize, Position)> = Vec::new();
         let mut unresolved = Vec::new();
         for index in indices {
             let Some(writings) = self.points.get(index) else {
@@ -57,7 +73,7 @@ impl Session {
             for places in writings {
                 let first = places.iter().find_map(|place| {
                     let address = self.address_of(place)?;
-                    Some((address, index, place.role))
+                    Some((address, index, (place.role, place.use_depth)))
                 });
                 if first.is_none()
                     && let Some(place) = places.first()
@@ -72,8 +88,8 @@ impl Session {
             }
         }
         let mut patched = Vec::new();
-        for (address, index, role) in found {
-            match self.claim(address, index, role) {
+        for (address, index, position) in found {
+            match self.claim(address, index, position) {
                 Ok(true) => patched.push(address),
                 Ok(false) => {}
                 Err(error) => {
@@ -128,7 +144,7 @@ impl Session {
     }
 
     /// The address of the code on exactly this line of the loaded library.
-    fn address_of(&self, place: &Breakpoint) -> Option<u64> {
+    pub(super) fn address_of(&self, place: &Breakpoint) -> Option<u64> {
         let found = sys::address_of(self.process, &place.file, place.line);
         let exact = found.filter(|(_, line)| *line == place.line);
         exact.map(|(address, _)| address)
@@ -136,10 +152,13 @@ impl Session {
 
     /// Note that breakpoint `index` stands at `address`, patching it when it
     /// is the first to ask; whether it was patched now.
-    fn claim(&mut self, address: u64, index: usize, role: ReceiverRole) -> Result<bool, Error> {
+    fn claim(&mut self, address: u64, index: usize, position: Position) -> Result<bool, Error> {
+        let (role, use_depth) = position;
         if let Some(trap) = self.traps.get_mut(&address) {
             // A step's own trap takes the role of the first to ask for it.
             let first = trap.logical.is_empty();
+            let before = trap.use_depth.filter(|_| !first);
+            trap.use_depth = before.into_iter().chain(use_depth).min();
             trap.role = match (first, trap.role == role) {
                 (true, _) => role,
                 (false, true) => role,
@@ -154,6 +173,7 @@ impl Session {
         let held = Trap {
             logical: vec![index],
             role,
+            use_depth,
             ..trap
         };
         self.traps.insert(address, held);
@@ -176,6 +196,7 @@ impl Session {
             logical: Vec::new(),
             borrowed: 0,
             role: ReceiverRole::Unavailable,
+            use_depth: None,
         })
     }
 

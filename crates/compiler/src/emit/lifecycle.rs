@@ -6,6 +6,7 @@
 //! `_ready` or `_process` never replaces what the class needs. No borrow of the
 //! instance is held while the author's function runs.
 
+use super::animations;
 use super::classes::{base_of, is_node};
 use super::contract::Auxiliary;
 use super::cross::{Cross, Edge};
@@ -13,6 +14,7 @@ use super::facade::{Given, hook, itself, run};
 use super::imports::Need;
 use super::names::Names;
 use super::timelines::{self, ticks};
+use super::widgets;
 use super::writer::Writer;
 use crate::ir::{Class, Function, SignalId, Variant, Woken};
 use crate::refusal::Refusal;
@@ -68,8 +70,13 @@ pub(super) fn write(
     let steps = !waiting.is_empty();
     let built = crate::construct::of(program, class.id);
     let moves = !class.timelines.is_empty();
+    let shown = class.widget.is_some();
     let (idle, physics) = (ticks(class, Clock::Idle), ticks(class, Clock::Physics));
-    if hooks.is_empty() && !moves && events.is_empty() && !steps && built.is_none() {
+    let (animated, fed) = (class.machine.is_some(), animations::is_fed(class));
+    // What needs the instance to be ready, and what needs it at each step.
+    let readied = shown || animated;
+    let stepped = steps || idle || fed;
+    if hooks.is_empty() && !moves && events.is_empty() && !steps && built.is_none() && !readied {
         return Ok(());
     }
     let of = |name: &str| {
@@ -81,13 +88,19 @@ pub(super) fn write(
     w.block("#[godot_api]");
     w.open(&["impl ", &seam, " for ", &names.class(class.id), " {"].concat());
     let prepare = |w: &mut Writer| {
-        ready(w, names, (events, [steps || idle, physics]));
-        let Some(function) = built else {
-            return Ok(());
-        };
-        w.open("{");
-        run(w, given, function, (&[], &[]), [Edge::Own; 2])?;
-        w.close("}");
+        if shown {
+            w.line(&widgets::call(names, class));
+        }
+        ready(w, names, (events, [stepped, physics]));
+        if let Some(function) = built {
+            w.open("{");
+            run(w, given, function, (&[], &[]), [Edge::Own; 2])?;
+            w.close("}");
+        }
+        // After the construction, which may have made the player.
+        if animated {
+            w.line(&animations::call(names, class));
+        }
         Ok(())
     };
     if !is_node(class) {
@@ -103,7 +116,7 @@ pub(super) fn write(
     }
     match of(READY) {
         Some(function) => hook(w, given, function, READY, prepare)?,
-        None if steps || moves || !events.is_empty() || built.is_some() => {
+        None if steps || moves || !events.is_empty() || built.is_some() || readied => {
             w.block("#[func(gd_self)]");
             w.open("fn ready(this: Gd<Self>) {");
             prepare(w)?;
@@ -116,7 +129,9 @@ pub(super) fn write(
             checked(w, class);
         }
         advance(w, names, waiting);
-        timelines::advance(w, given, class, Clock::Idle)
+        timelines::advance(w, given, class, Clock::Idle)?;
+        animations::feed(w, names, class);
+        Ok(())
     };
     let press = |w: &mut Writer| {
         if physics {
@@ -126,9 +141,11 @@ pub(super) fn write(
     };
     match of(PROCESS) {
         Some(function) => hook(w, given, function, PROCESS, advance)?,
-        None if steps || idle => {
+        None if stepped => {
             w.block("#[func(gd_self)]");
-            w.open("fn process(this: Gd<Self>, p1: f64) {");
+            // Giving the parameters their values takes no time.
+            let time = if steps || idle { "p1" } else { "_p1" };
+            w.open(&["fn process(this: Gd<Self>, ", time, ": f64) {"].concat());
             advance(w)?;
             w.close("}");
         }
@@ -376,7 +393,12 @@ pub(super) fn resume_due(
             w.line(&["let (done, late, ", given, ") = ended.parts();"].concat());
         }
         w.line("support::clear_fault();");
-        w.open(&["match ", &call, " {"].concat());
+        w.line(&["let ran = ", &call, ";"].concat());
+        // The continuation is over; an activation whose instance it freed
+        // ends normally.
+        w.line("#[cfg(debug_assertions)]");
+        w.line("crate::trace::finished(ran.as_ref().is_err_and(|fault| fault.kind != support::FaultKind::Gone));");
+        w.open("match ran {");
         w.line("Ok(()) => support::clear_fault(),");
         w.line("Err(fault) => support::report(fault),");
         w.close("}");

@@ -127,6 +127,73 @@ impl World {
         Some(handle)
     }
 
+    /// The cues started with [`World::add_cue`] that still play, the oldest first, each with the
+    /// handle that removes it. After a restore this is how their new handles are found. What a
+    /// run started stops with it and is not listed.
+    pub fn added_cues(&self, entity: EntityId) -> impl Iterator<Item = (CueHandle, &CueParams)> {
+        self.entity(entity)
+            .into_iter()
+            .flat_map(|held| held.cues.iter())
+            .filter(|cue| cue.run.is_none())
+            .map(|cue| (cue.handle, &*cue.params))
+    }
+
+    /// The cues `run` of `ability` started that still play, the oldest first.
+    pub(super) fn run_cues(
+        &self,
+        ability: AbilityHandle,
+        run: ActivationId,
+    ) -> impl Iterator<Item = (CueHandle, &CueParams)> {
+        self.entity(ability.entity())
+            .into_iter()
+            .flat_map(|held| held.cues.iter())
+            .filter(move |cue| cue.run == Some((ability, run)))
+            .map(|cue| (cue.handle, &*cue.params))
+    }
+
+    /// The cues that play and were started by a run.
+    pub(super) fn cues_of_runs(&self, entity: EntityId) -> impl Iterator<Item = CueHandle> {
+        self.entity(entity)
+            .into_iter()
+            .flat_map(|held| held.cues.iter())
+            .filter(|cue| cue.run.is_some())
+            .map(|cue| cue.handle)
+    }
+
+    /// Start a saved cue again, for the run that had started it if one had. It is kept even
+    /// where cues are suppressed, and then not told.
+    pub(super) fn put_back_cue(
+        &mut self,
+        entity: EntityId,
+        params: CueParams,
+        run: Option<(AbilityHandle, ActivationId)>,
+    ) {
+        let Some(held) = self.entity_mut(entity) else {
+            return;
+        };
+        let Some(handle) = held.handles.cue() else {
+            return;
+        };
+        let silenced = held.cues_suppressed;
+        let params = Rc::new(params);
+        held.cues.push(ActiveCue {
+            handle,
+            run,
+            params: Rc::clone(&params),
+        });
+        if !silenced {
+            let phase = CuePhase::Add;
+            self.emit(
+                entity,
+                Notice::DirectCue {
+                    phase,
+                    handle: Some(handle),
+                    params,
+                },
+            );
+        }
+    }
+
     pub fn remove_cue(&mut self, entity: EntityId, handle: CueHandle) -> bool {
         self.stop_first(entity, |cue| cue.handle == handle)
     }

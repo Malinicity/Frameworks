@@ -3,11 +3,19 @@
 
 use crate::storage::{Base, migration};
 use crate::studio::run::project::{self as game, Game, Scratch};
-use builder::{Generation, Installed, Migration};
+use builder::{Generation, Installed, Migration, PreviewFile};
 use compiler::Contract;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+
+/// The files of the project a preview is shown with: it has none of its own.
+#[derive(Debug, Default)]
+pub(in crate::studio) struct Assets {
+    /// The project chosen in Preferences.
+    pub project: Option<PathBuf>,
+    pub files: Vec<PreviewFile>,
+}
 
 /// An installed library, with the folder it is alone in when it was made for
 /// a preview.
@@ -38,6 +46,8 @@ pub(in crate::studio) struct Publication<'p> {
     pub state: &'p Path,
     /// What its author allowed to be changed.
     pub allowed: Option<&'p Migration>,
+    /// What a preview takes from the project; nothing else reads it.
+    pub assets: &'p Assets,
     pub cancel: &'p AtomicBool,
 }
 
@@ -53,20 +63,31 @@ fn scripts(made: &Migration) -> Vec<String> {
 }
 
 impl Publication<'_> {
-    fn install(&self) -> Result<Arc<Library>, String> {
+    /// The library in its place, and a line for each file of the project a
+    /// preview goes without.
+    fn install(&self) -> Result<(Arc<Library>, Vec<String>), String> {
         // Held from here on, so a preview that fails leaves no folder either.
-        let scratch = match self.game {
-            Game::Preview(dir) => Some(Scratch::new(dir.clone())),
+        let preview = match self.game {
+            Game::Preview(dir) => Some((dir, Scratch::new(dir.clone()))),
             Game::Own(_) | Game::Sandbox(_) => None,
         };
         let installed = game::prepare(self.game, self.generation, self.contract)
             .map_err(|error| error.to_string())?;
-        Ok(Arc::new(Library { installed, scratch }))
+        let mut withheld = Vec::new();
+        if let Some((dir, _)) = &preview {
+            let Assets { project, files } = self.assets;
+            let without = builder::preview_assets(project.as_deref(), dir, files, self.cancel)
+                .map_err(|error| error.to_string())?;
+            withheld.extend(without.iter().map(ToString::to_string));
+        }
+        let scratch = preview.map(|(_, scratch)| scratch);
+        Ok((Arc::new(Library { installed, scratch }), withheld))
     }
 
     pub fn run(&self) -> Result<Outcome, String> {
         let Game::Own(project) = self.game else {
-            return Ok(Outcome::Ready(self.install()?, Vec::new()));
+            let (library, withheld) = self.install()?;
+            return Ok(Outcome::Ready(library, withheld));
         };
         let dir = project.dir();
         let [records, journals] = [RECORDS, JOURNALS].map(|name| self.state.join(name));
@@ -109,7 +130,8 @@ impl Publication<'_> {
             open.push(kept);
         }
         let installed = match self.install() {
-            Ok(installed) => installed,
+            // The project that takes the library has its own files.
+            Ok((installed, _)) => installed,
             Err(why) => {
                 for held in &open {
                     held.undo(&journals)?;

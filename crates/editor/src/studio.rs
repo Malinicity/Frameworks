@@ -7,6 +7,7 @@ mod commands;
 mod contents;
 mod create;
 pub(crate) mod declare;
+mod designer;
 #[cfg(test)]
 mod draft;
 mod express;
@@ -36,8 +37,9 @@ mod welcome;
 mod wires;
 mod workspace;
 
-pub(crate) use build::{Making, told as exported};
-pub(crate) use trust::may_run;
+pub(crate) use build::project::{Folder, class_name};
+pub(crate) use build::{Making, SCENES_BROKEN, Target, told as exported};
+pub(crate) use trust::granted;
 
 pub use app::App;
 pub use keys::shortcut;
@@ -156,6 +158,7 @@ pub enum Message {
     ToggleGroup(Group),
     Declare(declare::Act),
     Content(contents::Msg),
+    Designer(designer::Msg),
     SetEnabled(bool),
     SetBreakpoint(bool),
     SetDevelopment(bool),
@@ -221,6 +224,7 @@ pub struct Studio {
     /// The field with text that is not applied yet.
     written: Option<fields::Field>,
     contents: contents::State,
+    designer: designer::State,
     zoom: std::cell::Cell<u16>,
     selection: Vec<NodeId>,
     selected_frame: Option<visual::graph::FrameId>,
@@ -310,6 +314,7 @@ impl Studio {
             declarations: declare::Declarations::default(),
             written: None,
             contents: contents::State::default(),
+            designer: designer::State::default(),
             zoom: std::cell::Cell::new(100),
             selection,
             selected_frame: None,

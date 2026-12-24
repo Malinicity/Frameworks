@@ -2,12 +2,15 @@
 //! and the other way round.
 
 use super::super::build::{Target, target_of};
-use super::values::Bodies;
-use compiler::{Generated, Label, Origin, ReceiverRole, Scalar, SiteId};
-use debugger::Breakpoint;
-use std::collections::BTreeMap;
+use super::values::{Asked, Bodies};
+use compiler::{Generated, Origin, Position, ReceiverRole, SiteId};
+use debugger::{Breakpoint, Continuation};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Mutex;
 use visual::graph::SymbolId;
+
+mod operations;
 
 /// One breakpoint: for every time the node's code was written, its lines in
 /// order. The game stops at the first of them that holds code.
@@ -26,6 +29,8 @@ struct Destination {
     invocation: bool,
     /// Which expansion: two uses of one macro are never one.
     expansion: usize,
+    /// How many uses this one is itself inside of.
+    depth: usize,
 }
 
 #[derive(Debug)]
@@ -59,8 +64,18 @@ pub(super) struct Sites {
     parts: BTreeMap<(usize, u32), Target>,
     /// What each numbered place of the game stands for.
     origins: Vec<Origin>,
+    /// Each wait with the line that continues it.
+    links: Vec<Continuation>,
+    /// The sites a continuation begins at.
+    resumed: BTreeSet<u32>,
+    /// The lines of each continuation and the site of the wait it goes on
+    /// after.
+    continuations: Vec<(usize, std::ops::RangeInclusive<u32>, u32)>,
     /// Where values are kept in the functions of those files.
     bodies: Bodies,
+    /// The line of the stop that is at a use of a macro, and how deep; written
+    /// by the thread of the session at each stop.
+    view: Mutex<Option<((usize, u32), usize)>>,
 }
 
 fn role(held: ReceiverRole) -> debugger::ReceiverRole {
@@ -137,7 +152,8 @@ impl Sites {
             let next = expansions.len();
             let expansion = *expansions.entry(through.clone()).or_insert(next);
             let used = through.iter().map(|step| (step.graph, step.node, true));
-            for (graph, node, invocation) in used.chain([(*graph, *node, false)]) {
+            let written = used.chain([(*graph, *node, false)]).enumerate();
+            for (depth, (graph, node, invocation)) in written {
                 line.destinations.push(Destination {
                     document: *document,
                     graph,
@@ -145,12 +161,45 @@ impl Sites {
                     occurrence: position.occurrence,
                     invocation,
                     expansion,
+                    depth,
                 });
+            }
+        }
+        for held in generated.continuations() {
+            let wait = sites.breakpoint(held.wait, crate_dir);
+            let resume = sites.breakpoint(held.resume, crate_dir);
+            sites.resumed.insert(held.resume.site.number());
+            let site = held.wait.site.number();
+            let within = sites.file(held.resume.file, crate_dir);
+            let lines = held.resume.line..=held.end.line;
+            sites.continuations.push((within, lines, site));
+            if let (Some(wait), Some(resume)) = (wait, resume) {
+                sites.links.push(Continuation { wait, resume, site });
             }
         }
         let files = sites.files.clone();
         sites.bodies = Bodies::new(generated, |name| files.iter().position(|held| held == name));
         sites
+    }
+
+    fn breakpoint(&mut self, at: Position<'_>, crate_dir: &Path) -> Option<Breakpoint> {
+        let file = self.file(at.file, crate_dir);
+        Some(Breakpoint {
+            file: self.paths.get(file)?.clone(),
+            line: at.line,
+            role: role(at.role),
+            use_depth: None,
+        })
+    }
+
+    /// The waits a step goes over to their continuation.
+    pub(super) fn links(&self) -> Vec<Continuation> {
+        self.links.clone()
+    }
+
+    /// Whether the code of `site` begins a continuation.
+    pub(super) fn resumes(&self, site: u32) -> bool {
+        self.resumed.contains(&site)
     }
 
     fn file(&mut self, name: &str, crate_dir: &Path) -> usize {
@@ -178,11 +227,20 @@ impl Sites {
     }
 
     /// The values to read at a line the debugger reports.
-    pub(super) fn asked(&self, reported: &str, line: u32) -> Vec<(SiteId, Label, &str, Scalar)> {
+    pub(super) fn asked(&self, reported: &str, line: u32) -> Vec<Asked<'_>> {
         match self.found(reported) {
             Some(file) => self.bodies.asked(file, line),
             None => Vec::new(),
         }
+    }
+
+    /// The wait the code of this line goes on after, when it is that of a
+    /// continuation.
+    pub(super) fn continues(&self, reported: &str, line: u32) -> Option<Target> {
+        let file = self.found(reported)?;
+        let mut held = self.continuations.iter();
+        let found = held.find(|(at, lines, _)| *at == file && lines.contains(&line))?;
+        self.target_at(found.2)
     }
 
     /// The generated files a stop is wanted in.
@@ -234,6 +292,10 @@ impl Sites {
         if let Some(part) = at.and_then(|at| self.parts.get(&at)) {
             return vec![*part];
         }
+        // Stopped at a use of a macro, not at the node it begins with.
+        if let Some(used) = at.and_then(|at| self.used_at(at)) {
+            return vec![used];
+        }
         let mut targets: Vec<Target> = Vec::new();
         let held = self.line(reported, line);
         for held in held.into_iter().flat_map(|line| &line.destinations) {
@@ -271,13 +333,14 @@ impl Sites {
                 file: path.clone(),
                 line: *line,
                 role: debugger::ReceiverRole::Free,
+                use_depth: None,
             }]);
         }
         states.into_values().collect()
     }
 
-    /// The breakpoints of the nodes `marked` answers for.
-    pub(super) fn groups(&self, marked: impl Fn(Target) -> bool) -> Vec<Group> {
+    /// The breakpoints of the nodes `marked` answers for, each with its node.
+    pub(super) fn groups(&self, marked: impl Fn(Target) -> bool) -> Vec<(Target, Group)> {
         // By node, then by writing of its code.
         type Writing = (usize, usize, u32);
         let mut nodes: BTreeMap<_, BTreeMap<Writing, Vec<Breakpoint>>> = BTreeMap::new();
@@ -308,6 +371,7 @@ impl Sites {
                     file: path.clone(),
                     line: *line,
                     role: held.role,
+                    use_depth: destination.invocation.then_some(destination.depth),
                 };
                 if !lines.contains(&point) {
                     lines.push(point);
@@ -315,8 +379,15 @@ impl Sites {
             }
         }
         nodes
-            .into_values()
-            .map(|writings| writings.into_values().collect())
+            .into_iter()
+            .map(|((document, graph, node), writings)| {
+                let target = Target::Node {
+                    document,
+                    graph,
+                    node,
+                };
+                (target, writings.into_values().collect())
+            })
             .collect()
     }
 }

@@ -70,9 +70,11 @@ impl Studio {
             Message::Authoring(msg) => return self.authoring_message(msg),
             Message::Assets(msg) => return self.assets_message(msg),
             Message::ResourceTools(msg) => return self.resource_tools_message(msg),
+            Message::Designer(msg) => return self.designer_message(msg),
             Message::Run(
                 event @ (super::run::Msg::Event(..)
                 | super::run::Msg::Printed(..)
+                | super::run::Msg::Traced(..)
                 | super::run::Msg::Stop),
             ) => {
                 return self.run_message(event);
@@ -249,6 +251,7 @@ impl Studio {
             | Message::Authoring(_)
             | Message::Assets(_)
             | Message::ResourceTools(_)
+            | Message::Designer(_)
             | Message::DismissPopup
             | Message::Escape => {}
             Message::Contrast => {
@@ -303,9 +306,11 @@ impl Studio {
                 let changed = self.dock != tab;
                 self.dock = tab;
                 self.diagnostics = true;
+                let read = self.dock_opened(tab);
                 if changed {
-                    return self.reset_dock_scroll();
+                    return Task::batch([read, self.reset_dock_scroll()]);
                 }
+                return read;
             }
             Message::Camera(action) => {
                 if let Some(sequence) = self.camera.sequence.checked_add(1) {

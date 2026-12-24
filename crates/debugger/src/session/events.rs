@@ -71,6 +71,7 @@ impl Session {
                         return Ok(Some(Ev::Step));
                     }
                     BREAKPOINT => {
+                        self.closing(address)?;
                         if self.armed(address) {
                             sys::jump(
                                 event.thread,
@@ -140,7 +141,10 @@ impl Session {
         match loaded {
             Ok(()) => {
                 self.module = Some(Module { base, path });
-                self.resolve(0..self.points.len())
+                // Before any code of the library runs, so nothing is missed.
+                self.attach_values();
+                self.resolve(0..self.points.len())?;
+                self.watch_for_close()
             }
             // A build that keeps no lines runs as long as nobody asks for one.
             Err(_) if self.points.is_empty() => {

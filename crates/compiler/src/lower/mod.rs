@@ -1,5 +1,6 @@
 //! From documents to the typed program.
 
+mod animations;
 mod classes;
 mod consts;
 mod contents;
@@ -27,6 +28,7 @@ mod state;
 mod step;
 mod values;
 mod waiting;
+mod widgets;
 
 use crate::input::Input;
 use crate::ir::{Case, Enumeration, Field, Library, Program, Qual, Structure};
@@ -211,6 +213,9 @@ pub(crate) fn program_within(input: &Input<'_>, budget: &mut Budget) -> Result<P
         let function = reach::lower(&family, &mut program.sites, reached)?;
         program.functions.push(function);
     }
+    widgets::gather(input, &natives, &family, &mut program, &mut found)?;
+    animations::gather(input, &natives, &family, &mut program, &mut found)?;
+    found.finish()?;
     saves::gather(input, &natives, &mut program)?;
     contents::gather(input, &natives, &mut program)?;
     Ok(program)

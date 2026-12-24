@@ -1,4 +1,5 @@
 use super::{flat, icon_action, line};
+mod choices;
 mod debugger;
 mod declared;
 pub(in crate::studio) use declared::value_kinds;
@@ -13,10 +14,13 @@ mod offer;
 mod output;
 mod palette;
 mod query;
+mod scene_tree;
 mod search;
+mod state_machine;
 mod state_tree;
 mod table;
 mod timeline;
+mod widget_tree;
 
 use explorer::document_row;
 

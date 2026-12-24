@@ -102,6 +102,8 @@ impl World {
             pending_remove: false,
             retiring: false,
             attempted: false,
+            restored_start: false,
+            last_answer: None,
         });
         self.reserve_cooldowns(entity);
         if per_actor {
@@ -214,6 +216,8 @@ impl World {
         if let Some(held) = self.entity_mut(entity) {
             held.abilities.grants.clear();
             held.abilities.held.clear();
+            // No run a restore put back is left to be lenient with.
+            held.abilities.unjudged = false;
             held.abilities.suspended -= 1;
         }
     }
