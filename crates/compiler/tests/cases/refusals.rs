@@ -5,7 +5,7 @@ use compiler::{Input, Origin, Reason, compile};
 use visual::authoring::Refactor;
 use visual::document::GraphId;
 use visual::graph::{DataType, Edit, Float, Kind, Literal, NodeId, Pin, Service};
-use visual::semantic::{Access, Scope};
+use visual::semantic::{Access, Exported, Scope};
 
 /// The identifier the compiler refuses `fixture` with.
 fn refused(fixture: &Fixture) -> Made<(String, Option<Origin>)> {
@@ -238,6 +238,29 @@ fn a_function_called_like_a_word_of_rust_is_compiled() -> Outcome {
         .find(|file| file.path == "src/facade.rs")
         .ok_or("no facade")?;
     assert!(facade.text.contains("fn type_("), "{}", facade.text);
+    Ok(())
+}
+
+/// A word of Rust is not one of Godot: a scene stores an export by the name
+/// its author gave it.
+#[test]
+fn an_export_called_like_a_word_of_rust_keeps_its_name_in_godot() -> Outcome {
+    let mut fixture = Fixture::new(3)?;
+    let class = fixture.class("Screen")?;
+    let id = fixture.member(class, "box", DataType::Integer, Literal::Integer(1))?;
+    let export = Some(Box::new(Exported::named("box")));
+    fixture.commit(&Refactor::SetExport { id, export })?;
+    let generated = compile(&Input::capture(&fixture.authoring, |_| None)?)?;
+    let text: String = generated
+        .files
+        .iter()
+        .map(|file| file.text.as_str())
+        .collect();
+    let renamed: Vec<&str> = text
+        .match_indices("rename = box")
+        .filter_map(|(at, _)| text.get(at..at + "rename = box".len() + 1))
+        .collect();
+    assert_eq!(renamed, ["rename = box)"]);
     Ok(())
 }
 

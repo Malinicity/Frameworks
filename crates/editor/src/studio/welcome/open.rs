@@ -53,13 +53,7 @@ pub enum Cause {
 impl Cause {
     pub fn message(&self) -> String {
         match self {
-            Self::File(error) => {
-                let mut text = String::from(error.message());
-                if let Some(told) = error.told() {
-                    text.extend([" ", &told]);
-                }
-                text
-            }
+            Self::File(error) => error.said(),
             Self::Manifest(problem) => String::from(problem.message()),
             Self::Redirected => String::from(
                 "A link, junction or entry of the wrong kind stands where an ordinary file is expected.",

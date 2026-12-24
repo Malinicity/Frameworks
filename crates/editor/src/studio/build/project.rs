@@ -167,10 +167,7 @@ impl Folder {
                     line.as_deref().map_or("", |line| line),
                     ": ",
                 ];
-                let mut text = [&parts.concat(), error.message()].concat();
-                if let Some(told) = error.told() {
-                    text.extend([" ", &told]);
-                }
+                let mut text = [parts.concat(), error.said()].concat();
                 if let Some(about) = refused(&path, error.line()) {
                     text.extend([" (", &about, ")"]);
                 }

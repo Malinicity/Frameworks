@@ -1,6 +1,7 @@
 //! Open Recent and Revert to Saved, end to end against real files.
 
 use super::*;
+use crate::storage::StoreError;
 use crate::studio::files::RecentChoice as R;
 use crate::studio::files::recovery::Choice;
 
@@ -20,6 +21,16 @@ place 1 300 0
 end graph
 end document
 ";
+
+#[test]
+fn a_rejected_connection_is_said_once_with_its_reason() -> Outcome {
+    let refused = visual::document::decode(TAKEN_TWICE).err();
+    let error = StoreError::Format(refused.ok_or(Failure("the document was admitted"))?);
+    let said = error.said();
+    assert!(said.starts_with("Graph 0, connection 2 "), "{said}");
+    assert_eq!(said.matches(error.message()).count(), 1, "{said}");
+    Ok(())
+}
 
 #[test]
 fn a_rejected_connection_is_told_and_the_open_document_stays() -> Outcome {

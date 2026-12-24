@@ -7,7 +7,7 @@ use super::classes::{base_of, handlers, resumes};
 use super::exported::{default, seen, shown, told};
 use super::facade::{self, exposed};
 use super::lifecycle::{is_woken, signal_of};
-use super::names::{Names, ident};
+use super::names::{Names, ident, plain};
 use crate::ir::{Class, Function, Member, Program, SignalId, Ty, Variant};
 use visual::graph::Builtin;
 
@@ -204,7 +204,7 @@ fn of_class(out: &mut Vec<Export>, program: &Program, names: &Names<'_>, class: 
         let told = told(program, member, held);
         out.push(Export::Property {
             class: name.clone(),
-            name: ident(&held.name),
+            name: plain(&held.name),
             ty: seen(member),
             hint: told.map(|told| (told.number, told.text)),
             default: default(program, member),

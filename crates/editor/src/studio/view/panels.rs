@@ -57,10 +57,14 @@ const SPOKEN: [&[&str]; 8] = [
 /// Whether what is called `name`, of the group `group`, answers every word of
 /// `query`.
 pub(in crate::studio) fn answers(name: &str, group: &str, query: &str) -> bool {
+    // A word can be typed in part; a sign only as it is, or ">" would be "<>".
     let spoken = |word: &str| {
+        let partly = word.chars().all(char::is_alphabetic);
         let mut signs = SPOKEN.iter();
         signs.any(|of| {
-            let said = of.iter().any(|said| contains_ascii(said, word));
+            let said = of.iter().any(|said| {
+                said.eq_ignore_ascii_case(word) || partly && contains_ascii(said, word)
+            });
             said && of.iter().any(|said| contains_ascii(name, said))
         })
     };

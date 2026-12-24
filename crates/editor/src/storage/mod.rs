@@ -123,6 +123,15 @@ impl StoreError {
         }
     }
 
+    /// The refusal in one line: a connection is named with its reason, which
+    /// is then not said twice.
+    pub fn said(self) -> String {
+        match self.told() {
+            Some(told) => told,
+            None => String::from(self.message()),
+        }
+    }
+
     /// One-based line of a rejected document, when the failure has one.
     pub const fn line(self) -> Option<usize> {
         match self {

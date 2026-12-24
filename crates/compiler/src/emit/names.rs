@@ -28,6 +28,16 @@ pub(super) fn is_snake(name: &str) -> bool {
 }
 
 pub(super) fn ident(name: &str) -> String {
+    let mut out = plain(name);
+    if KEYWORDS.contains(&out.as_str()) {
+        out.push('_');
+    }
+    out
+}
+
+/// What Godot calls an export: a word of Rust is none of its own, and a scene
+/// stores the value by this name.
+pub(super) fn plain(name: &str) -> String {
     let mut out = String::new();
     for character in name.chars() {
         let allowed = character.is_ascii_alphanumeric();
@@ -35,9 +45,6 @@ pub(super) fn ident(name: &str) -> String {
     }
     if out.is_empty() || out == "_" || out.starts_with(|first: char| first.is_ascii_digit()) {
         out.insert(0, 'n');
-    }
-    if KEYWORDS.contains(&out.as_str()) {
-        out.push('_');
     }
     out
 }

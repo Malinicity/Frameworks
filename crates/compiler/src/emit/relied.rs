@@ -4,7 +4,7 @@
 
 use super::contract::callable;
 use super::exported::shown;
-use super::names::{Names, ident};
+use super::names::{Names, ident, plain};
 use crate::ir::{Class, Program, Qual, SignalId, Ty};
 use visual::graph::Builtin;
 
@@ -104,7 +104,7 @@ fn relied(program: &Program, names: &Names<'_>, class: &Class) -> Relied {
     for (_, member, held) in shown(class) {
         members.push(Seen {
             id: declared(member.id),
-            name: ident(&held.name),
+            name: plain(&held.name),
             sort: Sort::Property(kept(program, &member.ty)),
         });
     }

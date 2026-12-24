@@ -9,7 +9,7 @@ use super::contract::{Auxiliary, BoundaryType, boundary};
 use super::cross::{Cross, Edge};
 use super::facade::{Given, called};
 use super::imports::Need;
-use super::names::{Names, ident};
+use super::names::{Names, plain};
 use super::writer::Writer;
 use crate::ir::{Class, Const, Member, Program, Qual, Shown, Ty};
 use crate::refusal::Refusal;
@@ -168,7 +168,7 @@ pub(super) fn fields(w: &mut Writer, (program, names, _): Given<'_>, class: &Cla
             ", set = ",
             &write.name(),
             ", rename = ",
-            &ident(&held.name),
+            &plain(&held.name),
             &told,
             ")]",
         ];
