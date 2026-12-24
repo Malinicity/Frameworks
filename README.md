@@ -30,6 +30,12 @@ At its heart are two things that work on their own or together: **visual program
 
 **Let characters decide.** State trees say what a character is doing, and spatial queries find where it should go.
 
+**Animate and build menus.** Animation state machines and a widget designer with a preview, both compiled into your game.
+
+**Make your own editor tools.** A graph can change scenes and resources; you see what it would change before anything is written, and you can undo it.
+
+**Write Rust where a graph is not enough.** Modules in your project's `rust_modules/` folder are compiled into the same library, and their classes are offered to your graphs.
+
 **Bring a project you already have.** Frameworks reads an existing Godot project and shows what it would add before it writes anything. Its scripts stay as they are and are not translated: here a game's code is graphs and Rust.
 
 **Ship it.** Export your game from the editor or from a command line.

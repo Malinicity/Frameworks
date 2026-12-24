@@ -49,9 +49,9 @@ impl Studio {
             crate::studio::run::project::engine(self.prefs.engine.as_deref()),
         );
         let generation = self.admitted_kit().cloned();
-        let loads = match &self.build.product {
-            Some(held) => held.tools.loads(),
-            None => Vec::new(),
+        let (loads, cores) = match &self.build.product {
+            Some(held) => (held.tools.loads(), held.tools.cores()),
+            None => (Vec::new(), false),
         };
         let operation = self.operation();
         let warrant = self.warrant();
@@ -97,6 +97,7 @@ impl Studio {
                     project: &project,
                     generation: &generation,
                     loads: &loads,
+                    cores,
                     class: &tool.class,
                     function: &tool.function,
                     arguments: &arguments,

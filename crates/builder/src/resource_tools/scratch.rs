@@ -22,14 +22,15 @@ const FILES: usize = 4096;
 const BYTES: u64 = 512 << 20;
 /// Resources a tool can change: their bytes are kept, the rest only by size and digest.
 const EDITABLE: [&str; 4] = [".res", ".scn", ".tres", ".tscn"];
-/// What the descriptors of the game's own library are called: the tools' library holds the same
-/// classes, so the game's is not loaded beside it.
-const GAME: [&str; 2] = [
+/// An installed library of the tools is never loaded: a tool brings its own, and composing a scene
+/// runs none.
+const TOOLS: [&str; 1] = ["frameworks_tools.gdextension"];
+/// Nor the game's, beside tools that link the cores: both libraries would register the classes of
+/// the cores. Every other copy loads it, for the classes the nodes of a scene are of.
+const BOTH: [&str; 2] = [
     "frameworks_game.gdextension",
     "frameworks_tools.gdextension",
 ];
-/// Composing a scene runs no tool: the game's library gives the classes its nodes are of.
-const TOOLS: [&str; 1] = ["frameworks_tools.gdextension"];
 
 fn rejected(why: &str, what: &str) -> StoreError {
     StoreError::Rejected([why, ": ", what].concat())
@@ -279,7 +280,7 @@ fn follow(
 pub(super) fn lay(
     project: &Path,
     scratch: &Path,
-    generation: &Generation,
+    (generation, cores): (&Generation, bool),
     read: &mut Inventory,
     cancel: &AtomicBool,
 ) -> Result<(), StoreError> {
@@ -294,7 +295,8 @@ pub(super) fn lay(
     paths::new_file(&scratch.join(LIBRARY), &bytes)?;
     paths::new_file(&scratch.join(DESCRIPTOR), DESCRIPTION.as_bytes())?;
     let lines = vec!["res://frameworks_tools.gdextension"];
-    extended(project, scratch, read, (&GAME, lines), cancel)
+    let skip: &'static [&'static str] = if cores { &BOTH } else { &TOOLS };
+    extended(project, scratch, read, (skip, lines), cancel)
 }
 
 /// The extensions of the project, the installed library of its game among them, laid out in

@@ -113,6 +113,7 @@ fn a_resource_inside_a_file_is_saved_with_the_whole_that_owns_it() -> Outcome {
             arguments: &[],
             scene: Some(("res://top.tscn", &chosen)),
             loads: &made.loads,
+            cores: !made.cores.is_empty(),
         };
         preview(&request, &AtomicBool::new(false))
     };
@@ -225,6 +226,7 @@ fn a_model_keeps_only_what_the_engine_says_it_names() -> Outcome {
             arguments: &[],
             scene: None,
             loads: &made.loads,
+            cores: !made.cores.is_empty(),
         };
         preview(&request, &AtomicBool::new(false))
     };
@@ -340,6 +342,7 @@ fn what_a_tool_saves_keeps_every_unique_id() -> Outcome {
             arguments: &[],
             scene: Some(("res://top.tscn", &chosen)),
             loads: &made.loads,
+            cores: !made.cores.is_empty(),
         };
         preview(&request, &AtomicBool::new(false))
     };

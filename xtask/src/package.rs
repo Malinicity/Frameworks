@@ -77,9 +77,11 @@ fn build(runner: &mut Runner, root: &Path) -> io::Result<PathBuf> {
 
 /// The binary names nothing of this machine and needs no redistributable.
 fn inspect(binary: &Path, root: &Path) -> io::Result<()> {
-    let held = fs::read(binary)?.to_ascii_lowercase();
+    let held = fs::read(binary)?;
+    // Folders are looked for whatever their case; the imports are read from the bytes as they are.
+    let lowered = held.to_ascii_lowercase();
     for folder in [home()?, root.to_string_lossy().into_owned()] {
-        if portable::names_folder(&held, &folder) {
+        if portable::names_folder(&lowered, &folder) {
             return Err(failure(
                 ["the editor still holds the path ", &folder].concat(),
             ));
@@ -396,8 +398,20 @@ pub fn package(runner: &mut Runner) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{DOCS, packaged, quoted};
+    use super::{DOCS, inspect, packaged, portable, quoted};
     use std::path::Path;
+
+    #[test]
+    fn the_imports_are_read_from_the_program_as_it_was_built()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let program = portable::tests::importing("KERNEL32.dll").ok_or("no program")?;
+        let name = ["frameworks-inspect-", &std::process::id().to_string()].concat();
+        let file = std::env::temp_dir().join(name);
+        std::fs::write(&file, program)?;
+        let told = inspect(&file, Path::new(r"C:\no such folder"));
+        std::fs::remove_file(&file)?;
+        Ok(told?)
+    }
 
     #[test]
     fn every_document_of_the_package_is_there_and_listed_from_its_folder()

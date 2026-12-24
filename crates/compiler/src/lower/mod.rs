@@ -43,6 +43,9 @@ use state::States;
 use visual::graph::Kind;
 use visual::semantic::{Holding, Purity};
 
+/// The class of the functions of a tool document that names none.
+const TOOLS_LIBRARY: &str = "ToolFunctions";
+
 /// Every declaration and function body of the closure, lowered.
 pub(crate) fn program(input: &Input<'_>) -> Result<Program, Refusals> {
     program_within(input, &mut Budget::default())
@@ -75,7 +78,12 @@ pub(crate) fn program_within(input: &Input<'_>, budget: &mut Budget) -> Result<P
         let shows = last || free || symbols.settings.library.is_some();
         if shows && input.shows(place) {
             let origin = Origin::glue(authoring.id(), "library");
-            let name = symbols.settings.library();
+            // The library of the tools is loaded beside the game's: an unnamed one of tools
+            // does not take the name an unnamed one of the game has.
+            let name = match symbols.settings.library {
+                None if input.is_tools() => TOOLS_LIBRARY,
+                _ => symbols.settings.library(),
+            };
             if input.is_of_engine(name) {
                 return Err(engine_class(origin).into());
             }

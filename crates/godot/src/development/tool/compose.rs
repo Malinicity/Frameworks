@@ -142,7 +142,7 @@ fn finish(scene: &mut Scene, edits: &VarArray) -> Result<VarDictionary, Stop> {
         return property::inspect(scene, &looked);
     }
     let owners = BTreeMap::from([(scene.path.clone(), Owner::Scene(scene.root.clone()))]);
-    owners::save(&owners, GenEditState::MAIN).map_err(Stop::Failed)?;
+    owners::save(&owners).map_err(Stop::Failed)?;
     Ok(answer(scene))
 }
 

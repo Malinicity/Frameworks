@@ -105,10 +105,6 @@ fn load(path: &str) -> Result<Gd<Resource>, String> {
         .ok_or_else(|| ["tool: ", path, " cannot be loaded"].concat())
 }
 
-fn instance(path: &str) -> Result<Gd<Node>, String> {
-    instance_as(path, GenEditState::DISABLED)
-}
-
 /// The scene at `path` made into nodes, keeping as much of where they come from as `state` says.
 fn instance_as(path: &str, state: GenEditState) -> Result<Gd<Node>, String> {
     let scene = load(path)?
@@ -179,7 +175,9 @@ fn execute(asked: &Asked) -> Result<VarDictionary, (String, i64)> {
     let given = arguments::made(&asked.arguments).map_err(|why| (why, -1))?;
     let held = match &asked.scene {
         Some((scene, wanted)) => {
-            let root = instance(scene).map_err(|why| (why, -1))?;
+            // As the engine's editor makes a scene it opens: saved again, it keeps what an
+            // instance in it holds differently from the scene it instances.
+            let root = instance_as(scene, GenEditState::MAIN).map_err(|why| (why, -1))?;
             match chosen(&root, wanted) {
                 Ok(nodes) => Some((scene.clone(), root, nodes)),
                 Err(why) => {
@@ -223,7 +221,7 @@ fn execute(asked: &Asked) -> Result<VarDictionary, (String, i64)> {
             let owners = owners::resolve(&plan.sets, root.as_ref(), &scene);
             let owners = owners.map_err(|why| (why, -1))?;
             apply(&plan.sets).map_err(|why| (why, -1))?;
-            owners::save(&owners, GenEditState::DISABLED).map_err(|why| (why, -1))?;
+            owners::save(&owners).map_err(|why| (why, -1))?;
             Ok((plan, owners.into_keys().collect::<Vec<_>>()))
         })
     } else {

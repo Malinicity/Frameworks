@@ -34,6 +34,11 @@ impl Kit {
         }
     }
 
+    /// Whether the library of the tools links the cores.
+    pub fn cores(&self) -> bool {
+        matches!(self, Self::Built(_, generated) if !generated.cores.is_empty())
+    }
+
     /// The tools a build offers, with what each asks for, in a stable order.
     pub fn offered(&self) -> Vec<Tool> {
         match self {

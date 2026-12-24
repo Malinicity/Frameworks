@@ -345,6 +345,7 @@ fn the_worker_of_a_preview_asks_the_grant_again() -> Outcome {
         project: &project,
         generation: &generation,
         loads: &[],
+        cores: false,
         class: "Tool",
         function: "run",
         arguments: &[],

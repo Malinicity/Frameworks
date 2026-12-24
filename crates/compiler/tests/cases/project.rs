@@ -182,6 +182,25 @@ fn a_function_that_cannot_be_a_tool_is_left_out_with_the_reason() -> Outcome {
 }
 
 #[test]
+fn an_unnamed_library_of_tools_does_not_take_the_name_of_the_games() -> Outcome {
+    let mut fixture = Fixture::new(0x72)?;
+    let settings = Settings {
+        tool: true,
+        ..Settings::default()
+    };
+    fixture.commit(&Refactor::Configure(settings))?;
+    fixture.function("sweep", Vec::new(), Vec::new())?;
+    let input = Input::tools([&fixture.authoring]).ok_or("no tools")??;
+    let generated = compile(&input)?;
+    let offered: Vec<_> = generated.offered.iter().collect();
+    let [only] = offered.as_slice() else {
+        return Err("not one tool".into());
+    };
+    assert_eq!(only.class, "ToolFunctions");
+    Ok(())
+}
+
+#[test]
 fn a_tool_that_only_moves_a_file_imports_nothing_it_does_not_name() -> Outcome {
     let mut fixture = Fixture::new(0x70)?;
     let settings = Settings {

@@ -140,7 +140,7 @@ pub fn redistributable(program: &[u8]) -> Option<Vec<String>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::{flags, imports, names_folder, redistributable};
     use std::path::Path;
 
@@ -166,7 +166,7 @@ mod tests {
     }
 
     /// The smallest program that imports one library.
-    fn importing(library: &str) -> Option<Vec<u8>> {
+    pub(crate) fn importing(library: &str) -> Option<Vec<u8>> {
         let mut program = vec![0_u8; 0x400];
         let mut put = |at: usize, bytes: &[u8]| {
             let to = program.get_mut(at..at + bytes.len())?;

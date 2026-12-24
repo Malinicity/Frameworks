@@ -63,6 +63,8 @@ pub struct Request<'a> {
     pub scene: Option<(&'a str, &'a [Chosen])>,
     /// The files the tool names, which it may read.
     pub loads: &'a [String],
+    /// Whether the library of the tools links the cores, and so the game's is not loaded beside it.
+    pub cores: bool,
 }
 
 /// A property the tool would set, as it is shown.
@@ -224,7 +226,7 @@ fn run(request: &Request<'_>, cancel: &AtomicBool) -> Result<Proposal, StoreErro
     scratch::lay(
         request.project,
         &scratch,
-        request.generation,
+        (request.generation, request.cores),
         &mut inputs,
         cancel,
     )?;

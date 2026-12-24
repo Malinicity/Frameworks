@@ -169,6 +169,7 @@ fn a_tool_validates_a_scene_with_what_it_is_given_and_changes_nothing() -> Outco
             arguments,
             scene: Some(("res://level.tscn", &chosen)),
             loads: &made.loads,
+            cores: !made.cores.is_empty(),
         };
         preview(&request, &AtomicBool::new(false))
     };

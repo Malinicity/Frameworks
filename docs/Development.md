@@ -78,6 +78,12 @@ The whole suite also needs the official Godot 4.8 export templates, under `targe
 cargo test --locked --workspace --all-features
 ```
 
+The engine tests that run Resource Tools or compose scenes load the development library under `target/development`, which `cargo test` does not rebuild. After a change to `crates/godot`, rebuild it first:
+
+```powershell
+cargo build --locked -p godot_adapter --features development --target-dir target/development
+```
+
 Builds and tests keep their output under `target/`, which grows to many gigabytes. Deleting it frees the space; the export templates under `target/templates` go with it.
 
 ## Working with Godot

@@ -4,8 +4,8 @@
 use crate::desk::Desk;
 use crate::support::{Made, Outcome, port};
 use crate::{TURN, catalog, launch, repository, store_of};
-use builder::{Chosen, Profile, Request, preview};
-use compiler::{Input, Origin, compile};
+use builder::{Chosen, Profile, Request, install, preview};
+use compiler::{Generated, Input, Origin, compile};
 use std::fs;
 use std::sync::atomic::AtomicBool;
 use visual::authoring::{Refactor, TunnelDraft, Usage};
@@ -141,6 +141,7 @@ fn the_application_proposes_what_a_tool_would_change_without_changing_it() -> Ou
             arguments: &[],
             scene: chosen.map(|chosen| ("res://top.tscn", chosen)),
             loads: &made.loads,
+            cores: !made.cores.is_empty(),
         };
         preview(&request, &cancel)
     };
@@ -238,6 +239,84 @@ fn the_application_proposes_what_a_tool_would_change_without_changing_it() -> Ou
     assert!(game.api.is_empty() && !game.tools);
     let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
     store_of(Profile::Debug)?.build(&game, Profile::Debug, &AtomicBool::new(false))?;
+    Ok(())
+}
+
+/// What `gather` would write of `top.tscn` when `One` is chosen, in a project of `files`, with
+/// the library of `game` installed when there is one.
+fn gathered(name: &str, files: &[(&str, &str)], game: Option<&Generated>) -> Made<String> {
+    let desk = document()?;
+    let input = Input::tools([&desk.fixture.authoring]).ok_or("no tools")??;
+    let made = compile(&input.against(Some(&catalog::catalog()?)))?;
+    let project = repository().join(["target/game-project-tools-", name].concat());
+    launch::clear(&project)?;
+    fs::create_dir_all(&project)?;
+    let built = {
+        let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+        let store = store_of(Profile::Debug)?;
+        if let Some(game) = game {
+            let game = store.build(game, Profile::Debug, &AtomicBool::new(false))?;
+            install(&game.generation, &project)?;
+        }
+        store.build(&made, Profile::Debug, &AtomicBool::new(false))?
+    };
+    let settings = "config_version=5\n\n[application]\n\nconfig/name=\"tools\"\n";
+    for (file, text) in [("project.godot", settings)].iter().chain(files) {
+        fs::write(project.join(file), text)?;
+    }
+    let chosen = [Chosen {
+        node: "One".into(),
+        class: "Node2D".into(),
+    }];
+    let engine = launch::godot()?;
+    let request = Request {
+        root: &repository().join(["target/game-project-tools-", name, "-state"].concat()),
+        engine: Some(&engine),
+        project: &project,
+        generation: &built.generation,
+        class: "Tidy",
+        function: "gather",
+        arguments: &[],
+        scene: Some(("res://top.tscn", &chosen)),
+        loads: &made.loads,
+        cores: !made.cores.is_empty(),
+    };
+    let proposal = preview(&request, &AtomicBool::new(false))?;
+    assert_eq!((proposal.sets.len(), proposal.files.len()), (1, 1));
+    let file = proposal.files.first().ok_or("no file")?;
+    Ok(String::from_utf8(file.after.clone())?)
+}
+
+/// The root of the scene is of a class only the game's library gives, which is loaded beside the
+/// library of the tools, as an editor has the classes of its game.
+#[test]
+fn a_tool_looks_at_a_scene_of_a_class_of_the_game() -> Outcome {
+    let mut game = Desk::new(0x184)?;
+    game.class("Marker", "Node2D")?;
+    let input = Input::project([&game.fixture.authoring])?;
+    let game = compile(&input.against(Some(&catalog::catalog()?)))?;
+    let scene = SCENE.replace(
+        "name=\"Top\" type=\"Node2D\"",
+        "name=\"Top\" type=\"Marker\"",
+    );
+    let after = gathered("class", &[("top.tscn", &scene)], Some(&game))?;
+    assert!(after.contains("type=\"Marker\""), "{after}");
+    Ok(())
+}
+
+/// A node the scene instances holds the default of its class where the instanced scene does not:
+/// saving the scene keeps that.
+#[test]
+fn a_tool_keeps_a_value_set_back_to_its_default_in_an_instanced_scene() -> Outcome {
+    let part =
+        "[gd_scene format=3]\n\n[node name=\"Part\" type=\"Node2D\"]\nposition = Vector2(5, 5)\n";
+    let scene = "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://part.tscn\" id=\"1\"]\n\n[node name=\"Top\" type=\"Node2D\"]\n\n[node name=\"One\" type=\"Node2D\" parent=\".\"]\nposition = Vector2(1, 1)\n\n[node name=\"Part\" parent=\".\" instance=ExtResource(\"1\")]\nposition = Vector2(0, 0)\n";
+    let after = gathered(
+        "instance",
+        &[("top.tscn", scene), ("part.tscn", part)],
+        None,
+    )?;
+    assert!(after.contains("position = Vector2(0, 0)"), "{after}");
     Ok(())
 }
 

@@ -116,6 +116,7 @@ impl Making {
             project: &self.project,
             generation: &tooled.generation,
             loads: &tooled.generated.loads,
+            cores: !tooled.generated.cores.is_empty(),
             class,
             function,
             arguments,
